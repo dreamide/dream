@@ -219,8 +219,10 @@ export const streamAntigravityResponse = async (options) => {
               ) {
                 turn.toolError(toolCallId, "Action was denied (headless mode)");
               } else {
-                const output = update.tool_info?.output ?? "Done";
-                turn.toolOutput(toolCallId, output);
+                // Some tools (search_web) finish without an output. Leave it
+                // absent rather than invent one: the chip shows the call as
+                // done with no result.
+                turn.toolOutput(toolCallId, update.tool_info?.output);
               }
             } else if (update.state === "ERROR") {
               if (!turn.hasStartedTool(toolCallId)) {

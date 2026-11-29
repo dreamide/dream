@@ -254,6 +254,46 @@ describe("streamAntigravityResponse", () => {
     expect(toolError.errorText).toBe("Command not found");
   });
 
+  it("completes a tool that reports no output without inventing one", async () => {
+    const { streamAntigravityResponse } = await import(
+      "./antigravity-stream.js"
+    );
+
+    const responsePromise = streamAntigravityResponse({
+      messages: [
+        { id: "u1", parts: [{ text: "Search", type: "text" }], role: "user" },
+      ],
+      permissionMode: "full-access",
+      projectPath: "D:/project",
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    fakeChild.stdout.write(
+      `${JSON.stringify({
+        event: "step_update",
+        step_update: {
+          state: "DONE",
+          step_index: 1,
+          step_type: "tool",
+          tool_info: {
+            parameters: { query: "vitest config" },
+            tool_name: "search_web",
+          },
+        },
+      })}\n`,
+    );
+
+    fakeChild.emit("close", 0);
+
+    const response = await responsePromise;
+    const chunks = await readChunks(response);
+
+    const toolOutput = chunks.find((c) => c.type === "tool-output-available");
+    expect(toolOutput).toBeDefined();
+    expect(toolOutput.output).toBeUndefined();
+  });
+
   it("handles CLI exit errors cleanly", async () => {
     const { streamAntigravityResponse } = await import(
       "./antigravity-stream.js"

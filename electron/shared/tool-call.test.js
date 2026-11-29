@@ -27,9 +27,15 @@ import {
 // ── Kinds ─────────────────────────────────────────────────────────────
 
 const KIND_BY_PROVIDER_TOOL_NAME = {
+  // Antigravity (agy) tools, as its stream-json names them.
   antigravity: {
     edit_file: "write",
+    manage_task: null,
+    read_file: "read",
+    run_command: "command",
+    search_web: "webFetch",
     update_steps: "todo",
+    write_file: "write",
   },
   // Claude Code names its tools itself; they reach Dream unrenamed.
   claude: {
@@ -430,6 +436,16 @@ const cases = [
       input: { query: "vitest config" },
       output: "results…",
       toolName: "WebSearch",
+    },
+  },
+  {
+    describe: describeWebFetch,
+    expect: { isWebSearch: true, query: "vitest config", url: null },
+    name: "Antigravity search_web",
+    part: {
+      input: { query: "vitest config" },
+      output: "Done",
+      toolName: "search_web",
     },
   },
 

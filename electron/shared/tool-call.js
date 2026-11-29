@@ -63,6 +63,9 @@ export const toolNameKey = (name) =>
     .replace(/[\s_-]+/g, "")
     .toLowerCase();
 
+/** Web tools that search rather than fetch a page, as `toolNameKey` reduces them. */
+const WEB_SEARCH_NAME_KEYS = new Set(["searchweb", "websearch"]);
+
 const MCP_TOOL_NAME_PATTERN = /^mcp__(.+?)__(.+)$/;
 
 /**
@@ -114,7 +117,8 @@ export const TOOL_NAMES_BY_KIND = {
     "updatetodos",
   ],
   toolSearch: ["toolsearch"],
-  webFetch: ["fetch", "webfetch", "websearch"],
+  // "searchweb" is Antigravity's search_web.
+  webFetch: ["fetch", "searchweb", "webfetch", "websearch"],
   write: [
     "applypatch",
     "edit",
@@ -523,7 +527,7 @@ export const describeSearch = ({ input, output }) => {
 export const isDirectWebToolSearch = ({ input, output }) => {
   const isDirectWebToolName = (/** @type {string} */ name) => {
     const key = toolNameKey(name);
-    return key === "webfetch" || key === "websearch";
+    return key === "webfetch" || WEB_SEARCH_NAME_KEYS.has(key);
   };
   const query = isString(input)
     ? input
@@ -612,7 +616,7 @@ export const describeList = ({ input, output }) => {
 
 /** @param {ToolCallSource} part @returns {WebFetchToolCall} */
 export const describeWebFetch = ({ input, output, toolName }) => ({
-  isWebSearch: toolNameKey(toolName) === "websearch",
+  isWebSearch: WEB_SEARCH_NAME_KEYS.has(toolNameKey(toolName)),
   prompt: getStringFromPaths(input, [["prompt"], ["query"]]),
   query: getStringFromPaths(input, [
     ["query"],
