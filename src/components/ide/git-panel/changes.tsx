@@ -150,6 +150,8 @@ const GitChangesImpl = ({
     () => new Set(view.reverting),
     [view.reverting],
   );
+  // Expand/collapse only means something while the file list is showing.
+  const hasExpandableChanges = !statusError && visibleChanges.length > 0;
   const allExpanded =
     visibleChangePaths.length > 0 &&
     visibleChangePaths.every((filePath) => expandedPathSet.has(filePath));
@@ -265,6 +267,23 @@ const GitChangesImpl = ({
   return (
     <div className="flex h-full flex-col overflow-hidden">
       <GitPanelHeaderActions active={active}>
+        {hasExpandableChanges ? (
+          <Button
+            aria-label={expandAllTitle}
+            className="size-7 p-0"
+            onClick={handleToggleExpandAll}
+            title={expandAllTitle}
+            type="button"
+            variant="ghost"
+          >
+            {allExpanded ? (
+              <ChevronsDownUp className="size-3.5" />
+            ) : (
+              <ChevronsUpDown className="size-3.5" />
+            )}
+          </Button>
+        ) : null}
+
         <Tabs
           value={diffViewMode}
           onValueChange={(value) => {
@@ -294,22 +313,6 @@ const GitChangesImpl = ({
             </TabsTrigger>
           </TabsList>
         </Tabs>
-
-        <Button
-          aria-label={expandAllTitle}
-          className="size-7 p-0"
-          disabled={visibleChanges.length === 0}
-          onClick={handleToggleExpandAll}
-          title={expandAllTitle}
-          type="button"
-          variant="ghost"
-        >
-          {allExpanded ? (
-            <ChevronsDownUp className="size-3.5" />
-          ) : (
-            <ChevronsUpDown className="size-3.5" />
-          )}
-        </Button>
 
         <WordWrapToggle
           onPressedChange={handleWordWrapChange}
@@ -383,7 +386,7 @@ const GitChangesImpl = ({
           <AppShellPlaceholder message={panelsT("workingTreeClean")} />
         ) : null}
 
-        {!statusError && visibleChanges.length > 0 ? (
+        {hasExpandableChanges ? (
           <div className="-mx-3 -mb-3">
             {visibleChanges.map((change) => (
               <ChangeWithDiff
