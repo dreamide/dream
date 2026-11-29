@@ -56,6 +56,7 @@ import type {
 } from "@/types/ide";
 import packageJson from "../../../package.json";
 import { PERMISSION_MODE_OPTIONS } from "./chat/permission-selector";
+import { HeaderUpdateButton } from "./header/update-button";
 import { WindowControls } from "./header/window-controls";
 import { useIdeStore } from "./ide-store";
 import { ALL_PROVIDERS } from "./ide-types";
@@ -415,7 +416,12 @@ export const SettingsWorkspace = () => {
           <h1 className="font-semibold text-sm">{commonT("settings")}</h1>
         </div>
         <div className="h-full min-w-0 flex-1" />
-        {!isMacOs && isElectron ? <WindowControls /> : null}
+        <HeaderUpdateButton />
+        {!isMacOs && isElectron ? (
+          <WindowControls />
+        ) : (
+          <div className="w-2 shrink-0" />
+        )}
       </header>
 
       <div className="flex min-h-0 flex-1">
