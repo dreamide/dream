@@ -240,16 +240,16 @@ test("normalizes Antigravity usage limits from agy usage output", () => {
             name: "Gemini 3.8",
             buckets: [
               {
-                name: "5h",
-                window: "5h",
-                remaining_fraction: 0.85,
-                reset_time: "2026-10-22T18:00:00Z",
-              },
-              {
                 name: "Weekly",
                 window: "weekly",
                 remaining_fraction: 0.4,
                 reset_time: "2026-10-29T00:00:00Z",
+              },
+              {
+                name: "5h",
+                window: "5h",
+                remaining_fraction: 0.85,
+                reset_time: "2026-10-22T18:00:00Z",
               },
             ],
           },

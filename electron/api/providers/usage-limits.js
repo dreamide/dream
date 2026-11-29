@@ -1305,6 +1305,9 @@ export const fetchGrokUsageLimits = async () => {
   });
 };
 
+const antigravityWindowRank = (window) =>
+  window === "5h" ? 0 : window === "weekly" ? 1 : 2;
+
 export const normalizeAntigravityUsageLimits = (payload) => {
   const data = payload?.command?.data ?? payload;
   const groups = Array.isArray(data?.groups) ? data.groups : [];
@@ -1313,7 +1316,15 @@ export const normalizeAntigravityUsageLimits = (payload) => {
   for (const group of groups) {
     const groupName = group?.name || "Models";
     const buckets = Array.isArray(group?.buckets) ? group.buckets : [];
-    for (const bucket of buckets) {
+    const orderedBuckets = buckets
+      .map((bucket, index) => ({ bucket, index }))
+      .sort(
+        (left, right) =>
+          antigravityWindowRank(left.bucket?.window) -
+            antigravityWindowRank(right.bucket?.window) ||
+          left.index - right.index,
+      );
+    for (const { bucket } of orderedBuckets) {
       const remainingFraction = toFiniteNumber(bucket?.remaining_fraction);
       const usedPercent =
         remainingFraction !== null
