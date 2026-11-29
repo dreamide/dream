@@ -1,6 +1,7 @@
 // The OpenCode translator: OpenCode server events become calls on the agent
 // turn. OpenCode names its own text and tool parts, so those ids are passed
 // through and the turn ends each part when OpenCode does.
+import { Agent } from "undici";
 import { getOrchestrationToolName } from "../../shared/tool-call.js";
 import { parseOpenCodeModel } from "../providers/generate-text.js";
 import {
@@ -13,6 +14,10 @@ import { formatStreamError } from "./errors.js";
 import { toOpenCodeMcpConfig } from "./mcp-servers.js";
 import { resolveOpenCodeDisabledTools } from "./opencode-tool-budget.js";
 import { buildTurnPrompt, chunkTextInput } from "./turn-prompt.js";
+
+// The local prompt POST can stay silent for the entire turn, even while
+// /event streams tool progress. The turn's abort signal ends that wait.
+const promptDispatcher = new Agent({ headersTimeout: 0, bodyTimeout: 0 });
 
 const OPENCODE_PROMPT_FORM = {
   label: "OpenCode",
@@ -974,6 +979,7 @@ export const streamOpenCodeResponse = ({
               : undefined;
 
         const promptResult = await server.client.session.prompt({
+          fetch: (request) => fetch(request, { dispatcher: promptDispatcher }),
           body: {
             agent: "build",
             ...(promptTools ? { tools: promptTools } : {}),

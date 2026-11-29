@@ -89,6 +89,9 @@ importers:
       stringify-entities:
         specifier: 4.0.4
         version: 4.0.4
+      undici:
+        specifier: ^7.29.1
+        version: 7.29.1
       ws:
         specifier: ^8.22.0
         version: 8.22.0
