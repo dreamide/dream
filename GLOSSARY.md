@@ -1123,7 +1123,11 @@ at the caret.
 
 The skills a provider can load for a project, fetched from the project's Host
 and cached briefly by provider, Host and path (`provider-skills.ts`). Not to be confused with a skill
-_mention_, which is text in a draft.
+_mention_, which is text in a draft. Claude Code's catalog also lists
+`.agents/skills` skills it cannot load, marked `readByPath`: a mention points
+Claude at the SKILL.md instead. Opting in to _skill links_
+(`electron/api/skills/claude-links.js`) links personal `~/.agents/skills`
+into `~/.claude/skills` so Claude loads them natively.
 
 ## Route table
 

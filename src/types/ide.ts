@@ -106,6 +106,11 @@ export interface ProviderSkill {
   shortDescription?: string;
   /** Where the provider found it: claude, codex, agents, opencode, cursor. */
   source: string;
+  /**
+   * The provider does not load this skill itself (a `.agents/skills` skill
+   * listed for Claude Code): a mention points the agent at its SKILL.md.
+   */
+  readByPath?: true;
   /** `user-invocable: false`: the model may use it, but it is hidden from menus. */
   userInvocable?: false;
   /** `disable-model-invocation`: only runs when the user mentions it. */

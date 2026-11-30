@@ -9,6 +9,10 @@
 import path from "node:path";
 import { onCodexSkillsChanged } from "../chat/codex-app-server-client.js";
 import { discoverAntigravitySkills } from "./antigravity-skills.js";
+import {
+  getAgentsUserSkillsDirectory,
+  syncClaudeSkillLinks,
+} from "./claude-links.js";
 import { discoverClaudeSkills } from "./claude-skills.js";
 import { discoverCodexSkills } from "./codex-skills.js";
 import { discoverCursorSkills } from "./cursor-skills.js";
@@ -21,9 +25,19 @@ const cache = new Map();
 const cacheKey = (provider, projectPath) =>
   `${provider}::${projectPath ? projectPath.trim() : ""}`;
 
+// With linking on, links are brought up to date before Claude's skills are
+// listed, and `~/.agents/skills` is watched so a new skill there refreshes
+// the catalog (and so gets linked) even when every skill in it is linked.
+const discoverClaudeSkillsWithLinks = async (options) => {
+  if (await syncClaudeSkillLinks()) {
+    void watchSkillRoots([getAgentsUserSkillsDirectory()]);
+  }
+  return discoverClaudeSkills(options);
+};
+
 const DISCOVERERS = {
   antigravity: discoverAntigravitySkills,
-  anthropic: discoverClaudeSkills,
+  anthropic: discoverClaudeSkillsWithLinks,
   cursor: discoverCursorSkills,
   openai: discoverCodexSkills,
   opencode: discoverOpenCodeSkills,

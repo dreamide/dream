@@ -570,8 +570,6 @@
     "badgeCommand": "Lệnh",
     "title": "Kỹ năng",
     "description": "Những gì mỗi agent tải cho một dự án, đọc theo cách agent đó đọc. Nhắc đến kỹ năng trong chat bằng $tên.",
-    "project": "Dự án",
-    "noProject": "Không có dự án",
     "refresh": "Làm mới",
     "newSkill": "Kỹ năng mới",
     "empty": "Không tìm thấy kỹ năng",
@@ -611,7 +609,16 @@
     "scopePlugin": "Plugin",
     "scopeAdmin": "Được quản lý",
     "command": "Lệnh",
-    "userInvocationOnly": "Chỉ thủ công"
+    "userInvocationOnly": "Chỉ thủ công",
+    "linksLabel": "Chia sẻ skill trong ~/.agents với Claude Code",
+    "linksHelp": "Liên kết từng skill vào ~/.claude/skills. Khi tắt, chỉ những liên kết này bị xóa.",
+    "linksSummaryOn": "{count, plural, =0 {Chưa liên kết.} other {Đã liên kết #.}}",
+    "linksSummaryOff": "{count, plural, =0 {Không có gì để liên kết.} other {Có thể liên kết #.}}",
+    "linksConflicts": "{count, plural, other {Bỏ qua #.}}",
+    "linksFailed": "Không thể cập nhật liên kết skill.",
+    "readByPath": "Đọc khi được nhắc tới",
+    "readByPathHelp": "Claude Code không tự tải skill trong .agents. Khi bạn nhắc tới skill này, Claude sẽ đọc SKILL.md của nó.",
+    "linksConflictsTitle": "Tên đã dùng trong ~/.claude/skills: {names}"
   },
   "savedPrompts": {
     "title": "Prompt",

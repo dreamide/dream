@@ -1,15 +1,8 @@
-import { FolderGit2, FolderOpen, Package, Plus, RotateCw } from "lucide-react";
+import { FolderOpen, Package, Plus, RotateCw } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { MessageResponse } from "@/components/ai-elements/message";
 import { Button } from "@/components/ui/button";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -17,9 +10,9 @@ import { cn } from "@/lib/utils";
 import type { AiProvider, ProviderSkill } from "@/types/ide";
 import { getProjectHostId } from "../../../../electron/shared/persisted-state-codec.js";
 import { fetchProviderSkills } from "../chat/provider-skills";
-import { useIdeStore } from "../ide-store";
 import { PROVIDER_PRESENTATION, ProviderIcon } from "../provider-presentation";
 import { useOpenLocalPath } from "../ssh/use-open-local-path";
+import { ClaudeSkillLinksPanel } from "./claude-skill-links-panel";
 import { CreateSkillDialog } from "./create-skill-dialog";
 import {
   readSkillFileRequest,
@@ -36,24 +29,16 @@ const SKILL_PROVIDERS: AiProvider[] = [
   "antigravity",
 ];
 
-const NO_PROJECT_VALUE = "__none__";
-
 /**
- * Settings > Skills: what each agent CLI will load for a project, read the
- * way that CLI reads it. Skills live on disk (or in the provider's own
- * config), so this page lists and scaffolds them rather than storing them.
+ * Settings > Skills: the personal, plugin and built-in skills each agent CLI
+ * loads on the home Host, read the way that CLI reads it. Project skills
+ * belong to a project and show in its composer, not here. Skills live on
+ * disk (or in the provider's own config), so this page lists and scaffolds
+ * them rather than storing them.
  */
 export const SkillsSettingsSection = () => {
   const t = useTranslations("skills");
-  const openProjects = useIdeStore((state) => state.projects);
-  // A standalone chat's folder is not a project anyone picks.
-  const projects = useMemo(
-    () => openProjects.filter((project) => !project.standalone),
-    [openProjects],
-  );
-  const activeProjectId = useIdeStore((state) => state.activeProjectId);
   const [provider, setProvider] = useState<AiProvider>("anthropic");
-  const [projectId, setProjectId] = useState<string | null>(activeProjectId);
   const [skills, setSkills] = useState<ProviderSkill[]>([]);
   const [errors, setErrors] = useState<string[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -67,17 +52,7 @@ export const SkillsSettingsSection = () => {
   const [showCreateDialog, setShowCreateDialog] = useState(false);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
 
-  // null is an explicit "no project" choice; only a project that has since
-  // been removed falls back to the active one.
-  const project =
-    projectId === null
-      ? null
-      : (projects.find((item) => item.id === projectId) ??
-        projects.find((item) => item.id === activeProjectId) ??
-        null);
-  const projectPath = project?.path ?? "";
-  // No project: the home Host's skills.
-  const hostId = getProjectHostId(project);
+  const hostId = getProjectHostId(null);
   const openLocalPath = useOpenLocalPath();
 
   const load = useCallback(
@@ -87,7 +62,7 @@ export const SkillsSettingsSection = () => {
       try {
         const result = await fetchProviderSkills(
           provider,
-          { hostId, projectPath },
+          { hostId, projectPath: "" },
           { force },
         );
         setSkills(result.skills);
@@ -96,7 +71,7 @@ export const SkillsSettingsSection = () => {
         setIsLoading(false);
       }
     },
-    [hostId, projectPath, provider],
+    [hostId, provider],
   );
 
   useEffect(() => {
@@ -122,7 +97,6 @@ export const SkillsSettingsSection = () => {
     readSkillFileRequest(
       {
         path: selectedPath,
-        projectPath: projectPath || undefined,
         provider,
       },
       hostId,
@@ -144,7 +118,7 @@ export const SkillsSettingsSection = () => {
     return () => {
       cancelled = true;
     };
-  }, [hostId, projectPath, provider, selectedPath, t]);
+  }, [hostId, provider, selectedPath, t]);
 
   const grouped = useMemo(() => {
     const groups = new Map<string, ProviderSkill[]>();
@@ -203,8 +177,7 @@ export const SkillsSettingsSection = () => {
   const openFolder = (skill: ProviderSkill) => {
     const target = skill.directory || skill.path;
     if (target) {
-      // A project on an SSH host has its skills there, not here.
-      openLocalPath(target, project?.id ?? null);
+      openLocalPath(target, null);
     }
   };
 
@@ -262,37 +235,14 @@ export const SkillsSettingsSection = () => {
             ))}
           </TabsList>
         </Tabs>
-        <Select
-          onValueChange={(value) => {
-            if (typeof value === "string") {
-              setProjectId(value === NO_PROJECT_VALUE ? null : value);
-              setSelectedKey(null);
-            }
-          }}
-          value={project?.id ?? NO_PROJECT_VALUE}
-        >
-          <SelectTrigger className="h-8 w-auto max-w-[280px] text-xs">
-            <SelectValue placeholder={t("project")}>
-              <span className="flex items-center gap-1.5">
-                <FolderGit2 className="size-3.5 shrink-0 text-muted-foreground" />
-                <span className="truncate">
-                  {project ? project.name : t("noProject")}
-                </span>
-              </span>
-            </SelectValue>
-          </SelectTrigger>
-          <SelectContent className="text-xs">
-            <SelectItem className="text-xs" value={NO_PROJECT_VALUE}>
-              {t("noProject")}
-            </SelectItem>
-            {projects.map((item) => (
-              <SelectItem className="text-xs" key={item.id} value={item.id}>
-                {item.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
       </div>
+
+      {provider === "anthropic" ? (
+        <ClaudeSkillLinksPanel
+          hostId={hostId}
+          onChanged={() => void load(true)}
+        />
+      ) : null}
 
       {errors.length > 0 ? (
         <div className="rounded-md border border-warning/40 bg-warning/10 p-3 text-xs">
@@ -391,6 +341,14 @@ export const SkillsSettingsSection = () => {
                     <span className="rounded border border-surface-200 px-1.5 py-0.5 text-[10px] text-muted-foreground uppercase tracking-wide dark:border-surface-700">
                       {scopeLabel(selectedSkill.scope)}
                     </span>
+                    {selectedSkill.readByPath ? (
+                      <span
+                        className="rounded border border-surface-200 px-1.5 py-0.5 text-[10px] text-muted-foreground uppercase tracking-wide dark:border-surface-700"
+                        title={t("readByPathHelp")}
+                      >
+                        {t("readByPath")}
+                      </span>
+                    ) : null}
                     {selectedSkill.userInvocationOnly ? (
                       <span className="rounded border border-surface-200 px-1.5 py-0.5 text-[10px] text-muted-foreground uppercase tracking-wide dark:border-surface-700">
                         {t("userInvocationOnly")}
@@ -486,7 +444,7 @@ export const SkillsSettingsSection = () => {
           onClose={() => setShowCreateDialog(false)}
           onCreated={() => void load(true)}
           hostId={hostId}
-          projectPath={projectPath || null}
+          projectPath={null}
         />
       ) : null}
     </div>

@@ -1,12 +1,18 @@
 import { HOST_ROUTES } from "../shared/host-routes.js";
 import { handleJsonRoute } from "./shared/json-route.js";
 import { registerRoute } from "./shared/register-route.js";
-import { listProviderSkills } from "./skills/index.js";
+import {
+  getClaudeSkillLinkStatus,
+  setClaudeSkillLinksEnabled,
+} from "./skills/claude-links.js";
+import { invalidateSkillCache, listProviderSkills } from "./skills/index.js";
 import { createSkill, setSkillEnabled } from "./skills/manage.js";
 import { readSkillFile } from "./skills/read.js";
 import {
+  claudeSkillLinksRequestSchema,
   createSkillRequestSchema,
   readSkillRequestSchema,
+  setClaudeSkillLinksRequestSchema,
   setSkillEnabledRequestSchema,
   skillsRequestSchema,
 } from "./skills/schemas.js";
@@ -89,6 +95,36 @@ export const registerSkillsRoutes = (app) => {
         ...SKILL_ROUTE,
         errorMessage: "Updating the skill failed.",
         invalidMessage: "Invalid skill update request.",
+      },
+    ),
+  );
+
+  registerRoute(app, HOST_ROUTES.claudeSkillLinks, (c) =>
+    handleJsonRoute(
+      c,
+      claudeSkillLinksRequestSchema,
+      () => getClaudeSkillLinkStatus(),
+      {
+        ...SKILL_ROUTE,
+        errorMessage: "Reading the Claude Code skill links failed.",
+        invalidMessage: "Invalid Claude Code skill links request.",
+      },
+    ),
+  );
+
+  registerRoute(app, HOST_ROUTES.setClaudeSkillLinks, (c) =>
+    handleJsonRoute(
+      c,
+      setClaudeSkillLinksRequestSchema,
+      async (data) => {
+        const status = await setClaudeSkillLinksEnabled(data.enabled);
+        invalidateSkillCache("anthropic");
+        return status;
+      },
+      {
+        ...SKILL_ROUTE,
+        errorMessage: "Updating the Claude Code skill links failed.",
+        invalidMessage: "Invalid Claude Code skill links update.",
       },
     ),
   );

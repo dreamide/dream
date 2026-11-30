@@ -570,8 +570,6 @@
     "badgeCommand": "命令",
     "title": "技能",
     "description": "每個代理程式為專案載入的技能，依該代理程式自己的方式讀取。在聊天中以 $名稱 提及技能。",
-    "project": "專案",
-    "noProject": "無專案",
     "refresh": "重新整理",
     "newSkill": "新增技能",
     "empty": "找不到技能",
@@ -611,7 +609,16 @@
     "scopePlugin": "外掛",
     "scopeAdmin": "受管理",
     "command": "命令",
-    "userInvocationOnly": "僅手動"
+    "userInvocationOnly": "僅手動",
+    "linksLabel": "與 Claude Code 共用 ~/.agents 技能",
+    "linksHelp": "將每個技能連結到 ~/.claude/skills。關閉後只會移除這些連結。",
+    "linksSummaryOn": "{count, plural, =0 {未連結。} other {已連結 # 個。}}",
+    "linksSummaryOff": "{count, plural, =0 {沒有可連結的項目。} other {可連結 # 個。}}",
+    "linksConflicts": "{count, plural, other {已略過 # 個。}}",
+    "linksFailed": "無法更新技能連結。",
+    "readByPath": "提及時讀取",
+    "readByPathHelp": "Claude Code 不會自行載入 .agents 技能。提及此技能時，Claude 會讀取它的 SKILL.md。",
+    "linksConflictsTitle": "~/.claude/skills 中已有同名項目：{names}"
   },
   "savedPrompts": {
     "title": "提示詞",

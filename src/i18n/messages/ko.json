@@ -570,8 +570,6 @@
     "badgeCommand": "명령",
     "title": "스킬",
     "description": "각 에이전트가 프로젝트에서 불러오는 스킬을 해당 에이전트와 같은 방식으로 표시합니다. 채팅에서 $이름 으로 언급하세요.",
-    "project": "프로젝트",
-    "noProject": "프로젝트 없음",
     "refresh": "새로고침",
     "newSkill": "새 스킬",
     "empty": "스킬이 없습니다",
@@ -611,7 +609,16 @@
     "scopePlugin": "플러그인",
     "scopeAdmin": "관리됨",
     "command": "명령",
-    "userInvocationOnly": "수동만"
+    "userInvocationOnly": "수동만",
+    "linksLabel": "~/.agents 스킬을 Claude Code와 공유",
+    "linksHelp": "각 스킬을 ~/.claude/skills에 연결합니다. 끄면 이 링크만 제거됩니다.",
+    "linksSummaryOn": "{count, plural, =0 {연결 없음.} other {#개 연결됨.}}",
+    "linksSummaryOff": "{count, plural, =0 {연결할 항목 없음.} other {#개 연결 가능.}}",
+    "linksConflicts": "{count, plural, other {#개 건너뜀.}}",
+    "linksFailed": "스킬 링크를 업데이트하지 못했습니다.",
+    "readByPath": "언급 시 읽음",
+    "readByPathHelp": "Claude Code는 .agents 스킬을 직접 불러오지 않습니다. 이 스킬을 언급하면 Claude가 SKILL.md를 읽습니다.",
+    "linksConflictsTitle": "~/.claude/skills에서 이미 사용 중인 이름: {names}"
   },
   "savedPrompts": {
     "title": "프롬프트",

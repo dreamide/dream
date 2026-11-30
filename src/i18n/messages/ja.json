@@ -570,8 +570,6 @@
     "badgeCommand": "コマンド",
     "title": "スキル",
     "description": "各エージェントがプロジェクトで読み込むスキルを、そのエージェントと同じ方法で一覧します。チャットでは $名前 で呼び出せます。",
-    "project": "プロジェクト",
-    "noProject": "プロジェクトなし",
     "refresh": "更新",
     "newSkill": "新しいスキル",
     "empty": "スキルが見つかりません",
@@ -611,7 +609,16 @@
     "scopePlugin": "プラグイン",
     "scopeAdmin": "管理対象",
     "command": "コマンド",
-    "userInvocationOnly": "手動のみ"
+    "userInvocationOnly": "手動のみ",
+    "linksLabel": "~/.agents のスキルを Claude Code と共有",
+    "linksHelp": "各スキルを ~/.claude/skills にリンクします。オフにするとこれらのリンクだけが削除されます。",
+    "linksSummaryOn": "{count, plural, =0 {リンクなし。} other {# 件リンク済み。}}",
+    "linksSummaryOff": "{count, plural, =0 {リンク対象なし。} other {# 件をリンク可能。}}",
+    "linksConflicts": "{count, plural, other {# 件スキップ。}}",
+    "linksFailed": "スキルのリンクを更新できませんでした。",
+    "readByPath": "メンション時に読み込み",
+    "readByPathHelp": "Claude Code は .agents のスキルを自分では読み込みません。このスキルをメンションすると、Claude が SKILL.md を読みます。",
+    "linksConflictsTitle": "~/.claude/skills で使用済みの名前: {names}"
   },
   "savedPrompts": {
     "title": "プロンプト",

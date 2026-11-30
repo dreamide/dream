@@ -161,14 +161,20 @@ test("discoverClaudeSkills merges user and project roots with user precedence an
   await writeSkill(path.join(project, ".claude", "skills"), "nested", {
     description: "Nested skill",
   });
-  // Codex location: Claude Code does not read it.
+  // Shared locations Claude Code does not read: listed, but read on mention.
   await writeSkill(
     path.join(tempRoot, "repo", ".agents", "skills"),
-    "codex-only",
+    "shared-project",
     {
-      description: "Not for Claude",
+      description: "Project .agents skill",
     },
   );
+  await writeSkill(path.join(home, ".agents", "skills"), "shared-user", {
+    description: "User .agents skill",
+  });
+  await writeSkill(path.join(home, ".agents", "skills"), "deploy", {
+    description: "Shadowed by Claude's own",
+  });
   await fs.mkdir(path.join(tempRoot, "repo", ".claude"), { recursive: true });
   await fs.writeFile(
     path.join(tempRoot, "repo", ".claude", "settings.json"),
@@ -179,9 +185,21 @@ test("discoverClaudeSkills merges user and project roots with user precedence an
 
   const { skills } = await discoverClaudeSkills({ projectPath: project });
   const byName = Object.fromEntries(skills.map((s) => [s.name, s]));
-  assert.deepEqual(Object.keys(byName).sort(), ["deploy", "nested", "test"]);
+  assert.deepEqual(Object.keys(byName).sort(), [
+    "deploy",
+    "nested",
+    "shared-project",
+    "shared-user",
+    "test",
+  ]);
   assert.equal(byName.deploy.description, "User deploy");
   assert.equal(byName.deploy.scope, "user");
+  assert.equal(byName.deploy.readByPath, undefined);
+  assert.equal(byName["shared-user"].readByPath, true);
+  assert.equal(byName["shared-user"].scope, "user");
+  assert.equal(byName["shared-user"].source, "agents");
+  assert.equal(byName["shared-project"].readByPath, true);
+  assert.equal(byName["shared-project"].scope, "project");
   assert.equal(byName.test.enabled, false);
   assert.equal(byName.nested.userInvocationOnly, true);
   assert.equal(byName.nested.scope, "project");

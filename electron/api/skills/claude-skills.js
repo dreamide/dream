@@ -9,6 +9,12 @@
  * The Agent SDK's init handshake only reports skill names, so the same
  * locations are scanned directly. The user root wins on name collisions,
  * matching the CLI's enterprise > personal > project precedence.
+ *
+ * Skills in `~/.agents/skills` and in `.agents/skills` up the project tree
+ * are listed after Claude's own, marked `readByPath`: Claude cannot load
+ * them, so a mention points it at the SKILL.md to read instead. A personal
+ * one linked into `~/.claude/skills` (claude-links.js) is found there first
+ * and loads natively.
  */
 
 import path from "node:path";
@@ -115,6 +121,26 @@ export const discoverClaudeSkills = async ({ projectPath } = {}) => {
       }),
     );
   }
+  const agentsRoots = [
+    scanSkillRoot({
+      directory: path.join(getHomeDirectory(), ".agents", "skills"),
+      scope: "user",
+      source: "agents",
+    }),
+    ...ancestors.map((directory) =>
+      scanSkillRoot({
+        directory: path.join(directory, ".agents", "skills"),
+        maxDepth: 2,
+        scope: "project",
+        source: "agents",
+      }),
+    ),
+  ].map((scan) =>
+    scan.then((skills) =>
+      skills.map((skill) => ({ ...skill, readByPath: true })),
+    ),
+  );
+  roots.push(...agentsRoots);
 
   const [overrides, ...results] = await Promise.all([
     readClaudeSkillOverrides({ ancestors, configDirectory }),

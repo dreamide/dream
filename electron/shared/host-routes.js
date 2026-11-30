@@ -396,6 +396,16 @@ export const HOST_ROUTES = Object.freeze(
       path: "/api/skills/set-enabled",
       remote: "manage",
     },
+    claudeSkillLinks: {
+      method: "POST",
+      path: "/api/skills/claude-links",
+      remote: "view",
+    },
+    setClaudeSkillLinks: {
+      method: "POST",
+      path: "/api/skills/claude-links/set",
+      remote: "manage",
+    },
     mcpImportCandidates: {
       method: "POST",
       path: "/api/mcp-servers/import-candidates",

@@ -125,8 +125,10 @@ import type {
   remoteSessionRevokeRequestSchema,
 } from "../../electron/api/remote-access-routes.js";
 import type {
+  claudeSkillLinksRequestSchema,
   createSkillRequestSchema,
   readSkillRequestSchema,
+  setClaudeSkillLinksRequestSchema,
   setSkillEnabledRequestSchema,
   skillsRequestSchema,
 } from "../../electron/api/skills/schemas.js";
@@ -389,6 +391,22 @@ export interface SkillFileContents {
 
 export interface CreateSkillResponse {
   paths: string[];
+}
+
+/** Links from `~/.claude/skills` to personal `~/.agents/skills` skills. */
+export interface ClaudeSkillLinkStatus {
+  agentsDirectory: string;
+  /** Already reachable from `~/.claude/skills` through the user's own link. */
+  alreadyAvailable: string[];
+  claudeDirectory: string;
+  /** Skipped: `~/.claude/skills` already has something with this name. */
+  conflicts: { name: string; path: string }[];
+  enabled: boolean;
+  errors: string[];
+  /** Links this host created and manages. */
+  linked: string[];
+  /** Would be linked when linking is turned on. */
+  pending: string[];
 }
 
 export interface TerminalStartResponse {
@@ -714,6 +732,14 @@ export const API_ROUTES = {
     Input<typeof setSkillEnabledRequestSchema>,
     { ok: true }
   >("setSkillEnabled"),
+  claudeSkillLinks: route<
+    Input<typeof claudeSkillLinksRequestSchema>,
+    ClaudeSkillLinkStatus
+  >("claudeSkillLinks"),
+  setClaudeSkillLinks: route<
+    Input<typeof setClaudeSkillLinksRequestSchema>,
+    ClaudeSkillLinkStatus
+  >("setClaudeSkillLinks"),
 
   // Chat
   chatTitle: route<Input<typeof chatTitleRequestBodySchema>, ChatTitleResponse>(

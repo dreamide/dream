@@ -44,6 +44,12 @@ export const setSkillEnabledRequestSchema = z.object({
   provider: providerSchema,
 });
 
+export const claudeSkillLinksRequestSchema = z.object({});
+
+export const setClaudeSkillLinksRequestSchema = z.object({
+  enabled: z.boolean(),
+});
+
 export const readSkillRequestSchema = z.object({
   mcpServers: z.array(z.any()).optional(),
   path: z.string().min(1),

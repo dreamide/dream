@@ -65,6 +65,26 @@ test("Claude plan appends Skill tool / Read instructions", () => {
   );
 });
 
+test("Claude plan points at the SKILL.md of a skill it cannot load", () => {
+  const plan = planSkillDispatch({
+    provider: "anthropic",
+    skills: [
+      {
+        enabled: true,
+        name: "shared",
+        path: "/home/.agents/skills/shared/SKILL.md",
+        readByPath: true,
+      },
+    ],
+    text: "$shared",
+  });
+  assert.match(
+    plan.instruction,
+    /"shared": read its instructions at \/home\/\.agents\/skills\/shared\/SKILL\.md with the Read tool/,
+  );
+  assert.doesNotMatch(plan.instruction, /Skill tool/);
+});
+
 test("OpenCode plan points at the skill tool", () => {
   const plan = planSkillDispatch({
     provider: "opencode",

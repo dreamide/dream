@@ -16,11 +16,14 @@
  *   through an AI SDK provider that prefixes every user turn with `Human:`,
  *   so a leading `/name` would never reach its slash parser. Skills with
  *   `disable-model-invocation` cannot be loaded by Claude's Skill tool, so
- *   the model is pointed at the SKILL.md path to read instead.
+ *   the model is pointed at the SKILL.md path to read instead, as it is for
+ *   skills Claude cannot load at all (`readByPath`: a `.agents/skills`
+ *   skill, listed for Claude by claude-skills.js).
  * - slash: the prompt is prefixed with `/name` (Cursor, Antigravity), by
  *   the Turn prompt (turn-prompt.js) once the prompt is built.
  */
 
+import path from "node:path";
 import { getProviderCapabilities } from "../../shared/provider-capabilities.js";
 import { listProviderSkills } from "../skills/index.js";
 import { getLatestUserMessage } from "./turn-prompt.js";
@@ -91,7 +94,11 @@ const describeSkill = (skill) =>
 export const buildSkillInstruction = (skills, style) => {
   const lines = ["Skills the user asked for in this message:"];
   for (const skill of skills) {
-    if (
+    if (skill.readByPath && skill.path) {
+      lines.push(
+        `- "${skill.name}"${describeSkill(skill)}: read its instructions at ${skill.path} with the Read tool and follow them for this request. Paths in it are relative to ${path.dirname(skill.path)}.`,
+      );
+    } else if (
       style.readUserInvocationOnly &&
       skill.userInvocationOnly &&
       skill.path

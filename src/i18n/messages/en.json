@@ -570,8 +570,6 @@
     "badgeCommand": "Command",
     "title": "Skills",
     "description": "What each agent loads for a project, read the way that agent reads it. Mention a skill in chat with $name.",
-    "project": "Project",
-    "noProject": "No project",
     "refresh": "Refresh",
     "newSkill": "New skill",
     "empty": "No skills found",
@@ -611,7 +609,16 @@
     "scopePlugin": "Plugin",
     "scopeAdmin": "Managed",
     "command": "Command",
-    "userInvocationOnly": "Manual only"
+    "userInvocationOnly": "Manual only",
+    "linksLabel": "Share ~/.agents skills with Claude Code",
+    "linksHelp": "Links each skill into ~/.claude/skills. Turning this off removes only those links.",
+    "linksSummaryOn": "{count, plural, =0 {None linked.} other {# linked.}}",
+    "linksSummaryOff": "{count, plural, =0 {Nothing to link.} other {# to link.}}",
+    "linksConflicts": "{count, plural, other {# skipped.}}",
+    "linksFailed": "The skill links could not be updated.",
+    "readByPath": "Read when mentioned",
+    "readByPathHelp": "Claude Code does not load .agents skills itself. When you mention this skill, Claude reads its SKILL.md.",
+    "linksConflictsTitle": "Name already used in ~/.claude/skills: {names}"
   },
   "savedPrompts": {
     "title": "Prompts",

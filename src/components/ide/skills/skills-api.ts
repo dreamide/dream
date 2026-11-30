@@ -57,7 +57,28 @@ export const setSkillEnabledRequest = async (
   invalidateProviderSkills();
 };
 
-export type { SkillFileContents } from "@/lib/api-client";
+export type {
+  ClaudeSkillLinkStatus,
+  SkillFileContents,
+} from "@/lib/api-client";
+
+export const fetchClaudeSkillLinksRequest = (hostId: string) =>
+  skillRequest(
+    apiClient.claudeSkillLinks({}, { hostId }),
+    "Reading the Claude Code skill links failed.",
+  );
+
+export const setClaudeSkillLinksRequest = async (
+  enabled: boolean,
+  hostId: string,
+) => {
+  const status = await skillRequest(
+    apiClient.setClaudeSkillLinks({ enabled }, { hostId }),
+    "Updating the Claude Code skill links failed.",
+  );
+  invalidateProviderSkills();
+  return status;
+};
 
 export const readSkillFileRequest = (
   input: ApiRequestOf<"readSkill">,
