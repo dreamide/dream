@@ -482,7 +482,7 @@ test("discoverAntigravitySkills discovers system skills from builtin directory",
   assert.equal(skill.source, "gemini");
 });
 
-test("discoverAntigravitySkills enforces precedence order: project > user > plugin > system", async () => {
+test("discoverAntigravitySkills ranks the workspace above ~/.gemini/config and built-in skills", async () => {
   const projectSkills = path.join(project, ".gemini", "skills");
   const userSkills = path.join(home, ".gemini", "config", "skills");
   const pluginSkills = path.join(
@@ -531,6 +531,47 @@ test("discoverAntigravitySkills enforces precedence order: project > user > plug
   assert.equal(foundUser.description, "User version");
 });
 
+test("discoverAntigravitySkills lets the CLI's own user roots outrank the workspace", async () => {
+  const projectSkills = path.join(project, ".gemini", "skills");
+  const cliUserSkills = path.join(home, ".gemini", "skills");
+  await writeSkill(projectSkills, "shared-skill", {
+    description: "Project version",
+  });
+  await writeSkill(cliUserSkills, "shared-skill", {
+    description: "CLI user version",
+  });
+
+  const result = await discoverAntigravitySkills({ projectPath: project });
+  const found = result.skills.filter((s) => s.name === "shared-skill");
+  assert.equal(found.length, 1);
+  assert.equal(found[0].scope, "user");
+  assert.equal(found[0].description, "CLI user version");
+});
+
+test("discoverAntigravitySkills scans one level deep like the CLI", async () => {
+  const projectSkills = path.join(project, ".agents", "skills");
+  await writeSkill(projectSkills, "top-level-skill");
+  await writeSkill(path.join(projectSkills, "database"), "nested-skill");
+
+  const result = await discoverAntigravitySkills({ projectPath: project });
+  const names = result.skills.map((s) => s.name);
+  assert.ok(names.includes("top-level-skill"));
+  assert.ok(!names.includes("nested-skill"));
+});
+
+test("discoverAntigravitySkills reports a malformed config.json instead of ignoring it", async () => {
+  const configDir = path.join(home, ".gemini", "config");
+  await writeSkill(
+    path.join(configDir, "plugins", "some-plugin", "skills"),
+    "plugin-skill",
+  );
+  await fs.writeFile(path.join(configDir, "config.json"), "{ not json");
+
+  const result = await discoverAntigravitySkills();
+  assert.equal(result.errors.length, 1);
+  assert.match(result.errors[0], /config\.json/);
+  assert.ok(result.skills.some((s) => s.name === "some-plugin:plugin-skill"));
+});
 test("discoverAntigravitySkills discovers skills from workspace directory aliases (.agent, _agents, _agent)", async () => {
   const agentDir = path.join(project, ".agent", "skills");
   const underAgentsDir = path.join(tempRoot, "repo", "_agents", "skills");

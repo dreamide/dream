@@ -8,7 +8,14 @@
  *   `~/.agents/skills`, and user plugins under `~/.gemini/config/plugins` and `~/.gemini/antigravity-cli/plugins`.
  * - System roots: `~/.gemini/antigravity-cli/builtin/skills`.
  *
- * Precedence order: project > user > plugin > system.
+ * Precedence follows the CLI's documented order: the CLI's own user roots
+ * (`~/.gemini/antigravity-cli/skills`, `~/.gemini/skills`) win over the
+ * workspace, which wins over the personal `~/.gemini/config/skills` root, then
+ * built-in skills. Plugin skills are named `<plugin>:<skill>` so they do not
+ * compete for a name with the others.
+ *
+ * Each root is scanned one level deep (`<root>/<name>/SKILL.md`), as the CLI
+ * does.
  */
 
 import { promises as fs } from "node:fs";
@@ -39,6 +46,9 @@ const WORKSPACE_PLUGIN_ROOTS = [
   { directory: ["_agent", "plugins"], source: "agents" },
 ];
 
+// The CLI only loads `<root>/<name>/SKILL.md`; nested skills need a manifest.
+const SKILL_SCAN_DEPTH = 1;
+
 const PLUGIN_MANIFEST_FILENAMES = [
   [".antigravity-plugin", "plugin.json"],
   [".gemini-plugin", "plugin.json"],
@@ -55,33 +65,40 @@ export const getAntigravityCliDirectory = () =>
   process.env.GEMINI_CLI_DIR?.trim() ||
   path.join(getHomeDirectory(), ".gemini", "antigravity-cli");
 
-export const readAntigravityConfig = async (configDir) => {
-  const configPath = path.join(configDir, "config.json");
-  const text = await readTextFileIfSmall(configPath);
+/**
+ * Reads a small JSON object file. Returns null when the file is missing; a
+ * file that exists but is not a JSON object also returns null and records why
+ * in `errors`, so a broken config is reported instead of silently ignored.
+ */
+const readJsonObjectFile = async (filePath, errors) => {
+  const text = await readTextFileIfSmall(filePath);
   if (text === null) {
     return null;
   }
   try {
     const parsed = JSON.parse(text);
-    return parsed && typeof parsed === "object" ? parsed : null;
-  } catch {
-    return null;
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      return parsed;
+    }
+    errors.push(`Ignored ${filePath}: expected a JSON object.`);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    errors.push(`Could not parse ${filePath}: ${reason}`);
   }
+  return null;
 };
 
-const readPluginManifest = async (pluginDir) => {
+export const readAntigravityConfig = (configDir, errors) =>
+  readJsonObjectFile(path.join(configDir, "config.json"), errors);
+
+const readPluginManifest = async (pluginDir, errors) => {
   for (const relativePath of PLUGIN_MANIFEST_FILENAMES) {
-    const manifestPath = path.join(pluginDir, ...relativePath);
-    const text = await readTextFileIfSmall(manifestPath);
-    if (text !== null) {
-      try {
-        const parsed = JSON.parse(text);
-        if (parsed && typeof parsed === "object") {
-          return parsed;
-        }
-      } catch {
-        // Continue checking fallback manifest paths
-      }
+    const manifest = await readJsonObjectFile(
+      path.join(pluginDir, ...relativePath),
+      errors,
+    );
+    if (manifest) {
+      return manifest;
     }
   }
   return null;
@@ -92,6 +109,7 @@ export const scanPluginSkillsDirectory = async ({
   defaultScope = "plugin",
   defaultSource = "gemini",
   directory,
+  errors,
 }) => {
   const root = path.resolve(directory);
   if (!(await directoryExists(root))) {
@@ -123,7 +141,7 @@ export const scanPluginSkillsDirectory = async ({
     if (typeof configPlugin?.enabled === "boolean") {
       enabled = configPlugin.enabled;
     } else {
-      const manifest = await readPluginManifest(pluginDir);
+      const manifest = await readPluginManifest(pluginDir, errors);
       if (manifest?.disabled === true) {
         enabled = false;
       }
@@ -131,6 +149,7 @@ export const scanPluginSkillsDirectory = async ({
 
     const discovered = await scanSkillRoot({
       directory: skillsDir,
+      maxDepth: SKILL_SCAN_DEPTH,
       scope: defaultScope,
       source: defaultSource,
     });
@@ -159,11 +178,22 @@ export const discoverAntigravitySkills = async ({ projectPath } = {}) => {
   const home = getHomeDirectory();
   const configDir = getAntigravityConfigDirectory();
   const cliDir = getAntigravityCliDirectory();
-  const config = await readAntigravityConfig(configDir);
+  const errors = [];
+  const config = await readAntigravityConfig(configDir, errors);
 
   const ancestors = projectPath
     ? await collectProjectAncestors(projectPath)
     : [];
+
+  const scanRoot = (directory, scope, source) =>
+    scanSkillRoot({ directory, maxDepth: SKILL_SCAN_DEPTH, scope, source });
+  const scanPlugins = (directory, source) =>
+    scanPluginSkillsDirectory({
+      config,
+      defaultSource: source,
+      directory,
+      errors,
+    });
 
   const projectSkillPromises = [];
   const projectPluginPromises = [];
@@ -171,100 +201,69 @@ export const discoverAntigravitySkills = async ({ projectPath } = {}) => {
   for (const ancestor of ancestors) {
     for (const root of WORKSPACE_SKILL_ROOTS) {
       projectSkillPromises.push(
-        scanSkillRoot({
-          directory: path.join(ancestor, ...root.directory),
-          scope: "project",
-          source: root.source,
-        }),
+        scanRoot(
+          path.join(ancestor, ...root.directory),
+          "project",
+          root.source,
+        ),
       );
     }
 
     for (const root of WORKSPACE_PLUGIN_ROOTS) {
       projectPluginPromises.push(
-        scanPluginSkillsDirectory({
-          config,
-          defaultScope: "plugin",
-          defaultSource: root.source,
-          directory: path.join(ancestor, ...root.directory),
-        }),
+        scanPlugins(path.join(ancestor, ...root.directory), root.source),
       );
     }
   }
 
-  const userSkillPromises = [
-    scanSkillRoot({
-      directory: path.join(configDir, "skills"),
-      scope: "user",
-      source: "gemini",
-    }),
-    scanSkillRoot({
-      directory: path.join(cliDir, "skills"),
-      scope: "user",
-      source: "gemini",
-    }),
-    scanSkillRoot({
-      directory: path.join(home, ".gemini", "skills"),
-      scope: "user",
-      source: "gemini",
-    }),
-    scanSkillRoot({
-      directory: path.join(home, ".agents", "skills"),
-      scope: "user",
-      source: "agents",
-    }),
+  // The CLI's own user roots outrank the workspace.
+  const cliUserSkillPromises = [
+    scanRoot(path.join(cliDir, "skills"), "user", "gemini"),
+    scanRoot(path.join(home, ".gemini", "skills"), "user", "gemini"),
+  ];
+
+  // The personal roots shared with the Antigravity App rank below the
+  // workspace.
+  const personalSkillPromises = [
+    scanRoot(path.join(configDir, "skills"), "user", "gemini"),
+    scanRoot(path.join(home, ".agents", "skills"), "user", "agents"),
   ];
 
   const userPluginPromises = [
-    scanPluginSkillsDirectory({
-      config,
-      defaultScope: "plugin",
-      defaultSource: "gemini",
-      directory: path.join(configDir, "plugins"),
-    }),
-    scanPluginSkillsDirectory({
-      config,
-      defaultScope: "plugin",
-      defaultSource: "gemini",
-      directory: path.join(cliDir, "plugins"),
-    }),
+    scanPlugins(path.join(configDir, "plugins"), "gemini"),
+    scanPlugins(path.join(cliDir, "plugins"), "gemini"),
   ];
 
   const systemSkillPromises = [
-    scanSkillRoot({
-      directory: path.join(cliDir, "builtin", "skills"),
-      scope: "system",
-      source: "gemini",
-    }),
+    scanRoot(path.join(cliDir, "builtin", "skills"), "system", "gemini"),
   ];
 
   const [
+    cliUserSkillResults,
     projectSkillResults,
-    userSkillResults,
+    personalSkillResults,
     projectPluginResults,
     userPluginResults,
     systemSkillResults,
   ] = await Promise.all([
+    Promise.all(cliUserSkillPromises),
     Promise.all(projectSkillPromises),
-    Promise.all(userSkillPromises),
+    Promise.all(personalSkillPromises),
     Promise.all(projectPluginPromises),
     Promise.all(userPluginPromises),
     Promise.all(systemSkillPromises),
   ]);
 
-  const projectSkills = projectSkillResults.flat();
-  const userSkills = userSkillResults.flat();
-  const pluginSkills = [
+  // dedupeSkillsByName keeps the first occurrence, so this order is the
+  // precedence order.
+  const combined = [
+    ...cliUserSkillResults.flat(),
+    ...projectSkillResults.flat(),
+    ...personalSkillResults.flat(),
     ...projectPluginResults.flat(),
     ...userPluginResults.flat(),
-  ];
-  const systemSkills = systemSkillResults.flat();
-
-  const combined = [
-    ...projectSkills,
-    ...userSkills,
-    ...pluginSkills,
-    ...systemSkills,
+    ...systemSkillResults.flat(),
   ];
 
-  return { errors: [], skills: sortSkills(dedupeSkillsByName(combined)) };
+  return { errors, skills: sortSkills(dedupeSkillsByName(combined)) };
 };
