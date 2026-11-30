@@ -28,7 +28,8 @@ export const spawnCursorAcp = async ({ cwd, permissionMode } = {}) => {
   return new AcpConnection(
     spawn(launch.command, args, {
       cwd,
-      env: process.env,
+      // Model discovery also authenticates, including during app startup.
+      env: { ...process.env, NO_OPEN_BROWSER: "1" },
       shell: launch.shell ?? false,
       stdio: ["pipe", "pipe", "pipe"],
       windowsHide: true,
@@ -37,8 +38,23 @@ export const spawnCursorAcp = async ({ cwd, permissionMode } = {}) => {
   );
 };
 
-export const authenticateCursorAcp = (connection) =>
-  connection.request("authenticate", { methodId: "cursor_login" });
+export class CursorAcpAuthenticationError extends Error {
+  constructor() {
+    super(
+      "Cursor Agent could not authenticate. Run `cursor-agent login` in a terminal and try again.",
+    );
+    this.name = "CursorAcpAuthenticationError";
+  }
+}
+
+export const authenticateCursorAcp = async (connection) => {
+  try {
+    await connection.request("authenticate", { methodId: "cursor_login" });
+  } catch {
+    // Cursor may include a one-time browser login URL in the RPC error.
+    throw new CursorAcpAuthenticationError();
+  }
+};
 
 const initializeCursorAcp = async (connection) => {
   await connection.request("initialize", {

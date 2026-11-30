@@ -10,7 +10,11 @@ import {
   isAntigravityCliAvailable,
 } from "./antigravity-cli.js";
 import { readCodexAccessToken, readCodexModelsCache } from "./codex-auth.js";
-import { fetchCursorAcpModels, toDreamCursorModelId } from "./cursor-acp.js";
+import {
+  CursorAcpAuthenticationError,
+  fetchCursorAcpModels,
+  toDreamCursorModelId,
+} from "./cursor-acp.js";
 import {
   getCursorCliUnavailableMessage,
   getCursorCliVersion,
@@ -290,8 +294,10 @@ export const fetchCursorModels = ({ force = false } = {}) =>
           }),
         );
         if (models.length > 0) return sortCursorModelOptions(models);
-      } catch {
-        // Not logged in, or an older Cursor without ACP model listing.
+      } catch (error) {
+        // Keep the user's model picks when authentication fails.
+        if (error instanceof CursorAcpAuthenticationError) throw error;
+        // Older Cursor builds may not support ACP model listing.
       }
       // Auto still works, so offer it alone.
       return sortCursorModelOptions(createCursorDefaultModels());
