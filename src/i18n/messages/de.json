@@ -1024,6 +1024,7 @@
     "checkForUpdates": "Nach Updates suchen",
     "upToDate": "Du bist auf dem neuesten Stand",
     "updateReady": "Update bereit zur Installation",
+    "updateReadyVersion": "Dream {version} ist bereit zur Installation",
     "updatesDisabled": "Update-Prüfungen sind in dieser Version nicht verfügbar",
     "checkingUpdate": "Aktualisierung wird überprüft",
     "downloadingPercent": "Herunterladen von {percent}%",

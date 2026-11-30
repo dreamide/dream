@@ -1024,6 +1024,7 @@
     "checkForUpdates": "检查更新",
     "upToDate": "已是最新版本",
     "updateReady": "更新已准备好安装",
+    "updateReadyVersion": "Dream {version} 已准备好安装",
     "updatesDisabled": "此构建版本无法检查更新",
     "checkingUpdate": "检查更新",
     "downloadingPercent": "正在下载{percent}%",

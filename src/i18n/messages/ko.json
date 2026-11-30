@@ -1024,6 +1024,7 @@
     "checkForUpdates": "업데이트 확인",
     "upToDate": "최신 버전입니다",
     "updateReady": "업데이트를 설치할 준비가 되었습니다",
+    "updateReadyVersion": "Dream {version}을(를) 설치할 준비가 되었습니다",
     "updatesDisabled": "이 빌드에서는 업데이트를 확인할 수 없습니다",
     "checkingUpdate": "업데이트 확인 중",
     "downloadingPercent": "{percent}% 다운로드 중",

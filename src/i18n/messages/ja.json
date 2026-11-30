@@ -1024,6 +1024,7 @@
     "checkForUpdates": "アップデートを確認",
     "upToDate": "最新バージョンです",
     "updateReady": "アップデートをインストールできます",
+    "updateReadyVersion": "Dream {version} をインストールできます",
     "updatesDisabled": "このビルドではアップデートを確認できません",
     "checkingUpdate": "アップデートを確認しています",
     "downloadingPercent": "{percent}% をダウンロード中",

@@ -24,7 +24,13 @@ export const SettingsVersionButton = ({ version }: { version: string }) => {
           toast.success(updatesT("upToDate"));
           break;
         case "downloaded":
-          toast.success(updatesT("updateReady"));
+          toast.success(
+            status.updateVersion
+              ? updatesT("updateReadyVersion", {
+                  version: status.updateVersion,
+                })
+              : updatesT("updateReady"),
+          );
           break;
         case "available":
         case "downloading":

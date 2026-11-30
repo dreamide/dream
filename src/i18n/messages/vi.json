@@ -1024,6 +1024,7 @@
     "checkForUpdates": "Kiểm tra cập nhật",
     "upToDate": "Bạn đang dùng phiên bản mới nhất",
     "updateReady": "Bản cập nhật đã sẵn sàng để cài đặt",
+    "updateReadyVersion": "Dream {version} đã sẵn sàng để cài đặt",
     "updatesDisabled": "Không thể kiểm tra cập nhật trong bản dựng này",
     "checkingUpdate": "Đang kiểm tra cập nhật",
     "downloadingPercent": "Đang tải xuống {percent}%",

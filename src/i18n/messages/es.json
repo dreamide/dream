@@ -1024,6 +1024,7 @@
     "checkForUpdates": "Buscar actualizaciones",
     "upToDate": "Estás al día",
     "updateReady": "Actualización lista para instalar",
+    "updateReadyVersion": "Dream {version} está listo para instalar",
     "updatesDisabled": "La búsqueda de actualizaciones no está disponible en esta compilación",
     "checkingUpdate": "Comprobando actualización",
     "downloadingPercent": "Descargando {percent}%",
