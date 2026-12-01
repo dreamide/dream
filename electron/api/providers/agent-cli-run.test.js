@@ -153,24 +153,24 @@ describe("runAgentCli", () => {
 
 describe("one-shot runners on runAgentCli", () => {
   afterEach(() => {
-    vi.doUnmock("./cursor-cli.js");
+    vi.doUnmock("./antigravity-cli.js");
     vi.resetModules();
   });
 
-  it("stops a hung Cursor one-shot after timeoutMs", async () => {
-    vi.doMock("./cursor-cli.js", async (importOriginal) => ({
+  it("stops a hung Antigravity one-shot after timeoutMs", async () => {
+    vi.doMock("./antigravity-cli.js", async (importOriginal) => ({
       ...(await importOriginal()),
-      resolveCursorCliLaunch: async () => fakeLaunch("hang"),
+      resolveAntigravityCliLaunch: async () => fakeLaunch("hang"),
     }));
-    const { runCursorPrompt } = await import("./generate-text.js");
+    const { runAntigravityPrompt } = await import("./generate-text.js");
 
     await expect(
-      runCursorPrompt({
-        model: "auto",
+      runAntigravityPrompt({
+        model: "gemini-3.8-pro",
         projectPath: process.cwd(),
         prompt: "Title this",
         timeoutMs: 1000,
       }),
-    ).rejects.toThrow("Cursor request timed out after 1000ms.");
+    ).rejects.toThrow("Antigravity request timed out after 1000ms.");
   }, 15_000);
 });

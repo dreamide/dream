@@ -59,27 +59,6 @@ const providers = {
     ),
     name: "Claude",
   },
-  cursor: {
-    createUrl: (text: string) => {
-      const url = new URL("https://cursor.com/link/prompt");
-      url.searchParams.set("text", text);
-      return url.toString();
-    },
-    icon: (
-      <svg
-        version="1.1"
-        viewBox="0 0 466.73 532.09"
-        xmlns="http://www.w3.org/2000/svg"
-      >
-        <title>Cursor</title>
-        <path
-          d="M457.43,125.94L244.42,2.96c-6.84-3.95-15.28-3.95-22.12,0L9.3,125.94c-5.75,3.32-9.3,9.46-9.3,16.11v247.99c0,6.65,3.55,12.79,9.3,16.11l213.01,122.98c6.84,3.95,15.28,3.95,22.12,0l213.01-122.98c5.75-3.32,9.3-9.46,9.3-16.11v-247.99c0-6.65-3.55-12.79-9.3-16.11h-.01ZM444.05,151.99l-205.63,356.16c-1.39,2.4-5.06,1.42-5.06-1.36v-233.21c0-4.66-2.49-8.97-6.53-11.31L24.87,145.67c-2.4-1.39-1.42-5.06,1.36-5.06h411.26c5.84,0,9.49,6.33,6.57,11.39h-.01Z"
-          fill="currentColor"
-        />
-      </svg>
-    ),
-    name: "Cursor",
-  },
   github: {
     createUrl: (url: string) => url,
     icon: (
@@ -315,16 +294,3 @@ export const OpenInv0 = (props: OpenInv0Props) => {
   );
 };
 
-export type OpenInCursorProps = ComponentProps<typeof DropdownMenuItem>;
-
-export const OpenInCursor = (props: OpenInCursorProps) => {
-  const commonT = useTranslations("common");
-  const { query } = useOpenInContext();
-  return (
-    <DropdownMenuItem render={<a className="flex items-center gap-2" href={providers.cursor.createUrl(query)} rel="noopener" target="_blank" />} {...props}>
-        <span className="shrink-0">{providers.cursor.icon}</span>
-        <span className="flex-1">{commonT("openIn")} {providers.cursor.name}</span>
-        <ExternalLinkIcon className="size-4 shrink-0" />
-    </DropdownMenuItem>
-  );
-};

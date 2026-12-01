@@ -490,7 +490,7 @@ test("Stop releases a stalled provider and finalizes its partial transcript", as
           () =>
             streamAgentTurn({
               abortSignal,
-              provider: "cursor",
+              provider: "grok",
               messages: [],
               execute: async (turn) => {
                 turn.text("Partial answer");
@@ -556,7 +556,7 @@ test("streamAgentTurn drops an error raised after the client aborted", async () 
   const controller = new AbortController();
   const response = streamAgentTurn({
     abortSignal: controller.signal,
-    provider: "cursor",
+    provider: "grok",
     messages: [],
     execute: async () => {
       controller.abort();

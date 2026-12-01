@@ -93,7 +93,7 @@ const normalizeTransport = (rawType, hasUrl) => {
 };
 
 /**
- * Normalizes a JSON-style MCP entry (Claude / Cursor shape).
+ * Normalizes a JSON-style MCP entry (Claude shape).
  */
 const normalizeJsonServer = (name, raw) => {
   if (!isRecord(raw)) {
@@ -231,28 +231,6 @@ export const collectMcpImportSources = async ({ projectPath } = {}) => {
       path: codexUserPath,
       servers: collectJsonServers(codexUser.mcp_servers, normalizeCodexServer),
     });
-  }
-
-  const cursorUserPath = path.join(home, ".cursor", "mcp.json");
-  const cursorUser = await readJsonFile(cursorUserPath);
-  if (cursorUser) {
-    sources.push({
-      kind: "cursorUser",
-      path: cursorUserPath,
-      servers: collectJsonServers(cursorUser.mcpServers),
-    });
-  }
-
-  if (projectPath) {
-    const cursorProjectPath = path.join(projectPath, ".cursor", "mcp.json");
-    const cursorProject = await readJsonFile(cursorProjectPath);
-    if (cursorProject) {
-      sources.push({
-        kind: "cursorProject",
-        path: cursorProjectPath,
-        servers: collectJsonServers(cursorProject.mcpServers),
-      });
-    }
   }
 
   return sources;

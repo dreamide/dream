@@ -10,7 +10,6 @@ import {
   normalizeModelSpeed,
   normalizeModelSpeedTiers,
   normalizeReasoningEfforts,
-  sortCursorModelOptions,
 } from "./model-options.js";
 
 test("returns reasoning efforts only for reasoning-capable OpenAI models", () => {
@@ -55,7 +54,7 @@ test("limits Grok reasoning efforts to grok models without composer", () => {
   ]);
   assert.deepEqual(getModelReasoningEfforts("grok", "grok-composer"), []);
   assert.deepEqual(getModelReasoningEfforts("grok", "composer-1"), []);
-  assert.deepEqual(getModelReasoningEfforts("cursor", "grok-4"), []);
+  assert.deepEqual(getModelReasoningEfforts("opencode", "grok-4"), []);
 });
 
 test("offers reasoning efforts for Antigravity models appropriately", () => {
@@ -198,19 +197,6 @@ test("dedupes model options by id while merging labels, efforts, and context win
         reasoningEfforts: ["low", "high"],
       },
     ],
-  );
-});
-
-test("sorts Cursor models with auto first, composer second, then original order", () => {
-  const sorted = sortCursorModelOptions([
-    { id: "gpt-5.4", label: "GPT-5.4" },
-    { id: "composer", label: "Composer" },
-    { id: "auto", label: "Cursor Auto" },
-    { id: "sonnet", label: "Sonnet" },
-  ]);
-  assert.deepEqual(
-    sorted.map((model) => model.id),
-    ["auto", "composer", "gpt-5.4", "sonnet"],
   );
 });
 

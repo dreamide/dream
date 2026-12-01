@@ -1,6 +1,6 @@
 // The ACP (Agent Client Protocol) translator: one implementation for every
 // provider that speaks ACP, with the provider-specific policy behind the
-// `adapter` seam (Cursor and Grok today). ACP session updates become calls
+// `adapter` seam (Grok today). ACP session updates become calls
 // on the agent turn.
 import path from "node:path";
 import { getOrchestrationToolName } from "../../shared/tool-call.js";

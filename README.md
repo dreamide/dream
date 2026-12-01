@@ -16,15 +16,14 @@ Dream is a desktop IDE for working with multiple AI coding agents.
 - Work on other machines: [SSH and paired hosts](docs/desktop-connections.md), and
   [`dream-host`](docs/host-service.md) to keep agents running without the desktop app
 - Agent Skills: type `$` in the composer to pick a skill the selected agent can load
-  (Claude Code, Codex, OpenCode and Cursor skill folders are discovered the way each
-  CLI discovers them); browse, toggle and scaffold skills in Settings > Skills
+  (Claude Code, Codex, OpenCode and Antigravity skill folders are discovered the way
+  each CLI discovers them); browse, toggle and scaffold skills in Settings > Skills
 
 ## Requirements
 At least one supported agent CLI:
 - Codex
 - Claude Code
 - OpenCode
-- Cursor Agent
 - Grok Build
 - Google Antigravity
 

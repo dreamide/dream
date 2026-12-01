@@ -88,9 +88,12 @@ written. The originals are in git history:
 
 ## Providers
 
-- Cursor and Antigravity get no Dream-managed MCP servers (`mcp: false`), so
-  neither can initiate delegation. (was AGY-01, antigravity-provider.md;
+- Antigravity gets no Dream-managed MCP servers (`mcp: false`), so it cannot
+  initiate delegation. (was AGY-01, antigravity-provider.md;
   ORCH-05, host-orchestration.md)
+- A queued, failed or interrupted run saved for the removed Cursor provider is
+  not moved to Grok; retrying it fails with "Unknown agent provider: cursor".
+  (was RC-01, remove-cursor.md)
 - Antigravity's `ask` permission mode runs `--mode plan`; interactive mid-turn
   approval was deferred. (was AGY-01, antigravity-provider.md)
 - Antigravity gets attachments only as text descriptions, not files it can
@@ -102,8 +105,7 @@ written. The originals are in git history:
 - One-shot agent CLI runs: no caller passes a `signal`, so chat titles and git
   text cannot be stopped; Grok's `timeoutMs` bounds only the prompt request
   (initialize, authenticate and session creation keep the 30-second ACP
-  default); Cursor still passes the prompt as an argument through `cmd.exe` on
-  Windows; and the ACP connection and Codex app server keep their own spawn and
+  default); and the ACP connection and Codex app server keep their own spawn and
   lifetime (Codex's stderr tail is 20,000 characters, the shared one 64,000).
   (was ARC14-04, review-20261114.md)
 - Claude credentials: a 429 refreshes the token (rotating the refresh token);
@@ -300,7 +302,7 @@ network, platform, provider or a person looking at the running app.
 
 ### Live providers
 
-- Stopping a turn in Codex, OpenCode, Cursor and Grok, once while it starts and
+- Stopping a turn in Codex, OpenCode and Grok, once while it starts and
   once mid-answer. (was ARC17-09, review-20261117.md)
 - Two Codex chats in two projects at once, each using the browser on its own
   project's tabs. (was ARC17-06, review-20261117.md)

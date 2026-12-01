@@ -462,48 +462,6 @@ export const dedupeModelOptions = (models) => {
 };
 
 /**
- * @param {ModelOption} model
- * @returns {number}
- */
-const getCursorModelPriority = (model) => {
-  const id = model.id.trim().toLowerCase();
-  const label = model.label.trim().toLowerCase();
-  const searchable = `${id} ${label}`;
-
-  if (id === "auto" || id === "cursor-auto" || label === "cursor auto") {
-    return 0;
-  }
-
-  if (
-    id === "composer" ||
-    id === "cursor-composer" ||
-    /\bcomposer\b/.test(searchable)
-  ) {
-    return 1;
-  }
-
-  return 2;
-};
-
-/**
- * Auto first, composer second, the rest in their original order.
- * @param {ModelOption[]} models
- * @returns {ModelOption[]}
- */
-export const sortCursorModelOptions = (models) =>
-  models
-    .map((model, index) => ({
-      index,
-      model,
-      priority: getCursorModelPriority(model),
-    }))
-    .sort(
-      (left, right) =>
-        left.priority - right.priority || left.index - right.index,
-    )
-    .map(({ model }) => model);
-
-/**
  * The alias the Claude Code CLI is launched with. Unlike
  * `normalizeClaudeCodeModelId` (which keeps full ids for display), a full
  * id that names a family collapses to that family's alias, and an empty id

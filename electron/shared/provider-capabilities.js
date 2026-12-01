@@ -60,7 +60,6 @@ export const PROVIDER_IDS = [
   "openai",
   "anthropic",
   "opencode",
-  "cursor",
   "grok",
   "antigravity",
 ];
@@ -111,18 +110,6 @@ export const PROVIDER_CAPABILITIES = {
     },
     usageLimits: true,
     browserTools: "project-url",
-  },
-  cursor: {
-    label: "Cursor Agent",
-    modelSwitchInSession: false,
-    nativeFork: false,
-    toolsFixedAtSessionStart: false,
-    selectedModelsSetting: "cursorSelectedModels",
-    modelAliases: null,
-    mcp: false,
-    skills: { dispatch: "slash" },
-    usageLimits: false,
-    browserTools: "none",
   },
   grok: {
     label: "Grok Build",

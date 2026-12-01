@@ -5,7 +5,6 @@ import openCodeLogo from "@/assets/opencode.svg";
 import {
   AnthropicIcon,
   AntigravityIcon,
-  CursorIcon,
   GrokIcon,
   OpenAiIcon,
   OpenCodeIcon,
@@ -56,13 +55,6 @@ export const PROVIDER_PRESENTATION: Record<AiProvider, ProviderPresentation> = {
     Icon: OpenCodeIcon,
     cardMark: { logoSrc: openCodeLogo },
     groupsModels: true,
-  },
-  cursor: {
-    label: "Cursor",
-    runtimeLabel: "Cursor Agent CLI",
-    Icon: CursorIcon,
-    cardMark: { iconClassName: "size-4 text-foreground" },
-    groupsModels: false,
   },
   grok: {
     label: "Grok Build",

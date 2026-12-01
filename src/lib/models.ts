@@ -9,7 +9,6 @@ import {
   type ModelOption,
   normalizeModelSpeed,
   normalizeModelSpeedTiers,
-  sortCursorModelOptions,
 } from "../../electron/shared/model-options.js";
 
 export type { ModelSpeed, ReasoningEffort };
@@ -25,7 +24,6 @@ export {
   type ModelOption,
   normalizeModelSpeed,
   normalizeModelSpeedTiers,
-  sortCursorModelOptions,
 };
 
 /**

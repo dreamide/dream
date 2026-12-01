@@ -6,7 +6,6 @@ const providerSchema = z.enum([
   "openai",
   "anthropic",
   "opencode",
-  "cursor",
   "grok",
   "antigravity",
 ]);

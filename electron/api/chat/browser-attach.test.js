@@ -38,7 +38,6 @@ test("each Provider's capability names its mechanism", () => {
     {
       anthropic: "in-process",
       antigravity: "none",
-      cursor: "none",
       grok: "project-url",
       openai: "shared-url",
       opencode: "project-url",

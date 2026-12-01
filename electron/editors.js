@@ -65,16 +65,6 @@ const KNOWN_EDITORS = [
     remoteArgs: (target, p) => ["--remote", `ssh-remote+${target}`, p],
   },
   {
-    id: "cursor",
-    name: "Cursor",
-    win: ["cursor.cmd", "cursor.exe"],
-    mac: ["/Applications/Cursor.app/Contents/Resources/app/bin/cursor"],
-    linux: ["cursor"],
-    args: (p) => [p],
-    // A folder on an SSH host opens through the editor's own Remote-SSH.
-    remoteArgs: (target, p) => ["--remote", `ssh-remote+${target}`, p],
-  },
-  {
     id: "windsurf",
     name: "Windsurf",
     win: ["windsurf.cmd", "windsurf.exe"],

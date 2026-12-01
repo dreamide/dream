@@ -45,8 +45,8 @@ const CODEX = {
   runtimeDescription: "RUNTIME",
   systemPrompt: "SYS",
 };
-const CURSOR = {
-  label: "Cursor Agent",
+const GROK = {
+  label: "Grok Build",
   runtimeDescription: "RUNTIME",
   systemPrompt: "SYS",
 };
@@ -130,7 +130,7 @@ describe("what a turn sends", () => {
       name: "a slash-dispatched skill leads a resumed prompt",
       input: {
         ...base,
-        form: CURSOR,
+        form: GROK,
         messages: conversation,
         resumed: true,
         skillSlashCommand: "deploy",
@@ -141,7 +141,7 @@ describe("what a turn sends", () => {
       name: "a slash-dispatched skill leads a reconstructed prompt",
       input: {
         ...base,
-        form: CURSOR,
+        form: GROK,
         messages: conversation,
         resumed: false,
         skillSlashCommand: "deploy",
@@ -155,7 +155,7 @@ describe("what a turn sends", () => {
       name: "a long reconstructed history is bounded, oldest first",
       input: {
         ...base,
-        form: CURSOR,
+        form: GROK,
         messages: longHistory,
         resumed: false,
       },
@@ -163,14 +163,14 @@ describe("what a turn sends", () => {
         assert.ok(prompt.length <= RECONSTRUCTED_PROMPT_BOUND.maxChars);
         assert.ok(
           prompt.includes(
-            "[Conversation transcript truncated to fit Cursor Agent input limits.]",
+            "[Conversation transcript truncated to fit Grok Build input limits.]",
           ),
         );
         assert.ok(!prompt.includes("Question 0\n"));
         assert.ok(prompt.includes("USER:\nLATEST"));
         assert.ok(
           prompt.includes(
-            "[bash output truncated to fit Cursor Agent input limits]",
+            "[bash output truncated to fit Grok Build input limits]",
           ),
         );
         assert.ok(prompt.endsWith(`REFS\n\nATT\n\n${CONTINUE}`));
@@ -180,7 +180,7 @@ describe("what a turn sends", () => {
       name: "a resumed prompt is not bounded",
       input: {
         ...base,
-        form: CURSOR,
+        form: GROK,
         messages: [makeTextMessage("user", "x".repeat(800_000))],
         resumed: true,
       },

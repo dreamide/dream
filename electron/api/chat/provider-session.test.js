@@ -215,8 +215,7 @@ describe("resuming a saved session", () => {
       ).resumeSessionId;
     for (const id of ["openai", "anthropic", "opencode", "antigravity"])
       assert.equal(await resumes(id), "native", id);
-    for (const id of ["cursor", "grok"])
-      assert.equal(await resumes(id), null, id);
+    assert.equal(await resumes("grok"), null, "grok");
 
     // A session saved before speeds were recorded counts as standard speed.
     const legacy = createCatalog({

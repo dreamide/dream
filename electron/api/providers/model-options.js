@@ -19,7 +19,6 @@ export {
   normalizeModelSpeed,
   normalizeModelSpeedTiers,
   normalizeReasoningEfforts,
-  sortCursorModelOptions,
 } from "../../shared/model-options.js";
 
 const normalizeContextWindow = (value) =>

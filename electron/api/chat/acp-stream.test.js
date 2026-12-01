@@ -1,6 +1,6 @@
 // The ACP translator, driven through a fake adapter and connection: ACP
 // session updates in, turn chunks out. This is the table every ACP
-// provider (Cursor, Grok) is judged against.
+// provider (Grok) is judged against.
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import { resolveToolApproval } from "../tool-approvals.js";

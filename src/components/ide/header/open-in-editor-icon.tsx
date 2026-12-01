@@ -1,5 +1,4 @@
 import { ExternalLink, TerminalSquare } from "lucide-react";
-import cursorIcon from "material-icon-theme/icons/cursor.svg";
 import sublimeIcon from "material-icon-theme/icons/sublime.svg";
 import vimIcon from "material-icon-theme/icons/vim.svg";
 import powershellIcon from "@/assets/powershell.svg";
@@ -170,10 +169,6 @@ export const OpenInEditorIcon = ({
 }) => {
   if (editor.id === "vscode") {
     return <VscodeMark />;
-  }
-
-  if (editor.id === "cursor") {
-    return <EditorImageMark src={cursorIcon} />;
   }
 
   if (editor.id in JETBRAINS_MARKS) {

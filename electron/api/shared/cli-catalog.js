@@ -113,7 +113,7 @@ export const createCliCatalog = ({ now, readVersion, resolvePath }) => {
       ),
 
     /**
-     * A fact derived from the CLIs (which of several binaries is Cursor's),
+     * A fact derived from the CLIs (which of several binaries is Antigravity's),
      * under the same policy.
      * @template T
      * @param {string} name

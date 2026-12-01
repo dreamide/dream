@@ -156,7 +156,7 @@ export const buildSkillFromFile = ({
 /**
  * Finds `<root>/**\/SKILL.md` up to `maxDepth` directory levels below root.
  * Depth 1 is the standard `<root>/<name>/SKILL.md` layout; deeper levels
- * cover synced (`synced/<id>/<name>`) and nested (`apps/web/.cursor/skills`)
+ * cover synced (`synced/<id>/<name>`) and nested (`apps/web/.agents/skills`)
  * layouts used by some clients.
  */
 export const scanSkillRoot = async ({

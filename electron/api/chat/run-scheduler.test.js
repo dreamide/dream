@@ -473,7 +473,7 @@ test("delegated tasks deduplicate, retain results across service restart, and en
   const providers = {
     get: (id) => ({
       id,
-      mcp: id !== "cursor",
+      mcp: id !== "antigravity",
       checkReady: async () =>
         id === "grok" ? { message: "Not installed." } : null,
     }),

@@ -12,7 +12,6 @@ import {
   parseCodexSkillsListResponse,
   scanCodexSkillDirectories,
 } from "./codex-skills.js";
-import { discoverCursorSkills } from "./cursor-skills.js";
 import { parseOpenCodeDebugSkills } from "./opencode-skills.js";
 import {
   collectProjectAncestors,
@@ -336,30 +335,6 @@ test("parseOpenCodeDebugSkills classifies built-ins, user and project skills", (
   assert.equal(byName.astro.source, "agents");
   assert.equal(byName.local.scope, "project");
   assert.equal(byName.local.source, "opencode");
-});
-
-test("discoverCursorSkills reads native and compatibility roots", async () => {
-  await writeSkill(path.join(project, ".cursor", "skills"), "design", {
-    description: "Design",
-  });
-  await writeSkill(
-    path.join(project, "apps", "web", ".cursor", "skills"),
-    "nested",
-    {
-      description: "Nested",
-    },
-  );
-  await writeSkill(path.join(home, ".claude", "skills"), "claude-user", {
-    description: "Claude",
-  });
-  await writeSkill(path.join(home, ".codex", "skills"), "codex-user", {
-    description: "Codex",
-  });
-  const { skills } = await discoverCursorSkills({ projectPath: project });
-  assert.deepEqual(
-    skills.map((s) => s.name),
-    ["claude-user", "codex-user", "design"],
-  );
 });
 
 test("dedupeSkillsByName keeps the first occurrence case-insensitively", () => {

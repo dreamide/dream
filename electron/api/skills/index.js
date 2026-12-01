@@ -15,7 +15,6 @@ import {
 } from "./claude-links.js";
 import { discoverClaudeSkills } from "./claude-skills.js";
 import { discoverCodexSkills } from "./codex-skills.js";
-import { discoverCursorSkills } from "./cursor-skills.js";
 import { discoverOpenCodeSkills } from "./opencode-skills.js";
 import { setSkillWatchHandler, watchSkillRoots } from "./watch.js";
 
@@ -38,7 +37,6 @@ const discoverClaudeSkillsWithLinks = async (options) => {
 const DISCOVERERS = {
   antigravity: discoverAntigravitySkills,
   anthropic: discoverClaudeSkillsWithLinks,
-  cursor: discoverCursorSkills,
   openai: discoverCodexSkills,
   opencode: discoverOpenCodeSkills,
 };

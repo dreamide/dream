@@ -359,12 +359,7 @@ export interface UsageLimitsResponse {
   status?: "ok" | "unavailable";
 }
 
-export type McpImportSourceKind =
-  | "claudeUser"
-  | "claudeProject"
-  | "codexUser"
-  | "cursorUser"
-  | "cursorProject";
+export type McpImportSourceKind = "claudeUser" | "claudeProject" | "codexUser";
 
 export interface McpImportCandidate {
   args: string[];

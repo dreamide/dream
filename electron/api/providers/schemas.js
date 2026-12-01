@@ -7,7 +7,6 @@ import { PROVIDER_IDS } from "../../shared/provider-capabilities.js";
 export const CLI_UPDATE_PROVIDERS = /** @type {const} */ ([
   "anthropic",
   "antigravity",
-  "cursor",
   "grok",
   "openai",
   "opencode",

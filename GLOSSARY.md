@@ -943,8 +943,9 @@ the name, and otherwise against the project.
 ## Provider
 
 One of the agent CLIs Dream can run a chat through: `openai` (Codex),
-`anthropic` (Claude Code), `opencode`, `cursor`, `grok`, `antigravity`
-(Google Antigravity). `AiProvider`.
+`anthropic` (Claude Code), `opencode`, `grok` (Grok Build), `antigravity`
+(Google Antigravity). `AiProvider`. Cursor, which became Grok Build, was
+removed; what was saved on it loads on Grok.
 Each has a record in the **provider registry**
 (`electron/api/providers/registry.js`: readiness, stream, one-shot text,
 title model, model and usage fetchers, native fork) built on its row in the
@@ -1005,8 +1006,7 @@ preload and the renderer.
 
 The translator from one provider's native events to agent-turn calls
 (`*-stream.js`). ACP providers share one translator with a smaller
-per-provider adapter behind it (`acp-stream.js` with `cursor-stream.js`
-and `grok-stream.js`). OpenCode's runs over an **OpenCode server** for its
+per-provider adapter behind it (`acp-stream.js` with `grok-stream.js`). OpenCode's runs over an **OpenCode server** for its
 turn (`electron/api/providers/opencode-server.js`). That module is the only
 place Dream starts one, for one-shot prompts and usage reads too, and the
 one rule for whether a saved OpenCode session may be resumed.
@@ -1017,8 +1017,8 @@ completion: it spawns a provider's resolved launch, writes its stdin, hands
 each JSON line of stdout to the caller, keeps the last 64,000 characters of
 stderr, words a spawn failure through the provider's message and a non-zero
 exit as the stderr tail or "`<X>` CLI exited with code N", and on a timeout
-or an aborted signal stops the process tree and rejects. The Codex, Cursor
-and Antigravity one-shot prompts (`generate-text.js`) and the Antigravity
+or an aborted signal stops the process tree and rejects. The Codex and
+Antigravity one-shot prompts (`generate-text.js`) and the Antigravity
 turn run on it; the provider supplies arguments and translation.
 Antigravity's prompt input (argv or stdin) and result-status error are in
 `antigravity-cli.js`. Long-lived JSON-RPC processes (ACP connection, Codex

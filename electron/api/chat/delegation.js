@@ -9,7 +9,6 @@ const providerId = z.enum([
   "openai",
   "anthropic",
   "opencode",
-  "cursor",
   "grok",
   "antigravity",
 ]);

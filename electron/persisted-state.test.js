@@ -597,6 +597,101 @@ test("a v0.21.0 database drops the task pipeline on upgrade", async () => {
   }
 });
 
+// When the migration retiring the Cursor provider (0011) was generated.
+const RETIRE_CURSOR_MIGRATION_MILLIS = 1796082134437;
+
+test("chats and projects saved on Cursor move to Grok on upgrade", async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), "dream-state-test-"));
+  const databasePath = path.join(directory, "state.db");
+  const timestamp = "2026-11-01T12:00:00.000Z";
+  const project = {
+    ...createProject("project-one", timestamp),
+    model: "auto",
+    provider: "cursor",
+  };
+  const cursorChat = createStoredChat("chat-cursor", project.id, timestamp, {
+    model: "auto",
+    provider: "cursor",
+    remoteConversationId: "cursor-session",
+    remoteConversationModel: "auto",
+    remoteConversationModelSpeed: "standard",
+    remoteConversationProjectPath: project.path,
+  });
+  const codexChat = createStoredChat("chat-codex", project.id, timestamp, {
+    remoteConversationId: "codex-thread",
+    remoteConversationProjectPath: project.path,
+  });
+
+  try {
+    saveWholeState(
+      createState(project, {
+        chats: [cursorChat, codexChat],
+        messagesByChatId: { [cursorChat.id]: [], [codexChat.id]: [] },
+      }),
+      { databasePath },
+    );
+    const database = getPersistedStateDatabase({ databasePath });
+    const insertSession = database.prepare(
+      "INSERT INTO provider_sessions (chat_id, provider, payload) VALUES (?, ?, '{}')",
+    );
+    insertSession.run(cursorChat.id, "cursor");
+    insertSession.run(codexChat.id, "openai");
+    database
+      .prepare(
+        "INSERT INTO config (key, value, updated_at) VALUES ('settings.cursorSelectedModels', '[\"auto\"]', ?)",
+      )
+      .run(timestamp);
+    database.exec(
+      `DELETE FROM __drizzle_migrations WHERE created_at >= ${RETIRE_CURSOR_MIGRATION_MILLIS}`,
+    );
+    closePersistedStateDatabase();
+
+    const loaded = loadPersistedFullState({ databasePath });
+    const chatsById = Object.fromEntries(
+      loaded.chats.map((chat) => [chat.id, chat]),
+    );
+    assert.equal(loaded.projects[0].provider, "grok");
+    assert.equal(chatsById[cursorChat.id].provider, "grok");
+    assert.equal(chatsById[cursorChat.id].remoteConversationId, null);
+    assert.equal(chatsById[cursorChat.id].remoteConversationProjectPath, null);
+    assert.equal(chatsById[codexChat.id].provider, "openai");
+    assert.equal(chatsById[codexChat.id].remoteConversationId, "codex-thread");
+
+    const upgraded = getPersistedStateDatabase({ databasePath });
+    // The rows themselves move, not just their decoding: the host writes
+    // raw chat rows back after a turn.
+    const cursorChatRow = JSON.parse(
+      upgraded
+        .prepare("SELECT metadata FROM chats WHERE id = ?")
+        .get(cursorChat.id).metadata,
+    );
+    assert.equal(cursorChatRow.modelSelection.provider, "grok");
+    assert.equal(cursorChatRow.remoteConversation, undefined);
+    assert.deepEqual(
+      upgraded
+        .prepare("SELECT chat_id, provider FROM provider_sessions")
+        .all()
+        .map((row) => ({ ...row })),
+      [{ chat_id: codexChat.id, provider: "openai" }],
+    );
+    assert.equal(
+      upgraded
+        .prepare(
+          "SELECT key FROM config WHERE key = 'settings.cursorSelectedModels'",
+        )
+        .get(),
+      undefined,
+    );
+    const snapshot = upgraded
+      .prepare("SELECT snapshot FROM workspace_projects WHERE project_id = ?")
+      .get(project.id);
+    assert.equal(JSON.parse(snapshot.snapshot).provider, "grok");
+  } finally {
+    closePersistedStateDatabase();
+    await rm(directory, { force: true, recursive: true });
+  }
+});
+
 test("saved tasks from a pre-release build carry over as saved prompts", async () => {
   const directory = await mkdtemp(path.join(tmpdir(), "dream-state-test-"));
   const databasePath = path.join(directory, "state.db");
@@ -719,7 +814,7 @@ test("new-chat and text generation settings survive a persistence round trip", a
           defaultGitGenerationModelSpeed: "fast",
           defaultGitGenerationReasoningEffort: null,
           defaultPermissionMode: "ask",
-          disabledProviders: ["cursor"],
+          disabledProviders: ["antigravity"],
         },
       },
       { databasePath },
@@ -729,7 +824,7 @@ test("new-chat and text generation settings survive a persistence round trip", a
     assert.equal(loaded.settings.defaultGitGenerationModelSpeed, "fast");
     assert.equal(loaded.settings.defaultGitGenerationReasoningEffort, null);
     assert.equal(loaded.settings.defaultPermissionMode, "ask");
-    assert.deepEqual(loaded.settings.disabledProviders, ["cursor"]);
+    assert.deepEqual(loaded.settings.disabledProviders, ["antigravity"]);
   } finally {
     closePersistedStateDatabase();
     await rm(directory, { force: true, recursive: true });
@@ -788,14 +883,13 @@ const FULL_SETTINGS = {
   defaultModelSpeed: "fast",
   defaultPermissionMode: "ask",
   defaultReasoningEffort: "high",
-  disabledProviders: ["cursor"],
+  disabledProviders: ["antigravity"],
   changeCheckpoints: false,
   chatNotifications: false,
   chatNotificationSound: true,
   expandToolCalls: true,
   followAgentBrowser: true,
   groupToolCalls: true,
-  cursorSelectedModels: ["cursor-composer"],
   grokSelectedModels: ["grok-4"],
   keybindings: { newChat: "Mod+Shift+n", toggleSidePanel: null },
   locale: "fr",

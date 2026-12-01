@@ -78,6 +78,13 @@
       "when": 1795838409701,
       "tag": "0010_chat_message_text_fts",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1796082134437,
+      "tag": "0011_retire_cursor_provider",
+      "breakpoints": true
     }
   ]
 }

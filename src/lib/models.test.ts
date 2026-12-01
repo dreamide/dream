@@ -10,7 +10,6 @@ import {
   type ModelOption,
   normalizeModelSpeed,
   normalizeModelSpeedTiers,
-  sortCursorModelOptions,
 } from "@/lib/models";
 
 const createOption = (overrides: Partial<ModelOption> = {}): ModelOption => ({
@@ -156,20 +155,6 @@ test("dedupeModelOptions derives a display label when the label echoes the id", 
     { id: "claude-fable-5", label: "Claude Fable 5" },
     { id: "grok-4.5", label: "Grok 4.5" },
   ]);
-});
-
-test("sortCursorModelOptions puts auto first, composer second, rest stable", () => {
-  const sorted = sortCursorModelOptions([
-    createOption({ id: "gpt-5", label: "GPT-5" }),
-    createOption({ id: "cursor-composer", label: "Composer" }),
-    createOption({ id: "sonnet", label: "Sonnet" }),
-    createOption({ id: "auto", label: "Cursor Auto" }),
-  ]);
-
-  assert.deepEqual(
-    sorted.map((model) => model.id),
-    ["auto", "cursor-composer", "gpt-5", "sonnet"],
-  );
 });
 
 test("estimateTokenCount uses four characters per token rounded up", () => {

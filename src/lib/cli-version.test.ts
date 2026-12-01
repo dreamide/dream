@@ -35,7 +35,7 @@ describe("isCliUpdateAvailable", () => {
     );
   });
 
-  it("compares Cursor's date-based versions", () => {
+  it("compares date-based versions with a build hash", () => {
     expect(
       isCliUpdateAvailable("2026.09.18-7ae6800", "2026.09.26-dd393fe"),
     ).toBe(true);

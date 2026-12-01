@@ -33,11 +33,6 @@ import {
   resolveAntigravityCliLaunch,
   resolveAntigravityEffort,
 } from "./antigravity-cli.js";
-import {
-  getCursorCliSpawnErrorMessage,
-  normalizeCursorCliModel,
-  resolveCursorCliLaunch,
-} from "./cursor-cli.js";
 import { runGrokPrompt } from "./grok-acp.js";
 import {
   createOpenCodeSession,
@@ -248,82 +243,6 @@ export const runOpenCodePrompt = async ({
       },
     ),
   );
-};
-
-const getCursorEventText = (event) => {
-  if (!event || typeof event !== "object") {
-    return "";
-  }
-
-  if (event.type === "result" && typeof event.result === "string") {
-    return event.result;
-  }
-
-  if (event.type !== "assistant" || !event.message) {
-    return "";
-  }
-
-  const content = event.message.content;
-  if (Array.isArray(content)) {
-    return content
-      .map((part) =>
-        part?.type === "text" && typeof part.text === "string" ? part.text : "",
-      )
-      .join("");
-  }
-
-  return typeof event.message.text === "string" ? event.message.text : "";
-};
-
-export const runCursorPrompt = async ({
-  model,
-  prompt,
-  projectPath,
-  signal,
-  system,
-  timeoutMs = DEFAULT_TEXT_TIMEOUT_MS,
-}) => {
-  const launch = await resolveCursorCliLaunch();
-  let latestText = "";
-  await runAgentCli({
-    args: [
-      "-p",
-      "--trust",
-      "--output-format",
-      "stream-json",
-      "--mode",
-      "ask",
-      "--model",
-      normalizeCursorCliModel(model),
-      inlineSystemPrompt(system, prompt),
-    ],
-    cwd: projectPath,
-    label: "Cursor",
-    launch,
-    onEvent: (event, run) => {
-      const text = getCursorEventText(event);
-      if (text) {
-        latestText += text;
-        if (event.type === "result") {
-          latestText = text;
-        }
-      }
-
-      if (event?.type === "error") {
-        run.reportError(
-          typeof event.message === "string"
-            ? event.message
-            : typeof event.error === "string"
-              ? event.error
-              : "",
-        );
-      }
-    },
-    signal,
-    spawnErrorMessage: getCursorCliSpawnErrorMessage,
-    timeoutMs,
-  });
-  return latestText;
 };
 
 export const runGrokTextPrompt = ({

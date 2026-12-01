@@ -11,16 +11,6 @@ import {
 } from "./antigravity-cli.js";
 import { readCodexAccessToken, readCodexModelsCache } from "./codex-auth.js";
 import {
-  CursorAcpAuthenticationError,
-  fetchCursorAcpModels,
-  toDreamCursorModelId,
-} from "./cursor-acp.js";
-import {
-  getCursorCliUnavailableMessage,
-  getCursorCliVersion,
-  isCursorCliAvailable,
-} from "./cursor-cli.js";
-import {
   getGrokModelsFromInitializeResult,
   initializeGrokAcp,
   spawnGrokAcp,
@@ -35,13 +25,11 @@ import {
   isVisibleOpenAiModelOption,
   normalizeModelSpeedTiers,
   normalizeReasoningEfforts,
-  sortCursorModelOptions,
 } from "./model-options.js";
 
 const OPENAI_CODEX_CHATGPT_MODELS_URL =
   "https://chatgpt.com/backend-api/codex/models";
 const CODEX_CLIENT_VERSION = "1.0.0";
-const CURSOR_AUTO_MODEL = "auto";
 
 const dedupeAndSort = (models) => {
   return dedupeModelOptions(models)
@@ -107,10 +95,6 @@ const parseOpenCodeModelsOutput = (value, contextWindows = new Map()) => {
     ),
   );
 };
-
-const createCursorDefaultModels = () => [
-  createModelOption("cursor", CURSOR_AUTO_MODEL, "Cursor Auto"),
-];
 
 const getOpenAiModelContextWindow = (entry) => {
   for (const value of [
@@ -263,46 +247,6 @@ export const fetchOpenAiModels = ({ force = false } = {}) =>
       return fetchOpenAiModelsWithCodexChatgpt(accessToken);
     },
     version: () => getCliVersion("codex", { force }),
-  });
-
-export const fetchCursorModels = ({ force = false } = {}) =>
-  readProviderModels({
-    emptyError: "Cursor returned no models.",
-    failedError: "Unable to fetch Cursor models.",
-    isInstalled: () => isCursorCliAvailable({ force }),
-    notInstalledError: getCursorCliUnavailableMessage(),
-    // Chats run over ACP, which only accepts the model ids it lists itself,
-    // so the picker must offer those rather than the flat ids of
-    // `agent models`.
-    read: async () => {
-      try {
-        const models = dedupeModelOptions(
-          (await fetchCursorAcpModels()).flatMap((entry) => {
-            const acpModelId =
-              typeof entry?.modelId === "string" ? entry.modelId.trim() : "";
-            if (!acpModelId) return [];
-            const id = toDreamCursorModelId(acpModelId);
-            const name =
-              typeof entry.name === "string" ? entry.name.trim() : "";
-            return [
-              createModelOption(
-                "cursor",
-                id,
-                id === CURSOR_AUTO_MODEL ? "Cursor Auto" : name || acpModelId,
-              ),
-            ];
-          }),
-        );
-        if (models.length > 0) return sortCursorModelOptions(models);
-      } catch (error) {
-        // Keep the user's model picks when authentication fails.
-        if (error instanceof CursorAcpAuthenticationError) throw error;
-        // Older Cursor builds may not support ACP model listing.
-      }
-      // Auto still works, so offer it alone.
-      return sortCursorModelOptions(createCursorDefaultModels());
-    },
-    version: () => getCursorCliVersion({ force }),
   });
 
 export const fetchGrokModels = ({ force = false } = {}) =>

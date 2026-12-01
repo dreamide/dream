@@ -37,7 +37,7 @@ test("getModelsForProvider trims, dedupes, and drops empty entries", () => {
     "gpt-5",
     "gpt-4o",
   ]);
-  assert.deepEqual(getModelsForProvider("cursor", settings), []);
+  assert.deepEqual(getModelsForProvider("grok", settings), []);
 });
 
 test("getModelsForProvider normalizes anthropic model ids", () => {

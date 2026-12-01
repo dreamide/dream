@@ -16,7 +16,7 @@ const SKILL_DESCRIPTION_MAX_LENGTH = 1024;
 
 /**
  * Where a new skill can be written. "agents" roots are the cross-vendor
- * location read by Codex, OpenCode and Cursor; Claude Code only reads its
+ * location read by Codex and OpenCode; Claude Code only reads its
  * own `.claude/skills`.
  */
 export const SKILL_TARGETS = {

@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   parseAntigravityLatestVersion,
-  parseCursorInstallScriptVersion,
   parseGrokChannel,
   summarizeUpgradeOutput,
 } from "./cli-updates.js";
@@ -27,31 +26,6 @@ describe("parseAntigravityLatestVersion", () => {
     expect(
       parseAntigravityLatestVersion({ tag_name: "not-a-version" }),
     ).toBeNull();
-  });
-});
-
-describe("parseCursorInstallScriptVersion", () => {
-  it("reads the pinned version from the macOS/Linux installer", () => {
-    expect(
-      parseCursorInstallScriptVersion(
-        'DOWNLOAD_URL="https://downloads.cursor.com/lab/2026.09.26-dd393fe/linux/x64/agent-cli-package.tar.gz"',
-      ),
-    ).toBe("2026.09.26-dd393fe");
-  });
-
-  it("reads the pinned version from the Windows installer", () => {
-    expect(
-      parseCursorInstallScriptVersion(
-        "$downloadUrl = 'https://downloads.cursor.com/lab/2026.09.26-dd393fe/'",
-      ),
-    ).toBe("2026.09.26-dd393fe");
-  });
-
-  it("returns null when the installer format changes", () => {
-    expect(
-      parseCursorInstallScriptVersion("<html>Not found</html>"),
-    ).toBeNull();
-    expect(parseCursorInstallScriptVersion(null)).toBeNull();
   });
 });
 

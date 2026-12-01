@@ -34,9 +34,8 @@ const parseVersion = (value: string | null | undefined) => {
 
 /**
  * True when `latest` is a newer release than the installed CLI. Only the
- * numeric part is ordered: suffixes like Cursor's build hash
- * (`2026.09.26-dd393fe`) or prerelease tags are not comparable, except that a
- * prerelease is older than the matching release.
+ * numeric part is ordered: build-hash suffixes or prerelease tags are not
+ * comparable, except that a prerelease is older than the matching release.
  */
 export const isCliUpdateAvailable = (
   installed: string | null | undefined,

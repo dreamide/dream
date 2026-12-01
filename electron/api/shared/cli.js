@@ -79,9 +79,6 @@ const extractMarkedShellPath = (value) => {
 const getCommonCliPathEntries = () => {
   if (process.platform === "win32") {
     const entries = [];
-    if (process.env.LOCALAPPDATA) {
-      entries.push(path.join(process.env.LOCALAPPDATA, "cursor-agent"));
-    }
     if (process.env.APPDATA) {
       entries.push(path.join(process.env.APPDATA, "npm"));
     }

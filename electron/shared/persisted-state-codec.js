@@ -59,6 +59,17 @@ import {
 /** @typedef {import("ai").UIMessage} UIMessage */
 /** @typedef {Record<string, unknown>} UnknownRecord */
 
+/** Cursor became Grok Build; its provider was removed. */
+const RETIRED_CURSOR_PROVIDER = "cursor";
+
+/**
+ * A saved provider id; what was saved on the removed Cursor provider
+ * continues on Grok.
+ * @param {unknown} value
+ */
+const decodeProvider = (value) =>
+  normalizeProvider(value === RETIRED_CURSOR_PROVIDER ? "grok" : value);
+
 // ── Defaults ──────────────────────────────────────────────────────────
 
 export const APP_VIEWS = /** @type {const} */ (["code"]);
@@ -369,7 +380,7 @@ const normalizeStashItem = (value) => {
       value.permissionMode,
       value.agentMode,
     ),
-    provider: normalizeProvider(value.provider),
+    provider: decodeProvider(value.provider),
     reasoningEffort: normalizeReasoningEffort(value.reasoningEffort),
     references: Array.isArray(value.references)
       ? value.references.filter(isProjectReference)
@@ -673,7 +684,7 @@ const normalizeProject = (value, settings) => {
   const hostId = getProjectHostId(value);
 
   const path = asString(value.path);
-  const provider = normalizeProvider(value.provider);
+  const provider = decodeProvider(value.provider);
   const rawModel = asString(value.model);
   const model = normalizeModelIdFor(provider, rawModel.trim());
 
@@ -720,13 +731,18 @@ const normalizeChat = (value, projectsById, legacyPermissionMode) => {
 
   const createdAt =
     asNullableString(value.createdAt) ?? new Date().toISOString();
-  const provider = normalizeProvider(value.provider);
+  const provider = decodeProvider(value.provider);
   const rawModel = asString(value.model, project.model);
   const model = normalizeModelIdFor(provider, rawModel.trim());
   const branchedFrom = asRecord(value.branchedFrom);
   const branchChatId = asNullableString(branchedFrom.chatId);
   const branchMessageId = asNullableString(branchedFrom.messageId);
-  const remoteModelSpeed = asNullableString(value.remoteConversationModelSpeed);
+  // Grok cannot resume a Cursor session.
+  /** @type {UnknownRecord} */
+  const remote = value.provider === RETIRED_CURSOR_PROVIDER ? {} : value;
+  const remoteModelSpeed = asNullableString(
+    remote.remoteConversationModelSpeed,
+  );
   const delegatedByChatId = asNullableString(value.delegatedByChatId);
 
   return {
@@ -757,13 +773,13 @@ const normalizeChat = (value, projectsById, legacyPermissionMode) => {
     projectId: project.id,
     provider,
     reasoningEffort: normalizeReasoningEffort(value.reasoningEffort),
-    remoteConversationId: asNullableString(value.remoteConversationId),
-    remoteConversationModel: asNullableString(value.remoteConversationModel),
+    remoteConversationId: asNullableString(remote.remoteConversationId),
+    remoteConversationModel: asNullableString(remote.remoteConversationModel),
     remoteConversationModelSpeed: remoteModelSpeed
       ? normalizeModelSpeed(remoteModelSpeed)
       : null,
     remoteConversationProjectPath: asNullableString(
-      value.remoteConversationProjectPath,
+      remote.remoteConversationProjectPath,
     ),
     sparklesPalette: normalizeSparklesPaletteName(value.sparklesPalette),
     title: asString(value.title).trim() || "New chat",

@@ -36,6 +36,7 @@ test("every provider has a complete record", () => {
 
 test("unknown providers are refused, not defaulted", () => {
   assert.throws(() => getProvider("gemini"), /Unknown agent provider: gemini/);
+  assert.throws(() => getProvider("cursor"), /Unknown agent provider: cursor/);
   assert.throws(() => getProviderCapabilities("gemini"));
   assert.equal(isProviderId("grok"), true);
   assert.equal(isProviderId("gemini"), false);
@@ -44,7 +45,6 @@ test("unknown providers are refused, not defaulted", () => {
 test("title models follow each provider's cheap-title policy", () => {
   assert.equal(getProvider("anthropic").titleModel(""), "haiku");
   assert.equal(getProvider("anthropic").titleModel(" opus "), "opus");
-  assert.equal(getProvider("cursor").titleModel("composer"), null);
   assert.equal(getProvider("grok").titleModel(""), null);
   assert.equal(getProvider("grok").titleModel("grok-4"), "grok-4");
   assert.equal(getProvider("antigravity").titleModel(""), null);
@@ -60,10 +60,4 @@ test("title models follow each provider's cheap-title policy", () => {
     () => getProvider("opencode").titleModel(undefined),
     /No OpenCode title model/,
   );
-});
-
-test("cursor reports usage limits as unavailable", async () => {
-  const result = await getProvider("cursor").fetchUsageLimits();
-  assert.equal(result.status, "unavailable");
-  assert.equal(result.provider, "cursor");
 });

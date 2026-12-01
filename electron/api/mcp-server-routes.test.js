@@ -74,6 +74,10 @@ test("collects and dedupes servers from every supported config file", async () =
           env: { LOG: "1" },
         },
         "My Remote": { type: "sse", url: "https://sse.example.com" },
+        streamable: {
+          type: "streamable-http",
+          url: "https://streamable.example.com",
+        },
       },
       projects: {
         [project]: {
@@ -116,22 +120,6 @@ command = "nope"
 enabled = false
 `,
   );
-  await writeFile(
-    path.join(home, ".cursor", "mcp.json"),
-    JSON.stringify({
-      mcpServers: {
-        cursorHttp: {
-          type: "streamable-http",
-          url: "https://cursor.example.com",
-        },
-        filesystem: { command: "cursor-fs" },
-      },
-    }),
-  );
-  await writeFile(
-    path.join(project, ".cursor", "mcp.json"),
-    "{ this is not json",
-  );
 
   const candidates = await requestCandidates(createApp(), {
     projectPath: project,
@@ -144,18 +132,18 @@ enabled = false
     "My-Remote",
     "codex_remote",
     "codex_stdio",
-    "cursorHttp",
     "filesystem",
     "missing_bearer",
     "projectOnly",
     "scoped",
+    "streamable",
   ]);
 
   assert.equal(byName.filesystem.command, "npx");
   assert.deepEqual(byName.filesystem.env, { LOG: "1" });
   assert.deepEqual(
     byName.filesystem.sources.map((source) => source.kind),
-    ["claudeUser", "claudeProject", "cursorUser"],
+    ["claudeUser", "claudeProject"],
   );
 
   assert.equal(byName["My-Remote"].transport, "sse");
@@ -181,7 +169,7 @@ enabled = false
   });
   assert.deepEqual(byName.missing_bearer.headers, {});
   assert.equal(byName.missing_bearer.warnings.length, 1);
-  assert.equal(byName.cursorHttp.transport, "http");
+  assert.equal(byName.streamable.transport, "http");
 });
 
 test("returns an empty list when nothing is configured", async () => {

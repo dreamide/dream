@@ -21,7 +21,6 @@ import {
 import { streamAntigravityResponse } from "../chat/antigravity-stream.js";
 import { streamClaudeResponse } from "../chat/claude-stream.js";
 import { streamCodexAppServerResponse } from "../chat/codex-app-server.js";
-import { streamCursorResponse } from "../chat/cursor-stream.js";
 import { streamGrokResponse } from "../chat/grok-stream.js";
 import { forkClaudeSession, forkCodexThread } from "../chat/native-fork.js";
 import { streamOpenCodeResponse } from "../chat/opencode-stream.js";
@@ -33,21 +32,15 @@ import {
 } from "./antigravity-cli.js";
 import { readCodexAccessToken } from "./codex-auth.js";
 import {
-  getCursorCliUnavailableMessage,
-  isCursorCliAvailable,
-} from "./cursor-cli.js";
-import {
   runAntigravityPrompt,
   runClaudePrompt,
   runCodexPrompt,
-  runCursorPrompt,
   runGrokTextPrompt,
   runOpenCodePrompt,
 } from "./generate-text.js";
 import {
   fetchAnthropicModels,
   fetchAntigravityModels,
-  fetchCursorModels,
   fetchGrokModels,
   fetchOpenAiModels,
   fetchOpenCodeModels,
@@ -95,11 +88,6 @@ const checkCodexReady = async () => {
   }
   return null;
 };
-
-const checkCursorReady = async () =>
-  (await isCursorCliAvailable())
-    ? null
-    : notReady(getCursorCliUnavailableMessage());
 
 const checkAntigravityReady = async () =>
   (await isAntigravityCliAvailable())
@@ -152,21 +140,6 @@ const providers = {
     fetchUsageLimits: sharedUsageLimits("opencode", () =>
       fetchOpenCodeUsageStats(),
     ),
-  }),
-  cursor: withCapabilities({
-    id: "cursor",
-    checkReady: checkCursorReady,
-    stream: (options) => streamCursorResponse(options),
-    generateText: (options) => runCursorPrompt(options),
-    // Cursor has no cheap one-shot mode worth a title round trip.
-    titleModel: () => null,
-    fetchModels: (options) => fetchCursorModels(options),
-    fetchUsageLimits: async () => ({
-      error: "Cursor CLI usage limits are unavailable.",
-      fetchedAt: new Date().toISOString(),
-      provider: "cursor",
-      status: "unavailable",
-    }),
   }),
   grok: withCapabilities({
     id: "grok",

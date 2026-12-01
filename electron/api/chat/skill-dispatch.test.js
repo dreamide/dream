@@ -94,9 +94,9 @@ test("OpenCode plan points at the skill tool", () => {
   assert.match(plan.instruction, /load it with the skill tool/);
 });
 
-test("Cursor plan uses the last mention as the slash command", () => {
+test("a slash plan uses the last mention as the slash command", () => {
   const plan = planSkillDispatch({
-    provider: "cursor",
+    provider: "antigravity",
     skills,
     text: "$deploy then $pdf",
   });

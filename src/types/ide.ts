@@ -7,7 +7,6 @@ export type AiProvider =
   | "openai"
   | "anthropic"
   | "opencode"
-  | "cursor"
   | "grok"
   | "antigravity";
 export type AccentColor =
@@ -104,7 +103,7 @@ export interface ProviderSkill {
   provider: AiProvider;
   scope: ProviderSkillScope;
   shortDescription?: string;
-  /** Where the provider found it: claude, codex, agents, opencode, cursor. */
+  /** Where the provider found it: claude, codex, agents, opencode. */
   source: string;
   /**
    * The provider does not load this skill itself (a `.agents/skills` skill
@@ -258,7 +257,6 @@ export interface AppSettings {
   openAiSelectedModels: string[];
   anthropicSelectedModels: string[];
   openCodeSelectedModels: string[];
-  cursorSelectedModels: string[];
   grokSelectedModels: string[];
   antigravitySelectedModels: string[];
   locale: AppLocale;

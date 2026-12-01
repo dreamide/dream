@@ -1,6 +1,5 @@
 import { cliCatalog, execCliCommand, getCliVersion } from "../shared/cli.js";
 import { execAntigravityCliCommand } from "./antigravity-cli.js";
-import { execCursorCliCommand } from "./cursor-cli.js";
 import { CLI_UPDATE_PROVIDERS } from "./schemas.js";
 
 export { CLI_UPDATE_PROVIDERS };
@@ -21,7 +20,6 @@ const NPM_PACKAGES = {
   opencode: "opencode-ai",
 };
 
-const CURSOR_INSTALL_SCRIPT_URL = "https://cursor.com/install";
 const GROK_CHANNEL_BASE_URLS = [
   "https://x.ai/cli",
   "https://storage.googleapis.com/grok-build-public-artifacts/cli",
@@ -29,8 +27,6 @@ const GROK_CHANNEL_BASE_URLS = [
 const GROK_CHANNELS = new Set(["stable", "alpha", "enterprise"]);
 
 const SEMVER_PATTERN = /^\d+\.\d+\.\d+(?:-[A-Za-z0-9._]+)?$/;
-const CURSOR_VERSION_PATTERN =
-  /downloads\.cursor\.com\/lab\/(\d{4}\.\d{2}\.\d{2}-[0-9a-f]+)\//;
 
 const latestVersionCache = new Map();
 
@@ -56,9 +52,6 @@ const fetchNpmLatestVersion = async (packageName) => {
     ? version
     : null;
 };
-
-export const parseCursorInstallScriptVersion = (script) =>
-  String(script ?? "").match(CURSOR_VERSION_PATTERN)?.[1] ?? null;
 
 export const parseAntigravityLatestVersion = (payload) => {
   if (!payload || typeof payload !== "object") {
@@ -87,9 +80,6 @@ const fetchAntigravityLatestVersion = async () => {
   return parseAntigravityLatestVersion(JSON.parse(text));
 };
 
-const fetchCursorLatestVersion = async () =>
-  parseCursorInstallScriptVersion(await fetchText(CURSOR_INSTALL_SCRIPT_URL));
-
 /** `grok --version` prints e.g. `grok 1.0.41 (4220f3b224a6) [stable]`. */
 export const parseGrokChannel = (versionOutput) => {
   const channel = String(versionOutput ?? "")
@@ -114,10 +104,6 @@ const fetchGrokLatestVersion = async (channel) => {
 };
 
 const resolveLatestVersionLookup = async (provider) => {
-  if (provider === "cursor") {
-    return { cacheKey: provider, lookup: fetchCursorLatestVersion };
-  }
-
   if (provider === "antigravity") {
     return { cacheKey: provider, lookup: fetchAntigravityLatestVersion };
   }
@@ -188,7 +174,6 @@ export const fetchLatestCliVersions = async ({ force = false, providers }) => {
 const UPGRADE_COMMANDS = {
   anthropic: { command: "claude", args: ["update"] },
   antigravity: { command: "agy", args: ["update"] },
-  cursor: { args: ["update"] },
   grok: { command: "grok", args: ["update"] },
   openai: { command: "codex", args: ["update"] },
   opencode: { command: "opencode", args: ["upgrade"] },
@@ -225,11 +210,9 @@ const runUpgrade = async (provider) => {
 
   try {
     const result =
-      provider === "cursor"
-        ? await execCursorCliCommand(args, options)
-        : provider === "antigravity"
-          ? await execAntigravityCliCommand(args, options)
-          : await execCliCommand(command, args, options);
+      provider === "antigravity"
+        ? await execAntigravityCliCommand(args, options)
+        : await execCliCommand(command, args, options);
     return {
       ok: true,
       output: summarizeUpgradeOutput(result.stdout, result.stderr),
@@ -244,7 +227,7 @@ const runUpgrade = async (provider) => {
     return { error: output || reason, ok: false };
   } finally {
     // Whatever happened, the next lookups should see the new state: the
-    // installed version (and, for Cursor, which binary it is) included.
+    // installed version included.
     latestVersionCache.clear();
     cliCatalog.forget(command);
   }

@@ -13,7 +13,6 @@ import {
   dedupeModelOptions,
   isVisibleOpenAiModelOption,
   type ModelOption,
-  sortCursorModelOptions,
 } from "@/lib/models";
 import type { AiProvider, AppSettings } from "@/types/ide";
 import type { ProviderModelState, ProviderModelsResponse } from "../ide-types";
@@ -25,7 +24,6 @@ type ProviderModels = IdeState["providerModels"];
 const MODEL_OPTION_VIEWS: Partial<
   Record<AiProvider, (options: ModelOption[]) => ModelOption[]>
 > = {
-  cursor: sortCursorModelOptions,
   openai: (options) => options.filter(isVisibleOpenAiModelOption),
 };
 
