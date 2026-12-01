@@ -67,6 +67,7 @@ import {
   CHAT_TRANSCRIPT_WINDOW_SIZE,
   getTranscriptWindow,
 } from "./chat/transcript-window";
+import { isChatRunning } from "./chat-activity";
 import { chatTurnOutcomes, useChatTurnOutcomes } from "./chat-turn-outcome";
 import { chatQueues, useIdeStore } from "./ide-store";
 import { ProjectBranchFooter } from "./project-status-bar";
@@ -276,6 +277,13 @@ export const ChatPanel = ({
 
   const isStreaming = status === "streaming";
   const isProcessing = status === "submitted" || status === "streaming";
+  // Working from the moment a message is sent, not only once its turn's
+  // stream opens: sending waits on the host's receipt and on the turn
+  // starting there before this window follows it.
+  const isSendingOrRunning = useIdeStore(
+    (s) => Boolean(s.sendingChatIds[chat.id]) || isChatRunning(s, chat.id),
+  );
+  const isWorking = isProcessing || isSendingOrRunning;
   const claudeSessionId = chat.remoteConversationId?.trim() ?? "";
   const claudeSessionProjectPath =
     chat.remoteConversationProjectPath?.trim() ?? "";
@@ -606,6 +614,7 @@ export const ChatPanel = ({
             contextUsedTokens={contextUsedTokens}
             isActive={isProjectActive && messagesLoaded && !hostAway}
             isProcessing={isProcessing}
+            isWorking={isWorking}
             isProviderInstalled={isProviderInstalled}
             modelId={modelId}
             modelSelection={modelSelection}

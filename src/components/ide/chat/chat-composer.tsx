@@ -281,6 +281,11 @@ export interface ChatComposerProps {
   hostId: string;
   isActive: boolean;
   isProcessing: boolean;
+  /**
+   * The chat is working, from the moment a message is sent: the sparkles
+   * show it. Defaults to `isProcessing`, which waits for the turn's stream.
+   */
+  isWorking?: boolean;
   isProviderInstalled: boolean;
   modelId: string;
   /** The model, effort and speed the pickers show, and what they offer. */
@@ -327,6 +332,7 @@ export const ChatComposer = ({
   hostId,
   isActive,
   isProcessing,
+  isWorking = isProcessing,
   isProviderInstalled,
   modelId,
   modelSelection,
@@ -637,9 +643,9 @@ export const ChatComposer = ({
         <div className="relative z-10">
           <Sparkles
             cyclePalette={sparklesPalette}
-            cycleOnClick={isProcessing && isActive}
+            cycleOnClick={isWorking && isActive}
             density={70}
-            disabled={!isProcessing || !isActive}
+            disabled={!isWorking || !isActive}
             height={30}
             onPaletteChange={onSparklesPaletteChange}
             palette={resolvedSparklesPalette}
