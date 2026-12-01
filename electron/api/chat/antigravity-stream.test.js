@@ -291,7 +291,7 @@ describe("streamAntigravityResponse", () => {
 
     const toolOutput = chunks.find((c) => c.type === "tool-output-available");
     expect(toolOutput).toBeDefined();
-    expect(toolOutput.output).toBeUndefined();
+    expect(toolOutput.output).toBeNull();
   });
 
   it("handles CLI exit errors cleanly", async () => {

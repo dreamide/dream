@@ -341,7 +341,9 @@ export const createAgentTurn = ({
     completedTools.add(toolCallId);
     write({
       dynamic: true,
-      output,
+      // The client requires this key even when the provider returns no value.
+      // JSON would drop an undefined output from the stream.
+      output: output ?? null,
       providerExecuted: true,
       toolCallId,
       type: "tool-output-available",

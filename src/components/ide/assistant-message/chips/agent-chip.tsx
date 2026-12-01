@@ -38,7 +38,7 @@ export const AgentChip = ({
     description: givenDescription,
     outputText,
   } = describeAgent(getToolCallSource(part));
-  const hasRawOutput = part.output !== undefined;
+  const hasRawOutput = part.output != null;
   const hasInput = isRecord(part.input);
   const canExpand = hasError || hasRawOutput || hasInput;
   const description = givenDescription ?? assistantT("agent");

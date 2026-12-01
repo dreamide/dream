@@ -52,7 +52,7 @@ export const ListFilesChip = ({
   }, [files]);
 
   const hasOutput = files !== null && root !== null;
-  const hasRawOutput = output !== undefined;
+  const hasRawOutput = output != null;
   const canExpand = hasError || hasRawOutput;
   const directory =
     rawDirectory === "." && projectPath ? projectPath : rawDirectory;

@@ -353,7 +353,7 @@ export const WriteFileChip = ({
   );
   const filename = namedFile ?? "file";
   const headerFilePath = projectRelativeFilePath ?? filePath ?? filename;
-  const hasOutput = output !== undefined;
+  const hasOutput = output != null;
   const approvalId = part.approval?.id;
   const previewLanguage = inferLanguage(filePath ?? filename);
   const normalizedContent =

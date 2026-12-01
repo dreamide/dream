@@ -54,7 +54,7 @@ export const RunCommandChip = ({
     () => (outputText === null ? null : stripAnsiSequences(outputText)),
     [outputText],
   );
-  const hasRawOutput = output !== undefined;
+  const hasRawOutput = output != null;
   const approvalId = part.approval?.id;
   const canExpand =
     !isApprovalRequested && (hasError || hasRawOutput || command !== null);

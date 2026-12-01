@@ -57,7 +57,7 @@ export const ReadFileChip = ({
   const headerFilePath = filePath ?? filename;
   const normalizedContent =
     content !== null ? normalizeEmbeddedLineNumbers(content, start) : null;
-  const hasRawOutput = output !== undefined;
+  const hasRawOutput = output != null;
   const canExpand = hasError || content !== null || hasRawOutput;
   const previewLanguage = inferLanguage(filePath ?? filename);
   const previewCode = normalizedContent?.code ?? content ?? "";

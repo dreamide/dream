@@ -35,7 +35,7 @@ export const SearchInFilesChip = ({
   const isRunning =
     part.state === "input-available" || part.state === "input-streaming";
   const hasError = isString(part.errorText) && part.errorText.length > 0;
-  const hasRawOutput = output !== undefined;
+  const hasRawOutput = output != null;
   const canExpand = hasError || hasRawOutput;
   const label = query ?? assistantT("search");
   const SearchChipIcon = isToolReferenceSearch ? WrenchIcon : SearchIcon;

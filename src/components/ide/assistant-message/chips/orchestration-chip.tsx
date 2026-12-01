@@ -74,7 +74,7 @@ export function OrchestrationChip({
     call.model ??
     call.provider ??
     statusLabel(single?.status ?? null) ??
-    (!hasError && part.output !== undefined
+    (!hasError && part.output != null
       ? t(
           call.rows.length === 1
             ? "assistant.resultCountOne"
@@ -86,7 +86,7 @@ export function OrchestrationChip({
     call.prompt ||
       call.taskId ||
       call.provider ||
-      part.output !== undefined ||
+      part.output != null ||
       part.errorText,
   );
   return (
@@ -206,9 +206,9 @@ export function OrchestrationChip({
                 {call.text}
               </p>
             )}
-            {call.rows.length === 0 &&
-              !call.text &&
-              part.output !== undefined && <p>{summary}</p>}
+            {call.rows.length === 0 && !call.text && part.output != null && (
+              <p>{summary}</p>
+            )}
           </div>
         </ChipContent>
       )}

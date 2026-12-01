@@ -44,7 +44,7 @@ export const TaskOutputChip = ({
   const parametersCode = isRecord(part.input)
     ? JSON.stringify(part.input, null, 2)
     : null;
-  const hasRawOutput = part.output !== undefined;
+  const hasRawOutput = part.output != null;
   const resultCode = hasError
     ? (part.errorText ?? "")
     : outputText !== null

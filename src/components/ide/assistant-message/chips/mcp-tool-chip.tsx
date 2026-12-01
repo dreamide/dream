@@ -43,7 +43,7 @@ export const McpToolChip = ({
   const isRunning = state === "input-available" || state === "input-streaming";
   const hasError = isString(part.errorText) && part.errorText.length > 0;
   const isApprovalRequested = state === "approval-requested";
-  const hasRawOutput = part.output !== undefined;
+  const hasRawOutput = part.output != null;
   const approvalId = part.approval?.id;
   const canExpand =
     isApprovalRequested || hasError || hasRawOutput || isRecord(part.input);

@@ -59,7 +59,7 @@ const getGenericToolOutputCode = (part: ToolLikePart) => {
     };
   }
 
-  if (part.output === undefined) {
+  if (part.output == null) {
     return null;
   }
 
@@ -480,8 +480,7 @@ const GenericToolChip = ({
     isAskUserQuestion && state === "input-available"
       ? assistantT("waiting")
       : assistantT(`toolState.${state}`);
-  const hasOutput =
-    !isAskUserQuestion && (part.output !== undefined || hasError);
+  const hasOutput = !isAskUserQuestion && (part.output != null || hasError);
   const approvalTitle =
     getStringFromPaths(part.input, [
       ["title"],

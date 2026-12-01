@@ -76,7 +76,7 @@ export const WebFetchChip = ({
     ? assistantT("webSearch")
     : assistantT("webFetch");
   const outputLength = formatTextLength(outputText);
-  const hasRawOutput = part.output !== undefined;
+  const hasRawOutput = part.output != null;
   const approvalId = part.approval?.id;
   const canExpand =
     isApprovalRequested || hasError || hasRawOutput || isRecord(part.input);
