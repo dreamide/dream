@@ -123,15 +123,37 @@ export function createRunScheduler({ catalog, turns, execute }) {
         if (closed || pendingHolds.has(chatId) || turns.isRunning(chatId))
           return;
         // Enqueue can race the last empty claim. Recheck after releasing ownership.
-        const queue = await catalog.runQueue(chatId).catch(() => null);
-        if (
-          queue &&
-          !queue.paused &&
-          queue.runs.some((run) => run.status === "queued")
-        )
+        if (await catalog.hasDispatchableRun(chatId).catch(() => false))
           drain(chatId);
       });
     workers.set(chatId, worker);
+  };
+
+  // Hold dispatch until the durable change and any live descendant stops
+  // finish. A fresh submission committed afterwards may resume the queue.
+  const hold = async (chatId, action) => {
+    claiming.delete(chatId);
+    pendingHolds.set(chatId, (pendingHolds.get(chatId) ?? 0) + 1);
+    try {
+      await initialize();
+      await catalog.mutateRunQueue({
+        chatId,
+        type: action === "cancel-task" ? "cancel-task" : "pause",
+      });
+      if (action !== "pause") {
+        turns.stop(chatId);
+        for (const childChatId of await catalog.delegatedChatIds(chatId)) {
+          await hold(childChatId, "cancel-task");
+        }
+      }
+    } finally {
+      const remaining = pendingHolds.get(chatId) - 1;
+      if (remaining) pendingHolds.set(chatId, remaining);
+      else {
+        pendingHolds.delete(chatId);
+        drain(chatId);
+      }
+    }
   };
 
   return {
@@ -161,45 +183,16 @@ export function createRunScheduler({ catalog, turns, execute }) {
     // the live turn and its delegated tasks. resume and retry never wait on a
     // live turn: a running worker picks the work up when its turn settles.
     async control({ chatId, action, id }) {
-      const holds = action === "pause" || action === "stop";
-      if (holds) {
-        claiming.delete(chatId);
-        pendingHolds.set(chatId, (pendingHolds.get(chatId) ?? 0) + 1);
-      }
-      try {
+      if (action === "pause" || action === "stop") {
+        await hold(chatId, action);
+      } else {
         await initialize();
-        await catalog.mutateRunQueue({
-          type: holds ? "pause" : action,
-          chatId,
-          id,
-        });
-        if (action === "stop") {
-          turns.stop(chatId);
-          for (const child of (await catalog.delegatedTasks?.(chatId)) ?? []) {
-            await this.cancelTask(child.childChatId);
-          }
-        }
-      } finally {
-        if (holds) {
-          const remaining = pendingHolds.get(chatId) - 1;
-          if (remaining) pendingHolds.set(chatId, remaining);
-          else {
-            pendingHolds.delete(chatId);
-            // A newer submission or Resume could have arrived during Stop.
-            drain(chatId);
-          }
-        }
+        await catalog.mutateRunQueue({ type: action, chatId, id });
+        if (action === "resume" || action === "retry") drain(chatId);
       }
-      if (action === "resume" || action === "retry") drain(chatId);
       return this.list(chatId);
     },
-    async cancelTask(chatId) {
-      await this.control({ chatId, action: "stop" });
-      for (const run of (await this.list(chatId)).runs) {
-        if (run.status === "queued")
-          await this.control({ chatId, action: "cancel", id: run.id });
-      }
-    },
+    cancelTask: (chatId) => hold(chatId, "cancel-task"),
     async close() {
       closed = true;
       turns.stopAll();

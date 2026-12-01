@@ -115,6 +115,17 @@ const row = (value) =>
     updatedAt: value.updated_at,
   };
 
+// The worker's last recheck and the writer's claim agree on eligibility.
+// Only the writer needs the submission itself.
+export const nextDispatchableRunId = (db, chatId) =>
+  db
+    .prepare(`SELECT r.id FROM chat_runs r JOIN chats c ON c.id = r.chat_id
+    WHERE r.chat_id = ? AND r.status = 'queued' AND c.deleted_at IS NULL
+    AND NOT EXISTS (SELECT 1 FROM chat_queues WHERE chat_id = c.id AND paused = 1)
+    AND NOT EXISTS (SELECT 1 FROM chat_runs WHERE chat_id = c.id AND status IN (${live}))
+    ORDER BY r.position, r.id LIMIT 1`)
+    .get(chatId)?.id;
+
 export const readRunQueue = (db, chatId) => {
   // The save worker can commit a failure between these reads. Read the
   // pause flag and run statuses from the same SQLite snapshot.
@@ -179,7 +190,7 @@ export function mutateRunQueue(
   if (!chat || chat.deleted_at) {
     if (type === "claim") return null;
     // Stop/finalization must still reach a soft-deleted chat's running work.
-    if (!["status", "pause", "cancel"].includes(type))
+    if (!["status", "pause", "cancel", "cancel-task"].includes(type))
       throw new Error("Chat no longer exists.");
     if (!chat) return false;
   }
@@ -236,33 +247,33 @@ export function mutateRunQueue(
     return { id, duplicate: false };
   }
   if (type === "claim") {
-    if (
-      db.prepare("SELECT paused FROM chat_queues WHERE chat_id = ?").get(chatId)
-        ?.paused ||
+    const nextId = nextDispatchableRunId(db, chatId);
+    if (!nextId) return null;
+    return row(
       db
         .prepare(
-          `SELECT id FROM chat_runs WHERE chat_id = ? AND status IN (${live})`,
+          "UPDATE chat_runs SET status = 'running', updated_at = ? WHERE id = ? RETURNING *",
         )
-        .get(chatId)
-    )
-      return null;
-    const next = row(
-      db
-        .prepare(
-          "SELECT * FROM chat_runs WHERE chat_id = ? AND status = 'queued' ORDER BY position, id LIMIT 1",
-        )
-        .get(chatId),
+        .get(now, nextId),
     );
-    if (!next) return null;
-    db.prepare(
-      "UPDATE chat_runs SET status = 'running', updated_at = ? WHERE id = ?",
-    ).run(now, next.id);
-    return next;
   }
-  if (type === "pause" || type === "resume") {
+  if (type === "pause" || type === "resume" || type === "cancel-task") {
     db.prepare(
       "INSERT INTO chat_queues (chat_id, paused) VALUES (?, ?) ON CONFLICT(chat_id) DO UPDATE SET paused = excluded.paused",
-    ).run(chatId, Number(type === "pause"));
+    ).run(chatId, Number(type !== "resume"));
+    if (type === "cancel-task") {
+      // The transaction is the cutoff for this child. A claim whose receipt
+      // is still in flight is already running here; its late status write
+      // can only change a live row and therefore cannot put it back in line.
+      const cancelled = db
+        .prepare(
+          `UPDATE chat_runs SET status = 'cancelled', updated_at = ?,
+           error = CASE WHEN status IN (${live}) THEN 'Stopped.' ELSE NULL END
+         WHERE chat_id = ? AND status IN ('queued', ${live})`,
+        )
+        .run(now, chatId);
+      if (cancelled.changes > 0) compactCancelledRunsForChat(db, chatId);
+    }
   } else if (type === "cancel") {
     // Queued work never starts; a failed or interrupted run is dismissed
     // instead of retried. The live turn is ended with Stop, not here.
@@ -303,7 +314,10 @@ export function mutateRunQueue(
     ) {
       compactSettledRunById(db, chatId, id);
     }
-    if (status === "failed" || status === "interrupted")
+    if (
+      updated.changes > 0 &&
+      (status === "failed" || status === "interrupted")
+    )
       db.prepare("UPDATE chat_queues SET paused = 1 WHERE chat_id = ?").run(
         chatId,
       );

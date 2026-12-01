@@ -13,13 +13,7 @@ import {
  * The opt-in switch that links personal `~/.agents/skills` skills into
  * `~/.claude/skills` on `hostId`, so Claude Code loads them natively.
  */
-export const ClaudeSkillLinksPanel = ({
-  hostId,
-  onChanged,
-}: {
-  hostId: string;
-  onChanged: () => void;
-}) => {
+export const ClaudeSkillLinksPanel = ({ hostId }: { hostId: string }) => {
   const t = useTranslations("skills");
   const [status, setStatus] = useState<ClaudeSkillLinkStatus | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -46,7 +40,6 @@ export const ClaudeSkillLinksPanel = ({
     setError(null);
     try {
       setStatus(await setClaudeSkillLinksRequest(enabled, hostId));
-      onChanged();
     } catch (saveError) {
       setError(
         saveError instanceof Error ? saveError.message : t("linksFailed"),

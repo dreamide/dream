@@ -42,7 +42,7 @@ export const createSkillRequest = async (
     apiClient.createSkill(input, { hostId }),
     "Creating the skill failed.",
   );
-  invalidateProviderSkills();
+  invalidateProviderSkills(hostId);
   return result;
 };
 
@@ -54,7 +54,7 @@ export const setSkillEnabledRequest = async (
     apiClient.setSkillEnabled(input, { hostId }),
     "Updating the skill failed.",
   );
-  invalidateProviderSkills();
+  invalidateProviderSkills(hostId, input.provider);
 };
 
 export type {
@@ -76,7 +76,7 @@ export const setClaudeSkillLinksRequest = async (
     apiClient.setClaudeSkillLinks({ enabled }, { hostId }),
     "Updating the Claude Code skill links failed.",
   );
-  invalidateProviderSkills();
+  invalidateProviderSkills(hostId, "anthropic");
   return status;
 };
 

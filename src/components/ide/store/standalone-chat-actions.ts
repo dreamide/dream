@@ -5,6 +5,7 @@
 import { apiClient } from "@/lib/api-client";
 import { LOCAL_HOST_ID } from "@/lib/host-routing";
 import type { ProjectConfig } from "@/types/ide";
+import { chatTurnOutcomes } from "../chat-turn-outcome";
 import { createHostReach, type HostReach } from "./host-reach";
 import type {
   IdeStoreGet,
@@ -108,21 +109,14 @@ export const createStandaloneChatActions = (
 
     promoteStandaloneChat: (chatId) => {
       const state = get();
-      const chat = state.chats.find((item) => item.id === chatId);
-      const project = [...state.projects, ...state.closedProjects].find(
-        (item) => item.id === chat?.projectId,
+      const promoted = workspace.promoteStandaloneChat(
+        state,
+        state.settings,
+        chatId,
       );
-      if (!chat || !project?.standalone) return false;
-      set((current) => {
-        const promoted = workspace.promoteStandaloneProject(
-          current,
-          current.settings,
-          project.id,
-          chat.title,
-        );
-        return promoted.doc;
-      });
-      get().setActiveChatId(project.id, chat.id);
+      if (promoted.doc === state) return false;
+      set(promoted.doc);
+      if (promoted.chatId) chatTurnOutcomes.seen([promoted.chatId]);
       return true;
     },
   };

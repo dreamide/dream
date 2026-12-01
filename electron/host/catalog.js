@@ -60,6 +60,8 @@ export function createHostCatalog({
 
   return {
     runQueue: (chatId) => read("run-queue", { chatId }),
+    hasDispatchableRun: (chatId) => read("dispatchable-run", { chatId }),
+    delegatedChatIds: (chatId) => read("delegated-chat-ids", { chatId }),
     delegatedTasks: (chatId) => read("delegated-tasks", { chatId }),
     transcriptPage: (request) => read("transcript-page", request),
     transcriptPageJson: (request) => read("transcript-page-json", request),

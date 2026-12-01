@@ -1,18 +1,15 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useSyncExternalStore } from "react";
 import type { AiProvider, ProviderSkill } from "@/types/ide";
 import {
   fetchProviderSkills,
-  getCachedProviderSkills,
-  providerSupportsSkills,
+  getProviderSkillsSnapshot,
   subscribeToProviderSkills,
 } from "./provider-skills";
 
 const EMPTY_SKILLS: ProviderSkill[] = [];
+const EMPTY_ERRORS: string[] = [];
 
-/**
- * Skills the selected provider can invoke for this project on its Host.
- * Loaded lazily (`enabled`) because Codex discovery starts its app-server.
- */
+/** Discovery stays lazy because a Codex catalog read starts its app-server. */
 export const useProviderSkills = ({
   enabled,
   hostId,
@@ -20,45 +17,25 @@ export const useProviderSkills = ({
   provider,
 }: {
   enabled: boolean;
-  /** The project's Host (`getProjectHostId`). */
   hostId: string;
   projectPath: string;
   provider: AiProvider;
 }) => {
   const scope = useMemo(() => ({ hostId, projectPath }), [hostId, projectPath]);
-  const [skills, setSkills] = useState<ProviderSkill[]>(
-    () => getCachedProviderSkills(provider, scope)?.skills ?? EMPTY_SKILLS,
+  const subscribe = useCallback(
+    (listener: () => void) =>
+      subscribeToProviderSkills(provider, scope, listener, enabled),
+    [enabled, provider, scope],
   );
-  const [isLoading, setIsLoading] = useState(false);
-
-  useEffect(() => {
-    setSkills(getCachedProviderSkills(provider, scope)?.skills ?? EMPTY_SKILLS);
-    return subscribeToProviderSkills(
-      () => {
-        setSkills(
-          getCachedProviderSkills(provider, scope)?.skills ?? EMPTY_SKILLS,
-        );
-      },
-      { provider, scope },
-    );
-  }, [provider, scope]);
-
-  useEffect(() => {
-    if (!enabled || !providerSupportsSkills(provider)) {
-      return;
-    }
-
-    let cancelled = false;
-    setIsLoading(true);
-    void fetchProviderSkills(provider, scope).finally(() => {
-      if (!cancelled) {
-        setIsLoading(false);
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [enabled, provider, scope]);
-
-  return { isLoading, skills };
+  const read = useCallback(
+    () => getProviderSkillsSnapshot(provider, scope),
+    [provider, scope],
+  );
+  const snapshot = useSyncExternalStore(subscribe, read, read);
+  return {
+    skills: snapshot?.value?.skills ?? EMPTY_SKILLS,
+    errors: snapshot?.value?.errors ?? EMPTY_ERRORS,
+    isLoading: Boolean(snapshot?.pending),
+    refresh: () => fetchProviderSkills(provider, scope, { force: true }),
+  };
 };

@@ -1,6 +1,6 @@
 import { FolderOpen, Package, Plus, RotateCw } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { MessageResponse } from "@/components/ai-elements/message";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
@@ -9,7 +9,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import type { AiProvider, ProviderSkill } from "@/types/ide";
 import { getProjectHostId } from "../../../../electron/shared/persisted-state-codec.js";
-import { fetchProviderSkills } from "../chat/provider-skills";
+import { useProviderSkills } from "../chat/use-provider-skills";
 import { PROVIDER_PRESENTATION, ProviderIcon } from "../provider-presentation";
 import { useOpenLocalPath } from "../ssh/use-open-local-path";
 import { ClaudeSkillLinksPanel } from "./claude-skill-links-panel";
@@ -38,9 +38,6 @@ const SKILL_PROVIDERS: AiProvider[] = [
 export const SkillsSettingsSection = () => {
   const t = useTranslations("skills");
   const [provider, setProvider] = useState<AiProvider>("anthropic");
-  const [skills, setSkills] = useState<ProviderSkill[]>([]);
-  const [errors, setErrors] = useState<string[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
   const [pendingToggle, setPendingToggle] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [preview, setPreview] = useState<{
@@ -54,28 +51,12 @@ export const SkillsSettingsSection = () => {
   const hostId = getProjectHostId(null);
   const openLocalPath = useOpenLocalPath();
 
-  const load = useCallback(
-    async (force: boolean) => {
-      setIsLoading(true);
-      setActionError(null);
-      try {
-        const result = await fetchProviderSkills(
-          provider,
-          { hostId, projectPath: "" },
-          { force },
-        );
-        setSkills(result.skills);
-        setErrors(result.errors);
-      } finally {
-        setIsLoading(false);
-      }
-    },
-    [hostId, provider],
-  );
-
-  useEffect(() => {
-    void load(false);
-  }, [load]);
+  const { skills, errors, isLoading, refresh } = useProviderSkills({
+    provider,
+    hostId,
+    projectPath: "",
+    enabled: true,
+  });
 
   const skillKey = (skill: ProviderSkill) =>
     `${skill.source}:${skill.path || skill.name}`;
@@ -163,7 +144,6 @@ export const SkillsSettingsSection = () => {
         },
         hostId,
       );
-      await load(true);
     } catch (error) {
       setActionError(
         error instanceof Error ? error.message : t("updateFailed"),
@@ -190,7 +170,10 @@ export const SkillsSettingsSection = () => {
         <div className="flex items-center gap-2">
           <Button
             disabled={isLoading}
-            onClick={() => void load(true)}
+            onClick={() => {
+              setActionError(null);
+              void refresh();
+            }}
             size="sm"
             type="button"
             variant="outline"
@@ -219,6 +202,8 @@ export const SkillsSettingsSection = () => {
             if (typeof value === "string") {
               setProvider(value as AiProvider);
               setSelectedKey(null);
+              setActionError(null);
+              setPreview(null);
             }
           }}
           value={provider}
@@ -237,10 +222,7 @@ export const SkillsSettingsSection = () => {
       </div>
 
       {provider === "anthropic" ? (
-        <ClaudeSkillLinksPanel
-          hostId={hostId}
-          onChanged={() => void load(true)}
-        />
+        <ClaudeSkillLinksPanel hostId={hostId} />
       ) : null}
 
       {errors.length > 0 ? (
@@ -414,13 +396,13 @@ export const SkillsSettingsSection = () => {
                     <p className="font-medium font-mono text-muted-foreground text-xs">
                       {selectedSkill.path.split(/[\\/]/).pop()}
                     </p>
-                    {preview?.contents ? (
+                    {preview?.path === selectedPath && preview.contents ? (
                       <div className="rounded-md border border-surface-200 bg-surface-50 p-4 text-sm dark:border-surface-800 dark:bg-surface-900">
                         <MessageResponse>
                           {preview.contents.body}
                         </MessageResponse>
                       </div>
-                    ) : preview?.error ? (
+                    ) : preview?.path === selectedPath && preview.error ? (
                       <p className="text-destructive text-xs">
                         {preview.error}
                       </p>
@@ -441,7 +423,6 @@ export const SkillsSettingsSection = () => {
       {showCreateDialog ? (
         <CreateSkillDialog
           onClose={() => setShowCreateDialog(false)}
-          onCreated={() => void load(true)}
           hostId={hostId}
           projectPath={null}
         />

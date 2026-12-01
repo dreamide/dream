@@ -18,7 +18,7 @@ import {
 import { readDeviceSessions } from "./auth/session-store.js";
 import { readDelegatedTasks } from "./delegation-store.js";
 import { readProviderSession } from "./provider-session-store.js";
-import { readRunQueue } from "./run-store.js";
+import { nextDispatchableRunId, readRunQueue } from "./run-store.js";
 import {
   readTranscriptPage,
   readTranscriptPageJson,
@@ -644,6 +644,15 @@ export const catalogReads = {
     readDelegatedTasks(database, chatId),
   "provider-session": readProviderSession,
   "run-queue": (database, { chatId }) => readRunQueue(database, chatId),
+  "dispatchable-run": (database, { chatId }) =>
+    Boolean(nextDispatchableRunId(database, chatId)),
+  "delegated-chat-ids": (database, { chatId }) =>
+    database
+      .prepare(
+        "SELECT child_chat_id FROM delegated_tasks WHERE parent_chat_id = ?",
+      )
+      .all(chatId)
+      .map((row) => row.child_chat_id),
   catalog: (database) => loadCatalog(database),
   chat: (database, { chatId }) => loadChat(database, chatId),
   "project-path": (database, ids) => resolveProjectPath(database, ids),

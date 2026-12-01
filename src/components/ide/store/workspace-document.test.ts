@@ -1105,11 +1105,18 @@ test("promoting a standalone project makes it an ordinary tab where its folder i
     "/chats/b",
     { create: standalone() },
   );
-  const promoted = workspace.promoteStandaloneProject(
-    second.doc,
+  assert.ok(first.chatId);
+  const promoted = workspace.promoteStandaloneChat(
+    {
+      ...second.doc,
+      chats: second.doc.chats.map((chat) =>
+        chat.id === first.chatId
+          ? { ...chat, title: "  Release notes  " }
+          : chat,
+      ),
+    },
     SETTINGS,
-    first.projectId,
-    "  Release notes  ",
+    first.chatId,
   );
 
   assertInvariant(promoted.doc);
@@ -1123,11 +1130,10 @@ test("promoting a standalone project makes it an ordinary tab where its folder i
   assert.ok(projectIn(promoted.doc, second.projectId).standalone);
 
   // An ordinary project is left as it is.
-  const again = workspace.promoteStandaloneProject(
+  const again = workspace.promoteStandaloneChat(
     promoted.doc,
     SETTINGS,
-    first.projectId,
-    "Other",
+    first.chatId,
   );
   assert.equal(again.doc, promoted.doc);
 });

@@ -1,4 +1,4 @@
-import { apiClient } from "@/lib/api-client";
+import { apiClient, getApiErrorMessage } from "@/lib/api-client";
 // The provider's skill catalog: which skills a provider can load for a
 // project on its Host, fetched from that Host and cached briefly. How skills
 // are mentioned in the composer's text lives in composer-draft.ts.
@@ -19,37 +19,38 @@ type SkillCacheEntry = {
 const SKILL_CACHE_TTL_MS = 30_000;
 const MAX_SKILL_CACHE_ENTRIES = 64;
 const skillCache = new Map<string, SkillCacheEntry>();
-const skillCacheListeners = new Set<(changedKey: string | null) => void>();
+const skillCacheListeners = new Map<string, Set<() => void>>();
 
 // The same path on two Hosts is two projects, with two catalogs.
 const cacheKey = (
   provider: AiProvider,
   { hostId, projectPath }: ProjectScope,
-) => `${provider}\0${hostId}\0${projectPath}`;
+) => `${hostId}\0${provider}\0${projectPath}`;
 
-const notifySkillCacheListeners = (changedKey: string | null) => {
-  for (const listener of skillCacheListeners) {
-    listener(changedKey);
-  }
+const notifySkillCacheListeners = (key: string) => {
+  for (const listener of skillCacheListeners.get(key) ?? []) listener();
 };
 
 export const subscribeToProviderSkills = (
+  provider: AiProvider,
+  scope: ProjectScope,
   listener: () => void,
-  filter?: { provider: AiProvider; scope: ProjectScope },
+  active: boolean,
 ) => {
-  const expectedKey = filter ? cacheKey(filter.provider, filter.scope) : null;
-  const wrapped = (changedKey: string | null) => {
-    if (
-      expectedKey === null ||
-      changedKey === null ||
-      changedKey === expectedKey
-    ) {
-      listener();
-    }
+  const key = cacheKey(provider, scope);
+  const listeners = skillCacheListeners.get(key) ?? new Set<() => void>();
+  skillCacheListeners.set(key, listeners);
+  const observe = () => {
+    if (active && !skillCache.has(key))
+      void fetchProviderSkills(provider, scope);
+    listener();
   };
-  skillCacheListeners.add(wrapped);
+  listeners.add(observe);
+  if (active) void fetchProviderSkills(provider, scope);
   return () => {
-    skillCacheListeners.delete(wrapped);
+    listeners.delete(observe);
+    if (!listeners.size) skillCacheListeners.delete(key);
+    pruneSkillCache();
   };
 };
 
@@ -57,14 +58,14 @@ const pruneSkillCache = () => {
   if (skillCache.size <= MAX_SKILL_CACHE_ENTRIES) return;
   for (const [key, entry] of skillCache) {
     if (skillCache.size <= MAX_SKILL_CACHE_ENTRIES) break;
-    if (!entry.pending) skillCache.delete(key);
+    if (!entry.pending && !skillCacheListeners.has(key)) skillCache.delete(key);
   }
 };
 
-export const getCachedProviderSkills = (
+export const getProviderSkillsSnapshot = (
   provider: AiProvider,
   scope: ProjectScope,
-) => skillCache.get(cacheKey(provider, scope))?.value ?? null;
+) => skillCache.get(cacheKey(provider, scope)) ?? null;
 
 /** The catalog for `scope`: the project's path on its Host (`projectScope`). */
 export const fetchProviderSkills = async (
@@ -79,11 +80,11 @@ export const fetchProviderSkills = async (
 
   const key = cacheKey(provider, scope);
   const cached = skillCache.get(key);
-  if (!force && cached?.value && Date.now() - cached.at < SKILL_CACHE_TTL_MS) {
-    return cached.value;
-  }
   if (cached?.pending && !force) {
     return cached.pending;
+  }
+  if (!force && cached?.value && Date.now() - cached.at < SKILL_CACHE_TTL_MS) {
+    return cached.value;
   }
 
   const pending = (async () => {
@@ -97,25 +98,45 @@ export const fetchProviderSkills = async (
         provider,
         skills: Array.isArray(payload.skills) ? payload.skills : [],
       };
-    } catch {
-      return empty;
+    } catch (error) {
+      return {
+        ...empty,
+        errors: [
+          getApiErrorMessage(error, "Reading the skill catalog failed."),
+        ],
+      };
     }
-  })();
+  })().then(
+    (value): ProviderSkillsResponse | Promise<ProviderSkillsResponse> => {
+      // A forced refresh or invalidation supersedes this read. An awaiting
+      // Chat submission should also receive the current selection of skills.
+      if (skillCache.get(key)?.pending !== pending)
+        return fetchProviderSkills(provider, scope);
+      skillCache.delete(key);
+      skillCache.set(key, { at: Date.now(), pending: null, value });
+      pruneSkillCache();
+      notifySkillCacheListeners(key);
+      return value;
+    },
+  );
 
   skillCache.set(key, {
     at: cached?.at ?? 0,
     pending,
     value: cached?.value ?? null,
   });
-  const value = await pending;
-  skillCache.delete(key);
-  skillCache.set(key, { at: Date.now(), pending: null, value });
-  pruneSkillCache();
   notifySkillCacheListeners(key);
-  return value;
+  return pending;
 };
 
-export const invalidateProviderSkills = () => {
-  skillCache.clear();
-  notifySkillCacheListeners(null);
+export const invalidateProviderSkills = (
+  hostId: string,
+  provider?: AiProvider,
+) => {
+  const prefix = provider ? `${hostId}\0${provider}\0` : `${hostId}\0`;
+  for (const key of [...skillCache.keys()]) {
+    if (!key.startsWith(prefix)) continue;
+    skillCache.delete(key);
+    notifySkillCacheListeners(key);
+  }
 };

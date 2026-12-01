@@ -94,6 +94,9 @@ project closes when its last live chat is deleted, and is removed when its
 chats are purged. `<owner>` is a hash of the Host's state database path:
 every database on a machine shares the root, and a Host removes only empty
 chat folders carrying its own tag that its catalog no longer lists.
+Promoting a Standalone chat opens its Project as an ordinary tab in the
+same folder on the same Host. The Workspace document names the Project
+after the selected Chat and focuses it in the same navigation visit.
 
 ## Branch deletion
 
@@ -840,6 +843,9 @@ tools through run-scoped MCP tokens, or Codex thread-scoped dynamic tools.
 Task keys deduplicate within a parent run, permissions are capped by the
 parent, and parent Stop reaches descendants. Child results stay in the
 host catalog after the parent finishes or the host restarts.
+Cancelling a task retires its queued and live runs together, including
+a claim still on its way to the scheduler. A later submission to the child
+can run. An ordinary Chat Stop holds its unstarted work for Resume.
 
 ## Agent turn
 
@@ -1128,6 +1134,9 @@ _mention_, which is text in a draft. Claude Code's catalog also lists
 Claude at the SKILL.md instead. Opting in to _skill links_
 (`electron/api/skills/claude-links.js`) links personal `~/.agents/skills`
 into `~/.claude/skills` so Claude loads them natively.
+Settings and the composer observe the selected catalog's skills, errors and
+loading state. A refresh supersedes an earlier read of that catalog. Editing
+skills invalidates affected catalogs on the Host where the edit was made.
 
 ## Route table
 

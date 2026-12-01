@@ -605,31 +605,37 @@ export const standaloneProjectsWithoutChats = (
 
 /**
  * Turns a standalone project into an ordinary one where its folder already
- * is, named `name`, and shows it as a tab of its own with its chats.
+ * is, named after the requested chat and opened with that chat focused.
  */
-export const promoteStandaloneProject = (
+export const promoteStandaloneChat = (
   doc: WorkspaceDocument,
   settings: AppSettings,
-  projectId: string,
-  name: string,
-): { doc: WorkspaceDocument; projectId: string } => {
-  const project = allProjectsOf(doc).find((item) => item.id === projectId);
-  if (!project?.standalone) {
-    return { doc, projectId };
+  chatId: string,
+): { doc: WorkspaceDocument; chatId: string | null } => {
+  const chat = doc.chats.find((item) => item.id === chatId);
+  const project = allProjectsOf(doc).find(
+    (item) => item.id === chat?.projectId,
+  );
+  if (!chat || !project?.standalone) {
+    return { doc, chatId: null };
   }
   const promote = (item: ProjectConfig): ProjectConfig =>
-    item.id === projectId
-      ? { ...item, name: name.trim() || item.name, standalone: null }
+    item.id === project.id
+      ? {
+          ...item,
+          name: chat.title.trim() || item.name,
+          standalone: null,
+          ui: { ...item.ui, activeChatId: chatId },
+        }
       : item;
   const promoted = {
     ...doc,
     closedProjects: doc.closedProjects.map(promote),
     projects: doc.projects.map(promote),
   };
-  const opened = openProject(promoted, settings, project.path, {
+  return openProject(promoted, settings, project.path, {
     hostId: getProjectHostId(project),
   });
-  return { doc: opened.doc, projectId: opened.projectId };
 };
 
 /** Replaces the open project list (a reorder, or the shell's sync). */

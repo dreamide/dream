@@ -85,26 +85,31 @@ export const listProviderSkills = async ({
 
   const key = cacheKey(provider, projectPath);
   const cached = cache.get(key);
+  if (!force && cached?.pending) {
+    return cached.pending;
+  }
   if (!force && cached && Date.now() - cached.at < CACHE_TTL_MS) {
     return cached.value;
   }
-  if (cached?.pending) {
-    return cached.pending;
-  }
 
-  const pending = discover({ mcpServers, projectPath })
+  // A forced read starts fresh after the previous discovery (which may
+  // synchronize Claude skill links). Ordinary callers join the latest read.
+  const pending = Promise.resolve(cached?.pending)
+    .then(() => discover({ mcpServers, projectPath }))
     .then((result) => {
       const value = {
         errors: result.errors ?? [],
         provider,
         skills: (result.skills ?? []).map((skill) => ({ ...skill, provider })),
       };
-      cache.set(key, { at: Date.now(), value });
-      void watchSkillRoots(collectSkillRoots(value.skills));
+      if (cache.get(key)?.pending === pending) {
+        cache.set(key, { at: Date.now(), value });
+        void watchSkillRoots(collectSkillRoots(value.skills));
+      }
       return value;
     })
     .catch((error) => {
-      cache.delete(key);
+      if (cache.get(key)?.pending === pending) cache.delete(key);
       return {
         errors: [error instanceof Error ? error.message : String(error)],
         provider,
