@@ -100,6 +100,13 @@ pnpm package:win
 pnpm package:linux
 ```
 
+## Telemetry
+
+When it opens, the packaged app sends one request to `dreamide.app/hello`. The request
+contains the app version and release channel, the OS platform and CPU architecture, and a
+random install ID. To turn this off, set `DO_NOT_TRACK=1` in the app's environment (any
+value except empty, `0` or `false` works).
+
 ## License
 
 MIT

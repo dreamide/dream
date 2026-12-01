@@ -44,7 +44,7 @@ import {
 import { createDesktopLaunch } from "./desktop-launch.js";
 import { createDevLogger, publishDevSession } from "./dev-inspection.js";
 import { detectAvailableEditors, openProjectInEditor } from "./editors.js";
-import { getHelloUrl } from "./hello.js";
+import { getHelloUrl, isHelloDisabled } from "./hello.js";
 import { configureHostDataDirectory } from "./host/host-paths.js";
 import { createHost } from "./host/index.js";
 import { acquireStateLock } from "./host/state-lock.js";
@@ -530,7 +530,7 @@ async function createMainWindow() {
 
   await configureRendererProxy(mainWindow.webContents);
 
-  if (!isDevelopment && process.env.DREAM_DISABLE_HELLO !== "1") {
+  if (!isDevelopment && !isHelloDisabled()) {
     const view = new WebContentsView({
       webPreferences: {
         contextIsolation: true,

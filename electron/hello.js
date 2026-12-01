@@ -6,6 +6,18 @@ const updaterSemver = updaterRequire("semver");
 
 const HELLO_URL = "https://dreamide.app/hello";
 
+/**
+ * Whether the launch ping is turned off by the cross-tool `DO_NOT_TRACK`
+ * convention (https://consoledonottrack.com): any value other than empty, `0`
+ * or `false`.
+ */
+export function isHelloDisabled(env = process.env) {
+  const doNotTrack = String(env.DO_NOT_TRACK ?? "")
+    .trim()
+    .toLowerCase();
+  return doNotTrack !== "" && doNotTrack !== "0" && doNotTrack !== "false";
+}
+
 function getVersionChannel(version) {
   const parsed = updaterSemver.parse(version);
   const prerelease = parsed ? updaterSemver.prerelease(parsed) : null;
