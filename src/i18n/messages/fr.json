@@ -566,6 +566,7 @@
     "previewLoading": "Chargement de SKILL.md…",
     "previewFailed": "L'aperçu n'a pas pu être chargé.",
     "badgeCommand": "Commande",
+    "badgeBuiltinCommand": "Commande intégrée",
     "title": "Skills",
     "description": "Ce que chaque agent charge pour un projet, lu comme cet agent le lit. Mentionnez un skill dans le chat avec $nom.",
     "refresh": "Actualiser",

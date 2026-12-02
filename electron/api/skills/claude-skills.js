@@ -14,11 +14,15 @@
  * are listed after Claude's own, marked `readByPath`: Claude cannot load
  * them, so a mention points it at the SKILL.md to read instead. A personal
  * one linked into `~/.claude/skills` (claude-links.js) is found there first
- * and loads natively.
+ * and loads natively. *
+ * Installed plugins' skills (`plugin:name`) are read from each plugin's
+ * folder by discoverClaudePluginSkills; which plugins are on is Claude's
+ * call, so the catalog keeps only the names Claude lists (skills/index.js).
  */
 
 import path from "node:path";
 import {
+  buildSkillFromFile,
   collectProjectAncestors,
   dedupeSkillsByName,
   getHomeDirectory,
@@ -151,4 +155,88 @@ export const discoverClaudeSkills = async ({ projectPath } = {}) => {
     applyClaudeSkillOverride(skill, overrides[skill.name]),
   );
   return { errors: [], skills: sortSkills(skills) };
+};
+
+const samePath = (left, right) => {
+  const normalize = (value) => {
+    const resolved = path.resolve(value);
+    return process.platform === "win32" ? resolved.toLowerCase() : resolved;
+  };
+  return normalize(left) === normalize(right);
+};
+
+/**
+ * Where each installed plugin is, from Claude's `installed_plugins.json`:
+ * the install for this project when it has one, else the user's.
+ */
+const readPluginInstalls = async ({ configDirectory, projectPath }) => {
+  const manifest = await readJson(
+    path.join(configDirectory, "plugins", "installed_plugins.json"),
+  );
+  const installs = [];
+  for (const entries of Object.values(manifest?.plugins ?? {})) {
+    if (!Array.isArray(entries)) continue;
+    const applies = entries.filter(
+      (entry) =>
+        typeof entry?.installPath === "string" &&
+        (entry.scope === "user" ||
+          (projectPath &&
+            typeof entry.projectPath === "string" &&
+            samePath(entry.projectPath, projectPath))),
+    );
+    const chosen =
+      applies.find((entry) => entry.scope !== "user") ?? applies[0];
+    if (chosen) installs.push(chosen.installPath);
+  }
+  return installs;
+};
+
+const readSkillFolder = async (directory) => {
+  const filePath = path.join(directory, "SKILL.md");
+  const text = await readTextFileIfSmall(filePath);
+  return text === null
+    ? null
+    : buildSkillFromFile({ filePath, scope: "plugin", source: "claude", text });
+};
+
+/** One plugin's skills, from the folders its manifest names or `skills/`. */
+const scanPluginSkills = async (installPath) => {
+  const plugin = await readJson(
+    path.join(installPath, ".claude-plugin", "plugin.json"),
+  );
+  const pluginName =
+    typeof plugin?.name === "string" && plugin.name
+      ? plugin.name
+      : path.basename(path.dirname(installPath));
+  const listed = [plugin?.skills]
+    .flat()
+    .filter((entry) => typeof entry === "string" && entry);
+  const skills = listed.length
+    ? (
+        await Promise.all(
+          listed.map((entry) =>
+            readSkillFolder(path.resolve(installPath, entry)),
+          ),
+        )
+      ).filter(Boolean)
+    : await scanSkillRoot({
+        directory: path.join(installPath, "skills"),
+        scope: "plugin",
+        source: "claude",
+      });
+  return skills.map((skill) => ({
+    ...skill,
+    name: `${pluginName}:${skill.name}`,
+    pluginId: pluginName,
+  }));
+};
+
+/** Every installed plugin's skills, named as Claude names them. */
+export const discoverClaudePluginSkills = async ({ projectPath } = {}) => {
+  const installs = await readPluginInstalls({
+    configDirectory: getClaudeConfigDirectory(),
+    projectPath,
+  });
+  const skills = await Promise.all(installs.map(scanPluginSkills));
+  return skills.flat();
 };

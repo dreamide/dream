@@ -50,6 +50,7 @@ import type {
   ProjectGitWorktreeCompareResponse,
   ProjectGitWorktreeMergeResponse,
   ProjectGitWorktreesResponse,
+  ProviderCommandsResponse,
   ProviderSkillsResponse,
   TerminalOutputDiagnostics,
   TerminalShellOption,
@@ -78,6 +79,7 @@ import type {
   checkpointRestoreRequestSchema,
 } from "../../electron/api/checkpoints/schemas.js";
 import type { codePullRequestRequestSchema } from "../../electron/api/code-pull-request-schemas.js";
+import type { commandsRequestSchema } from "../../electron/api/commands/schemas.js";
 import type { hostDirectoriesRequestSchema } from "../../electron/api/host-directory-routes.js";
 import type { hostSocketTicketRequestSchema } from "../../electron/api/host-socket-routes.js";
 import type { mcpImportCandidatesRequestSchema } from "../../electron/api/mcp-servers/schemas.js";
@@ -712,10 +714,14 @@ export const API_ROUTES = {
     "cliUpgrade",
   ),
 
-  // Skills
+  // Skills and Agent commands
   skills: route<Input<typeof skillsRequestSchema>, ProviderSkillsResponse>(
     "skills",
   ),
+  commands: route<
+    Input<typeof commandsRequestSchema>,
+    ProviderCommandsResponse
+  >("commands"),
   readSkill: route<Input<typeof readSkillRequestSchema>, SkillFileContents>(
     "readSkill",
   ),

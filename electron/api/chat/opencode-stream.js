@@ -10,6 +10,7 @@ import {
   resumeOpenCodeSession,
 } from "../providers/opencode-server.js";
 import { streamAgentTurn } from "./agent-turn.js";
+import { commandSessionError, formatAgentCommand } from "./command-dispatch.js";
 import { formatStreamError } from "./errors.js";
 import { toOpenCodeMcpConfig } from "./mcp-servers.js";
 import { resolveOpenCodeDisabledTools } from "./opencode-tool-budget.js";
@@ -500,6 +501,7 @@ export const streamOpenCodeResponse = ({
   sessionHandoff = null,
   responseMessageMetadata,
   systemPrompt,
+  agentCommand = null,
 }) =>
   streamAgentTurn({
     abortSignal,
@@ -924,15 +926,20 @@ export const streamOpenCodeResponse = ({
         });
 
         turn.session(activeSessionId, { resumed, reason: freshReason });
-        const prompt = buildTurnPrompt({
-          currentTurnAttachments: preparedAttachments?.promptText ?? null,
-          form: { ...OPENCODE_PROMPT_FORM, systemPrompt },
-          messages,
-          projectPath,
-          projectReferencesPrompt,
-          resumed,
-          sessionHandoff,
-        });
+        const sessionError =
+          agentCommand && commandSessionError({ messages, resumed });
+        if (sessionError) throw sessionError;
+        const prompt = agentCommand
+          ? formatAgentCommand(agentCommand)
+          : buildTurnPrompt({
+              currentTurnAttachments: preparedAttachments?.promptText ?? null,
+              form: { ...OPENCODE_PROMPT_FORM, systemPrompt },
+              messages,
+              projectPath,
+              projectReferencesPrompt,
+              resumed,
+              sessionHandoff,
+            });
         submittedPrompt = prompt;
 
         const events = await server.client.event.subscribe({
@@ -978,24 +985,39 @@ export const streamOpenCodeResponse = ({
               ? OPENCODE_TOOL_BUDGET_RESET
               : undefined;
 
-        const promptResult = await server.client.session.prompt({
+        const request = {
           fetch: (request) => fetch(request, { dispatcher: promptDispatcher }),
-          body: {
-            agent: "build",
-            ...(promptTools ? { tools: promptTools } : {}),
-            model: {
-              modelID,
-              providerID,
-            },
-            parts: chunkTextInput(prompt).map((text) => ({
-              text,
-              type: "text",
-            })),
-          },
           path: { id: activeSessionId },
           query: { directory: projectPath },
           signal: serverAbortController.signal,
-        });
+        };
+        // An Agent command goes to OpenCode's command endpoint, which expands
+        // the command's template itself; its answer is a prompt's.
+        const promptResult = agentCommand
+          ? await server.client.session.command({
+              ...request,
+              body: {
+                agent: "build",
+                arguments: agentCommand.arguments,
+                command: agentCommand.name,
+                model: `${providerID}/${modelID}`,
+              },
+            })
+          : await server.client.session.prompt({
+              ...request,
+              body: {
+                agent: "build",
+                ...(promptTools ? { tools: promptTools } : {}),
+                model: {
+                  modelID,
+                  providerID,
+                },
+                parts: chunkTextInput(prompt).map((text) => ({
+                  text,
+                  type: "text",
+                })),
+              },
+            });
 
         const promptError = getOpenCodeErrorDetail(
           promptResult.error ?? promptResult.data?.info?.error,

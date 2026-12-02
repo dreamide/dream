@@ -34,16 +34,28 @@ export async function forkCodexThread({
 }) {
   if (!source.nativeTurnId) return null;
   const client = await getCodexAppServerClient({ mcpServers });
-  const fork = await client.sendRequest("thread/fork", {
-    threadId: source.remoteConversationId,
-    lastTurnId: source.nativeTurnId,
-    cwd: projectPath,
-    model,
-    serviceTier: modelSpeed === "fast" ? "fast" : null,
-    approvalPolicy: getCodexAppApprovalPolicy(permissionMode),
-    sandbox: getCodexAppSandboxMode(permissionMode),
-    ephemeral: true,
-  });
+  const forkThread = (ephemeral) =>
+    client.sendRequest("thread/fork", {
+      threadId: source.remoteConversationId,
+      lastTurnId: source.nativeTurnId,
+      cwd: projectPath,
+      model,
+      serviceTier: modelSpeed === "fast" ? "fast" : null,
+      approvalPolicy: getCodexAppApprovalPolicy(permissionMode),
+      sandbox: getCodexAppSandboxMode(permissionMode),
+      ephemeral,
+    });
+  // A persistent fork, which can hold a goal. A thread saved before Dream's
+  // threads were persistent has no rollout to fork that way; its fork stays
+  // ephemeral, as it was.
+  let fork;
+  try {
+    fork = await forkThread(false);
+  } catch (error) {
+    fork = await forkThread(true).catch(() => {
+      throw error;
+    });
+  }
   if (!fork.thread?.id || fork.thread.id === source.remoteConversationId)
     throw new Error("Provider did not create an independent fork.");
   if (fork.thread.turns?.at(-1)?.id !== source.nativeTurnId)

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, test } from "vitest";
 import { discoverAntigravitySkills } from "./antigravity-skills.js";
 import {
   applyClaudeSkillOverride,
+  discoverClaudePluginSkills,
   discoverClaudeSkills,
 } from "./claude-skills.js";
 import {
@@ -693,4 +694,61 @@ test("discoverAntigravitySkills preserves plugin skills distinct by pluginId wit
   assert.ok(pluginBDeploy);
   assert.equal(pluginBDeploy.pluginId, "plugin-b");
   assert.equal(pluginBDeploy.description, "Plugin B deploy");
+});
+
+test("Claude plugin skills come from each install's manifest, named plugin:skill", async () => {
+  const config = path.join(home, ".claude");
+  const cache = path.join(config, "plugins", "cache", "market");
+  const listed = path.join(cache, "pocock", "1.0.0");
+  const unlisted = path.join(cache, "designer", "2.0.0");
+  const elsewhere = path.join(cache, "other-project", "1.0.0");
+  await writeSkill(path.join(listed, "skills", "engineering"), "tdd");
+  await writeSkill(path.join(listed, "skills", "engineering"), "ask-matt", {
+    "disable-model-invocation": "true",
+  });
+  await writeSkill(path.join(listed, "skills", "in-progress"), "draft");
+  await fs.mkdir(path.join(listed, ".claude-plugin"), { recursive: true });
+  await fs.writeFile(
+    path.join(listed, ".claude-plugin", "plugin.json"),
+    JSON.stringify({
+      name: "pocock",
+      skills: ["./skills/engineering/tdd", "./skills/engineering/ask-matt"],
+    }),
+  );
+  await writeSkill(path.join(unlisted, "skills"), "critique");
+  await writeSkill(path.join(elsewhere, "skills"), "hidden");
+  await fs.writeFile(
+    path.join(config, "plugins", "installed_plugins.json"),
+    JSON.stringify({
+      plugins: {
+        "designer@market": [{ installPath: unlisted, scope: "user" }],
+        "other-project@market": [
+          {
+            installPath: elsewhere,
+            projectPath: path.join(tempRoot, "elsewhere"),
+            scope: "project",
+          },
+        ],
+        "pocock@market": [{ installPath: listed, scope: "user" }],
+      },
+    }),
+  );
+  process.env.CLAUDE_CONFIG_DIR = config;
+
+  const skills = await discoverClaudePluginSkills({ projectPath: project });
+  assert.deepEqual(
+    skills
+      .map((skill) => [
+        skill.name,
+        skill.scope,
+        skill.pluginId,
+        Boolean(skill.userInvocationOnly),
+      ])
+      .sort(),
+    [
+      ["designer:critique", "plugin", "designer", false],
+      ["pocock:ask-matt", "plugin", "pocock", true],
+      ["pocock:tdd", "plugin", "pocock", false],
+    ],
+  );
 });

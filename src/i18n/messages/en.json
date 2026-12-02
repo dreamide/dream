@@ -566,6 +566,7 @@
     "previewLoading": "Loading SKILL.md…",
     "previewFailed": "The preview could not be loaded.",
     "badgeCommand": "Command",
+    "badgeBuiltinCommand": "Built-in command",
     "title": "Skills",
     "description": "What each agent loads for a project, read the way that agent reads it. Mention a skill in chat with $name.",
     "refresh": "Refresh",

@@ -2,9 +2,15 @@ import assert from "node:assert/strict";
 import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, test } from "vitest";
+import { afterEach, beforeEach, test, vi } from "vitest";
 import { invalidateSkillCache } from "./index.js";
 import { readSkillFile } from "./read.js";
+
+// Listing Claude's skills also asks its CLI; these tests read files only.
+vi.mock("../commands/catalog.js", () => ({
+  invalidateAgentCatalog: () => {},
+  readAgentCatalog: async () => ({ commands: [], errors: [], skills: [] }),
+}));
 
 let home;
 const previousEnv = {};

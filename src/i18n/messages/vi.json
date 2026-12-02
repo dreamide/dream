@@ -566,6 +566,7 @@
     "previewLoading": "Đang tải SKILL.md…",
     "previewFailed": "Không thể tải bản xem trước.",
     "badgeCommand": "Lệnh",
+    "badgeBuiltinCommand": "Lệnh tích hợp",
     "title": "Kỹ năng",
     "description": "Những gì mỗi agent tải cho một dự án, đọc theo cách agent đó đọc. Nhắc đến kỹ năng trong chat bằng $tên.",
     "refresh": "Làm mới",

@@ -566,6 +566,7 @@
     "previewLoading": "SKILL.md wird geladen…",
     "previewFailed": "Vorschau konnte nicht geladen werden.",
     "badgeCommand": "Befehl",
+    "badgeBuiltinCommand": "Integrierter Befehl",
     "title": "Skills",
     "description": "Was jeder Agent für ein Projekt lädt – so gelesen, wie der Agent es selbst tut. Erwähne einen Skill im Chat mit $name.",
     "refresh": "Aktualisieren",

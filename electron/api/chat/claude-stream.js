@@ -31,10 +31,12 @@ import {
   BROWSER_MCP_SERVER_NAME,
   BROWSER_READ_ONLY_TOOL_IDS,
 } from "./browser-tools.js";
+import { runClaudeCommandTurn } from "./claude-command-turn.js";
 import {
   CLAUDE_IN_CHROME_EXTRA_ARGS,
   isClaudeInChromeEnabledByDefault,
 } from "./claude-in-chrome.js";
+import { commandSessionError, formatAgentCommand } from "./command-dispatch.js";
 import { formatStreamError } from "./errors.js";
 import { toClaudeMcpServers } from "./mcp-servers.js";
 import {
@@ -503,6 +505,7 @@ export const streamClaudeResponse = async ({
   resumeSessionId = null,
   sessionHandoff = null,
   responseMessageMetadata,
+  agentCommand = null,
 }) => {
   const usesReasoningModel =
     getModelReasoningEfforts("anthropic", model).length > 0;
@@ -554,9 +557,11 @@ export const streamClaudeResponse = async ({
     sessionHandoff,
   });
   const instructions = turnContent.context;
-  const providerFactory = (modelId, turn) => {
+  // What Claude Code is started with, on the AI SDK provider (an ordinary
+  // turn) or on the Agent SDK's own query (an Agent command).
+  const buildClaudeOptions = (turn) => {
     let compactionId = null;
-    return claudeCode(normalizeClaudeCodeModel(modelId), {
+    return {
       ...(claudeExecutablePath
         ? { pathToClaudeCodeExecutable: claudeExecutablePath }
         : {}),
@@ -565,16 +570,6 @@ export const streamClaudeResponse = async ({
         projectPath,
         readableDirectories: attachmentDirectory ? [attachmentDirectory] : [],
       }),
-      streamingInput: "auto",
-      onSdkMessage: (message) => {
-        if (
-          message.type === "assistant" &&
-          !message.parent_tool_use_id &&
-          message.uuid
-        )
-          turn.metadata({ nativeMessageId: message.uuid });
-      },
-      continue: false,
       cwd: projectPath,
       ...(attachmentDirectory
         ? { additionalDirectories: [attachmentDirectory] }
@@ -662,8 +657,59 @@ export const streamClaudeResponse = async ({
       ...(offersFastMode
         ? { settings: { fastMode: modelSpeed === "fast" } }
         : {}),
-    });
+    };
   };
+  const providerFactory = (modelId, turn) =>
+    claudeCode(normalizeClaudeCodeModel(modelId), {
+      ...buildClaudeOptions(turn),
+      streamingInput: "auto",
+      onSdkMessage: (message) => {
+        if (
+          message.type === "assistant" &&
+          !message.parent_tool_use_id &&
+          message.uuid
+        )
+          turn.metadata({ nativeMessageId: message.uuid });
+      },
+      continue: false,
+    });
+
+  if (agentCommand) {
+    return streamAgentTurn({
+      abortSignal,
+      label: "Claude Code",
+      messages,
+      model,
+      modelSpeed,
+      projectPath,
+      provider: "anthropic",
+      responseMessageMetadata,
+      execute: (turn, life) => {
+        turn.session(resumedSessionId, {
+          emit: false,
+          resumed: Boolean(resumedSessionId),
+          reason: freshReason,
+        });
+        const sessionError = commandSessionError({
+          messages,
+          resumed: Boolean(resumedSessionId),
+        });
+        if (sessionError) throw sessionError;
+        const options = buildClaudeOptions(turn);
+        return runClaudeCommandTurn({
+          life,
+          options: {
+            ...options,
+            // The SDK's `env` replaces the environment; the provider merges.
+            env: { ...process.env, ...options.env },
+            model: normalizeClaudeCodeModel(model),
+          },
+          prompt: formatAgentCommand(agentCommand),
+          turn,
+        });
+      },
+    });
+  }
 
   let modelMessages;
   try {

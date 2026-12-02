@@ -384,6 +384,7 @@ export const HOST_ROUTES = Object.freeze(
     },
     cliUpdates: { method: "POST", path: "/api/cli-updates", remote: "view" },
     skills: { method: "POST", path: "/api/skills", remote: "view" },
+    commands: { method: "POST", path: "/api/commands", remote: "view" },
     readSkill: { method: "POST", path: "/api/skills/read", remote: "view" },
     cliUpgrade: { method: "POST", path: "/api/cli-upgrade", remote: "manage" },
     createSkill: {

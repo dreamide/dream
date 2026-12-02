@@ -33,7 +33,7 @@ const createFakeServer = ({ onPrompt, saved = null, last = null } = {}) => {
       wake();
     },
   };
-  const calls = { create: [], prompt: [], replies: [] };
+  const calls = { command: [], create: [], prompt: [], replies: [] };
   const close = vi.fn();
   const client = {
     session: {
@@ -47,6 +47,10 @@ const createFakeServer = ({ onPrompt, saved = null, last = null } = {}) => {
       },
       prompt: async (request) => {
         calls.prompt.push(request);
+        return onPrompt(request, events);
+      },
+      command: async (request) => {
+        calls.command.push(request);
         return onPrompt(request, events);
       },
     },
@@ -316,4 +320,34 @@ test("with full access, OpenCode's permission requests are answered without aski
       query: { directory: "/work" },
     },
   ]);
+});
+
+test("an Agent command goes to OpenCode's command endpoint on the saved session", async () => {
+  const { calls } = createFakeServer({
+    last: { finish: "stop", role: "assistant", time: { completed: 1 } },
+    onPrompt: (_request, events) =>
+      answer(
+        events,
+        assistantMessage("m2", "saved"),
+        textPart("p2", "m2", "Reviewed", "Reviewed", "saved"),
+      ),
+    saved: "saved",
+  });
+
+  const { chunks } = await run({
+    agentCommand: { arguments: "the auth module", name: "review" },
+    messages: followUp,
+    resumeSessionId: "saved",
+    sessionHandoff: "Missed while away.",
+  });
+  assert.equal(errorOf(chunks), undefined);
+  assert.equal(textOf(chunks), "Reviewed");
+  assert.equal(calls.prompt.length, 0);
+  assert.deepEqual(calls.command[0].body, {
+    agent: "build",
+    arguments: "the auth module",
+    command: "review",
+    model: "opencode-go/kimi-k2.6",
+  });
+  assert.equal(calls.command[0].path.id, "saved");
 });

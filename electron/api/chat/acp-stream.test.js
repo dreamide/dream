@@ -483,3 +483,60 @@ test("Stop mid-prompt closes an agent that does not answer the cancel after 250 
   assert.equal(requests.filter((r) => r[1] === "session/cancel").length, 1);
   assert.ok(requests.some((r) => r[0] === "close"));
 });
+
+test("an Agent command is the whole prompt, without the handoff or references", async () => {
+  const { adapter, requests } = createFakeAdapter({
+    loadSession: true,
+    script: async (connection, sessionId) => {
+      update(connection, sessionId, {
+        content: { text: "No goal is currently set.", type: "text" },
+        sessionUpdate: "agent_message_chunk",
+      });
+    },
+  });
+  const { chunks } = await observingStart(() =>
+    streamAcpResponse({
+      ...request,
+      adapter,
+      agentCommand: { arguments: "status", name: "goal" },
+      messages: followUp,
+      projectReferencesPrompt: "Referenced: src/app.ts",
+      resumeSessionId: "old-session",
+      sessionHandoff: "Missed while away.",
+    }),
+  );
+  const prompt = requests.find((r) => r[1] === "session/prompt")[2].prompt[0]
+    .text;
+  assert.equal(prompt, "/goal status");
+  assert.ok(
+    chunks.some(
+      (chunk) =>
+        chunk.type === "text-delta" &&
+        chunk.delta === "No goal is currently set.",
+    ),
+  );
+});
+
+test("an Agent command on a session that could not be loaded is refused", async () => {
+  const { adapter, requests } = createFakeAdapter({ loadSession: false });
+  const { chunks } = await observingStart(() =>
+    streamAcpResponse({
+      ...request,
+      adapter,
+      agentCommand: { arguments: "", name: "compact" },
+      messages: followUp,
+      resumeSessionId: "old-session",
+    }),
+  );
+  assert.equal(
+    requests.some((r) => r[1] === "session/prompt"),
+    false,
+  );
+  assert.ok(
+    chunks.some(
+      (chunk) =>
+        chunk.type === "error" &&
+        /needs the agent's own session/.test(chunk.errorText),
+    ),
+  );
+});

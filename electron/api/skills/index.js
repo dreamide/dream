@@ -8,12 +8,20 @@
 
 import path from "node:path";
 import { onCodexSkillsChanged } from "../chat/codex-app-server-client.js";
+import {
+  invalidateAgentCatalog,
+  readAgentCatalog,
+} from "../commands/catalog.js";
 import { discoverAntigravitySkills } from "./antigravity-skills.js";
 import {
   getAgentsUserSkillsDirectory,
   syncClaudeSkillLinks,
 } from "./claude-links.js";
-import { discoverClaudeSkills } from "./claude-skills.js";
+import {
+  discoverClaudePluginSkills,
+  discoverClaudeSkills,
+} from "./claude-skills.js";
+import { mergeListedSkills, toProviderSkill } from "./cli-skills.js";
 import { discoverCodexSkills } from "./codex-skills.js";
 import { discoverOpenCodeSkills } from "./opencode-skills.js";
 import { setSkillWatchHandler, watchSkillRoots } from "./watch.js";
@@ -27,16 +35,53 @@ const cacheKey = (provider, projectPath) =>
 // With linking on, links are brought up to date before Claude's skills are
 // listed, and `~/.agents/skills` is watched so a new skill there refreshes
 // the catalog (and so gets linked) even when every skill in it is linked.
+// Plugins' skills are read from their folders, keeping the names Claude
+// lists (it decides which plugins are on); its own list adds its bundled
+// skills and any plugin skill with no folder to read.
 const discoverClaudeSkillsWithLinks = async (options) => {
-  if (await syncClaudeSkillLinks()) {
-    void watchSkillRoots([getAgentsUserSkillsDirectory()]);
-  }
-  return discoverClaudeSkills(options);
+  const scan = (async () => {
+    if (await syncClaudeSkillLinks()) {
+      void watchSkillRoots([getAgentsUserSkillsDirectory()]);
+    }
+    return discoverClaudeSkills(options);
+  })();
+  const [scanned, pluginSkills, listed] = await Promise.all([
+    scan,
+    discoverClaudePluginSkills(options).catch(() => []),
+    readAgentCatalog({ ...options, provider: "anthropic" }),
+  ]);
+  const listedNames = new Set(
+    [...listed.commands, ...listed.skills].map((entry) => entry.name),
+  );
+  const pluginsOn = listed.errors.length
+    ? pluginSkills
+    : pluginSkills.filter((skill) => listedNames.has(skill.name));
+  return {
+    errors: scanned.errors ?? [],
+    skills: mergeListedSkills(
+      [...(scanned.skills ?? []), ...pluginsOn],
+      listed.skills,
+      "claude",
+    ),
+  };
+};
+
+// Grok lists its skills beside its commands; that list is its catalog.
+const discoverGrokSkills = async (options) => {
+  const { errors, skills } = await readAgentCatalog({
+    ...options,
+    provider: "grok",
+  });
+  return {
+    errors,
+    skills: skills.map((skill) => toProviderSkill(skill, "grok")),
+  };
 };
 
 const DISCOVERERS = {
   antigravity: discoverAntigravitySkills,
   anthropic: discoverClaudeSkillsWithLinks,
+  grok: discoverGrokSkills,
   openai: discoverCodexSkills,
   opencode: discoverOpenCodeSkills,
 };
@@ -56,7 +101,11 @@ export const invalidateSkillCache = (provider) => {
 };
 
 onCodexSkillsChanged(() => invalidateSkillCache("openai"));
-setSkillWatchHandler(() => invalidateSkillCache());
+// A skill added or changed on disk changes what the CLIs list too.
+setSkillWatchHandler(() => {
+  invalidateSkillCache();
+  invalidateAgentCatalog();
+});
 
 // The directory holding each skill folder is a skill root worth watching.
 const collectSkillRoots = (skills) => {
@@ -95,7 +144,7 @@ export const listProviderSkills = async ({
   // A forced read starts fresh after the previous discovery (which may
   // synchronize Claude skill links). Ordinary callers join the latest read.
   const pending = Promise.resolve(cached?.pending)
-    .then(() => discover({ mcpServers, projectPath }))
+    .then(() => discover({ force, mcpServers, projectPath }))
     .then((result) => {
       const value = {
         errors: result.errors ?? [],

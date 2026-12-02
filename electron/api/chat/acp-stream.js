@@ -5,6 +5,7 @@
 import path from "node:path";
 import { getOrchestrationToolName } from "../../shared/tool-call.js";
 import { streamAgentTurn } from "./agent-turn.js";
+import { commandSessionError, formatAgentCommand } from "./command-dispatch.js";
 import { toAcpMcpServers } from "./mcp-servers.js";
 import { buildTurnPrompt } from "./turn-prompt.js";
 
@@ -139,6 +140,7 @@ export const streamAcpResponse = ({
   sessionHandoff = null,
   responseMessageMetadata,
   skillSlashCommand,
+  agentCommand = null,
 }) => {
   const { provider, label } = adapter;
   const acpMcpServers = toAcpMcpServers(mcpServers);
@@ -387,23 +389,32 @@ export const streamAcpResponse = ({
         reason: freshReason,
       });
 
-      // A `$skill` mention becomes the agent's own `/name` slash command,
-      // which it only recognizes at the start of the prompt.
-      const prompt = buildTurnPrompt({
-        currentTurnAttachments: preparedAttachments?.promptText ?? null,
-        form: {
-          label,
-          runtimeDescription: `You are ${label} running inside the Dream desktop IDE with native project tools.`,
-          systemPrompt:
-            "Complete the user's request using the active project when relevant.",
-        },
-        messages,
-        projectPath,
-        projectReferencesPrompt,
-        resumed: loadedSession,
-        sessionHandoff,
-        skillSlashCommand,
-      });
+      const sessionError =
+        agentCommand &&
+        commandSessionError({ messages, resumed: loadedSession });
+      if (sessionError) throw sessionError;
+
+      // An Agent command is the bare `/name args`, which the agent runs only
+      // when it is the whole prompt. A `$skill` mention becomes the agent's
+      // own `/name` slash command, which it only recognizes at the start of
+      // the prompt.
+      const prompt = agentCommand
+        ? formatAgentCommand(agentCommand)
+        : buildTurnPrompt({
+            currentTurnAttachments: preparedAttachments?.promptText ?? null,
+            form: {
+              label,
+              runtimeDescription: `You are ${label} running inside the Dream desktop IDE with native project tools.`,
+              systemPrompt:
+                "Complete the user's request using the active project when relevant.",
+            },
+            messages,
+            projectPath,
+            projectReferencesPrompt,
+            resumed: loadedSession,
+            sessionHandoff,
+            skillSlashCommand,
+          });
 
       const promptResult = await connection.request(
         "session/prompt",

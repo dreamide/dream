@@ -11,6 +11,11 @@ import {
 import { streamAgentTurn } from "./agent-turn.js";
 import { getCodexAppServerClient } from "./codex-app-server-client.js";
 import {
+  describeGoal,
+  isGoalRunning,
+  startCodexCommand,
+} from "./codex-commands.js";
+import {
   chooseCodexApprovalDecision,
   getCodexAppApprovalPolicy,
   getCodexAppSandboxMode,
@@ -18,7 +23,11 @@ import {
   getCodexReasoningEffort,
   getCodexTokenCountUsage,
 } from "./codex-common.js";
+import { commandSessionError } from "./command-dispatch.js";
 import { buildTurnPrompt } from "./turn-prompt.js";
+
+/** How long a goal's turn waits for Codex to start the goal's next one. */
+const GOAL_NEXT_TURN_WAIT_MS = 5000;
 
 const CODEX_PROMPT_FORM = {
   label: "Codex",
@@ -466,6 +475,7 @@ export const streamCodexAppServerResponse = ({
   sessionHandoff = null,
   responseMessageMetadata,
   systemPrompt,
+  agentCommand = null,
 }) => {
   return streamAgentTurn({
     abortSignal,
@@ -487,6 +497,40 @@ export const streamCodexAppServerResponse = ({
       let rootTurnId = null;
       let appServerClient = null;
       let turnStartPromise = null;
+      // An Agent command's goal: Codex runs turns for it until it stops being
+      // active, and this Agent turn follows all of them (codex-commands.js).
+      let goalMode = false;
+      let goal = null;
+      let rootTurnRunning = false;
+      let goalWaitTimer = null;
+      let noteCount = 0;
+      life.defer(() => clearTimeout(goalWaitTimer));
+
+      const writeNote = (text) => {
+        noteCount += 1;
+        const id = `codex-command-${noteCount}`;
+        turn.text(text, id);
+        turn.endText(id, "text");
+      };
+
+      const endGoalTurn = () => {
+        clearTimeout(goalWaitTimer);
+        if (life.ended) return;
+        writeNote(describeGoal(goal));
+        life.done();
+      };
+
+      // After a goal's turn: Codex starts the next one itself while the goal
+      // is active, within moments; a goal that stays active with no turn
+      // (after an interruption) ends this Agent turn too.
+      const settleGoalTurn = () => {
+        if (goal && isGoalRunning(goal.status)) {
+          clearTimeout(goalWaitTimer);
+          goalWaitTimer = setTimeout(endGoalTurn, GOAL_NEXT_TURN_WAIT_MS);
+          return;
+        }
+        endGoalTurn();
+      };
 
       const trackToolCompletion = (completion) => {
         pendingToolCompletions.add(completion);
@@ -885,11 +929,25 @@ export const streamCodexAppServerResponse = ({
         }
 
         if (
+          method === "thread/goal/updated" &&
+          params?.threadId === rootThreadId &&
+          params.goal
+        ) {
+          goal = params.goal;
+          if (goalMode && !rootTurnRunning && !isGoalRunning(goal.status)) {
+            endGoalTurn();
+          }
+          return;
+        }
+
+        if (
           method === "turn/started" &&
           params?.threadId === rootThreadId &&
           params?.turn?.id
         ) {
           rootTurnId = params.turn.id;
+          rootTurnRunning = true;
+          clearTimeout(goalWaitTimer);
           return;
         }
 
@@ -964,6 +1022,13 @@ export const streamCodexAppServerResponse = ({
 
           if (item.type === "agentMessage") {
             turn.endText(item.id, "text");
+          } else if (
+            item.type === "exitedReviewMode" &&
+            typeof item.review === "string" &&
+            item.review.trim()
+          ) {
+            turn.text(item.review, item.id);
+            turn.endText(item.id, "text");
           } else if (item.type === "reasoning") {
             if (Array.isArray(item.summary) && item.summary.length > 0) {
               turn.reasoning(item.summary.join("\n"), item.id);
@@ -992,6 +1057,7 @@ export const streamCodexAppServerResponse = ({
           }
 
           const turnResult = params.turn;
+          rootTurnRunning = false;
           turn.metadata({ nativeTurnId: turnResult.id });
           if (turnResult.status === "failed") {
             const turnError = new Error(
@@ -1008,7 +1074,8 @@ export const streamCodexAppServerResponse = ({
             for (const toolCallId of activeSubagentToolCalls) {
               completeSubagentTool({ toolCallId });
             }
-            life.done();
+            if (goalMode) settleGoalTurn();
+            else life.done();
           })();
         }
       };
@@ -1035,6 +1102,27 @@ export const streamCodexAppServerResponse = ({
       // so (`turn/completed`), or fails after 10 s without that.
       life.onAbort(() => {
         const interruptRequest = (async () => {
+          // A goal is paused first, so Codex does not start its next turn
+          // with nobody following it; between turns there is nothing to
+          // interrupt.
+          if (goalMode && appServerClient && rootThreadId) {
+            try {
+              const paused = await appServerClient.sendRequest(
+                "thread/goal/set",
+                { origin: "user", status: "paused", threadId: rootThreadId },
+              );
+              goal = paused?.goal ?? goal;
+            } catch (error) {
+              console.warn(
+                "[codex app-server] Goal could not be paused.",
+                error,
+              );
+            }
+            if (!rootTurnRunning) {
+              endGoalTurn();
+              return;
+            }
+          }
           if (!rootTurnId && turnStartPromise) {
             try {
               const turnResponse = await turnStartPromise;
@@ -1098,7 +1186,7 @@ export const streamCodexAppServerResponse = ({
                   baseInstructions: systemPrompt,
                   config: null,
                   cwd: projectPath,
-                  ephemeral: true,
+                  ephemeral: false,
                   model,
                   modelProvider: "openai",
                   sandbox,
@@ -1123,7 +1211,7 @@ export const streamCodexAppServerResponse = ({
                       threadId: resumeSessionId,
                     });
                   } catch {
-                    // Keep migration best-effort; the new thread is ephemeral.
+                    // Keep migration best-effort; the fork carries on.
                   }
                 }
               }
@@ -1152,7 +1240,7 @@ export const streamCodexAppServerResponse = ({
               // codex-cli 0.154.x (openai/codex#45361).
               config: null,
               cwd: projectPath,
-              ephemeral: true,
+              ephemeral: false,
               experimentalRawEvents: false,
               model,
               modelProvider: "openai",
@@ -1183,6 +1271,42 @@ export const streamCodexAppServerResponse = ({
             return;
           }
 
+          // A command that is a prompt is sent as the user's message.
+          let promptMessages = messages;
+          if (agentCommand) {
+            const sessionError = commandSessionError({ messages, resumed });
+            if (sessionError) throw sessionError;
+            const started = await startCodexCommand({
+              client,
+              command: agentCommand,
+              projectPath,
+              threadId,
+            });
+            if (life.ended) return;
+            if (started.kind === "prompt") {
+              promptMessages = [
+                ...messages.slice(0, -1),
+                {
+                  ...messages.at(-1),
+                  parts: [{ text: started.text, type: "text" }],
+                },
+              ];
+            } else {
+              if (started.kind === "reply") {
+                writeNote(started.text);
+                life.done();
+              } else if (started.kind === "goal") {
+                goalMode = true;
+                goal = started.goal;
+                // Codex starts the goal's first turn itself.
+                if (!rootTurnRunning) settleGoalTurn();
+              } else {
+                rootTurnId = started.turnId ?? rootTurnId;
+              }
+              return;
+            }
+          }
+
           turnStartPromise = client.sendRequest("turn/start", {
             approvalPolicy,
             approvalsReviewer: "user",
@@ -1195,7 +1319,7 @@ export const streamCodexAppServerResponse = ({
                   currentTurnAttachments:
                     preparedAttachments?.promptText ?? null,
                   form: { ...CODEX_PROMPT_FORM, systemPrompt },
-                  messages,
+                  messages: promptMessages,
                   projectPath,
                   projectReferencesPrompt,
                   resumed,

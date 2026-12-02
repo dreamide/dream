@@ -13,10 +13,24 @@
  *   skill tool (`verb` it with `toolLabel`) is appended to the message.
  *   `readUserInvocationOnly`: skills the model may not invoke are pointed
  *   at their SKILL.md to read instead.
- * - slash: the prompt is prefixed with `/name`, the agent's slash command.
+ * - slash: the prompt is prefixed with `/name`, the agent's slash command
+ *   (Antigravity, Grok).
  * @typedef {{ dispatch: "native" }
  *   | { dispatch: "instruction", verb: string, toolLabel: string, readUserInvocationOnly?: boolean }
  *   | { dispatch: "slash" }} SkillDispatchStyle
+ */
+
+/**
+ * How an Agent command (a message whose first token is `/name`) reaches the
+ * agent (command-dispatch.js).
+ * - method: Dream maps the command to the app server's own requests (Codex:
+ *   `thread/goal/set`, `thread/compact/start`, `review/start`).
+ * - prompt: the bare `/name args` is the turn's prompt, with no label,
+ *   references or handoff (Grok's ACP prompt).
+ * - session-command: the server's command endpoint (OpenCode).
+ * - sdk: a raw user message on the Agent SDK's own query, beside the AI SDK
+ *   provider that labels every message (Claude).
+ * @typedef {"method" | "prompt" | "session-command" | "sdk"} CommandDispatchStyle
  */
 
 /** @typedef {import("../../src/types/ide").AppSettings} AppSettings */
@@ -34,6 +48,8 @@
  *   normalized: Claude Code's aliases (`opus`, `sonnet[1m]`...) or as is.
  * @property {boolean} mcp Dream-managed MCP servers are passed to the agent.
  * @property {SkillDispatchStyle | null} skills `null` when the CLI loads no skills.
+ * @property {{ dispatch: CommandDispatchStyle } | null} commands `null` when
+ *   Dream cannot run the CLI's own commands.
  * @property {boolean} usageLimits The provider reports usage limits.
  * @property {boolean} modelSwitchInSession The adapter sets the model on each resumed turn.
  * @property {boolean} nativeFork The adapter can fork from an exact recorded native boundary.
@@ -75,6 +91,7 @@ export const PROVIDER_CAPABILITIES = {
     modelAliases: null,
     mcp: true,
     skills: { dispatch: "native" },
+    commands: { dispatch: "method" },
     usageLimits: true,
     browserTools: "shared-url",
   },
@@ -92,6 +109,7 @@ export const PROVIDER_CAPABILITIES = {
       toolLabel: "the Skill tool",
       readUserInvocationOnly: true,
     },
+    commands: { dispatch: "sdk" },
     usageLimits: true,
     browserTools: "in-process",
   },
@@ -108,6 +126,7 @@ export const PROVIDER_CAPABILITIES = {
       verb: "load",
       toolLabel: "the skill tool",
     },
+    commands: { dispatch: "session-command" },
     usageLimits: true,
     browserTools: "project-url",
   },
@@ -119,7 +138,10 @@ export const PROVIDER_CAPABILITIES = {
     selectedModelsSetting: "grokSelectedModels",
     modelAliases: null,
     mcp: true,
-    skills: null,
+    // Grok runs a skill typed as `/name`; its skills are those it lists
+    // beside its commands (commands/grok-commands.js).
+    skills: { dispatch: "slash" },
+    commands: { dispatch: "prompt" },
     usageLimits: true,
     browserTools: "project-url",
   },
@@ -132,6 +154,7 @@ export const PROVIDER_CAPABILITIES = {
     modelAliases: null,
     mcp: false,
     skills: { dispatch: "slash" },
+    commands: null,
     usageLimits: true,
     browserTools: "none",
   },

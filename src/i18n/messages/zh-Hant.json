@@ -566,6 +566,7 @@
     "previewLoading": "正在載入 SKILL.md…",
     "previewFailed": "無法載入預覽。",
     "badgeCommand": "命令",
+    "badgeBuiltinCommand": "內建命令",
     "title": "技能",
     "description": "每個代理程式為專案載入的技能，依該代理程式自己的方式讀取。在聊天中以 $名稱 提及技能。",
     "refresh": "重新整理",

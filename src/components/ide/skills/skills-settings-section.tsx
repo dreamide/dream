@@ -25,6 +25,7 @@ const SKILL_PROVIDERS: AiProvider[] = [
   "anthropic",
   "openai",
   "opencode",
+  "grok",
   "antigravity",
 ];
 

@@ -1133,10 +1133,46 @@ _mention_, which is text in a draft. Claude Code's catalog also lists
 `.agents/skills` skills it cannot load, marked `readByPath`: a mention points
 Claude at the SKILL.md instead. Opting in to _skill links_
 (`electron/api/skills/claude-links.js`) links personal `~/.agents/skills`
-into `~/.claude/skills` so Claude loads them natively.
+into `~/.claude/skills` so Claude loads them natively. Claude's catalog also
+holds its installed plugins' skills (`plugin:name`, read from each plugin's
+folder) and the skills only its CLI knows (its bundled ones), from the **agent
+catalog** (`electron/api/commands/catalog.js`): one cached read of what a
+CLI lists, shared with the command catalog. Grok's Skill catalog is the
+skills its CLI lists, and a mention reaches Grok as a `/name` prefix. The
+composer's `$` menu offers skills only; a command file Claude's catalog lists
+is offered in the `/` menu.
 Settings and the composer observe the selected catalog's skills, errors and
 loading state. A refresh supersedes an earlier read of that catalog. Editing
 skills invalidates affected catalogs on the Host where the edit was made.
+
+## Agent command
+
+A command the provider's agent runs itself (`/goal`, `/compact`, a user's own
+command), sent as a message whose first token is `/name` with the rest as its
+arguments. Not a skill mention: a mention is `$name` anywhere in the text and
+is loaded by the model. A message carries at most one Agent command and is
+then not read for skills. The **command catalog**
+(`electron/api/commands/index.js`) is the list a provider offers for a project
+on a Host, read from its CLI (Claude's `supportedCommands()`, Grok's
+`available_commands_update`, OpenCode's command list; Codex's are the ones
+Dream maps to app-server requests), without skills (Claude and Grok list
+theirs beside their commands; they are offered as `$` mentions) and without
+commands that change what Dream owns (the model, effort, speed,
+access, or the chat's title and history) or that only work in the provider's
+terminal app.
+**Command dispatch** (`electron/api/chat/command-dispatch.js`) decides on the
+host, at turn time, whether the latest user message is one: only a name or
+alias in the catalog counts, so `/etc is read-only` stays prose; a skill
+Claude or Grok runs when typed as `/name` counts too, though the menu leaves
+it out. How the
+provider takes it is its `commands` capability: Codex calls app-server
+requests (a goal is followed across every turn Codex starts for it, and goals
+need persistent threads); Grok's prompt is the bare `/name args`; OpenCode's
+command endpoint; Claude a raw message on the Agent SDK's own query
+(`claude-command-turn.js`), since the AI SDK provider labels every message. A
+command runs in the agent's own session, so one on a chat with earlier
+messages whose session is gone is refused. The composer offers the catalog in
+a `/` menu only at the start of the draft.
 
 ## Route table
 

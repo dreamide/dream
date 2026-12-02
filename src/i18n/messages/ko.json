@@ -566,6 +566,7 @@
     "previewLoading": "SKILL.md 불러오는 중…",
     "previewFailed": "미리보기를 불러오지 못했습니다.",
     "badgeCommand": "명령",
+    "badgeBuiltinCommand": "기본 제공 명령",
     "title": "스킬",
     "description": "각 에이전트가 프로젝트에서 불러오는 스킬을 해당 에이전트와 같은 방식으로 표시합니다. 채팅에서 $이름 으로 언급하세요.",
     "refresh": "새로고침",

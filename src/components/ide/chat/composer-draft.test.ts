@@ -1,10 +1,15 @@
 import { describe, expect, test } from "vitest";
-import type { ProjectReference, ProviderSkill } from "@/types/ide";
+import type {
+  AgentCommand,
+  ProjectReference,
+  ProviderSkill,
+} from "@/types/ide";
 import {
   applyComposerEdit,
   buildProjectReferenceIndex,
   type ComposerCatalog,
   type ComposerState,
+  composerNeedsCommandCatalog,
   composerNeedsSkillCatalog,
   EMPTY_COMPOSER_STATE,
   findSkillMentions,
@@ -400,9 +405,11 @@ describe("searchProviderSkills", () => {
     skill({ name: "hidden", userInvocable: false }),
     skill({ enabled: false, name: "disabled" }),
     skill({ displayName: "Release Helper", name: "rel" }),
+    // A command file: the `/` menu offers it.
+    skill({ kind: "command", name: "ask-matt" }),
   ];
 
-  test("hides disabled and non-user-invocable skills", () => {
+  test("hides disabled and non-user-invocable skills, and commands", () => {
     expect(searchProviderSkills(skills, "").map((s) => s.name)).toEqual([
       "debug-help",
       "deploy",
@@ -438,5 +445,90 @@ describe("buildProjectReferenceIndex", () => {
       ["file", "b.ts", ""],
       ["file", "src/lib/a.ts", "src/lib"],
     ]);
+  });
+});
+
+describe("typing and picking an Agent command", () => {
+  const agentCommand = (
+    name: string,
+    overrides: Partial<AgentCommand> = {},
+  ): AgentCommand => ({
+    aliases: [],
+    argumentHint: "",
+    description: "",
+    name,
+    source: "builtin",
+    ...overrides,
+  });
+  const withCommands = (overrides: Partial<ComposerCatalog> = {}) =>
+    catalog({
+      commands: [
+        agentCommand("goal", { argumentHint: "<objective>" }),
+        agentCommand("compact"),
+        agentCommand("usage", { aliases: ["cost"] }),
+      ],
+      commandsSupported: true,
+      ...overrides,
+    });
+
+  test("type /go, pick goal, then the objective is sent as typed", () => {
+    const context = withCommands();
+    let state = type(EMPTY_COMPOSER_STATE, "/go", context);
+    const view = readComposerDraft(state, context);
+    expect(view.menu?.kind).toBe("command");
+    expect(view.menu?.items.map((item) => item.name)).toEqual(["goal"]);
+
+    const picked = handleComposerKey(
+      state,
+      { key: "Enter", selectionEnd: 3, selectionStart: 3 },
+      context,
+    );
+    expect(picked?.state.text).toBe("/goal ");
+    expect(picked?.caret).toBe(6);
+    state = type(picked?.state ?? state, "ship it", context);
+
+    const segments = readComposerDraft(state, context).segments;
+    expect(segments[0]).toMatchObject({ kind: "command", text: "/goal" });
+    expect(
+      serializeComposerDraft(state, context.skills, { skillsSupported: true })
+        .text,
+    ).toBe("/goal ship it");
+  });
+
+  test("a slash anywhere but the start offers nothing", () => {
+    const context = withCommands();
+    const state = type(EMPTY_COMPOSER_STATE, "see /go", context);
+    expect(readComposerDraft(state, context).menu).toBeNull();
+    expect(
+      readComposerDraft(
+        type(EMPTY_COMPOSER_STATE, "/src/app", context),
+        context,
+      ).menu,
+    ).toBeNull();
+  });
+
+  test("an alias finds its command, and an unknown name stays prose", () => {
+    const context = withCommands();
+    const alias = type(EMPTY_COMPOSER_STATE, "/co", context);
+    expect(
+      readComposerDraft(alias, context).menu?.items.map((item) => item.name),
+    ).toEqual(["compact", "usage"]);
+    const unknown = type(EMPTY_COMPOSER_STATE, "/nope now", context);
+    expect(
+      readComposerDraft(unknown, context).segments.map(
+        (segment) => segment.kind,
+      ),
+    ).toEqual(["text"]);
+  });
+
+  test("a provider without commands offers no menu and reads no catalog", () => {
+    const context = withCommands({ commandsSupported: false });
+    const state = type(EMPTY_COMPOSER_STATE, "/go", context);
+    expect(readComposerDraft(state, context).menu).toBeNull();
+    expect(composerNeedsCommandCatalog(state, false)).toBe(false);
+    expect(composerNeedsCommandCatalog(state, true)).toBe(true);
+    expect(
+      composerNeedsCommandCatalog({ ...state, text: "hello /go" }, true),
+    ).toBe(false);
   });
 });

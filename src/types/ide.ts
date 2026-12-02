@@ -122,6 +122,25 @@ export interface ProviderSkillsResponse {
   skills: ProviderSkill[];
 }
 
+/**
+ * A command the provider's agent runs itself, sent as a message whose first
+ * token is `/name` (electron/api/commands/index.js). `source` is "builtin"
+ * only where the provider marks its own.
+ */
+export interface AgentCommand {
+  aliases: string[];
+  argumentHint: string;
+  description: string;
+  name: string;
+  source: "builtin" | "custom";
+}
+
+export interface ProviderCommandsResponse {
+  commands: AgentCommand[];
+  errors: string[];
+  provider: AiProvider;
+}
+
 export interface StashItem {
   createdAt: string;
   id: string;

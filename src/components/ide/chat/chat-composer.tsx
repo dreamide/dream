@@ -5,6 +5,7 @@ import {
   LaptopMinimal,
   Package,
   Settings2,
+  SquareSlash,
   Trash2,
   UserRound,
 } from "lucide-react";
@@ -89,6 +90,7 @@ import {
   type ComposerEditResult,
   type ComposerSegment,
   type ComposerState,
+  composerNeedsCommandCatalog,
   composerNeedsSkillCatalog,
   getSkillLabel,
   handleComposerKey,
@@ -96,10 +98,12 @@ import {
   readComposerDraft,
   serializeComposerDraft,
 } from "./composer-draft";
+import { providerSupportsCommands } from "./provider-commands";
 import { providerSupportsSkills } from "./provider-skills";
 import type { ChatTodoSummary } from "./todo-list";
 import { TodoListPopover } from "./todo-list-popover";
 import { UsageLimitsPopover } from "./usage-limits-popover";
+import { useProviderCommands } from "./use-provider-commands";
 import { useProviderSkills } from "./use-provider-skills";
 
 export type { ChatPanelModelOption } from "./chat-model-selection";
@@ -177,6 +181,12 @@ const renderSegment = (segment: ComposerSegment) => {
     case "typed-skill":
       return (
         <span className={MENTION_CLASS_NAME} key={`skill-${segment.start}`}>
+          {segment.text}
+        </span>
+      );
+    case "command":
+      return (
+        <span className={MENTION_CLASS_NAME} key={`command-${segment.start}`}>
           {segment.text}
         </span>
       );
@@ -402,14 +412,27 @@ export const ChatComposer = ({
     projectPath,
     provider: selectedProvider,
   });
+  const commandsSupported = providerSupportsCommands(selectedProvider);
+  const { commands } = useProviderCommands({
+    enabled: composerNeedsCommandCatalog(draft, commandsSupported),
+    hostId,
+    projectPath,
+    provider: selectedProvider,
+  });
   const projectReferences = useProjectReferenceIndex(
     hostId,
     projectPath,
     draft.token?.kind === "reference",
   );
   const catalog = useMemo<ComposerCatalog>(
-    () => ({ projectReferences, skills, skillsSupported }),
-    [projectReferences, skills, skillsSupported],
+    () => ({
+      commands,
+      commandsSupported,
+      projectReferences,
+      skills,
+      skillsSupported,
+    }),
+    [commands, commandsSupported, projectReferences, skills, skillsSupported],
   );
   const view = useMemo(
     () => readComposerDraft(draft, catalog),
@@ -592,6 +615,57 @@ export const ChatComposer = ({
                   </span>
                 </button>
               ))}
+            </div>
+          </div>
+        ) : null}
+        {menu?.kind === "command" ? (
+          <div className="mb-2 overflow-hidden rounded-lg border border-surface-200 dark:border-surface-700 bg-background text-foreground shadow-lg">
+            <div className="max-h-80 overflow-y-auto p-1">
+              {menu.items.map((command, index) => {
+                const badge =
+                  command.source === "builtin"
+                    ? skillsT("badgeBuiltinCommand")
+                    : skillsT("badgeCommand");
+                return (
+                  <button
+                    aria-label={`Command ${command.name}`}
+                    className={cn(
+                      "flex h-8 w-full min-w-0 items-center gap-2.5 rounded-md px-2 text-left",
+                      index === menu.highlighted
+                        ? "bg-surface-100 text-foreground dark:bg-surface-900"
+                        : "text-muted-foreground",
+                    )}
+                    key={command.name}
+                    onClick={() => edit({ command, type: "pick-command" })}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onMouseMove={() => edit({ index, type: "highlight" })}
+                    title={command.description || undefined}
+                    type="button"
+                  >
+                    <SquareSlash
+                      aria-label={badge}
+                      className="size-3.5 shrink-0 text-muted-foreground"
+                    >
+                      <title>{badge}</title>
+                    </SquareSlash>
+                    <span className="min-w-0 flex-1 truncate text-xs">
+                      <span className="font-semibold text-foreground">
+                        /{command.name}
+                      </span>
+                      {command.argumentHint ? (
+                        <span className="ml-1.5 text-muted-foreground/70">
+                          {command.argumentHint}
+                        </span>
+                      ) : null}
+                      {command.description ? (
+                        <span className="ml-2 text-muted-foreground">
+                          {command.description}
+                        </span>
+                      ) : null}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </div>
         ) : null}

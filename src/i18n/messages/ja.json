@@ -566,6 +566,7 @@
     "previewLoading": "SKILL.md を読み込み中…",
     "previewFailed": "プレビューを読み込めませんでした。",
     "badgeCommand": "コマンド",
+    "badgeBuiltinCommand": "組み込みコマンド",
     "title": "スキル",
     "description": "各エージェントがプロジェクトで読み込むスキルを、そのエージェントと同じ方法で一覧します。チャットでは $名前 で呼び出せます。",
     "refresh": "更新",

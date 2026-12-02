@@ -19,7 +19,7 @@
  *   the model is pointed at the SKILL.md path to read instead, as it is for
  *   skills Claude cannot load at all (`readByPath`: a `.agents/skills`
  *   skill, listed for Claude by claude-skills.js).
- * - slash: the prompt is prefixed with `/name` (Antigravity), by
+ * - slash: the prompt is prefixed with `/name` (Antigravity, Grok), by
  *   the Turn prompt (turn-prompt.js) once the prompt is built.
  */
 

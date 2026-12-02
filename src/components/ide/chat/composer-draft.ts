@@ -20,9 +20,18 @@
  * - `serializeComposerDraft(draft, skills)` gives what is sent:
  *   `{ text, references, skills }`, with `@path` and `$name` in the text.
  *
+ * An Agent command is `/name` as the draft's first token: plain text, sent
+ * as typed, which the host recognizes against the provider's command
+ * catalog (electron/api/chat/command-dispatch.js). The draft only offers the
+ * names and highlights a known one.
+ *
  * Everything here is pure, so each rule can be tested without a DOM.
  */
-import type { ProjectReference, ProviderSkill } from "@/types/ide";
+import type {
+  AgentCommand,
+  ProjectReference,
+  ProviderSkill,
+} from "@/types/ide";
 
 // ── Mention text ────────────────────────────────────────────────────────
 
@@ -76,8 +85,10 @@ const isSameReference = (left: ProjectReference, right: ProjectReference) =>
 export const getSkillLabel = (skill: ProviderSkill) =>
   skill.displayName?.trim() || skill.name;
 
+// A command file the Skill catalog also lists (Claude's `commands/*.md`) is
+// offered in the `/` menu, as the command it is.
 export const isSkillOfferedInMenu = (skill: ProviderSkill) =>
-  skill.enabled && skill.userInvocable !== false;
+  skill.enabled && skill.userInvocable !== false && skill.kind !== "command";
 
 const isSameSkill = (left: ProviderSkill, right: ProviderSkill) =>
   left.source === right.source &&
@@ -210,6 +221,80 @@ export const searchProviderSkills = (
     )
     .slice(0, limit)
     .map(({ skill }) => skill);
+
+// ── Agent commands ──────────────────────────────────────────────────────
+
+export const COMMAND_RESULT_LIMIT = 50;
+
+/** `/name` as the draft's first token, with its end. */
+const COMMAND_AT_START = /^\/([a-zA-Z][a-zA-Z0-9:_-]*)(?=$|\s)/;
+
+const findCommand = (commands: AgentCommand[], name: string) => {
+  const wanted = name.toLowerCase();
+  return (
+    commands.find(
+      (command) =>
+        command.name.toLowerCase() === wanted ||
+        command.aliases.some((alias) => alias.toLowerCase() === wanted),
+    ) ?? null
+  );
+};
+
+/** The known command the draft starts with, if any. */
+export const findCommandMention = (
+  text: string,
+  commands: AgentCommand[],
+): { command: AgentCommand; end: number } | null => {
+  const match = COMMAND_AT_START.exec(text);
+  if (!match) {
+    return null;
+  }
+  const command = findCommand(commands, match[1]);
+  return command ? { command, end: match[0].length } : null;
+};
+
+const getCommandScore = (command: AgentCommand, query: string) => {
+  if (!query) {
+    return 0;
+  }
+  const normalizedQuery = query.toLowerCase();
+  const name = command.name.toLowerCase();
+  if (name === normalizedQuery) {
+    return 0;
+  }
+  if (name.startsWith(normalizedQuery)) {
+    return 1;
+  }
+  if (
+    command.aliases.some((alias) =>
+      alias.toLowerCase().startsWith(normalizedQuery),
+    )
+  ) {
+    return 2;
+  }
+  if (name.includes(normalizedQuery)) {
+    return 3;
+  }
+  if (command.description.toLowerCase().includes(normalizedQuery)) {
+    return 4;
+  }
+  return null;
+};
+
+/** Commands matching `query`, best first, otherwise in the catalog's order. */
+export const searchAgentCommands = (
+  commands: AgentCommand[],
+  query: string,
+  limit = COMMAND_RESULT_LIMIT,
+) =>
+  commands
+    .flatMap((command, index) => {
+      const score = getCommandScore(command, query);
+      return score === null ? [] : [{ command, index, score }];
+    })
+    .sort((left, right) => left.score - right.score || left.index - right.index)
+    .slice(0, limit)
+    .map(({ command }) => command);
 
 // ── Project files ───────────────────────────────────────────────────────
 
@@ -371,6 +456,21 @@ export const getActiveSkillToken = (
   return { end: caretIndex, query, start: dollarIndex };
 };
 
+/**
+ * The `/query` token the caret is inside, if any: only as the draft's first
+ * characters, since an Agent command is the whole message.
+ */
+export const getActiveCommandToken = (
+  text: string,
+  caretIndex: number,
+): MentionToken | null => {
+  const beforeCaret = text.slice(0, caretIndex);
+  if (!/^\/[a-zA-Z0-9:_-]*$/.test(beforeCaret)) {
+    return null;
+  }
+  return { end: caretIndex, query: beforeCaret.slice(1), start: 0 };
+};
+
 // ── The draft ───────────────────────────────────────────────────────────
 
 /** What is sent, or queued to be sent: the text plus the picked files. */
@@ -381,7 +481,7 @@ export interface ComposerDraft {
 
 export type ComposerToken = {
   highlighted: number;
-  kind: "reference" | "skill";
+  kind: "reference" | "skill" | "command";
   token: MentionToken;
 };
 
@@ -398,6 +498,10 @@ export interface ComposerCatalog {
   skills: ProviderSkill[];
   /** Whether the provider loads skills at all. */
   skillsSupported: boolean;
+  /** The provider's Agent commands; empty until read. */
+  commands?: AgentCommand[];
+  /** Whether Dream can run the provider's commands at all. */
+  commandsSupported?: boolean;
 }
 
 export const EMPTY_COMPOSER_STATE: ComposerState = {
@@ -428,11 +532,19 @@ export type ComposerSegment =
       skill: ProviderSkill;
       start: number;
       text: string;
+    }
+  | {
+      command: AgentCommand;
+      end: number;
+      kind: "command";
+      start: number;
+      text: string;
     };
 
 export type ComposerMenu =
   | { highlighted: number; items: ProjectReference[]; kind: "reference" }
-  | { highlighted: number; items: ProviderSkill[]; kind: "skill" };
+  | { highlighted: number; items: ProviderSkill[]; kind: "skill" }
+  | { highlighted: number; items: AgentCommand[]; kind: "command" };
 
 export interface ComposerView {
   /** The whole text, in order, split into prose and mentions. */
@@ -504,6 +616,7 @@ const segmentDraft = (
   draft: ComposerDraft,
   skills: ProviderSkill[],
   skillsSupported: boolean,
+  commands: AgentCommand[] = [],
 ): ComposerSegment[] => {
   const { text } = draft;
   if (!text) {
@@ -516,6 +629,16 @@ const segmentDraft = (
       (range): ComposerSegment => ({ ...range, kind: "reference" }),
     ),
   ];
+  const command = findCommandMention(text, commands);
+  if (command) {
+    mentions.push({
+      command: command.command,
+      end: command.end,
+      kind: "command",
+      start: 0,
+      text: text.slice(0, command.end),
+    });
+  }
   if (skillsSupported) {
     for (const range of findPickedSkillRanges(
       text,
@@ -605,6 +728,25 @@ const getMenu = (
       : null;
   }
 
+  if (token.kind === "command") {
+    // The token is already a known command: nothing left to offer.
+    const commands = catalog.commands ?? [];
+    if (
+      findCommand(commands, token.token.query) &&
+      state.text.length > token.token.end
+    ) {
+      return null;
+    }
+    const items = searchAgentCommands(commands, token.token.query);
+    return items.length > 0
+      ? {
+          highlighted: Math.min(token.highlighted, items.length - 1),
+          items,
+          kind: "command",
+        }
+      : null;
+  }
+
   const items = searchProviderSkills(catalog.skills, token.token.query);
   return items.length > 0
     ? {
@@ -619,7 +761,12 @@ export const readComposerDraft = (
   state: ComposerState,
   catalog: ComposerCatalog,
 ): ComposerView => {
-  const segments = segmentDraft(state, catalog.skills, catalog.skillsSupported);
+  const segments = segmentDraft(
+    state,
+    catalog.skills,
+    catalog.skillsSupported,
+    catalog.commandsSupported ? (catalog.commands ?? []) : [],
+  );
   return {
     hasMentions: segments.some((segment) => segment.kind !== "text"),
     menu: getMenu(state, catalog),
@@ -658,6 +805,15 @@ export const composerNeedsSkillCatalog = (
   return false;
 };
 
+/**
+ * Whether the provider's command catalog is needed: the draft starts with
+ * `/`. Reading it can start the provider's CLI, so only then.
+ */
+export const composerNeedsCommandCatalog = (
+  state: ComposerState,
+  commandsSupported: boolean,
+) => commandsSupported && state.text.startsWith("/");
+
 // ── Edits ───────────────────────────────────────────────────────────────
 
 export type ComposerEdit =
@@ -667,6 +823,7 @@ export type ComposerEdit =
   | { caret: number | null; type: "caret" }
   | { reference: ProjectReference; type: "pick-reference" }
   | { skill: ProviderSkill; type: "pick-skill" }
+  | { command: AgentCommand; type: "pick-command" }
   | { index: number; type: "highlight" }
   /** Escape: close the menu, keep the text. */
   | { type: "dismiss" }
@@ -682,10 +839,14 @@ export interface ComposerEditResult {
 const tokenAt = (
   text: string,
   caret: number | null,
-  skillsSupported: boolean,
+  { commandsSupported = false, skillsSupported }: ComposerCatalog,
 ): ComposerToken | null => {
   if (caret === null) {
     return null;
+  }
+  const command = commandsSupported ? getActiveCommandToken(text, caret) : null;
+  if (command) {
+    return { highlighted: 0, kind: "command", token: command };
   }
   const reference = getActiveReferenceToken(text, caret);
   if (reference) {
@@ -727,14 +888,14 @@ export const applyComposerEdit = (
         state: {
           references: keepMentionedReferences(edit.text, state.references),
           text: edit.text,
-          token: tokenAt(edit.text, edit.caret, catalog.skillsSupported),
+          token: tokenAt(edit.text, edit.caret, catalog),
         },
       };
     case "caret":
       return {
         state: {
           ...state,
-          token: tokenAt(state.text, edit.caret, catalog.skillsSupported),
+          token: tokenAt(state.text, edit.caret, catalog),
         },
       };
     case "pick-reference": {
@@ -770,6 +931,17 @@ export const applyComposerEdit = (
           edit.skill,
           getPickedSkillMentionTexts(catalog.skills),
         ),
+      );
+      return { caret, state: { ...state, text, token: null } };
+    }
+    case "pick-command": {
+      if (state.token?.kind !== "command") {
+        return { state };
+      }
+      const { caret, text } = insertMention(
+        state,
+        state.token.token,
+        `/${edit.command.name}`,
       );
       return { caret, state: { ...state, text, token: null } };
     }
@@ -902,6 +1074,12 @@ export const handleComposerKey = (
             )
           : { state };
       }
+      if (menu.kind === "command") {
+        const command = menu.items[menu.highlighted];
+        return command
+          ? applyComposerEdit(state, { command, type: "pick-command" }, catalog)
+          : { state };
+      }
       const skill = menu.items[menu.highlighted];
       return skill
         ? applyComposerEdit(state, { skill, type: "pick-skill" }, catalog)
@@ -946,6 +1124,10 @@ export const serializeComposerDraft = (
     if (segment.kind === "typed-skill") {
       text += segment.text;
       skillNames.add(segment.skill.name);
+      continue;
+    }
+    if (segment.kind === "command") {
+      text += segment.text;
       continue;
     }
     const previous = text.at(-1);

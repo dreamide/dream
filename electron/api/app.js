@@ -31,6 +31,7 @@ import { registerChatFolderRoutes } from "./chat-folder-routes.js";
 import { registerChatRoutes } from "./chat-routes.js";
 import { registerCheckpointRoutes } from "./checkpoint-routes.js";
 import { registerCodePullRequestRoutes } from "./code-pull-request-routes.js";
+import { registerCommandsRoutes } from "./commands-routes.js";
 import { registerHostDirectoryRoutes } from "./host-directory-routes.js";
 import { registerHostInfoRoute } from "./host-info-routes.js";
 import {
@@ -124,6 +125,7 @@ export function registerHostRoutes(
   registerCheckpointRoutes(app);
   registerMcpServerRoutes(app);
   registerSkillsRoutes(app);
+  registerCommandsRoutes(app);
   registerTerminalRoutes(app, terminals);
   if (auth) {
     registerRemoteAccessRoutes(app, {

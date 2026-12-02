@@ -3,6 +3,10 @@ import { z } from "zod";
 import { restoreChatFolder } from "../host/chat-folders.js";
 import { HOST_ROUTES } from "../shared/host-routes.js";
 import { attachBrowser } from "./chat/browser-attach.js";
+import {
+  commandSessionError,
+  resolveCommandDispatch,
+} from "./chat/command-dispatch.js";
 import { startProviderSession } from "./chat/provider-session.js";
 import {
   chatQueueControlSchema,
@@ -267,6 +271,23 @@ export async function executeChatRequest(
     orchestrationTools: Boolean(orchestration?.tools),
     signal,
   });
+  // A message that is an Agent command (`/name args`, command-dispatch.js)
+  // is run by the agent itself, in its own session: refused before the turn
+  // starts (and its checkpoint is taken) when the session is gone.
+  const agentCommand = await resolveCommandDispatch({
+    messages,
+    projectPath: resolvedProjectPath,
+    provider: providerId,
+  });
+  const sessionError =
+    agentCommand &&
+    commandSessionError({
+      messages,
+      resumed: Boolean(providerSession.resumeSessionId),
+    });
+  if (sessionError) {
+    return new Response(sessionError.message, { status: 409 });
+  }
   const checkpointId = await resolveTurnCheckpointId({
     chatId: resolvedChatId,
     checkpointsEnabled,
@@ -280,13 +301,16 @@ export async function executeChatRequest(
 
   // `$skill` mentions in the latest user message become whatever the
   // provider expands natively (see skill-dispatch.js): nothing, an
-  // instruction part, or a slash prefix on the prompt.
-  const skillDispatch = await resolveSkillDispatch({
-    mcpServers,
-    messages,
-    projectPath: resolvedProjectPath,
-    provider: providerId,
-  });
+  // instruction part, or a slash prefix on the prompt. A message that is an
+  // Agent command is not read for skills.
+  const skillDispatch = agentCommand
+    ? null
+    : await resolveSkillDispatch({
+        mcpServers,
+        messages,
+        projectPath: resolvedProjectPath,
+        provider: providerId,
+      });
 
   const runTurn = async (abortSignal) => {
     // The turn's browser tools, by the Provider's mechanism (browser-attach.js):
@@ -315,6 +339,7 @@ export async function executeChatRequest(
         sessionHandoff: providerSession.handoff,
         responseMessageMetadata,
         skillSlashCommand: skillDispatch?.slashCommand,
+        agentCommand,
       });
     return executeAgentTurn(
       {
