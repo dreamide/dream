@@ -16,6 +16,16 @@ export const readDelegatedTasks = (db, parentChatId) =>
 `)
     .all(parentChatId);
 
+/** The run fields that can change a parent's delegated-task checklist. */
+export const readDelegatedRunStates = (db, childChatId) =>
+  db
+    .prepare(`
+  SELECT d.id, d.parent_chat_id AS parentChatId, r.status, r.error
+  FROM delegated_tasks d JOIN chat_runs r ON r.id = d.id
+  WHERE d.child_chat_id = ?
+`)
+    .all(childChatId);
+
 // Called inside the queue writer's transaction: identity, chat and queued intent
 // either all commit or none do. Providers never receive the catalog write token.
 export function enqueueDelegatedTask(

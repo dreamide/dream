@@ -4,7 +4,7 @@ import {
   getApiErrorMessage,
 } from "@/lib/api-client";
 import type { AiProvider } from "@/types/ide";
-import { invalidateProviderSkills } from "../chat/provider-skills";
+import { invalidateProviderCatalogs } from "../chat/provider-catalog";
 
 export type SkillTarget =
   | "project-agents"
@@ -42,7 +42,7 @@ export const createSkillRequest = async (
     apiClient.createSkill(input, { hostId }),
     "Creating the skill failed.",
   );
-  invalidateProviderSkills(hostId);
+  invalidateProviderCatalogs(hostId);
   return result;
 };
 
@@ -54,7 +54,7 @@ export const setSkillEnabledRequest = async (
     apiClient.setSkillEnabled(input, { hostId }),
     "Updating the skill failed.",
   );
-  invalidateProviderSkills(hostId, input.provider);
+  invalidateProviderCatalogs(hostId, input.provider);
 };
 
 export type {
@@ -76,7 +76,7 @@ export const setClaudeSkillLinksRequest = async (
     apiClient.setClaudeSkillLinks({ enabled }, { hostId }),
     "Updating the Claude Code skill links failed.",
   );
-  invalidateProviderSkills(hostId, "anthropic");
+  invalidateProviderCatalogs(hostId, "anthropic");
   return status;
 };
 

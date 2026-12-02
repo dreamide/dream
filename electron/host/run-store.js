@@ -3,6 +3,7 @@
 import { createHash } from "node:crypto";
 import {
   enqueueDelegatedTask,
+  readDelegatedRunStates,
   readDelegatedTasks,
 } from "./delegation-store.js";
 
@@ -169,8 +170,7 @@ export const readRunQueue = (db, chatId) => {
 };
 
 /**
- * One Chat run queue operation. The `run-queue` write (state-writes.js),
- * which runs it in a transaction.
+ * Applies one Chat run queue operation within the state writer's transaction.
  */
 export function mutateRunQueue(
   db,
@@ -323,4 +323,39 @@ export function mutateRunQueue(
       );
   } else throw new Error("Unknown queue operation.");
   return true;
+}
+
+/**
+ * A committed queue write also reports which queue snapshots to reload.
+ * Only a change to the run shown in a parent's checklist affects that parent.
+ */
+export function writeRunQueue(db, operation) {
+  const { chatId, type } = operation;
+  const before = [
+    "claim",
+    "status",
+    "enqueue",
+    "cancel",
+    "retry",
+    "cancel-task",
+  ].includes(type)
+    ? readDelegatedRunStates(db, chatId)
+    : [];
+  const result = mutateRunQueue(db, operation);
+  if (!chatId || !result) return { chatIds: [], result };
+
+  const chatIds = new Set([chatId]);
+  if (type === "delegate" && !result.duplicate) {
+    chatIds.add(result.childChatId);
+  }
+  if (before.length > 0) {
+    const previous = new Map(before.map((task) => [task.id, task]));
+    for (const task of readDelegatedRunStates(db, chatId)) {
+      const old = previous.get(task.id);
+      if (old && (old.status !== task.status || old.error !== task.error)) {
+        chatIds.add(task.parentChatId);
+      }
+    }
+  }
+  return { chatIds: [...chatIds], result };
 }

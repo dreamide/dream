@@ -132,11 +132,11 @@ test("opening a new project gives it a default chat on the default model", () =>
 
 test("reopening a closed project without chats gets the same default chat as opening one", () => {
   const { doc: initial, project } = seededDoc();
-  const closed = workspace.closeProject(initial, SETTINGS, project.id);
+  const { doc: closed } = workspace.closeProject(initial, SETTINGS, project.id);
   assertInvariant(closed);
   assert.equal(closed.activeProjectId, null);
   // Its only chat is removed for good while it is closed.
-  const orphaned = workspace.removeChats(
+  const { doc: orphaned } = workspace.removeChats(
     closed,
     SETTINGS,
     closed.chats.map((chat) => chat.id),
@@ -215,7 +215,7 @@ test("closing the active project shows the next one and keeps the closed one's c
     activate: false,
   });
 
-  const doc = workspace.closeProject(other.doc, SETTINGS, project.id);
+  const { doc } = workspace.closeProject(other.doc, SETTINGS, project.id);
 
   assertInvariant(doc);
   assert.equal(doc.activeProjectId, other.projectId);
@@ -414,7 +414,7 @@ test("deleteChat hands focus to the neighbour, and the last chat's deletion make
     second.chatId,
   );
 
-  const afterMiddle = workspace.deleteChat(
+  const { doc: afterMiddle } = workspace.deleteChat(
     focusedMiddle,
     SETTINGS,
     second.chatId as string,
@@ -435,7 +435,7 @@ test("deleteChat hands focus to the neighbour, and the last chat's deletion make
   // The draft is the chat added last, which is still there.
   assert.equal(afterMiddle.draftChatIdByProject[project.id], third.chatId);
 
-  const afterThird = workspace.deleteChat(
+  const { doc: afterThird } = workspace.deleteChat(
     afterMiddle,
     SETTINGS,
     third.chatId as string,
@@ -445,14 +445,21 @@ test("deleteChat hands focus to the neighbour, and the last chat's deletion make
   // Deleting the draft forgets it.
   assert.equal(afterThird.draftChatIdByProject[project.id], null);
 
-  const afterAll = workspace.deleteChat(afterThird, SETTINGS, first.id);
+  const { doc: afterAll } = workspace.deleteChat(
+    afterThird,
+    SETTINGS,
+    first.id,
+  );
   assertInvariant(afterAll);
   const replacement = projectIn(afterAll, project.id).ui.activeChatId;
   assert.ok(replacement && replacement !== first.id);
   assert.equal(afterAll.draftChatIdByProject[project.id], replacement);
   assert.equal(liveChatsOf(afterAll, project.id).length, 1);
 
-  assert.equal(workspace.deleteChat(afterAll, SETTINGS, "missing"), afterAll);
+  assert.equal(
+    workspace.deleteChat(afterAll, SETTINGS, "missing").doc,
+    afterAll,
+  );
 });
 
 test("archiving a parent archives every delegated descendant, including through an archived child", () => {
@@ -490,7 +497,7 @@ test("archiving a parent archives every delegated descendant, including through 
     draftChatIdByProject: { [project.id]: child.id },
   };
 
-  const after = workspace.deleteChat(before, SETTINGS, parent.id);
+  const { doc: after } = workspace.deleteChat(before, SETTINGS, parent.id);
   assertInvariant(after);
   const archivedAt = after.chats.find(
     (chat) => chat.id === parent.id,
@@ -512,9 +519,13 @@ test("archiving a parent archives every delegated descendant, including through 
 test("deleting a chat of a closed project trims its UI without creating a chat", () => {
   const { chat, doc: initial, project } = seededDoc();
   const other = workspace.openProject(initial, SETTINGS, "/workspace/other");
-  const closed = workspace.closeProject(other.doc, SETTINGS, project.id);
+  const { doc: closed } = workspace.closeProject(
+    other.doc,
+    SETTINGS,
+    project.id,
+  );
 
-  const doc = workspace.deleteChat(closed, SETTINGS, chat.id);
+  const { doc } = workspace.deleteChat(closed, SETTINGS, chat.id);
 
   assertInvariant(doc);
   assert.equal(liveChatsOf(doc, project.id).length, 0);
@@ -527,7 +538,7 @@ test("removeChats drops chats and transcripts and restoreChats brings soft-delet
   const second = workspace.addChat(initial, SETTINGS, project.id, {
     title: "Second",
   });
-  const deleted = workspace.deleteChat(second.doc, SETTINGS, first.id);
+  const { doc: deleted } = workspace.deleteChat(second.doc, SETTINGS, first.id);
   assertInvariant(deleted);
 
   const restored = workspace.restoreChats(deleted, SETTINGS, [first.id]);
@@ -537,7 +548,7 @@ test("removeChats drops chats and transcripts and restoreChats brings soft-delet
     null,
   );
 
-  const removed = workspace.removeChats(restored, SETTINGS, [
+  const { doc: removed } = workspace.removeChats(restored, SETTINGS, [
     second.chatId as string,
   ]);
   assertInvariant(removed);
@@ -546,13 +557,16 @@ test("removeChats drops chats and transcripts and restoreChats brings soft-delet
   assert.equal(removed.draftChatIdByProject[project.id], null);
   assert.equal(projectIn(removed, project.id).ui.activeChatId, first.id);
 
-  assert.equal(workspace.removeChats(removed, SETTINGS, ["missing"]), removed);
+  assert.equal(
+    workspace.removeChats(removed, SETTINGS, ["missing"]).doc,
+    removed,
+  );
 });
 
 test("removing every chat of an open project leaves it with a fresh one", () => {
   const { chat, doc: initial, project } = seededDoc();
 
-  const doc = workspace.removeChats(initial, SETTINGS, [chat.id]);
+  const { doc } = workspace.removeChats(initial, SETTINGS, [chat.id]);
 
   assertInvariant(doc);
   assert.equal(doc.chats.length, 1);
@@ -621,7 +635,7 @@ test("removeHostProjects removes only that host's projects, open or closed", () 
   const withOld = workspace.openProject(remote.doc, SETTINGS, "/srv/old", {
     hostId: "devbox",
   });
-  const remoteClosed = workspace.closeProject(
+  const { doc: remoteClosed } = workspace.closeProject(
     withOld.doc,
     SETTINGS,
     withOld.projectId,
@@ -999,9 +1013,14 @@ test("deleting a standalone project's last live chat closes it instead of seedin
     "/chats/a",
     { create: standalone() },
   );
-  const doc = workspace.deleteChat(shown.doc, SETTINGS, shown.chatId as string);
+  const { doc, closedProjectIds } = workspace.deleteChat(
+    shown.doc,
+    SETTINGS,
+    shown.chatId as string,
+  );
 
   assertInvariant(doc);
+  assert.deepEqual(closedProjectIds, [shown.projectId]);
   assert.equal(doc.projects.length, 0);
   assert.equal(doc.activeProjectId, null);
   assert.equal(doc.closedProjects[0]?.id, shown.projectId);
@@ -1009,7 +1028,7 @@ test("deleting a standalone project's last live chat closes it instead of seedin
 
   // An ordinary project still gets a fresh chat.
   const { chat, doc: plain } = seededDoc();
-  const afterPlain = workspace.deleteChat(plain, SETTINGS, chat.id);
+  const { doc: afterPlain } = workspace.deleteChat(plain, SETTINGS, chat.id);
   assert.equal(afterPlain.projects.length, 1);
   assert.equal(
     liveChatsOf(afterPlain, afterPlain.projects[0]?.id ?? "").length,
@@ -1059,15 +1078,12 @@ test("a standalone project with no chats left is reported for removal", () => {
   );
   const chatId = shown.chatId as string;
   const deleted = workspace.deleteChat(shown.doc, SETTINGS, chatId);
-  assert.deepEqual(workspace.standaloneProjectsWithoutChats(deleted), []);
+  assert.deepEqual(deleted.removedProjectIds, []);
 
-  const purged = workspace.removeChats(deleted, SETTINGS, [chatId]);
-  assert.deepEqual(workspace.standaloneProjectsWithoutChats(purged), [
-    shown.projectId,
-  ]);
-  const removal = workspace.removeProjects(purged, SETTINGS, [shown.projectId]);
+  const removal = workspace.removeChats(deleted.doc, SETTINGS, [chatId]);
   assertInvariant(removal.doc);
   assert.deepEqual(removal.removedProjectIds, [shown.projectId]);
+  assert.deepEqual(removal.removedChatIds, [chatId]);
 });
 
 test("restore keeps an open standalone project with a live chat", () => {

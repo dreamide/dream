@@ -833,6 +833,9 @@ The renderer’s `src/lib/chat-queue.ts` tracks a Chat’s queue from its first
 read or control. A Host reset refreshes its tracked queues, including pending
 or failed reads. Removing the Chat retires its requests. Moving its Project
 to a different Host connection reads the queue again on that connection.
+The Host catalog identifies affected queues on each write. A change to
+the delegated run shown in a parent's checklist also refreshes that
+parent's queue.
 
 ## Delegated task
 
@@ -1141,9 +1144,11 @@ CLI lists, shared with the command catalog. Grok's Skill catalog is the
 skills its CLI lists, and a mention reaches Grok as a `/name` prefix. The
 composer's `$` menu offers skills only; a command file Claude's catalog lists
 is offered in the `/` menu.
-Settings and the composer observe the selected catalog's skills, errors and
-loading state. A refresh supersedes an earlier read of that catalog. Editing
-skills invalidates affected catalogs on the Host where the edit was made.
+Settings and the Composer observe the selected catalog's skills, errors and
+loading state. The renderer's `provider-catalog.ts` tracks freshness for both
+Composer catalogs by Host, Provider and Project path. A skill edit invalidates
+both affected catalogs on the edited Host. Each menu discovers its catalog
+when needed, and Chat submission awaits the current Skill catalog.
 
 ## Agent command
 

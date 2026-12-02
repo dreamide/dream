@@ -153,11 +153,10 @@ export const createProjectLifecycleActions = (
 
   closeProject: (projectId: string) => {
     const state = get();
-    const doc = workspace.closeProject(state, state.settings, projectId);
     void commitWorkspaceRemoval(
       set,
       terminals,
-      workspace.removalBetween(state, doc),
+      workspace.closeProject(state, state.settings, projectId),
     );
   },
 

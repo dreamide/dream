@@ -1,7 +1,7 @@
 // The workspace document: the projects the user has open or closed, their
-// chats, and which of them is showing. Every operation here is a pure
-// function from one document to the next, and every one ends in `settle`,
-// which enforces the single invariant the rest of the app relies on:
+// chats, and which of them is showing. Operations are pure. Transitions
+// that close or purge projects or chats also report what left.
+// `settle` enforces the invariant the rest of the app relies on:
 //
 //   every open project has a live chat, its active chat is one of them, its
 //   open chats are live chats of that project (the active one among them),
@@ -154,11 +154,23 @@ export const reassignHost = (
   };
 };
 
-/** Everything that was in `before` and is not in `after`. */
-export const removalBetween = (
+/** Everything that closed or was purged during the transition. */
+const removalBetween = (
   before: WorkspaceDocument,
   after: WorkspaceDocument,
 ): WorkspaceRemoval => {
+  if (
+    before.projects === after.projects &&
+    before.closedProjects === after.closedProjects &&
+    before.chats === after.chats
+  ) {
+    return {
+      doc: after,
+      closedProjectIds: [],
+      removedChatIds: [],
+      removedProjectIds: [],
+    };
+  }
   const projectIds = new Set(allProjectsOf(after).map((project) => project.id));
   const closedIds = new Set(after.closedProjects.map((project) => project.id));
   const chatIds = new Set(after.chats.map((chat) => chat.id));
@@ -483,8 +495,7 @@ export const openProject = (
   };
 };
 
-/** Moves an open project to the closed list; the next open project shows. */
-export const closeProject = (
+const moveProjectToClosed = (
   doc: WorkspaceDocument,
   settings: AppSettings,
   projectId: string,
@@ -518,30 +529,31 @@ export const closeProject = (
   );
 };
 
+/** Moves an open project to the closed list; the next open project shows. */
+export const closeProject = (
+  doc: WorkspaceDocument,
+  settings: AppSettings,
+  projectId: string,
+): WorkspaceRemoval =>
+  removalBetween(doc, moveProjectToClosed(doc, settings, projectId));
+
 // ---------------------------------------------------------------------------
 // Standalone projects (GLOSSARY.md, Standalone chat)
 // ---------------------------------------------------------------------------
 
+type OpenStandaloneOptions = Pick<OpenProjectOptions, "hostId" | "create">;
+
 /**
  * Shows the standalone project at `path` on `hostId`, opening it (or
  * creating it with `create`), and closes every other open standalone
- * project: at most one is open, and the Chats tab stands for it. The
- * closed ones are named so the store can drop their runtime state.
+ * project: at most one is open, and the Chats tab stands for it.
  */
-export const showStandaloneProject = (
+const openStandaloneProject = (
   doc: WorkspaceDocument,
   settings: AppSettings,
   path: string,
-  options: {
-    hostId?: string;
-    create?: (project: ProjectConfig) => ProjectConfig;
-  } = {},
-): {
-  doc: WorkspaceDocument;
-  chatId: string | null;
-  projectId: string;
-  closedProjectIds: string[];
-} => {
+  options: OpenStandaloneOptions = {},
+) => {
   const hostId = options.hostId ?? LOCAL_HOST_ID;
   const directory = projectDirectoryKey(path, hostId);
   const closedProjectIds = doc.projects
@@ -551,13 +563,23 @@ export const showStandaloneProject = (
     .map((project) => project.id);
   let next = doc;
   for (const projectId of closedProjectIds) {
-    next = closeProject(next, settings, projectId);
+    next = moveProjectToClosed(next, settings, projectId);
   }
-  const opened = openProject(next, settings, path, {
-    create: options.create,
-    hostId,
-  });
-  return { ...opened, closedProjectIds };
+  return openProject(next, settings, path, options);
+};
+
+export const showStandaloneProject = (
+  doc: WorkspaceDocument,
+  settings: AppSettings,
+  path: string,
+  options?: OpenStandaloneOptions,
+): WorkspaceRemoval & { chatId: string | null; projectId: string } => {
+  const {
+    doc: next,
+    chatId,
+    projectId,
+  } = openStandaloneProject(doc, settings, path, options);
+  return { ...removalBetween(doc, next), chatId, projectId };
 };
 
 /**
@@ -585,22 +607,6 @@ export const findStandaloneDraft = (
       );
     }) ?? null
   );
-};
-
-/**
- * Standalone projects left with no chats at all, deleted ones included:
- * nothing can bring them back, so they are removed with their last chat.
- */
-export const standaloneProjectsWithoutChats = (
-  doc: WorkspaceDocument,
-): string[] => {
-  const chatsByProject = chatsByProjectOf(doc.chats);
-  return allProjectsOf(doc)
-    .filter(
-      (project) =>
-        project.standalone && !(chatsByProject.get(project.id)?.length ?? 0),
-    )
-    .map((project) => project.id);
 };
 
 /**
@@ -667,6 +673,24 @@ export const activateProject = (
   };
 };
 
+const withoutProjects = (
+  doc: WorkspaceDocument,
+  removed: ReadonlySet<string>,
+): WorkspaceDocument => {
+  const keep = (project: ProjectConfig) => !removed.has(project.id);
+  const projects = doc.projects.filter(keep);
+  return pruneOrphans({
+    ...doc,
+    activeProjectId:
+      doc.activeProjectId !== null && removed.has(doc.activeProjectId)
+        ? (projects[0]?.id ?? null)
+        : doc.activeProjectId,
+    chats: doc.chats.filter((chat) => !removed.has(chat.projectId)),
+    closedProjects: doc.closedProjects.filter(keep),
+    projects,
+  });
+};
+
 /**
  * Takes projects out of the document for good, open or closed, with their
  * chats. A removed active project hands over to the first open one.
@@ -680,24 +704,7 @@ export const removeProjects = (
   if (!allProjectsOf(doc).some((project) => removed.has(project.id))) {
     return removalBetween(doc, doc);
   }
-  const keep = (project: ProjectConfig) => !removed.has(project.id);
-  const projects = doc.projects.filter(keep);
-  return removalBetween(
-    doc,
-    settle(
-      pruneOrphans({
-        ...doc,
-        activeProjectId:
-          doc.activeProjectId !== null && removed.has(doc.activeProjectId)
-            ? (projects[0]?.id ?? null)
-            : doc.activeProjectId,
-        chats: doc.chats.filter((chat) => !removed.has(chat.projectId)),
-        closedProjects: doc.closedProjects.filter(keep),
-        projects,
-      }),
-      settings,
-    ),
-  );
+  return removalBetween(doc, settle(withoutProjects(doc, removed), settings));
 };
 
 /** Removes every project on `hostId`, with their chats. */
@@ -1172,7 +1179,7 @@ export const revealChat = (
   if (project.standalone || !open) {
     const options = { hostId: getProjectHostId(project) };
     const opened = project.standalone
-      ? showStandaloneProject(next, settings, project.path, options)
+      ? openStandaloneProject(next, settings, project.path, options)
       : openProject(next, settings, project.path, options);
     next = opened.doc;
   } else if (next.activeProjectId !== project.id) {
@@ -1208,8 +1215,10 @@ export const deleteChat = (
   doc: WorkspaceDocument,
   settings: AppSettings,
   chatId: string,
-): WorkspaceDocument => {
-  if (!doc.chats.some((chat) => chat.id === chatId)) return doc;
+): WorkspaceRemoval => {
+  if (!doc.chats.some((chat) => chat.id === chatId)) {
+    return removalBetween(doc, doc);
+  }
 
   const children = new Map<string, string[]>();
   for (const chat of doc.chats) {
@@ -1231,7 +1240,7 @@ export const archiveChats = (
   doc: WorkspaceDocument,
   settings: AppSettings,
   chatIds: ReadonlySet<string>,
-): WorkspaceDocument => {
+): WorkspaceRemoval => {
   const deletedAt = new Date().toISOString();
   const draftChatIdByProject = { ...doc.draftChatIdByProject };
   const chats = doc.chats.map((chat) => {
@@ -1244,15 +1253,18 @@ export const archiveChats = (
     const ui = withoutOpenChats(project.ui, chatIds);
     return ui === project.ui ? project : { ...project, ui };
   };
-  return settle(
-    {
-      ...doc,
-      chats,
-      closedProjects: doc.closedProjects.map(closeColumns),
-      draftChatIdByProject,
-      projects: doc.projects.map(closeColumns),
-    },
-    settings,
+  return removalBetween(
+    doc,
+    settle(
+      {
+        ...doc,
+        chats,
+        closedProjects: doc.closedProjects.map(closeColumns),
+        draftChatIdByProject,
+        projects: doc.projects.map(closeColumns),
+      },
+      settings,
+    ),
   );
 };
 
@@ -1337,16 +1349,16 @@ export const setChatColumnWidths = (
     settings,
   );
 
-/** Removes chats and their transcripts for good. */
+/** Purges chats and transcripts, and standalone projects that lost their last chat. */
 export const removeChats = (
   doc: WorkspaceDocument,
   settings: AppSettings,
   chatIds: Iterable<string>,
-): WorkspaceDocument => {
+): WorkspaceRemoval => {
   const removed = new Set(chatIds);
   const removedChats = doc.chats.filter((chat) => removed.has(chat.id));
   if (removedChats.length === 0) {
-    return doc;
+    return removalBetween(doc, doc);
   }
 
   const messagesByChatId = { ...doc.messagesByChatId };
@@ -1358,14 +1370,26 @@ export const removeChats = (
     }
   }
 
-  return settle(
-    {
-      ...doc,
-      chats: doc.chats.filter((chat) => !removed.has(chat.id)),
-      draftChatIdByProject,
-      messagesByChatId,
-    },
-    settings,
+  const chats = doc.chats.filter((chat) => !removed.has(chat.id));
+  const next = { ...doc, chats, draftChatIdByProject, messagesByChatId };
+  const affectedProjectIds = new Set(
+    removedChats.map((chat) => chat.projectId),
+  );
+  const projectsWithChats = new Set(chats.map((chat) => chat.projectId));
+  const emptied = new Set(
+    allProjectsOf(doc)
+      .filter(
+        (project) =>
+          project.standalone &&
+          affectedProjectIds.has(project.id) &&
+          !projectsWithChats.has(project.id),
+      )
+      .map((project) => project.id),
+  );
+  // Purge before settling so an emptied standalone project gets no new draft.
+  return removalBetween(
+    doc,
+    settle(emptied.size ? withoutProjects(next, emptied) : next, settings),
   );
 };
 

@@ -63,18 +63,17 @@ export const createStandaloneChatActions = (
     create?: (project: ProjectConfig) => ProjectConfig,
   ) => {
     const state = get();
-    const { doc, closedProjectIds, chatId, projectId } =
-      workspace.showStandaloneProject(state, state.settings, path, {
+    const removal = workspace.showStandaloneProject(
+      state,
+      state.settings,
+      path,
+      {
         create,
         hostId,
-      });
-    void commitWorkspaceRemoval(set, terminals, {
-      doc,
-      closedProjectIds,
-      removedProjectIds: [],
-      removedChatIds: [],
-    });
-    return { chatId, projectId };
+      },
+    );
+    void commitWorkspaceRemoval(set, terminals, removal);
+    return { chatId: removal.chatId, projectId: removal.projectId };
   };
 
   return {

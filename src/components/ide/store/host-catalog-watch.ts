@@ -54,8 +54,15 @@ export const watchHostCatalog = (
 
   const removeEvents = client.onEvent((event) => {
     if (event.origin === CLIENT_ID) return;
+    if (event.kind === "queue" && Array.isArray(event.chatIds)) {
+      for (const chatId of event.chatIds) {
+        if (typeof chatId === "string") void queues.refresh(chatId, hostId);
+      }
+      return;
+    }
     const state = store.getState();
     if (event.kind === "queue" && typeof event.chatId === "string") {
+      // Older Hosts send only the changed Chat.
       void queues.refresh(event.chatId, hostId);
       const parentId = state.chats.find(
         (chat) => chat.id === event.chatId,

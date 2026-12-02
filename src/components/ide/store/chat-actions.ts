@@ -276,15 +276,10 @@ export const createChatActions = (
       .map((chat) => chat.id);
 
     if (chatIds.length) {
-      const doc = workspace.archiveChats(
-        state,
-        state.settings,
-        new Set(chatIds),
-      );
       void commitWorkspaceRemoval(
         set,
         terminals,
-        workspace.removalBetween(state, doc),
+        workspace.archiveChats(state, state.settings, new Set(chatIds)),
       );
     }
 
@@ -294,11 +289,10 @@ export const createChatActions = (
   deleteChat: (chatId: string) => {
     const state = get();
     // The Chat turn outcome forgets its mark (chat-turn-outcome.ts).
-    const doc = workspace.deleteChat(state, state.settings, chatId);
     void commitWorkspaceRemoval(
       set,
       terminals,
-      workspace.removalBetween(state, doc),
+      workspace.deleteChat(state, state.settings, chatId),
     );
   },
 
@@ -317,24 +311,13 @@ export const createChatActions = (
       api,
     );
 
-    const deletedChatIds = deletedChats.map((chat) => chat.id);
-    const doc = workspace.removeChats(
+    const removal = workspace.removeChats(
       current,
       current.settings,
-      deletedChatIds,
+      deletedChats.map((chat) => chat.id),
     );
-
-    // A standalone project goes with its last chat; nothing could show it.
-    const emptied = workspace.standaloneProjectsWithoutChats(doc);
-    const after = emptied.length
-      ? workspace.removeProjects(doc, current.settings, emptied).doc
-      : doc;
-    void commitWorkspaceRemoval(
-      set,
-      terminals,
-      workspace.removalBetween(current, after),
-    );
-    if (emptied.length > 0) {
+    void commitWorkspaceRemoval(set, terminals, removal);
+    if (removal.removedProjectIds.length > 0) {
       persist();
     }
   },

@@ -89,6 +89,7 @@ const DISCOVERERS = {
 export const SKILL_PROVIDERS = Object.keys(DISCOVERERS);
 
 export const invalidateSkillCache = (provider) => {
+  invalidateAgentCatalog(provider);
   if (!provider) {
     cache.clear();
     return;
@@ -101,11 +102,7 @@ export const invalidateSkillCache = (provider) => {
 };
 
 onCodexSkillsChanged(() => invalidateSkillCache("openai"));
-// A skill added or changed on disk changes what the CLIs list too.
-setSkillWatchHandler(() => {
-  invalidateSkillCache();
-  invalidateAgentCatalog();
-});
+setSkillWatchHandler(() => invalidateSkillCache());
 
 // The directory holding each skill folder is a skill root worth watching.
 const collectSkillRoots = (skills) => {

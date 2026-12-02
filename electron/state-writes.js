@@ -14,7 +14,7 @@ import {
   saveChatMessages,
 } from "./host/catalog-store.js";
 import { saveProviderSession } from "./host/provider-session-store.js";
-import { mutateRunQueue } from "./host/run-store.js";
+import { writeRunQueue } from "./host/run-store.js";
 import {
   getPersistedStateDatabase,
   saveWorkspaceChanges,
@@ -111,7 +111,7 @@ export const stateWrites = {
   /** A chat's transcript; adjacent saves of one chat are merged. */
   transcript: { coalesce: mergeTranscriptSaves, run: saveTranscript },
   /** A Chat run queue operation (host/run-store.js). */
-  "run-queue": { run: mutateRunQueue },
+  "run-queue": { run: writeRunQueue },
   /** A chat's provider session (host/provider-session-store.js). */
   "provider-session": { run: saveProviderSession },
   /** A paired device's session (host/auth/session-store.js). */

@@ -70,13 +70,10 @@ export function createHostCatalog({
     saveProviderSession: (payload) =>
       getWriter().write("provider-session", payload),
     async mutateRunQueue(operation) {
-      const result = await getWriter().write("run-queue", operation);
-      if (operation.chatId && result)
-        events.publish({
-          kind: "queue",
-          chatId: operation.chatId,
-          origin: "host",
-        });
+      const { chatIds, result } = await getWriter().write(
+        "run-queue",
+        operation,
+      );
       if (operation.type === "delegate" && result && !result.duplicate) {
         const chat = await read("chat", { chatId: result.childChatId });
         events.publish({
@@ -85,6 +82,14 @@ export function createHostCatalog({
           projects: [],
           removedChatIds: [],
           removedProjectIds: [],
+          origin: "host",
+        });
+      }
+      if (chatIds.length) {
+        events.publish({
+          kind: "queue",
+          chatId: operation.chatId,
+          chatIds,
           origin: "host",
         });
       }
