@@ -2,7 +2,10 @@
 // become calls on the agent turn. Codex names its own items, so text and
 // reasoning parts use item ids and end when their item completes.
 import { z } from "zod";
-import { ORCHESTRATION_TOOLS_VERSION } from "../../shared/agent-turn-contract.js";
+import {
+  ORCHESTRATION_TOOLS_VERSION,
+  orchestrationToolSet,
+} from "../../shared/agent-turn-contract.js";
 import {
   getProjectGitDiff,
   gitRepositories,
@@ -1227,7 +1230,11 @@ export const streamCodexAppServerResponse = ({
                       ([name, definition]) => ({
                         name,
                         description: definition.description,
-                        inputSchema: z.toJSONSchema(definition.inputSchema),
+                        // What a call may send: a field with a default
+                        // is optional.
+                        inputSchema: z.toJSONSchema(definition.inputSchema, {
+                          io: "input",
+                        }),
                         deferLoading: false,
                       }),
                     ),
@@ -1266,6 +1273,9 @@ export const streamCodexAppServerResponse = ({
           turn.session(threadId, { resumed, reason: freshReason });
           if (orchestrationTools)
             turn.metadata({
+              orchestrationToolSet: orchestrationToolSet(
+                Object.keys(orchestrationTools),
+              ),
               orchestrationToolsVersion: ORCHESTRATION_TOOLS_VERSION,
             });
           if (life.ended) {

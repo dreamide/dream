@@ -131,6 +131,14 @@ run, or a record of why it did not start (skipped or missed). A Bot's
 **run history** keeps the newest 20 runs of each schedule and every
 **pinned** run; older runs go with their run chats.
 
+**Bot tools** (`electron/api/chat/bot-tools.js`) are what a turn in a bot
+project gets besides the delegation tools, in the same orchestration scope:
+its own schedules (list; make, change and cancel those it made itself, up to
+10 enabled, each run at no more than the **permission ceiling** of the turn
+that made or last changed it) and its recent runs. Every turn in a bot project goes through
+the run queue, which opens that scope; the native session is stamped with
+the **tool set** it started with, by name (`orchestrationToolSet`).
+
 ## Branch deletion
 
 Deleting a local branch (`electron/api/project-git/branches.js`). A branch is

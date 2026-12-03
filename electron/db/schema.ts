@@ -271,6 +271,9 @@ export const botSchedules = sqliteTable(
     lastRunAt: text("last_run_at"),
     missedPolicy: text("missed_policy").notNull().default("run-once"),
     createdBy: text("created_by").notNull().default("user"),
+    // For a schedule a Bot made: the most permission its runs get, the
+    // permission of the turn that made or last changed it.
+    permissionCeiling: text("permission_ceiling"),
     createdAt: text("created_at").notNull(),
     updatedAt: text("updated_at").notNull(),
   },

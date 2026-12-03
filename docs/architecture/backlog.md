@@ -100,6 +100,10 @@ written. The originals are in git history:
   prompt, so a Grok run waiting on an approval can end at that limit, with
   its timeout error rather than "Approval expired.", and an ordinary Grok
   turn loses a pending approval there too. (was BOT-08, bots.md)
+- Bot schedules: a cron expression is checked for the five-minute minimum
+  over its next 50 times only, so one that passes can fire twice a few
+  minutes apart across a later daylight-saving change. The firing write
+  could refuse a start that soon after the last. (was BOT-10, bots.md)
 
 ## Providers
 

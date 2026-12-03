@@ -66,8 +66,9 @@ export class BotScheduleInvalidError extends Error {
 
 /**
  * Thrown when a change or a run is refused for the schedule's state: it
- * changed since it was read (`conflict`), or Run now found its previous run
- * going (`overlap`) or a limit reached (`bot-limit`, `schedule-limit`).
+ * changed since it was read (`conflict`), Run now found its previous run
+ * going (`overlap`) or a limit reached (`bot-limit`, `schedule-limit`), or
+ * a Bot has as many schedules of its own as it may (`bot-made-limit`).
  */
 export class BotScheduleRefusedError extends Error {
   /** @param {string} code */
@@ -295,10 +296,12 @@ export function createBotScheduler({
     /**
      * @param {{ botId: string, kind: string, spec: string, timezone: string,
      *   prompt: string, missedPolicy?: string, enabled?: boolean,
-     *   createdBy?: "user" | "bot" }} input
-     * @param {{ origin?: string | null }} [options]
+     *   createdBy?: "user" | "bot", permissionCeiling?: string | null }} input
+     * @param {{ origin?: string | null, botMadeLimit?: number }} [options]
+     *   `botMadeLimit`: refuses (`bot-made-limit`) a schedule a Bot makes
+     *   once it has that many enabled.
      */
-    async create(input, { origin = null } = {}) {
+    async create(input, { origin = null, botMadeLimit } = {}) {
       const bot = await catalog.getBot(input.botId);
       if (!bot) throw new BotNotFoundError();
       const at = now();
@@ -310,6 +313,7 @@ export function createBotScheduler({
         id: createId(),
         kind: input.kind,
         missedPolicy: input.missedPolicy ?? "run-once",
+        permissionCeiling: input.permissionCeiling ?? null,
         prompt: String(input.prompt ?? "").trim(),
         spec: String(input.spec ?? "").trim(),
         timezone: String(input.timezone ?? "").trim(),
@@ -317,16 +321,19 @@ export function createBotScheduler({
       const code = checkBotSchedule(schedule, { now: at });
       if (code) throw new BotScheduleInvalidError(code);
       const next = schedule.enabled ? nextBotScheduleRun(schedule, at) : null;
-      const result = await catalog.writeBotSchedule(
-        {
-          now: schedule.createdAt,
-          schedule: {
-            ...schedule,
-            nextRunAt: next ? next.toISOString() : null,
+      const result = answered(
+        await catalog.writeBotSchedule(
+          {
+            botMadeLimit,
+            now: schedule.createdAt,
+            schedule: {
+              ...schedule,
+              nextRunAt: next ? next.toISOString() : null,
+            },
+            type: "create",
           },
-          type: "create",
-        },
-        { origin },
+          { origin },
+        ),
       );
       return changed({ schedule: result.schedule });
     },
@@ -337,12 +344,18 @@ export function createBotScheduler({
      * `expectedUpdatedAt`, when given, refuses a schedule changed since.
      * @param {{ id: string, expectedUpdatedAt?: string,
      *   [field: string]: any }} input
-     * @param {{ origin?: string | null }} [options]
+     * @param {{ origin?: string | null, botMadeLimit?: number }} [options]
+     *   `botMadeLimit`: refuses enabling a schedule a Bot made once it has
+     *   that many enabled.
      */
-    async update({ id, expectedUpdatedAt, ...fields }, { origin = null } = {}) {
+    async update(
+      { id, expectedUpdatedAt, ...fields },
+      { origin = null, botMadeLimit } = {},
+    ) {
       const result = answered(
         await catalog.writeBotSchedule(
           {
+            botMadeLimit,
             expectedUpdatedAt,
             fields,
             id,

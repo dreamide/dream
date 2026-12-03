@@ -23,7 +23,7 @@
 // one session across models (`modelSwitchInSession`), how it forks (`fork`),
 // and whether tools are fixed when its session starts
 // (`toolsFixedAtSessionStart`).
-import { ORCHESTRATION_TOOLS_VERSION } from "../../shared/agent-turn-contract.js";
+import { sessionToolSet } from "../../shared/agent-turn-contract.js";
 import { serializeTurnMessage } from "./turn-prompt.js";
 
 const MAX_HANDOFF_CHARS = 32_000;
@@ -84,9 +84,11 @@ const errorText = (error) =>
  *   modelSpeed?: string,
  *   permissionMode?: string,
  *   mcpServers?: any[],
- *   orchestrationTools?: boolean,
+ *   toolSet?: string | null,
  *   signal?: AbortSignal,
  * }} options
+ *   `toolSet`: the orchestration tools this turn has
+ *   (`orchestrationToolSet`), or none.
  */
 export async function startProviderSession({
   catalog,
@@ -99,18 +101,18 @@ export async function startProviderSession({
   modelSpeed = "standard",
   permissionMode,
   mcpServers,
-  orchestrationTools = false,
+  toolSet = null,
   signal,
 }) {
   // Saved sessions are read only where the catalog keeps them; a finished
   // turn's session is kept wherever there is a chat to keep it for.
   const kept = Boolean(catalog?.providerSession && chatId);
   const recordable = Boolean(catalog && chatId);
-  // Tools fixed when a session starts: a session started without this turn's
-  // tools cannot carry it, whether resumed or forked.
+  // Tools fixed when a session starts: a session started with other tools
+  // than this turn's (none included) cannot carry it, whether resumed or
+  // forked. Its tools would have no handlers here, or this turn's none.
   const hasTools = (metadata) =>
-    !(provider.toolsFixedAtSessionStart && orchestrationTools) ||
-    metadata?.orchestrationToolsVersion === ORCHESTRATION_TOOLS_VERSION;
+    !provider.toolsFixedAtSessionStart || sessionToolSet(metadata) === toolSet;
 
   let resumeSessionId = null;
   let handoff = null;
@@ -260,6 +262,9 @@ export async function startProviderSession({
             lastMessageId: message.id,
             fingerprint: transcript.fingerprintWith(message),
             orchestrationToolsVersion: metadata.orchestrationToolsVersion,
+            ...(metadata.orchestrationToolSet
+              ? { orchestrationToolSet: metadata.orchestrationToolSet }
+              : {}),
             ...(botContextFingerprint ? { botContextFingerprint } : {}),
           },
         });

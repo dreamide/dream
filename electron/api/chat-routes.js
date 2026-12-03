@@ -3,6 +3,7 @@ import { z } from "zod";
 import { readBotContext } from "../host/bot-context.js";
 import { capBotPermission } from "../host/bots.js";
 import { restoreChatFolder } from "../host/chat-folders.js";
+import { orchestrationToolSet } from "../shared/agent-turn-contract.js";
 import { HOST_ROUTES } from "../shared/host-routes.js";
 import { attachBrowser } from "./chat/browser-attach.js";
 import {
@@ -178,6 +179,14 @@ export const registerChatRoutes = (
     }
 
     const resolvedChatId = parsed.data.chatId ?? parsed.data.threadId;
+    // A Bot's turns go through the run queue, which gives them its tools.
+    if (
+      await botOfRequest(catalog, {
+        chatId: resolvedChatId,
+        projectId: parsed.data.projectId,
+      })
+    )
+      return c.text("A bot's chats are sent through its run queue.", 409);
     const run = (signal) =>
       executeChatRequest(parsed.data, { catalog, signal });
     if (!resolvedChatId) return run(c.req.raw.signal);
@@ -189,6 +198,21 @@ export const registerChatRoutes = (
       throw error;
     }
   });
+};
+
+/**
+ * The Bot whose project a request's turn runs in, or null, found as its
+ * folder is (`resolveProjectPath`): by its chat when that exists, else by
+ * its project.
+ * @param {any} catalog
+ * @param {{ chatId?: unknown, projectId?: unknown }} ids
+ */
+const botOfRequest = async (catalog, { chatId, projectId }) => {
+  if (!catalog?.getBotByChat) return null;
+  const chat = typeof chatId === "string" ? chatId.trim() : "";
+  if (chat && (await catalog.getChat(chat))) return catalog.getBotByChat(chat);
+  const project = typeof projectId === "string" ? projectId.trim() : "";
+  return project ? catalog.getBotByProject(project) : null;
 };
 
 /**
@@ -236,10 +260,10 @@ export async function executeChatRequest(
 
   // A Bot's turns never act beyond its permission limit, whatever the
   // chat asks for.
-  const bot =
-    catalog?.getBotByChat && resolvedChatId
-      ? await catalog.getBotByChat(resolvedChatId)
-      : null;
+  const bot = await botOfRequest(catalog, {
+    chatId: resolvedChatId,
+    projectId,
+  });
   const permissionMode = bot
     ? capBotPermission(requestedPermissionMode, bot.permissionLimit)
     : requestedPermissionMode;
@@ -289,7 +313,9 @@ export async function executeChatRequest(
     modelSpeed,
     permissionMode,
     mcpServers,
-    orchestrationTools: Boolean(orchestration?.tools),
+    toolSet: orchestration?.tools
+      ? orchestrationToolSet(Object.keys(orchestration.tools))
+      : null,
     signal,
   });
   // A message that is an Agent command (`/name args`, command-dispatch.js)

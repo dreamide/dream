@@ -7,6 +7,7 @@ import {
   nextBotScheduleRun,
 } from "../shared/bot-schedule-times.js";
 import { chatToRow } from "../shared/persisted-state-codec.js";
+import { capBotPermission } from "./bot-permissions.js";
 import { loadChat } from "./catalog-store.js";
 import { mutateRunQueue } from "./run-store.js";
 
@@ -33,6 +34,7 @@ export const scheduleFromRow = (row) => ({
   lastRunAt: row.last_run_at ?? null,
   missedPolicy: row.missed_policy,
   createdBy: row.created_by,
+  permissionCeiling: row.permission_ceiling ?? null,
   createdAt: row.created_at,
   updatedAt: row.updated_at,
 });
@@ -181,6 +183,18 @@ const insertRun = (database, run) => {
 };
 
 /** The columns an update may change, by the field that names each. */
+/**
+ * Whether a Bot has `limit` enabled schedules it made itself, checked in
+ * the write so two at once cannot both pass. No limit, none reached.
+ */
+const botMadeAtLimit = (database, botId, limit) =>
+  typeof limit === "number" &&
+  database
+    .prepare(
+      "SELECT COUNT(*) AS count FROM bot_schedules WHERE bot_id = ? AND created_by = 'bot' AND enabled = 1",
+    )
+    .get(botId).count >= limit;
+
 const UPDATABLE = {
   enabled: ["enabled", (value) => (value ? 1 : 0)],
   kind: ["kind", String],
@@ -188,6 +202,7 @@ const UPDATABLE = {
   prompt: ["prompt", String],
   spec: ["spec", String],
   timezone: ["timezone", String],
+  permissionCeiling: ["permission_ceiling", (value) => value ?? null],
 };
 
 /**
@@ -220,11 +235,15 @@ const startRun = (
     .prepare("SELECT id, path FROM projects WHERE id = ?")
     .get(bot.project_id);
   if (!project) throw new Error("The bot's project is missing.");
+  // A schedule a Bot made runs with no more than the turn that made it.
+  const permissionMode = schedule.permissionCeiling
+    ? capBotPermission(schedule.permissionCeiling, bot.permission_limit)
+    : bot.permission_limit;
   const chat = chatToRow({
     createdAt: now,
     id: ids.chatId,
     model: bot.model,
-    permissionMode: bot.permission_limit,
+    permissionMode,
     projectId: project.id,
     provider: bot.provider,
     reasoningEffort: bot.reasoning_effort ?? null,
@@ -264,7 +283,7 @@ const startRun = (
       },
       model: bot.model,
       modelSpeed: "standard",
-      permissionMode: bot.permission_limit,
+      permissionMode,
       projectId: project.id,
       projectPath: project.path,
       projectReferences: [],
@@ -349,11 +368,23 @@ export function writeBotSchedules(database, operation) {
   const now = operation.now ?? new Date().toISOString();
   if (operation.type === "create") {
     const { schedule } = operation;
+    if (
+      schedule.createdBy === "bot" &&
+      schedule.enabled !== false &&
+      botMadeAtLimit(database, schedule.botId, operation.botMadeLimit)
+    )
+      return {
+        botId: schedule.botId,
+        reason: "bot-made-limit",
+        schedule: null,
+        status: "refused",
+      };
     database
       .prepare(
         `INSERT INTO bot_schedules (id, bot_id, kind, spec, timezone, prompt,
-          enabled, next_run_at, missed_policy, created_by, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          enabled, next_run_at, missed_policy, created_by, permission_ceiling,
+          created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         schedule.id,
@@ -366,6 +397,7 @@ export function writeBotSchedules(database, operation) {
         schedule.nextRunAt ?? null,
         schedule.missedPolicy ?? "run-once",
         schedule.createdBy ?? "user",
+        schedule.permissionCeiling ?? null,
         schedule.createdAt ?? now,
         now,
       );
@@ -403,6 +435,13 @@ export function writeBotSchedules(database, operation) {
     const merged = { ...current, ...fields };
     const code = checkBotSchedule(merged, { now: new Date(now) });
     if (code) return unchanged("invalid", { code });
+    if (
+      merged.enabled &&
+      !current.enabled &&
+      current.createdBy === "bot" &&
+      botMadeAtLimit(database, row.bot_id, operation.botMadeLimit)
+    )
+      return unchanged("refused", { reason: "bot-made-limit" });
     const next = merged.enabled
       ? nextBotScheduleRun(merged, new Date(now))
       : null;

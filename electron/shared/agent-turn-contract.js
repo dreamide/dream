@@ -45,6 +45,7 @@ export const readAgentTurnEnding = (value) => {
  * @property {string} [nativeMessageId] Inclusive Claude branch boundary.
  * @property {string} [nativeTurnId] Inclusive Codex branch boundary.
  * @property {number} [orchestrationToolsVersion] Dynamic tools registered on the native session.
+ * @property {string} [orchestrationToolSet] Which ones, by name (`orchestrationToolSet`).
  * @property {{ strategy: "resumed" | "delta" | "native-fork" | "reconstructed", afterMessageId?: string, sourceMessageId?: string, reason?: string }} [contextTransfer]
  *   How the turn started on its provider's side, as the adapter reported it
  *   (electron/api/chat/provider-session.js). Absent on a chat's first turn.
@@ -66,6 +67,35 @@ export const readAgentTurnEnding = (value) => {
  * a turn that needs them.
  */
 export const ORCHESTRATION_TOOLS_VERSION = 2;
+
+/** The delegation tools every orchestration scope has (delegation.js). */
+export const DELEGATION_TOOL_NAMES = Object.freeze([
+  "delegate_task",
+  "orchestration_capabilities",
+  "task_cancel",
+  "task_status",
+]);
+
+/**
+ * A tool set's identity, from its tools' names: a Bot's turn has more tools
+ * than an ordinary one, and a session started with one set cannot carry a
+ * turn that needs another.
+ * @param {Iterable<string>} names
+ */
+export const orchestrationToolSet = (names) =>
+  `${ORCHESTRATION_TOOLS_VERSION}:${[...names].sort().join(",")}`;
+
+/**
+ * The tool set a native session was started with, from its stamp. A session
+ * stamped before sets were named (the version alone) had the delegation
+ * tools only.
+ * @param {{ orchestrationToolSet?: string, orchestrationToolsVersion?: number } | null | undefined} metadata
+ */
+export const sessionToolSet = (metadata) =>
+  metadata?.orchestrationToolSet ??
+  (metadata?.orchestrationToolsVersion === ORCHESTRATION_TOOLS_VERSION
+    ? orchestrationToolSet(DELEGATION_TOOL_NAMES)
+    : null);
 
 const APPROVAL_ID_SEPARATOR = ":";
 

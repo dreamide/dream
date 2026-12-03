@@ -41,10 +41,14 @@ const result = (value) => ({
   content: [{ type: "text", text: JSON.stringify(value) }],
 });
 
+/**
+ * `botTools`: the tools a Bot's turns get besides these (bot-tools.js).
+ */
 export function createDelegationService({
   catalog,
   scheduler,
   providers = { get: getProvider, list: listProviders },
+  botTools = null,
 }) {
   const scopes = new Map();
   let endpoint;
@@ -64,7 +68,14 @@ export function createDelegationService({
         tools: scope.tools,
       })(request);
     },
-    open(run, signal) {
+    /**
+     * The tools of one turn, live until `signal` aborts or `close`. `bot`:
+     * the Bot whose project the turn's chat is in, whose tools it gets too.
+     * @param {any} run
+     * @param {AbortSignal} signal
+     * @param {{ bot?: { id: string } | null }} [options]
+     */
+    open(run, signal, { bot = null } = {}) {
       const parent = providers.get(run.request.provider);
       if (!parent.mcp) return { tools: null, mcpServers: [], close() {} };
       const token = randomUUID();
@@ -193,6 +204,21 @@ export function createDelegationService({
           },
         ),
       };
+      // A Bot's turn has its tools in the same scope.
+      if (bot && botTools) {
+        for (const [name, tool] of Object.entries(
+          botTools.forTurn({
+            active,
+            bot,
+            permissionMode: run.request?.permissionMode,
+          }),
+        ))
+          tools[name] = define(
+            tool.description,
+            tool.inputSchema,
+            tool.handler,
+          );
+      }
       const close = () => {
         scopes.delete(token);
         signal.removeEventListener("abort", close);

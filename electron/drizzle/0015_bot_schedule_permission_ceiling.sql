@@ -1,0 +1,1 @@
+ALTER TABLE `bot_schedules` ADD `permission_ceiling` text;

@@ -375,6 +375,8 @@ test("dynamic delegation tools are thread-scoped and return native protocol resu
   });
   const text = await output;
   assert.match(text, /orchestrationToolsVersion/);
+  // Which tools, by name, not only their version.
+  assert.match(text, /"orchestrationToolSet":"2:[^"]*delegate_task/);
   assert.match(text, /Child queued/);
 });
 

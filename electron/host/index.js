@@ -10,6 +10,7 @@ import {
   getBrowserToolRelay,
   setBrowserToolRelay,
 } from "../api/browser-bridge.js";
+import { createBotTools } from "../api/chat/bot-tools.js";
 import { stopCodexAppServer } from "../api/chat/codex-app-server-client.js";
 import { createDelegationService } from "../api/chat/delegation.js";
 import { createRunScheduler } from "../api/chat/run-scheduler.js";
@@ -199,14 +200,18 @@ export function createHost({
     turns,
     execute: executeChatRequest,
   });
-  const delegation = createDelegationService({ catalog, scheduler });
-  scheduler.setDelegation(delegation);
   const bots = createBotService({ catalog, turns });
   const botSchedules = createBotScheduler({
     catalog,
     deleteCheckpoints: deleteChatCheckpoints,
     runs: scheduler,
   });
+  const delegation = createDelegationService({
+    botTools: createBotTools({ catalog, schedules: botSchedules }),
+    catalog,
+    scheduler,
+  });
+  scheduler.setDelegation(delegation);
 
   let requestsInFlight = 0;
   const activity = trackActivity

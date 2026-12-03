@@ -404,21 +404,50 @@ test("a Bot's turn is capped at its limit and starts from its instructions and m
     type: "create",
   });
 
-  const turn = async (messages) => {
-    gate.options = null;
-    gate.release = null;
+  const body = (messages) => ({
+    chatId: "cb",
+    checkpointsEnabled: false,
+    messages,
+    model: "m",
+    permissionMode: "full-access",
+    projectPath: home,
+    provider: "openai",
+  });
+  // A Bot's chat is not sent here: its turns go through the run queue,
+  // which gives them the Bot's tools.
+  const refused = await app.request("/api/chat", {
+    body: JSON.stringify(
+      body([{ id: "u0", parts: [{ text: "Hi", type: "text" }], role: "user" }]),
+    ),
+    headers: { "Content-Type": "application/json" },
+    method: "POST",
+  });
+  assert.equal(refused.status, 409);
+  // However the request names its place: a padded chat id, or the project.
+  for (const place of [
+    { chatId: " cb " },
+    { chatId: undefined, projectId: "pb" },
+  ]) {
     const response = await app.request("/api/chat", {
       body: JSON.stringify({
-        chatId: "cb",
-        checkpointsEnabled: false,
-        messages,
-        model: "m",
-        permissionMode: "full-access",
-        projectPath: home,
-        provider: "openai",
+        ...body([
+          { id: "u0", parts: [{ text: "Hi", type: "text" }], role: "user" },
+        ]),
+        ...place,
       }),
       headers: { "Content-Type": "application/json" },
       method: "POST",
+    });
+    assert.equal(response.status, 409);
+  }
+
+  // As the run queue runs them.
+  const turn = async (messages) => {
+    gate.options = null;
+    gate.release = null;
+    const response = await turns.start({
+      chatId: "cb",
+      run: (signal) => executeChatRequest(body(messages), { catalog, signal }),
     });
     assert.equal(response.status, 200);
     await waitFor(() => gate.options !== null);

@@ -134,7 +134,9 @@ export function createRunScheduler({
             .run({
               chatId,
               run: async (signal) => {
-                scope = delegation?.open(run, signal);
+                // A turn in a Bot's project gets the Bot's tools too.
+                const bot = (await catalog.getBotByChat?.(chatId)) ?? null;
+                scope = delegation?.open(run, signal, { bot });
                 const chat = await catalog.getChat(chatId);
                 if (!chat || chat.deletedAt)
                   throw new Error("Chat no longer exists.");
@@ -194,9 +196,13 @@ export function createRunScheduler({
                 );
               },
             })
-            // Before anything else is awaited: the chat is free again, and
-            // the next turn's approvals are not this run's.
-            .finally(endWatch);
+            // Before anything else is awaited: the chat is free again, the
+            // next turn's approvals are not this run's, and its tools die
+            // with it.
+            .finally(() => {
+              endWatch();
+              scope?.close();
+            });
           if (expired) {
             await failExpired(chatId, run.id);
             return;

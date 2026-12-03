@@ -1013,7 +1013,7 @@ Remaining/deferred: starting at login.
 
 ## BOT-10: Bot tools
 
-Status: proposed. Depends on BOT-01 (question 3), BOT-06 and BOT-07.
+Status: done. Depends on BOT-01 (question 3), BOT-06 and BOT-07.
 
 Problem and trigger: a bot must be able to decide when to speak and when to
 follow up, rather than notifying on every run.
@@ -1044,7 +1044,68 @@ Completion criteria:
 - A bot that tries to create schedules beyond the cap, or more often than the
   minimum interval, gets an error it can read.
 
-Validation: none yet.
+Result:
+
+- Changed from the plan: no route or token of their own.
+  `electron/api/chat/bot-tools.js` defines the tools; they join the
+  delegation scope (`delegation.js` `open(run, signal, { bot })`) rather
+  than a scope of their own, so one token, one MCP route and one Codex
+  dynamic tool map serve both sets, and the scope's lifetime (the turn)
+  bounds them. The run scheduler reads the run chat's Bot before opening
+  the scope, so a Bot's every turn (home chat, scheduled run, delegated
+  task in its project) gets them. The scope is revoked the moment the turn
+  settles, and each change checks the turn is still running just before
+  it is written.
+- `schedule_list` lists the Bot's schedules, the user's included, with
+  who made each. `schedule_create` makes one with `created_by: "bot"` (the
+  host's timezone by default), at most 10 enabled at once, counted in the
+  write itself. A schedule a Bot makes carries a permission ceiling, the
+  permission of the turn that made or last changed it (never raised by a
+  change), and its runs are queued at no more than that: a restricted turn
+  cannot arrange a follow-up with more (`permission_ceiling`, migration
+  0015).
+  `schedule_update` and `schedule_cancel` work only on schedules the Bot
+  made: a turn that read something hostile cannot rewrite what the user
+  set up, and the refusal says to ask the user instead. Another Bot's
+  schedule reads as not found. Refusals (too frequent, a time in the past,
+  a bad cron or timezone, a change since the read) come back as sentences.
+- `recent_runs({ limit })` gives the Bot's newest runs: schedule, status,
+  reason, times and the end of the last answer, read only while the run
+  chat is still in the Bot's project.
+- `notify_user` comes with the inbox (BOT-11).
+- The native session is stamped with its tool set by name
+  (`orchestrationToolSet`, beside the version); a session stamped with the
+  version alone reads as the delegation tools, so ordinary Codex threads
+  keep resuming; a Bot's set, an ordinary one and none never resume or fork
+  each other. Codex is given each tool's input schema, where a field with a
+  default is optional.
+- `POST /api/chat` refuses a turn in a bot project (409), found as its
+  folder is: by its chat (trimmed), else by its project. The permission cap
+  finds the Bot the same way.
+
+Review (gpt-6.2-sol): fixed the cap checked before the write (two at once
+both passing); a scope usable while the run's end was recorded, and a
+change started before the turn ended still written; `POST /api/chat`
+missing a Bot's chat named with padding or by its project; `recent_runs`
+reading a run chat moved to another Bot; a restricted turn arranging a
+follow-up at the Bot's full limit; a turn without tools resuming a Codex
+session with them; Codex told a defaulted field was required. Not taken:
+a cron expression firing twice across a daylight-saving change, a gap in
+the scheduler's check, not in these tools (backlog).
+
+Validation: `bot-tools.test.js` (the tools only in a Bot's turn, also when
+the run scheduler starts it; making, listing, changing and cancelling; the
+refusals as sentences; the cap, including re-enabling and two at once; the
+permission ceiling; the user's schedules listed but not changeable, another
+Bot's not found; recent runs of this Bot only, not of a moved chat; an
+ended turn's handlers and MCP endpoint refusing, a change started before
+it ended not written, a run's tools dead while its end is recorded),
+`provider-session.test.js` (tool sets: a version-only stamp, a Bot's set,
+an ordinary set, none; the set kept), `codex-replay.test.js` (the set
+stamped), `chat-turn-routes.test.js` (a Bot's chat refused on `POST
+/api/chat`, also padded or by its project).
+Lint, typecheck and the full suite pass. Not validated: the tools with
+each live Provider.
 
 Remaining/deferred: none.
 

@@ -14,32 +14,17 @@ import {
   removeBotHome,
   writeBotInstructions,
 } from "./bot-homes.js";
+import {
+  BOT_PERMISSION_LIMITS,
+  capBotPermission,
+  DEFAULT_BOT_PERMISSION_LIMIT,
+} from "./bot-permissions.js";
 import { getChatFolderOwner } from "./chat-folders.js";
 
-/** Who may run a Bot's turns, from least to most. */
-export const BOT_PERMISSION_LIMITS = Object.freeze([
-  "ask",
-  "auto-accept-edits",
-  "full-access",
-]);
-
-export const DEFAULT_BOT_PERMISSION_LIMIT = "auto-accept-edits";
-
-/**
- * The permission mode a Bot's turn runs with: the one asked for, or its
- * limit when that asks for more. An unknown mode is treated as the most.
- */
-export const capBotPermission = (requested, limit) => {
-  const rank = (mode) => {
-    const index = BOT_PERMISSION_LIMITS.indexOf(mode);
-    return index < 0 ? BOT_PERMISSION_LIMITS.length : index;
-  };
-  const cap = BOT_PERMISSION_LIMITS.includes(limit)
-    ? limit
-    : DEFAULT_BOT_PERMISSION_LIMIT;
-  return rank(requested) <= rank(cap) && requested !== undefined
-    ? requested
-    : cap;
+export {
+  BOT_PERMISSION_LIMITS,
+  capBotPermission,
+  DEFAULT_BOT_PERMISSION_LIMIT,
 };
 
 /** How long a removal waits for its Bot's stopped turns to settle. */

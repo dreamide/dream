@@ -3,7 +3,11 @@
 // keeps for the next turn. The capability rows are the real ones.
 import assert from "node:assert/strict";
 import { describe, test, vi } from "vitest";
-import { ORCHESTRATION_TOOLS_VERSION } from "../../shared/agent-turn-contract.js";
+import {
+  DELEGATION_TOOL_NAMES,
+  ORCHESTRATION_TOOLS_VERSION,
+  orchestrationToolSet,
+} from "../../shared/agent-turn-contract.js";
 import { getProviderCapabilities } from "../../shared/provider-capabilities.js";
 import { startProviderSession } from "./provider-session.js";
 import {
@@ -242,13 +246,15 @@ describe("resuming a saved session", () => {
 
   test("a provider whose tools are fixed at session start resumes only a session with this turn's tools", async () => {
     const messages = [...prefix, message("3", "user", "next")];
-    const resumes = async (id, session) =>
+    const ordinary = orchestrationToolSet(DELEGATION_TOOL_NAMES);
+    const bot = orchestrationToolSet([...DELEGATION_TOOL_NAMES, "recent_runs"]);
+    const resumes = async (id, session, toolSet = ordinary) =>
       (
         await start({
           catalog: createCatalog({ session }),
           provider: providerRecord(id),
           messages,
-          orchestrationTools: true,
+          toolSet,
         })
       ).resumeSessionId;
     assert.equal(await resumes("openai", savedSession()), null);
@@ -256,15 +262,24 @@ describe("resuming a saved session", () => {
       await resumes("openai", savedSession({ orchestrationToolsVersion: 1 })),
       null,
     );
-    assert.equal(
-      await resumes(
-        "openai",
-        savedSession({
-          orchestrationToolsVersion: ORCHESTRATION_TOOLS_VERSION,
-        }),
-      ),
-      "native",
-    );
+    // Stamped before tool sets were named: it had the delegation tools.
+    const versionOnly = savedSession({
+      orchestrationToolsVersion: ORCHESTRATION_TOOLS_VERSION,
+    });
+    assert.equal(await resumes("openai", versionOnly), "native");
+    assert.equal(await resumes("openai", versionOnly, bot), null);
+    // A Bot's set and an ordinary one are not each other's.
+    const botSession = savedSession({
+      orchestrationToolSet: bot,
+      orchestrationToolsVersion: ORCHESTRATION_TOOLS_VERSION,
+    });
+    assert.equal(await resumes("openai", botSession, bot), "native");
+    assert.equal(await resumes("openai", botSession), null);
+    // A turn without tools neither resumes a session with them, nor the
+    // other way round; two without tools do.
+    assert.equal(await resumes("openai", botSession, null), null);
+    assert.equal(await resumes("openai", versionOnly, null), null);
+    assert.equal(await resumes("openai", savedSession(), null), "native");
     assert.equal(await resumes("anthropic", savedSession()), "native");
   });
 });
@@ -355,7 +370,12 @@ describe("forking a branch's source session", () => {
 
     source.metadata.provider = "openai";
     try {
-      assert.equal(await forks("openai", { orchestrationTools: true }), null);
+      assert.equal(
+        await forks("openai", {
+          toolSet: orchestrationToolSet(DELEGATION_TOOL_NAMES),
+        }),
+        null,
+      );
       assert.equal(fork.mock.calls.length, 0);
       assert.equal(await forks("openai"), "child");
     } finally {
@@ -374,6 +394,17 @@ describe("keeping the session a turn reported", () => {
       remoteConversationProjectPath: "/work",
       orchestrationToolsVersion: 1,
     },
+  });
+
+  test("keeps which tools the session was started with", async () => {
+    const catalog = createCatalog({ chat: { id: "c", title: "Chat" } });
+    const session = await start({ catalog, messages });
+    const set = orchestrationToolSet(DELEGATION_TOOL_NAMES);
+    await session.record({
+      ...answer,
+      metadata: { ...answer.metadata, orchestrationToolSet: set },
+    });
+    assert.equal(catalog.saved[0].session.orchestrationToolSet, set);
   });
 
   test("saves the session with the transcript it covers and mirrors it on the chat row", async () => {
