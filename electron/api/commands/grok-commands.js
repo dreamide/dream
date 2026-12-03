@@ -21,7 +21,8 @@ const hasName = (entry) => typeof entry?.name === "string" && entry.name;
 /** The SKILL.md behind an advertised entry, or "" for a command. */
 const skillPathOf = (entry) => {
   const file = asString(entry?._meta?.path);
-  return path.basename(file).toLowerCase() === "skill.md" ? file : "";
+  // ACP paths can use either slash style.
+  return path.win32.basename(file).toLowerCase() === "skill.md" ? file : "";
 };
 
 /** @returns {import("./index.js").AgentCommand | null} */
