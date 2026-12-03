@@ -265,6 +265,27 @@ export interface BotRun {
   finishedAt: string | null;
 }
 
+/**
+ * What a Bot told its user (electron/host/bot-notification-store.js): a
+ * message it sent, or a run of its that failed or waits on an approval.
+ */
+export interface BotNotification {
+  id: string;
+  botId: string;
+  /** The Bot run it is about, if any. */
+  runId: string | null;
+  /** The chat it opens, if it still exists. */
+  chatId: string | null;
+  kind: "message" | "failed" | "approval";
+  /** The message's headline; for a run, what the run was asked. */
+  title: string;
+  /** The message's details; for a failed run, why. */
+  body: string;
+  urgency: "low" | "normal" | "high";
+  createdAt: string;
+  readAt: string | null;
+}
+
 export type McpServerTransport = "stdio" | "http" | "sse";
 
 export interface McpServerConfig {
@@ -1151,10 +1172,12 @@ export interface DesktopApi {
     chatId: string;
     /** Without the system's sound. */
     silent?: boolean;
+    /** Sent back with the click: which notification it was. */
+    tag?: string;
     title: string;
   }) => Promise<boolean>;
   onNotificationClicked: (
-    listener: (event: { chatId: string }) => void,
+    listener: (event: { chatId: string; tag?: string }) => void,
   ) => () => void;
 
   /**

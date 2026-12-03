@@ -25,6 +25,7 @@ import type { z } from "zod";
 import type { ProviderModelsResponse } from "@/components/ide/ide-types";
 import type {
   AiProvider,
+  BotNotification,
   BotRecord,
   BotRun,
   BotSchedule,
@@ -62,6 +63,8 @@ import type {
   botCreateRequestSchema,
   botIdOfRequestSchema,
   botIdRequestSchema,
+  botNotificationsDeliverRequestSchema,
+  botNotificationsReadRequestSchema,
   botRunPinRequestSchema,
   botScheduleCreateRequestSchema,
   botScheduleUpdateRequestSchema,
@@ -859,6 +862,22 @@ export const API_ROUTES = {
   pinBotRun: route<Input<typeof botRunPinRequestSchema>, { run: BotRun }>(
     "pinBotRun",
   ),
+  listBotNotifications: route<
+    Input<typeof botIdOfRequestSchema>,
+    { notifications: BotNotification[] }
+  >("listBotNotifications"),
+  botNotificationSummary: route<
+    Record<string, never>,
+    { unread: Record<string, number>; runChatIds: string[] }
+  >("botNotificationSummary"),
+  readBotNotifications: route<
+    Input<typeof botNotificationsReadRequestSchema>,
+    { marked: number }
+  >("readBotNotifications"),
+  deliverBotNotifications: route<
+    Input<typeof botNotificationsDeliverRequestSchema>,
+    { notifications: BotNotification[] }
+  >("deliverBotNotifications"),
 
   // The folder of a new standalone chat, created on its host
   createChatFolder: route<

@@ -1,8 +1,15 @@
 // The Bots tab's sidebar section: every Bot this window knows, with its
-// status, the one shown marked; choosing one shows it, and each has its
-// settings a click away. New Bots start here, and the shown Bot's memory,
-// schedules and run history are below the list.
-import { Brain, CalendarClock, History, Plus, Settings2 } from "lucide-react";
+// status and unread notifications, the one shown marked; choosing one shows
+// it, and each has its settings a click away. New Bots start here, and the
+// shown Bot's inbox, memory, schedules and run history are below the list.
+import {
+  Bell,
+  Brain,
+  CalendarClock,
+  History,
+  Plus,
+  Settings2,
+} from "lucide-react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -14,6 +21,7 @@ import { useHostChoices } from "../ssh/use-host-choices";
 import { BotAvatar } from "./bot-avatar";
 import { useBots } from "./bot-catalog";
 import { showBotSettings, showCreateBotDialog } from "./bot-dialog-state";
+import { botInboxKey, showBotInbox, useBotInbox } from "./bot-inbox";
 import { showBotSchedules } from "./bot-schedules-state";
 import { type BotStatus, useBotStatuses } from "./bot-status";
 
@@ -52,6 +60,18 @@ export const BotStatusDot = ({ status }: { status: BotStatus }) => {
   );
 };
 
+/** A Bot's unread count, as a small badge, or nothing. */
+const UnreadBadge = ({ count, label }: { count: number; label: string }) =>
+  count > 0 ? (
+    <span
+      className="min-w-5 shrink-0 rounded-full bg-primary px-1.5 text-center font-medium text-[11px] text-primary-foreground leading-5"
+      title={label}
+    >
+      <span aria-hidden>{count > 99 ? "99+" : count}</span>
+      <span className="sr-only">{label}</span>
+    </span>
+  ) : null;
+
 export const BotsSection = ({
   activeProjectId,
   onSelect,
@@ -67,7 +87,11 @@ export const BotsSection = ({
   const showBot = useIdeStore((state) => state.showBot);
   const openProjectFile = useIdeStore((state) => state.openProjectFile);
   const statusLabel = useBotStatusLabel();
+  const unread = useBotInbox((state) => state.unread);
   const activeBot = bots.find((bot) => bot.projectId === activeProjectId);
+  const activeUnread = activeBot
+    ? (unread[botInboxKey(activeBot.hostId, activeBot.id)] ?? 0)
+    : 0;
   const hostLabel = (hostId: string) =>
     hostId === LOCAL_HOST_ID
       ? null
@@ -94,6 +118,7 @@ export const BotsSection = ({
           const active = bot.projectId === activeProjectId;
           const status = statuses.get(bot.id) ?? "idle";
           const host = hostLabel(bot.hostId);
+          const unreadCount = unread[botInboxKey(bot.hostId, bot.id)] ?? 0;
           return (
             <li
               className={cn(
@@ -129,6 +154,10 @@ export const BotsSection = ({
                     </span>
                   )}
                 </span>
+                <UnreadBadge
+                  count={unreadCount}
+                  label={t("unreadCount", { count: unreadCount })}
+                />
                 <BotStatusDot status={status} />
               </button>
               <Button
@@ -146,6 +175,23 @@ export const BotsSection = ({
           );
         })}
       </ul>
+      {activeBot ? (
+        <Button
+          className="w-full justify-start gap-2 px-2 font-normal text-muted-foreground hover:text-foreground"
+          onClick={() => showBotInbox(activeBot.hostId, activeBot.id)}
+          size="sm"
+          title={t("inboxFor", { name: activeBot.name })}
+          type="button"
+          variant="ghost"
+        >
+          <Bell className="size-4" />
+          <span className="flex-1 text-left">{t("inbox")}</span>
+          <UnreadBadge
+            count={activeUnread}
+            label={t("unreadCount", { count: activeUnread })}
+          />
+        </Button>
+      ) : null}
       {/* The shown Bot's memory, in the explorer and the file editor. */}
       <Button
         className="w-full justify-start gap-2 px-2 font-normal text-muted-foreground hover:text-foreground"

@@ -201,6 +201,22 @@ test("clicking a notification brings the window back and opens its chat", () => 
   ]);
 });
 
+test("a notification's tag comes back with its click", () => {
+  const { handlers, log, notifications } = createFakes();
+  handlers.showNotification({
+    body: "b",
+    chatId: "c1",
+    tag: "bot:1",
+    title: "Done",
+  });
+  notifications[0].listeners.click();
+  assert.deepEqual(log.at(-1), [
+    "renderer",
+    "notifications:clicked",
+    { chatId: "c1", tag: "bot:1" },
+  ]);
+});
+
 test("window controls act on the window, and nothing without one", () => {
   const { handlers, log } = createFakes();
   handlers.windowMinimize();

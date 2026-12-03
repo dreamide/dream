@@ -17,6 +17,10 @@ import {
 } from "../shared/persisted-state-codec.js";
 import { readDeviceSessions } from "./auth/session-store.js";
 import {
+  readBotNotificationSummary,
+  readBotNotifications,
+} from "./bot-notification-store.js";
+import {
   readBotRuns,
   readBotSchedule,
   readBotScheduleSummary,
@@ -703,6 +707,9 @@ export const catalogReads = {
   "bot-schedule-summary": (database) => readBotScheduleSummary(database),
   "queued-bot-runs": (database) => readQueuedBotRuns(database),
   "bot-runs": readBotRuns,
+  "bot-notifications": readBotNotifications,
+  "bot-notification-summary": (database) =>
+    readBotNotificationSummary(database),
   "chat-ids": (database) => loadChatIds(database),
   "device-sessions": (database) => readDeviceSessions(database),
   "project-paths": (database) => loadProjectPaths(database),

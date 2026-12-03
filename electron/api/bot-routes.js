@@ -1,5 +1,6 @@
 // The Bot routes (host/bots.js): list, create, change and remove a Bot, and
-// read its instructions; and its schedules (host/bot-scheduler.js).
+// read its instructions; its schedules (host/bot-scheduler.js); and its
+// notifications (host/bot-notification-store.js).
 import { z } from "zod";
 import { BotHomeError } from "../host/bot-homes.js";
 import {
@@ -96,6 +97,17 @@ export const botRunPinRequestSchema = z.object({
   pinned: z.boolean(),
 });
 
+export const botNotificationsDeliverRequestSchema = z.object({
+  /** The Bots the client knows, whose notifications it can show. */
+  botIds: z.array(z.string().min(1)).max(500),
+});
+
+export const botNotificationsReadRequestSchema = z.object({
+  botId: z.string().min(1),
+  /** The ones to mark; all of the Bot's when absent. */
+  ids: z.array(z.string().min(1)).max(500).optional(),
+});
+
 /** Errors a Bot route answers with their own status. */
 const asRouteError = (error) => {
   if (error instanceof BotNotFoundError)
@@ -125,8 +137,10 @@ const handled = (handler) => async (data, c) => {
  * @param {import("hono").Hono} app
  * @param {ReturnType<typeof import("../host/bots.js").createBotService>} bots
  * @param {ReturnType<typeof import("../host/bot-scheduler.js").createBotScheduler>} [schedules]
+ * @param {{ listBotNotifications: Function, botNotificationSummary: Function,
+ *   writeBotNotifications: Function }} [notifications] the host catalog
  */
-export function registerBotRoutes(app, bots, schedules) {
+export function registerBotRoutes(app, bots, schedules, notifications) {
   const origin = (c) => c.req.header(CLIENT_ID_HEADER) ?? null;
 
   registerRoute(app, HOST_ROUTES.listBots, (c) =>
@@ -176,6 +190,7 @@ export function registerBotRoutes(app, bots, schedules) {
       },
     ),
   );
+  if (notifications) registerBotNotificationRoutes(app, notifications, origin);
   if (!schedules) return;
 
   registerRoute(app, HOST_ROUTES.listBotSchedules, (c) =>
@@ -244,6 +259,60 @@ export function registerBotRoutes(app, bots, schedules) {
       botRunPinRequestSchema,
       handled((data) => schedules.pin(data, { origin: origin(c) })),
       { errorMessage: "Unable to pin the run.", errorStatus: 500 },
+    ),
+  );
+}
+
+/**
+ * @param {import("hono").Hono} app
+ * @param {{ listBotNotifications: Function, botNotificationSummary: Function,
+ *   writeBotNotifications: Function }} catalog
+ * @param {(c: import("hono").Context) => string | null} origin
+ */
+function registerBotNotificationRoutes(app, catalog, origin) {
+  registerRoute(app, HOST_ROUTES.listBotNotifications, (c) =>
+    handleJsonRoute(
+      c,
+      botIdOfRequestSchema,
+      async ({ botId }) => ({
+        notifications: await catalog.listBotNotifications(botId),
+      }),
+      { errorMessage: "Unable to read the notifications.", errorStatus: 500 },
+    ),
+  );
+  registerRoute(app, HOST_ROUTES.botNotificationSummary, (c) =>
+    handleJsonRoute(c, z.object({}), () => catalog.botNotificationSummary(), {
+      errorMessage: "Unable to read the notifications.",
+      errorStatus: 500,
+      missingBody: {},
+    }),
+  );
+  registerRoute(app, HOST_ROUTES.readBotNotifications, (c) =>
+    handleJsonRoute(
+      c,
+      botNotificationsReadRequestSchema,
+      async (data) => {
+        const { marked } = await catalog.writeBotNotifications(
+          { type: "read", ...data },
+          { origin: origin(c) },
+        );
+        return { marked };
+      },
+      { errorMessage: "Unable to mark the notifications.", errorStatus: 500 },
+    ),
+  );
+  registerRoute(app, HOST_ROUTES.deliverBotNotifications, (c) =>
+    handleJsonRoute(
+      c,
+      botNotificationsDeliverRequestSchema,
+      async ({ botIds }) => {
+        const { notifications } = await catalog.writeBotNotifications({
+          botIds,
+          type: "deliver",
+        });
+        return { notifications };
+      },
+      { errorMessage: "Unable to claim the notifications.", errorStatus: 500 },
     ),
   );
 }

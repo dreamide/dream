@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import { getActivityNotificationKind } from "./activity-notifications";
+import { isBotRunChat, useBotInbox } from "./bots/bot-inbox";
 import type { ChatTurn, TurnStatus } from "./chat-turn-outcome";
 
 const activity = (status: TurnStatus): ChatTurn => ({
@@ -31,4 +32,15 @@ test("nothing else is", () => {
   expect(kind(null, "finished")).toBeNull();
   expect(kind("finished", "failed")).toBeNull();
   expect(kind("interrupted", "waiting")).toBeNull();
+});
+
+test("a Bot run's chats raise no turn notification; other chats, in a Bot's project too, do", () => {
+  useBotInbox
+    .getState()
+    .setSummary("h1", { runChatIds: ["run-chat"], unread: {} });
+  expect(isBotRunChat("run-chat")).toBe(true);
+  expect(isBotRunChat("home")).toBe(false);
+  expect(isBotRunChat("started-by-the-user")).toBe(false);
+  useBotInbox.getState().setSummary("h1", { unread: {} });
+  expect(isBotRunChat("run-chat")).toBe(false);
 });

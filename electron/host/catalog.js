@@ -74,10 +74,11 @@ export function createHostCatalog({
     saveProviderSession: (payload) =>
       getWriter().write("provider-session", payload),
     async mutateRunQueue(operation) {
-      const { chatIds, result } = await getWriter().write(
-        "run-queue",
-        operation,
-      );
+      const {
+        chatIds,
+        notifiedBotIds = [],
+        result,
+      } = await getWriter().write("run-queue", operation);
       if (operation.type === "delegate" && result && !result.duplicate) {
         const chat = await read("chat", { chatId: result.childChatId });
         events.publish({
@@ -97,6 +98,8 @@ export function createHostCatalog({
           origin: "host",
         });
       }
+      for (const botId of notifiedBotIds)
+        events.publish({ botId, kind: "botNotifications", origin: "host" });
       return result;
     },
     /** Every Bot on this host. */
@@ -155,6 +158,28 @@ export function createHostCatalog({
     queuedBotRuns: () => read("queued-bot-runs"),
     /** A Bot's runs, newest first. */
     listBotRuns: (botId) => read("bot-runs", { botId }),
+    listBotNotifications: (botId) => read("bot-notifications", { botId }),
+    botNotificationSummary: () => read("bot-notification-summary"),
+    /**
+     * Writes one Bot notification operation
+     * (host/bot-notification-store.js) and tells every client that the
+     * Bot's notifications changed, as a `botNotifications` event.
+     */
+    async writeBotNotifications(operation, { origin = null } = {}) {
+      const result = await getWriter().write("bot-notifications", operation);
+      if (result.botId) {
+        try {
+          events.publish({
+            botId: result.botId,
+            kind: "botNotifications",
+            origin,
+          });
+        } catch (error) {
+          console.warn("[bots] Unable to announce a notification.", error);
+        }
+      }
+      return result;
+    },
     /**
      * Writes one Bot schedule operation (host/bot-schedule-store.js) and
      * tells every client: a run it started as the chat it made and its
@@ -217,6 +242,13 @@ export function createHostCatalog({
         }
         if (result.botId) {
           events.publish({ botId: result.botId, kind: "botSchedules", origin });
+          // A removed run chat leaves its notifications with nothing to open.
+          if (result.removedChatIds?.length > 0)
+            events.publish({
+              botId: result.botId,
+              kind: "botNotifications",
+              origin: "host",
+            });
         }
       } catch (error) {
         console.warn("[bots] Unable to announce a run change.", error);

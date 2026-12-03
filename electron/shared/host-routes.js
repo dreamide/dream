@@ -189,6 +189,30 @@ export const HOST_ROUTES = Object.freeze(
       path: "/api/bots/runs/pin",
       remote: "operate",
     },
+    /** A Bot's notifications, newest first. */
+    listBotNotifications: {
+      method: "POST",
+      path: "/api/bots/notifications/list",
+      remote: "view",
+    },
+    /** How many unread notifications each Bot on the host has. */
+    botNotificationSummary: {
+      method: "POST",
+      path: "/api/bots/notifications/summary",
+      remote: "view",
+    },
+    /** Marks a Bot's notifications read, for every client. */
+    readBotNotifications: {
+      method: "POST",
+      path: "/api/bots/notifications/read",
+      remote: "operate",
+    },
+    /** Claims the notifications no client has shown yet, to show them. */
+    deliverBotNotifications: {
+      method: "POST",
+      path: "/api/bots/notifications/deliver",
+      remote: "operate",
+    },
 
     // Files
     /** A host's folders, for picking a project folder on it. */

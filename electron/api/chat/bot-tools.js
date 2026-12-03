@@ -1,5 +1,5 @@
 // The tools a Bot's turns get (GLOSSARY.md, Bot tools): its own schedules,
-// and what its recent runs did. They join the turn's orchestration scope
+// what its recent runs did, and a way to tell its user something. They join the turn's orchestration scope
 // (delegation.js), so they are served the same way, over the scope's MCP
 // endpoint or as Codex dynamic tools, live only while the turn runs, and
 // are refused with its scope. Every tool works on the calling Bot alone: a
@@ -10,7 +10,16 @@
 // Nor may a turn arrange more than it has itself: a schedule a Bot makes
 // runs with no more permission than the turn that made or last changed it
 // (its `permissionCeiling`).
+//
+// `notify_user` is the only way a Bot reaches its user unasked: a run that
+// ends well raises no notification of its own (bot-notification-store.js).
 import { z } from "zod";
+import {
+  BOT_NOTIFICATION_BODY_MAX_LENGTH,
+  BOT_NOTIFICATION_TITLE_MAX_LENGTH,
+  BOT_NOTIFICATION_URGENCIES,
+  BOT_NOTIFICATIONS_PER_HOUR,
+} from "../../host/bot-notification-store.js";
 import { capBotPermission } from "../../host/bot-permissions.js";
 import {
   BOT_SCHEDULE_KINDS,
@@ -23,8 +32,12 @@ import {
 /** The most enabled schedules a Bot may have made itself at once. */
 export const BOT_MADE_SCHEDULES_MAX = 10;
 
+/** How many notifications one turn may send. */
+export const BOT_TURN_NOTIFICATIONS_MAX = 3;
+
 /** The tools' names, as the turn sees them. */
 export const BOT_TOOL_NAMES = Object.freeze([
+  "notify_user",
   "recent_runs",
   "schedule_cancel",
   "schedule_create",
@@ -115,6 +128,7 @@ const hostTimezone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
  *   schedules: { create: Function, update: Function, remove: Function },
  *   timezone?: () => string,
  * }} options
+ *   `catalog.writeBotNotifications` sends what `notify_user` says.
  */
 export function createBotTools({
   catalog,
@@ -127,11 +141,14 @@ export function createBotTools({
      * throws an Error whose message the agent reads. `active` throws once
      * the turn has ended; it is checked again just before each change.
      * `permissionMode`: what the turn asked for, capped here at the Bot's
-     * limit.
+     * limit. `botRunId`: the Bot run this turn is, if it is one; `chatId`:
+     * the turn's chat, which a notification opens.
      * @param {{ bot: { id: string, permissionLimit?: string },
-     *   active: () => void, permissionMode?: string }} context
+     *   active: () => void, permissionMode?: string,
+     *   botRunId?: string | null, chatId?: string | null }} context
      */
-    forTurn({ bot, active, permissionMode }) {
+    forTurn({ bot, active, permissionMode, botRunId = null, chatId = null }) {
+      let notificationsSent = 0;
       const turnPermission = capBotPermission(
         permissionMode,
         bot.permissionLimit,
@@ -242,6 +259,62 @@ export function createBotTools({
             active();
             await refusing(() => schedules.remove({ id }));
             return { cancelled: id };
+          },
+        },
+        notify_user: {
+          description: `Tell your user something now: it reaches them as a notification and stays in your inbox until they read it. Nothing else you do notifies them, so use it when a run found something they should know or act on, and not to say that a run went as usual. At most ${BOT_TURN_NOTIFICATIONS_MAX} per turn and ${BOT_NOTIFICATIONS_PER_HOUR} an hour.`,
+          inputSchema: z.object({
+            title: z
+              .string()
+              .trim()
+              .min(1)
+              .max(BOT_NOTIFICATION_TITLE_MAX_LENGTH)
+              .describe("A short headline, read on its own."),
+            body: z
+              .string()
+              .max(BOT_NOTIFICATION_BODY_MAX_LENGTH)
+              .default("")
+              .describe("The details, in plain text."),
+            urgency: z
+              .enum(
+                /** @type {[string, ...string[]]} */ ([
+                  ...BOT_NOTIFICATION_URGENCIES,
+                ]),
+              )
+              .default("normal")
+              .describe(
+                "low: inbox only, no pop-up. normal: a notification. high: needs their attention soon.",
+              ),
+          }),
+          handler: async ({ title, body, urgency }) => {
+            if (notificationsSent >= BOT_TURN_NOTIFICATIONS_MAX)
+              throw new Error(
+                `You already sent ${BOT_TURN_NOTIFICATIONS_MAX} notifications this turn. Put the rest in your answer.`,
+              );
+            active();
+            // Taken before the write, so calls at once share the cap.
+            notificationsSent += 1;
+            let sent = false;
+            try {
+              const result = await catalog.writeBotNotifications({
+                body,
+                botId: bot.id,
+                chatId,
+                runId: botRunId,
+                title,
+                type: "create",
+                urgency,
+              });
+              if (result.refused === "rate-limit")
+                throw new Error(
+                  `You sent ${BOT_NOTIFICATIONS_PER_HOUR} notifications in the last hour, the most allowed. Put this in your answer instead.`,
+                );
+              if (!result.notification) throw new Error("The bot is gone.");
+              sent = true;
+              return { sent: result.notification.id };
+            } finally {
+              if (!sent) notificationsSent -= 1;
+            }
           },
         },
         recent_runs: {

@@ -135,9 +135,18 @@ run, or a record of why it did not start (skipped or missed). A Bot's
 project gets besides the delegation tools, in the same orchestration scope:
 its own schedules (list; make, change and cancel those it made itself, up to
 10 enabled, each run at no more than the **permission ceiling** of the turn
-that made or last changed it) and its recent runs. Every turn in a bot project goes through
-the run queue, which opens that scope; the native session is stamped with
-the **tool set** it started with, by name (`orchestrationToolSet`).
+that made or last changed it), its recent runs, and `notify_user`. Every turn
+in a bot project goes through the run queue, which opens that scope; the
+native session is stamped with the **tool set** it started with, by name
+(`orchestrationToolSet`).
+
+A **Bot notification** (`bot_notifications`,
+`electron/host/bot-notification-store.js`) is what a Bot told its user: a
+message it sent with `notify_user`, or a Bot run of its that failed or waits
+on an approval. Nothing else makes one; a run that ends well is silent.
+Each Bot's **inbox** lists them; read state is the Host's, shared by every
+client, and a notification is **delivered** (shown as a desktop
+notification) by the one client that claims it first.
 
 ## Branch deletion
 

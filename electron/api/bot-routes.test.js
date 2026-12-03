@@ -91,7 +91,7 @@ const setup = async ({ writer } = {}) => {
     },
   });
   const app = new Hono();
-  registerBotRoutes(app, bots, schedules);
+  registerBotRoutes(app, bots, schedules, catalog);
   const call = async (route, body, clientId = "client-a") => {
     const response = await app.request(route, {
       body: JSON.stringify(body),
@@ -601,5 +601,75 @@ test("a bot's schedules are made, listed, run, changed and removed over the rout
   assert.equal(
     (await call("/api/bots/schedules/remove", { id: schedule.id })).status,
     404,
+  );
+});
+
+test("a bot's notifications are listed, counted, marked read and claimed once over the routes", async () => {
+  const { call, catalog, events } = await setup();
+  const created = await call("/api/bots", createInput);
+  const botId = created.body.bot.id;
+  const first = await catalog.writeBotNotifications({
+    botId,
+    title: "First",
+    type: "create",
+  });
+  await catalog.writeBotNotifications({
+    botId,
+    title: "Second",
+    type: "create",
+  });
+
+  const listed = await call("/api/bots/notifications/list", { botId });
+  assert.deepEqual(
+    listed.body.notifications.map((item) => item.title),
+    ["Second", "First"],
+  );
+  assert.deepEqual((await call("/api/bots/notifications/summary", {})).body, {
+    runChatIds: [],
+    unread: { [botId]: 2 },
+  });
+
+  const delivered = await call("/api/bots/notifications/deliver", {
+    botIds: [botId],
+  });
+  assert.deepEqual(
+    delivered.body.notifications.map((item) => item.title),
+    ["First", "Second"],
+  );
+  assert.deepEqual(
+    (
+      await call(
+        "/api/bots/notifications/deliver",
+        { botIds: [botId] },
+        "client-b",
+      )
+    ).body,
+    { notifications: [] },
+  );
+
+  events.length = 0;
+  assert.deepEqual(
+    (
+      await call("/api/bots/notifications/read", {
+        botId,
+        ids: [first.notification.id],
+      })
+    ).body,
+    { marked: 1 },
+  );
+  assert.deepEqual(events, [
+    { botId, kind: "botNotifications", origin: "client-a" },
+  ]);
+  assert.deepEqual(
+    (await call("/api/bots/notifications/read", { botId })).body,
+    { marked: 1 },
+  );
+  assert.deepEqual((await call("/api/bots/notifications/summary", {})).body, {
+    runChatIds: [],
+    unread: {},
+  });
+  assert.equal(
+    (await call("/api/bots/notifications/read", { botId: "" })).status,
+    400,
   );
 });

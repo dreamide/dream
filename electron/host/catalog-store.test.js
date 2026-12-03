@@ -387,6 +387,7 @@ test("an older database gets the same search text on upgrade", async () => {
     DROP TRIGGER chat_messages_text_delete;
     DROP TABLE chat_message_text;
     DELETE FROM __drizzle_migrations WHERE created_at >= ${searchTextMigrationMillis};
+    DROP TABLE bot_notifications;
     DROP TABLE bot_runs;
     DROP TABLE bot_schedules;
     DROP TABLE bots;

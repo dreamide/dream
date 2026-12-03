@@ -261,7 +261,7 @@ export const createDesktopHandlers = ({
     },
 
     showNotification: (/** @type {unknown} */ payload) => {
-      const { body, chatId, silent, title } = fields(payload);
+      const { body, chatId, silent, tag, title } = fields(payload);
       if (
         typeof title !== "string" ||
         !title.trim() ||
@@ -286,6 +286,9 @@ export const createDesktopHandlers = ({
         if (typeof chatId === "string" && chatId) {
           sendToRenderer(DESKTOP_METHODS.onNotificationClicked.channel, {
             chatId,
+            ...(typeof tag === "string" && tag
+              ? { tag: tag.slice(0, 200) }
+              : {}),
           });
         }
       });

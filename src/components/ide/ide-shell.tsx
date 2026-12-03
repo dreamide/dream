@@ -20,6 +20,11 @@ import { ConnectionBanner } from "../remote/connection-banner";
 import { startActivityNotifications } from "./activity-notifications";
 import { AppScreenshotToast } from "./app-screenshot-toast";
 import { BotDialog } from "./bots/bot-dialog";
+import { startBotInbox } from "./bots/bot-inbox";
+import {
+  BotInboxDialog,
+  useBotNotificationWords,
+} from "./bots/bot-inbox-dialog";
 import { BotSchedulesDialog } from "./bots/bot-schedules-dialog";
 import { useTrayLabels } from "./bots/tray-labels";
 import { ChatRuntimeHost } from "./chat/chat-runtime-host";
@@ -159,6 +164,20 @@ export const IdeShell = () => {
         ),
       ),
     [workspaceT],
+  );
+
+  // Each Bot's unread count, and showing what its Bots told the user.
+  const botsT = useTranslations("bots");
+  const botNotificationWords = useBotNotificationWords();
+  useEffect(
+    () =>
+      startBotInbox({
+        ...botNotificationWords,
+        bots: botsT("bots"),
+        more: ({ count }) => botsT("notificationMore", { count }),
+        open: botsT("openChat"),
+      }),
+    [botNotificationWords, botsT],
   );
 
   // Detect macOS and Electron
@@ -379,6 +398,7 @@ export const IdeShell = () => {
       {stateHydrated ? <OpenProjectDialog /> : null}
       {stateHydrated ? <BotDialog /> : null}
       {stateHydrated ? <BotSchedulesDialog /> : null}
+      {stateHydrated ? <BotInboxDialog /> : null}
       <SshPromptDialog />
       <Toaster />
     </div>

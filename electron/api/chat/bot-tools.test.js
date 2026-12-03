@@ -6,6 +6,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, test } from "vitest";
+import { BOT_NOTIFICATIONS_PER_HOUR } from "../../host/bot-notification-store.js";
 import { createBotScheduler } from "../../host/bot-scheduler.js";
 import { createHostCatalog } from "../../host/catalog.js";
 import { configureHostDataDirectory } from "../../host/host-paths.js";
@@ -15,6 +16,7 @@ import { createInThreadStateWriter } from "../../state-writes.js";
 import {
   BOT_MADE_SCHEDULES_MAX,
   BOT_TOOL_NAMES,
+  BOT_TURN_NOTIFICATIONS_MAX,
   createBotTools,
 } from "./bot-tools.js";
 import { createDelegationService } from "./delegation.js";
@@ -97,14 +99,21 @@ const setup = async ({ wrapCatalog = (catalog) => catalog } = {}) => {
   });
   delegation.setEndpoint("http://localhost");
   /** A turn of `botId`'s home chat, with its scope. */
-  const turn = async (botId, { permissionMode = "full-access" } = {}) => {
+  const turn = async (
+    botId,
+    { permissionMode = "full-access", chatId, botRun } = {},
+  ) => {
     const controller = new AbortController();
     const bot = botId ? await catalog.getBot(botId) : null;
     const scope = delegation.open(
       {
-        chatId: botId ? `${botId}-home` : "plain",
+        chatId: chatId ?? (botId ? `${botId}-home` : "plain"),
         id: `run-${botId}`,
-        request: { permissionMode, provider: "anthropic" },
+        request: {
+          permissionMode,
+          provider: "anthropic",
+          ...(botRun ? { botRun } : {}),
+        },
       },
       controller.signal,
       { bot },
@@ -504,4 +513,92 @@ test("a run's tools die as its turn ends, before its end is recorded", async () 
   } finally {
     held.resolve();
   }
+});
+
+test("a Bot's message reaches its own inbox, with the run and chat it came from", async () => {
+  const { catalog, schedules, turn } = await setup();
+  const { schedule } = await schedules.create({
+    ...hourly,
+    botId: "b1",
+    timezone: "UTC",
+  });
+  const { chatId, run } = await schedules.runNow({ id: schedule.id });
+  const { call } = await turn("b1", {
+    botRun: { botId: "b1", botRunId: run.id, scheduleId: schedule.id },
+    chatId,
+  });
+  const { sent } = await call("notify_user", {
+    body: "The build broke on main.",
+    title: "Build broken",
+    urgency: "high",
+  });
+  const [notification] = await catalog.listBotNotifications("b1");
+  assert.equal(notification.id, sent);
+  assert.equal(notification.kind, "message");
+  assert.equal(notification.runId, run.id);
+  assert.equal(notification.chatId, chatId);
+  assert.equal(notification.urgency, "high");
+  assert.deepEqual(await catalog.listBotNotifications("b2"), []);
+
+  // From the home chat: no run, the chat it was said in.
+  const home = await turn("b1");
+  await home.call("notify_user", { title: "Hello" });
+  const [latest] = await catalog.listBotNotifications("b1");
+  assert.equal(latest.runId, null);
+  assert.equal(latest.chatId, "b1-home");
+  assert.equal(latest.urgency, "normal");
+});
+
+test("a turn may send only so many messages, and the Bot only so many an hour", async () => {
+  const { catalog, turn } = await setup();
+  const { call } = await turn("b1");
+  for (let index = 0; index < BOT_TURN_NOTIFICATIONS_MAX; index += 1)
+    assert.ok((await call("notify_user", { title: `n${index}` })).sent);
+  assert.match(
+    (await call("notify_user", { title: "more" })).error,
+    /this turn/,
+  );
+  for (
+    let index = BOT_TURN_NOTIFICATIONS_MAX;
+    index < BOT_NOTIFICATIONS_PER_HOUR;
+    index += 1
+  )
+    await catalog.writeBotNotifications({
+      botId: "b1",
+      title: `n${index}`,
+      type: "create",
+    });
+  const next = await turn("b1");
+  assert.match(
+    (await next.call("notify_user", { title: "again" })).error,
+    /last hour/,
+  );
+  assert.equal(
+    (await catalog.listBotNotifications("b1")).length,
+    BOT_NOTIFICATIONS_PER_HOUR,
+  );
+});
+
+test("an ended turn sends nothing", async () => {
+  const { catalog, turn } = await setup();
+  const { call, controller } = await turn("b1");
+  controller.abort();
+  assert.ok((await call("notify_user", { title: "late" })).error);
+  assert.deepEqual(await catalog.listBotNotifications("b1"), []);
+});
+
+test("messages sent at once share the turn's cap", async () => {
+  const { catalog, turn } = await setup();
+  const { call } = await turn("b1");
+  const results = await Promise.all(
+    [0, 1, 2, 3, 4].map((index) => call("notify_user", { title: `n${index}` })),
+  );
+  assert.equal(
+    results.filter((result) => result.sent).length,
+    BOT_TURN_NOTIFICATIONS_MAX,
+  );
+  assert.equal(
+    (await catalog.listBotNotifications("b1")).length,
+    BOT_TURN_NOTIFICATIONS_MAX,
+  );
 });

@@ -324,6 +324,42 @@ export const botRuns = sqliteTable(
   ],
 );
 
+/**
+ * What a Bot told its user (electron/host/bot-notification-store.js): a
+ * `message` it chose to send (`notify_user`), or a run of its that `failed`
+ * or waits on an `approval`. `read_at` is shared by every client of the
+ * host; `delivered_at` is set when one client claims it to show, so it is
+ * shown once.
+ */
+export const botNotifications = sqliteTable(
+  "bot_notifications",
+  {
+    id: text("id").primaryKey(),
+    botId: text("bot_id")
+      .notNull()
+      .references(() => bots.id, { onDelete: "cascade" }),
+    runId: text("run_id").references(() => botRuns.id, {
+      onDelete: "set null",
+    }),
+    chatId: text("chat_id").references(() => chats.id, {
+      onDelete: "set null",
+    }),
+    kind: text("kind").notNull(),
+    title: text("title").notNull(),
+    body: text("body").notNull().default(""),
+    urgency: text("urgency").notNull().default("normal"),
+    createdAt: text("created_at").notNull(),
+    readAt: text("read_at"),
+    deliveredAt: text("delivered_at"),
+  },
+  (table) => [
+    index("idx_bot_notifications_bot").on(table.botId, desc(table.createdAt)),
+    index("idx_bot_notifications_undelivered")
+      .on(table.createdAt)
+      .where(sql`${table.deliveredAt} IS NULL`),
+  ],
+);
+
 // A paired device's session on this host (electron/host/auth/). Only a
 // verifier of its secret is stored; the bearer secret never is.
 export const deviceSessions = sqliteTable(

@@ -1072,7 +1072,7 @@ Result:
 - `recent_runs({ limit })` gives the Bot's newest runs: schedule, status,
   reason, times and the end of the last answer, read only while the run
   chat is still in the Bot's project.
-- `notify_user` comes with the inbox (BOT-11).
+- `notify_user` came with the inbox (BOT-11).
 - The native session is stamped with its tool set by name
   (`orchestrationToolSet`, beside the version); a session stamped with the
   version alone reads as the delegation tools, so ordinary Codex threads
@@ -1111,7 +1111,7 @@ Remaining/deferred: none.
 
 ## BOT-11: Bot inbox and notifications
 
-Status: proposed. Depends on BOT-10.
+Status: done. Depends on BOT-10.
 
 Problem and trigger: what a bot chose to say has to reach its user, and stay
 until it is seen.
@@ -1134,7 +1134,83 @@ Completion criteria:
 - A run that does not call `notify_user` produces no notification unless it
   failed.
 
-Validation: none yet.
+Result:
+
+- `bot_notifications` (migration 0016,
+  `electron/host/bot-notification-store.js`): `kind` (`message`, `failed`,
+  `approval`), `title`, `body`, `urgency` (`low`, `normal`, `high`),
+  `run_id` and `chat_id` (what it opens), `read_at`, `delivered_at`. A Bot
+  keeps its newest 200.
+- What makes one: `notify_user({ title, body, urgency })` (at most 3 a
+  turn and 20 an hour per Bot, counted in the write; a run of another Bot
+  is dropped from it), and the run store, in the same transaction as the
+  run's status: a Bot run that fails or is interrupted (its reason as the
+  body; a host stop found at recovery too), and each time one starts
+  waiting on an approval (`high`), a task it delegated included (opening
+  the task's chat). A completed or stopped run makes none, nor does how a
+  delegated task ends (the run reports it). Each marks its run `notified`,
+  which History shows.
+- Events: `botNotifications` with the Bot, from every write that changed
+  one (the run queue's included, and a prune that removed run chats).
+  Routes: list (all 200), unread summary (with the chats that are Bot
+  runs'), read (ids or all) and deliver.
+- Delivery is a claim: `deliver` sets `delivered_at` on everything of the
+  given Bots (those the client knows) that no client claimed, in one write,
+  and answers with the unread ones. Only a desktop window claims (a
+  browser cannot show a desktop notification), on its first read of a Host
+  with Bots, when it learns of another Bot, on each event and after each
+  reset; a Host it cannot read is read again, from 5 seconds up to 5
+  minutes apart. It shows the newest 3 (the rest as one count), skips
+  `low`, as a toast while in front and as a desktop notification behind
+  (the desktop's notification and sound settings decide). Each desktop
+  notification carries its own tag back with its click, which opens the
+  chat and marks that one read.
+- The inbox (Bots view, the shown Bot): newest first; opening it marks
+  what it lists read on the Host, and what was unread stays marked new
+  while it is open. Unread counts on every Bot in the list.
+- A Bot run's chats (as the summary names them) raise no generic turn
+  notification; its home chat and chats the user started there still do.
+  A click on one about a Bot's chat shows the Bot with it.
+- Changed from the plan: the event kind is `botNotifications` (beside
+  `botSchedules`), not `bot`. The tray window is hidden, not closed
+  (BOT-09), so its renderer stays up and shows them; the main process does
+  not show any itself. `notify_user` works in the home chat too, linked to
+  that chat.
+
+Review (gpt-6.2-sol): fixed a claim taking notifications of a Bot the
+window did not know yet (claims are per Bot now, and a Bot newly known is
+claimed for); a Host that could not be read waiting for an unrelated
+change, and an older summary overwriting a newer one; a delegated task's
+approval not notified, and its message opening the parent chat; chats the
+user started in a Bot's project losing their turn notifications; a click
+marking every notification about its chat read (each carries its tag
+now, kept across a change of language); the inbox listing 100 of 200; the
+per-turn cap passed by calls at once; a prune leaving an open inbox with a
+removed chat; the newest notification pruned among same-instant ones; the
+toast's action not the shared Button. Not taken: a claim acknowledged
+after it is shown (one whose answer is lost stays in the inbox, unread,
+not shown) and the host refusing claims from a browser (only desktop
+windows claim; any client may) (backlog).
+
+Validation: `bot-notification-store.test.js` (no notification for a
+completed or stopped run; a failed, interrupted and recovered run; an
+approval each time; messages, the hourly limit and another Bot's run; read
+state across clients and its events; one claim between two at once,
+oldest first, read ones not shown; claims per Bot; a delegated task's
+approval, not its failure; run chats in the summary; the newest 200 kept
+and listed, the latest kept among same-instant ones),
+`bot-tools.test.js` (`notify_user` to its own Bot with its run and chat,
+the per-turn and hourly limits, calls at once, an ended turn),
+`bot-routes.test.js` (the routes), `desktop-handlers.test.js` (a tag back
+with its click), `bot-inbox.test.ts` (counts per Host, a desktop claiming
+for its Bots and a browser not, a Bot newly known, toasts in front and the
+count past three, settings off, a change heard mid-read read again, a
+Host read again later, a click marking only its own notification, also
+after a restart), `activity-notifications.test.ts` (run chats skipped,
+other chats not).
+Lint, typecheck and the full suite pass. Not validated: desktop
+notifications on each platform, and from the tray window (backlog manual
+verification).
 
 Remaining/deferred: push to phones (backlog: native mobile client).
 

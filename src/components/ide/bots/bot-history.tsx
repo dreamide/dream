@@ -1,8 +1,9 @@
 // One Bot's run history: every run of its schedules and every time one did
 // not run, newest first, with how it went, how long it took and why it was
-// skipped. A run opens its run chat; a pinned run is kept however many come
-// after it. Shown in the Schedules dialog (bot-schedules-dialog.tsx).
-import { MessageSquare, Pin } from "lucide-react";
+// skipped, and whether it told its user anything. A run opens its run chat;
+// a pinned run is kept however many come after it. Shown in the Schedules
+// dialog (bot-schedules-dialog.tsx).
+import { Bell, MessageSquare, Pin } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -11,8 +12,8 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { apiClient, getApiErrorMessage } from "@/lib/api-client";
 import type { BotRun } from "@/types/ide";
-import { useIdeStore } from "../ide-store";
 import { useBots } from "./bot-catalog";
+import { showBotChat } from "./bot-inbox";
 import { botSchedulesKey, useBotSchedulesState } from "./bot-schedules-state";
 
 /** How often a list with a run going is read again. */
@@ -118,8 +119,6 @@ export const BotHistoryView = ({
     (state) => state.versions[botSchedulesKey(hostId, botId)] ?? 0,
   );
   const setTarget = useBotSchedulesState((state) => state.setTarget);
-  const showBot = useIdeStore((state) => state.showBot);
-  const setActiveChatId = useIdeStore((state) => state.setActiveChatId);
   const projectId = useBots().find(
     (bot) => bot.hostId === hostId && bot.id === botId,
   )?.projectId;
@@ -191,27 +190,9 @@ export const BotHistoryView = ({
   const open = async (run: BotRun) => {
     const chatId = run.chatId;
     if (!projectId || !chatId) return;
-    const exists = () =>
-      useIdeStore
-        .getState()
-        .chats.some((chat) => chat.id === chatId && !chat.deletedAt);
-    if (!(await showBot(projectId))) {
-      toast.error(t("unableToShow"));
-      return;
-    }
-    if (!exists()) {
-      toast.error(t("runChatGone"));
-      return;
-    }
-    setActiveChatId(projectId, chatId);
-    const shown = useIdeStore
-      .getState()
-      .projects.find((project) => project.id === projectId)?.ui.activeChatId;
-    if (shown !== chatId) {
-      toast.error(t("runChatGone"));
-      return;
-    }
-    setTarget(null);
+    const shown = await showBotChat(projectId, chatId);
+    if (shown === "shown") setTarget(null);
+    else toast.error(shown === "unable" ? t("unableToShow") : t("runChatGone"));
   };
 
   if (loadError) {
@@ -253,6 +234,15 @@ export const BotHistoryView = ({
                   </Badge>
                   {run.trigger === "manual" ? (
                     <Badge variant="outline">{t("runNow")}</Badge>
+                  ) : null}
+                  {run.notified ? (
+                    <Bell
+                      aria-label={t("runNotified")}
+                      className="size-3.5 text-muted-foreground"
+                      role="img"
+                    >
+                      <title>{t("runNotified")}</title>
+                    </Bell>
                   ) : null}
                   <span className="text-muted-foreground text-xs">
                     {format.time(run.scheduledFor ?? run.firedAt)}

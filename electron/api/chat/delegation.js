@@ -210,6 +210,8 @@ export function createDelegationService({
           botTools.forTurn({
             active,
             bot,
+            botRunId: run.request?.botRun?.botRunId ?? null,
+            chatId: run.chatId,
             permissionMode: run.request?.permissionMode,
           }),
         ))

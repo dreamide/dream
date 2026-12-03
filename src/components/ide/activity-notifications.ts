@@ -3,7 +3,14 @@
 // desktop notification while the window is in the background (in the window
 // itself the project tabs and chat history already show it), and, as its own
 // setting, a sound wherever the user is looking.
+//
+// A Bot run's chats say nothing here: a run tells its user only what it
+// chose to, or that it failed or waits on them, as a Bot notification
+// (bots/bot-inbox.ts), which also opens a Bot's chats when one is clicked.
+// Other chats in a Bot's project (its home chat, one the user started) do.
 import { getDesktopApi } from "@/lib/electron";
+import { botCatalog } from "./bots/bot-catalog";
+import { isBotRunChat } from "./bots/bot-inbox";
 import { type ChatTurn, chatTurnOutcomes } from "./chat-turn-outcome";
 import { useIdeStore } from "./ide-store";
 import { playNotificationSound } from "./notification-sound";
@@ -39,9 +46,11 @@ export type TranslateActivityNotification = (
   values: { project: string },
 ) => string;
 
-/** Opens the chat a notification was about. */
+/** Opens the chat a notification was about; a Bot's is left to its inbox. */
 const showChat = (chatId: string) => {
   const state = useIdeStore.getState();
+  const projectId = state.chats.find((chat) => chat.id === chatId)?.projectId;
+  if (projectId && botCatalog.byProject(projectId)) return;
   void state.revealChat(chatId, "open").then((shown) => {
     if (shown) state.setSettingsOpen(false);
   });
@@ -73,6 +82,7 @@ export const startActivityNotifications = (
       const project =
         chat && ide.projects.find((item) => item.id === chat.projectId);
       if (!chat || chat.deletedAt !== null || !project) continue;
+      if (isBotRunChat(chatId)) continue;
 
       notified = true;
       if (!showNotifications) continue;

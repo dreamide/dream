@@ -104,6 +104,11 @@ written. The originals are in git history:
   over its next 50 times only, so one that passes can fire twice a few
   minutes apart across a later daylight-saving change. The firing write
   could refuse a start that soon after the last. (was BOT-10, bots.md)
+- Bot notifications: a claim is final when it is written, so a desktop that
+  claims one and loses the answer (or exits) never shows it; it stays in
+  the inbox, unread. Any client allowed to operate may claim; only desktop
+  windows do. No push to phones (see native mobile client). (was BOT-11,
+  bots.md)
 
 ## Providers
 
@@ -312,6 +317,10 @@ network, platform, provider or a person looking at the running app.
   from the tray; a Linux desktop without a tray icon), and a daemon with a
   short `--idle-timeout` staying up while a schedule is on and exiting once
   it is off. (was BOT-09, bots.md)
+- Bot notifications as desktop notifications on Windows, macOS and Linux,
+  from the window in front (toasts), behind and put away in the tray; a
+  click opening the run chat; two desktops on one served host showing each
+  once between them. (was BOT-11, bots.md)
 
 ### Desktop launch
 
