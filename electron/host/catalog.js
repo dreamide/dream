@@ -95,9 +95,53 @@ export function createHostCatalog({
       }
       return result;
     },
+    /** Every Bot on this host. */
+    listBots: () => read("bots"),
+    /** One Bot by its id, its Project's or one of its chats', or null. */
+    getBot: (id) => read("bot", { id }),
+    /** A Bot with its MCP servers' credentials, for the host's own turns. */
+    getBotWithSecrets: (id) => read("bot", { id, secrets: true }),
+    botChatIds: (id) => read("bot-chat-ids", { id }),
+    getBotByProject: (projectId) => read("bot-by-project", { projectId }),
+    getBotByChat: (chatId) => read("bot-by-chat", { chatId }),
     /**
-     * Every project and chat, raw, and the chats with a turn running. Read
-     * after the writes queued before it (a reloaded window's last changes).
+     * Writes one Bot operation (host/bot-store.js) and tells every client:
+     * the Bot itself as a `bots` event, and its Project and chats as the
+     * catalog changes they are.
+     * @param {{ type: "create" | "update" | "remove", [key: string]: any }} operation
+     * @param {{ origin?: string | null }} [options]
+     */
+    async writeBot(operation, { origin = null } = {}) {
+      const result = await getWriter().write("bots", operation);
+      const { bot, changes, project } = result;
+      if (!bot) return result;
+      const removed = operation.type === "remove";
+      const projects = project && !removed ? [catalogProject(project)] : [];
+      const chats = changes?.chats ?? [];
+      const removedProjectIds = changes?.removedProjectIds ?? [];
+      if (projects.length > 0 || chats.length > 0 || removedProjectIds.length) {
+        events.publish({
+          chats,
+          kind: "changes",
+          origin,
+          projects,
+          removedChatIds: [],
+          removedProjectIds,
+        });
+      }
+      events.publish({
+        bots: removed ? [] : [bot],
+        kind: "bots",
+        origin,
+        removedBotIds: removed ? [bot.id] : [],
+      });
+      if (removedProjectIds.length > 0) onChatsRemoved();
+      return result;
+    },
+    /**
+     * Every project, chat and Bot, raw, and the chats with a turn running.
+     * Read after the writes queued before it (a reloaded window's last
+     * changes).
      */
     list: async () => {
       await getWriter().settled();

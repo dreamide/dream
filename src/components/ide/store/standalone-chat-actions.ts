@@ -101,7 +101,7 @@ export const createStandaloneChatActions = (
         ...show(folder.path, hostId, (project) => ({
           ...project,
           id: projectId,
-          standalone: { createdAt },
+          standalone: { createdAt, kind: "chat" },
         })),
       };
     },

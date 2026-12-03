@@ -217,6 +217,38 @@ export const chatRuns = sqliteTable(
   ],
 );
 
+/**
+ * A Bot: a named, persistent agent on this host (electron/host/bots.js).
+ * Its Project is a standalone project of kind `bot` whose folder is the
+ * bot home; removing that Project removes the bot.
+ */
+export const bots = sqliteTable(
+  "bots",
+  {
+    id: text("id").primaryKey(),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    homeChatId: text("home_chat_id").notNull(),
+    name: text("name").notNull(),
+    avatar: text("avatar").notNull().default("{}"),
+    provider: text("provider").notNull(),
+    model: text("model").notNull(),
+    reasoningEffort: text("reasoning_effort"),
+    permissionLimit: text("permission_limit")
+      .notNull()
+      .default("auto-accept-edits"),
+    mcpServers: text("mcp_servers").notNull().default("[]"),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (table) => [
+    check("bots_avatar_json", sql`json_valid(${table.avatar})`),
+    check("bots_mcp_servers_json", sql`json_valid(${table.mcpServers})`),
+    uniqueIndex("bots_project_unique").on(table.projectId),
+  ],
+);
+
 // A paired device's session on this host (electron/host/auth/). Only a
 // verifier of its secret is stored; the bearer secret never is.
 export const deviceSessions = sqliteTable(

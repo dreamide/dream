@@ -13,7 +13,7 @@ import {
 const standalone = (path: string, hostId?: string): ProjectConfig => ({
   ...createProjectConfig(path, DEFAULT_SETTINGS),
   ...(hostId ? { hostId } : {}),
-  standalone: { createdAt: "2026-11-16T00:00:00.000Z" },
+  standalone: { createdAt: "2026-11-16T00:00:00.000Z", kind: "chat" },
 });
 
 test("lists live standalone chats of every Host, open or closed, pinned then newest", () => {

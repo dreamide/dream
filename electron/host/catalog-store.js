@@ -16,6 +16,13 @@ import {
   projectToCatalogRow,
 } from "../shared/persisted-state-codec.js";
 import { readDeviceSessions } from "./auth/session-store.js";
+import {
+  readBot,
+  readBotByChat,
+  readBotByProject,
+  readBotChatIds,
+  readBots,
+} from "./bot-store.js";
 import { readDelegatedTasks } from "./delegation-store.js";
 import { readProviderSession } from "./provider-session-store.js";
 import { nextDispatchableRunId, readRunQueue } from "./run-store.js";
@@ -79,7 +86,9 @@ export function loadCatalog(database) {
     )
     .all()
     .map(catalogChat);
-  return { chats, projects };
+  // Read with the projects and chats, so a Bot never arrives without its
+  // Project or after it is gone.
+  return { bots: readBots(database), chats, projects };
 }
 
 /**
@@ -106,9 +115,14 @@ export function loadChat(database, chatId) {
 /**
  * Applies one change set in one transaction. The caller owns the
  * transaction (persisted-state.js runs it).
+ * A Bot's Project and home chat are the Bot's (host/bot-store.js): a
+ * change set from a client keeps the Project where it is and as the Bot's,
+ * keeps the home chat live and in it, and never removes either; only
+ * `bots: true` (the Bot's own writes) may.
  * @param {import("node:sqlite").DatabaseSync} database
  * @param {CatalogChanges} changes
  * @param {string} now
+ * @param {{ bots?: boolean }} [options]
  * @returns {{
  *   projectIds: string[],
  *   chatIds: string[],
@@ -118,7 +132,12 @@ export function loadChat(database, chatId) {
  *   conflicts: { id: string, existingId: string, path: string }[],
  * }} what was applied, and the projects refused for a taken path
  */
-export function applyCatalogChanges(database, changes, now) {
+export function applyCatalogChanges(
+  database,
+  changes,
+  now,
+  { bots: ownBotWrite = false } = {},
+) {
   const result = {
     chatIds: [],
     chats: [],
@@ -134,6 +153,12 @@ export function applyCatalogChanges(database, changes, now) {
 
   const findByPath = database.prepare(
     "SELECT id FROM projects WHERE normalized_path = ? LIMIT 1",
+  );
+  const botProject = database.prepare(
+    "SELECT projects.path, projects.metadata FROM bots JOIN projects ON projects.id = bots.project_id WHERE bots.project_id = ?",
+  );
+  const botHomeChat = database.prepare(
+    "SELECT project_id FROM bots WHERE home_chat_id = ?",
   );
   const upsertProject = database.prepare(
     `
@@ -153,7 +178,16 @@ export function applyCatalogChanges(database, changes, now) {
     ? changes.projects
     : []) {
     if (!isRecord(project) || typeof project.id !== "string") continue;
-    const row = projectToCatalogRow(project);
+    const owned = ownBotWrite ? null : botProject.get(project.id);
+    const row = projectToCatalogRow(
+      owned
+        ? {
+            ...project,
+            path: owned.path,
+            standalone: parseJson(owned.metadata, {}).standalone ?? null,
+          }
+        : project,
+    );
     if (!row.id.trim() || !row.path) continue;
     const owner = findByPath.get(row.normalizedPath);
     if (owner && owner.id !== row.id) {
@@ -198,7 +232,12 @@ export function applyCatalogChanges(database, changes, now) {
     if (!isRecord(chat) || typeof chat.id !== "string" || !chat.id.trim()) {
       continue;
     }
-    const row = chatToRow(chat);
+    const homeOf = ownBotWrite ? null : botHomeChat.get(chat.id);
+    const row = chatToRow(
+      homeOf
+        ? { ...chat, deletedAt: null, projectId: homeOf.project_id }
+        : chat,
+    );
     if (
       typeof row.projectId !== "string" ||
       !projectExists.get(row.projectId)
@@ -219,7 +258,12 @@ export function applyCatalogChanges(database, changes, now) {
     result.chatIds.push(row.id);
   }
 
-  const removedChatIds = idList(changes.removedChatIds);
+  const keptForBots = (ids, statement) =>
+    ownBotWrite ? ids : ids.filter((id) => !statement.get(id));
+  const removedChatIds = keptForBots(
+    idList(changes.removedChatIds),
+    botHomeChat,
+  );
   if (removedChatIds.length > 0) {
     database
       .prepare(
@@ -230,7 +274,10 @@ export function applyCatalogChanges(database, changes, now) {
   }
 
   // Removing a project removes its chats and transcripts with it.
-  const removedProjectIds = idList(changes.removedProjectIds);
+  const removedProjectIds = keptForBots(
+    idList(changes.removedProjectIds),
+    botProject,
+  );
   if (removedProjectIds.length > 0) {
     database
       .prepare(
@@ -635,6 +682,11 @@ export function searchChatMessages(database, query, { limit = 50 } = {}) {
  * @type {Record<string, (database: import("node:sqlite").DatabaseSync, payload: any) => unknown>}
  */
 export const catalogReads = {
+  bots: (database) => readBots(database),
+  bot: readBot,
+  "bot-chat-ids": readBotChatIds,
+  "bot-by-project": readBotByProject,
+  "bot-by-chat": readBotByChat,
   "chat-ids": (database) => loadChatIds(database),
   "device-sessions": (database) => readDeviceSessions(database),
   "project-paths": (database) => loadProjectPaths(database),

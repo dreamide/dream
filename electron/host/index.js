@@ -29,6 +29,8 @@ import { createStateReadPool } from "../state-read-pool.js";
 import { createStateSaveQueue } from "../state-save-queue.js";
 import { detectAvailableTerminalShells } from "../terminal-shells.js";
 import { createHostAuth } from "./auth/host-auth.js";
+import { sweepBotHomes } from "./bot-homes.js";
+import { createBotService } from "./bots.js";
 import { createHostCatalog } from "./catalog.js";
 import { sweepChatAttachments } from "./chat-attachments.js";
 import { sweepChatFolders } from "./chat-folders.js";
@@ -196,6 +198,7 @@ export function createHost({
   });
   const delegation = createDelegationService({ catalog, scheduler });
   scheduler.setDelegation(delegation);
+  const bots = createBotService({ catalog, turns });
 
   let requestsInFlight = 0;
   const activity = trackActivity
@@ -266,6 +269,7 @@ export function createHost({
     signHostProof,
     activity,
     auth,
+    bots,
     onShutdownRequest,
     remoteAccess,
     catalog,
@@ -314,6 +318,7 @@ export function createHost({
       // Removals a previous run could not finish.
       void sweepChatAttachments(catalog);
       void sweepChatFolders(catalog);
+      void sweepBotHomes(catalog);
       // Paired devices' sessions; local work never waits on them. A failed
       // load is tried again by the next remote request, which fails closed.
       await auth.load().catch((error) => {

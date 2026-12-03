@@ -18,6 +18,7 @@ import { createRemoteApiApp } from "./remote-app.js";
 // Every optional service present, so every conditional route is registered.
 const services = {
   auth: {},
+  bots: {},
   catalog: {},
   delegation: { handle: () => new Response(null) },
   getHostDescriptor: () => ({}),

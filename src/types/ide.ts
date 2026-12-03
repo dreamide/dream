@@ -190,8 +190,9 @@ export interface ProjectConfig {
   ui: ProjectUiState;
   worktree: ProjectWorktreeInfo | null;
   /**
-   * Set on a standalone chat's Project: its folder is a chat folder Dream
-   * made (`~/.dream/chats` on its Host), not one the user opened.
+   * Set on a Project whose folder Dream made rather than one the user
+   * opened: a standalone chat's chat folder (`~/.dream/chats` on its Host)
+   * or a Bot's home (`~/.dream/bots`).
    */
   standalone: ProjectStandaloneInfo | null;
 }
@@ -218,9 +219,18 @@ export interface ProjectIconInfo {
   mtimeMs: number;
 }
 
-export interface ProjectStandaloneInfo {
-  createdAt: string;
-}
+export type ProjectStandaloneInfo =
+  | {
+      /** A standalone chat's Project, in the Chats tab. */
+      kind: "chat";
+      createdAt: string;
+    }
+  | {
+      /** A Bot's Project, in the Bots view; its folder is the bot home. */
+      kind: "bot";
+      botId: string;
+      createdAt: string;
+    };
 
 export interface ProjectWorktreeInfo {
   kind: "worktree";

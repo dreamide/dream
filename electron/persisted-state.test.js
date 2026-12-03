@@ -531,6 +531,7 @@ const SAVED_PROMPTS_MIGRATION_MILLIS = 1790306296429;
 const rewindSavedPromptsMigration = (databasePath, tasksTableSql) => {
   const database = getPersistedStateDatabase({ databasePath });
   database.exec(`
+    DROP TABLE bots;
     DROP TABLE saved_prompts;
     DROP TABLE device_sessions;
     DROP TABLE delegated_tasks;
@@ -641,8 +642,9 @@ test("chats and projects saved on Cursor move to Grok on upgrade", async () => {
         "INSERT INTO config (key, value, updated_at) VALUES ('settings.cursorSelectedModels', '[\"auto\"]', ?)",
       )
       .run(timestamp);
+    // Later migrations run again too: undo what they made.
     database.exec(
-      `DELETE FROM __drizzle_migrations WHERE created_at >= ${RETIRE_CURSOR_MIGRATION_MILLIS}`,
+      `DROP TABLE bots; DELETE FROM __drizzle_migrations WHERE created_at >= ${RETIRE_CURSOR_MIGRATION_MILLIS}`,
     );
     closePersistedStateDatabase();
 
@@ -976,7 +978,7 @@ const FULL_PROJECT = {
   provider: "openai",
   reasoningEffort: "high",
   runCommand: "pnpm start",
-  standalone: { createdAt: "2026-07-19T12:00:00.000Z" },
+  standalone: { createdAt: "2026-07-19T12:00:00.000Z", kind: "chat" },
   ui: FULL_PROJECT_UI,
   worktree: {
     baseRef: "main",

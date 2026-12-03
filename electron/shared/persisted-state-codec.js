@@ -623,13 +623,16 @@ const normalizeProjectWorktree = (value) => {
  * @param {unknown} value
  * @returns {ProjectStandaloneInfo | null}
  */
-const normalizeProjectStandalone = (value) =>
-  isRecord(value)
-    ? {
-        createdAt:
-          asNullableString(value.createdAt) ?? new Date(0).toISOString(),
-      }
-    : null;
+const normalizeProjectStandalone = (value) => {
+  if (!isRecord(value)) return null;
+  const createdAt =
+    asNullableString(value.createdAt) ?? new Date(0).toISOString();
+  const botId = asNullableString(value.botId);
+  // Rows saved before Bots have no kind: they are standalone chats.
+  return value.kind === "bot" && botId
+    ? { botId, createdAt, kind: "bot" }
+    : { createdAt, kind: "chat" };
+};
 
 /**
  * @param {unknown} value

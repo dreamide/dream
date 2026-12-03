@@ -85,6 +85,13 @@
       "when": 1796082134437,
       "tag": "0011_retire_cursor_provider",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1796271961780,
+      "tag": "0012_bots",
+      "breakpoints": true
     }
   ]
 }

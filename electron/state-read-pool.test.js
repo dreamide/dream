@@ -29,7 +29,11 @@ test("readers open the database the writer made, and see each settled write", as
   const { close, pool, writer } = await open();
   try {
     // Before anything is written: the writer creates the file first.
-    assert.deepEqual(await pool.read("catalog"), { chats: [], projects: [] });
+    assert.deepEqual(await pool.read("catalog"), {
+      bots: [],
+      chats: [],
+      projects: [],
+    });
 
     await writer.write("catalog-changes", {
       chats: [{ id: "c1", projectId: "p1", title: "Retry" }],

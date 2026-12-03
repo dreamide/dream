@@ -215,7 +215,7 @@ Remaining/deferred: none.
 
 ## BOT-02: Bot record and bot home
 
-Status: proposed. Depends on BOT-01 (question 1).
+Status: done.
 
 Problem and trigger: a bot needs a durable identity on its Host and a folder
 its agent can work and remember in.
@@ -225,8 +225,10 @@ Scope:
 - Schema (`electron/db/schema.ts`) and the next migration in
   `electron/drizzle/`: a `bots` table with `id`, `project_id` (cascade),
   `name`, `avatar`, `provider`, `model`, `reasoning_effort`,
-  `permission_limit`, `mcp_servers` (JSON), `home_chat_id`, `created_at`,
-  `updated_at` and `deleted_at`.
+  `permission_limit`, `mcp_servers` (JSON), `home_chat_id`, `created_at` and
+  `updated_at`. Changed during implementation: there is no `deleted_at`.
+  Removing a bot is final (the UI confirms it), so a soft-deleted bot with
+  no way to restore it would only be a row to sweep.
 - A host bot store beside `run-store.js` for all writes, each a named state
   write (`electron/state-writes.js`), with catalog reads through the read
   pool.
@@ -253,15 +255,42 @@ Completion criteria:
 - Creating a bot leaves one `bots` row, a bot project whose folder exists
   with the seeded files, and a live home chat, or none of these if any step
   fails.
-- Deleting a bot soft-deletes it. Purging it removes its chats and runs, and
-  the sweep removes its home only when the home carries this Host's owner
-  tag.
-- A second client connected to the same Host sees the bot appear, change and
-  disappear without reloading.
-- Run-store and catalog-store tests cover creation, a failed creation and
-  purging.
+- Removing a bot removes its Project first (which takes its chats, runs and
+  record with it): that write is the fence, since no run can be queued or
+  claimed for a chat that is gone. Its live turns are then stopped and
+  awaited, its checkpoint snapshots dropped, and its home removed: only a
+  real folder (no link or junction) directly under the real root, named
+  for that bot and this Host's owner tag. A home that cannot be removed
+  then (a file held open on Windows) is removed by the sweep at the next
+  start, after a grace period.
+- A client's catalog changes cannot move a bot project, strip its kind,
+  remove it, or delete or move its home chat; only the bot's own writes
+  can.
+- A bot's MCP servers keep their environment and header values on the
+  host: the catalog, events and routes share their names only.
+- Changes to one bot run one at a time, and `AGENTS.md` is replaced by
+  rename, never written through a link.
+- A second client connected to the same Host is told of the bot appearing,
+  changing and disappearing: a `bots` catalog event, beside the `changes`
+  event for its Project and chats, and `bots` in the catalog listing.
+  Applying them in the renderer is BOT-03 and BOT-04.
+- Tests cover creation, a failed creation, changes, removal and the home
+  rules.
 
-Validation: none yet.
+Validation (2026-12-02): `electron/api/bot-routes.test.js` (11 tests:
+create with seeded files and events, failed write leaves no home,
+instructions and rename, removal order, 404 and 400 answers, owner-tag and
+bot-id rules, junction refusal, the sweep, credential redaction, the
+catalog guard, slugs); a codec test for the bot kind round trip; the route table test; `pnpm lint`, `pnpm
+typecheck` and `pnpm test` (250 files) pass; two SSH and one renderer-server
+test failed once under full-suite load and pass alone. The upgrade tests that
+rewind a database now drop `bots` too, as every later migration's table must
+be. Reviewed by gpt-6.2-sol; its findings on path safety, credentials,
+removal races, catalog writes, write ordering, orphaned homes and mixed
+catalog reads are addressed above. Not addressed here: host-side terminal
+shutdown (a project's terminals are stopped by its clients when it leaves
+their workspace, as for any project) and per-bot MCP editing, which has no
+UI yet.
 
 Remaining/deferred: none.
 

@@ -137,6 +137,18 @@ export const HOST_ROUTES = Object.freeze(
       remote: "operate",
     },
 
+    // Bots
+    listBots: { method: "POST", path: "/api/bots/list", remote: "view" },
+    createBot: { method: "POST", path: "/api/bots", remote: "operate" },
+    updateBot: { method: "POST", path: "/api/bots/update", remote: "operate" },
+    removeBot: { method: "POST", path: "/api/bots/remove", remote: "operate" },
+    /** A Bot's instructions, as its `AGENTS.md` holds them. */
+    botInstructions: {
+      method: "POST",
+      path: "/api/bots/instructions",
+      remote: "view",
+    },
+
     // Files
     /** A host's folders, for picking a project folder on it. */
     hostDirectories: {

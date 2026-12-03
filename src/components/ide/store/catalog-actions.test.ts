@@ -138,7 +138,7 @@ test("catalog deletion of the last standalone chat closes its project and stops 
   store.setState({
     projects: store.getState().projects.map((project) => ({
       ...project,
-      standalone: { createdAt: new Date().toISOString() },
+      standalone: { createdAt: new Date().toISOString(), kind: "chat" },
     })),
     projectTerminalSessionIds: { [open.id]: ["shell"] },
     terminalStatus: { shell: "running" },

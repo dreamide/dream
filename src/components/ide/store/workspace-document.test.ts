@@ -948,7 +948,7 @@ const standalone =
   (createdAt = "2026-11-16T00:00:00.000Z") =>
   (project: ProjectConfig): ProjectConfig => ({
     ...project,
-    standalone: { createdAt },
+    standalone: { createdAt, kind: "chat" },
   });
 
 test("a new standalone project opens with a first chat, its draft", () => {

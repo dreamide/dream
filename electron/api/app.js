@@ -19,6 +19,7 @@ import { Hono } from "hono";
 import { WebSocketServer } from "ws";
 import { LOCAL_PRINCIPAL } from "../host/auth/host-auth.js";
 import { HOST_ROUTES } from "../shared/host-routes.js";
+import { registerBotRoutes } from "./bot-routes.js";
 import { setBrowserMcpEndpoint } from "./browser-bridge.js";
 import {
   BROWSER_MCP_PATH,
@@ -74,6 +75,7 @@ export function registerHostRoutes(
   app,
   {
     auth,
+    bots,
     delegation,
     scheduler,
     catalog,
@@ -117,6 +119,7 @@ export function registerHostRoutes(
   registerChatFolderRoutes(app);
   if (catalog)
     registerCatalogRoutes(app, catalog, { describeHost: getHostDescriptor });
+  if (bots) registerBotRoutes(app, bots);
   registerToolApprovalRoutes(app);
   registerProviderRoutes(app);
   registerChatRoutes(app, { catalog, turns, scheduler });
