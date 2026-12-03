@@ -131,6 +131,18 @@ run, or a record of why it did not start (skipped or missed). A Bot's
 **run history** keeps the newest 20 runs of each schedule and every
 **pinned** run; older runs go with their run chats.
 
+A Bot run is **unattended** (`botRun` on its Chat run request, a task it
+delegated included). Every turn in a bot project runs at no more than the
+Bot's **permission limit** (`electron/host/bot-permissions.js`). The run
+scheduler (`electron/api/chat/run-scheduler.js`) gives each approval an
+unattended Chat run asks for 30 minutes; one left unanswered ends that turn
+and fails that Chat run with "Approval expired." (a delegated task's parent
+run learns of it as of any failed task). Ordinary chats get no such
+deadline. When the desktop's window is closed and its home Host says a
+schedule will run, the window is put away in the **tray** (hidden; minimized
+on Linux) if a tray icon can be made, so the home Host it started keeps
+running (`electron/desktop-tray.js`).
+
 **Bot tools** (`electron/api/chat/bot-tools.js`) are what a turn in a bot
 project gets besides the delegation tools, in the same orchestration scope:
 its own schedules (list; make, change and cancel those it made itself, up to

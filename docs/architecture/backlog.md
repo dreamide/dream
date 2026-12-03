@@ -88,6 +88,28 @@ written. The originals are in git history:
 
 ## Bots
 
+- Future work, each needing its own specification: event triggers (webhooks
+  on the remote listener with a secret per trigger, file and git watches,
+  email); channels (Slack, email or chat apps through MCP servers the user
+  configures); Bots attached to a project rather than living in their own
+  home; a review queue for memory a Bot proposes, search over memory, and
+  Bots sharing memory; starting the desktop or `dream-host` at login for
+  schedules. (was Future work, BOT-05 and BOT-09, bots.md)
+- Bots view: no editor for a Bot's own MCP servers (the Host and its routes
+  take them); no avatars beyond the generated default; a new Bot's model
+  choices come from the home Host when creating on another; Bots on a Host
+  that is away at startup are unknown until it connects; a tab drag during
+  which the Bots tab disappears can drop at the wrong index. (was BOT-02 and
+  BOT-04, bots.md)
+- Bot memory: Providers that read `AGENTS.md` themselves get the
+  instructions twice on a fresh turn; delivery of the memory context is
+  credited when an adapter fails after starting its session but before
+  sending the prompt (the next memory change resends it); terminal sessions
+  in the bot home do not get the memory rules; a leading `#` heading
+  written by hand in the instructions is dropped as if it were the generated
+  name heading. (was BOT-05, bots.md)
+- Editing a schedule that is due but not yet fired moves it to its next time
+  after now, so that occurrence does not run. (was BOT-06, bots.md)
 - Bot runs: no usage or cost per run, no links to the memory files a run
   changed (from its checkpoint), and no start time, so a run's duration
   includes its wait in the queue. Checkpoint cleanup after a run is pruned is
@@ -317,6 +339,12 @@ network, platform, provider or a person looking at the running app.
   from the tray; a Linux desktop without a tray icon), and a daemon with a
   short `--idle-timeout` staying up while a schedule is on and exiting once
   it is off. (was BOT-09, bots.md)
+- Bots with each live Provider in the running app: the memory context on
+  fresh, resumed and failed-over turns; a schedule firing, its run history
+  and retention; an approval expiring; the Bot tools; the Bots sidebar and
+  tab after a restart; the Schedules dialog's note on where the Bot runs and
+  what keeps it running, for the desktop, a served browser, an SSH Host and
+  a paired Host. (was BOT-04 to BOT-10, bots.md)
 - Bot notifications as desktop notifications on Windows, macOS and Linux,
   from the window in front (toasts), behind and put away in the tray; a
   click opening the run chat; two desktops on one served host showing each
