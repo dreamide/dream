@@ -1,8 +1,17 @@
 // The Bot routes (host/bots.js): list, create, change and remove a Bot, and
-// read its instructions.
+// read its instructions; and its schedules (host/bot-scheduler.js).
 import { z } from "zod";
 import { BotHomeError } from "../host/bot-homes.js";
+import {
+  BotScheduleInvalidError,
+  BotScheduleNotFoundError,
+  BotScheduleRefusedError,
+} from "../host/bot-scheduler.js";
 import { BOT_PERMISSION_LIMITS, BotNotFoundError } from "../host/bots.js";
+import {
+  BOT_SCHEDULE_KINDS,
+  BOT_SCHEDULE_MISSED_POLICIES,
+} from "../shared/bot-schedule-times.js";
 import { HOST_ROUTES } from "../shared/host-routes.js";
 import { CLIENT_ID_HEADER } from "./catalog-routes.js";
 import { mcpServerConfigSchema } from "./chat/schema.js";
@@ -55,11 +64,43 @@ export const botUpdateRequestSchema = z.object({
 
 export const botIdRequestSchema = z.object({ id: z.string().min(1) });
 
+const scheduleFields = {
+  kind: z.enum(BOT_SCHEDULE_KINDS),
+  spec: z.string().trim().min(1).max(200),
+  timezone: z.string().min(1).max(100),
+  prompt: z.string().trim().min(1).max(20_000),
+  missedPolicy: z.enum(BOT_SCHEDULE_MISSED_POLICIES),
+  enabled: z.boolean(),
+};
+
+export const botScheduleCreateRequestSchema = z.object({
+  botId: z.string().min(1),
+  ...scheduleFields,
+  missedPolicy: scheduleFields.missedPolicy.optional(),
+  enabled: scheduleFields.enabled.optional(),
+});
+
+export const botScheduleUpdateRequestSchema = z
+  .object(scheduleFields)
+  .partial()
+  .extend({
+    id: z.string().min(1),
+    expectedUpdatedAt: z.string().min(1).optional(),
+  });
+
+export const botIdOfRequestSchema = z.object({ botId: z.string().min(1) });
+
 /** Errors a Bot route answers with their own status. */
 const asRouteError = (error) => {
   if (error instanceof BotNotFoundError)
     return new RouteError(error.message, 404);
   if (error instanceof BotHomeError) return new RouteError(error.message, 409);
+  if (error instanceof BotScheduleNotFoundError)
+    return new RouteError(error.message, 404);
+  if (error instanceof BotScheduleInvalidError)
+    return new RouteError(error.code, 400);
+  if (error instanceof BotScheduleRefusedError)
+    return new RouteError(error.code, 409);
   return error;
 };
 
@@ -74,8 +115,9 @@ const handled = (handler) => async (data, c) => {
 /**
  * @param {import("hono").Hono} app
  * @param {ReturnType<typeof import("../host/bots.js").createBotService>} bots
+ * @param {ReturnType<typeof import("../host/bot-scheduler.js").createBotScheduler>} [schedules]
  */
-export function registerBotRoutes(app, bots) {
+export function registerBotRoutes(app, bots, schedules) {
   const origin = (c) => c.req.header(CLIENT_ID_HEADER) ?? null;
 
   registerRoute(app, HOST_ROUTES.listBots, (c) =>
@@ -123,6 +165,56 @@ export function registerBotRoutes(app, bots) {
         errorMessage: "Unable to read the bot's instructions.",
         errorStatus: 500,
       },
+    ),
+  );
+  if (!schedules) return;
+
+  registerRoute(app, HOST_ROUTES.listBotSchedules, (c) =>
+    handleJsonRoute(
+      c,
+      botIdOfRequestSchema,
+      handled((data) => schedules.list(data)),
+      { errorMessage: "Unable to read the schedules.", errorStatus: 500 },
+    ),
+  );
+  registerRoute(app, HOST_ROUTES.createBotSchedule, (c) =>
+    handleJsonRoute(
+      c,
+      botScheduleCreateRequestSchema,
+      handled((data) => schedules.create(data, { origin: origin(c) })),
+      { errorMessage: "Unable to create the schedule.", errorStatus: 500 },
+    ),
+  );
+  registerRoute(app, HOST_ROUTES.updateBotSchedule, (c) =>
+    handleJsonRoute(
+      c,
+      botScheduleUpdateRequestSchema,
+      handled((data) => schedules.update(data, { origin: origin(c) })),
+      { errorMessage: "Unable to change the schedule.", errorStatus: 500 },
+    ),
+  );
+  registerRoute(app, HOST_ROUTES.removeBotSchedule, (c) =>
+    handleJsonRoute(
+      c,
+      botIdRequestSchema,
+      handled((data) => schedules.remove(data, { origin: origin(c) })),
+      { errorMessage: "Unable to remove the schedule.", errorStatus: 500 },
+    ),
+  );
+  registerRoute(app, HOST_ROUTES.runBotSchedule, (c) =>
+    handleJsonRoute(
+      c,
+      botIdRequestSchema,
+      handled((data) => schedules.runNow(data, { origin: origin(c) })),
+      { errorMessage: "Unable to run the schedule.", errorStatus: 500 },
+    ),
+  );
+  registerRoute(app, HOST_ROUTES.listBotRuns, (c) =>
+    handleJsonRoute(
+      c,
+      botIdOfRequestSchema,
+      handled((data) => schedules.runs(data)),
+      { errorMessage: "Unable to read the bot's runs.", errorStatus: 500 },
     ),
   );
 }

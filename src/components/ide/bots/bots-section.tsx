@@ -1,7 +1,8 @@
 // The Bots tab's sidebar section: every Bot this window knows, with its
 // status, the one shown marked; choosing one shows it, and each has its
-// settings a click away. New Bots start here.
-import { Brain, Plus, Settings2 } from "lucide-react";
+// settings a click away. New Bots start here, and the shown Bot's memory
+// and schedules are below the list.
+import { Brain, CalendarClock, Plus, Settings2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -13,6 +14,7 @@ import { useHostChoices } from "../ssh/use-host-choices";
 import { BotAvatar } from "./bot-avatar";
 import { useBots } from "./bot-catalog";
 import { showBotSettings, showCreateBotDialog } from "./bot-dialog-state";
+import { showBotSchedules } from "./bot-schedules-state";
 import { type BotStatus, useBotStatuses } from "./bot-status";
 
 const STATUS_COLOR: Record<BotStatus, StatusDotColor | null> = {
@@ -65,6 +67,7 @@ export const BotsSection = ({
   const showBot = useIdeStore((state) => state.showBot);
   const openProjectFile = useIdeStore((state) => state.openProjectFile);
   const statusLabel = useBotStatusLabel();
+  const activeBot = bots.find((bot) => bot.projectId === activeProjectId);
   const hostLabel = (hostId: string) =>
     hostId === LOCAL_HOST_ID
       ? null
@@ -158,6 +161,19 @@ export const BotsSection = ({
         <Brain className="size-4" />
         {t("memory")}
       </Button>
+      {activeBot ? (
+        <Button
+          className="w-full justify-start gap-2 px-2 font-normal text-muted-foreground hover:text-foreground"
+          onClick={() => showBotSchedules(activeBot.hostId, activeBot.id)}
+          size="sm"
+          title={t("schedulesFor", { name: activeBot.name })}
+          type="button"
+          variant="ghost"
+        >
+          <CalendarClock className="size-4" />
+          {t("schedules")}
+        </Button>
+      ) : null}
     </section>
   );
 };

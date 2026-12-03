@@ -19,6 +19,7 @@ import { createRemoteApiApp } from "./remote-app.js";
 const services = {
   auth: {},
   bots: {},
+  botSchedules: {},
   catalog: {},
   delegation: { handle: () => new Response(null) },
   getHostDescriptor: () => ({}),

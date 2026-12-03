@@ -26,6 +26,8 @@ import type { ProviderModelsResponse } from "@/components/ide/ide-types";
 import type {
   AiProvider,
   BotRecord,
+  BotRun,
+  BotSchedule,
   ChatTitleResponse,
   CheckpointChangesResponse,
   CheckpointDiffResponse,
@@ -58,7 +60,10 @@ import type {
 } from "@/types/ide";
 import type {
   botCreateRequestSchema,
+  botIdOfRequestSchema,
   botIdRequestSchema,
+  botScheduleCreateRequestSchema,
+  botScheduleUpdateRequestSchema,
   botUpdateRequestSchema,
 } from "../../electron/api/bot-routes.js";
 import type { browserToolCallRequestSchema } from "../../electron/api/browser-tool-call-routes.js";
@@ -827,6 +832,29 @@ export const API_ROUTES = {
     Input<typeof botIdRequestSchema>,
     { instructions: string }
   >("botInstructions"),
+  listBotSchedules: route<
+    Input<typeof botIdOfRequestSchema>,
+    { schedules: BotSchedule[] }
+  >("listBotSchedules"),
+  createBotSchedule: route<
+    Input<typeof botScheduleCreateRequestSchema>,
+    { schedule: BotSchedule }
+  >("createBotSchedule"),
+  updateBotSchedule: route<
+    Input<typeof botScheduleUpdateRequestSchema>,
+    { schedule: BotSchedule }
+  >("updateBotSchedule"),
+  removeBotSchedule: route<
+    Input<typeof botIdRequestSchema>,
+    { removed: boolean }
+  >("removeBotSchedule"),
+  runBotSchedule: route<
+    Input<typeof botIdRequestSchema>,
+    { chatId: string; run: BotRun }
+  >("runBotSchedule"),
+  listBotRuns: route<Input<typeof botIdOfRequestSchema>, { runs: BotRun[] }>(
+    "listBotRuns",
+  ),
 
   // The folder of a new standalone chat, created on its host
   createChatFolder: route<

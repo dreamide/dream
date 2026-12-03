@@ -138,6 +138,53 @@ export function createHostCatalog({
       if (removedProjectIds.length > 0) onChatsRemoved();
       return result;
     },
+    /** A Bot's schedules. */
+    listBotSchedules: (botId) => read("bot-schedules", { botId }),
+    getBotSchedule: (id) => read("bot-schedule", { id }),
+    /** Enabled schedules due at `now` (an ISO time). */
+    dueBotSchedules: (now) => read("due-bot-schedules", { now }),
+    /** The earliest next time of any enabled schedule, or null. */
+    nextBotScheduleTime: () => read("next-bot-schedule-time"),
+    /** Bot runs whose Chat run is queued and never started. */
+    queuedBotRuns: () => read("queued-bot-runs"),
+    /** A Bot's runs, newest first. */
+    listBotRuns: (botId) => read("bot-runs", { botId }),
+    /**
+     * Writes one Bot schedule operation (host/bot-schedule-store.js) and
+     * tells every client: a run it started as the chat it made and its
+     * queue, and the Bot's schedules as a `botSchedules` event naming the
+     * Bot. The events come from the write's own answer, and a failure to
+     * send them never hides a run that was started.
+     * @param {{ type: string, [key: string]: any }} operation
+     * @param {{ origin?: string | null }} [options]
+     */
+    async writeBotSchedule(operation, { origin = null } = {}) {
+      const result = await getWriter().write("bot-schedules", operation);
+      try {
+        if (result.chat) {
+          events.publish({
+            chats: [result.chat],
+            kind: "changes",
+            origin: "host",
+            projects: [],
+            removedChatIds: [],
+            removedProjectIds: [],
+          });
+          events.publish({
+            chatId: result.chat.id,
+            chatIds: [result.chat.id],
+            kind: "queue",
+            origin: "host",
+          });
+        }
+        if (result.botId) {
+          events.publish({ botId: result.botId, kind: "botSchedules", origin });
+        }
+      } catch (error) {
+        console.warn("[bots] Unable to announce a schedule change.", error);
+      }
+      return result;
+    },
     /**
      * Every project, chat and Bot, raw, and the chats with a turn running.
      * Read after the writes queued before it (a reloaded window's last

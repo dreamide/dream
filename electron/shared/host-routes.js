@@ -148,6 +148,35 @@ export const HOST_ROUTES = Object.freeze(
       path: "/api/bots/instructions",
       remote: "view",
     },
+    /** A Bot's schedules. */
+    listBotSchedules: {
+      method: "POST",
+      path: "/api/bots/schedules/list",
+      remote: "view",
+    },
+    createBotSchedule: {
+      method: "POST",
+      path: "/api/bots/schedules",
+      remote: "operate",
+    },
+    updateBotSchedule: {
+      method: "POST",
+      path: "/api/bots/schedules/update",
+      remote: "operate",
+    },
+    removeBotSchedule: {
+      method: "POST",
+      path: "/api/bots/schedules/remove",
+      remote: "operate",
+    },
+    /** Runs a schedule now, outside its times. */
+    runBotSchedule: {
+      method: "POST",
+      path: "/api/bots/schedules/run",
+      remote: "operate",
+    },
+    /** A Bot's runs, newest first. */
+    listBotRuns: { method: "POST", path: "/api/bots/runs", remote: "view" },
 
     // Files
     /** A host's folders, for picking a project folder on it. */

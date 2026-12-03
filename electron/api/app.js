@@ -76,6 +76,7 @@ export function registerHostRoutes(
   {
     auth,
     bots,
+    botSchedules,
     delegation,
     scheduler,
     catalog,
@@ -119,7 +120,7 @@ export function registerHostRoutes(
   registerChatFolderRoutes(app);
   if (catalog)
     registerCatalogRoutes(app, catalog, { describeHost: getHostDescriptor });
-  if (bots) registerBotRoutes(app, bots);
+  if (bots) registerBotRoutes(app, bots, botSchedules);
   registerToolApprovalRoutes(app);
   registerProviderRoutes(app);
   registerChatRoutes(app, { catalog, turns, scheduler });

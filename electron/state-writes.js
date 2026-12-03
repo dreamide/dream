@@ -8,6 +8,7 @@
 // write the queue may merge with the same write queued just before it says
 // how (`coalesce`); every other write is a delta and runs as sent.
 import { writeDeviceSession } from "./host/auth/session-store.js";
+import { writeBotSchedules } from "./host/bot-schedule-store.js";
 import { writeBots } from "./host/bot-store.js";
 import {
   applyCatalogChanges,
@@ -115,6 +116,8 @@ export const stateWrites = {
   "run-queue": { run: writeRunQueue },
   /** A Bot's record, with its Project and home chat (host/bot-store.js). */
   bots: { run: writeBots },
+  /** A Bot schedule, or one firing of it (host/bot-schedule-store.js). */
+  "bot-schedules": { run: writeBotSchedules },
   /** A chat's provider session (host/provider-session-store.js). */
   "provider-session": { run: saveProviderSession },
   /** A paired device's session (host/auth/session-store.js). */

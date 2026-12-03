@@ -1,0 +1,486 @@
+// Durable Bot schedules and runs (GLOSSARY.md, Bot schedule). Every write
+// runs on the one catalog writer (state-writes.js). Firing a schedule is one
+// write: its occurrence is claimed, its run chat made, its Chat run queued
+// and its next time set, all or nothing.
+import {
+  checkBotSchedule,
+  nextBotScheduleRun,
+} from "../shared/bot-schedule-times.js";
+import { chatToRow } from "../shared/persisted-state-codec.js";
+import { loadChat } from "./catalog-store.js";
+import { mutateRunQueue } from "./run-store.js";
+
+const live = "'queued', 'running', 'waiting'";
+
+const parseJson = (value, fallback) => {
+  try {
+    return JSON.parse(value);
+  } catch {
+    return fallback;
+  }
+};
+
+/** A `bot_schedules` row as clients see it. */
+export const scheduleFromRow = (row) => ({
+  id: row.id,
+  botId: row.bot_id,
+  kind: row.kind,
+  spec: row.spec,
+  timezone: row.timezone,
+  prompt: row.prompt,
+  enabled: row.enabled === 1,
+  nextRunAt: row.next_run_at ?? null,
+  lastRunAt: row.last_run_at ?? null,
+  missedPolicy: row.missed_policy,
+  createdBy: row.created_by,
+  createdAt: row.created_at,
+  updatedAt: row.updated_at,
+});
+
+/** A `bot_runs` row, with its Chat run's status while it has one. */
+export const botRunFromRow = (row) => ({
+  id: row.id,
+  botId: row.bot_id,
+  scheduleId: row.schedule_id ?? null,
+  chatId: row.chat_id ?? null,
+  runId: row.run_id ?? null,
+  trigger: row.trigger,
+  scheduledFor: row.scheduled_for ?? null,
+  firedAt: row.fired_at,
+  status: row.run_status ?? row.status,
+  reason: row.reason ?? row.run_error ?? null,
+  notified: row.notified === 1,
+  pinned: row.pinned === 1,
+});
+
+const readScheduleRow = (database, id) =>
+  database.prepare("SELECT * FROM bot_schedules WHERE id = ?").get(id);
+
+/** A Bot's schedules, oldest first. */
+export const readBotSchedules = (database, { botId }) =>
+  database
+    .prepare(
+      "SELECT * FROM bot_schedules WHERE bot_id = ? ORDER BY created_at, id",
+    )
+    .all(botId)
+    .map(scheduleFromRow);
+
+/** One schedule, or null. */
+export const readBotSchedule = (database, { id }) => {
+  const row = readScheduleRow(database, id);
+  return row ? scheduleFromRow(row) : null;
+};
+
+/** Enabled schedules whose next time is at or before `now`, earliest first. */
+export const readDueBotSchedules = (database, { now }) =>
+  database
+    .prepare(
+      "SELECT * FROM bot_schedules WHERE enabled = 1 AND next_run_at IS NOT NULL AND next_run_at <= ? ORDER BY next_run_at, id",
+    )
+    .all(now)
+    .map(scheduleFromRow);
+
+/** The earliest next time of any enabled schedule, or null. */
+export const readNextBotScheduleTime = (database) =>
+  database
+    .prepare(
+      "SELECT MIN(next_run_at) AS next FROM bot_schedules WHERE enabled = 1 AND next_run_at IS NOT NULL",
+    )
+    .get()?.next ?? null;
+
+/** Runs of Bots whose Chat run is queued and never started. */
+export const readQueuedBotRuns = (database) =>
+  database
+    .prepare(
+      `SELECT br.chat_id AS chatId, br.run_id AS runId FROM bot_runs br
+      JOIN chat_runs cr ON cr.id = br.run_id
+      WHERE cr.status = 'queued' AND br.chat_id IS NOT NULL`,
+    )
+    .all();
+
+/** A Bot's runs, newest first. */
+export const readBotRuns = (database, { botId, limit = 50 }) =>
+  database
+    .prepare(
+      `SELECT br.*, cr.status AS run_status, cr.error AS run_error
+      FROM bot_runs br LEFT JOIN chat_runs cr ON cr.id = br.run_id
+      WHERE br.bot_id = ? ORDER BY br.fired_at DESC, br.id DESC LIMIT ?`,
+    )
+    .all(botId, limit)
+    .map(botRunFromRow);
+
+const insertRun = (database, run) => {
+  database
+    .prepare(
+      `INSERT INTO bot_runs (id, bot_id, schedule_id, chat_id, run_id, trigger,
+        scheduled_for, fired_at, status, reason)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .run(
+      run.id,
+      run.botId,
+      run.scheduleId ?? null,
+      run.chatId ?? null,
+      run.runId ?? null,
+      run.trigger,
+      run.scheduledFor ?? null,
+      run.firedAt,
+      run.status,
+      run.reason ?? null,
+    );
+  return botRunFromRow(
+    database.prepare("SELECT * FROM bot_runs WHERE id = ?").get(run.id),
+  );
+};
+
+/** The columns an update may change, by the field that names each. */
+const UPDATABLE = {
+  enabled: ["enabled", (value) => (value ? 1 : 0)],
+  kind: ["kind", String],
+  missedPolicy: ["missed_policy", String],
+  prompt: ["prompt", String],
+  spec: ["spec", String],
+  timezone: ["timezone", String],
+};
+
+/**
+ * Why a run did not start, as its `reason` records it: missed while the
+ * Host was off or asleep, its previous run still going, or a limit of runs
+ * per hour.
+ */
+export const BOT_RUN_SKIP_REASONS = Object.freeze({
+  botLimit: "bot-limit",
+  missed: "missed",
+  overlap: "overlap",
+  scheduleLimit: "schedule-limit",
+});
+
+const runTitle = (prompt) => {
+  const line = String(prompt).trim().split("\n")[0].trim();
+  return line.length > 80 ? `${line.slice(0, 79)}…` : line || "Scheduled run";
+};
+
+/**
+ * Starts one run of a Bot, in the caller's transaction: its run chat in the
+ * Bot's Project, its Chat run (the Bot's model, at its permission limit,
+ * marked as a Bot run) and its `bot_runs` row.
+ */
+const startRun = (
+  database,
+  { bot, schedule, ids, trigger, scheduledFor, now },
+) => {
+  const project = database
+    .prepare("SELECT id, path FROM projects WHERE id = ?")
+    .get(bot.project_id);
+  if (!project) throw new Error("The bot's project is missing.");
+  const chat = chatToRow({
+    createdAt: now,
+    id: ids.chatId,
+    model: bot.model,
+    permissionMode: bot.permission_limit,
+    projectId: project.id,
+    provider: bot.provider,
+    reasoningEffort: bot.reasoning_effort ?? null,
+    title: runTitle(schedule.prompt),
+    updatedAt: now,
+  });
+  database
+    .prepare(
+      "INSERT INTO chats (id, project_id, title, metadata, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+    )
+    .run(
+      chat.id,
+      project.id,
+      chat.title,
+      JSON.stringify(chat.metadata),
+      now,
+      now,
+    );
+  mutateRunQueue(database, {
+    type: "enqueue",
+    chatId: ids.chatId,
+    id: ids.runId,
+    request: {
+      // Only this write sets it: the submit route's schema drops it.
+      botRun: {
+        botRunId: ids.botRunId,
+        scheduleId: schedule.id,
+        scheduledFor: scheduledFor ?? null,
+      },
+      checkpointsEnabled: true,
+      mcpServers: parseJson(bot.mcp_servers, []),
+      message: {
+        id: `${ids.runId}-prompt`,
+        parts: [{ text: schedule.prompt, type: "text" }],
+        role: "user",
+      },
+      model: bot.model,
+      modelSpeed: "standard",
+      permissionMode: bot.permission_limit,
+      projectId: project.id,
+      projectPath: project.path,
+      projectReferences: [],
+      provider: bot.provider,
+      reasoningEffort: bot.reasoning_effort ?? null,
+    },
+  });
+  database
+    .prepare("UPDATE bot_schedules SET last_run_at = ? WHERE id = ?")
+    .run(now, schedule.id);
+  const run = insertRun(database, {
+    botId: bot.id,
+    chatId: ids.chatId,
+    firedAt: now,
+    id: ids.botRunId,
+    runId: ids.runId,
+    scheduleId: schedule.id,
+    scheduledFor,
+    status: "queued",
+    trigger,
+  });
+  return { chat: loadChat(database, ids.chatId), run };
+};
+
+const countRecentRuns = (database, column, id, since) =>
+  database
+    .prepare(
+      `SELECT COUNT(*) AS count FROM bot_runs WHERE ${column} = ?
+      AND fired_at > ? AND run_id IS NOT NULL`,
+    )
+    .get(id, since).count;
+
+/**
+ * Which limit of runs per hour starting one more run would pass, as its
+ * skip reason, or null.
+ */
+const overLimit = (database, { bot, schedule, limits = {}, now }) => {
+  const since = new Date(Date.parse(now) - 60 * 60 * 1000).toISOString();
+  if (
+    limits.perSchedulePerHour !== undefined &&
+    countRecentRuns(database, "schedule_id", schedule.id, since) >=
+      limits.perSchedulePerHour
+  ) {
+    return BOT_RUN_SKIP_REASONS.scheduleLimit;
+  }
+  if (
+    limits.perBotPerHour !== undefined &&
+    countRecentRuns(database, "bot_id", bot.id, since) >= limits.perBotPerHour
+  ) {
+    return BOT_RUN_SKIP_REASONS.botLimit;
+  }
+  return null;
+};
+
+/**
+ * One Bot schedule write, in the caller's transaction. Refusals are
+ * statuses, not errors, since a write's errors reach its caller as text.
+ *
+ * - `create` `{ schedule, now }`: a schedule, with its next time.
+ * - `update` `{ id, fields, expectedUpdatedAt?, now }`: its changed fields,
+ *   merged with the schedule as it is now and checked (`invalid` with a
+ *   `code`), and the next time they give. `conflict` when it changed since
+ *   `expectedUpdatedAt`.
+ * - `remove` `{ id }`.
+ * - `fire` `{ id, occurrence, expectedUpdatedAt, nextRunAt, missed, limits,
+ *   ids, now }`: one due occurrence of a schedule, as it was read
+ *   (`expectedUpdatedAt`, `occurrence` its next time): claimed, then
+ *   recorded as `missed`, skipped (overlap, limits) or started, and the
+ *   schedule moved on to `nextRunAt` (a `once` schedule is then disabled).
+ *   A schedule changed since it was read is `stale`, and an occurrence
+ *   already claimed a `duplicate`.
+ * - `run-now` `{ id, ids, limits, now }`: a run of the schedule now,
+ *   outside its times; `refused` with a `reason` while its previous run is
+ *   going or over a limit.
+ *
+ * Returns `{ schedule, botId, status, code, reason, run, chat }` as it
+ * applies; `gone` when there is no such schedule.
+ * @param {import("node:sqlite").DatabaseSync} database
+ * @param {{ type: string, [key: string]: any }} operation
+ */
+export function writeBotSchedules(database, operation) {
+  const now = operation.now ?? new Date().toISOString();
+  if (operation.type === "create") {
+    const { schedule } = operation;
+    database
+      .prepare(
+        `INSERT INTO bot_schedules (id, bot_id, kind, spec, timezone, prompt,
+          enabled, next_run_at, missed_policy, created_by, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        schedule.id,
+        schedule.botId,
+        schedule.kind,
+        schedule.spec,
+        schedule.timezone,
+        schedule.prompt,
+        schedule.enabled === false ? 0 : 1,
+        schedule.nextRunAt ?? null,
+        schedule.missedPolicy ?? "run-once",
+        schedule.createdBy ?? "user",
+        schedule.createdAt ?? now,
+        now,
+      );
+    return {
+      botId: schedule.botId,
+      schedule: readBotSchedule(database, { id: schedule.id }),
+      status: "created",
+    };
+  }
+
+  const row = readScheduleRow(database, operation.id);
+  if (!row) return { botId: null, schedule: null, status: "gone" };
+
+  if (operation.type === "update") {
+    const current = scheduleFromRow(row);
+    const unchanged = (status, extra = {}) => ({
+      botId: row.bot_id,
+      schedule: current,
+      status,
+      ...extra,
+    });
+    if (
+      operation.expectedUpdatedAt !== undefined &&
+      operation.expectedUpdatedAt !== row.updated_at
+    ) {
+      return unchanged("conflict");
+    }
+    const fields = {};
+    for (const field of Object.keys(UPDATABLE)) {
+      if (Object.hasOwn(operation.fields ?? {}, field)) {
+        const value = operation.fields[field];
+        fields[field] = typeof value === "string" ? value.trim() : value;
+      }
+    }
+    const merged = { ...current, ...fields };
+    const code = checkBotSchedule(merged, { now: new Date(now) });
+    if (code) return unchanged("invalid", { code });
+    const next = merged.enabled
+      ? nextBotScheduleRun(merged, new Date(now))
+      : null;
+    const sets = [];
+    const values = [];
+    for (const [field, [column, encode]] of Object.entries(UPDATABLE)) {
+      if (!Object.hasOwn(fields, field)) continue;
+      sets.push(`${column} = ?`);
+      values.push(encode(fields[field]));
+    }
+    // The version a client sends back always moves, even within a millisecond.
+    const version = new Date(
+      Math.max(Date.parse(now), Date.parse(row.updated_at) + 1),
+    ).toISOString();
+    database
+      .prepare(
+        `UPDATE bot_schedules SET ${[...sets, "next_run_at = ?", "updated_at = ?"].join(", ")} WHERE id = ?`,
+      )
+      .run(...values, next ? next.toISOString() : null, version, row.id);
+    return {
+      botId: row.bot_id,
+      schedule: readBotSchedule(database, { id: row.id }),
+      status: "updated",
+    };
+  }
+
+  if (operation.type === "remove") {
+    database.prepare("DELETE FROM bot_schedules WHERE id = ?").run(row.id);
+    return {
+      botId: row.bot_id,
+      schedule: scheduleFromRow(row),
+      status: "removed",
+    };
+  }
+
+  const bot = database
+    .prepare("SELECT * FROM bots WHERE id = ?")
+    .get(row.bot_id);
+  if (!bot) return { botId: null, schedule: null, status: "gone" };
+  const schedule = scheduleFromRow(row);
+  const result = (status, extra = {}) => ({
+    botId: bot.id,
+    schedule: readBotSchedule(database, { id: row.id }),
+    status,
+    ...extra,
+  });
+  const previousRunLive = () =>
+    Boolean(
+      database
+        .prepare(
+          `SELECT 1 FROM bot_runs br JOIN chat_runs cr ON cr.id = br.run_id
+          WHERE br.schedule_id = ? AND cr.status IN (${live}) LIMIT 1`,
+        )
+        .get(row.id),
+    );
+
+  if (operation.type === "run-now") {
+    const reason = previousRunLive()
+      ? BOT_RUN_SKIP_REASONS.overlap
+      : overLimit(database, { bot, limits: operation.limits, now, schedule });
+    if (reason) return result("refused", { reason });
+    const started = startRun(database, {
+      bot,
+      ids: operation.ids,
+      now,
+      schedule,
+      scheduledFor: null,
+      trigger: "manual",
+    });
+    return result("started", started);
+  }
+
+  if (operation.type === "fire") {
+    const { occurrence } = operation;
+    if (
+      row.enabled !== 1 ||
+      row.updated_at !== operation.expectedUpdatedAt ||
+      row.next_run_at !== occurrence
+    ) {
+      return result("stale");
+    }
+    const claimed = database
+      .prepare(
+        "SELECT 1 FROM bot_runs WHERE schedule_id = ? AND scheduled_for = ?",
+      )
+      .get(row.id, occurrence);
+    // Moving on is part of firing, whatever the occurrence comes to.
+    database
+      .prepare(
+        "UPDATE bot_schedules SET next_run_at = ?, enabled = ? WHERE id = ?",
+      )
+      .run(
+        operation.nextRunAt ?? null,
+        row.kind === "once" ? 0 : row.enabled,
+        row.id,
+      );
+    if (claimed) return result("duplicate");
+    const skip = (status, reason) =>
+      result(status, {
+        reason,
+        run: insertRun(database, {
+          botId: bot.id,
+          firedAt: now,
+          id: operation.ids.botRunId,
+          reason,
+          scheduleId: row.id,
+          scheduledFor: occurrence,
+          status,
+          trigger: "schedule",
+        }),
+      });
+    if (operation.missed) return skip("missed", BOT_RUN_SKIP_REASONS.missed);
+    const reason = previousRunLive()
+      ? BOT_RUN_SKIP_REASONS.overlap
+      : overLimit(database, { bot, limits: operation.limits, now, schedule });
+    if (reason) return skip("skipped", reason);
+    const started = startRun(database, {
+      bot,
+      ids: operation.ids,
+      now,
+      schedule,
+      scheduledFor: occurrence,
+      trigger: "schedule",
+    });
+    return result("started", started);
+  }
+
+  throw new Error("Unknown bot schedule operation.");
+}

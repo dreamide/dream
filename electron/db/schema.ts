@@ -249,6 +249,77 @@ export const bots = sqliteTable(
   ],
 );
 
+/**
+ * When a Bot works on its own (electron/host/bot-scheduler.js). `kind` is
+ * `cron` (a cron expression in `timezone`), `interval` (minutes, counted
+ * from `created_at`) or `once` (an ISO time). Removing the Bot removes its
+ * schedules.
+ */
+export const botSchedules = sqliteTable(
+  "bot_schedules",
+  {
+    id: text("id").primaryKey(),
+    botId: text("bot_id")
+      .notNull()
+      .references(() => bots.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    spec: text("spec").notNull(),
+    timezone: text("timezone").notNull(),
+    prompt: text("prompt").notNull(),
+    enabled: integer("enabled").notNull().default(1),
+    nextRunAt: text("next_run_at"),
+    lastRunAt: text("last_run_at"),
+    missedPolicy: text("missed_policy").notNull().default("run-once"),
+    createdBy: text("created_by").notNull().default("user"),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (table) => [
+    index("idx_bot_schedules_bot").on(table.botId),
+    index("idx_bot_schedules_due")
+      .on(table.nextRunAt)
+      .where(sql`${table.enabled} = 1`),
+  ],
+);
+
+/**
+ * One time a Bot worked on its own, or was due to and did not: a run of a
+ * schedule or a Run now. `run_id` is its Chat run, whose status is the run's
+ * until it is `skipped` or `missed` (with `reason`). A schedule's occurrence
+ * is claimed once: its `scheduled_for` is unique per schedule.
+ */
+export const botRuns = sqliteTable(
+  "bot_runs",
+  {
+    id: text("id").primaryKey(),
+    botId: text("bot_id")
+      .notNull()
+      .references(() => bots.id, { onDelete: "cascade" }),
+    scheduleId: text("schedule_id").references(() => botSchedules.id, {
+      onDelete: "set null",
+    }),
+    chatId: text("chat_id").references(() => chats.id, {
+      onDelete: "set null",
+    }),
+    runId: text("run_id"),
+    trigger: text("trigger").notNull(),
+    scheduledFor: text("scheduled_for"),
+    firedAt: text("fired_at").notNull(),
+    status: text("status").notNull(),
+    reason: text("reason"),
+    notified: integer("notified").notNull().default(0),
+    pinned: integer("pinned").notNull().default(0),
+  },
+  (table) => [
+    uniqueIndex("bot_runs_occurrence_unique").on(
+      table.scheduleId,
+      table.scheduledFor,
+    ),
+    index("idx_bot_runs_bot").on(table.botId, desc(table.firedAt)),
+    index("idx_bot_runs_run").on(table.runId),
+  ],
+);
+
 // A paired device's session on this host (electron/host/auth/). Only a
 // verifier of its secret is stored; the bearer secret never is.
 export const deviceSessions = sqliteTable(

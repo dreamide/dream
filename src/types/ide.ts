@@ -225,6 +225,42 @@ export interface BotRecord {
   updatedAt: string;
 }
 
+export type BotScheduleKind = "cron" | "interval" | "once";
+
+/** When a Bot works on its own (electron/host/bot-scheduler.js). */
+export interface BotSchedule {
+  id: string;
+  botId: string;
+  kind: BotScheduleKind;
+  /** A cron expression, minutes for an interval, or an ISO time. */
+  spec: string;
+  timezone: string;
+  prompt: string;
+  enabled: boolean;
+  nextRunAt: string | null;
+  lastRunAt: string | null;
+  missedPolicy: "run-once" | "skip";
+  createdBy: "user" | "bot";
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** One time a Bot worked on its own, or was due to and did not. */
+export interface BotRun {
+  id: string;
+  botId: string;
+  scheduleId: string | null;
+  chatId: string | null;
+  runId: string | null;
+  trigger: "schedule" | "manual";
+  scheduledFor: string | null;
+  firedAt: string;
+  status: string;
+  reason: string | null;
+  notified: boolean;
+  pinned: boolean;
+}
+
 export type McpServerTransport = "stdio" | "http" | "sse";
 
 export interface McpServerConfig {

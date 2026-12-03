@@ -23,6 +23,7 @@ import {
   sweepBotHomes,
   verifyBotHome,
 } from "../host/bot-homes.js";
+import { createBotScheduler } from "../host/bot-scheduler.js";
 import { capBotPermission, createBotService } from "../host/bots.js";
 import { createHostCatalog } from "../host/catalog.js";
 import { configureHostDataDirectory } from "../host/host-paths.js";
@@ -75,8 +76,22 @@ const setup = async ({ writer } = {}) => {
       },
     },
   });
+  const dispatched = [];
+  const schedules = createBotScheduler({
+    catalog,
+    clock: {
+      clearTimeout: () => {},
+      now: () => Date.now(),
+      setTimeout: () => null,
+    },
+    runs: {
+      control: async () => {},
+      dispatch: (chatId) => dispatched.push(chatId),
+      initialize: async () => {},
+    },
+  });
   const app = new Hono();
-  registerBotRoutes(app, bots);
+  registerBotRoutes(app, bots, schedules);
   const call = async (route, body, clientId = "client-a") => {
     const response = await app.request(route, {
       body: JSON.stringify(body),
@@ -93,7 +108,16 @@ const setup = async ({ writer } = {}) => {
     } catch {}
     return { body: parsed, status: response.status };
   };
-  return { call, catalog, events, forgotten, home, running, stopped };
+  return {
+    call,
+    catalog,
+    dispatched,
+    events,
+    forgotten,
+    home,
+    running,
+    stopped,
+  };
 };
 
 const createInput = {
@@ -485,5 +509,78 @@ test("a Bot's limit caps the permission its turns ask for", () => {
   assert.equal(
     capBotPermission("full-access", "nonsense"),
     "auto-accept-edits",
+  );
+});
+
+test("a bot's schedules are made, listed, run, changed and removed over the routes", async () => {
+  const { call, dispatched, events } = await setup();
+  const { body: created } = await call("/api/bots", createInput);
+  const botId = created.bot.id;
+
+  const invalid = await call("/api/bots/schedules", {
+    botId,
+    kind: "cron",
+    prompt: "Digest",
+    spec: "* * * * *",
+    timezone: "UTC",
+  });
+  assert.equal(invalid.status, 400);
+  assert.match(JSON.stringify(invalid.body), /too-frequent/);
+
+  const made = await call("/api/bots/schedules", {
+    botId,
+    kind: "cron",
+    prompt: "Digest",
+    spec: "0 8 * * *",
+    timezone: "Europe/Paris",
+  });
+  assert.equal(made.status, 200);
+  const { schedule } = made.body;
+  assert.ok(schedule.nextRunAt);
+  // Every client is told, the one that made it included.
+  assert.ok(
+    events.some(
+      (event) =>
+        event.kind === "botSchedules" &&
+        event.botId === botId &&
+        event.origin === "client-a",
+    ),
+  );
+
+  const listed = await call("/api/bots/schedules/list", { botId });
+  assert.deepEqual(
+    listed.body.schedules.map((item) => item.id),
+    [schedule.id],
+  );
+
+  const run = await call("/api/bots/schedules/run", { id: schedule.id });
+  assert.equal(run.status, 200);
+  assert.deepEqual(dispatched, [run.body.chatId]);
+  const busy = await call("/api/bots/schedules/run", { id: schedule.id });
+  assert.equal(busy.status, 409);
+  const runs = await call("/api/bots/runs", { botId });
+  assert.equal(runs.body.runs[0].status, "queued");
+
+  const stale = await call("/api/bots/schedules/update", {
+    expectedUpdatedAt: "2000-01-01T00:00:00.000Z",
+    id: schedule.id,
+    prompt: "Late",
+  });
+  assert.equal(stale.status, 409);
+  const changed = await call("/api/bots/schedules/update", {
+    enabled: false,
+    expectedUpdatedAt: schedule.updatedAt,
+    id: schedule.id,
+  });
+  assert.equal(changed.body.schedule.enabled, false);
+  assert.equal(changed.body.schedule.nextRunAt, null);
+
+  assert.equal(
+    (await call("/api/bots/schedules/remove", { id: schedule.id })).status,
+    200,
+  );
+  assert.equal(
+    (await call("/api/bots/schedules/remove", { id: schedule.id })).status,
+    404,
   );
 });

@@ -10,6 +10,7 @@ import type { ChatQueues } from "@/lib/chat-queue";
 import { CLIENT_ID } from "@/lib/client-id";
 import { readAgentTurnEnding } from "../../../../electron/shared/agent-turn-contract.js";
 import { botCatalog } from "../bots/bot-catalog";
+import { useBotSchedulesState } from "../bots/bot-schedules-state";
 import type { CatalogChanges, HostCatalog } from "./catalog-actions";
 import type { FollowedStore } from "./host-reach";
 
@@ -94,6 +95,11 @@ export const watchHostCatalog = (
         bots: event.bots,
         removedBotIds: event.removedBotIds,
       });
+    } else if (
+      event.kind === "botSchedules" &&
+      typeof event.botId === "string"
+    ) {
+      useBotSchedulesState.getState().changed(hostId, event.botId);
     } else if (event.kind === "approval" && typeof event.chatId === "string") {
       catalog.setHostChatAwaitingApproval(
         hostId,
@@ -102,7 +108,10 @@ export const watchHostCatalog = (
       );
     }
   });
-  const removeResets = client.onReset(reload);
+  const removeResets = client.onReset(() => {
+    useBotSchedulesState.getState().hostReset(hostId);
+    reload();
+  });
 
   return () => {
     removeEvents();

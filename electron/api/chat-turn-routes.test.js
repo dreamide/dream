@@ -59,7 +59,9 @@ const {
   resetSharedBrowserTurnsForTests,
   resolveSharedBrowserProject,
 } = await import("./chat/browser-attach.js");
-const { registerChatRoutes } = await import("./chat-routes.js");
+const { executeChatRequest, registerChatRoutes } = await import(
+  "./chat-routes.js"
+);
 const { createHostCatalog } = await import("../host/catalog.js");
 const { configureHostDataDirectory } = await import("../host/host-paths.js");
 const persisted = await import("../persisted-state.js");
@@ -450,4 +452,29 @@ test("a Bot's turn is capped at its limit and starts from its instructions and m
   assert.equal(third.resumeSessionId, "session-42");
   assert.equal(third.sessionContext.onResume, true);
   assert.match(third.sessionContext.text, /prefers coffee/);
+
+  // A scheduled run (only the Host's bot scheduler marks one) is given it
+  // even by a session that holds this version.
+  gate.options = null;
+  gate.release = null;
+  const scheduled = await executeChatRequest(
+    {
+      botRun: { botRunId: "r1", scheduleId: "s1", scheduledFor: null },
+      chatId: "cb",
+      checkpointsEnabled: false,
+      messages: await ask("u4", "Scheduled"),
+      model: "m",
+      permissionMode: "full-access",
+      projectPath: home,
+      provider: "openai",
+    },
+    { catalog },
+  );
+  await waitFor(() => gate.options !== null);
+  assert.equal(gate.options.resumeSessionId, "session-42");
+  assert.equal(gate.options.sessionContext.onResume, true);
+  await waitFor(() => gate.release !== null);
+  gate.release();
+  await scheduled.text();
+  await waitFor(writesSettled);
 });

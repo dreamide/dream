@@ -194,20 +194,13 @@ export const registerChatRoutes = (
 /**
  * Runs one chat request. `requestSaved`: the request's messages are already
  * in the catalog as they are (a Chat run saved its submission), so the turn
- * saves only the message it writes. `botContext: "always"` gives a Bot's
- * turn its Bot context even when its session already has it (a scheduled
- * run).
+ * saves only the message it writes. A Bot run (`botRun` on the request,
+ * which only the Host's bot scheduler writes) is given its Bot's context
+ * even when its session already has it.
  */
 export async function executeChatRequest(
   data,
-  {
-    catalog,
-    signal,
-    onChunk,
-    orchestration,
-    requestSaved = false,
-    botContext: botContextMode = "when-needed",
-  },
+  { catalog, signal, onChunk, orchestration, requestSaved = false },
 ) {
   const {
     chatId,
@@ -328,7 +321,7 @@ export async function executeChatRequest(
     bot && !agentCommand
       ? providerSession.offerBotContext(
           await readBotContext(resolvedProjectPath, bot),
-          { always: botContextMode === "always" },
+          { always: Boolean(data.botRun) },
         )
       : null;
 

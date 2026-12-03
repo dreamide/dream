@@ -17,6 +17,14 @@ import {
 } from "../shared/persisted-state-codec.js";
 import { readDeviceSessions } from "./auth/session-store.js";
 import {
+  readBotRuns,
+  readBotSchedule,
+  readBotSchedules,
+  readDueBotSchedules,
+  readNextBotScheduleTime,
+  readQueuedBotRuns,
+} from "./bot-schedule-store.js";
+import {
   readBot,
   readBotByChat,
   readBotByProject,
@@ -687,6 +695,12 @@ export const catalogReads = {
   "bot-chat-ids": readBotChatIds,
   "bot-by-project": readBotByProject,
   "bot-by-chat": readBotByChat,
+  "bot-schedules": readBotSchedules,
+  "bot-schedule": readBotSchedule,
+  "due-bot-schedules": readDueBotSchedules,
+  "next-bot-schedule-time": (database) => readNextBotScheduleTime(database),
+  "queued-bot-runs": (database) => readQueuedBotRuns(database),
+  "bot-runs": readBotRuns,
   "chat-ids": (database) => loadChatIds(database),
   "device-sessions": (database) => readDeviceSessions(database),
   "project-paths": (database) => loadProjectPaths(database),

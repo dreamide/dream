@@ -565,7 +565,7 @@ Remaining/deferred:
 
 ## BOT-06: Schedules and the bot scheduler
 
-Status: proposed. Depends on BOT-01 (question 4) and BOT-02.
+Status: done. Depends on BOT-01 (question 4) and BOT-02.
 
 Problem and trigger: bots must do work at set times with nobody watching.
 
@@ -612,9 +612,106 @@ Completion criteria:
   on that Host.
 - Deleting a bot disables its schedules in the same write.
 
-Validation: none yet.
+Result:
 
-Remaining/deferred: event triggers (see Future work).
+- Tables `bot_schedules` and `bot_runs` (migration `0013_bot_schedules`).
+  `bot_runs` is made here, in its BOT-07 shape, because firing writes it:
+  one row per run or non-run (`queued`, then its Chat run's status;
+  `skipped` or `missed` with a reason), with `trigger` (`schedule` or
+  `manual`). Removing a Bot removes both by cascade, in its own write.
+- `electron/shared/bot-schedule-times.js` (croner) is the one set of rules
+  for when a schedule runs and what can be saved, used by the Host and by
+  the dialog's preview: five-field cron in an IANA timezone (a time that
+  does not exist on a daylight-saving change runs at the first time after
+  it), an interval in minutes counted from the schedule's creation, or one
+  ISO time. Runs at least 5 minutes apart; for cron, the next 50 times are
+  checked.
+- `electron/host/bot-schedule-store.js` writes schedules and fires an
+  occurrence in one write (`bot-schedules`): the schedule is re-read and
+  must be unchanged and enabled, the occurrence is claimed (unique per
+  schedule and time), the schedule moves on (a `once` schedule is
+  disabled), then the occurrence is recorded `missed`, skipped (previous
+  run still queued, running or waiting; runs per hour per Bot or per
+  schedule) or started: a run chat in the Bot's Project, its Chat run with
+  the Bot's model at its permission limit and `botRun` on the request, and
+  its `bot_runs` row.
+- `electron/host/bot-scheduler.js` is started by `createHost` after run
+  recovery: it resumes the queues of Bot runs queued and never started,
+  fires what is due and keeps one timer for the earliest next time, never
+  longer than a minute. A time found more than 5 minutes late was missed:
+  `run-once` runs it once, `skip` records it; both move on to the next
+  time after now. Its API: list, create, update (enabling included),
+  remove, Run now, and a Bot's runs.
+- A turn whose request carries `botRun` (only the Host writes it; the
+  submit route's schema drops it) is always given the Bot context.
+- Routes `/api/bots/schedules`, `/list`, `/update`, `/remove`, `/run` and
+  `/api/bots/runs`, in the route table with their remote policy. Every
+  schedule write publishes a `botSchedules` event naming the Bot, and a run
+  it starts publishes its chat and queue.
+- The Schedules dialog, from the Bots sidebar: presets (every hour, every
+  day, every weekday, every week at a time), every few minutes, once, or a
+  cron expression; the timezone (suggested from the runtime's list); the
+  next five run times in that timezone; what to do; the missed policy;
+  the enabled switch, Run now and the next run time per schedule. It
+  refetches on `botSchedules` events.
+- Changed from the plan: the occurrence claim alone deduplicates (run IDs
+  are random); Run now records `trigger: "manual"` with no scheduled time
+  and is refused while the schedule's previous run is live, rather than
+  recorded as skipped; a late time counts as missed while the Host runs
+  too (after a sleep), not only at start; Schedules is a dialog, not a tab;
+  a one-off time is entered in the editing computer's time.
+
+Missed times, stated once: when the scheduler looks (at start, and on each
+timer, at least once a minute), a schedule whose next time is more than
+5 minutes behind the clock was missed. `run-once` runs it once; `skip`
+records one `missed` row. Either way the schedule moves to its first time
+after now, so a backlog is never replayed. A time found less late runs as
+usual. Skip and missed reasons are codes (`missed`, `overlap`, `bot-limit`,
+`schedule-limit`) for the client to put in words.
+
+Review (gpt-6.2-sol): fixed an edit read and merged outside the write
+overwriting a change made meanwhile (the write now merges and checks, and
+refuses a stale `expectedUpdatedAt`, which moves on every change, as
+`conflict`; the dialog sends only what changed); two armings racing to
+leave two timers, and a timer left after close (a generation number); a
+failed read of the next time leaving no timer, and a failing firing
+retried in a tight loop (fallback to the minute recheck; a 30-second
+retry); a run started but its chat unread after the write (the write
+returns the chat, which is published and dispatched from that); Run now
+ignoring the limits; a multi-hour cron skipping a time around a
+daylight-saving gap (cron is matched against the wall clock); the dialog
+staying stale after a reconnect (a reset re-reads every Bot of that Host).
+Also: one-off times need an offset, intervals are capped at 31 days, an
+untouched one-off time keeps its exact instant, refusals are worded in the
+dialog, a Close button, and the row controls are described by their
+schedule. Errors cross the save-queue worker as plain messages, so the
+write returns statuses (`gone`, `invalid`, `conflict`, `refused`, `stale`,
+`duplicate`) and the scheduler turns them into errors.
+
+Validation: `bot-schedule-times.test.js` (cron in a timezone, both
+daylight-saving changes, several hours around a gap, a clock set back
+before an interval's start, intervals, one-off times, every refusal),
+`bot-scheduler.test.js` on a fake clock against a real database (firing
+and what it writes, a second firing being stale or finding its claim, both
+missed policies across a restart, a queued run resumed and an interrupted
+one left after a restart, overlap, both limits, daylight saving, disabling
+while due, a one-off schedule, Run now and its limits, a stale edit, merged
+edits, refusals, one timer under racing changes and none after close, the
+timer's wait, and a removed Bot's schedules), `bot-routes.test.js` (the
+routes end to end, a stale edit refused),
+`chat-turn-routes.test.js` (a scheduled run is given the Bot context on a
+session that holds it), `bot-schedule-draft.test.ts` (presets to specs and
+back, an untouched one-off time, only changed fields sent),
+`bot-schedules-state.test.ts` (a reset re-reads one Host's schedules). The dialog was checked in the running app with a stubbed list.
+Lint, typecheck and the full suite pass. Not validated: a schedule firing
+in the running app, which needs the development Host restarted.
+
+Remaining/deferred:
+
+- Event triggers (see Future work).
+- Editing a schedule that is due but not yet fired moves it to its next
+  time after now, so that occurrence does not run.
+- Bot-made schedules (`created_by: "bot"`) come with BOT-10.
 
 ## BOT-07: Run history
 

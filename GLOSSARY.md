@@ -122,6 +122,13 @@ index (at most 8 KiB) and the rules for keeping memory, put in front of a
 turn whose Provider session may not have it; the session keeps the
 fingerprint of what it was given.
 
+A **Bot schedule** (`electron/host/bot-scheduler.js`, times in
+`electron/shared/bot-schedule-times.js`) is when a Bot works on its own: a
+cron expression in a timezone, an interval or one time, with what to do and
+what happens to a time missed while the Host was down. Each time it fires
+is a **Bot run** (`bot_runs`): a run chat in the Bot's Project and its Chat
+run, or a record of why it did not start (skipped or missed).
+
 ## Branch deletion
 
 Deleting a local branch (`electron/api/project-git/branches.js`). A branch is
