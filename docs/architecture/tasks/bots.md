@@ -929,7 +929,7 @@ Remaining/deferred: moved to the backlog (Bots).
 
 ## BOT-09: Keeping the Host up for schedules
 
-Status: proposed. Depends on BOT-01 (question 5). D1 decides the shape.
+Status: done. Depends on BOT-01 (question 5). D1 decides the shape.
 
 Problem and trigger: schedules only fire while their Host runs.
 
@@ -956,7 +956,58 @@ Completion criteria:
 - The text shown for a bot on the home host, an SSH host and a paired host is
   accurate for each.
 
-Validation: none yet.
+Result:
+
+- The bot scheduler notes, each time it arms, whether any schedule will
+  run (`hasUpcoming`; an older read answering after a newer one is
+  dropped), and `isBusy` counts it, so neither a `dream-host serve` daemon
+  nor the detached `dream-host ensure` daemon on an SSH host shuts down for
+  being idle while it owns one. `--idle-timeout`'s description says so.
+- Tray mode (`electron/desktop-tray.js`): closing the window asks the home
+  host, over a summary route (`/api/bots/schedules/summary`: how many
+  schedules will run, and the earliest next time), whether any schedule
+  will run. If one will, the window is put away (hidden; minimized on
+  Linux, where a desktop may show no tray icon) with a tray icon to open
+  it or quit; with none, when the host does not answer, or when no tray
+  icon can be made, the window closes as before. Asking at close, rather
+  than trusting a value the renderer last sent, keeps a schedule made a
+  moment ago, a reload or a disconnect from closing the app wrongly. The
+  renderer only sends the tray's words in the user's language
+  (`setTrayLabels`). Quit, an update install (`before-quit-for-update`)
+  and the macOS dock (which shows the put-away window) work from the tray,
+  and a second launch's "already running" message says the first may be in
+  the tray.
+- The Schedules dialog says where the Bot runs: this computer (with the
+  tray behaviour, and what quitting does to a host Dream started or one
+  the user runs), the computer serving the page (in a browser), an SSH host
+  (a host Dream started there keeps running after Dream quits, until that
+  machine restarts) or a paired host (fires while its host runs).
+- `docs/host-service.md` has an "Always-on bots" section for the three
+  cases, including moving an SSH host from `ensure` to a service.
+
+Review (gpt-6.2-sol): fixed closing the window relying on the renderer's
+last report (stale after a reload, a disconnect, or a schedule made a
+moment before closing), now asked at close; a Linux desktop without a tray
+icon stranding the hidden window (minimized there instead); an older
+schedule read clearing the daemon's idle protection; an update install
+that did not go ahead leaving the tray marked as quitting (now on
+`before-quit-for-update`); the "where it runs" wording promising more than
+the host's owner allows (now conditional); the SSH service handoff missing
+from the docs. Native checks are listed under manual verification in the
+backlog.
+
+Validation: `desktop-tray.test.js` (closing with and without a schedule,
+asked at each close, one answer for closes while asking, a host that
+cannot answer, Quit and quitting, an answer for a replaced window dropped,
+the tray's words and their fallbacks, no tray icon, the summary read and
+its failures), `bot-scheduler.test.js` (`hasUpcoming` and the summary
+following a schedule being made, disabled, re-enabled and the scheduler
+closed; an older read answering last), `bot-routes.test.js` (the summary
+route), `bot-where.test.ts` (the four places), `preload.test.js` (the new
+desktop method). Lint, typecheck and the full suite pass. Not validated:
+the Schedules dialog's note in the running app; a schedule firing from the
+tray on each desktop platform; a daemon outliving a short idle timeout in
+a real run (backlog, manual verification).
 
 Remaining/deferred: starting at login.
 

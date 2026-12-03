@@ -1372,6 +1372,9 @@
     "templateBlank": "空白",
     "templateBriefing": "每日简报",
     "templateResearcher": "研究员",
+    "trayOpen": "打开 Dream",
+    "trayQuit": "退出 Dream",
+    "trayTooltip": "Dream 正在让你的机器人日程保持运行",
     "unableToCreate": "无法创建机器人。",
     "unableToDelete": "无法删除机器人。",
     "unableToDeleteSchedule": "无法删除计划。",
@@ -1383,6 +1386,10 @@
     "unableToSave": "无法保存机器人。",
     "unableToSaveSchedule": "无法保存计划。",
     "unableToShow": "无法连接到机器人的主机。",
-    "unpinRun": "取消固定"
+    "unpinRun": "取消固定",
+    "whereDesktop": "在这台电脑上运行。只要其主机在运行，日程就会按时运行。有日程开启时，关闭窗口会让 Dream 留在托盘中。退出 Dream 会停止它启动的主机，日程会等到 Dream 再次打开；你自己用 dream-host 运行的主机会让日程继续运行。",
+    "wherePaired": "在 {host} 上运行。只要其主机在运行，日程就会在那里按时运行，无论这里的 Dream 是否打开。",
+    "whereServed": "在提供此页面的电脑上运行。只要它的 dream-host 在运行，日程就会按时运行，无论此页面是否打开。",
+    "whereSsh": "在 {host} 上运行。只要其主机在运行，日程就会在那里按时运行。Dream 通过 SSH 启动的主机在你退出 Dream 后仍会运行，有日程开启时也不会因空闲而停止；{host} 重启时它才会停止。"
   }
 }

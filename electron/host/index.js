@@ -304,8 +304,8 @@ export function createHost({
 
     /**
      * Whether anything is going on: a client on the host socket, a live
-     * terminal, a running turn, or (with `trackActivity`) a request still
-     * being answered.
+     * terminal, a running turn, a Bot schedule that will run, or (with
+     * `trackActivity`) a request still being answered.
      */
     isBusy: () =>
       // Remote access on: paired devices may arrive at any time.
@@ -313,6 +313,7 @@ export function createHost({
       hostSocket.getClientCount() > 0 ||
       processSessions.hasActiveSessions() ||
       turns.runningChatIds().length > 0 ||
+      botSchedules.hasUpcoming() ||
       requestsInFlight > 0,
 
     /**

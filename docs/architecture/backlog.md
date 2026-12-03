@@ -303,6 +303,11 @@ network, platform, provider or a person looking at the running app.
 - The packaged app's window load and first paint after the startup change, and
   the development overlap of Vite and the host. (was PERF11-07,
   review-20261111-performance.md)
+- Bot schedules kept up in the tray on Windows, macOS and Linux (a schedule
+  firing with the window put away; Open, Quit, the dock and an update install
+  from the tray; a Linux desktop without a tray icon), and a daemon with a
+  short `--idle-timeout` staying up while a schedule is on and exiting once
+  it is off. (was BOT-09, bots.md)
 
 ### Desktop launch
 

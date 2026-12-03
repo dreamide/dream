@@ -62,7 +62,7 @@ The table is generated from the host's own option list
 | `--data-dir` | `DREAM_HOST_DATA_DIR` | `<home>/data` | The host's data: its identity, settings and, by default, its database. The desktop's data directory makes it the desktop's host. |
 | `--database` | `DREAM_HOST_DATABASE`, `DREAM_DB_PATH` | `<data dir>/dream.db` | The state database: projects, chats and transcripts. One host runs per database. |
 | `--port` | `DREAM_HOST_PORT` | a free port | The loopback port of the host's local API, for this machine's clients. |
-| `--idle-timeout` | `DREAM_HOST_IDLE_TIMEOUT` | `3600` | Seconds with nothing going on (no client, terminal, turn or remote access) before the host exits; 0 never exits. |
+| `--idle-timeout` | `DREAM_HOST_IDLE_TIMEOUT` | `3600` | Seconds with nothing going on (no client, terminal, turn, Bot schedule or remote access) before the host exits; 0 never exits. |
 | `--remote-port` | `DREAM_HOST_REMOTE_PORT` | remote access as saved | Serve paired devices on this loopback port, for a reverse proxy you run. Overrides the saved remote access setting. |
 | `--remote-origin` | `DREAM_HOST_REMOTE_ORIGINS` | none | The public origin(s) the reverse proxy serves the remote port at. Repeat the flag, or separate them with commas. |
 | `--trust-forwarded-host` | `DREAM_HOST_TRUST_FORWARDED_HOST` | `false` | Let the reverse proxy name the host in X-Forwarded-Host. |
@@ -118,6 +118,40 @@ shows it as set by those options and cannot change it.
 
 See [Cloudflare Tunnel](cloudflare-tunnel.md) for public HTTPS access without a
 VPN. Pairing always controls device access.
+
+## Always-on bots
+
+A bot's schedules fire on the host that keeps the bot, and only while that
+host runs. The Schedules dialog says where each bot runs and what that means
+for its schedules.
+
+- **On this computer, with the desktop's host.** Schedules fire while that
+  host runs. When you close the window, Dream asks its host whether any
+  schedule will run; if one will, Dream keeps running in the tray (the menu
+  bar on macOS) with its host, and you open or quit it from there. On Linux,
+  where a desktop may show no tray icon, the window is minimized instead,
+  with a tray icon where there is one. Quitting Dream stops a host it
+  started, and the schedules wait until Dream opens again: a schedule missed
+  meanwhile runs once or records the miss, as it is set, and never replays
+  the backlog. A host you started yourself keeps running when you quit
+  Dream; to keep the schedules firing after you quit, run the desktop's host
+  yourself (above), under your service manager (below).
+- **On a machine Dream reaches over SSH.** Dream starts `dream-host ensure`
+  there, which keeps running after Dream disconnects. A host with a schedule
+  on never counts as idle, so it stays up until that machine restarts. To
+  survive a restart, run `dream-host serve` there under its service manager,
+  as the same user, so it uses the same data. Dream installs that host at
+  `~/.dream/host/versions/<version>/bin/dream-host`; point the service at
+  it, or at a `dream-host` you installed yourself. Stop the running one with
+  `dream-host stop` before starting the service: one host runs per data
+  directory.
+- **On a paired host** (a `dream-host serve` you reach over remote access).
+  Schedules fire whenever that host runs, whatever Dream does on this
+  computer.
+
+A host counts a schedule that will run as something going on, so
+`--idle-timeout` never stops a host that owns one; with no schedule on, the
+idle timeout applies as before.
 
 ## Keep it running
 

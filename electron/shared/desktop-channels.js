@@ -63,6 +63,8 @@ export const DESKTOP_METHODS =
       kind: "subscribe",
     },
 
+    setTrayLabels: { channel: "app:tray-labels", kind: "send" },
+
     windowMinimize: { channel: "window:minimize", kind: "invoke", params: [] },
     windowMaximize: { channel: "window:maximize", kind: "invoke", params: [] },
     windowClose: { channel: "window:close", kind: "invoke", params: [] },

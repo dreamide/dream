@@ -149,6 +149,8 @@ export function createHostCatalog({
     dueBotSchedules: (now) => read("due-bot-schedules", { now }),
     /** The earliest next time of any enabled schedule, or null. */
     nextBotScheduleTime: () => read("next-bot-schedule-time"),
+    /** How many schedules will run, and the earliest next time. */
+    botScheduleSummary: () => read("bot-schedule-summary"),
     /** Bot runs whose Chat run is queued and never started. */
     queuedBotRuns: () => read("queued-bot-runs"),
     /** A Bot's runs, newest first. */

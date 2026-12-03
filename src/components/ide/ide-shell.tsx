@@ -21,6 +21,7 @@ import { startActivityNotifications } from "./activity-notifications";
 import { AppScreenshotToast } from "./app-screenshot-toast";
 import { BotDialog } from "./bots/bot-dialog";
 import { BotSchedulesDialog } from "./bots/bot-schedules-dialog";
+import { useTrayLabels } from "./bots/tray-labels";
 import { ChatRuntimeHost } from "./chat/chat-runtime-host";
 import { ChatSearchDialog } from "./chat-search-dialog";
 import { chatTurnOutcomes } from "./chat-turn-outcome";
@@ -74,6 +75,8 @@ export const IdeShell = () => {
   const appReady = useIdeStore((s) => s.appReady);
   const setAppReady = useIdeStore((s) => s.setAppReady);
   const stateHydrated = useIdeStore((s) => s.stateHydrated);
+  // The desktop stays up in the tray while a home host schedule will run.
+  useTrayLabels();
   const projects = useIdeStore((s) => s.projects);
   const activeProjectId = useIdeStore((s) => s.activeProjectId);
   const deferredActiveProjectId = useDeferredValue(activeProjectId);

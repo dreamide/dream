@@ -46,6 +46,7 @@ import {
   timingOf,
 } from "./bot-schedule-draft";
 import { botSchedulesKey, useBotSchedulesState } from "./bot-schedules-state";
+import { BotWhereNote } from "./bot-where";
 
 const PROMPT_MAX_CHARS = 20_000;
 const PREVIEW_COUNT = 5;
@@ -209,7 +210,6 @@ const SchedulesView = ({
   );
   const [schedules, setSchedules] = useState<BotSchedule[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [reload, setReload] = useState(0);
   const [editing, setEditing] = useState<BotSchedule | "new" | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const summary = useSummary();
@@ -217,7 +217,7 @@ const SchedulesView = ({
   const failureText = useFailureText();
   const setTarget = useBotSchedulesState((state) => state.setTarget);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `version` and `reload` ask for a fresh list.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `version` asks for a fresh list.
   useEffect(() => {
     let current = true;
     apiClient
@@ -233,9 +233,11 @@ const SchedulesView = ({
     return () => {
       current = false;
     };
-  }, [botId, hostId, version, reload]);
+  }, [botId, hostId, version]);
 
-  const refresh = () => setReload((value) => value + 1);
+  // This window's own changes come back as echoes it skips: it says so
+  // itself, for this list and for whatever else follows the Bot's schedules.
+  const refresh = () => useBotSchedulesState.getState().changed(hostId, botId);
 
   const setEnabled = async (schedule: BotSchedule, enabled: boolean) => {
     setBusyId(schedule.id);
@@ -312,6 +314,7 @@ const SchedulesView = ({
           <BotHistoryView botId={botId} hostId={hostId} />
         </TabsContent>
         <TabsContent className="space-y-6 pt-4" value="schedules">
+          <BotWhereNote hostId={hostId} />
           {loadError ? (
             <p className="text-destructive text-sm" role="alert">
               {t("unableToLoadSchedules")} {loadError}

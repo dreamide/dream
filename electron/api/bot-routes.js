@@ -226,6 +226,18 @@ export function registerBotRoutes(app, bots, schedules) {
       { errorMessage: "Unable to read the bot's runs.", errorStatus: 500 },
     ),
   );
+  registerRoute(app, HOST_ROUTES.botScheduleSummary, (c) =>
+    handleJsonRoute(
+      c,
+      z.object({}),
+      handled(() => schedules.summary()),
+      {
+        errorMessage: "Unable to read the schedules.",
+        errorStatus: 500,
+        missingBody: {},
+      },
+    ),
+  );
   registerRoute(app, HOST_ROUTES.pinBotRun, (c) =>
     handleJsonRoute(
       c,

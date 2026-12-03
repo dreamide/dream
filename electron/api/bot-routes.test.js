@@ -547,6 +547,12 @@ test("a bot's schedules are made, listed, run, changed and removed over the rout
     ),
   );
 
+  // What decides whether something must stay up for the schedules.
+  assert.deepEqual((await call("/api/bots/schedules/summary", {})).body, {
+    enabled: 1,
+    nextRunAt: schedule.nextRunAt,
+  });
+
   const listed = await call("/api/bots/schedules/list", { botId });
   assert.deepEqual(
     listed.body.schedules.map((item) => item.id),
@@ -583,6 +589,10 @@ test("a bot's schedules are made, listed, run, changed and removed over the rout
   });
   assert.equal(changed.body.schedule.enabled, false);
   assert.equal(changed.body.schedule.nextRunAt, null);
+  assert.deepEqual((await call("/api/bots/schedules/summary", {})).body, {
+    enabled: 0,
+    nextRunAt: null,
+  });
 
   assert.equal(
     (await call("/api/bots/schedules/remove", { id: schedule.id })).status,

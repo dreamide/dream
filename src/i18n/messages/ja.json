@@ -1372,6 +1372,9 @@
     "templateBlank": "空白",
     "templateBriefing": "デイリーブリーフィング",
     "templateResearcher": "リサーチャー",
+    "trayOpen": "Dream を開く",
+    "trayQuit": "Dream を終了",
+    "trayTooltip": "Dream がボットのスケジュールを実行し続けています",
     "unableToCreate": "ボットを作成できません。",
     "unableToDelete": "ボットを削除できません。",
     "unableToDeleteSchedule": "スケジュールを削除できませんでした。",
@@ -1383,6 +1386,10 @@
     "unableToSave": "ボットを保存できません。",
     "unableToSaveSchedule": "スケジュールを保存できませんでした。",
     "unableToShow": "ボットのホストに接続できません。",
-    "unpinRun": "ピン留めを解除"
+    "unpinRun": "ピン留めを解除",
+    "whereDesktop": "このコンピューターで動作します。スケジュールはホストが動いている間に実行されます。有効なスケジュールがある間は、ウィンドウを閉じても Dream はトレイに残ります。Dream を終了すると Dream が起動したホストは停止し、スケジュールは次に開くまで待機します。自分で dream-host を実行しているホストなら実行され続けます。",
+    "wherePaired": "{host} で動作します。スケジュールは、ここで Dream が開いているかどうかに関係なく、そのホストが動いている間に実行されます。",
+    "whereServed": "このページを提供しているコンピューターで動作します。スケジュールは、このページが開いているかどうかに関係なく、その dream-host が動いている間に実行されます。",
+    "whereSsh": "{host} で動作します。スケジュールはホストが動いている間にそこで実行されます。Dream が SSH で起動したホストは Dream を終了した後も動き続け、有効なスケジュールがある間はアイドルで停止しません。{host} が再起動すると停止します。"
   }
 }

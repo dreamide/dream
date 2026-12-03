@@ -1372,6 +1372,9 @@
     "templateBlank": "Vuoto",
     "templateBriefing": "Briefing quotidiano",
     "templateResearcher": "Ricercatore",
+    "trayOpen": "Apri Dream",
+    "trayQuit": "Esci da Dream",
+    "trayTooltip": "Dream mantiene attive le pianificazioni dei tuoi bot",
     "unableToCreate": "Impossibile creare il bot.",
     "unableToDelete": "Impossibile eliminare il bot.",
     "unableToDeleteSchedule": "Impossibile eliminare la pianificazione.",
@@ -1383,6 +1386,10 @@
     "unableToSave": "Impossibile salvare il bot.",
     "unableToSaveSchedule": "Impossibile salvare la pianificazione.",
     "unableToShow": "Impossibile raggiungere l'host del bot.",
-    "unpinRun": "Sblocca esecuzione"
+    "unpinRun": "Sblocca esecuzione",
+    "whereDesktop": "Viene eseguito su questo computer. Le sue pianificazioni partono finché il suo host è in esecuzione. Finché una pianificazione è attiva, chiudendo la finestra Dream resta nell’area di notifica. Uscendo, Dream ferma l’host che ha avviato e le pianificazioni aspettano che venga riaperto; un host che esegui tu con dream-host le mantiene attive.",
+    "wherePaired": "Viene eseguito su {host}. Le sue pianificazioni partono lì finché il suo host è in esecuzione, che Dream sia aperto qui o no.",
+    "whereServed": "Viene eseguito sul computer che serve questa pagina. Le sue pianificazioni partono finché il suo dream-host è in esecuzione, che questa pagina sia aperta o no.",
+    "whereSsh": "Viene eseguito su {host}. Le sue pianificazioni partono lì finché il suo host è in esecuzione. Un host avviato da Dream via SSH resta in esecuzione dopo che esci da Dream e, finché una pianificazione è attiva, non si ferma mai per inattività; si ferma al riavvio di {host}."
   }
 }

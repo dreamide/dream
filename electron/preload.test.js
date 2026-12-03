@@ -93,6 +93,7 @@ const SENT = [
     ["invoke", "app:show-screenshot-in-folder", { path: "/s.png" }],
   ],
   ["showNotification", [payload], ["invoke", "notifications:show", payload]],
+  ["setTrayLabels", [payload], ["send", "app:tray-labels", payload]],
   ["windowMinimize", [], ["invoke", "window:minimize"]],
   ["windowMaximize", [], ["invoke", "window:maximize"]],
   ["windowClose", [], ["invoke", "window:close"]],

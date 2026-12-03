@@ -33,6 +33,14 @@ afterEach(async () => {
   directory = null;
 });
 
+const until = async (check) => {
+  for (let attempt = 0; attempt < 200; attempt += 1) {
+    if (check()) return;
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+  assert.fail("Timed out waiting.");
+};
+
 const createClock = (iso) => {
   let time = Date.parse(iso);
   const timers = new Map();
@@ -741,4 +749,69 @@ test("a run chat pinned in the chat list, or with a delegated task still going, 
   const kept = botRuns().map((run) => run.schedule_id);
   assert.equal(kept.filter((id) => id === first.id).length, 3);
   assert.equal(kept.filter((id) => id === second.id).length, 2);
+});
+
+test("a host with a schedule that will run says so, and the summary counts it", async () => {
+  const { start } = await setup();
+  const scheduler = await start();
+  assert.equal(scheduler.hasUpcoming(), false);
+  assert.deepEqual(await scheduler.summary(), { enabled: 0, nextRunAt: null });
+
+  const { schedule } = await scheduler.create(hourly);
+  await scheduler.tick();
+  assert.equal(scheduler.hasUpcoming(), true);
+  assert.deepEqual(await scheduler.summary(), {
+    enabled: 1,
+    nextRunAt: schedule.nextRunAt,
+  });
+
+  await scheduler.update({
+    enabled: false,
+    expectedUpdatedAt: schedule.updatedAt,
+    id: schedule.id,
+  });
+  await scheduler.tick();
+  assert.equal(scheduler.hasUpcoming(), false);
+  assert.deepEqual(await scheduler.summary(), { enabled: 0, nextRunAt: null });
+
+  // A closed scheduler keeps nothing up.
+  await scheduler.update({ enabled: true, id: schedule.id });
+  await scheduler.tick();
+  assert.equal(scheduler.hasUpcoming(), true);
+  scheduler.close();
+  assert.equal(scheduler.hasUpcoming(), false);
+});
+
+test("an older look at the schedules that answers last never overrides a newer one", async () => {
+  const { catalog, clock } = await setup();
+  const reads = [];
+  const scheduler = createBotScheduler({
+    catalog: {
+      ...catalog,
+      nextBotScheduleTime: () => {
+        const read = Promise.withResolvers();
+        reads.push(read);
+        return read.promise;
+      },
+    },
+    clock,
+    runs: {
+      control: async () => {},
+      dispatch: () => {},
+      initialize: async () => {},
+    },
+  });
+  schedulers.push(scheduler);
+  const older = scheduler.tick();
+  await until(() => reads.length === 1);
+  const newer = scheduler.create(hourly);
+  await until(() => reads.length === 2);
+  reads[1].resolve("2026-12-01T11:00:00.000Z");
+  await newer;
+  assert.equal(scheduler.hasUpcoming(), true);
+  // Read before the schedule was made, answered after.
+  reads[0].resolve(null);
+  await older;
+  assert.equal(scheduler.hasUpcoming(), true);
+  assert.equal(clock.armed(), 1);
 });

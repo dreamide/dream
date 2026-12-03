@@ -1157,6 +1157,16 @@ export interface DesktopApi {
     listener: (event: { chatId: string }) => void,
   ) => () => void;
 
+  /**
+   * The words of the tray the desktop shows when its window is closed while
+   * a Bot schedule on the home host will run.
+   */
+  setTrayLabels: (labels: {
+    open: string;
+    quit: string;
+    tooltip: string;
+  }) => void;
+
   windowMinimize: () => Promise<void>;
   windowMaximize: () => Promise<void>;
   windowClose: () => Promise<void>;

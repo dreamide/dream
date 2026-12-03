@@ -1372,6 +1372,9 @@
     "templateBlank": "Leer",
     "templateBriefing": "Tägliches Briefing",
     "templateResearcher": "Rechercheur",
+    "trayOpen": "Dream öffnen",
+    "trayQuit": "Dream beenden",
+    "trayTooltip": "Dream hält die Zeitpläne deiner Bots am Laufen",
     "unableToCreate": "Der Bot konnte nicht erstellt werden.",
     "unableToDelete": "Der Bot konnte nicht gelöscht werden.",
     "unableToDeleteSchedule": "Der Zeitplan konnte nicht gelöscht werden.",
@@ -1383,6 +1386,10 @@
     "unableToSave": "Der Bot konnte nicht gespeichert werden.",
     "unableToSaveSchedule": "Der Zeitplan konnte nicht gespeichert werden.",
     "unableToShow": "Der Host des Bots ist nicht erreichbar.",
-    "unpinRun": "Lauf lösen"
+    "unpinRun": "Lauf lösen",
+    "whereDesktop": "Läuft auf diesem Computer. Seine Zeitpläne laufen, solange sein Host läuft. Solange ein Zeitplan aktiv ist, bleibt Dream beim Schließen des Fensters im Infobereich. Beim Beenden stoppt Dream einen Host, den es gestartet hat, und die Zeitpläne warten, bis Dream wieder geöffnet wird; ein Host, den du selbst mit dream-host betreibst, lässt sie weiterlaufen.",
+    "wherePaired": "Läuft auf {host}. Seine Zeitpläne laufen dort, solange dessen Host läuft, ob Dream hier geöffnet ist oder nicht.",
+    "whereServed": "Läuft auf dem Computer, der diese Seite bereitstellt. Seine Zeitpläne laufen, solange dessen dream-host läuft, ob diese Seite geöffnet ist oder nicht.",
+    "whereSsh": "Läuft auf {host}. Seine Zeitpläne laufen dort, solange sein Host läuft. Ein Host, den Dream über SSH gestartet hat, läuft weiter, nachdem du Dream beendet hast, und stoppt nie wegen Inaktivität, solange ein Zeitplan aktiv ist; er stoppt, wenn {host} neu startet."
   }
 }

@@ -120,6 +120,9 @@ export function createBotScheduler({
   let generation = 0;
   let closed = false;
   let ticking = null;
+  // Whether any schedule will run, as of the last look: a host that owns
+  // one does not shut itself down for being idle.
+  let upcoming = false;
   const now = () => new Date(clock.now());
   const newIds = () => ({
     botRunId: createId(),
@@ -142,6 +145,9 @@ export function createBotScheduler({
     let wait = BOT_SCHEDULER_RECHECK_MS;
     try {
       const next = await catalog.nextBotScheduleTime();
+      // A later arming read after this one: its answer stands.
+      if (mine !== generation) return;
+      upcoming = next !== null;
       if (next !== null) {
         wait = Math.min(
           BOT_SCHEDULER_RECHECK_MS,
@@ -270,6 +276,12 @@ export function createBotScheduler({
 
     /** Fires what is due now; for tests and a clock that jumped. */
     tick,
+
+    /** Whether any schedule on this host will run (as last looked). */
+    hasUpcoming: () => upcoming && !closed,
+
+    /** How many schedules will run, and the earliest next time. */
+    summary: () => catalog.botScheduleSummary(),
 
     /** Settles once the checkpoint removals started so far are done. */
     cleaned: () => cleaning,

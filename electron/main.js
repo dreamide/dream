@@ -10,11 +10,15 @@ import {
   ClipboardItem,
   clipboard,
   dialog,
+  autoUpdater as electronAutoUpdater,
   ipcMain,
+  Menu,
   Notification,
+  nativeImage,
   nativeTheme,
   safeStorage,
   shell,
+  Tray,
   WebContentsView,
 } from "electron";
 import getPort from "get-port";
@@ -42,6 +46,7 @@ import {
   withInProcessFallback,
 } from "./desktop-host.js";
 import { createDesktopLaunch } from "./desktop-launch.js";
+import { createTrayMode, homeHostKeepsSchedules } from "./desktop-tray.js";
 import { createDevLogger, publishDevSession } from "./dev-inspection.js";
 import { detectAvailableEditors, openProjectInEditor } from "./editors.js";
 import { getHelloUrl, isHelloDisabled } from "./hello.js";
@@ -65,6 +70,7 @@ import {
   DESKTOP_SYNC_CHANNELS,
   desktopChannel,
 } from "./shared/desktop-channels.js";
+import { HOST_ROUTES } from "./shared/host-routes.js";
 import { DEV_RUNTIME_VERSION } from "./ssh/host-install.js";
 import { createSshPromptBroker } from "./ssh/prompt-broker.js";
 import { readSshConfigHosts } from "./ssh/ssh-config-hosts.js";
@@ -518,6 +524,9 @@ async function createMainWindow() {
     browserSessionManager.applyState();
   });
 
+  // While a Bot schedule is kept, closing hides the window to the tray.
+  mainWindow.on("close", (event) => trayMode.handleClose(event));
+
   mainWindow.on("closed", () => {
     if (helloView && !helloView.webContents.isDestroyed()) {
       helloView.webContents.close();
@@ -602,6 +611,34 @@ ipcMain.on(DESKTOP_SYNC_CHANNELS.hostMode, (event) => {
   event.returnValue = currentHostMode();
 });
 
+// Keeping the desktop up for Bot schedules (desktop-tray.js).
+const trayMode = createTrayMode({
+  buildMenu: (items) => Menu.buildFromTemplate(items),
+  // Asked at each close, of the home host the window is using.
+  keepsSchedules: async () => {
+    const server = launch.rendererServer();
+    if (!server) return false;
+    return homeHostKeepsSchedules({
+      token: server.getApiSessionToken(),
+      url: `http://127.0.0.1:${server.getApiServerPort()}${HOST_ROUTES.botScheduleSummary.path}`,
+    });
+  },
+  // A Linux desktop may show no tray icon at all: the window stays in the
+  // taskbar there.
+  putAway: (window) =>
+    process.platform === "linux" ? window.minimize() : window.hide(),
+  createTray: () => {
+    const icon = existsSync(appIconPath)
+      ? nativeImage
+          .createFromPath(appIconPath)
+          .resize({ height: 16, width: 16 })
+      : nativeImage.createEmpty();
+    return new Tray(icon);
+  },
+  getWindow: getAliveMainWindow,
+  quit: () => app.quit(),
+});
+
 // Every desktop method the renderer calls (desktop-handlers.js), on its
 // channel (shared/desktop-channels.js).
 const desktop = createDesktopHandlers({
@@ -627,6 +664,7 @@ const desktop = createDesktopHandlers({
   },
   systemPrefersDark: () => nativeTheme.shouldUseDarkColors,
   themes,
+  trayMode,
 });
 registerDesktopHandlers(ipcMain, desktop.handlers);
 
@@ -693,7 +731,8 @@ app
     });
 
     app.on("activate", () => {
-      if (BrowserWindow.getAllWindows().length === 0) {
+      if (trayMode.inTray()) trayMode.showWindow();
+      else if (BrowserWindow.getAllWindows().length === 0) {
         void createMainWindow();
       }
     });
@@ -708,6 +747,11 @@ app
     app.quit();
   });
 
+// Installing an update closes the windows before "before-quit": they close
+// for real, even with a schedule kept in the tray. Emitted only once the
+// install goes ahead (on every platform, electron-updater included).
+electronAutoUpdater.on("before-quit-for-update", () => trayMode.markQuitting());
+
 // Electron does not wait for async "before-quit" listeners, so we must
 // preventDefault, finish cleanup (including flushing any state save still
 // queued in the worker), and then re-trigger quit ourselves. Without this,
@@ -718,6 +762,7 @@ app.on("before-quit", (event) => {
     return;
   }
   event.preventDefault();
+  trayMode.markQuitting();
 
   updateManager?.stop();
 

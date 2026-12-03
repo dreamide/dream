@@ -1372,6 +1372,9 @@
     "templateBlank": "Blank",
     "templateBriefing": "Daily briefing",
     "templateResearcher": "Researcher",
+    "trayOpen": "Open Dream",
+    "trayQuit": "Quit Dream",
+    "trayTooltip": "Dream is keeping your bots' schedules running",
     "unableToCreate": "Unable to create the bot.",
     "unableToDelete": "Unable to delete the bot.",
     "unableToDeleteSchedule": "Unable to delete the schedule.",
@@ -1383,6 +1386,10 @@
     "unableToSave": "Unable to save the bot.",
     "unableToSaveSchedule": "Unable to save the schedule.",
     "unableToShow": "Unable to reach the bot's host.",
-    "unpinRun": "Unpin run"
+    "unpinRun": "Unpin run",
+    "whereDesktop": "Runs on this computer. Its schedules fire while its host runs. While a schedule is on, closing the window keeps Dream in the tray. Quitting Dream stops a host it started, and the schedules wait until Dream opens again; a host you run yourself with dream-host keeps them firing.",
+    "wherePaired": "Runs on {host}. Its schedules fire there while its host runs, whether or not Dream is open here.",
+    "whereServed": "Runs on the computer serving this page. Its schedules fire while its dream-host runs, whether or not this page is open.",
+    "whereSsh": "Runs on {host}. Its schedules fire there while its host runs. A host Dream started over SSH keeps running after you quit Dream and, while a schedule is on, never stops for being idle; it stops when {host} restarts."
   }
 }

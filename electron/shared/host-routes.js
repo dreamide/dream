@@ -175,6 +175,12 @@ export const HOST_ROUTES = Object.freeze(
       path: "/api/bots/schedules/run",
       remote: "operate",
     },
+    /** How many schedules on the host will run, and the earliest next time. */
+    botScheduleSummary: {
+      method: "POST",
+      path: "/api/bots/schedules/summary",
+      remote: "view",
+    },
     /** A Bot's runs, newest first. */
     listBotRuns: { method: "POST", path: "/api/bots/runs", remote: "view" },
     /** Keeps a Bot run however many come after it, or lets it go. */

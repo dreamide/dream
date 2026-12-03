@@ -19,6 +19,7 @@ import { readDeviceSessions } from "./auth/session-store.js";
 import {
   readBotRuns,
   readBotSchedule,
+  readBotScheduleSummary,
   readBotSchedules,
   readDueBotSchedules,
   readNextBotScheduleTime,
@@ -699,6 +700,7 @@ export const catalogReads = {
   "bot-schedule": readBotSchedule,
   "due-bot-schedules": readDueBotSchedules,
   "next-bot-schedule-time": (database) => readNextBotScheduleTime(database),
+  "bot-schedule-summary": (database) => readBotScheduleSummary(database),
   "queued-bot-runs": (database) => readQueuedBotRuns(database),
   "bot-runs": readBotRuns,
   "chat-ids": (database) => loadChatIds(database),

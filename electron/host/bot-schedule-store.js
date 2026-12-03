@@ -109,6 +109,19 @@ export const readNextBotScheduleTime = (database) =>
     )
     .get()?.next ?? null;
 
+/**
+ * How many schedules on this host will run, and the earliest next time:
+ * what decides whether something must stay up for them.
+ */
+export const readBotScheduleSummary = (database) => {
+  const row = database
+    .prepare(
+      "SELECT COUNT(*) AS enabled, MIN(next_run_at) AS next FROM bot_schedules WHERE enabled = 1 AND next_run_at IS NOT NULL",
+    )
+    .get();
+  return { enabled: row?.enabled ?? 0, nextRunAt: row?.next ?? null };
+};
+
 /** Runs of Bots whose Chat run is queued and never started. */
 export const readQueuedBotRuns = (database) =>
   database

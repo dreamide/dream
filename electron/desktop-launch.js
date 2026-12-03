@@ -130,7 +130,7 @@ export function createDesktopLaunch({
         if (!(error instanceof StateLockedError)) throw error;
         dialog.showErrorBox(
           "Dream is already running",
-          `Another Dream window (process ${error.holder?.pid ?? "unknown"}) is using this workspace. Switch to it, or quit it first.`,
+          `Another Dream window (process ${error.holder?.pid ?? "unknown"}) is using this workspace. Switch to it (it may be in the system tray or menu bar), or quit it first.`,
         );
         exit(1);
         return null;

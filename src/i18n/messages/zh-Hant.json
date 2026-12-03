@@ -1372,6 +1372,9 @@
     "templateBlank": "空白",
     "templateBriefing": "每日簡報",
     "templateResearcher": "研究員",
+    "trayOpen": "開啟 Dream",
+    "trayQuit": "結束 Dream",
+    "trayTooltip": "Dream 正在讓你的機器人排程持續執行",
     "unableToCreate": "無法建立機器人。",
     "unableToDelete": "無法刪除機器人。",
     "unableToDeleteSchedule": "無法刪除排程。",
@@ -1383,6 +1386,10 @@
     "unableToSave": "無法儲存機器人。",
     "unableToSaveSchedule": "無法儲存排程。",
     "unableToShow": "無法連線到機器人的主機。",
-    "unpinRun": "取消釘選"
+    "unpinRun": "取消釘選",
+    "whereDesktop": "在這台電腦上執行。只要其主機在執行，排程就會按時執行。有排程開啟時，關閉視窗會讓 Dream 留在系統匣中。結束 Dream 會停止它啟動的主機，排程會等到 Dream 再次開啟；你自己用 dream-host 執行的主機會讓排程繼續執行。",
+    "wherePaired": "在 {host} 上執行。只要其主機在執行，排程就會在那裡按時執行，無論這裡的 Dream 是否開啟。",
+    "whereServed": "在提供此頁面的電腦上執行。只要它的 dream-host 在執行，排程就會按時執行，無論此頁面是否開啟。",
+    "whereSsh": "在 {host} 上執行。只要其主機在執行，排程就會在那裡按時執行。Dream 透過 SSH 啟動的主機在你結束 Dream 後仍會執行，有排程開啟時也不會因閒置而停止；{host} 重新啟動時它才會停止。"
   }
 }

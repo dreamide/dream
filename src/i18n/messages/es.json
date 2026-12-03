@@ -1372,6 +1372,9 @@
     "templateBlank": "En blanco",
     "templateBriefing": "Resumen diario",
     "templateResearcher": "Investigador",
+    "trayOpen": "Abrir Dream",
+    "trayQuit": "Salir de Dream",
+    "trayTooltip": "Dream mantiene en marcha las programaciones de tus bots",
     "unableToCreate": "No se pudo crear el bot.",
     "unableToDelete": "No se pudo eliminar el bot.",
     "unableToDeleteSchedule": "No se pudo eliminar la programación.",
@@ -1383,6 +1386,10 @@
     "unableToSave": "No se pudo guardar el bot.",
     "unableToSaveSchedule": "No se pudo guardar la programación.",
     "unableToShow": "No se puede contactar con el host del bot.",
-    "unpinRun": "Desfijar ejecución"
+    "unpinRun": "Desfijar ejecución",
+    "whereDesktop": "Se ejecuta en este equipo. Sus programaciones se lanzan mientras su host esté en marcha. Mientras haya una programación activa, al cerrar la ventana Dream sigue en la bandeja del sistema. Al salir, Dream detiene el host que inició y las programaciones esperan hasta que vuelva a abrirse; un host que ejecutes tú con dream-host las mantiene en marcha.",
+    "wherePaired": "Se ejecuta en {host}. Sus programaciones se lanzan allí mientras su host esté en marcha, tanto si Dream está abierto aquí como si no.",
+    "whereServed": "Se ejecuta en el equipo que sirve esta página. Sus programaciones se lanzan mientras su dream-host esté en marcha, tanto si esta página está abierta como si no.",
+    "whereSsh": "Se ejecuta en {host}. Sus programaciones se lanzan allí mientras su host esté en marcha. Un host que Dream inició por SSH sigue en marcha después de salir de Dream y, mientras haya una programación activa, nunca se detiene por inactividad; se detiene cuando {host} se reinicia."
   }
 }
