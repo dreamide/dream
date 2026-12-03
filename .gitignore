@@ -50,4 +50,5 @@ node_modules
 nul
 .codex
 .claude
+/sessions/
 .next
