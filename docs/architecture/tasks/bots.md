@@ -1,0 +1,631 @@
+# Bots
+
+Persistent, named agents that live on a Host. Each has its own instructions,
+memory, conversation and run history, and can work on a schedule while
+nobody is watching. Similar products: Grok Bot, Meta Muse and ChatGPT Dots.
+
+Status of the whole document: implementing.
+
+Agreed scope (user, 2026-12-02): implement BOT-01 to BOT-11 as written, with
+the recommendation taken on every decision D1 to D5, committing after each
+task.
+
+## Decisions
+
+| ID | Question | Options | Recommendation |
+| --- | --- | --- | --- |
+| D1 | How do bots keep running after the user quits Dream? | (a) Electron stays in the system tray while any bot has an enabled schedule. (b) Document `dream-host serve` under the user's own service manager as the always-on setup; it also covers SSH hosts and a VPS. (c) The desktop leaves the host it started running when it quits. | (a) on the desktop plus (b) in the docs. (c) contradicts "a host a desktop started is stopped when it quits" and "Dream manages no services" (GLOSSARY.md, Home host, Edge listener). |
+| D2 | How is history kept? | (a) A home chat for conversation; each scheduled run gets its own run chat, shown together as one timeline. (b) One long transcript per bot that runs are written into, like Grok Bot. | (a). See "Why separate run chats" below. |
+| D3 | Where does a bot work? | (a) v1: only in its own bot home. (b) A bot attached to one of the user's projects (for example a PR-triage bot for a repository). | (a) for v1. (b) needs memory kept outside the repository, which means provider-specific extra-folder flags; record it as future work. |
+| D4 | What permission do scheduled runs get by default? | `ask`, `auto-accept-edits` or `full-access`, capped by the bot's limit. | `auto-accept-edits`, with approvals that expire. Full access must be switched on per bot. |
+| D5 | How is memory stored? | (a) Markdown files in the bot home that the agent edits with its own tools. (b) Database rows or a vector index behind memory tools. | (a). See "Memory" below. |
+
+Why separate run chats (D2):
+
+- A failed or interrupted run pauses its chat's queue (GLOSSARY.md, Chat
+  run). One failed scheduled run must not block the user's conversation or
+  later runs.
+- The run queue dispatches one run per chat. Separate chats let a scheduled
+  run go ahead while the user is chatting.
+- Provider sessions stay small, instead of growing for as long as the bot
+  exists.
+- Delegated tasks already do this, a child chat and its queued run created
+  in one transaction, so the machinery exists.
+- Transcript search (`chat_message_text`) covers run chats without extra
+  work.
+
+## Background (verified 2026-12-02)
+
+### What the similar products do
+
+These come from launch posts and third-party comparisons, not from the
+vendors' own documentation; treat the details as reported.
+
+| | Grok Bot | Muse | Dots |
+| --- | --- | --- | --- |
+| A bot | Up to about 50 named bots, each with an avatar, its own conversation, a computer and tools | One personal agent | One "dot"; specialist dots are in pilots |
+| Memory | Per bot. Team bots send suggested shared memory to a "Review learnings" queue | Remembers preferences across chats | ChatGPT memory |
+| History | Scheduled runs appear in the bot's conversation; the 20 most recent runs are kept per schedule | An audit trail of actions | The user can watch its computer |
+| Scheduling | Schedules with a timezone; event triggers (Slack, GitHub, email, webhooks); 300 runs an hour in total | Background work, proactive suggestions | Repeating tasks with a tasks view |
+| Runtime | One cloud computer per user that keeps running when the laptop is off | A dedicated secure VM | Its own cloud computer |
+| Safety | Approval cards; approvals raised by a scheduled run expire after 30 minutes; only chat counts as instructions | A second agent reviews outgoing activity | Allow, block and require-approval rules; drafts rather than sends |
+
+Two patterns worth copying: a bot stays silent when a run has nothing to
+report, and every run can be reviewed afterwards. No source documents a
+schedule format, missed-run behaviour or a memory file format.
+
+Sources: grok.com/news/designing-grok-bot, flaviocopes.com/grok-bot,
+infoq.com/news/2026/08/grok-bot-agent,
+aiidelist.com/blog/grok-bot-vs-muse-vs-dots.md,
+emergent.sh/learn/dots-vs-muse-vs-grok-bot,
+mindstudio.ai/blog/chatgpt-dots-vs-muse-grok.
+
+### What Dream already has
+
+| Bots need | Existing module |
+| --- | --- |
+| Runs with nobody watching | Chat runs: `electron/host/run-store.js` (durable rows, `mutateRunQueue`), `electron/api/chat/run-scheduler.js` (one run per chat, dispatched by the host) |
+| A run that starts its own chat | Delegated tasks: the `delegate` operation in `run-store.js` creates the child chat and its queued run in one transaction (`delegation-store.js`, `delegated_tasks`) |
+| Tools only the agent can call | `electron/api/chat/delegation.js`: a token per run, served at `HOST_ROUTES.orchestrationMcp`, revoked when the run ends. Codex gets the same tools as thread-bound dynamic tools (`orchestrationTools` in `codex-app-server.js`, versioned by `ORCHESTRATION_TOOLS_VERSION`) |
+| Adding servers to a turn | `executeChatRequest` in `electron/api/chat-routes.js` merges the request's `mcpServers` with `orchestration.mcpServers` |
+| A home folder | Chat folders (`electron/host/chat-folders.js`, `~/.dream/chats/<date>-<id8>-<owner>`, created, restored and swept by the host) |
+| A project that is not a tab | Standalone projects (`ProjectConfig.standalone`, `store/standalone-chat-actions.ts`): at most one open, and the Chats tab stands for it |
+| History of file changes | Change checkpoints (`electron/api/checkpoints/service.js`): before and after snapshots of each turn's project files |
+| Search | `chat_message_text` and its full-text index (migration 0010) |
+| Notifications | `src/components/ide/activity-notifications.ts`, which watches turn status and the host's `approval` events |
+| A top-level surface | `AppView` in `src/types/ide.ts`, which today is only `"code"` |
+
+### Gaps
+
+1. Nothing starts work on a timer. There is no cron library; `date-fns` is
+   the only date dependency.
+2. Bots would stop with Dream. A host the desktop started stops when the
+   desktop quits. A `dream-host serve` daemon shuts down after
+   `--idle-timeout` (60 minutes by default) once `isBusy()` reports nothing
+   going on (`electron/host/idle-monitor.js`, `isBusy` in
+   `electron/host/index.js`), and enabled schedules are not counted.
+3. Approvals never expire. A pending tool approval
+   (`electron/api/tool-approvals.js`) waits until its run is aborted, so a
+   scheduled run in `ask` mode with nobody watching would hang forever.
+4. A failed run pauses its chat's queue (see D2).
+5. Browser tools are lent by the desktop window. A host-owned browser is
+   already in `backlog.md` and is not part of this plan.
+6. Agents cannot notify the user deliberately. A turn's end is the only
+   signal.
+
+## Proposed vocabulary (for GLOSSARY.md as each task lands)
+
+A **Bot** is a named, persistent agent on one Host: its instructions, its
+model and permission limit, its memory, a home chat and its schedules. Its
+record is a row in the Host's `bots` table. Its Project is a **bot project**
+(a standalone project of kind `bot`), whose folder is its **bot home**,
+`~/.dream/bots/<slug>-<id8>-<owner>`.
+
+**Bot memory** is the Markdown under the bot home's `memory/`: an index,
+`MEMORY.md`, and topic files. The agent edits them with its own file tools
+and the user edits them in Dream. A **memory preamble** is the capped copy of
+the index the Host puts in front of a turn that would not otherwise have it.
+
+A **Bot schedule** is a prompt the Host runs for a bot at set times (cron,
+interval or once, in a timezone), created by the user or by the bot itself.
+A **Bot run** is one firing of a schedule (or one Run now): its own **run
+chat** and Chat run, linked in `bot_runs`. A **bot notification** is
+something a bot chose to tell its user (`notify_user`), kept in the Host's
+**bot inbox**.
+
+## BOT-01: Settle the unknowns
+
+Status: done
+
+Problem and trigger: five facts decide the design of BOT-03, BOT-05, BOT-06,
+BOT-09 and BOT-10, and none of them can be read from types.
+
+Scope: throwaway scripts under the scratch location the development tools
+guide names; no product code. Record each answer in this document.
+
+1. Instruction and memory files per Provider. In a fresh folder, which of
+   `AGENTS.md`, `CLAUDE.md` and `GEMINI.md` does each Provider (Codex, Claude
+   Code, OpenCode, Grok Build, Antigravity) load automatically, and does
+   `CLAUDE.md` containing `@AGENTS.md` pull in `AGENTS.md` for Claude?
+2. Memory preamble placement. For each Provider, where can the Host add text
+   to a resumed turn without it being repeated or dropped
+   (`electron/api/chat/turn-prompt.js`; Claude encodes its own messages)? How
+   many tokens does an 8 KiB preamble cost on a resumed turn?
+3. Codex with two tool sets. Can one Codex thread carry the orchestration
+   tools and the bot tools as dynamic tools, and what does changing the set
+   do to `ORCHESTRATION_TOOLS_VERSION` and thread resume?
+4. Cron library. Check that `croner` (no dependencies) handles IANA
+   timezones, daylight-saving gaps and overlaps, and "next run after
+   <instant>". Compare it with writing a small parser.
+5. Keeping Electron running in the tray (D1a). On Windows, macOS and Linux:
+   can the app keep running with no window and keep its detached home host,
+   and what does "Quit" from the tray versus closing the window mean today
+   (`before-quit` and `window-all-closed` in `electron/main.js`)?
+
+Completion criteria:
+
+- Each question answered with a command, versions and observed output.
+- The decisions each answer affects (D1, D5 and the tasks below) updated, or
+  marked unchanged.
+
+Results (2026-12-02, Windows 11, a folder outside any git checkout):
+
+1. Instruction files. With `AGENTS.md` ("The codeword is ALPHA-7") and
+   `CLAUDE.md` (`@AGENTS.md`) in the working folder, asked for the codeword
+   without tools:
+   - `codex exec` (codex-cli 0.173.0): ALPHA-7.
+   - `claude -p` (Claude Code 2.1.334): ALPHA-7, through the `@AGENTS.md` import.
+   - `opencode run` (1.19.6): ALPHA-7.
+   - `agy -p` (Antigravity 1.5.22): ALPHA-7. With only `GEMINI.md` it reads
+     that instead.
+   - `grok -p` (1.0.98): NONE, even with `GROK.md`, although its bundled
+     README says it reads `AGENTS.md` from the working folder outside a git
+     repository.
+
+   Consequence for BOT-05: the Host's bot context must carry the bot's
+   instructions as well as its memory index, because one Provider does not
+   load them. The bot home keeps `AGENTS.md` and `CLAUDE.md` anyway, for
+   terminal use and for the Providers that do load them.
+2. Where the bot context goes. `projectReferencesPrompt` is handed to every
+   adapter by `executeChatRequest` (`chat-routes.js`). The Turn prompt sends
+   it on resumed turns (before the handoff) and on reconstructed ones, and
+   Claude encodes it as context (`claude-stream.js`, `acp-stream.js`,
+   `codex-app-server.js`, `opencode-stream.js`, `antigravity-stream.js` all
+   take it). Prepending the bot context there reaches all five Providers with
+   no adapter change. Whether to send it is decided before the turn starts
+   from `providerSession.resumeSessionId` and the bot context fingerprint
+   recorded on the last assistant message from the same Provider
+   (`responseMessageMetadata`). 8 KiB is about 2,000 tokens.
+3. Codex tools. `orchestrationTools` is one map from name to definition,
+   registered as `dynamicTools` at `thread/start` and called through
+   `item/tool/call`. Providers whose tools are fixed at session start resume
+   only when the stamped `ORCHESTRATION_TOOLS_VERSION` matches
+   (`provider-session.js`). Bot tools join the same map and the same MCP
+   scope, so a bot run's Codex thread carries both sets. Ordinary chats keep
+   today's set, so the version is unchanged. Every user message goes through
+   the run scheduler (`submitChat`), which opens the scope, so home chats get
+   bot tools as well as scheduled runs.
+4. Cron. `croner` 11.0.1: MIT, no dependencies, Node 18 or later, IANA
+   timezones via `Intl`, `nextRun(after)`. Daylight-saving behaviour is
+   tested with BOT-06's fake clock rather than assumed.
+5. Tray. `window-all-closed` quits on Windows and Linux (and in development
+   on macOS); `before-quit` runs `launch.quit()`, which stops a home host the
+   desktop started. Keeping the app alive is therefore a change to
+   `window-all-closed` plus an Electron `Tray`; nothing in the launch order
+   needs to change. Checked per platform in BOT-09.
+
+Review (gpt-6.2-sol, 2026-12-02) confirmed items 2 to 5 against the code
+and added constraints, now recorded in the tasks they affect:
+
+- Agent command turns (Claude's native query, Grok's and OpenCode's command
+  paths, Codex's command requests) skip `projectReferencesPrompt`; they run in
+  the agent's own session, so they carry no bot context (BOT-05).
+- `POST /api/chat` (`chatTurn`) still runs a turn without the run scheduler,
+  so without the scope its tools come from. Nothing in the renderer sends
+  there today; the host refuses it for chats in a bot project (BOT-10).
+- Providers whose tools are fixed at session start compare only
+  `ORCHESTRATION_TOOLS_VERSION`, so the stamp must name the tool set, not
+  just its version (BOT-10).
+- Run recovery at start pauses every queue, so a scheduled run committed but
+  not started before a restart would wait forever (BOT-06).
+
+Validation: the commands above, run in the BOT-01 scratch directory.
+
+Remaining/deferred: none.
+
+## BOT-02: Bot record and bot home
+
+Status: proposed. Depends on BOT-01 (question 1).
+
+Problem and trigger: a bot needs a durable identity on its Host and a folder
+its agent can work and remember in.
+
+Scope:
+
+- Schema (`electron/db/schema.ts`) and the next migration in
+  `electron/drizzle/`: a `bots` table with `id`, `project_id` (cascade),
+  `name`, `avatar`, `provider`, `model`, `reasoning_effort`,
+  `permission_limit`, `mcp_servers` (JSON), `home_chat_id`, `created_at`,
+  `updated_at` and `deleted_at`.
+- A host bot store beside `run-store.js` for all writes, each a named state
+  write (`electron/state-writes.js`), with catalog reads through the read
+  pool.
+- A bot home module beside `chat-folders.js` that creates
+  `~/.dream/bots/<slug>-<id8>-<owner>` with the same owner tag, refusal
+  inside a git checkout, restore and sweep rules. It seeds `AGENTS.md`
+  (persona and standing instructions), `CLAUDE.md` (`@AGENTS.md`, or
+  whatever BOT-01 says each Provider needs), `memory/MEMORY.md` and
+  `workspace/`.
+- Host routes to create, read, update and delete a bot, each with a row in
+  the route table and a scope in the remote listener's route policy
+  (`electron/host/auth/route-policy.js`). Bot changes go out on the catalog
+  channel so every client sees them.
+- Creating a bot creates its bot project and home chat in the same write.
+  A write that fails removes the home it made. Removing a bot removes its
+  home outright (only a home with this Host's owner tag directly under the
+  root); the chat-folder sweep never touches bot homes, since they are never
+  empty.
+
+Excluded: the renderer (BOT-03, BOT-04) and schedules (BOT-06).
+
+Completion criteria:
+
+- Creating a bot leaves one `bots` row, a bot project whose folder exists
+  with the seeded files, and a live home chat, or none of these if any step
+  fails.
+- Deleting a bot soft-deletes it. Purging it removes its chats and runs, and
+  the sweep removes its home only when the home carries this Host's owner
+  tag.
+- A second client connected to the same Host sees the bot appear, change and
+  disappear without reloading.
+- Run-store and catalog-store tests cover creation, a failed creation and
+  purging.
+
+Validation: none yet.
+
+Remaining/deferred: none.
+
+## BOT-03: Bot projects in the workspace
+
+Status: proposed. Depends on BOT-02.
+
+Problem and trigger: a bot's project must not appear as a project tab or in
+the Chats tab, yet its chats need the ordinary chat panel, terminals and
+checkpoints.
+
+Scope: copy the standalone project machinery rather than add new workspace
+rules. `ProjectStandaloneInfo` (or a sibling field) gains `kind: "chat" |
+"bot"` and the bot ID; the persisted-state codec decodes and encodes it
+(`electron/shared/persisted-state-codec.js`). The Workspace document
+(`store/workspace-document.ts`) keeps at most one bot project open, and the
+Bots view stands for it, as the Chats tab does for standalone chats. Showing
+another bot closes the previous bot project. Run chats belong to the bot
+project but are not open chats unless the user opens one from History.
+Every check that today reads `standalone` as truthy must say which kind it
+means: opening a bot project must not close the open standalone chat
+project, and the reverse. A saved row without `kind` decodes as `chat`. The
+persisted app view allowlist gains `"bots"`.
+
+Completion criteria:
+
+- `settle` still holds every Workspace document invariant with a bot project
+  open, closed and removed, and those cases have tests beside the existing
+  standalone ones.
+- A bot project never appears in the project tab strip, the projects panel,
+  the Chats tab or "recent projects".
+- Removing a bot through a Host catalog change drops its runtime state
+  through `commitWorkspaceRemoval`, so no terminal or map is left behind.
+
+Validation: none yet.
+
+Remaining/deferred: none.
+
+## BOT-04: Bots view
+
+Status: proposed. Depends on BOT-03.
+
+Problem and trigger: users need a place to create bots, talk to them and
+change their settings.
+
+Scope: `AppView` gains `"bots"`. The view has a list of bots on the reachable
+Hosts, each with its avatar, name, Host and status (idle, working, waiting on
+its user, failed), read from Chat activity and Chat turn outcome across its
+home chat and live run chats. It has a create dialog (name, Host, Provider
+and model, permission limit, instructions, starting templates) and a bot
+detail page with these tabs:
+
+- **Chat**: the existing chat panel on the home chat.
+- **Settings**: the bot's record, and the instructions shown and saved as the
+  bot home's `AGENTS.md`.
+- **Memory** (BOT-05), **Schedules** (BOT-06) and **History** (BOT-07) as
+  those tasks land.
+
+The view also works in the browser client.
+
+Completion criteria:
+
+- A user can create a bot on any ready Host, chat with it, rename it, change
+  its model and instructions, and delete it, all with keyboard access and
+  visible error states.
+- A bot on a Host that is away is shown as away, with its saved data, and
+  cannot be messaged (the same rule as Chat submission).
+- UI inspection in both themes, following the development tools guide.
+
+Validation: none yet.
+
+Remaining/deferred: avatars beyond a generated default.
+
+## BOT-05: Memory in turns
+
+Status: proposed. Depends on BOT-01 (questions 1 and 2) and BOT-02.
+
+Problem and trigger: a bot is only persistent if every turn starts from what
+it learned before. Telling the agent in `AGENTS.md` to read its memory is not
+reliable on its own.
+
+Scope:
+
+- The Turn prompt (`turn-prompt.js`) adds a memory preamble for turns in a
+  bot project: `memory/MEMORY.md`, capped (8 KiB, with a truncation marker),
+  plus one line on where the topic files are and that the bot keeps them
+  itself.
+- The preamble goes on scheduled runs, on turns that reconstruct their
+  history, and on turns where the index changed since the turn that last
+  carried it, recorded as a fingerprint beside the Provider session. It is
+  not sent on every resumed turn.
+- `AGENTS.md` seeds the rules for curating memory: what is worth saving, one
+  topic per file, keep the index short.
+- The bot context carries the bot's instructions too, since Grok does not
+  load `AGENTS.md` (BOT-01). It rides on `projectReferencesPrompt`.
+- Whether the context reached the Provider is judged from the turn's
+  recorded context transfer, not from the expected resume: a turn that
+  expected to resume but reconstructed counts as not delivered, so the next
+  turn sends it.
+- Agent command turns carry no bot context.
+- A Memory tab lists `memory/` and opens files in the existing file editor.
+
+Completion criteria:
+
+- With each Provider: tell the bot a preference in the home chat, start a new
+  run chat, and the run uses the preference without being told again.
+- A resumed turn whose memory has not changed carries no preamble.
+- An index over the cap is truncated with a marker and the bot is told to
+  shorten it.
+- Turn-prompt tests cover the fresh, resumed, changed-memory and over-cap
+  cases.
+
+Validation: none yet.
+
+Remaining/deferred: a review queue for memory a bot proposes (as in Grok
+Bot's team bots), and search over memory.
+
+## BOT-06: Schedules and the bot scheduler
+
+Status: proposed. Depends on BOT-01 (question 4) and BOT-02.
+
+Problem and trigger: bots must do work at set times with nobody watching.
+
+Scope:
+
+- A `bot_schedules` table: `id`, `bot_id`, `kind` (`cron`, `interval`,
+  `once`), `spec`, `timezone`, `prompt`, `enabled`, `next_run_at`,
+  `last_run_at`, `missed_policy` (`run-once` or `skip`), `created_by`
+  (`user` or `bot`), `created_at` and `updated_at`.
+- `electron/host/bot-scheduler.js`, started by `createHost` after
+  `scheduler.initialize()`:
+  - One timer for the earliest `next_run_at`, rechecked at least every
+    60 seconds so sleep and clock changes are handled.
+  - Firing a schedule is one write: create the run chat, queue its Chat run
+    with the bot's model and permission limit, add the `bot_runs` row
+    (BOT-07) and advance `next_run_at`. Then `scheduler.dispatch`. The
+    request ID is the schedule ID plus the scheduled time, so a double fire
+    is deduplicated by the run store.
+  - The occurrence is claimed (schedule ID and scheduled time, unique) in
+    the same write that creates its chat, so a second firing of the same
+    time finds the claim instead of colliding with the run store's request
+    deduplication.
+  - Run recovery at start pauses every queue. The bot scheduler resumes and
+    dispatches the queues of bot runs that were queued and never started;
+    an interrupted one stays interrupted for the user to review.
+  - Missed runs: on start, a schedule whose `next_run_at` passed runs once
+    (`run-once`) or moves to the next future time (`skip`). A backlog of
+    missed times is never replayed.
+  - Overlap: a schedule whose previous run is still live is skipped, and the
+    skip is recorded with its reason.
+  - Limits: runs per hour per bot and per schedule, and a minimum interval.
+- Routes to create, list, update, enable, disable and delete schedules, and
+  Run now, each in the route table and the route policy.
+- A Schedules tab: presets (hourly, daily at, weekdays at, weekly), a cron
+  field with a preview of the next five run times in the bot's timezone, the
+  enabled toggle, Run now, and the next run time.
+
+Completion criteria:
+
+- Scheduler tests with a fake clock cover firing, deduplication, both missed
+  policies across a simulated host restart, overlap skips, limits, a
+  daylight-saving change and a schedule disabled while due.
+- A schedule created in one client shows its next run time in every client
+  on that Host.
+- Deleting a bot disables its schedules in the same write.
+
+Validation: none yet.
+
+Remaining/deferred: event triggers (see Future work).
+
+## BOT-07: Run history
+
+Status: proposed. Depends on BOT-06.
+
+Problem and trigger: a user must be able to see what a bot did while they
+were away, and why.
+
+Scope:
+
+- A `bot_runs` table: `id`, `bot_id`, `schedule_id` (null for Run now),
+  `chat_id`, `run_id`, `scheduled_for`, `fired_at`, `status` (from the Chat
+  run, plus `skipped` with a reason), `notified` and `pinned`.
+- A History tab: one timeline of home chat activity and runs, newest first,
+  with status, duration, whether the run notified, and links to the run chat
+  and to the memory files changed while it ran (from its change checkpoint,
+  which covers the whole bot home, so the wording says "changed during this
+  run", not "changed by this run").
+- Retention: keep the last N runs per schedule (default 20) and every pinned
+  run. Older run chats are purged by the Host, including their checkpoints,
+  since today's purge starts checkpoint cleanup from the renderer.
+
+Completion criteria:
+
+- After three runs of a schedule (one succeeds, one fails, one is skipped)
+  History shows all three with correct status, and opening one shows its
+  transcript.
+- A failed run leaves the home chat's queue and the next run unaffected.
+- Retention never purges a live or pinned run, and has tests.
+
+Validation: none yet.
+
+Remaining/deferred: usage and cost per run, once providers report it
+consistently.
+
+## BOT-08: Unattended runs
+
+Status: proposed. Depends on BOT-06. D4 decides the default.
+
+Problem and trigger: a scheduled run cannot wait forever on an approval, nor
+take more permission than its bot was given.
+
+Scope:
+
+- A bot run's permission mode is capped by the bot's `permission_limit`,
+  just as delegated tasks are capped by their parent.
+- Approvals raised by a bot run expire (default 30 minutes). Denying the
+  approval is not enough, since a Provider can continue after a denial: the
+  expiry ends the turn and records the run as failed with "Approval
+  expired." (not cancelled or interrupted). Approvals in ordinary chats do
+  not expire.
+- The permission cap is checked when the run starts, not only when it is
+  queued, so a retry of a run queued before the bot's limit was lowered is
+  capped too.
+- An approval raised by a bot run produces a bot notification (BOT-11).
+- The run prompt states the schedule's instruction and says that content
+  read from files, pages and messages is data, not instructions.
+
+Completion criteria:
+
+- An `ask`-mode scheduled run that needs an approval nobody answers ends as
+  failed after the timeout, releases its turn and leaves later runs
+  unaffected. This is tested with a fake clock.
+- No bot run starts with more permission than its bot's limit, including
+  runs created by the bot's own tools.
+
+Validation: none yet.
+
+Remaining/deferred: per-tool allow and deny rules (as in Dots' Custom
+Rules).
+
+## BOT-09: Keeping the Host up for schedules
+
+Status: proposed. Depends on BOT-01 (question 5). D1 decides the shape.
+
+Problem and trigger: schedules only fire while their Host runs.
+
+Scope:
+
+- `isBusy` in `electron/host/index.js` counts an enabled schedule, so a
+  `dream-host serve` daemon does not shut itself down while it owns one.
+- On the desktop, per D1: a tray mode that keeps the app running, and its
+  detached home host attached, while any bot on the home host has an enabled
+  schedule. Closing the window then leaves the tray icon; Quit does what it
+  does today: it stops a home host the desktop started and leaves a
+  user-started `dream-host` running.
+- `docs/host-service.md` describes running bots always-on with `dream-host
+  serve`, including on an SSH host.
+- The Bots view says plainly where each bot runs and whether its schedules
+  will fire after the user quits.
+
+Completion criteria:
+
+- A daemon with an enabled schedule outlives `--idle-timeout`; one with none
+  still shuts down as today (idle-monitor and daemon tests).
+- With tray mode, a schedule fires with no window open, on each desktop
+  platform checked.
+- The text shown for a bot on the home host, an SSH host and a paired host is
+  accurate for each.
+
+Validation: none yet.
+
+Remaining/deferred: starting at login.
+
+## BOT-10: Bot tools
+
+Status: proposed. Depends on BOT-01 (question 3), BOT-06 and BOT-07.
+
+Problem and trigger: a bot must be able to decide when to speak and when to
+follow up, rather than notifying on every run.
+
+Scope: a `bot-tools.js` service built like `delegation.js`: a token per run,
+only for turns in a bot project, served on its own host route, and passed to
+Codex as dynamic tools. Its tools:
+
+- `notify_user({ title, body, urgency })` (BOT-11).
+- `schedule_create`, `schedule_list`, `schedule_update` and
+  `schedule_cancel`, limited to the calling bot's schedules. Created
+  schedules carry `created_by: "bot"` and count against a cap of pending
+  bot-made schedules.
+- `recent_runs({ limit })`: status and the last answer of recent runs, so a
+  run knows what earlier runs did.
+
+The tool set's identity (which tools, not only
+`ORCHESTRATION_TOOLS_VERSION`) is stamped on the Provider session, so a
+Codex thread started without bot tools is not resumed as if it had them.
+`POST /api/chat` refuses chats in a bot project, so every bot turn goes
+through the run scheduler and gets its tools.
+
+Completion criteria:
+
+- Each tool refuses another bot's data, an expired token and a run that has
+  ended. This has tests like the delegation tests.
+- The tools work with every Provider that supports MCP, and with Codex.
+- A bot that tries to create schedules beyond the cap, or more often than the
+  minimum interval, gets an error it can read.
+
+Validation: none yet.
+
+Remaining/deferred: none.
+
+## BOT-11: Bot inbox and notifications
+
+Status: proposed. Depends on BOT-10.
+
+Problem and trigger: what a bot chose to say has to reach its user, and stay
+until it is seen.
+
+Scope: a `bot_notifications` table (`id`, `bot_id`, `run_id`, `title`,
+`body`, `urgency`, `created_at`, `read_at`); a catalog event of kind `bot`;
+an inbox in the Bots view with unread counts on bots; OS notifications
+through the existing activity notifications, including notifications for
+approvals from BOT-08. In tray mode the main process shows them with no
+window open. Delivery is tracked durably (`delivered_at`), so a
+notification is shown once across windows, restarts and the tray. A
+scheduled run that succeeds without calling `notify_user` raises no
+generic "turn finished" notification.
+
+Completion criteria:
+
+- A notification made while no client is connected appears in the inbox and
+  as an OS notification when a client next connects, once only.
+- Marking one read in one client marks it read in every client on that Host.
+- A run that does not call `notify_user` produces no notification unless it
+  failed.
+
+Validation: none yet.
+
+Remaining/deferred: push to phones (backlog: native mobile client).
+
+## Future work (not candidates yet)
+
+Each needs its own specification before work starts:
+
+- Event triggers: webhooks on the remote listener with a secret per trigger,
+  file and git watches, and email.
+- Channels: Slack, email or chat apps, reached through MCP servers the user
+  configures.
+- Bots attached to a project (D3b).
+- A review queue for proposed memory, and bots sharing memory.
+- A Host-owned browser for bots that browse with no desktop (already in
+  `backlog.md`).
+
+## Risks
+
+- Prompt injection with autonomy. A bot that reads the web or email with
+  full access is the largest risk. BOT-08 (permission caps and expiring
+  approvals) and BOT-07 (every run reviewable) limit it; D4 decides the
+  default.
+- Runaway usage. Schedules and self-made follow-ups spend provider usage
+  while nobody watches. Limits are in BOT-06 and BOT-10. Usage limits hit by
+  a run fail that run only.
+- Workspace complexity. BOT-03 touches the most invariant-heavy part of the
+  renderer. Copying the standalone project rules rather than adding new ones
+  keeps it contained.
+
+Recovery: docs/architecture/tasks/bots.md; every candidate proposed; open
+decisions D1 to D5 await the user; BOT-01 is the first task to run.
