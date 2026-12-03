@@ -176,3 +176,28 @@ test("a project its host removed has its terminals stopped and leaves no runtime
   expect(state.projectTerminalSessionIds).toEqual({});
   expect(state.terminalStatus).toEqual({});
 });
+
+test("a Bot's Project its host removed leaves no terminal or runtime state behind", () => {
+  const { catalog, open, stoppedSessions, store } = createTestStore();
+  store.setState((state) => ({
+    projects: state.projects.map((item) => ({
+      ...item,
+      standalone: {
+        botId: "bot-1",
+        createdAt: "2026-12-02T00:00:00.000Z",
+        kind: "bot" as const,
+      },
+    })),
+    projectTerminalSessionIds: { [open.id]: ["session-1"] },
+    terminalStatus: { "session-1": "running" },
+  }));
+
+  catalog.applyCatalogChanges({ removedProjectIds: [open.id] });
+
+  expect(stoppedSessions).toEqual(["session-1"]);
+  const state = store.getState();
+  expect(state.projects).toEqual([]);
+  expect(state.activeProjectId).toBe(null);
+  expect(state.projectTerminalSessionIds).toEqual({});
+  expect(state.terminalStatus).toEqual({});
+});

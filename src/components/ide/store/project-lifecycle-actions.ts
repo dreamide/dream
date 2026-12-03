@@ -126,13 +126,15 @@ export const createProjectLifecycleActions = (
       worktree?: ProjectWorktreeInfo;
     },
   ) => {
-    set(
-      (state) =>
-        workspace.openProject(state, state.settings, path, {
-          activate: options?.activate,
-          hostId: options?.hostId,
-          worktree: options?.worktree,
-        }).doc,
+    const state = get();
+    void commitWorkspaceRemoval(
+      set,
+      terminals,
+      workspace.showProject(state, state.settings, path, {
+        activate: options?.activate,
+        hostId: options?.hostId,
+        worktree: options?.worktree,
+      }),
     );
   },
 

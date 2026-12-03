@@ -197,6 +197,34 @@ export interface ProjectConfig {
   standalone: ProjectStandaloneInfo | null;
 }
 
+/** How far a Bot's turns may act without asking, at most. */
+export type BotPermissionLimit = "ask" | "auto-accept-edits" | "full-access";
+
+/** A Bot's MCP server as clients see it: its secrets' names, not values. */
+export interface BotMcpServer extends McpServerConfig {
+  envKeys: string[];
+  headerKeys: string[];
+}
+
+/**
+ * A Bot as its Host's catalog shares it (GLOSSARY.md, Bot). Its Project is
+ * the standalone project of kind `bot` named by `projectId`.
+ */
+export interface BotRecord {
+  id: string;
+  projectId: string;
+  homeChatId: string;
+  name: string;
+  avatar: { color?: string; emoji?: string };
+  provider: AiProvider;
+  model: string;
+  reasoningEffort: ReasoningEffort | null;
+  permissionLimit: BotPermissionLimit;
+  mcpServers: BotMcpServer[];
+  createdAt: string;
+  updatedAt: string;
+}
+
 export type McpServerTransport = "stdio" | "http" | "sse";
 
 export interface McpServerConfig {

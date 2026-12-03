@@ -24,6 +24,7 @@ import {
   useChatSearchStore,
 } from "./chat-search";
 import { hostReach, useIdeStore } from "./ide-store";
+import { isStandaloneChatProject } from "./project-kind";
 
 const SEARCH_DEBOUNCE_MS = 200;
 
@@ -199,7 +200,7 @@ const ChatSearchDialogBody = () => {
                   </Badge>
                 ) : null}
                 <span className="ml-auto shrink-0 text-muted-foreground text-xs">
-                  {row.project.standalone
+                  {isStandaloneChatProject(row.project)
                     ? projectsT("chats")
                     : row.project.name}
                   {" · "}

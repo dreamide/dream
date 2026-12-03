@@ -9,6 +9,7 @@ import {
   getProjectHostId,
   plainPersistedFieldsOf,
 } from "../../../electron/shared/persisted-state-codec.js";
+import { botCatalog } from "./bots/bot-catalog";
 import { createFileEditorSessions } from "./file-editor-session";
 import { findProjectForPath, getChatsForProject } from "./ide-state";
 import { createBrowserActions } from "./store/browser-actions";
@@ -305,6 +306,7 @@ export const useIdeStore = create<IdeState>((set, get) => ({
         stateHydrated: true,
         persistenceBlocked: !workspaceLoaded,
       });
+      if (homeCatalog) botCatalog.replaceHost(LOCAL_HOST_ID, homeCatalog.bots);
       transcriptCache.markHydrated(restored.messagesByChatId);
       // Saves the local host's identity as this client's `local` connection.
       // Its catalog is already in: the local host is this app's own, so it

@@ -25,6 +25,7 @@ import type { z } from "zod";
 import type { ProviderModelsResponse } from "@/components/ide/ide-types";
 import type {
   AiProvider,
+  BotRecord,
   ChatTitleResponse,
   CheckpointChangesResponse,
   CheckpointDiffResponse,
@@ -55,6 +56,11 @@ import type {
   TerminalOutputDiagnostics,
   TerminalShellOption,
 } from "@/types/ide";
+import type {
+  botCreateRequestSchema,
+  botIdRequestSchema,
+  botUpdateRequestSchema,
+} from "../../electron/api/bot-routes.js";
 import type { browserToolCallRequestSchema } from "../../electron/api/browser-tool-call-routes.js";
 import type {
   catalogChangesRequestSchema,
@@ -423,6 +429,8 @@ export interface CatalogResponse {
   runningChatIds?: string[];
   /** Chats whose turn waits on a tool approval now. */
   awaitingApprovalChatIds?: string[];
+  /** The host's Bots; absent from hosts older than Bots. */
+  bots?: BotRecord[];
 }
 
 export interface ChatRunSummary {
@@ -803,6 +811,22 @@ export const API_ROUTES = {
     Input<typeof hostDirectoriesRequestSchema>,
     HostDirectoriesResponse
   >("hostDirectories"),
+
+  // Bots on a host
+  listBots: route<Record<string, never>, { bots: BotRecord[] }>("listBots"),
+  createBot: route<Input<typeof botCreateRequestSchema>, { bot: BotRecord }>(
+    "createBot",
+  ),
+  updateBot: route<Input<typeof botUpdateRequestSchema>, { bot: BotRecord }>(
+    "updateBot",
+  ),
+  removeBot: route<Input<typeof botIdRequestSchema>, { removed: boolean }>(
+    "removeBot",
+  ),
+  botInstructions: route<
+    Input<typeof botIdRequestSchema>,
+    { instructions: string }
+  >("botInstructions"),
 
   // The folder of a new standalone chat, created on its host
   createChatFolder: route<

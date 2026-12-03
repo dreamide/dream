@@ -1,10 +1,12 @@
 // Standalone chats (GLOSSARY.md, Standalone chat): creating one, with its
 // chat folder made on its Host, and showing one. At most one standalone
 // project is open; showing another closes it the way closing a tab does,
-// terminals included.
+// terminals included. A Bot's Project is shown the same way, one at a time,
+// apart from the standalone chat's.
 import { apiClient } from "@/lib/api-client";
 import { LOCAL_HOST_ID } from "@/lib/host-routing";
 import type { ProjectConfig } from "@/types/ide";
+import { getProjectHostId } from "../../../../electron/shared/persisted-state-codec.js";
 import { chatTurnOutcomes } from "../chat-turn-outcome";
 import { createHostReach, type HostReach } from "./host-reach";
 import type {
@@ -39,6 +41,12 @@ export interface StandaloneChatActions {
    * go with it. False when the chat is not a standalone chat.
    */
   promoteStandaloneChat: (chatId: string) => boolean;
+  /**
+   * Shows a Bot's Project, reaching its Host first, and closes any other
+   * Bot's. False when the Host could not be reached or this window does not
+   * know the Project.
+   */
+  showBot: (projectId: string) => Promise<boolean>;
 }
 
 export const createStandaloneChatActions = (
@@ -116,6 +124,24 @@ export const createStandaloneChatActions = (
       if (promoted.doc === state) return false;
       set(promoted.doc);
       if (promoted.chatId) chatTurnOutcomes.seen([promoted.chatId]);
+      return true;
+    },
+
+    showBot: async (projectId) => {
+      const { closedProjects, projects } = get();
+      const before = [...projects, ...closedProjects].find(
+        (project) => project.id === projectId,
+      );
+      if (!before) return false;
+      if (!(await reachHost(getProjectHostId(before)))) return false;
+      const state = get();
+      const removal = workspace.showBotProject(
+        state,
+        state.settings,
+        projectId,
+      );
+      if (!removal) return false;
+      void commitWorkspaceRemoval(set, terminals, removal);
       return true;
     },
   };

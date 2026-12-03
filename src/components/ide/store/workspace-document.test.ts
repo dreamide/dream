@@ -1153,3 +1153,165 @@ test("promoting a standalone project makes it an ordinary tab where its folder i
   );
   assert.equal(again.doc, promoted.doc);
 });
+
+// ---------------------------------------------------------------------------
+// Bot projects
+// ---------------------------------------------------------------------------
+
+const botProject =
+  (botId: string, createdAt = "2026-12-02T00:00:00.000Z") =>
+  (project: ProjectConfig): ProjectConfig => ({
+    ...project,
+    name: botId,
+    standalone: { botId, createdAt, kind: "bot" },
+  });
+
+/** A document with a standalone chat and two Bots, the first Bot shown. */
+const botsDoc = () => {
+  const chat = workspace.showStandaloneProject(
+    emptyDoc(),
+    SETTINGS,
+    "/chats/a",
+    { create: standalone() },
+  );
+  const bob = workspace.openProject(chat.doc, SETTINGS, "/bots/bob", {
+    create: botProject("bob"),
+  });
+  const ann = workspace.openProject(bob.doc, SETTINGS, "/bots/ann", {
+    activate: false,
+    create: botProject("ann"),
+  });
+  // Ann's Project is known but closed, as a catalog would leave it.
+  const { doc } = workspace.closeProject(ann.doc, SETTINGS, ann.projectId);
+  return { annId: ann.projectId, bobId: bob.projectId, chat, doc };
+};
+
+test("showing a Bot closes the other open Bot and leaves the standalone chat open", () => {
+  const { annId, bobId, chat, doc } = botsDoc();
+  assertInvariant(doc);
+
+  const shown = workspace.showBotProject(doc, SETTINGS, annId);
+  assert.ok(shown);
+  assertInvariant(shown.doc);
+  assert.deepEqual(shown.closedProjectIds, [bobId]);
+  assert.equal(shown.doc.activeProjectId, annId);
+  assert.deepEqual(
+    shown.doc.projects.map((project) => project.id).sort(),
+    [annId, chat.projectId].sort(),
+  );
+  // Bob keeps his chat, closed.
+  assert.equal(liveChatsOf(shown.doc, bobId).length, 1);
+
+  // A new standalone chat closes the other standalone chat, not the Bot.
+  const second = workspace.showStandaloneProject(
+    shown.doc,
+    SETTINGS,
+    "/chats/b",
+    { create: standalone() },
+  );
+  assertInvariant(second.doc);
+  assert.deepEqual(second.closedProjectIds, [chat.projectId]);
+  assert.ok(second.doc.projects.some((project) => project.id === annId));
+});
+
+test("showBotProject refuses a Project that is not a Bot's", () => {
+  const { chat, doc } = botsDoc();
+  assert.equal(workspace.showBotProject(doc, SETTINGS, chat.projectId), null);
+  assert.equal(workspace.showBotProject(doc, SETTINGS, "nope"), null);
+});
+
+test("a Bot is never the standalone draft and never promoted", () => {
+  const { bobId, doc } = botsDoc();
+  // The standalone chat's empty project is the draft; the Bots' are not.
+  assert.notEqual(workspace.findStandaloneDraft(doc, "local")?.id, bobId);
+  const withoutChat = workspace.removeProjects(doc, SETTINGS, [
+    ...doc.projects
+      .filter((project) => project.standalone?.kind === "chat")
+      .map((project) => project.id),
+  ]).doc;
+  assert.equal(workspace.findStandaloneDraft(withoutChat, "local"), null);
+
+  const bobChat = liveChatsOf(doc, bobId)[0];
+  assert.ok(bobChat);
+  const promoted = workspace.promoteStandaloneChat(doc, SETTINGS, bobChat.id);
+  assert.equal(promoted.doc, doc);
+  assert.equal(promoted.chatId, null);
+});
+
+test("a Bot's chats are not the Chats tab's, and revealing one shows the Bot", () => {
+  const { annId, bobId, chat, doc } = botsDoc();
+  const annChat = doc.chats.find((item) => item.projectId === annId);
+  assert.ok(annChat);
+  assert.equal(workspace.chatDestination(doc, annChat.id, "standalone"), null);
+
+  const target = workspace.chatDestination(doc, annChat.id, "search");
+  assert.ok(target);
+  const revealed = workspace.revealChat(doc, SETTINGS, target);
+  assertInvariant(revealed.doc);
+  assert.equal(revealed.doc.activeProjectId, annId);
+  assert.deepEqual(revealed.closedProjectIds, [bobId]);
+  assert.ok(
+    revealed.doc.projects.some((project) => project.id === chat.projectId),
+  );
+});
+
+test("a Bot whose chats are all gone keeps its Project with a fresh chat", () => {
+  const { bobId, doc } = botsDoc();
+  const chatIds = doc.chats
+    .filter((item) => item.projectId === bobId)
+    .map((item) => item.id);
+  const removal = workspace.removeChats(doc, SETTINGS, chatIds);
+  assertInvariant(removal.doc);
+  assert.deepEqual(removal.removedProjectIds, []);
+  assert.equal(liveChatsOf(removal.doc, bobId).length, 1);
+});
+
+test("removing an open Bot's Project hands the active project over", () => {
+  const { bobId, chat, doc } = botsDoc();
+  const removal = workspace.removeProjects(doc, SETTINGS, [bobId]);
+  assertInvariant(removal.doc);
+  assert.deepEqual(removal.removedProjectIds, [bobId]);
+  assert.equal(removal.doc.activeProjectId, chat.projectId);
+  assert.equal(
+    removal.doc.chats.some((item) => item.projectId === bobId),
+    false,
+  );
+});
+
+test("opening a second Bot's home as a folder still closes the open Bot", () => {
+  const { annId, bobId, chat, doc } = botsDoc();
+  const removal = workspace.showProject(doc, SETTINGS, "/bots/ann");
+  assertInvariant(removal.doc);
+  assert.deepEqual(removal.closedProjectIds, [bobId]);
+  assert.equal(removal.doc.activeProjectId, annId);
+  assert.ok(
+    removal.doc.projects.some((project) => project.id === chat.projectId),
+  );
+
+  // An ordinary folder closes nothing.
+  const plain = workspace.showProject(removal.doc, SETTINGS, "/workspace/app");
+  assert.deepEqual(plain.closedProjectIds, []);
+});
+
+test("restore keeps one open standalone project of each kind", () => {
+  const { annId, bobId, chat, doc } = botsDoc();
+  const ann = doc.closedProjects.find((project) => project.id === annId);
+  assert.ok(ann);
+  const restored = workspace.restore(
+    {
+      activeProjectId: annId,
+      chats: doc.chats,
+      closedProjects: doc.closedProjects.filter((p) => p.id !== annId),
+      messagesByChatId: doc.messagesByChatId,
+      projects: [...doc.projects, ann],
+    },
+    SETTINGS,
+  );
+  assertInvariant(restored);
+  assert.deepEqual(
+    restored.projects.map((project) => project.id).sort(),
+    [annId, chat.projectId].sort(),
+  );
+  assert.ok(restored.closedProjects.some((project) => project.id === bobId));
+  assert.equal(restored.activeProjectId, annId);
+});

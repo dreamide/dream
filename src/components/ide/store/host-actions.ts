@@ -38,6 +38,7 @@ import {
   listHostChoices,
 } from "../../../../electron/shared/host-connections.js";
 import { routesToDial } from "../../../../electron/shared/routes-to-dial.js";
+import { botCatalog } from "../bots/bot-catalog";
 import { catalogBaselines } from "./catalog-baselines";
 import {
   type HostCatalogLifecycle,
@@ -222,6 +223,7 @@ export const createHostActions = (
           if (merged) {
             await desktopApi.disconnectHost(hostId);
             catalogBaselines.forget(hostId);
+            botCatalog.forgetHost(hostId);
             forgetCatalogEventsClient(hostId);
             terminalClient.forgetHost(hostId);
             forgetHostSocketClient(hostId);

@@ -41,6 +41,7 @@ import { useChatTurnOutcomes } from "./chat-turn-outcome";
 import { RemoveWorktreeDialog } from "./git-actions/remove-worktree-dialog";
 import { byPinnedThenRecent, normalizeProjectPathKey } from "./ide-state";
 import { useIdeStore } from "./ide-store";
+import { isStandaloneChatProject } from "./project-kind";
 import { projectResourceKey, useProjectResource } from "./project-resources";
 import { useHostChoices } from "./ssh/use-host-choices";
 import {
@@ -117,14 +118,15 @@ export const ProjectSidebar = ({
   const hosts = useIdeStore((s) => s.hosts);
   const hostChoices = useHostChoices();
   const startStandaloneChat = useStartStandaloneChat();
-  // A standalone project's sidebar is the Chats tab's: the standalone chats
-  // of every Host.
+  // A standalone chat's sidebar is the Chats tab's: the standalone chats
+  // of every Host. A Bot's lists its own chats, like any Project.
+  const standaloneChat = isStandaloneChatProject(project);
   const standaloneProjects = useMemo(
     () =>
-      project.standalone
+      standaloneChat
         ? standaloneProjectsById(openProjects, closedProjects)
         : null,
-    [closedProjects, openProjects, project.standalone],
+    [closedProjects, openProjects, standaloneChat],
   );
   const hostLabels = useMemo(
     () => new Map(hostChoices.map((host) => [host.id, host.label])),
@@ -168,13 +170,13 @@ export const ProjectSidebar = ({
 
   const handleChatSelect = useCallback(
     (chat: ChatConfig) => {
-      if (chat.projectId !== project.id && project.standalone) {
+      if (chat.projectId !== project.id && standaloneChat) {
         void revealChat(chat.id, "standalone");
         return;
       }
       setActiveChatId(project.id, chat.id);
     },
-    [project.id, project.standalone, setActiveChatId, revealChat],
+    [project.id, standaloneChat, setActiveChatId, revealChat],
   );
 
   const handleWorktreeSelect = useCallback(
@@ -212,9 +214,9 @@ export const ProjectSidebar = ({
       <div className="px-3 py-3">
         <div className="flex items-center justify-between gap-2">
           <p className="font-medium text-sm">
-            {project.standalone ? projectsT("chats") : projectsT("chatHistory")}
+            {standaloneChat ? projectsT("chats") : projectsT("chatHistory")}
           </p>
-          {project.standalone && otherConnectedHosts.length > 0 ? (
+          {standaloneChat && otherConnectedHosts.length > 0 ? (
             <DropdownMenu>
               <DropdownMenuTrigger
                 render={
@@ -342,7 +344,7 @@ export const ProjectSidebar = ({
               emptyLabel={
                 searchQuery.trim()
                   ? projectsT("noMatchingChats")
-                  : project.standalone
+                  : standaloneChat
                     ? projectsT("noStandaloneChats")
                     : projectsT("noChatsForProject")
               }

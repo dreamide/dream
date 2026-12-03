@@ -1,6 +1,7 @@
 // Saved connection edits own verification, publication and retirement. An
 // accepted edit or removal invalidates older verification; transports and
 // catalog recovery remain with host-actions and the connection runtime.
+
 import { forgetCatalogEventsClient } from "@/lib/catalog-events";
 import { connectionSupervisor } from "@/lib/connections/runtime";
 import { getDesktopApi } from "@/lib/electron";
@@ -21,6 +22,7 @@ import {
   MAX_HOST_ROUTES,
   routesToDial,
 } from "../../../../electron/shared/routes-to-dial.js";
+import { botCatalog } from "../bots/bot-catalog";
 import { catalogBaselines } from "./catalog-baselines";
 import { HostIdentityError } from "./host-catalog-lifecycle";
 import {
@@ -278,6 +280,7 @@ export const createSavedHostConnectionEdits = (
         );
         // Out of this window only: the host's catalog is not told.
         catalogBaselines.forget(hostId);
+        botCatalog.forgetHost(hostId);
         forgetCatalogEventsClient(hostId);
         terminalClient.forgetHost(hostId);
         forgetHostSocketClient(hostId);

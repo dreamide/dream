@@ -6,6 +6,7 @@ import { useChatTurnOutcomes } from "../chat-turn-outcome";
 import { areProjectsEqualExceptLastUsedAt } from "../ide-state";
 import { useIdeStore } from "../ide-store";
 import type { RightPanelView } from "../ide-types";
+import { isStandaloneChatProject } from "../project-kind";
 import { useShortcut } from "../shortcuts/shortcuts";
 import { useStartStandaloneChat } from "../standalone-chats";
 import {
@@ -304,6 +305,7 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
 
   const startStandaloneChat = useStartStandaloneChat();
   const standalone = project.standalone !== null;
+  const standaloneChat = isStandaloneChatProject(project);
   const projectHostId = getProjectHostId(project);
 
   const handleAddChat = useCallback(() => {
@@ -315,7 +317,8 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
       return;
     }
     // Alone, a new standalone chat gets a folder of its own, never this one's.
-    if (standalone) {
+    // A Bot's new chat stays in its home, where its memory is.
+    if (standaloneChat) {
       void startStandaloneChat(projectHostId);
       return;
     }
@@ -327,7 +330,7 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
     multiChat,
     projectHostId,
     projectId,
-    standalone,
+    standaloneChat,
     startStandaloneChat,
   ]);
 

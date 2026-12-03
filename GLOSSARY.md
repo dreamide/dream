@@ -81,12 +81,14 @@ once.
 ## Standalone chat
 
 A Chat not tied to a folder the user picked. Its Project is a **standalone
-project** (`ProjectConfig.standalone` non-null) whose folder is a **chat
+project** of kind `chat` (`ProjectConfig.standalone.kind`; a Bot's Project is
+the other kind, `src/components/ide/project-kind.ts`) whose folder is a **chat
 folder** Dream made on the chat's Host, `~/.dream/chats/<date>-<id8>-<owner>`
 (`electron/host/chat-folders.js`). The folder is created with the Project and
 refused when the root is inside a git checkout; otherwise it is an ordinary
 Project folder, so agents, terminals and checkpoints work in it unchanged.
-At most one standalone project is open, and the Chats tab stands for it.
+At most one standalone project of kind `chat` is open, and the Chats tab
+stands for it.
 Showing another closes it (`store/standalone-chat-actions.ts`). A new chat
 gets a chat folder of its own, except in multi-chat, where it joins the open
 standalone project beside its chats and shares its folder. A standalone
@@ -97,6 +99,21 @@ chat folders carrying its own tag that its catalog no longer lists.
 Promoting a Standalone chat opens its Project as an ordinary tab in the
 same folder on the same Host. The Workspace document names the Project
 after the selected Chat and focuses it in the same navigation visit.
+
+## Bot
+
+A named, persistent agent on one Host: its instructions, its model and
+permission limit, its memory and a home chat. Its record is a row in the
+Host's `bots` table (`electron/host/bot-store.js`, served by
+`electron/host/bots.js`). Its Project is a **bot project**, a standalone
+project of kind `bot`, whose folder is its **bot home**,
+`~/.dream/bots/<slug>-<id8>-<owner>` (`electron/host/bot-homes.js`): an
+`AGENTS.md` holding its instructions, `memory/` and `workspace/`. The bot
+project, home chat and record are written together and removed together; the
+Host keeps the home chat live and in its Project whatever a client sends, and
+the renderer never archives it. At most one bot project is open; showing
+another closes it (`showBotProject`). The renderer's Bots, per Host, are in
+`src/components/ide/bots/bot-catalog.ts`.
 
 ## Branch deletion
 

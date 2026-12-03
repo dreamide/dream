@@ -9,6 +9,7 @@ import { getCatalogEventsClient } from "@/lib/catalog-events";
 import type { ChatQueues } from "@/lib/chat-queue";
 import { CLIENT_ID } from "@/lib/client-id";
 import { readAgentTurnEnding } from "../../../../electron/shared/agent-turn-contract.js";
+import { botCatalog } from "../bots/bot-catalog";
 import type { CatalogChanges, HostCatalog } from "./catalog-actions";
 import type { FollowedStore } from "./host-reach";
 
@@ -88,6 +89,11 @@ export const watchHostCatalog = (
         event.running === true,
         readAgentTurnEnding(event.ending),
       );
+    } else if (event.kind === "bots") {
+      botCatalog.apply(hostId, {
+        bots: event.bots,
+        removedBotIds: event.removedBotIds,
+      });
     } else if (event.kind === "approval" && typeof event.chatId === "string") {
       catalog.setHostChatAwaitingApproval(
         hostId,

@@ -12,6 +12,7 @@ import {
   createProjectConfig,
   DEFAULT_SETTINGS,
 } from "@/lib/ide-defaults";
+import { botCatalog } from "../bots/bot-catalog";
 import { createChatActions } from "./chat-actions";
 import type { IdeState } from "./ide-store-types";
 import { createProjectLifecycleActions } from "./project-lifecycle-actions";
@@ -242,4 +243,59 @@ test("auto-archive leaves a chat whose turn runs, here or on the host", () => {
       .map((chat) => chat.id),
     [idle.id],
   );
+});
+
+test("a Bot's home chat is never archived, by hand or when idle", () => {
+  const project = createProjectConfig("/bots/ann", DEFAULT_SETTINGS);
+  const longAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+  const home = {
+    ...createChatConfig(project, { title: "Ann" }),
+    createdAt: longAgo,
+    updatedAt: longAgo,
+  };
+  botCatalog.replaceHost("local", [
+    {
+      avatar: {},
+      createdAt: longAgo,
+      homeChatId: home.id,
+      id: "ann",
+      mcpServers: [],
+      model: "gpt-5",
+      name: "Ann",
+      permissionLimit: "auto-accept-edits",
+      projectId: project.id,
+      provider: "openai",
+      reasoningEffort: null,
+      updatedAt: longAgo,
+    },
+  ]);
+  try {
+    const store = createStore<IdeState>(
+      () =>
+        ({
+          awaitingAnswerChatIds: {},
+          chats: [home],
+          closedProjects: [],
+          draftChatIdByProject: {},
+          hostAwaitingApprovalChatIds: {},
+          hostRunningChatIds: {},
+          projects: [project],
+          sendingChatIds: {},
+          settings: { ...DEFAULT_SETTINGS, archiveChatsAfterDays: 7 },
+          streamingChatIds: {},
+          titleGeneratingChatIds: {},
+        }) as unknown as IdeState,
+    );
+    const { archiveInactiveChats, deleteChat } = createChatActions(
+      store.setState,
+      store.getState,
+      { persist: () => {} },
+    );
+
+    assert.equal(archiveInactiveChats(), 0);
+    deleteChat(home.id);
+    assert.equal(store.getState().chats[0]?.deletedAt, null);
+  } finally {
+    botCatalog.forgetHost("local");
+  }
 });

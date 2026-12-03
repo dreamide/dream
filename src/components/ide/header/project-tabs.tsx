@@ -21,6 +21,7 @@ import {
 } from "../chat-activity";
 import { useChatTurnOutcomes } from "../chat-turn-outcome";
 import { useIdeStore } from "../ide-store";
+import { isStandaloneChatProject } from "../project-kind";
 import { useHostChoices } from "../ssh/use-host-choices";
 import { CHATS_TAB_ID, useOpenChatsTab } from "../standalone-chats";
 import {
@@ -148,14 +149,14 @@ export const ProjectTabs = () => {
     [openProjects],
   );
   const openStandalone = useMemo(
-    () => openProjects.find((project) => project.standalone) ?? null,
+    () => openProjects.find(isStandaloneChatProject) ?? null,
     [openProjects],
   );
   const standaloneProjectIds = useMemo(
     () =>
       new Set(
         [...openProjects, ...closedProjects]
-          .filter((project) => project.standalone)
+          .filter(isStandaloneChatProject)
           .map((project) => project.id),
       ),
     [closedProjects, openProjects],
@@ -423,17 +424,18 @@ export const ProjectTabs = () => {
   );
 
   // The Chats tab, when open, stays first: a move to or from it is ignored,
-  // and the open standalone project keeps its place after the project tabs.
+  // and every open standalone project (the Chats tab's, a Bot's) keeps its
+  // place after the project tabs.
   const handleProjectReorder = useCallback(
     (fromIndex: number, toIndex: number) => {
       const offset = openStandalone ? 1 : 0;
       if (fromIndex < offset || toIndex < offset) return;
       setProjects([
         ...moveTabItem(projects, fromIndex - offset, toIndex - offset),
-        ...(openStandalone ? [openStandalone] : []),
+        ...openProjects.filter((project) => project.standalone),
       ]);
     },
-    [openStandalone, projects, setProjects],
+    [openProjects, openStandalone, projects, setProjects],
   );
 
   const handleCloseChatsTab = useCallback(() => {

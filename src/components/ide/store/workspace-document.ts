@@ -35,6 +35,7 @@ import {
   projectDirectoryKey,
   sanitizeProjectUiForChats,
 } from "../../../../electron/shared/persisted-state-codec.js";
+import { isBotProject, isStandaloneChatProject } from "../project-kind";
 
 export interface WorkspaceDocument {
   activeProjectId: string | null;
@@ -345,7 +346,11 @@ export const settle = (
       project.id,
       project.ui.activeChatId,
     );
-    if (!activeChatId && project.standalone && chatsOf(project.id).length) {
+    if (
+      !activeChatId &&
+      isStandaloneChatProject(project) &&
+      chatsOf(project.id).length
+    ) {
       closedStandalone.push(project);
       projectsChanged = true;
       return [];
@@ -426,6 +431,21 @@ export const openProject = (
   path: string,
   options: OpenProjectOptions = {},
 ): { doc: WorkspaceDocument; chatId: string | null; projectId: string } => {
+  // A known standalone project, however it is opened, closes the other open
+  // one of its kind: the Chats tab and the Bots tab each stand for one.
+  const known = allProjectsOf(doc).find(
+    (project) =>
+      directoryOf(project) ===
+      projectDirectoryKey(path, options.hostId ?? LOCAL_HOST_ID),
+  );
+  if (known?.standalone) {
+    const kind = known.standalone.kind;
+    for (const project of doc.projects) {
+      if (project.id !== known.id && project.standalone?.kind === kind) {
+        doc = moveProjectToClosed(doc, settings, project.id);
+      }
+    }
+  }
   const activate = options.activate !== false;
   const lastUsedAt = new Date().toISOString();
   const worktree = options.worktree ?? null;
@@ -495,6 +515,15 @@ export const openProject = (
   };
 };
 
+/** `openProject`, reporting the projects it closed on the way. */
+export const showProject = (
+  doc: WorkspaceDocument,
+  settings: AppSettings,
+  path: string,
+  options?: OpenProjectOptions,
+): WorkspaceRemoval =>
+  removalBetween(doc, openProject(doc, settings, path, options).doc);
+
 const moveProjectToClosed = (
   doc: WorkspaceDocument,
   settings: AppSettings,
@@ -543,22 +572,28 @@ export const closeProject = (
 
 type OpenStandaloneOptions = Pick<OpenProjectOptions, "hostId" | "create">;
 
+/** Which tab a standalone project belongs to: the Chats tab or the Bots tab. */
+type StandaloneKind = NonNullable<ProjectConfig["standalone"]>["kind"];
+
 /**
  * Shows the standalone project at `path` on `hostId`, opening it (or
  * creating it with `create`), and closes every other open standalone
- * project: at most one is open, and the Chats tab stands for it.
+ * project of its kind: at most one of each is open, and the Chats tab or
+ * the Bots tab stands for it.
  */
 const openStandaloneProject = (
   doc: WorkspaceDocument,
   settings: AppSettings,
   path: string,
   options: OpenStandaloneOptions = {},
+  kind: StandaloneKind = "chat",
 ) => {
   const hostId = options.hostId ?? LOCAL_HOST_ID;
   const directory = projectDirectoryKey(path, hostId);
   const closedProjectIds = doc.projects
     .filter(
-      (project) => project.standalone && directoryOf(project) !== directory,
+      (project) =>
+        project.standalone?.kind === kind && directoryOf(project) !== directory,
     )
     .map((project) => project.id);
   let next = doc;
@@ -583,6 +618,28 @@ export const showStandaloneProject = (
 };
 
 /**
+ * Shows a Bot's Project, open or closed, and closes any other open Bot's:
+ * the Bots tab stands for one Bot at a time. Null when this window does not
+ * know the Project.
+ */
+export const showBotProject = (
+  doc: WorkspaceDocument,
+  settings: AppSettings,
+  projectId: string,
+): (WorkspaceRemoval & { projectId: string }) | null => {
+  const project = allProjectsOf(doc).find((item) => item.id === projectId);
+  if (!project || !isBotProject(project)) return null;
+  const { doc: next } = openStandaloneProject(
+    doc,
+    settings,
+    project.path,
+    { hostId: getProjectHostId(project) },
+    "bot",
+  );
+  return { ...removalBetween(doc, next), projectId };
+};
+
+/**
  * The standalone project on `hostId`, open or closed, whose only chat is
  * still empty: "New chat" shows it again rather than making another folder.
  */
@@ -593,7 +650,10 @@ export const findStandaloneDraft = (
   const chatsByProject = chatsByProjectOf(doc.chats);
   return (
     allProjectsOf(doc).find((project) => {
-      if (!project.standalone || getProjectHostId(project) !== hostId) {
+      if (
+        !isStandaloneChatProject(project) ||
+        getProjectHostId(project) !== hostId
+      ) {
         return false;
       }
       const chats = chatsByProject.get(project.id) ?? [];
@@ -622,7 +682,7 @@ export const promoteStandaloneChat = (
   const project = allProjectsOf(doc).find(
     (item) => item.id === chat?.projectId,
   );
-  if (!chat || !project?.standalone) {
+  if (!chat || !isStandaloneChatProject(project)) {
     return { doc, chatId: null };
   }
   const promote = (item: ProjectConfig): ProjectConfig =>
@@ -743,17 +803,49 @@ export const restore = (
       draftChatIdByProject[project.id] = activeChat.id;
     }
   }
+  const { closedProjects, projects } = oneOpenPerStandaloneKind(loaded);
   return settle(
     {
       ...loaded,
-      activeProjectId: ensureActiveProject(
-        loaded.projects,
-        loaded.activeProjectId,
-      ),
+      activeProjectId: ensureActiveProject(projects, loaded.activeProjectId),
+      closedProjects,
       draftChatIdByProject,
+      projects,
     },
     settings,
   );
+};
+
+/**
+ * Keeps one open standalone project of each kind, the active one where it
+ * is of that kind, else the last; the others are closed. A saved workspace
+ * from before the kinds were apart may hold more.
+ */
+const oneOpenPerStandaloneKind = ({
+  activeProjectId,
+  closedProjects,
+  projects,
+}: Pick<
+  WorkspaceDocument,
+  "activeProjectId" | "closedProjects" | "projects"
+>) => {
+  const keep = new Map<string, string>();
+  for (const project of projects) {
+    const kind = project.standalone?.kind;
+    if (!kind) continue;
+    if (keep.get(kind) === activeProjectId) continue;
+    keep.set(kind, project.id);
+  }
+  const closing = projects.filter(
+    (project) =>
+      project.standalone && keep.get(project.standalone.kind) !== project.id,
+  );
+  if (closing.length === 0) return { closedProjects, projects };
+  const closingIds = new Set(closing.map((project) => project.id));
+  return {
+    closedProjects: [...closedProjects, ...closing],
+    projects: projects.filter((project) => !closingIds.has(project.id)),
+  };
 };
 
 // ---------------------------------------------------------------------------
@@ -1163,7 +1255,11 @@ export const chatDestination = (
     open ??
     (intent !== "open" &&
       doc.closedProjects.find((item) => item.id === chat.projectId));
-  if (!project || (intent === "standalone" && !project.standalone)) return null;
+  if (
+    !project ||
+    (intent === "standalone" && !isStandaloneChatProject(project))
+  )
+    return null;
   return { chat, project, open: Boolean(open) };
 };
 
@@ -1179,7 +1275,13 @@ export const revealChat = (
   if (project.standalone || !open) {
     const options = { hostId: getProjectHostId(project) };
     const opened = project.standalone
-      ? openStandaloneProject(next, settings, project.path, options)
+      ? openStandaloneProject(
+          next,
+          settings,
+          project.path,
+          options,
+          project.standalone.kind,
+        )
       : openProject(next, settings, project.path, options);
     next = opened.doc;
   } else if (next.activeProjectId !== project.id) {
@@ -1380,7 +1482,7 @@ export const removeChats = (
     allProjectsOf(doc)
       .filter(
         (project) =>
-          project.standalone &&
+          isStandaloneChatProject(project) &&
           affectedProjectIds.has(project.id) &&
           !projectsWithChats.has(project.id),
       )

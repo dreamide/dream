@@ -12,8 +12,10 @@
  * catalog watcher applies events through it, and the conflict handler
  * adopts a host's projects through it.
  */
+
 import { LOCAL_HOST_ID } from "@/lib/host-routing";
 import type { AgentTurnEnding } from "../../../../electron/shared/agent-turn-contract.js";
+import { botCatalog } from "../bots/bot-catalog";
 import { chatTurnOutcomes } from "../chat-turn-outcome";
 import { catalogBaselines } from "./catalog-baselines";
 import { createHostCatalogLifecycle } from "./host-catalog-lifecycle";
@@ -100,10 +102,15 @@ export const createCatalogActions = (
     });
   };
 
+  // What a listing says is going on now: the chats that run or wait, and
+  // the Host's Bots.
   const setRunning = (
     hostId: string,
-    catalog: Parameters<typeof replaceHostActivity>[2],
-  ) => set((state) => replaceHostActivity(state, hostId, catalog));
+    catalog: Parameters<typeof replaceHostActivity>[2] & { bots?: unknown },
+  ) => {
+    set((state) => replaceHostActivity(state, hostId, catalog));
+    botCatalog.replaceHost(hostId, catalog.bots);
+  };
 
   /**
    * Projects a host refused because it already has a project at that path:

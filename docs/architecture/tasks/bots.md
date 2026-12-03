@@ -296,7 +296,7 @@ Remaining/deferred: none.
 
 ## BOT-03: Bot projects in the workspace
 
-Status: proposed. Depends on BOT-02.
+Status: done. Depends on BOT-02.
 
 Problem and trigger: a bot's project must not appear as a project tab or in
 the Chats tab, yet its chats need the ordinary chat panel, terminals and
@@ -325,9 +325,53 @@ Completion criteria:
 - Removing a bot through a Host catalog change drops its runtime state
   through `commitWorkspaceRemoval`, so no terminal or map is left behind.
 
-Validation: none yet.
+Result:
 
-Remaining/deferred: none.
+- `src/components/ide/project-kind.ts` names the kinds
+  (`isStandaloneChatProject`, `isBotProject`, `isOrdinaryProject`). Every
+  check that read `standalone` as truthy now says which kind it means: the
+  Chats tab, its sidebar list, the standalone draft, promotion, the
+  `"standalone"` reveal intent, the emptied-project purge in `removeChats`,
+  the closing in `settle`, the tab order, the search label and "New chat"
+  in `code-workspace.tsx` (a Bot's new chat stays in its home). Checks that
+  mean "not an ordinary Project" (tab strip, recent projects, worktrees)
+  still read `standalone` as truthy, which keeps Bots out of them.
+- `openStandaloneProject` closes only open Projects of its own kind;
+  `showBotProject` shows a Bot's Project by id, and the store's `showBot`
+  reaches its Host first. Revealing a Bot's chat (search) opens it as a Bot.
+- The renderer's Bots live in `src/components/ide/bots/bot-catalog.ts`, per
+  Host: a catalog listing replaces them, `bots` events change them, and a
+  forgotten Host's go with it. Catalog listings carry `bots`.
+- Changed from the plan: no `AppView` `"bots"` and no persisted view
+  allowlist entry. An `AppView` would render beside a single
+  `activeProjectId` and the project mount loop, so BOT-04 adds a Bots tab to
+  the tab strip instead, standing for the open Bot's Project as the Chats tab
+  does for the open standalone chat's. The Bot's Project then renders
+  through the ordinary `CodeWorkspace`.
+
+Validation: `workspace-document.test.ts` (a Bot shown, closed and removed;
+showing a Bot leaves the standalone chat open and the reverse; a Bot is never
+the standalone draft, never promoted, never a `"standalone"` reveal; an
+emptied Bot keeps its Project), `catalog-actions.test.ts` (a removed Bot's
+Project leaves no terminal or runtime state), `bot-catalog.test.ts`. Lint,
+typecheck and the full suite pass.
+
+Review (gpt-6.2-sol) found, and this task fixed: reordering project tabs
+dropped an open Bot's Project from the workspace; Open Folder on a bot home
+and a restored workspace could leave two Bots open (both now close the other
+of the same kind, with runtime cleanup); a catalog listing in flight could
+undo a newer `bots` event (a listing now never revives a removed Bot,
+replaces a newer copy, or drops one an event added since the last listing);
+the renderer could archive a home chat by hand or when idle; a row without
+timestamps could break sorting. The Bot glossary entry landed.
+
+Remaining/deferred:
+
+- The Bots tab and its sidebar are BOT-04. So is applying this window's own
+  Bot writes: the Host does not echo them, so the create, update and remove
+  actions must apply the returned Bot and refresh the Host's catalog.
+- A bot project's active chat falls back to its home chat, and run chats
+  stay closed until opened from History: BOT-07, with run chats.
 
 ## BOT-04: Bots view
 
@@ -336,7 +380,8 @@ Status: proposed. Depends on BOT-03.
 Problem and trigger: users need a place to create bots, talk to them and
 change their settings.
 
-Scope: `AppView` gains `"bots"`. The view has a list of bots on the reachable
+Scope: a Bots tab in the tab strip stands for the open Bot's Project (see
+BOT-03's result). Its sidebar has a list of bots on the reachable
 Hosts, each with its avatar, name, Host and status (idle, working, waiting on
 its user, failed), read from Chat activity and Chat turn outcome across its
 home chat and live run chats. It has a create dialog (name, Host, Provider
