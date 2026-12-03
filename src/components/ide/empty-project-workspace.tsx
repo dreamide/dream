@@ -1,5 +1,6 @@
 import {
   ArrowRight,
+  Bot as BotIcon,
   Folder,
   FolderOpen,
   FolderTree,
@@ -38,6 +39,8 @@ import { getClientPlatform } from "@/lib/connections/platform";
 import { getConnectedProviders } from "@/lib/ide-defaults";
 import type { ProjectConfig } from "@/types/ide";
 import { getProjectHostId } from "../../../electron/shared/persisted-state-codec.js";
+import { useBots } from "./bots/bot-catalog";
+import { useOpenBots } from "./bots/bots-tab";
 import { ProjectTabIcon } from "./header/project-tab-icon";
 import { useIdeStore } from "./ide-store";
 import { ALL_PROVIDERS } from "./ide-types";
@@ -136,6 +139,9 @@ export const EmptyProjectWorkspace = () => {
   const [recentProjectQuery, setRecentProjectQuery] = useState("");
   const commonT = useTranslations("common");
   const startStandaloneChat = useStartStandaloneChat();
+  const openBots = useOpenBots();
+  const hasBots = useBots().length > 0;
+  const botsT = useTranslations("bots");
   const sshT = useTranslations("sshHosts");
   const forgetClosedProject = useIdeStore((s) => s.forgetClosedProject);
   // The closed project whose removal awaits confirmation.
@@ -288,6 +294,10 @@ export const EmptyProjectWorkspace = () => {
           >
             <MessageSquarePlus className="size-4" />
             {emptyT("startChat")}
+          </Button>
+          <Button onClick={() => void openBots()} size="lg" variant="outline">
+            <BotIcon className="size-4" />
+            {hasBots ? botsT("bots") : botsT("newBot")}
           </Button>
         </div>
 

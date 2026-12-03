@@ -375,7 +375,7 @@ Remaining/deferred:
 
 ## BOT-04: Bots view
 
-Status: proposed. Depends on BOT-03.
+Status: done. Depends on BOT-03.
 
 Problem and trigger: users need a place to create bots, talk to them and
 change their settings.
@@ -405,9 +405,66 @@ Completion criteria:
   cannot be messaged (the same rule as Chat submission).
 - UI inspection in both themes, following the development tools guide.
 
-Validation: none yet.
+Result:
 
-Remaining/deferred: avatars beyond a generated default.
+- The Bots tab (`bots/bots-tab.ts`, `header/project-tabs.tsx`) follows the
+  Chats tab and is named after the open Bot, with its avatar. Its sidebar
+  (`bots/bots-section.tsx` in `projects-panel.tsx`) lists every Bot with its
+  Host and status (`bots/bot-status.ts`: away, waiting, working, failed,
+  idle), then the Bot's chats; its home chat has no archive button. The new
+  tab page has a Bots button (the first Bot, or the create dialog when there
+  is none). Tab cycling includes it.
+- `bots/bot-dialog.tsx` creates a Bot (template, name, Host, model and
+  effort, permission limit, instructions) and edits one (the same fields,
+  instructions read from its `AGENTS.md`, delete with confirmation). Errors
+  are shown in the dialog. It is mounted once in `ide-shell.tsx`.
+- `bots/bot-actions.ts` applies this window's own writes: the Host's answer
+  to the bot catalog, then a reload of that Host's catalog for the Project
+  and chats, and shows a new Bot.
+- A Bot's new model is its Project's model on the Host, and a chat added in
+  a bot project starts on it (`createDefaultChatConfig`).
+- Changed from the plan: the Chat tab is the bot project's ordinary chat
+  panel, and Settings is a dialog rather than a tab. Memory, Schedules and
+  History come with BOT-05 to BOT-07.
+
+Validation: `bot-actions.test.ts`, `bot-status.test.ts`, a Bot's model and
+its new chats (`bot-routes.test.js`, `workspace-document.test.ts`). The
+create dialog was inspected in the running app in both themes (the speed
+choice is hidden, since a Bot keeps none). The sidebar and tab could not be:
+the running development Host predates the Bot routes, and restarting it is
+the user's. Lint, typecheck and the full suite pass.
+
+Review (gpt-6.2-sol) found, and this task fixed:
+- A Bot's permission limit could be exceeded by its chats. The Host now caps
+  every turn of a Bot's chat at its limit (`capBotPermission` in
+  `executeChatRequest`), which BOT-08 builds on.
+- A new model left the home chat on the old one. The Bot's home chat now
+  moves with it in the same write.
+- Saving settings could undo another window's change. A save now sends only
+  the fields changed since the dialog opened.
+- A Bot on an away Host kept the Bots button from the others. It now opens
+  the first Bot on a ready Host, else the create dialog.
+- Status and the Host list used transport rather than readiness. Both now
+  use `isHostReady`, and a chosen Host going away shows an error.
+- A new Bot that could not be shown, and a deleted Bot whose Project stayed
+  open when the reload failed, were silent. The first now shows a toast and
+  the second closes the Project.
+- A write finishing after its dialog was replaced closed the new one.
+- Status was shown by color alone. Rows now show the status as text.
+- The Portuguese strings used European wording. They are now Brazilian.
+
+Remaining/deferred:
+- Avatars beyond a generated default.
+- Native inspection of the Bots sidebar and tab after a restart.
+- The composer still shows a Bot chat's own permission mode above its limit
+  (the Host caps it): BOT-08.
+- Model choices come from the home Host when creating on another, as they do
+  for any chat there.
+- Bots on a Host that is away at startup are unknown until it connects.
+- A catalog listing in flight can still undo a newer project or chat event,
+  as for any Project.
+- A tab drag during which the Bots tab disappears can drop on the wrong
+  index.
 
 ## BOT-05: Memory in turns
 

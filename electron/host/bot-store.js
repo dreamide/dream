@@ -2,7 +2,7 @@
 // (state-writes.js); a Bot's Project, home chat and record are created and
 // removed together, in one transaction.
 import { projectFromRow } from "../shared/persisted-state-codec.js";
-import { applyCatalogChanges } from "./catalog-store.js";
+import { applyCatalogChanges, loadChat } from "./catalog-store.js";
 
 const parseJson = (value, fallback) => {
   try {
@@ -118,7 +118,7 @@ const UPDATABLE = {
  * - `create` `{ project, chat, bot }`: the Bot's Project and home chat (as
  *   catalog changes) and its record, all or nothing.
  * - `update` `{ id, fields }`: the record's changed fields; a new name
- *   renames its Project too.
+ *   renames its Project too, and a new model is its Project's model.
  * - `remove` `{ id }`: its Project, which takes its chats, runs and record
  *   with it.
  *
@@ -191,16 +191,42 @@ export function writeBots(database, operation) {
         )
         .run(...values, now, operation.id);
     }
-    let project = null;
+    let projectChanged = false;
     if (Object.hasOwn(fields, "name") && fields.name !== existing.name) {
       database
         .prepare("UPDATE projects SET name = ?, updated_at = ? WHERE id = ?")
         .run(String(fields.name), now, existing.projectId);
-      project = loadProject(database, existing.projectId);
+      projectChanged = true;
     }
+    // The Project's model is what a new chat in it starts on, and the home
+    // chat, which is the Bot's own conversation, moves to it too.
+    let chats = [];
+    if (
+      ["model", "provider", "reasoningEffort"].some((field) =>
+        Object.hasOwn(fields, field),
+      )
+    ) {
+      const bot = readBot(database, { id: operation.id });
+      const setModel = (table, id) =>
+        database
+          .prepare(
+            `UPDATE ${table} SET metadata = json_set(metadata,
+              '$.modelSelection.provider', ?, '$.modelSelection.model', ?,
+              '$.modelSelection.reasoningEffort', ?), updated_at = ? WHERE id = ?`,
+          )
+          .run(bot.provider, bot.model, bot.reasoningEffort, now, id);
+      setModel("projects", existing.projectId);
+      setModel("chats", existing.homeChatId);
+      projectChanged = true;
+      const home = loadChat(database, existing.homeChatId);
+      if (home) chats = [home];
+    }
+    const project = projectChanged
+      ? loadProject(database, existing.projectId)
+      : null;
     return {
       bot: readBot(database, { id: operation.id }),
-      changes: null,
+      changes: chats.length > 0 ? { chats } : null,
       project,
     };
   }

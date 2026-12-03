@@ -23,7 +23,7 @@ import {
   sweepBotHomes,
   verifyBotHome,
 } from "../host/bot-homes.js";
-import { createBotService } from "../host/bots.js";
+import { capBotPermission, createBotService } from "../host/bots.js";
 import { createHostCatalog } from "../host/catalog.js";
 import { configureHostDataDirectory } from "../host/host-paths.js";
 import { closePersistedStateDatabase } from "../persisted-state.js";
@@ -432,4 +432,58 @@ test("the sweep removes only this host's unowned homes past the grace period", a
   assert.deepEqual(removed, [orphan]);
   assert.equal(await exists(owned), true);
   assert.equal(await exists(foreign), true);
+});
+
+test("a new model for a bot is its project's model, which new chats start on", async () => {
+  const { call, catalog, events } = await setup();
+  const { bot } = (await call("/api/bots", createInput)).body;
+
+  await call("/api/bots/update", {
+    id: bot.id,
+    model: "claude-opus-4-1",
+    provider: "anthropic",
+    reasoningEffort: "high",
+  });
+
+  const project = (await catalog.list()).projects.find(
+    ({ id }) => id === bot.projectId,
+  );
+  assert.equal(project.provider, "anthropic");
+  assert.equal(project.model, "claude-opus-4-1");
+  assert.equal(project.reasoningEffort, "high");
+  const changed = events.filter(({ kind }) => kind === "changes").at(-1);
+  assert.equal(changed.projects[0].model, "claude-opus-4-1");
+  // The home chat, the Bot's own conversation, moves to it too.
+  const homeChat = await catalog.getChat(bot.homeChatId);
+  assert.equal(homeChat.provider, "anthropic");
+  assert.equal(homeChat.model, "claude-opus-4-1");
+  assert.equal(homeChat.reasoningEffort, "high");
+  assert.deepEqual(
+    changed.chats.map(({ id }) => id),
+    [bot.homeChatId],
+  );
+
+  // A change that leaves the model alone leaves the project alone.
+  const before = events.length;
+  await call("/api/bots/update", { id: bot.id, permissionLimit: "ask" });
+  assert.equal(
+    events.slice(before).some(({ kind }) => kind === "changes"),
+    false,
+  );
+});
+
+test("a Bot's limit caps the permission its turns ask for", () => {
+  assert.equal(capBotPermission("full-access", "ask"), "ask");
+  assert.equal(capBotPermission("ask", "full-access"), "ask");
+  assert.equal(
+    capBotPermission("auto-accept-edits", "auto-accept-edits"),
+    "auto-accept-edits",
+  );
+  // An unknown or missing mode never slips past the limit.
+  assert.equal(capBotPermission("yolo", "ask"), "ask");
+  assert.equal(capBotPermission(undefined, "ask"), "ask");
+  assert.equal(
+    capBotPermission("full-access", "nonsense"),
+    "auto-accept-edits",
+  );
 });

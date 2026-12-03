@@ -19,6 +19,7 @@ import { cn } from "@/lib/utils";
 import { ConnectionBanner } from "../remote/connection-banner";
 import { startActivityNotifications } from "./activity-notifications";
 import { AppScreenshotToast } from "./app-screenshot-toast";
+import { BotDialog } from "./bots/bot-dialog";
 import { ChatRuntimeHost } from "./chat/chat-runtime-host";
 import { ChatSearchDialog } from "./chat-search-dialog";
 import { chatTurnOutcomes } from "./chat-turn-outcome";
@@ -372,6 +373,7 @@ export const IdeShell = () => {
       <AppScreenshotToast />
       {stateHydrated ? <ChatSearchDialog /> : null}
       {stateHydrated ? <OpenProjectDialog /> : null}
+      {stateHydrated ? <BotDialog /> : null}
       <SshPromptDialog />
       <Toaster />
     </div>

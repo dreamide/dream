@@ -1315,3 +1315,27 @@ test("restore keeps one open standalone project of each kind", () => {
   assert.ok(restored.closedProjects.some((project) => project.id === bobId));
   assert.equal(restored.activeProjectId, annId);
 });
+
+test("a Bot's new chat starts on the Bot's model, not the default one", () => {
+  const { bobId, doc } = botsDoc();
+  const withModel = {
+    ...doc,
+    projects: doc.projects.map((project) =>
+      project.id === bobId
+        ? {
+            ...project,
+            model: "claude-opus-4-1",
+            provider: "anthropic" as const,
+            reasoningEffort: "high" as const,
+          }
+        : project,
+    ),
+  };
+  const { chatId, doc: next } = workspace.addChat(withModel, SETTINGS, bobId, {
+    forceNew: true,
+  });
+  const added = next.chats.find((chat) => chat.id === chatId);
+  assert.equal(added?.provider, "anthropic");
+  assert.equal(added?.model, "claude-opus-4-1");
+  assert.equal(added?.reasoningEffort, "high");
+});

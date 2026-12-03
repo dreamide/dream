@@ -2,7 +2,7 @@
 // followed again from the start, run one at a time per chat, stop only when
 // told, and are saved to the catalog as they run.
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { Hono } from "hono";
@@ -357,4 +357,57 @@ test("a running turn is saved as it goes, the request once, then only the messag
       .filter((event) => event.kind === "transcript")
       .every((event) => event.messageCount === 4),
   );
+});
+
+test("a Bot's turn never runs with more permission than the Bot's limit", async () => {
+  const { app, catalog } = await setup();
+  const home = path.join(directory, "bot-home");
+  await mkdir(home);
+  const now = new Date().toISOString();
+  await catalog.writeBot({
+    bot: {
+      id: "b1",
+      model: "m",
+      name: "Ann",
+      permissionLimit: "ask",
+      provider: "openai",
+    },
+    chat: {
+      createdAt: now,
+      id: "cb",
+      projectId: "pb",
+      title: "Ann",
+      updatedAt: now,
+    },
+    project: {
+      id: "pb",
+      name: "Ann",
+      path: home,
+      standalone: { botId: "b1", createdAt: now, kind: "bot" },
+    },
+    type: "create",
+  });
+
+  const response = await app.request("/api/chat", {
+    body: JSON.stringify({
+      chatId: "cb",
+      checkpointsEnabled: false,
+      messages: [
+        { id: "u1", parts: [{ text: "Go", type: "text" }], role: "user" },
+      ],
+      model: "m",
+      permissionMode: "full-access",
+      projectPath: home,
+      provider: "openai",
+    }),
+    headers: { "Content-Type": "application/json" },
+    method: "POST",
+  });
+  assert.equal(response.status, 200);
+  await waitFor(() => gate.options !== null);
+  assert.equal(gate.options.permissionMode, "ask");
+  await response.body.cancel();
+  await waitFor(() => gate.release !== null);
+  gate.release();
+  await waitFor(() => !turns.isRunning("cb"));
 });

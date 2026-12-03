@@ -25,6 +25,23 @@ export const BOT_PERMISSION_LIMITS = Object.freeze([
 
 export const DEFAULT_BOT_PERMISSION_LIMIT = "auto-accept-edits";
 
+/**
+ * The permission mode a Bot's turn runs with: the one asked for, or its
+ * limit when that asks for more. An unknown mode is treated as the most.
+ */
+export const capBotPermission = (requested, limit) => {
+  const rank = (mode) => {
+    const index = BOT_PERMISSION_LIMITS.indexOf(mode);
+    return index < 0 ? BOT_PERMISSION_LIMITS.length : index;
+  };
+  const cap = BOT_PERMISSION_LIMITS.includes(limit)
+    ? limit
+    : DEFAULT_BOT_PERMISSION_LIMIT;
+  return rank(requested) <= rank(cap) && requested !== undefined
+    ? requested
+    : cap;
+};
+
 /** How long a removal waits for its Bot's stopped turns to settle. */
 const STOP_SETTLE_MS = 15_000;
 

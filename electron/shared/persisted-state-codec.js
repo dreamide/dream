@@ -1136,7 +1136,11 @@ export const createChatConfig = (project, overrides) => {
  * @returns {ChatConfig}
  */
 export const createDefaultChatConfig = (project, settings, overrides) => {
-  const selection = getDefaultModelSelection(settings);
+  // A Bot's chats start on the Bot's model, which its Project carries.
+  const selection =
+    project.standalone?.kind === "bot"
+      ? { ...getDefaultModelSelection(settings), model: "" }
+      : getDefaultModelSelection(settings);
   return createChatConfig(project, {
     model: selection.model || project.model,
     modelSpeed: selection.model ? selection.modelSpeed : project.modelSpeed,

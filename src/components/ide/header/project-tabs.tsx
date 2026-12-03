@@ -1,4 +1,10 @@
-import { FolderTree, MessageSquare, Plus, Server } from "lucide-react";
+import {
+  Bot as BotIcon,
+  FolderTree,
+  MessageSquare,
+  Plus,
+  Server,
+} from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
@@ -14,6 +20,9 @@ import { useUiStore } from "@/lib/ui-store";
 import { cn } from "@/lib/utils";
 import type { ProjectIconInfo } from "@/types/ide";
 import { getProjectHostId } from "../../../../electron/shared/persisted-state-codec.js";
+import { BotAvatar } from "../bots/bot-avatar";
+import { useBotOfProject } from "../bots/bot-catalog";
+import { BOTS_TAB_ID } from "../bots/bots-tab";
 import {
   chatIdsWaitingOnUser,
   projectIdsWithRunningChats,
@@ -21,7 +30,7 @@ import {
 } from "../chat-activity";
 import { useChatTurnOutcomes } from "../chat-turn-outcome";
 import { useIdeStore } from "../ide-store";
-import { isStandaloneChatProject } from "../project-kind";
+import { isBotProject, isStandaloneChatProject } from "../project-kind";
 import { useHostChoices } from "../ssh/use-host-choices";
 import { CHATS_TAB_ID, useOpenChatsTab } from "../standalone-chats";
 import {
@@ -152,6 +161,12 @@ export const ProjectTabs = () => {
     () => openProjects.find(isStandaloneChatProject) ?? null,
     [openProjects],
   );
+  const openBotProject = useMemo(
+    () => openProjects.find(isBotProject) ?? null,
+    [openProjects],
+  );
+  const openBot = useBotOfProject(openBotProject?.id ?? null);
+  const botsT = useTranslations("bots");
   const standaloneProjectIds = useMemo(
     () =>
       new Set(
@@ -164,6 +179,8 @@ export const ProjectTabs = () => {
   const activeProjectId = useIdeStore((s) => s.activeProjectId);
   const chatsTabActive =
     openStandalone !== null && openStandalone.id === activeProjectId;
+  const botsTabActive =
+    openBotProject !== null && openBotProject.id === activeProjectId;
   const openChatsTab = useOpenChatsTab();
   const setActiveProjectId = useIdeStore((s) => s.setActiveProjectId);
   const setProjects = useIdeStore((s) => s.setProjects);
@@ -311,6 +328,69 @@ export const ProjectTabs = () => {
     standaloneProjectIds,
   ]);
 
+  const botsTabItem = useMemo<ProjectTabItem | null>(() => {
+    // The Bots tab stands for the open Bot's Project, named after the Bot.
+    if (!openBotProject) return null;
+    const awaitingAnswer = awaitingAnswerProjectIds.has(openBotProject.id);
+    const completed =
+      !botsTabActive && completedProjectIds.has(openBotProject.id);
+    const activeChatPalette =
+      chats.find(
+        (chat) =>
+          chat.id === openBotProject.ui.activeChatId && chat.deletedAt === null,
+      )?.sparklesPalette ?? DEFAULT_SPARKLES_PALETTE;
+    const name = openBot?.name ?? openBotProject.name;
+    return {
+      awaitingAnswer,
+      completed,
+      id: BOTS_TAB_ID,
+      label: name,
+      leading: (
+        <span
+          className="flex size-4 shrink-0 items-center justify-center self-center leading-none"
+          key={awaitingAnswer ? "awaiting" : completed ? "completed" : "bot"}
+        >
+          {awaitingAnswer ? (
+            <StatusDot
+              aria-label={projectsT("projectAwaitingAnswer")}
+              color="amber"
+            />
+          ) : completed ? (
+            <StatusDot
+              aria-label={projectsT("projectFinishedProcessing")}
+              color="green"
+            />
+          ) : openBot ? (
+            <BotAvatar bot={openBot} className="size-4 text-[0.5rem]" />
+          ) : (
+            <BotIcon
+              aria-label={botsT("bots")}
+              className="size-3.5 text-muted-foreground"
+            />
+          )}
+        </span>
+      ),
+      path: "",
+      sparklesPalette:
+        activeChatPalette === "accent"
+          ? accentSparklesPalette
+          : activeChatPalette,
+      streaming: runningProjectIds.has(openBotProject.id),
+      worktreeBranch: null,
+    };
+  }, [
+    accentSparklesPalette,
+    awaitingAnswerProjectIds,
+    botsT,
+    botsTabActive,
+    chats,
+    completedProjectIds,
+    openBot,
+    openBotProject,
+    projectsT,
+    runningProjectIds,
+  ]);
+
   const projectTabItems = useMemo<ProjectTabItem[]>(
     () =>
       projects.map((project) => {
@@ -419,23 +499,27 @@ export const ProjectTabs = () => {
   );
 
   const tabItems = useMemo(
-    () => (chatsTabItem ? [chatsTabItem, ...projectTabItems] : projectTabItems),
-    [chatsTabItem, projectTabItems],
+    () => [
+      ...(chatsTabItem ? [chatsTabItem] : []),
+      ...(botsTabItem ? [botsTabItem] : []),
+      ...projectTabItems,
+    ],
+    [botsTabItem, chatsTabItem, projectTabItems],
   );
 
-  // The Chats tab, when open, stays first: a move to or from it is ignored,
-  // and every open standalone project (the Chats tab's, a Bot's) keeps its
-  // place after the project tabs.
+  // The Chats and Bots tabs, when open, stay first: a move to or from them
+  // is ignored, and every open standalone project (the Chats tab's, a
+  // Bot's) keeps its place after the project tabs.
   const handleProjectReorder = useCallback(
     (fromIndex: number, toIndex: number) => {
-      const offset = openStandalone ? 1 : 0;
+      const offset = (openStandalone ? 1 : 0) + (openBotProject ? 1 : 0);
       if (fromIndex < offset || toIndex < offset) return;
       setProjects([
         ...moveTabItem(projects, fromIndex - offset, toIndex - offset),
         ...openProjects.filter((project) => project.standalone),
       ]);
     },
-    [openProjects, openStandalone, projects, setProjects],
+    [openBotProject, openProjects, openStandalone, projects, setProjects],
   );
 
   const handleCloseChatsTab = useCallback(() => {
@@ -448,17 +532,31 @@ export const ProjectTabs = () => {
         void openChatsTab();
         return;
       }
+      if (id === BOTS_TAB_ID) {
+        if (openBotProject) setActiveProjectId(openBotProject.id);
+        return;
+      }
       setActiveProjectId(id);
     },
-    [openChatsTab, setActiveProjectId],
+    [openBotProject, openChatsTab, setActiveProjectId],
   );
+
+  /** The two tabs that stand for a standalone project. */
+  const isStandaloneTab = (id: string) =>
+    id === CHATS_TAB_ID || id === BOTS_TAB_ID;
 
   return (
     <>
       <div className="min-w-0 flex-1 [-webkit-app-region:drag]">
         {appReady ? (
           <StandardTabs
-            activeId={chatsTabActive ? CHATS_TAB_ID : activeProjectId}
+            activeId={
+              chatsTabActive
+                ? CHATS_TAB_ID
+                : botsTabActive
+                  ? BOTS_TAB_ID
+                  : activeProjectId
+            }
             after={
               projectTabItems.length > 0 ? (
                 <Button
@@ -474,24 +572,28 @@ export const ProjectTabs = () => {
               ) : null
             }
             ariaLabel={projectsT("projects")}
-            // Its menu would hold only Close, so the Chats tab gets the
-            // close button; project tabs close from their actions menu.
-            canClose={(project) => project.id === CHATS_TAB_ID}
+            // Their menu would hold only Close, so the Chats and Bots tabs
+            // get the close button; project tabs close from their actions
+            // menu.
+            canClose={(project) => isStandaloneTab(project.id)}
             interactiveClassName="[-webkit-app-region:no-drag]"
             items={tabItems}
             onActivate={handleActivate}
             onClose={(id) => {
               if (id === CHATS_TAB_ID) handleCloseChatsTab();
+              if (id === BOTS_TAB_ID && openBotProject) {
+                closeProject(openBotProject.id);
+              }
             }}
             onDoubleClick={(project) => {
-              if (project.id === CHATS_TAB_ID) return;
+              if (isStandaloneTab(project.id)) return;
               setOpenProjectMenuId(null);
               setEditTarget({ id: project.id, name: project.label });
               setEditValue(project.label);
             }}
             onReorder={handleProjectReorder}
             renderActions={(project) =>
-              project.id === CHATS_TAB_ID ? null : (
+              isStandaloneTab(project.id) ? null : (
                 <ProjectActionsMenu
                   closeProject={closeProject}
                   destinations={editorDestinations(project)}

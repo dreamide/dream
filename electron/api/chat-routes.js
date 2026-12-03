@@ -1,5 +1,6 @@
 import { promises as fs } from "node:fs";
 import { z } from "zod";
+import { capBotPermission } from "../host/bots.js";
 import { restoreChatFolder } from "../host/chat-folders.js";
 import { HOST_ROUTES } from "../shared/host-routes.js";
 import { attachBrowser } from "./chat/browser-attach.js";
@@ -209,7 +210,7 @@ export async function executeChatRequest(
     projectReferences,
     projectPath,
     projectId,
-    permissionMode,
+    permissionMode: requestedPermissionMode,
     provider: providerId,
     reasoningEffort,
     reasoningLabel,
@@ -229,6 +230,16 @@ export async function executeChatRequest(
           projectId,
         })
       : null) ?? projectPath;
+
+  // A Bot's turns never act beyond its permission limit, whatever the
+  // chat asks for.
+  const bot =
+    catalog?.getBotByChat && resolvedChatId
+      ? await catalog.getBotByChat(resolvedChatId)
+      : null;
+  const permissionMode = bot
+    ? capBotPermission(requestedPermissionMode, bot.permissionLimit)
+    : requestedPermissionMode;
 
   const projectPathError = await validateProjectPath(resolvedProjectPath);
   if (projectPathError) {

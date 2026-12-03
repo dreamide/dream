@@ -69,11 +69,14 @@ export const ModelSelectionControl = ({
   groups,
   id,
   onChange,
+  showSpeed = true,
   value,
 }: {
   groups: ModelSelectionGroup[];
   id: string;
   onChange: (next: ModelSelectionValue) => void;
+  /** False for a choice that keeps no speed. */
+  showSpeed?: boolean;
   value: ModelSelectionValue;
 }) => {
   const modelT = useTranslations("models");
@@ -179,7 +182,7 @@ export const ModelSelectionControl = ({
         </Select>
       ) : null}
 
-      {modelSpeedOptions.length > 0 ? (
+      {showSpeed && modelSpeedOptions.length > 0 ? (
         <Select
           onValueChange={(speed) =>
             onChange({ ...value, modelSpeed: speed as ModelSpeed })
