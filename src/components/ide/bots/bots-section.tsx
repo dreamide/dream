@@ -1,7 +1,7 @@
 // The Bots tab's sidebar section: every Bot this window knows, with its
 // status, the one shown marked; choosing one shows it, and each has its
 // settings a click away. New Bots start here.
-import { Plus, Settings2 } from "lucide-react";
+import { Brain, Plus, Settings2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -63,6 +63,7 @@ export const BotsSection = ({
   const statuses = useBotStatuses(bots);
   const hostChoices = useHostChoices();
   const showBot = useIdeStore((state) => state.showBot);
+  const openProjectFile = useIdeStore((state) => state.openProjectFile);
   const statusLabel = useBotStatusLabel();
   const hostLabel = (hostId: string) =>
     hostId === LOCAL_HOST_ID
@@ -142,6 +143,21 @@ export const BotsSection = ({
           );
         })}
       </ul>
+      {/* The shown Bot's memory, in the explorer and the file editor. */}
+      <Button
+        className="w-full justify-start gap-2 px-2 font-normal text-muted-foreground hover:text-foreground"
+        onClick={() => {
+          openProjectFile(activeProjectId, "memory/MEMORY.md");
+          onSelect?.();
+        }}
+        size="sm"
+        title={t("openMemory")}
+        type="button"
+        variant="ghost"
+      >
+        <Brain className="size-4" />
+        {t("memory")}
+      </Button>
     </section>
   );
 };

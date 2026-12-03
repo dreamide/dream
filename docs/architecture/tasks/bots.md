@@ -468,7 +468,7 @@ Remaining/deferred:
 
 ## BOT-05: Memory in turns
 
-Status: proposed. Depends on BOT-01 (questions 1 and 2) and BOT-02.
+Status: done. Depends on BOT-01 (questions 1 and 2) and BOT-02.
 
 Problem and trigger: a bot is only persistent if every turn starts from what
 it learned before. Telling the agent in `AGENTS.md` to read its memory is not
@@ -505,10 +505,63 @@ Completion criteria:
 - Turn-prompt tests cover the fresh, resumed, changed-memory and over-cap
   cases.
 
-Validation: none yet.
+Result:
 
-Remaining/deferred: a review queue for memory a bot proposes (as in Grok
-Bot's team bots), and search over memory.
+- `electron/host/bot-context.js` reads a Bot's context from its home: its
+  instructions (`AGENTS.md`), its memory index (`memory/MEMORY.md`, at most
+  8 KiB, cut on a character with a note telling the Bot to shorten it) and
+  the rules for keeping memory. Its fingerprint is the SHA-256 of the text.
+  Both files are read through `readBotHomeFile` (`bot-homes.js`), which reads
+  only a regular file reached without a link or junction on the way, and
+  checks the path again once the file is open.
+- `executeChatRequest` offers it to the Provider session
+  (`offerBotContext`), which says whether a resumed session needs it: always
+  with `botContext: "always"` (scheduled runs, BOT-06), otherwise when the
+  session holds another version or none. The adapter passes it to the Turn
+  prompt as `sessionContext`, and the Turn prompt decides once the adapter
+  knows whether it resumed: a fresh or reconstructed turn always leads with
+  it, so a resume that fails over to a fresh session still gets it. Agent
+  command turns carry none.
+- The Provider session records the fingerprint its session now holds, from
+  how the turn actually started: given on a turn that did not resume, given
+  or already held on one that did, and none when a resume came back as
+  another session without it.
+- The Bots sidebar has a Memory entry that opens `memory/MEMORY.md` in the
+  explorer and file editor, which list the rest of `memory/`.
+- Changed from the plan: the rules for keeping memory are in the Bot context
+  rather than seeded into `AGENTS.md`, so editing the instructions cannot
+  lose them and Grok, which does not read `AGENTS.md`, gets them too. The
+  Memory entry is a sidebar button, not a tab. The context is a Turn prompt
+  input of its own rather than part of `projectReferencesPrompt`.
+
+Review (gpt-6.2-sol): fixed a link or junction at `memory/` being followed
+(and the open-after-check race), the context being lost on a resume that
+failed over to a fresh session, a resumed-elsewhere session (Antigravity
+reporting another conversation) being credited with it, and short reads.
+Not taken: delivery is still credited when an adapter fails after starting
+its session but before sending the prompt (rare; the next change to memory
+resends it); the instructions helper still drops a leading `#` title line,
+which is the generated name heading; terminal sessions in the home do not
+get the memory rules.
+
+Validation: `bot-context.test.js` (contents, an empty home, the cap on a
+multi-byte character, a linked index, a junction at `memory/`, the
+fingerprint), `turn-prompt.test.js` (the session context on fresh, resumed
+and failed-over turns), `provider-session.test.js` (the send decision and
+what a session holds across unchanged, changed, scheduled, failed-over,
+resumed-elsewhere and unoffered turns), `chat-turn-routes.test.js` (three
+turns of a Bot's chat: fresh, resumed with the same memory, resumed after the
+memory changed). Lint, typecheck and the full suite pass. Not validated: the
+per-Provider run through the running app, which needs the development Host
+restarted with the Bot routes.
+
+Remaining/deferred:
+
+- A review queue for memory a bot proposes (as in Grok Bot's team bots), and
+  search over memory.
+- Providers that read `AGENTS.md` themselves get the instructions twice on a
+  fresh turn; dropping them per Provider would save about their length.
+- The per-Provider validation in the running app.
 
 ## BOT-06: Schedules and the bot scheduler
 

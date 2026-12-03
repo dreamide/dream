@@ -1,5 +1,6 @@
 import { promises as fs } from "node:fs";
 import { z } from "zod";
+import { readBotContext } from "../host/bot-context.js";
 import { capBotPermission } from "../host/bots.js";
 import { restoreChatFolder } from "../host/chat-folders.js";
 import { HOST_ROUTES } from "../shared/host-routes.js";
@@ -193,11 +194,20 @@ export const registerChatRoutes = (
 /**
  * Runs one chat request. `requestSaved`: the request's messages are already
  * in the catalog as they are (a Chat run saved its submission), so the turn
- * saves only the message it writes.
+ * saves only the message it writes. `botContext: "always"` gives a Bot's
+ * turn its Bot context even when its session already has it (a scheduled
+ * run).
  */
 export async function executeChatRequest(
   data,
-  { catalog, signal, onChunk, orchestration, requestSaved = false },
+  {
+    catalog,
+    signal,
+    onChunk,
+    orchestration,
+    requestSaved = false,
+    botContext: botContextMode = "when-needed",
+  },
 ) {
   const {
     chatId,
@@ -310,6 +320,18 @@ export async function executeChatRequest(
     responseMessageMetadata.checkpointId = checkpointId;
   }
 
+  // A Bot's turn starts from its instructions and memory when its session
+  // may not have them (bot-context.js); the adapter's Turn prompt decides,
+  // once it knows whether it resumed. An Agent command runs in the agent's
+  // own session and carries none.
+  const sessionContext =
+    bot && !agentCommand
+      ? providerSession.offerBotContext(
+          await readBotContext(resolvedProjectPath, bot),
+          { always: botContextMode === "always" },
+        )
+      : null;
+
   // `$skill` mentions in the latest user message become whatever the
   // provider expands natively (see skill-dispatch.js): nothing, an
   // instruction part, or a slash prefix on the prompt. A message that is an
@@ -347,6 +369,7 @@ export async function executeChatRequest(
           formatProjectReferencesForPrompt(projectReferences) || null,
         reasoningEffort,
         resumeSessionId: providerSession.resumeSessionId,
+        sessionContext,
         sessionHandoff: providerSession.handoff,
         responseMessageMetadata,
         skillSlashCommand: skillDispatch?.slashCommand,

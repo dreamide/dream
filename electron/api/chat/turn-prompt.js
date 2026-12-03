@@ -345,27 +345,43 @@ export const buildLatestUserPrompt = (
  * the latest user message, with the handoff after the references; a turn
  * that did not resume carries the whole history and the references alone.
  *
+ *
+ * `sessionContext` is what a provider session must hold, such as a Bot's
+ * context (bot-context.js): it leads the references on a turn that did not
+ * resume, and on a resumed one only when `onResume` says the session lacks
+ * it. Deciding here, after the adapter knows whether it resumed, means a
+ * resume that falls back to a fresh session still gets it.
+ *
  * @param {{ resumed: boolean, messages: any[],
- *   projectReferencesPrompt?: string | null, sessionHandoff?: string | null }} options
+ *   projectReferencesPrompt?: string | null, sessionHandoff?: string | null,
+ *   sessionContext?: { text: string, onResume: boolean } | null }} options
  * @returns {{ resumed: boolean, messages: any[], context: string | null }}
  */
 export const decideTurnContent = ({
   messages,
   projectReferencesPrompt = null,
   resumed,
+  sessionContext = null,
   sessionHandoff = null,
-}) =>
-  resumed
+}) => {
+  const lead =
+    sessionContext && (!resumed || sessionContext.onResume)
+      ? sessionContext.text
+      : null;
+  const references =
+    [lead, projectReferencesPrompt].filter(Boolean).join("\n\n") || null;
+  return resumed
     ? {
-        context: withSessionHandoff(projectReferencesPrompt, sessionHandoff),
+        context: withSessionHandoff(references, sessionHandoff),
         messages: [getLatestUserMessage(messages)].filter(Boolean),
         resumed: true,
       }
     : {
-        context: projectReferencesPrompt || null,
+        context: references,
         messages,
         resumed: false,
       };
+};
 
 /**
  * The text a text-prompt provider is sent for this turn.
@@ -381,6 +397,7 @@ export const decideTurnContent = ({
  *   messages: any[],
  *   projectPath: string,
  *   projectReferencesPrompt?: string | null,
+ *   sessionContext?: { text: string, onResume: boolean } | null,
  *   sessionHandoff?: string | null,
  *   currentTurnAttachments?: string | null,
  *   skillSlashCommand?: string | null,
@@ -395,6 +412,7 @@ export const buildTurnPrompt = ({
   projectPath,
   projectReferencesPrompt = null,
   resumed,
+  sessionContext = null,
   sessionHandoff = null,
   skillSlashCommand = null,
 }) => {
@@ -402,6 +420,7 @@ export const buildTurnPrompt = ({
     messages,
     projectReferencesPrompt,
     resumed,
+    sessionContext,
     sessionHandoff,
   });
   const plain = form.plain === true;

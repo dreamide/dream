@@ -2,7 +2,7 @@
 // followed again from the start, run one at a time per chat, stop only when
 // told, and are saved to the catalog as they run.
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { Hono } from "hono";
@@ -41,7 +41,7 @@ vi.mock("./providers/registry.js", async () => {
           label: "Test",
           messages,
           model: "m",
-          projectPath: "/p",
+          projectPath: options.projectPath,
           provider: "openai",
           responseMessageMetadata,
         });
@@ -359,10 +359,11 @@ test("a running turn is saved as it goes, the request once, then only the messag
   );
 });
 
-test("a Bot's turn never runs with more permission than the Bot's limit", async () => {
+test("a Bot's turn is capped at its limit and starts from its instructions and memory", async () => {
   const { app, catalog } = await setup();
   const home = path.join(directory, "bot-home");
-  await mkdir(home);
+  await mkdir(path.join(home, "memory"), { recursive: true });
+  await writeFile(path.join(home, "memory", "MEMORY.md"), "- prefers tea\n");
   const now = new Date().toISOString();
   await catalog.writeBot({
     bot: {
@@ -388,26 +389,65 @@ test("a Bot's turn never runs with more permission than the Bot's limit", async 
     type: "create",
   });
 
-  const response = await app.request("/api/chat", {
-    body: JSON.stringify({
-      chatId: "cb",
-      checkpointsEnabled: false,
-      messages: [
-        { id: "u1", parts: [{ text: "Go", type: "text" }], role: "user" },
-      ],
-      model: "m",
-      permissionMode: "full-access",
-      projectPath: home,
-      provider: "openai",
-    }),
-    headers: { "Content-Type": "application/json" },
-    method: "POST",
-  });
-  assert.equal(response.status, 200);
-  await waitFor(() => gate.options !== null);
-  assert.equal(gate.options.permissionMode, "ask");
-  await response.body.cancel();
-  await waitFor(() => gate.release !== null);
-  gate.release();
-  await waitFor(() => !turns.isRunning("cb"));
+  const turn = async (messages) => {
+    gate.options = null;
+    gate.release = null;
+    const response = await app.request("/api/chat", {
+      body: JSON.stringify({
+        chatId: "cb",
+        checkpointsEnabled: false,
+        messages,
+        model: "m",
+        permissionMode: "full-access",
+        projectPath: home,
+        provider: "openai",
+      }),
+      headers: { "Content-Type": "application/json" },
+      method: "POST",
+    });
+    assert.equal(response.status, 200);
+    await waitFor(() => gate.options !== null);
+    const options = gate.options;
+    await response.body.cancel();
+    await waitFor(() => gate.release !== null);
+    gate.release();
+    await waitFor(() => !turns.isRunning("cb"));
+    await waitFor(writesSettled);
+    return options;
+  };
+  const ask = async (id, text) => [
+    ...(await transcriptOf(catalog, "cb")),
+    { id, parts: [{ text, type: "text" }], role: "user" },
+  ];
+  const held = async () =>
+    (await catalog.providerSession("cb", "openai"))?.botContextFingerprint;
+
+  const first = await turn([
+    { id: "u1", parts: [{ text: "Go", type: "text" }], role: "user" },
+  ]);
+  assert.equal(first.permissionMode, "ask");
+  // The Bot's instructions and memory go to the Turn prompt, which gives
+  // them to every session that starts fresh.
+  assert.equal(first.projectReferencesPrompt, null);
+  assert.match(first.sessionContext.text, /^<bot name="Ann">/);
+  assert.match(
+    first.sessionContext.text,
+    /<memory>\n- prefers tea\n<\/memory>/,
+  );
+  // Its session keeps which context it was given.
+  const given = await held();
+  assert.equal(given?.length, 64);
+
+  // The same session, with the same memory: not given it again.
+  const second = await turn(await ask("u2", "Again"));
+  assert.equal(second.resumeSessionId, "session-42");
+  assert.equal(second.sessionContext.onResume, false);
+  assert.equal(await held(), given);
+
+  // The memory changed: given the new version.
+  await writeFile(path.join(home, "memory", "MEMORY.md"), "- prefers coffee\n");
+  const third = await turn(await ask("u3", "Once more"));
+  assert.equal(third.resumeSessionId, "session-42");
+  assert.equal(third.sessionContext.onResume, true);
+  assert.match(third.sessionContext.text, /prefers coffee/);
 });

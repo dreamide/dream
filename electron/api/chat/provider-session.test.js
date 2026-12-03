@@ -444,3 +444,102 @@ describe("keeping the session a turn reported", () => {
     await session.record(answer);
   });
 });
+
+describe("the Bot context a session holds", () => {
+  const messages = [...prefix, message("3", "user", "next")];
+  const answer = (metadata) =>
+    message("4", "assistant", "ok", {
+      metadata: {
+        remoteConversationId: "native",
+        remoteConversationModel: "m",
+        remoteConversationProjectPath: "/work",
+        ...metadata,
+      },
+    });
+  const held = (catalog) => catalog.saved.at(-1).session.botContextFingerprint;
+
+  const context = (fingerprint) => ({
+    fingerprint,
+    text: `ctx ${fingerprint}`,
+  });
+  const holding = (fingerprint) =>
+    createCatalog({
+      session: savedSession({ botContextFingerprint: fingerprint }),
+    });
+
+  test("a resumed session that holds this context is not given it again, and keeps it", async () => {
+    const catalog = holding("same");
+    const session = await start({ catalog, messages });
+    assert.deepEqual(session.offerBotContext(context("same")), {
+      onResume: false,
+      text: "ctx same",
+    });
+    await session.record(
+      answer({
+        contextTransfer: session.started({ resumed: true }).contextTransfer,
+      }),
+    );
+    assert.equal(held(catalog), "same");
+  });
+
+  test("a resumed session that holds another version is given this one", async () => {
+    const catalog = holding("old");
+    const session = await start({ catalog, messages });
+    assert.equal(session.offerBotContext(context("new")).onResume, true);
+    await session.record(
+      answer({
+        contextTransfer: session.started({ resumed: true }).contextTransfer,
+      }),
+    );
+    assert.equal(held(catalog), "new");
+  });
+
+  test("a scheduled run gives it even to a session that holds it", async () => {
+    const session = await start({ catalog: holding("same"), messages });
+    assert.equal(
+      session.offerBotContext(context("same"), { always: true }).onResume,
+      true,
+    );
+  });
+
+  test("a resume that fell back to a fresh session was given it by the Turn prompt", async () => {
+    const catalog = holding("same");
+    const session = await start({ catalog, messages });
+    session.offerBotContext(context("same"));
+    await session.record(
+      answer({
+        contextTransfer: session.started({ resumed: false }).contextTransfer,
+      }),
+    );
+    assert.equal(held(catalog), "same");
+  });
+
+  test("a resume that came back as another session, not given it, holds none", async () => {
+    const catalog = holding("same");
+    const session = await start({ catalog, messages });
+    session.offerBotContext(context("same"));
+    await session.record(
+      answer({
+        contextTransfer: session.started({ resumed: true }).contextTransfer,
+        remoteConversationId: "other",
+      }),
+    );
+    assert.equal(held(catalog), undefined);
+  });
+
+  test("a fresh session is always given it", async () => {
+    const session = await start({ messages: [message("1", "user", "hi")] });
+    assert.equal(session.offerBotContext(context("a")).onResume, true);
+  });
+
+  test("a turn offered none records none", async () => {
+    const catalog = holding("old");
+    const session = await start({ catalog, messages });
+    await session.record(
+      answer({
+        contextTransfer: session.started({ resumed: true }).contextTransfer,
+      }),
+    );
+    assert.equal(held(catalog), undefined);
+  });
+});

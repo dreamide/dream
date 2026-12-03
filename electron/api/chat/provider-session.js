@@ -6,6 +6,7 @@
 //
 //   const session = await startProviderSession({ ... })   before the turn
 //   session.resumeSessionId / session.handoff             the instruction
+//   session.offerBotContext(context)                      a Bot's context
 //   session.started({ resumed, reason })                  the adapter's report
 //   session.record(finalMessage)                          after the turn
 //
@@ -170,11 +171,30 @@ export async function startProviderSession({
     }
   }
 
+  // A resumed session holds the Bot context it was last given (bot-context.js).
+  const sessionBotContext =
+    resumeSessionId && saved ? (saved.botContextFingerprint ?? null) : null;
+  let offeredBotContext = null;
+
   return {
     /** The native session the adapter resumes, or `null` to start fresh. */
     resumeSessionId,
     /** What a resumed prompt adds about the turns the provider missed. */
     handoff,
+
+    /**
+     * Offers this turn a Bot context `{ text, fingerprint }`, returning the
+     * Turn prompt's `sessionContext`: a fresh session is always given it,
+     * a resumed one only when it holds another version, or with `always`
+     * (a scheduled run, which starts from it every time).
+     */
+    offerBotContext({ text, fingerprint }, { always = false } = {}) {
+      offeredBotContext = {
+        fingerprint,
+        onResume: always || sessionBotContext !== fingerprint,
+      };
+      return { text, onResume: offeredBotContext.onResume };
+    },
 
     /**
      * The adapter's report of how the turn started; returns the metadata
@@ -214,6 +234,23 @@ export async function startProviderSession({
         remoteConversationProjectPath:
           metadata.remoteConversationProjectPath ?? projectPath,
       };
+      // The Bot context the session now holds, judged by how the turn
+      // actually started: a turn that did not resume was given it (the Turn
+      // prompt decides after the adapter knows), and a resumed one was
+      // either given it or is the session that already held it. A resume
+      // that came back as another session without it holds none.
+      const transfer = metadata.contextTransfer?.strategy;
+      const resumed =
+        transfer === "resumed" ||
+        transfer === "delta" ||
+        transfer === "native-fork";
+      const botContextFingerprint =
+        offeredBotContext &&
+        (!resumed ||
+          offeredBotContext.onResume ||
+          sessionId === resumeSessionId)
+          ? offeredBotContext.fingerprint
+          : null;
       if (catalog.saveProviderSession) {
         await catalog.saveProviderSession({
           chatId,
@@ -223,6 +260,7 @@ export async function startProviderSession({
             lastMessageId: message.id,
             fingerprint: transcript.fingerprintWith(message),
             orchestrationToolsVersion: metadata.orchestrationToolsVersion,
+            ...(botContextFingerprint ? { botContextFingerprint } : {}),
           },
         });
       }

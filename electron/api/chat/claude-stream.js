@@ -503,6 +503,7 @@ export const streamClaudeResponse = async ({
   projectPath,
   reasoningEffort,
   resumeSessionId = null,
+  sessionContext = null,
   sessionHandoff = null,
   responseMessageMetadata,
   agentCommand = null,
@@ -554,6 +555,7 @@ export const streamClaudeResponse = async ({
     messages,
     projectReferencesPrompt,
     resumed: Boolean(resumedSessionId),
+    sessionContext,
     sessionHandoff,
   });
   const instructions = turnContent.context;

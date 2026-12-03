@@ -88,6 +88,7 @@ export const streamAntigravityResponse = async (options) => {
     projectReferencesPrompt,
     reasoningEffort,
     resumeSessionId = null,
+    sessionContext = null,
     sessionHandoff = null,
     responseMessageMetadata,
     skillSlashCommand,
@@ -102,6 +103,7 @@ export const streamAntigravityResponse = async (options) => {
     projectPath,
     projectReferencesPrompt,
     resumed: Boolean(targetSessionId),
+    sessionContext,
     sessionHandoff,
     skillSlashCommand,
   });

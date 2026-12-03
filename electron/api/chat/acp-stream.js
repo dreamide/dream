@@ -137,6 +137,7 @@ export const streamAcpResponse = ({
   projectPath,
   reasoningEffort,
   resumeSessionId = null,
+  sessionContext = null,
   sessionHandoff = null,
   responseMessageMetadata,
   skillSlashCommand,
@@ -412,6 +413,7 @@ export const streamAcpResponse = ({
             projectPath,
             projectReferencesPrompt,
             resumed: loadedSession,
+            sessionContext,
             sessionHandoff,
             skillSlashCommand,
           });

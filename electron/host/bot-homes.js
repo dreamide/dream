@@ -10,8 +10,8 @@ import { randomUUID } from "node:crypto";
 import {
   lstat,
   mkdir,
+  open,
   readdir,
-  readFile,
   realpath,
   rename,
   rm,
@@ -271,18 +271,85 @@ export async function removeBotHome(
   return true;
 }
 
-/** A Bot's instructions: its `AGENTS.md`, or "" when there is none or it is a link. */
-export const readBotInstructions = async (folder) => {
-  const file = path.join(folder, "AGENTS.md");
-  try {
-    const entry = await lstat(file);
-    if (!entry.isFile()) return "";
-    return await readFile(file, "utf8");
-  } catch (error) {
-    if (error?.code === "ENOENT") return "";
+/**
+ * A file of a Bot home, when it is a regular file reached without a link on
+ * the way: a link, or a junction standing in for a folder, could point
+ * outside the home. Its first `maxBytes`, cut at the start of a character,
+ * and whether there was more; empty when it is missing or reached through
+ * a link. The path is checked again once the file is open, so one swapped
+ * in between is not read.
+ * @param {string} folder
+ * @param {string} relative
+ * @param {{ maxBytes?: number }} [options]
+ * @returns {Promise<{ text: string, truncated: boolean }>}
+ */
+export async function readBotHomeFile(
+  folder,
+  relative,
+  { maxBytes = 1024 * 1024 } = {},
+) {
+  const empty = { text: "", truncated: false };
+  const missing = (error) => {
+    if (["ENOENT", "ENOTDIR", "EISDIR"].includes(error?.code)) return empty;
     throw error;
+  };
+  let expected;
+  try {
+    expected = path.join(await realpath(folder), relative);
+  } catch (error) {
+    return missing(error);
   }
-};
+  // The same file, by path and identity, without a link to reach it.
+  const unlinked = async (info) => {
+    const real = await realpath(expected);
+    const now = await stat(expected, { bigint: true });
+    return (
+      normalizeProjectPathKey(real) === normalizeProjectPathKey(expected) &&
+      now.isFile() &&
+      (!info || (now.ino === info.ino && now.dev === info.dev))
+    );
+  };
+  let handle;
+  try {
+    if (!(await unlinked(null))) return empty;
+    handle = await open(expected, "r");
+  } catch (error) {
+    return missing(error);
+  }
+  try {
+    const info = await handle.stat({ bigint: true });
+    if (!info.isFile() || !(await unlinked(info).catch(() => false))) {
+      return empty;
+    }
+    const buffer = Buffer.alloc(Math.min(Number(info.size), maxBytes) + 1);
+    let filled = 0;
+    while (filled < buffer.length) {
+      const { bytesRead } = await handle.read(
+        buffer,
+        filled,
+        buffer.length - filled,
+        filled,
+      );
+      if (bytesRead === 0) break;
+      filled += bytesRead;
+    }
+    if (filled <= maxBytes) {
+      return {
+        text: buffer.subarray(0, filled).toString("utf8"),
+        truncated: false,
+      };
+    }
+    let end = maxBytes;
+    while (end > 0 && (buffer[end] & 0xc0) === 0x80) end -= 1;
+    return { text: buffer.subarray(0, end).toString("utf8"), truncated: true };
+  } finally {
+    await handle.close();
+  }
+}
+
+/** A Bot's instructions: its `AGENTS.md`, or "" when there is none or it is a link. */
+export const readBotInstructions = async (folder) =>
+  (await readBotHomeFile(folder, "AGENTS.md")).text;
 
 /**
  * Replaces a Bot's `AGENTS.md` with its name and `instructions`, in the

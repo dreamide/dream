@@ -115,6 +115,13 @@ the renderer never archives it. At most one bot project is open; showing
 another closes it (`showBotProject`). The renderer's Bots, per Host, are in
 `src/components/ide/bots/bot-catalog.ts`.
 
+**Bot memory** is the Markdown under the bot home's `memory/`: an index,
+`MEMORY.md`, and topic files the Bot keeps with its own file tools. The
+**Bot context** (`electron/host/bot-context.js`) is its instructions, the
+index (at most 8 KiB) and the rules for keeping memory, put in front of a
+turn whose Provider session may not have it; the session keeps the
+fingerprint of what it was given.
+
 ## Branch deletion
 
 Deleting a local branch (`electron/api/project-git/branches.js`). A branch is

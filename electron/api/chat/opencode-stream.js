@@ -498,6 +498,7 @@ export const streamOpenCodeResponse = ({
   projectReferencesPrompt,
   projectPath,
   resumeSessionId = null,
+  sessionContext = null,
   sessionHandoff = null,
   responseMessageMetadata,
   systemPrompt,
@@ -938,6 +939,7 @@ export const streamOpenCodeResponse = ({
               projectPath,
               projectReferencesPrompt,
               resumed,
+              sessionContext,
               sessionHandoff,
             });
         submittedPrompt = prompt;
