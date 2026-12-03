@@ -296,7 +296,8 @@
     "unableToContinueInTerminal": "無法在終端機中繼續此聊天。",
     "unexpectedError": "發生意外錯誤。檢查開發者控制台以了解詳細資訊。",
     "hostNotConnected": "{host} 未連線。連線恢復後請重新傳送。",
-    "messageStillSending": "仍在向此聊天傳送一則訊息。"
+    "messageStillSending": "仍在向此聊天傳送一則訊息。",
+    "permissionBotLimitNote": "超出此機器人權限上限的模式無法使用。你可以在機器人的設定中提高上限。"
   },
   "browser": {
     "actions": "瀏覽器動作",

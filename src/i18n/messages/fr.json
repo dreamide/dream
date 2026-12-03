@@ -296,7 +296,8 @@
     "unableToContinueInTerminal": "Impossible de continuer cette discussion dans le terminal.",
     "unexpectedError": "Une erreur inattendue s'est produite. Consultez la console du développeur pour plus de détails.",
     "hostNotConnected": "{host} n'est pas connecté. Renvoyez une fois la connexion rétablie.",
-    "messageStillSending": "Un message à ce chat est encore en cours d'envoi."
+    "messageStillSending": "Un message à ce chat est encore en cours d'envoi.",
+    "permissionBotLimitNote": "Les modes au-delà de la limite d’autorisations de ce bot ne sont pas disponibles. Vous pouvez relever la limite dans les réglages du bot."
   },
   "browser": {
     "actions": "Actions du navigateur",

@@ -10,6 +10,7 @@ import { afterEach, test, vi } from "vitest";
 
 const gate = vi.hoisted(() => ({
   browserTools: "none",
+  command: null,
   options: null,
   release: null,
   signal: null,
@@ -47,6 +48,17 @@ vi.mock("./providers/registry.js", async () => {
         });
       },
     }),
+  };
+});
+
+// Every message reads as an Agent command while `gate.command` is set.
+vi.mock("./chat/command-dispatch.js", async (importOriginal) => {
+  const original = await importOriginal();
+  return {
+    ...original,
+    resolveCommandDispatch: vi.fn((options) =>
+      gate.command ? gate.command : original.resolveCommandDispatch(options),
+    ),
   };
 });
 
@@ -96,6 +108,7 @@ afterEach(async () => {
   gate.release = null;
   gate.signal = null;
   gate.browserTools = "none";
+  gate.command = null;
   gate.options = null;
   // A write after the database closes would reopen it and keep it locked.
   if (turns) await waitFor(() => !turns.isRunning("c1"));
@@ -459,7 +472,12 @@ test("a Bot's turn is capped at its limit and starts from its instructions and m
   gate.release = null;
   const scheduled = await executeChatRequest(
     {
-      botRun: { botRunId: "r1", scheduleId: "s1", scheduledFor: null },
+      botRun: {
+        botId: "b1",
+        botRunId: "r1",
+        scheduleId: "s1",
+        scheduledFor: null,
+      },
       chatId: "cb",
       checkpointsEnabled: false,
       messages: await ask("u4", "Scheduled"),
@@ -473,8 +491,101 @@ test("a Bot's turn is capped at its limit and starts from its instructions and m
   await waitFor(() => gate.options !== null);
   assert.equal(gate.options.resumeSessionId, "session-42");
   assert.equal(gate.options.sessionContext.onResume, true);
+  // It is told nobody is watching, and the limit is read as it starts, not
+  // when it was queued: the request asked for full access.
+  assert.match(
+    gate.options.sessionContext.text,
+    /This turn is a scheduled run/,
+  );
+  assert.equal(gate.options.permissionMode, "ask");
   await waitFor(() => gate.release !== null);
   gate.release();
   await scheduled.text();
   await waitFor(writesSettled);
+
+  // A task a run delegated is told so, and a run's message is never an
+  // Agent command, whatever it looks like.
+  gate.options = null;
+  gate.release = null;
+  gate.command = { name: "review" };
+  const delegated = await executeChatRequest(
+    {
+      botRun: {
+        botId: "b1",
+        botRunId: "r1",
+        delegated: true,
+        scheduleId: "s1",
+        scheduledFor: null,
+      },
+      chatId: "cb",
+      checkpointsEnabled: false,
+      messages: await ask("u5", "/review the inbox"),
+      model: "m",
+      permissionMode: "full-access",
+      projectPath: home,
+      provider: "openai",
+    },
+    { catalog },
+  );
+  await waitFor(() => gate.options !== null);
+  assert.match(
+    gate.options.sessionContext.text,
+    /a task delegated by one of your scheduled runs/,
+  );
+  assert.equal(gate.options.agentCommand, null);
+  assert.equal(gate.options.permissionMode, "ask");
+  await waitFor(() => gate.release !== null);
+  gate.release();
+  await delegated.text();
+  await waitFor(writesSettled);
+
+  // A run queued for another Bot, whose chat now belongs to this one, is
+  // refused rather than run under this Bot's limit.
+  gate.options = null;
+  const moved = await executeChatRequest(
+    {
+      botRun: {
+        botId: "b2",
+        botRunId: "r2",
+        scheduleId: "s2",
+        scheduledFor: null,
+      },
+      chatId: "cb",
+      checkpointsEnabled: false,
+      messages: await ask("u6", "Elsewhere"),
+      model: "m",
+      permissionMode: "full-access",
+      projectPath: home,
+      provider: "openai",
+    },
+    { catalog },
+  );
+  assert.equal(moved.status, 409);
+  assert.equal(gate.options, null);
+});
+
+test("a Bot run whose chat no longer belongs to a Bot is refused, not run uncapped", async () => {
+  const { catalog } = await setup();
+  const response = await executeChatRequest(
+    {
+      botRun: {
+        botId: "b1",
+        botRunId: "r1",
+        scheduleId: "s1",
+        scheduledFor: null,
+      },
+      chatId: "c1",
+      checkpointsEnabled: false,
+      messages: [
+        { id: "u1", parts: [{ text: "Go", type: "text" }], role: "user" },
+      ],
+      model: "m",
+      permissionMode: "full-access",
+      projectPath: directory,
+      provider: "openai",
+    },
+    { catalog },
+  );
+  assert.equal(response.status, 409);
+  assert.equal(gate.options, null);
 });

@@ -86,6 +86,21 @@ written. The originals are in git history:
   document, because it sits on the streaming hot path. (was WSDOC-01,
   workspace-document-removals.md)
 
+## Bots
+
+- Bot runs: no usage or cost per run, no links to the memory files a run
+  changed (from its checkpoint), and no start time, so a run's duration
+  includes its wait in the queue. Checkpoint cleanup after a run is pruned is
+  not a durable job: refs a failure leaves stay until the Bot's checkpoints
+  are removed. (was BOT-07, bots.md)
+- Unattended runs: no per-tool allow and deny rules (as in Dots' Custom
+  Rules) and no per-Bot approval timeout. A run whose approval expires shows
+  the usual interrupted turn ending in its chat for a moment before the run
+  is recorded failed. Grok's ACP prompt has a 30-minute limit on the whole
+  prompt, so a Grok run waiting on an approval can end at that limit, with
+  its timeout error rather than "Approval expired.", and an ordinary Grok
+  turn loses a pending approval there too. (was BOT-08, bots.md)
+
 ## Providers
 
 - Antigravity gets no Dream-managed MCP servers (`mcp: false`), so it cannot

@@ -296,7 +296,8 @@
     "unableToContinueInTerminal": "无法在终端中继续此聊天。",
     "unexpectedError": "发生意外错误。检查开发者控制台了解详细信息。",
     "hostNotConnected": "{host} 未连接。连接恢复后请重新发送。",
-    "messageStillSending": "仍在向此聊天发送一条消息。"
+    "messageStillSending": "仍在向此聊天发送一条消息。",
+    "permissionBotLimitNote": "超出此机器人权限上限的模式不可用。你可以在机器人的设置中提高上限。"
   },
   "browser": {
     "actions": "浏览器操作",

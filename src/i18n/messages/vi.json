@@ -296,7 +296,8 @@
     "unableToContinueInTerminal": "Không thể tiếp tục cuộc trò chuyện này trong terminal.",
     "unexpectedError": "Đã xảy ra lỗi không mong muốn. Kiểm tra bảng điều khiển dành cho nhà phát triển để biết chi tiết.",
     "hostNotConnected": "{host} chưa được kết nối. Hãy gửi lại khi kết nối được khôi phục.",
-    "messageStillSending": "Một tin nhắn tới cuộc trò chuyện này vẫn đang được gửi."
+    "messageStillSending": "Một tin nhắn tới cuộc trò chuyện này vẫn đang được gửi.",
+    "permissionBotLimitNote": "Các chế độ vượt quá giới hạn quyền của bot này không khả dụng. Bạn có thể nâng giới hạn trong cài đặt của bot."
   },
   "browser": {
     "actions": "Tác vụ trình duyệt",

@@ -199,6 +199,7 @@ test("a schedule fires at its time: a run chat in the Bot's project, its run que
   assert.equal(request.provider, "openai");
   assert.equal(request.message.parts[0].text, "Check the news");
   assert.deepEqual(request.botRun, {
+    botId: "b1",
     botRunId: run.id,
     scheduleId: schedule.id,
     scheduledFor: "2026-12-01T11:00:00.000Z",

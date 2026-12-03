@@ -237,6 +237,7 @@ const startRun = (
     request: {
       // Only this write sets it: the submit route's schema drops it.
       botRun: {
+        botId: bot.id,
         botRunId: ids.botRunId,
         scheduleId: schedule.id,
         scheduledFor: scheduledFor ?? null,

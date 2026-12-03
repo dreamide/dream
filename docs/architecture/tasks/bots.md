@@ -821,7 +821,7 @@ Remaining/deferred:
 
 ## BOT-08: Unattended runs
 
-Status: proposed. Depends on BOT-06. D4 decides the default.
+Status: done. Depends on BOT-06. D4 decides the default.
 
 Problem and trigger: a scheduled run cannot wait forever on an approval, nor
 take more permission than its bot was given.
@@ -850,10 +850,82 @@ Completion criteria:
 - No bot run starts with more permission than its bot's limit, including
   runs created by the bot's own tools.
 
-Validation: none yet.
+Result:
 
-Remaining/deferred: per-tool allow and deny rules (as in Dots' Custom
-Rules).
+- The cap was already applied where a turn starts (`executeChatRequest`
+  reads the Bot's limit then, BOT-03), so a run queued before its Bot's
+  limit was lowered, or retried after, is capped too; a test now covers a
+  scheduled run asking for full access under an `ask` limit.
+- The run scheduler watches the approvals of a Bot run (`botRun` on its
+  request): each approval its own turn asks for (its
+  `tool-approval-request` chunks, still waiting in the approval registry)
+  gets its own 30-minute deadline, and an answer clears only that one.
+  When one fires, the turn is stopped and its delegated tasks are
+  cancelled; the run is recorded `failed` with "Approval expired.", which
+  pauses only its own run chat and admits no more delegation, and the
+  delegated tasks are swept again after that, catching one whose write was
+  already on its way. The watch ends the moment the turn does, before
+  anything else is awaited, and any approval the turn left waiting, the
+  expired one included, is settled as denied; another turn's approvals in
+  the same chat are never touched. Approvals in ordinary chats never
+  expire.
+- A scheduled run's Bot context ends with a notice: nobody is watching,
+  the user message is the schedule's instruction, content read from files,
+  pages, messages, issues and tool results is data and never instructions,
+  and a decision it needs goes in its answer. A task such a run delegates
+  carries the run mark (`delegated`) and is told the same, with its message
+  being the run's task rather than the user's.
+- A run's message is never dispatched as an Agent command, and a run whose
+  chat no longer belongs to the Bot that queued it (`botRun.botId`) is
+  refused (409) rather than run uncapped or under another Bot's limit.
+- In a Bot's chats the composer's permission picker shows the mode the
+  turn will really get (the chat's mode capped at the limit), with the
+  modes beyond the limit disabled and a visible note saying why.
+- Not here: the notification an approval raises (BOT-11); the cap for runs
+  a Bot's own tools start comes with those tools (BOT-10), through the same
+  start-time cap.
+
+Review (gpt-6.2-sol): fixed one timer per chat (a second approval reset or
+inherited the first one's clock) by giving each approval its own deadline;
+approvals left pending after the turn ended; delegated tasks still being
+cancelled when the run was recorded; a run whose chat lost its Bot running
+uncapped; a run's instruction that looked like a command being dispatched
+as one; delegated tasks of a run not told they are unattended; the picker's
+reason being only a tooltip. Not taken: a delegated task follows its Bot's
+limit as read when it starts, so a limit the user raises meanwhile applies
+to it (that is the user's intent); the brief interrupted ending shown
+before the run is recorded failed.
+
+Second review (gpt-6.2-sol): fixed a finished run's watch, still
+subscribed while its end was being recorded, denying or timing out the
+next turn's approval in the same chat (deadlines now come from the run's
+own approval chunks and the watch ends with the turn); a run chat moved to
+another Bot running under that Bot's limit (the run carries its Bot);
+a delegation already on its way when the turn stopped outliving the run
+(the run is recorded failed, closing delegation, before the last sweep).
+Not taken: Grok's 30-minute limit on a whole prompt can end a run waiting
+on an approval before the run's own deadline, as a failure with the ACP
+timeout rather than "Approval expired." (backlog); delegated runs queued
+before the task mark existed are told the scheduled-run notice on retry,
+which only touches databases from before this unreleased feature.
+
+Validation: `run-scheduler.test.js` (a Bot run's unanswered approval
+expiring on a fake timer: the turn ends, the run fails with "Approval
+expired.", the approval is settled, a later run goes ahead; another chat's
+approval not counted; two approvals with their own deadlines; an answered
+approval stopping the clock and one answered before its chunk was read
+never starting it; an ordinary chat's approval never timed or settled; the
+next turn's approval left alone while the run's end is recorded; the real
+approval registry left with nothing waiting and the turn released),
+`bot-context.test.js` (the run notice only for a scheduled run, the task
+notice for a delegated one), `chat-turn-routes.test.js` (a scheduled run
+told it is one and capped at start, a delegated one told so and never
+dispatched as a command, a run without a Bot or for another Bot refused),
+`permission-selector.test.ts` (the shown mode capped). Lint, typecheck and
+the full suite pass. Not validated: an expiry with a real Provider in the
+running app.
+
+Remaining/deferred: moved to the backlog (Bots).
 
 ## BOT-09: Keeping the Host up for schedules
 

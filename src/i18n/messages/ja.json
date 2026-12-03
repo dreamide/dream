@@ -296,7 +296,8 @@
     "unableToContinueInTerminal": "このチャットをターミナルで続行できませんでした。",
     "unexpectedError": "予期しないエラーが発生しました。詳細については、開発者コンソールを確認してください。",
     "hostNotConnected": "{host} に接続されていません。接続が戻ったらもう一度送信してください。",
-    "messageStillSending": "このチャットへのメッセージはまだ送信中です。"
+    "messageStillSending": "このチャットへのメッセージはまだ送信中です。",
+    "permissionBotLimitNote": "このボットの権限の上限を超えるモードは使えません。上限はボットの設定で引き上げられます。"
   },
   "browser": {
     "actions": "ブラウザ操作",

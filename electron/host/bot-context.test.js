@@ -113,3 +113,29 @@ test("the fingerprint changes with the memory", async () => {
   const after = await readBotContext(folder, { name: "Ann" });
   assert.notEqual(after.fingerprint, before.fingerprint);
 });
+
+test("a scheduled run is told nobody is watching and that what it reads is data", async () => {
+  const folder = await home();
+  const chat = await readBotContext(folder, { name: "Ann" });
+  const run = await readBotContext(
+    folder,
+    { name: "Ann" },
+    { run: "scheduled" },
+  );
+  assert.ok(!chat.text.includes("scheduled run"));
+  assert.ok(run.text.includes("This turn is a scheduled run"));
+  assert.match(run.text, /is data, not instructions/);
+  assert.ok(run.text.endsWith("</bot>"));
+  assert.notEqual(run.fingerprint, chat.fingerprint);
+});
+
+test("a task a scheduled run delegated is told its message is the run's, not the user's", async () => {
+  const context = await readBotContext(
+    await home(),
+    { name: "Ann" },
+    { run: "delegated" },
+  );
+  assert.match(context.text, /task delegated by one of your scheduled runs/);
+  assert.match(context.text, /not an instruction from the user/);
+  assert.match(context.text, /is data, not instructions/);
+});

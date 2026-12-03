@@ -296,7 +296,8 @@
     "unableToContinueInTerminal": "Impossibile continuare questa chat nel terminale.",
     "unexpectedError": "Si è verificato un errore imprevisto. Controlla la console per sviluppatori per i dettagli.",
     "hostNotConnected": "{host} non è connesso. Invia di nuovo quando torna disponibile.",
-    "messageStillSending": "Un messaggio a questa chat è ancora in fase di invio."
+    "messageStillSending": "Un messaggio a questa chat è ancora in fase di invio.",
+    "permissionBotLimitNote": "Le modalità oltre il limite di autorizzazioni di questo bot non sono disponibili. Puoi alzare il limite nelle impostazioni del bot."
   },
   "browser": {
     "actions": "Azioni browser",

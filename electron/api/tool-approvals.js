@@ -12,6 +12,31 @@ import { registerRoute } from "./shared/register-route.js";
 const pendingToolApprovals = new Map();
 /** @type {Set<(event: { chatId: string, awaiting: boolean }) => void>} */
 const approvalListeners = new Set();
+/** @type {Set<(event: { id: string }) => void>} */
+const settledListeners = new Set();
+
+/**
+ * Tells `listener` of each approval settled (answered, cancelled or
+ * abandoned), by id. Returns the unsubscribe.
+ * @param {(event: { id: string }) => void} listener
+ */
+export const onToolApprovalSettled = (listener) => {
+  settledListeners.add(listener);
+  return () => settledListeners.delete(listener);
+};
+
+/** Whether approval `id` still waits for an answer. */
+export const isToolApprovalPending = (id) => pendingToolApprovals.has(id);
+
+const emitSettled = (event) => {
+  for (const listener of settledListeners) {
+    try {
+      listener(event);
+    } catch (error) {
+      console.warn("[approvals] A listener failed.", error);
+    }
+  }
+};
 
 /** The chats with an approval waiting now. */
 export const awaitingApprovalChatIds = () => [
@@ -65,6 +90,7 @@ const removePendingToolApproval = (id) => {
   const approval = pendingToolApprovals.get(id);
   if (!approval) return;
   pendingToolApprovals.delete(id);
+  emitSettled({ id });
   if (typeof approval.chatId === "string" && !isAwaiting(approval.chatId)) {
     announce(approval.chatId, false);
   }
@@ -128,6 +154,21 @@ export const waitForToolApproval = ({
 
     signal?.addEventListener("abort", handleAbort, { once: true });
   });
+
+/**
+ * Settles approval `id`, if it still waits, as denied with `reason`: for a
+ * turn that ended or gave up waiting, so nothing waits on it any more.
+ * @param {string} id
+ * @param {string} reason
+ */
+export const cancelToolApproval = (id, reason) => {
+  const approval = pendingToolApprovals.get(id);
+  if (!approval) return;
+  removePendingToolApproval(id);
+  void Promise.resolve(
+    approval.respond({ approved: false, id, reason, scope: "once" }),
+  ).catch((error) => console.warn("[approvals] Unable to cancel.", error));
+};
 
 /**
  * Answers a pending approval. Returns what the route reports: whether an

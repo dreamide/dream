@@ -27,6 +27,7 @@ import { getUsageReasoningTokens } from "@/lib/ai-usage";
 import { getModelContextWindow } from "@/lib/models";
 import type { ChatConfig, ProjectConfig } from "@/types/ide";
 import { getProjectHostId } from "../../../electron/shared/persisted-state-codec.js";
+import { useBotOfProject } from "./bots/bot-catalog";
 import {
   CHAT_CONTENT_BOTTOM_PADDING_PX,
   ChatMessage,
@@ -70,6 +71,7 @@ import {
 import { isChatRunning } from "./chat-activity";
 import { chatTurnOutcomes, useChatTurnOutcomes } from "./chat-turn-outcome";
 import { chatQueues, useIdeStore } from "./ide-store";
+import { isBotProject } from "./project-kind";
 import { ProjectBranchFooter } from "./project-status-bar";
 import { RunSavedPromptSubmenu } from "./saved-prompts/run-saved-prompt-submenu";
 import { HostAwayNotice, useHostAway } from "./ssh/host-away-notice";
@@ -162,6 +164,8 @@ export const ChatPanel = ({
   const promptDomId = `chat-prompt-${chat.id}`;
   const promptInputDomId = `chat-prompt-input-${chat.id}`;
   const settings = useIdeStore((s) => s.settings);
+  // A Bot's chats never act beyond its permission limit.
+  const bot = useBotOfProject(isBotProject(project) ? project.id : null);
   const messagesLoaded = useIdeStore((s) =>
     Object.hasOwn(s.messagesByChatId, chat.id),
   );
@@ -672,6 +676,7 @@ export const ChatPanel = ({
             promptInputDomId={promptInputDomId}
             draft={draft}
             permissionMode={chat.permissionMode}
+            permissionLimit={bot?.permissionLimit}
             projectPath={project.path}
             sparklesPalette={chat.sparklesPalette}
             status={status}

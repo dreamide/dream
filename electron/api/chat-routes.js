@@ -243,6 +243,13 @@ export async function executeChatRequest(
   const permissionMode = bot
     ? capBotPermission(requestedPermissionMode, bot.permissionLimit)
     : requestedPermissionMode;
+  // A Bot run whose chat no longer belongs to its Bot would run uncapped,
+  // or under another Bot's limit, in another home.
+  if (data.botRun && data.botRun.botId !== bot?.id) {
+    return new Response("This run's chat no longer belongs to its bot.", {
+      status: 409,
+    });
+  }
 
   const projectPathError = await validateProjectPath(resolvedProjectPath);
   if (projectPathError) {
@@ -287,12 +294,15 @@ export async function executeChatRequest(
   });
   // A message that is an Agent command (`/name args`, command-dispatch.js)
   // is run by the agent itself, in its own session: refused before the turn
-  // starts (and its checkpoint is taken) when the session is gone.
-  const agentCommand = await resolveCommandDispatch({
-    messages,
-    projectPath: resolvedProjectPath,
-    provider: providerId,
-  });
+  // starts (and its checkpoint is taken) when the session is gone. A Bot
+  // run's instruction is never one: it goes as text, with the run notice.
+  const agentCommand = data.botRun
+    ? null
+    : await resolveCommandDispatch({
+        messages,
+        projectPath: resolvedProjectPath,
+        provider: providerId,
+      });
   const sessionError =
     agentCommand &&
     commandSessionError({
@@ -320,7 +330,13 @@ export async function executeChatRequest(
   const sessionContext =
     bot && !agentCommand
       ? providerSession.offerBotContext(
-          await readBotContext(resolvedProjectPath, bot),
+          await readBotContext(resolvedProjectPath, bot, {
+            run: data.botRun
+              ? data.botRun.delegated
+                ? "delegated"
+                : "scheduled"
+              : null,
+          }),
           { always: Boolean(data.botRun) },
         )
       : null;
