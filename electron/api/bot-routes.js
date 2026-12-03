@@ -3,6 +3,7 @@
 import { z } from "zod";
 import { BotHomeError } from "../host/bot-homes.js";
 import {
+  BotRunNotFoundError,
   BotScheduleInvalidError,
   BotScheduleNotFoundError,
   BotScheduleRefusedError,
@@ -90,12 +91,20 @@ export const botScheduleUpdateRequestSchema = z
 
 export const botIdOfRequestSchema = z.object({ botId: z.string().min(1) });
 
+export const botRunPinRequestSchema = z.object({
+  id: z.string().min(1),
+  pinned: z.boolean(),
+});
+
 /** Errors a Bot route answers with their own status. */
 const asRouteError = (error) => {
   if (error instanceof BotNotFoundError)
     return new RouteError(error.message, 404);
   if (error instanceof BotHomeError) return new RouteError(error.message, 409);
-  if (error instanceof BotScheduleNotFoundError)
+  if (
+    error instanceof BotScheduleNotFoundError ||
+    error instanceof BotRunNotFoundError
+  )
     return new RouteError(error.message, 404);
   if (error instanceof BotScheduleInvalidError)
     return new RouteError(error.code, 400);
@@ -215,6 +224,14 @@ export function registerBotRoutes(app, bots, schedules) {
       botIdOfRequestSchema,
       handled((data) => schedules.runs(data)),
       { errorMessage: "Unable to read the bot's runs.", errorStatus: 500 },
+    ),
+  );
+  registerRoute(app, HOST_ROUTES.pinBotRun, (c) =>
+    handleJsonRoute(
+      c,
+      botRunPinRequestSchema,
+      handled((data) => schedules.pin(data, { origin: origin(c) })),
+      { errorMessage: "Unable to pin the run.", errorStatus: 500 },
     ),
   );
 }

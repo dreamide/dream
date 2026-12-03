@@ -177,6 +177,12 @@ export const HOST_ROUTES = Object.freeze(
     },
     /** A Bot's runs, newest first. */
     listBotRuns: { method: "POST", path: "/api/bots/runs", remote: "view" },
+    /** Keeps a Bot run however many come after it, or lets it go. */
+    pinBotRun: {
+      method: "POST",
+      path: "/api/bots/runs/pin",
+      remote: "operate",
+    },
 
     // Files
     /** A host's folders, for picking a project folder on it. */

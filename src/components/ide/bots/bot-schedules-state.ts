@@ -1,14 +1,15 @@
 import { create } from "zustand";
 
-/** The Bot whose schedules the Schedules dialog shows. */
+/** The Bot whose schedules or runs the Schedules dialog shows. */
 export interface BotSchedulesTarget {
   hostId: string;
   botId: string;
+  view?: "schedules" | "history";
 }
 
 interface BotSchedulesState {
   target: BotSchedulesTarget | null;
-  /** Bumped when a Host says a Bot's schedules changed, by `host:bot`. */
+  /** Bumped when a Host says a Bot's schedules or runs changed, by `host:bot`. */
   versions: Record<string, number>;
   setTarget: (target: BotSchedulesTarget | null) => void;
   changed: (hostId: string, botId: string) => void;
@@ -44,7 +45,11 @@ export const useBotSchedulesState = create<BotSchedulesState>((set) => ({
   versions: {},
 }));
 
-/** Opens one Bot's schedules. */
-export const showBotSchedules = (hostId: string, botId: string) => {
-  useBotSchedulesState.getState().setTarget({ botId, hostId });
+/** Opens one Bot's schedules, or its run history. */
+export const showBotSchedules = (
+  hostId: string,
+  botId: string,
+  view: BotSchedulesTarget["view"] = "schedules",
+) => {
+  useBotSchedulesState.getState().setTarget({ botId, hostId, view });
 };

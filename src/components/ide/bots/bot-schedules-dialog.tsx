@@ -1,5 +1,5 @@
 // One Bot's schedules: when it works on its own, what it does then, and Run
-// now. The times shown and previewed follow the same rules the Host fires
+// now; and, on its History tab, what its runs came to (bot-history.tsx). The times shown and previewed follow the same rules the Host fires
 // by (electron/shared/bot-schedule-times.js). Mounted once in the shell;
 // opened through bot-schedules-state.ts.
 import { CalendarClock, Pencil, Play, Plus } from "lucide-react";
@@ -26,6 +26,7 @@ import {
 } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { apiClient, getApiErrorMessage } from "@/lib/api-client";
 import type { BotSchedule } from "@/types/ide";
@@ -34,6 +35,7 @@ import {
   validateBotSchedule,
 } from "../../../../electron/shared/bot-schedule-times.js";
 import { useBots } from "./bot-catalog";
+import { BotHistoryView } from "./bot-history";
 import {
   changedFields,
   type Draft,
@@ -182,6 +184,7 @@ export const BotSchedulesDialog = () => {
             hostId={target.hostId}
             key={botSchedulesKey(target.hostId, target.botId)}
             name={bot?.name ?? t("bots")}
+            view={target.view ?? "schedules"}
           />
         ) : null}
       </DialogContent>
@@ -193,10 +196,12 @@ const SchedulesView = ({
   botId,
   hostId,
   name,
+  view,
 }: {
   botId: string;
   hostId: string;
   name: string;
+  view: "schedules" | "history";
 }) => {
   const t = useTranslations("bots");
   const version = useBotSchedulesState(
@@ -283,106 +288,131 @@ const SchedulesView = ({
     <div className="space-y-6">
       <DialogHeader>
         <DialogTitle className="text-base leading-6">
-          {t("schedulesFor", { name })}
+          {view === "history"
+            ? t("historyFor", { name })
+            : t("schedulesFor", { name })}
         </DialogTitle>
         <DialogDescription>
-          {t("schedulesDescription", { name })}
+          {view === "history"
+            ? t("historyDescription", { name })
+            : t("schedulesDescription", { name })}
         </DialogDescription>
       </DialogHeader>
-      {loadError ? (
-        <p className="text-destructive text-sm" role="alert">
-          {t("unableToLoadSchedules")} {loadError}
-        </p>
-      ) : null}
-      {schedules === null && !loadError ? (
-        <div className="flex justify-center py-6">
-          <Spinner className="size-5" />
-        </div>
-      ) : null}
-      {schedules?.length === 0 ? (
-        <div className="flex flex-col items-center gap-2 py-6 text-center text-muted-foreground text-sm">
-          <CalendarClock className="size-6" />
-          {t("noSchedules")}
-        </div>
-      ) : null}
-      {schedules && schedules.length > 0 ? (
-        <ul className="space-y-2">
-          {schedules.map((schedule) => (
-            <li
-              className="flex items-start gap-3 rounded-lg border p-3"
-              key={schedule.id}
-            >
-              <div className="min-w-0 flex-1 space-y-1">
-                <p
-                  className="font-medium text-sm"
-                  id={`schedule-${schedule.id}`}
+      <Tabs
+        onValueChange={(value) =>
+          setTarget({ botId, hostId, view: value as typeof view })
+        }
+        value={view}
+      >
+        <TabsList>
+          <TabsTrigger value="schedules">{t("schedules")}</TabsTrigger>
+          <TabsTrigger value="history">{t("history")}</TabsTrigger>
+        </TabsList>
+        <TabsContent className="space-y-6 pt-4" value="history">
+          <BotHistoryView botId={botId} hostId={hostId} />
+        </TabsContent>
+        <TabsContent className="space-y-6 pt-4" value="schedules">
+          {loadError ? (
+            <p className="text-destructive text-sm" role="alert">
+              {t("unableToLoadSchedules")} {loadError}
+            </p>
+          ) : null}
+          {schedules === null && !loadError ? (
+            <div className="flex justify-center py-6">
+              <Spinner className="size-5" />
+            </div>
+          ) : null}
+          {schedules?.length === 0 ? (
+            <div className="flex flex-col items-center gap-2 py-6 text-center text-muted-foreground text-sm">
+              <CalendarClock className="size-6" />
+              {t("noSchedules")}
+            </div>
+          ) : null}
+          {schedules && schedules.length > 0 ? (
+            <ul className="space-y-2">
+              {schedules.map((schedule) => (
+                <li
+                  className="flex items-start gap-3 rounded-lg border p-3"
+                  key={schedule.id}
                 >
-                  {summary(schedule)}
-                </p>
-                <p className="line-clamp-2 text-muted-foreground text-sm">
-                  {schedule.prompt}
-                </p>
-                <p className="text-muted-foreground text-xs">
-                  {schedule.enabled && schedule.nextRunAt
-                    ? t("nextRun", {
-                        time: formatTime(schedule.nextRunAt, schedule.timezone),
-                      })
-                    : schedule.enabled
-                      ? t("noNextRun")
-                      : t("paused")}
-                </p>
-              </div>
-              <div className="flex shrink-0 items-center gap-1">
-                <Switch
-                  aria-describedby={`schedule-${schedule.id}`}
-                  aria-label={t("enableSchedule")}
-                  checked={schedule.enabled}
-                  disabled={busyId === schedule.id}
-                  onCheckedChange={(checked) =>
-                    void setEnabled(schedule, checked)
-                  }
-                  title={t("enableSchedule")}
-                />
-                <Button
-                  aria-describedby={`schedule-${schedule.id}`}
-                  aria-label={t("runNow")}
-                  disabled={busyId === schedule.id}
-                  onClick={() => void runNow(schedule)}
-                  size="icon-sm"
-                  title={t("runNow")}
-                  type="button"
-                  variant="ghost"
-                >
-                  <Play className="size-3.5" />
-                </Button>
-                <Button
-                  aria-describedby={`schedule-${schedule.id}`}
-                  aria-label={t("editSchedule")}
-                  onClick={() => setEditing(schedule)}
-                  size="icon-sm"
-                  title={t("editSchedule")}
-                  type="button"
-                  variant="ghost"
-                >
-                  <Pencil className="size-3.5" />
-                </Button>
-              </div>
-            </li>
-          ))}
-        </ul>
-      ) : null}
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <p
+                      className="font-medium text-sm"
+                      id={`schedule-${schedule.id}`}
+                    >
+                      {summary(schedule)}
+                    </p>
+                    <p className="line-clamp-2 text-muted-foreground text-sm">
+                      {schedule.prompt}
+                    </p>
+                    <p className="text-muted-foreground text-xs">
+                      {schedule.enabled && schedule.nextRunAt
+                        ? t("nextRun", {
+                            time: formatTime(
+                              schedule.nextRunAt,
+                              schedule.timezone,
+                            ),
+                          })
+                        : schedule.enabled
+                          ? t("noNextRun")
+                          : t("paused")}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <Switch
+                      aria-describedby={`schedule-${schedule.id}`}
+                      aria-label={t("enableSchedule")}
+                      checked={schedule.enabled}
+                      disabled={busyId === schedule.id}
+                      onCheckedChange={(checked) =>
+                        void setEnabled(schedule, checked)
+                      }
+                      title={t("enableSchedule")}
+                    />
+                    <Button
+                      aria-describedby={`schedule-${schedule.id}`}
+                      aria-label={t("runNow")}
+                      disabled={busyId === schedule.id}
+                      onClick={() => void runNow(schedule)}
+                      size="icon-sm"
+                      title={t("runNow")}
+                      type="button"
+                      variant="ghost"
+                    >
+                      <Play className="size-3.5" />
+                    </Button>
+                    <Button
+                      aria-describedby={`schedule-${schedule.id}`}
+                      aria-label={t("editSchedule")}
+                      onClick={() => setEditing(schedule)}
+                      size="icon-sm"
+                      title={t("editSchedule")}
+                      type="button"
+                      variant="ghost"
+                    >
+                      <Pencil className="size-3.5" />
+                    </Button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </TabsContent>
+      </Tabs>
       <DialogFooter className="gap-2">
         <Button onClick={() => setTarget(null)} type="button" variant="outline">
           {t("close")}
         </Button>
-        <Button
-          disabled={schedules === null}
-          onClick={() => setEditing("new")}
-          type="button"
-        >
-          <Plus className="size-4" />
-          {t("newSchedule")}
-        </Button>
+        {view === "schedules" ? (
+          <Button
+            disabled={schedules === null}
+            onClick={() => setEditing("new")}
+            type="button"
+          >
+            <Plus className="size-4" />
+            {t("newSchedule")}
+          </Button>
+        ) : null}
       </DialogFooter>
     </div>
   );

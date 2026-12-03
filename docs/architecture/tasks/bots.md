@@ -715,7 +715,7 @@ Remaining/deferred:
 
 ## BOT-07: Run history
 
-Status: proposed. Depends on BOT-06.
+Status: done. Depends on BOT-06.
 
 Problem and trigger: a user must be able to see what a bot did while they
 were away, and why.
@@ -742,10 +742,82 @@ Completion criteria:
 - A failed run leaves the home chat's queue and the next run unaffected.
 - Retention never purges a live or pinned run, and has tests.
 
-Validation: none yet.
+Result:
 
-Remaining/deferred: usage and cost per run, once providers report it
-consistently.
+- `bot_runs` came with BOT-06; `finished_at` is added (migration
+  `0014_bot_run_outcome`). The run store records a Bot run's outcome,
+  reason and end time when its turn ends (and `interrupted` at recovery),
+  so a follow-up that dismisses the failed Chat run, or the run chat being
+  removed, does not change what History says. While the Chat run is live
+  its status is shown. A Bot's runs read with what each was asked (its run
+  chat's title, or its schedule's prompt for a run that did not start);
+  the newest 100 are listed, and every pinned run.
+- `writeBotRuns` (`bot-runs` state write, bot-schedule-store.js): `pin`,
+  and `prune`, which removes a Bot's runs past the newest N of each
+  schedule (runs of removed schedules count as one schedule), with their
+  run chats and the chats of tasks they delegated, in the same write. It
+  never removes a pinned run, a run fired in the last hour (the per-hour
+  limits count those), a run whose chat is pinned in the chat list, one
+  someone went on with (a second Chat run, or more than the prompt and its
+  answer), or one with anything going in it or in a task it delegated (a
+  Chat run queued, running or waiting, or any turn the Host has, starting
+  ones included).
+- The bot scheduler prunes after every run it records (started, skipped
+  or missed, Run now included), keeping 20 per schedule. The removed chats
+  are published and their attachments swept, and their checkpoints are
+  removed on the Host (`deleteChatCheckpoints`), one after another and off
+  the firing path, so retention works with no window open and a slow Git
+  never delays a run.
+- Route `/api/bots/runs/pin` (operate), `pinBotRun` in the API client.
+- The Schedules dialog has a History tab, also opened by a History entry in
+  the Bots sidebar: each run with its status, Run now marked, its time,
+  how long it took, what it was asked, why it was skipped or how it failed
+  (skip reasons in words), a pin, and a link that shows the Bot and opens
+  its run chat (checked to exist, else it says so and stays open). It
+  refetches on `botSchedules` events (now also sent for pins and prunes),
+  on queue events of the Bot's chats, after a reconnect, and 5 seconds
+  after each read while a run is queued, running or waiting; a read older
+  than a pin is dropped. Schedules and History are tab panels.
+- Changed from the plan: History is a tab of the Schedules dialog, not a
+  tab of its own, and lists runs only: the home chat and the run chats are
+  already in the Bot's chat list. The duration counts from when the run was
+  fired, which includes any wait in the queue. Notification state is not
+  shown until BOT-11 sets it.
+
+Review (gpt-6.2-sol): fixed a run chat pinned in the chat list being
+removed; a run whose delegated task was still going losing its link to it
+(the tree is kept while anything in it is going, and removed together
+after); History showing a dismissed failure as cancelled, a removed run as
+queued forever, or a follow-up's idle time as duration (the outcome is
+recorded at settle); turns still starting not counted as busy (the Host's
+every turn, plus a message-count check); checkpoint cleanup holding up
+the next run and the attachment sweep not running; opening a removed run
+chat silently showing another chat; overlapping polls and a stale read
+undoing a pin; History missing updates from queue changes; tabs without
+panels; pinned runs aging out of the list. Not taken: durable checkpoint
+cleanup jobs (refs a failure leaves are a small leak, removed with the
+Bot's checkpoints); a tombstone against a stale client edit recreating a
+removed chat, a gap shared with every chat removal.
+
+Validation: `bot-scheduler.test.js` (a failed run, through the run
+store, pausing only its own chat and leaving the home chat's queue and the
+next run alone, and keeping its outcome after a follow-up; a run's title
+and end time; retention with pinned, recent, live and continued runs kept,
+a plain old run removed with its chat, its Chat runs, its checkpoints and a
+removal event, and unpinned and ended runs going at the next run; a chat
+pinned in the chat list and a run with a delegated task going kept, then
+removed with its task's chat once that ended, and each schedule keeping its
+own; pinning a missing run),
+`bot-routes.test.js` (pin over the route, 404 for a missing run). The
+History tab was checked in the running app with a stubbed list. Lint,
+typecheck and the full suite pass. Not validated: retention in the running
+app, which needs the development Host restarted.
+
+Remaining/deferred:
+
+- Usage and cost per run, once providers report it consistently.
+- Links to the memory files changed during a run (from its checkpoint).
+- A run's start time, for a duration without its queue wait.
 
 ## BOT-08: Unattended runs
 

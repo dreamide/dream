@@ -37,21 +37,42 @@ export const scheduleFromRow = (row) => ({
   updatedAt: row.updated_at,
 });
 
-/** A `bot_runs` row, with its Chat run's status while it has one. */
-export const botRunFromRow = (row) => ({
-  id: row.id,
-  botId: row.bot_id,
-  scheduleId: row.schedule_id ?? null,
-  chatId: row.chat_id ?? null,
-  runId: row.run_id ?? null,
-  trigger: row.trigger,
-  scheduledFor: row.scheduled_for ?? null,
-  firedAt: row.fired_at,
-  status: row.run_status ?? row.status,
-  reason: row.reason ?? row.run_error ?? null,
-  notified: row.notified === 1,
-  pinned: row.pinned === 1,
-});
+/**
+ * A `bot_runs` row as clients see it. While its Chat run is live it shows
+ * that run's status; once the turn ended, the outcome recorded then (the
+ * run store writes it), which a later follow-up in the run chat does not
+ * change. A run that never started shows its Chat run's state, or
+ * `cancelled` once that is gone.
+ */
+export const botRunFromRow = (row) => {
+  const live = LIVE_RUN.includes(row.run_status);
+  const status = live
+    ? row.run_status
+    : row.status !== "queued"
+      ? row.status
+      : (row.run_status ?? "cancelled");
+  return {
+    id: row.id,
+    botId: row.bot_id,
+    scheduleId: row.schedule_id ?? null,
+    chatId: row.chat_id ?? null,
+    runId: row.run_id ?? null,
+    trigger: row.trigger,
+    scheduledFor: row.scheduled_for ?? null,
+    firedAt: row.fired_at,
+    status,
+    reason: live ? null : (row.reason ?? row.run_error ?? null),
+    notified: row.notified === 1,
+    pinned: row.pinned === 1,
+    // What it was asked: its chat's title, or its schedule's prompt.
+    title:
+      row.chat_title ??
+      (row.schedule_prompt == null ? null : runTitle(row.schedule_prompt)),
+    finishedAt: live ? null : (row.finished_at ?? null),
+  };
+};
+
+const LIVE_RUN = ["queued", "running", "waiting"];
 
 const readScheduleRow = (database, id) =>
   database.prepare("SELECT * FROM bot_schedules WHERE id = ?").get(id);
@@ -98,16 +119,29 @@ export const readQueuedBotRuns = (database) =>
     )
     .all();
 
-/** A Bot's runs, newest first. */
-export const readBotRuns = (database, { botId, limit = 50 }) =>
+const RUN_COLUMNS = `br.*, cr.status AS run_status, cr.error AS run_error,
+  cr.updated_at AS run_updated_at, c.title AS chat_title,
+  bs.prompt AS schedule_prompt
+  FROM bot_runs br LEFT JOIN chat_runs cr ON cr.id = br.run_id
+  LEFT JOIN chats c ON c.id = br.chat_id
+  LEFT JOIN bot_schedules bs ON bs.id = br.schedule_id`;
+
+/** A Bot's newest runs, and every pinned one, newest first. */
+export const readBotRuns = (database, { botId, limit = 100 }) =>
   database
     .prepare(
-      `SELECT br.*, cr.status AS run_status, cr.error AS run_error
-      FROM bot_runs br LEFT JOIN chat_runs cr ON cr.id = br.run_id
-      WHERE br.bot_id = ? ORDER BY br.fired_at DESC, br.id DESC LIMIT ?`,
+      `SELECT ${RUN_COLUMNS} WHERE br.bot_id = ? AND (br.pinned = 1 OR br.id IN (
+        SELECT id FROM bot_runs WHERE bot_id = ?
+        ORDER BY fired_at DESC, id DESC LIMIT ?))
+      ORDER BY br.fired_at DESC, br.id DESC`,
     )
-    .all(botId, limit)
+    .all(botId, botId, limit)
     .map(botRunFromRow);
+
+const readBotRun = (database, id) => {
+  const row = database.prepare(`SELECT ${RUN_COLUMNS} WHERE br.id = ?`).get(id);
+  return row ? botRunFromRow(row) : null;
+};
 
 const insertRun = (database, run) => {
   database
@@ -483,4 +517,123 @@ export function writeBotSchedules(database, operation) {
   }
 
   throw new Error("Unknown bot schedule operation.");
+}
+
+/**
+ * The `bot-runs` write.
+ *
+ * - `pin` `{ id, pinned }`: a pinned run is never removed. `gone` when there
+ *   is no such run.
+ * - `prune` `{ botId, keep, now, busyChatIds }`: removes a Bot's runs past
+ *   the newest `keep` of each schedule (runs of removed schedules count as
+ *   one), with their run chats and the chats of tasks those delegated.
+ *   Kept whatever their age: pinned runs, runs started in the last hour
+ *   (the limits count them), and runs whose chat is pinned in the chat
+ *   list, was gone on with, or has anything going in it or in a task it
+ *   delegated (a live Chat run, or a turn in `busyChatIds`). Returns the
+ *   removed chats with the Project path their checkpoints are in.
+ *
+ * @param {import("node:sqlite").DatabaseSync} database
+ * @param {{ type: string, [key: string]: any }} operation
+ */
+export function writeBotRuns(database, operation) {
+  if (operation.type === "pin") {
+    const row = database
+      .prepare("SELECT bot_id FROM bot_runs WHERE id = ?")
+      .get(operation.id);
+    if (!row) return { botId: null, run: null, status: "gone" };
+    database
+      .prepare("UPDATE bot_runs SET pinned = ? WHERE id = ?")
+      .run(operation.pinned ? 1 : 0, operation.id);
+    return {
+      botId: row.bot_id,
+      run: readBotRun(database, operation.id),
+      status: "pinned",
+    };
+  }
+
+  if (operation.type === "prune") {
+    const { botId, keep } = operation;
+    const now = operation.now ?? new Date().toISOString();
+    const since = new Date(Date.parse(now) - 60 * 60 * 1000).toISOString();
+    const busy = new Set(operation.busyChatIds ?? []);
+    const candidates = database
+      .prepare(
+        `SELECT id, chat_id FROM (
+          SELECT id, chat_id, pinned, fired_at, ROW_NUMBER() OVER (
+            PARTITION BY COALESCE(schedule_id, '')
+            ORDER BY fired_at DESC, id DESC) AS position
+          FROM bot_runs WHERE bot_id = ?)
+        WHERE position > ? AND pinned = 0 AND fired_at < ?`,
+      )
+      .all(botId, keep, since);
+    // The run chat and the chats of tasks it delegated, all the way down.
+    const treeOf = database.prepare(
+      `WITH RECURSIVE tree(id) AS (
+        SELECT ? UNION
+        SELECT dt.child_chat_id FROM delegated_tasks dt
+        JOIN tree ON dt.parent_chat_id = tree.id)
+      SELECT tree.id FROM tree JOIN chats c ON c.id = tree.id`,
+    );
+    const runChat = database.prepare(
+      `SELECT json_extract(c.metadata, '$.pinned') AS pinned,
+        (SELECT COUNT(*) FROM chat_runs WHERE chat_id = c.id) AS runs,
+        (SELECT COUNT(*) FROM chat_messages WHERE chat_id = c.id) AS messages
+      FROM chats c WHERE c.id = ?`,
+    );
+    const liveIn = (ids) =>
+      Boolean(
+        database
+          .prepare(
+            `SELECT 1 FROM chat_runs WHERE status IN (${live})
+            AND chat_id IN (${ids.map(() => "?").join(", ")}) LIMIT 1`,
+          )
+          .get(...ids),
+      );
+    // Kept: a chat pinned in the chat list, one someone went on with (a
+    // second Chat run, or more than the prompt and its answer), and one
+    // where anything is still going, in it or in a task it delegated.
+    const kept = (chatId) => {
+      const chat = runChat.get(chatId);
+      if (!chat) return { kept: false, chatIds: [] };
+      const chatIds = treeOf.all(chatId).map((row) => row.id);
+      return {
+        chatIds,
+        kept:
+          chat.pinned === 1 ||
+          chat.runs > 1 ||
+          chat.messages > 2 ||
+          chatIds.some((id) => busy.has(id)) ||
+          liveIn(chatIds),
+      };
+    };
+    const project = database
+      .prepare(
+        "SELECT p.path FROM bots b JOIN projects p ON p.id = b.project_id WHERE b.id = ?",
+      )
+      .get(botId);
+    const removeRun = database.prepare("DELETE FROM bot_runs WHERE id = ?");
+    const removeChat = database.prepare("DELETE FROM chats WHERE id = ?");
+    const removedChatIds = [];
+    const removedRunIds = [];
+    for (const row of candidates) {
+      const tree = row.chat_id ? kept(row.chat_id) : { chatIds: [] };
+      if (tree.kept) continue;
+      removeRun.run(row.id);
+      removedRunIds.push(row.id);
+      for (const chatId of tree.chatIds) {
+        removeChat.run(chatId);
+        removedChatIds.push(chatId);
+      }
+    }
+    return {
+      botId: removedRunIds.length > 0 ? botId : null,
+      projectPath: project?.path ?? null,
+      removedChatIds,
+      removedRunIds,
+      status: "pruned",
+    };
+  }
+
+  throw new Error(`Unknown bot-runs write: ${operation.type}`);
 }

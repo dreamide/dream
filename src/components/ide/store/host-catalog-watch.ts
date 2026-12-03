@@ -54,12 +54,28 @@ export const watchHostCatalog = (
     });
   };
 
+  // A queue change in a Bot's chat may be one of its runs going on or
+  // ending: its run history is read again.
+  const botRunsMayHaveChanged = (chatIds: unknown[]) => {
+    const { chats } = store.getState();
+    const botIds = new Set<string>();
+    for (const chatId of chatIds) {
+      const projectId = chats.find((chat) => chat.id === chatId)?.projectId;
+      const bot = projectId ? botCatalog.byProject(projectId) : null;
+      if (bot?.hostId === hostId) botIds.add(bot.id);
+    }
+    for (const botId of botIds) {
+      useBotSchedulesState.getState().changed(hostId, botId);
+    }
+  };
+
   const removeEvents = client.onEvent((event) => {
     if (event.origin === CLIENT_ID) return;
     if (event.kind === "queue" && Array.isArray(event.chatIds)) {
       for (const chatId of event.chatIds) {
         if (typeof chatId === "string") void queues.refresh(chatId, hostId);
       }
+      botRunsMayHaveChanged(event.chatIds);
       return;
     }
     const state = store.getState();

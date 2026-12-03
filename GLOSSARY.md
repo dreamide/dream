@@ -127,7 +127,9 @@ A **Bot schedule** (`electron/host/bot-scheduler.js`, times in
 cron expression in a timezone, an interval or one time, with what to do and
 what happens to a time missed while the Host was down. Each time it fires
 is a **Bot run** (`bot_runs`): a run chat in the Bot's Project and its Chat
-run, or a record of why it did not start (skipped or missed).
+run, or a record of why it did not start (skipped or missed). A Bot's
+**run history** keeps the newest 20 runs of each schedule and every
+**pinned** run; older runs go with their run chats.
 
 ## Branch deletion
 

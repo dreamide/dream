@@ -169,6 +169,9 @@ export const readRunQueue = (db, chatId) => {
   }
 };
 
+const HOST_STOPPED =
+  "Host stopped before completion. Review the transcript before retrying.";
+
 /**
  * Applies one Chat run queue operation within the state writer's transaction.
  */
@@ -179,8 +182,12 @@ export function mutateRunQueue(
   const now = new Date().toISOString();
   if (type === "recover") {
     db.prepare(
-      `UPDATE chat_runs SET status = 'interrupted', error = 'Host stopped before completion. Review the transcript before retrying.', updated_at = ? WHERE status IN (${live})`,
-    ).run(now);
+      `UPDATE bot_runs SET status = 'interrupted', reason = ?, finished_at = ?
+      WHERE run_id IN (SELECT id FROM chat_runs WHERE status IN (${live}))`,
+    ).run(HOST_STOPPED, now);
+    db.prepare(
+      `UPDATE chat_runs SET status = 'interrupted', error = ?, updated_at = ? WHERE status IN (${live})`,
+    ).run(HOST_STOPPED, now);
     db.exec("UPDATE chat_queues SET paused = 1");
     return true;
   }
@@ -308,6 +315,15 @@ export function mutateRunQueue(
         `UPDATE chat_runs SET status = ?, error = ?, updated_at = ? WHERE chat_id = ? AND id = ? AND status IN (${live})`,
       )
       .run(status, error ?? null, now, chatId, id);
+    // A Bot run keeps how its turn ended, whatever later happens to the
+    // Chat run (a follow-up dismisses a failed one).
+    if (
+      updated.changes > 0 &&
+      !["queued", "running", "waiting"].includes(status)
+    )
+      db.prepare(
+        "UPDATE bot_runs SET status = ?, reason = ?, finished_at = ? WHERE run_id = ?",
+      ).run(status, error ?? null, now, id);
     if (
       updated.changes > 0 &&
       (status === "completed" || status === "cancelled")

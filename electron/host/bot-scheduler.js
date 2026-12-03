@@ -9,6 +9,10 @@
 // schedule runs once for it, a `skip` schedule records it as missed; either
 // way the schedule moves on to its next time after now, so a backlog is
 // never replayed. A time found less late runs as usual.
+//
+// After each run a Bot's history is trimmed (bot-schedule-store.js,
+// writeBotRuns): its old runs go with their run chats, and their
+// checkpoints are removed here, on the Host, since no window may be open.
 import { randomUUID } from "node:crypto";
 import {
   checkBotSchedule,
@@ -22,6 +26,9 @@ export const BOT_SCHEDULE_LIMITS = Object.freeze({
   perSchedulePerHour: 12,
 });
 
+/** How many runs of each schedule are kept, besides pinned ones. */
+export const BOT_RUNS_KEPT_PER_SCHEDULE = 20;
+
 /** The longest the timer waits before it looks again. */
 export const BOT_SCHEDULER_RECHECK_MS = 60_000;
 
@@ -30,6 +37,14 @@ export const BOT_SCHEDULER_RETRY_MS = 30_000;
 
 /** How late a time may be found and still count as on time. */
 export const BOT_SCHEDULE_MISSED_AFTER_MS = 5 * 60_000;
+
+/** Thrown for a run that does not exist; routes answer 404. */
+export class BotRunNotFoundError extends Error {
+  constructor() {
+    super("Run not found.");
+    this.name = "BotRunNotFoundError";
+  }
+}
 
 /** Thrown for a schedule that does not exist; routes answer 404. */
 export class BotScheduleNotFoundError extends Error {
@@ -82,14 +97,21 @@ const systemClock = {
  *   clock?: { now: () => number, setTimeout: (callback: () => void, ms: number) => unknown,
  *     clearTimeout: (timer: unknown) => void },
  *   limits?: { perBotPerHour?: number, perSchedulePerHour?: number },
+ *   keepRuns?: number,
+ *   deleteCheckpoints?: (input: { chatId: string, projectPath: string })
+ *     => Promise<unknown>,
  *   createId?: () => string,
  * }} options
+ *   `keepRuns`: runs kept per schedule. `deleteCheckpoints`: removes a
+ *   removed run chat's checkpoints.
  */
 export function createBotScheduler({
   catalog,
   runs,
   clock = systemClock,
   limits = BOT_SCHEDULE_LIMITS,
+  keepRuns = BOT_RUNS_KEPT_PER_SCHEDULE,
+  deleteCheckpoints = async () => {},
   createId = randomUUID,
 }) {
   let timer = null;
@@ -132,6 +154,39 @@ export function createBotScheduler({
     setTimer(mine, wait);
   };
 
+  // Checkpoint removals run one after another, off the firing path, so a
+  // slow or failing Git never holds up the next run. Refs a failure leaves
+  // go with the Bot's checkpoints when it is removed.
+  let cleaning = Promise.resolve();
+  const removeCheckpoints = (projectPath, chatIds) => {
+    cleaning = cleaning.then(async () => {
+      for (const chatId of chatIds) {
+        if (closed) return;
+        await deleteCheckpoints({ chatId, projectPath }).catch((error) => {
+          console.warn("[bots] Unable to remove a run's checkpoints.", error);
+        });
+      }
+    });
+    return cleaning;
+  };
+
+  /** Trims a Bot's history after a run; a failure only waits for the next. */
+  const prune = async (botId) => {
+    try {
+      const { projectPath, removedChatIds } = await catalog.writeBotRuns({
+        botId,
+        keep: keepRuns,
+        now: now().toISOString(),
+        type: "prune",
+      });
+      if (projectPath && removedChatIds.length > 0) {
+        void removeCheckpoints(projectPath, removedChatIds);
+      }
+    } catch (error) {
+      console.warn("[bots] Unable to trim a Bot's runs.", error);
+    }
+  };
+
   const fire = async (schedule, at) => {
     const occurrence = schedule.nextRunAt;
     const late =
@@ -149,6 +204,7 @@ export function createBotScheduler({
       type: "fire",
     });
     if (result.status === "started") runs.dispatch(result.chat.id);
+    if (result.run) await prune(schedule.botId);
     return result;
   };
 
@@ -214,6 +270,9 @@ export function createBotScheduler({
 
     /** Fires what is due now; for tests and a clock that jumped. */
     tick,
+
+    /** Settles once the checkpoint removals started so far are done. */
+    cleaned: () => cleaning,
 
     list: async ({ botId }) => ({
       schedules: await catalog.listBotSchedules(botId),
@@ -306,7 +365,18 @@ export function createBotScheduler({
         ),
       );
       runs.dispatch(result.chat.id);
+      await prune(result.botId);
       return { chatId: result.chat.id, run: result.run };
+    },
+
+    /** Pins a run, so it is kept however many come after it. */
+    async pin({ id, pinned }, { origin = null } = {}) {
+      const result = await catalog.writeBotRuns(
+        { id, pinned, type: "pin" },
+        { origin },
+      );
+      if (result.status === "gone") throw new BotRunNotFoundError();
+      return { run: result.run };
     },
 
     close() {

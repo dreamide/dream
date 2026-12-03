@@ -307,6 +307,7 @@ export const botRuns = sqliteTable(
     firedAt: text("fired_at").notNull(),
     status: text("status").notNull(),
     reason: text("reason"),
+    finishedAt: text("finished_at"),
     notified: integer("notified").notNull().default(0),
     pinned: integer("pinned").notNull().default(0),
   },

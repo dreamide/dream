@@ -1,8 +1,8 @@
 // The Bots tab's sidebar section: every Bot this window knows, with its
 // status, the one shown marked; choosing one shows it, and each has its
-// settings a click away. New Bots start here, and the shown Bot's memory
-// and schedules are below the list.
-import { Brain, CalendarClock, Plus, Settings2 } from "lucide-react";
+// settings a click away. New Bots start here, and the shown Bot's memory,
+// schedules and run history are below the list.
+import { Brain, CalendarClock, History, Plus, Settings2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -172,6 +172,21 @@ export const BotsSection = ({
         >
           <CalendarClock className="size-4" />
           {t("schedules")}
+        </Button>
+      ) : null}
+      {activeBot ? (
+        <Button
+          className="w-full justify-start gap-2 px-2 font-normal text-muted-foreground hover:text-foreground"
+          onClick={() =>
+            showBotSchedules(activeBot.hostId, activeBot.id, "history")
+          }
+          size="sm"
+          title={t("historyFor", { name: activeBot.name })}
+          type="button"
+          variant="ghost"
+        >
+          <History className="size-4" />
+          {t("history")}
         </Button>
       ) : null}
     </section>

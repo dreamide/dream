@@ -14,6 +14,7 @@ import { createInThreadStateWriter } from "../state-writes.js";
 import { BOT_RUN_SKIP_REASONS } from "./bot-schedule-store.js";
 import {
   BOT_SCHEDULER_RECHECK_MS,
+  BotRunNotFoundError,
   BotScheduleInvalidError,
   BotScheduleNotFoundError,
   BotScheduleRefusedError,
@@ -57,7 +58,11 @@ const createClock = (iso) => {
   };
 };
 
-const setup = async ({ at = "2026-12-01T10:00:00.000Z", limits } = {}) => {
+const setup = async ({
+  at = "2026-12-01T10:00:00.000Z",
+  limits,
+  keepRuns,
+} = {}) => {
   directory = await mkdtemp(path.join(tmpdir(), "dream-bot-scheduler-"));
   configureHostDataDirectory(path.join(directory, "data"));
   const events = [];
@@ -97,11 +102,16 @@ const setup = async ({ at = "2026-12-01T10:00:00.000Z", limits } = {}) => {
     },
   };
   let ids = 0;
+  const deletedCheckpoints = [];
   const start = async () => {
     const scheduler = createBotScheduler({
       catalog,
       clock,
       createId: () => `id-${++ids}`,
+      deleteCheckpoints: async (input) => {
+        deletedCheckpoints.push(input);
+      },
+      keepRuns,
       limits,
       runs,
     });
@@ -112,6 +122,17 @@ const setup = async ({ at = "2026-12-01T10:00:00.000Z", limits } = {}) => {
   const database = () => getPersistedStateDatabase();
   const chatRun = (runId) =>
     database().prepare("SELECT * FROM chat_runs WHERE id = ?").get(runId);
+  // A run's turn starting and ending, as the run scheduler records it.
+  const settle = async (run, status, error) => {
+    await catalog.mutateRunQueue({ chatId: run.chat_id, type: "claim" });
+    await catalog.mutateRunQueue({
+      chatId: run.chat_id,
+      error,
+      id: run.run_id,
+      status,
+      type: "status",
+    });
+  };
   const setRun = (runId, status) =>
     database()
       .prepare("UPDATE chat_runs SET status = ? WHERE id = ?")
@@ -125,11 +146,14 @@ const setup = async ({ at = "2026-12-01T10:00:00.000Z", limits } = {}) => {
     chatRun,
     clock,
     database,
+    deletedCheckpoints,
+    directory,
     dispatched,
     events,
     resumed,
     schedule,
     setRun,
+    settle,
     start,
   };
 };
@@ -521,4 +545,199 @@ test("removing a Bot removes its schedules in the same write", async () => {
   await catalog.writeBot({ id: "b1", type: "remove" });
   assert.deepEqual(await catalog.listBotSchedules("b1"), []);
   assert.equal(await catalog.nextBotScheduleTime(), null);
+});
+
+test("a failed run leaves the home chat and the next run alone, and keeps its outcome", async () => {
+  const { botRuns, catalog, clock, settle, start } = await setup();
+  const scheduler = await start();
+  await scheduler.create(hourly);
+  clock.advance(60 * MINUTE);
+  await scheduler.tick();
+  const [failed] = botRuns();
+  await settle(failed, "failed", "Provider exited.");
+  // A failed run waits for review in its own chat.
+  assert.equal((await catalog.runQueue(failed.chat_id)).paused, true);
+
+  clock.advance(60 * MINUTE);
+  await scheduler.tick();
+  const [, next] = botRuns();
+  assert.equal(next.status, "queued");
+  assert.notEqual(next.chat_id, failed.chat_id);
+  assert.equal((await catalog.runQueue(next.chat_id)).paused, false);
+  const home = await catalog.runQueue("home");
+  assert.equal(home.paused, false);
+  assert.deepEqual(home.runs, []);
+
+  // A follow-up in the failed run's chat dismisses its Chat run; History
+  // still says how the run went.
+  await catalog.mutateRunQueue({
+    chatId: failed.chat_id,
+    id: "follow-up",
+    request: { message: { id: "m", parts: [], role: "user" } },
+    type: "enqueue",
+  });
+  const { runs } = await scheduler.runs({ botId: "b1" });
+  assert.deepEqual(
+    runs.map((run) => [run.status, run.reason]),
+    [
+      ["queued", null],
+      ["failed", "Provider exited."],
+    ],
+  );
+  assert.ok(runs[1].finishedAt);
+});
+
+test("a run's history says what it was asked and when it ended", async () => {
+  const { catalog, clock, settle, start } = await setup();
+  const scheduler = await start();
+  await scheduler.create(hourly);
+  clock.advance(60 * MINUTE);
+  await scheduler.tick();
+  let [run] = (await scheduler.runs({ botId: "b1" })).runs;
+  assert.equal(run.title, "Check the news");
+  assert.equal(run.finishedAt, null);
+  await settle({ chat_id: run.chatId, run_id: run.runId }, "completed");
+  [run] = (await scheduler.runs({ botId: "b1" })).runs;
+  assert.equal(run.status, "completed");
+  assert.ok(run.finishedAt);
+  assert.ok(await catalog.getChat(run.chatId));
+});
+
+test("old runs go with their chats and checkpoints; pinned, recent, live and continued ones stay", async () => {
+  const {
+    botRuns,
+    catalog,
+    clock,
+    database,
+    deletedCheckpoints,
+    events,
+    setRun,
+    start,
+  } = await setup({ keepRuns: 1 });
+  const scheduler = await start();
+  await scheduler.create(hourly);
+  const fireNext = async () => {
+    clock.advance(60 * MINUTE);
+    await scheduler.tick();
+    const run = botRuns().at(-1);
+    if (run.run_id) setRun(run.run_id, "completed");
+    return run;
+  };
+  const chatOf = (run) => catalog.getChat(run.chat_id);
+
+  const pinned = await fireNext(); // 11:00
+  await scheduler.pin({ id: pinned.id, pinned: true });
+  const continued = await fireNext(); // 12:00
+  // Someone went on in this run chat after its run.
+  await catalog.mutateRunQueue({
+    chatId: continued.chat_id,
+    id: "follow-up",
+    request: { message: { id: "m", parts: [], role: "user" } },
+    type: "enqueue",
+  });
+  setRun("follow-up", "completed");
+  const plain = await fireNext(); // 13:00
+  const busy = await fireNext(); // 14:00
+  events.length = 0;
+  await fireNext(); // 15:00: what is past the newest and over an hour old goes
+  await scheduler.cleaned();
+  assert.equal(await chatOf(plain), null);
+  assert.equal(
+    database()
+      .prepare("SELECT COUNT(*) AS count FROM chat_runs WHERE chat_id = ?")
+      .get(plain.chat_id).count,
+    0,
+  );
+  assert.deepEqual(
+    deletedCheckpoints.map((item) => item.chatId),
+    [plain.chat_id],
+  );
+  assert.ok(deletedCheckpoints[0].projectPath.endsWith("home"));
+  assert.ok(
+    events.some(
+      (event) =>
+        event.kind === "changes" &&
+        event.removedChatIds.includes(plain.chat_id),
+    ),
+  );
+  assert.ok(await chatOf(pinned));
+  assert.ok(await chatOf(continued));
+  // Within the hour: the limits count it.
+  assert.ok(await chatOf(busy));
+
+  // A run going is never removed (the schedule's next time is skipped).
+  setRun(busy.run_id, "running");
+  clock.advance(60 * MINUTE);
+  await scheduler.tick(); // 16:00
+  assert.equal(botRuns().at(-1).status, "skipped");
+  assert.ok(await chatOf(busy));
+
+  // Unpinned, and once it ended, they go at the next run like any other.
+  await scheduler.pin({ id: pinned.id, pinned: false });
+  setRun(busy.run_id, "completed");
+  await fireNext(); // 17:00
+  assert.equal(await chatOf(pinned), null);
+  assert.equal(await chatOf(busy), null);
+  assert.ok(await chatOf(continued));
+  await assert.rejects(
+    scheduler.pin({ id: "nope", pinned: true }),
+    BotRunNotFoundError,
+  );
+});
+
+test("a run chat pinned in the chat list, or with a delegated task still going, is kept; each schedule keeps its own", async () => {
+  const { botRuns, catalog, clock, database, setRun, start } = await setup({
+    keepRuns: 1,
+  });
+  const scheduler = await start();
+  const { schedule: first } = await scheduler.create(hourly);
+  const { schedule: second } = await scheduler.create({
+    ...hourly,
+    prompt: "Second",
+  });
+  const fireBoth = async () => {
+    clock.advance(60 * MINUTE);
+    await scheduler.tick();
+    const fired = botRuns().slice(-2);
+    for (const run of fired) setRun(run.run_id, "completed");
+    return Object.fromEntries(fired.map((run) => [run.schedule_id, run]));
+  };
+  const chatOf = (run) => catalog.getChat(run.chat_id);
+  const old = await fireBoth(); // 11:00
+  const parent = await fireBoth(); // 12:00
+  // Pinned in the chat list.
+  const pinnedChat = await catalog.getChat(old[first.id].chat_id);
+  await catalog.applyChanges({ chats: [{ ...pinnedChat, pinned: true }] });
+  // The second schedule's 12:00 run delegated a task that is still queued.
+  await catalog.applyChanges({
+    chats: [{ id: "child", projectId: "p1", title: "Child" }],
+  });
+  await catalog.mutateRunQueue({
+    chatId: "child",
+    id: "child-run",
+    request: { message: { id: "cm", parts: [], role: "user" } },
+    type: "enqueue",
+  });
+  database()
+    .prepare(
+      "INSERT INTO delegated_tasks (id, parent_chat_id, parent_run_id, child_chat_id) VALUES (?, ?, ?, ?)",
+    )
+    .run("task", parent[second.id].chat_id, parent[second.id].run_id, "child");
+
+  await fireBoth(); // 13:00
+  await fireBoth(); // 14:00: 11:00 and 12:00 of each are past the newest
+  assert.ok(await chatOf(old[first.id]));
+  assert.equal(await chatOf(old[second.id]), null);
+  assert.equal(await chatOf(parent[first.id]), null);
+  assert.ok(await chatOf(parent[second.id]));
+  assert.ok(await catalog.getChat("child"));
+
+  // Once the task is done, the run goes with its task's chat.
+  setRun("child-run", "completed");
+  await fireBoth(); // 15:00
+  assert.equal(await chatOf(parent[second.id]), null);
+  assert.equal(await catalog.getChat("child"), null);
+  const kept = botRuns().map((run) => run.schedule_id);
+  assert.equal(kept.filter((id) => id === first.id).length, 3);
+  assert.equal(kept.filter((id) => id === second.id).length, 2);
 });

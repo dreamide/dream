@@ -1,0 +1,1 @@
+ALTER TABLE `bot_runs` ADD `finished_at` text;

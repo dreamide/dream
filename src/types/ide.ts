@@ -259,6 +259,10 @@ export interface BotRun {
   reason: string | null;
   notified: boolean;
   pinned: boolean;
+  /** What it was asked: its chat's title, or its schedule's prompt. */
+  title: string | null;
+  /** When its Chat run ended, once it has. */
+  finishedAt: string | null;
 }
 
 export type McpServerTransport = "stdio" | "http" | "sse";

@@ -62,6 +62,7 @@ import type {
   botCreateRequestSchema,
   botIdOfRequestSchema,
   botIdRequestSchema,
+  botRunPinRequestSchema,
   botScheduleCreateRequestSchema,
   botScheduleUpdateRequestSchema,
   botUpdateRequestSchema,
@@ -854,6 +855,9 @@ export const API_ROUTES = {
   >("runBotSchedule"),
   listBotRuns: route<Input<typeof botIdOfRequestSchema>, { runs: BotRun[] }>(
     "listBotRuns",
+  ),
+  pinBotRun: route<Input<typeof botRunPinRequestSchema>, { run: BotRun }>(
+    "pinBotRun",
   ),
 
   // The folder of a new standalone chat, created on its host

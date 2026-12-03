@@ -560,6 +560,15 @@ test("a bot's schedules are made, listed, run, changed and removed over the rout
   assert.equal(busy.status, 409);
   const runs = await call("/api/bots/runs", { botId });
   assert.equal(runs.body.runs[0].status, "queued");
+  const pinned = await call("/api/bots/runs/pin", {
+    id: runs.body.runs[0].id,
+    pinned: true,
+  });
+  assert.equal(pinned.body.run.pinned, true);
+  assert.equal(
+    (await call("/api/bots/runs/pin", { id: "nope", pinned: true })).status,
+    404,
+  );
 
   const stale = await call("/api/bots/schedules/update", {
     expectedUpdatedAt: "2000-01-01T00:00:00.000Z",

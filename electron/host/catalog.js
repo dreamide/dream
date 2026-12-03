@@ -38,12 +38,15 @@ const catalogProject = (project) =>
  *   getWriter: () => import("../state-save-queue.js").StateWriter,
  *   getReader?: () => { read: (type: string, payload?: object) => Promise<any> },
  *   getRunningChatIds?: () => string[],
+ *   getBusyChatIds?: () => string[],
  *   getAwaitingApprovalChatIds?: () => string[],
  *   onChatsRemoved?: () => void,
  * }} options
  *   `getReader`: where reads run (state-read-pool.js); this thread when
  *   omitted. `getRunningChatIds`: the chats with a turn running now,
  *   listed with the catalog so a client knows which to resume.
+ *   `getBusyChatIds`: the chats with a turn at all, starting ones included,
+ *   which a Bot's old runs are never removed from.
  *   `getAwaitingApprovalChatIds`: the chats whose turn waits on a tool
  *   approval now, listed so a client shows them before any event.
  *   `onChatsRemoved`: after a change removes chats or projects.
@@ -53,6 +56,7 @@ export function createHostCatalog({
   getWriter,
   getReader = () => inThreadReader,
   getRunningChatIds = () => [],
+  getBusyChatIds = getRunningChatIds,
   getAwaitingApprovalChatIds = () => [],
   onChatsRemoved = () => {},
 }) {
@@ -182,6 +186,38 @@ export function createHostCatalog({
         }
       } catch (error) {
         console.warn("[bots] Unable to announce a schedule change.", error);
+      }
+      return result;
+    },
+    /**
+     * Pins a Bot run, or removes a Bot's old runs and their run chats
+     * (bot-schedule-store.js, writeBotRuns); a prune is told which chats
+     * have a turn going.
+     */
+    async writeBotRuns(operation, { origin = null } = {}) {
+      const result = await getWriter().write(
+        "bot-runs",
+        operation.type === "prune"
+          ? { ...operation, busyChatIds: getBusyChatIds() }
+          : operation,
+      );
+      try {
+        if (result.removedChatIds?.length > 0) {
+          events.publish({
+            chats: [],
+            kind: "changes",
+            origin: "host",
+            projects: [],
+            removedChatIds: result.removedChatIds,
+            removedProjectIds: [],
+          });
+          onChatsRemoved();
+        }
+        if (result.botId) {
+          events.publish({ botId: result.botId, kind: "botSchedules", origin });
+        }
+      } catch (error) {
+        console.warn("[bots] Unable to announce a run change.", error);
       }
       return result;
     },

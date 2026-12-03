@@ -15,6 +15,7 @@ import { createDelegationService } from "../api/chat/delegation.js";
 import { createRunScheduler } from "../api/chat/run-scheduler.js";
 import { createTurnRegistry } from "../api/chat/turn-registry.js";
 import { executeChatRequest } from "../api/chat-routes.js";
+import { deleteChatCheckpoints } from "../api/checkpoints/service.js";
 import { createHostSocket } from "../api/host-socket/host-socket.js";
 import { startRemoteApiServer } from "../api/remote-app.js";
 import { createSocketTickets } from "../api/shared/socket-tickets.js";
@@ -174,6 +175,7 @@ export function createHost({
   const catalog = createHostCatalog({
     events: hostSocket.catalog,
     getAwaitingApprovalChatIds: awaitingApprovalChatIds,
+    getBusyChatIds: turns.runningChatIds,
     getReader,
     getRunningChatIds: turns.streamingChatIds,
     getWriter,
@@ -200,7 +202,11 @@ export function createHost({
   const delegation = createDelegationService({ catalog, scheduler });
   scheduler.setDelegation(delegation);
   const bots = createBotService({ catalog, turns });
-  const botSchedules = createBotScheduler({ catalog, runs: scheduler });
+  const botSchedules = createBotScheduler({
+    catalog,
+    deleteCheckpoints: deleteChatCheckpoints,
+    runs: scheduler,
+  });
 
   let requestsInFlight = 0;
   const activity = trackActivity
