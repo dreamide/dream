@@ -388,6 +388,8 @@
     "archiveInactiveChats": "非アクティブなチャットをアーカイブ",
     "archiveInactiveChatsDescription": "この日数の間更新されていないチャットをアーカイブします。",
     "archivedChatCount": "{count} 件のアーカイブ済みチャット",
+    "deleteChatsFilesDescription": "チャットフォルダーとその中身もすべて削除されます。この操作は元に戻せません。",
+    "deleteChatsTitle": "{count, plural, other {# 件のチャットを削除しますか？}}",
     "archivedChats": "アーカイブ済みチャット",
     "autoCompactContext": "コンテキストを自動圧縮",
     "chatMessages": "チャットメッセージ",

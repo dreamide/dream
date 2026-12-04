@@ -388,6 +388,8 @@
     "archiveInactiveChats": "Archiver les chats inactifs",
     "archiveInactiveChatsDescription": "Archive les chats qui n’ont pas été mis à jour depuis ce nombre de jours.",
     "archivedChatCount": "{count, plural, one {# chat archivé} other {# chats archivés}}",
+    "deleteChatsFilesDescription": "Leurs dossiers de discussion et tout leur contenu sont également supprimés. Cette action est irréversible.",
+    "deleteChatsTitle": "{count, plural, one {Supprimer # discussion ?} other {Supprimer # discussions ?}}",
     "archivedChats": "Chats archivés",
     "autoCompactContext": "Compacter automatiquement le contexte",
     "chatMessages": "Messages de chat",

@@ -22,6 +22,16 @@ import {
   useRef,
   useState,
 } from "react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -77,6 +87,7 @@ import { SettingsVersionButton } from "./settings/settings-version-button";
 import { SharingAccessSection } from "./settings/sharing-access-section";
 import { SkillsSettingsSection } from "./skills/skills-settings-section";
 import { SshHostsSettingsSection } from "./ssh/ssh-hosts-settings-section";
+import { standaloneProjectsEmptiedBy } from "./store/workspace-document";
 import { WORKSPACE_VIEWPORT_BACKGROUND } from "./workspace";
 
 const getAccentColorSwatch = (color: AccentColor) =>
@@ -380,9 +391,21 @@ export const SettingsWorkspace = () => {
     setSelectedDeletedChatIds([]);
   };
 
-  const handlePermanentlyDeleteSelectedChats = () => {
+  const [confirmingChatDeletion, setConfirmingChatDeletion] = useState(false);
+  const deleteSelectedChats = () => {
     permanentlyDeleteChats(selectedDeletedChatIds);
     setSelectedDeletedChatIds([]);
+    setConfirmingChatDeletion(false);
+  };
+  // Deleting a standalone chat's last chat deletes its folder, files
+  // included, so that asks first; anything else goes at once.
+  const handlePermanentlyDeleteSelectedChats = () => {
+    const emptied = standaloneProjectsEmptiedBy(
+      { chats, closedProjects, projects },
+      new Set(selectedDeletedChatIds),
+    );
+    if (emptied.length > 0) setConfirmingChatDeletion(true);
+    else deleteSelectedChats();
   };
   const handleArchiveInactiveChats = () => {
     archiveInactiveChats();
@@ -1058,6 +1081,35 @@ export const SettingsWorkspace = () => {
                         </Button>
                       </div>
                     </div>
+
+                    <AlertDialog
+                      onOpenChange={setConfirmingChatDeletion}
+                      open={confirmingChatDeletion}
+                    >
+                      <AlertDialogContent>
+                        <AlertDialogHeader>
+                          <AlertDialogTitle>
+                            {settingsT("deleteChatsTitle", {
+                              count: selectedDeletedChatIds.length,
+                            })}
+                          </AlertDialogTitle>
+                          <AlertDialogDescription>
+                            {settingsT("deleteChatsFilesDescription")}
+                          </AlertDialogDescription>
+                        </AlertDialogHeader>
+                        <AlertDialogFooter>
+                          <AlertDialogCancel>
+                            {commonT("cancel")}
+                          </AlertDialogCancel>
+                          <AlertDialogAction
+                            onClick={deleteSelectedChats}
+                            variant="destructive"
+                          >
+                            {commonT("delete")}
+                          </AlertDialogAction>
+                        </AlertDialogFooter>
+                      </AlertDialogContent>
+                    </AlertDialog>
 
                     {deletedChats.length === 0 ? (
                       <div className="flex min-h-[280px] items-center justify-center rounded-md border border-surface-200 dark:border-surface-800">

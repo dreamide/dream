@@ -5,14 +5,15 @@
 //
 // Every host on a machine shares that root, but each has its own state
 // database, so a folder's name ends with its database's owner tag: a host
-// sweeps only folders it made, never another database's (the installed app
-// beside a dev build, or a test host).
+// removes only folders it made, never another database's (the installed app
+// beside a dev build, or a test host). A purged chat's folder goes with it,
+// files included; the sweep clears only empty folders no Project owns.
 //
 // The root must not be inside a git checkout: agents would read that
 // repository's instructions and git would report its status, so creating a
 // chat folder there is refused.
 import { createHash } from "node:crypto";
-import { lstat, mkdir, readdir, rm, stat } from "node:fs/promises";
+import { lstat, mkdir, readdir, realpath, rm, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { runGitCommand } from "../api/project-git/core.js";
@@ -190,6 +191,89 @@ export async function restoreChatFolder(
     throw error;
   }
   return true;
+}
+
+/** The same path, compared as the filesystem compares it. */
+const samePath = (left, right) =>
+  process.platform === "win32" || process.platform === "darwin"
+    ? left.toLowerCase() === right.toLowerCase()
+    : left === right;
+
+/**
+ * Whether `folder` is one of this host's chat folders: a real folder (not a
+ * symlink or junction) directly inside the root's real location, named as
+ * getChatFolderName names one with `owner`'s tag. Nothing else is ever
+ * removed as a chat folder.
+ * @param {string} folder
+ * @param {string} owner
+ * @param {string} root
+ */
+const isOwnedChatFolder = async (folder, owner, root) => {
+  // The id part allows what a Project id may start with
+  // (chat-folder-routes.js).
+  const name = path.basename(folder);
+  if (!/^\d{4}-\d{2}-\d{2}-[A-Za-z0-9-]{1,8}-[0-9a-f]+$/.test(name)) {
+    return false;
+  }
+  if (!name.endsWith(`-${owner}`)) return false;
+  if (!samePath(path.dirname(folder), root)) return false;
+  const stats = await lstat(folder).catch(() => null);
+  if (!stats?.isDirectory()) return false;
+  // A linked `.dream` or `chats` may point anywhere: compare where the
+  // folder really is with where the root really is.
+  const [realFolder, realRoot] = await Promise.all([
+    realpath(folder).catch(() => null),
+    realpath(root).catch(() => null),
+  ]);
+  return Boolean(
+    realFolder &&
+      realRoot &&
+      samePath(path.dirname(realFolder), realRoot) &&
+      samePath(path.basename(realFolder), name),
+  );
+};
+
+/**
+ * Removes the chat folders of purged standalone chats, with everything in
+ * them: the folder is the chat's and goes with it. A path that is not one
+ * of this host's chat folders (another database's, a folder the user
+ * picked, a symlink) is left alone, and so is one a Project still names
+ * (`claimed`, read just before removing). A folder that cannot be removed
+ * (a file held open on Windows) is reported and left for the user.
+ * @param {string[]} folders
+ * @param {{ claimed?: () => Promise<string[]>, home?: string, owner?: string | null }} [options]
+ *   `owner`: this host's tag (getChatFolderOwner); its database's by default.
+ * @returns {Promise<string[]>} the folders removed
+ */
+export async function removeChatFolders(
+  folders,
+  { claimed = async () => [], home = os.homedir(), owner } = {},
+) {
+  const removed = [];
+  if (!Array.isArray(folders) || folders.length === 0) return removed;
+  const tag = owner ?? (await defaultOwner());
+  if (!tag) return removed;
+  const root = path.resolve(getChatFoldersRoot(home));
+  const claimedKeys = new Set(
+    (await claimed()).map((projectPath) =>
+      normalizeProjectPathKey(
+        typeof projectPath === "string" ? projectPath : "",
+      ),
+    ),
+  );
+  for (const value of folders) {
+    if (typeof value !== "string" || !value.trim()) continue;
+    const folder = path.resolve(value);
+    if (claimedKeys.has(normalizeProjectPathKey(folder))) continue;
+    try {
+      if (!(await isOwnedChatFolder(folder, tag, root))) continue;
+      await rm(folder, { force: true, recursive: true });
+      removed.push(folder);
+    } catch (error) {
+      console.warn(`Unable to remove the chat folder ${folder}.`, error);
+    }
+  }
+  return removed;
 }
 
 /** A folder this young may not have reached the catalog yet. */

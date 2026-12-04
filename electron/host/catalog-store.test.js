@@ -128,6 +128,67 @@ test("removing a project removes its chats and transcripts", async () => {
   assert.deepEqual(db.messages("c1"), []);
 });
 
+test("removing a standalone chat's project names its folder; other projects' are kept", async () => {
+  const db = await open();
+  const chatFolder = "/home/u/.dream/chats/2026-11-01-aaaaaaaa-0aaaaaa0";
+  const botHome = "/home/u/.dream/bots/helper-bbbbbbbb-0aaaaaa0";
+  db.apply({
+    projects: [
+      { ...project("standalone", chatFolder), standalone: { kind: "chat" } },
+      { ...project("bot", botHome), standalone: { kind: "bot" } },
+      project("ordinary"),
+    ],
+  });
+
+  const result = db.apply({
+    removedProjectIds: ["standalone", "bot", "ordinary"],
+  });
+
+  assert.deepEqual(result.removedChatFolders, [chatFolder]);
+  assert.deepEqual(db.apply({ removedProjectIds: [] }).removedChatFolders, []);
+});
+
+test("a purged standalone chat's folder is its path before the change, and only when every chat goes", async () => {
+  const db = await open();
+  const root = "/home/u/.dream/chats";
+  db.apply({
+    chats: [chat("c1", "legacy"), chat("c2", "kept"), chat("c3", "kept")],
+    projects: [
+      // Saved before Bots: no kind, still a standalone chat.
+      {
+        ...project("legacy", `${root}/2026-11-01-aaaaaaaa-0aaaaaa0`),
+        standalone: { createdAt: "2026-11-01T00:00:00.000Z" },
+      },
+      {
+        ...project("kept", `${root}/2026-11-01-bbbbbbbb-0aaaaaa0`),
+        standalone: { kind: "chat" },
+      },
+      {
+        ...project("moved", `${root}/2026-11-01-cccccccc-0aaaaaa0`),
+        standalone: { kind: "chat" },
+      },
+    ],
+  });
+
+  const result = db.apply({
+    // Repointed in the same change: the folder reported is the old one.
+    projects: [
+      {
+        ...project("moved", "/elsewhere"),
+        standalone: { kind: "chat" },
+      },
+    ],
+    // `c3` was added by another client since: "kept" keeps its folder.
+    removedChatIds: ["c1", "c2"],
+    removedProjectIds: ["legacy", "kept", "moved"],
+  });
+
+  assert.deepEqual(result.removedChatFolders.sort(), [
+    `${root}/2026-11-01-aaaaaaaa-0aaaaaa0`,
+    `${root}/2026-11-01-cccccccc-0aaaaaa0`,
+  ]);
+});
+
 test("a transcript is saved only for a chat the catalog has", async () => {
   const db = await open();
   db.apply({ chats: [chat("c1", "a")], projects: [project("a")] });

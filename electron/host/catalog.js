@@ -40,7 +40,7 @@ const catalogProject = (project) =>
  *   getRunningChatIds?: () => string[],
  *   getBusyChatIds?: () => string[],
  *   getAwaitingApprovalChatIds?: () => string[],
- *   onChatsRemoved?: () => void,
+ *   onChatsRemoved?: (removed?: { chatFolders: string[] }) => void,
  * }} options
  *   `getReader`: where reads run (state-read-pool.js); this thread when
  *   omitted. `getRunningChatIds`: the chats with a turn running now,
@@ -49,7 +49,8 @@ const catalogProject = (project) =>
  *   which a Bot's old runs are never removed from.
  *   `getAwaitingApprovalChatIds`: the chats whose turn waits on a tool
  *   approval now, listed so a client shows them before any event.
- *   `onChatsRemoved`: after a change removes chats or projects.
+ *   `onChatsRemoved`: after a change removes chats or projects, with the
+ *   folders of the standalone chat Projects a client's change removed.
  */
 export function createHostCatalog({
   events,
@@ -300,10 +301,11 @@ export function createHostCatalog({
      * @param {{ origin?: string | null }} [options]
      */
     async applyChanges(changes, { origin = null } = {}) {
-      const { chats, ...result } = await getWriter().write(
-        "catalog-changes",
-        changes,
-      );
+      const {
+        chats,
+        removedChatFolders = [],
+        ...result
+      } = await getWriter().write("catalog-changes", changes);
       const projectIds = new Set(result.projectIds);
       const projects = (Array.isArray(changes.projects) ? changes.projects : [])
         .filter((project) => projectIds.has(project?.id))
@@ -327,7 +329,7 @@ export function createHostCatalog({
         result.removedProjectIds.length > 0 ||
         result.removedChatIds.length > 0
       ) {
-        onChatsRemoved();
+        onChatsRemoved({ chatFolders: removedChatFolders });
       }
       return result;
     },

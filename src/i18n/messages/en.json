@@ -388,6 +388,8 @@
     "archiveInactiveChats": "Archive inactive chats",
     "archiveInactiveChatsDescription": "Archive chats that have not been updated for this many days.",
     "archivedChatCount": "{count, plural, one {# archived chat} other {# archived chats}}",
+    "deleteChatsFilesDescription": "Their chat folders and everything in them are deleted too. This can't be undone.",
+    "deleteChatsTitle": "{count, plural, one {Delete # chat?} other {Delete # chats?}}",
     "archivedChats": "Archived chats",
     "autoCompactContext": "Auto compact context",
     "chatMessages": "Chat messages",

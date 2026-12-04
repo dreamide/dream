@@ -249,8 +249,9 @@ export const createChatActions = (
 
   permanentlyDeleteChats: (chatIds: string[]) => {
     const current = get();
-    const deletedChats = current.chats.filter((chat) =>
-      chatIds.includes(chat.id),
+    // A chat whose turn still runs stays archived: its folder is in use.
+    const deletedChats = current.chats.filter(
+      (chat) => chatIds.includes(chat.id) && !isChatRunning(current, chat.id),
     );
     if (deletedChats.length === 0) {
       return;

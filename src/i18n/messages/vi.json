@@ -388,6 +388,8 @@
     "archiveInactiveChats": "Lưu trữ chat không hoạt động",
     "archiveInactiveChatsDescription": "Lưu trữ các chat không được cập nhật trong số ngày này.",
     "archivedChatCount": "{count} chat đã lưu trữ",
+    "deleteChatsFilesDescription": "Thư mục trò chuyện và mọi thứ bên trong cũng sẽ bị xóa. Không thể hoàn tác.",
+    "deleteChatsTitle": "{count, plural, other {Xóa # cuộc trò chuyện?}}",
     "archivedChats": "Chat đã lưu trữ",
     "autoCompactContext": "Tự động nén ngữ cảnh",
     "chatMessages": "Tin nhắn chat",

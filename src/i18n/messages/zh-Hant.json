@@ -388,6 +388,8 @@
     "archiveInactiveChats": "封存非活躍聊天",
     "archiveInactiveChatsDescription": "封存在此天數內未更新的聊天。",
     "archivedChatCount": "{count, plural, one {# 個已封存聊天} other {# 個已封存聊天}}",
+    "deleteChatsFilesDescription": "其聊天資料夾及其中的所有內容也會被刪除。此操作無法復原。",
+    "deleteChatsTitle": "{count, plural, other {刪除 # 個聊天？}}",
     "archivedChats": "已封存聊天",
     "autoCompactContext": "自動壓縮上下文",
     "chatMessages": "聊天訊息",

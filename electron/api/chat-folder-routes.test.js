@@ -16,6 +16,7 @@ import {
   getChatFolderName,
   getChatFolderOwner,
   getChatFoldersRoot,
+  removeChatFolders,
   restoreChatFolder,
   sweepChatFolders,
 } from "../host/chat-folders.js";
@@ -302,5 +303,106 @@ describe("restoring a missing chat folder", () => {
       expect(await restoreChatFolder(projectPath, { home })).toBe(false);
     }
     await expect(stat(root)).rejects.toMatchObject({ code: "ENOENT" });
+  });
+});
+
+describe("removing purged chats' folders", () => {
+  const remove = (folders, home) =>
+    removeChatFolders(folders, { home, owner: OWNER });
+  const folderAt = async (folder, files = []) => {
+    await mkdir(folder, { recursive: true });
+    for (const file of files) {
+      const target = path.join(folder, file);
+      await mkdir(path.dirname(target), { recursive: true });
+      await writeFile(target, "x");
+    }
+    return folder;
+  };
+  const exists = (folder) =>
+    stat(folder).then(
+      () => true,
+      () => false,
+    );
+
+  test("removes this host's chat folder with everything in it", async () => {
+    const home = await createHome();
+    const folder = await folderAt(
+      path.join(getChatFoldersRoot(home), `2026-11-01-aaaaaaaa-${OWNER}`),
+      ["notes.md", "src/app.ts"],
+    );
+
+    expect(await remove([folder], home)).toEqual([folder]);
+    expect(await exists(folder)).toBe(false);
+  });
+
+  test("never removes anything that is not one of this host's chat folders", async () => {
+    const home = await createHome();
+    const root = getChatFoldersRoot(home);
+    const project = await folderAt(path.join(home, "projects", "app"), [
+      "index.ts",
+    ]);
+    const otherDatabase = await folderAt(
+      path.join(root, `2026-11-01-bbbbbbbb-${OTHER_OWNER}`),
+      ["kept.md"],
+    );
+    const untagged = await folderAt(path.join(root, "2026-11-01-cccccccc"), [
+      "kept.md",
+    ]);
+    const nested = await folderAt(
+      path.join(root, `2026-11-01-dddddddd-${OWNER}`, `inner-${OWNER}`),
+      ["kept.md"],
+    );
+    const candidates = [
+      project,
+      otherDatabase,
+      untagged,
+      nested,
+      root,
+      path.join(root, "..", `2026-11-01-eeeeeeee-${OWNER}`),
+    ];
+
+    expect(await remove(candidates, home)).toEqual([]);
+    for (const folder of [project, otherDatabase, untagged, nested]) {
+      expect(await exists(folder)).toBe(true);
+    }
+  });
+
+  test("leaves a folder a Project still names", async () => {
+    const home = await createHome();
+    const folder = await folderAt(
+      path.join(getChatFoldersRoot(home), `2026-11-01-a1-b2c3-${OWNER}`),
+      ["notes.md"],
+    );
+
+    expect(
+      await removeChatFolders([folder], {
+        claimed: async () => [folder],
+        home,
+        owner: OWNER,
+      }),
+    ).toEqual([]);
+    expect(await exists(folder)).toBe(true);
+    // Unclaimed, a name whose id part has a hyphen is still a chat folder.
+    expect(await remove([folder], home)).toEqual([folder]);
+  });
+
+  test("never follows a symlink named like a chat folder", async () => {
+    const home = await createHome();
+    const target = await folderAt(path.join(home, "projects", "linked"), [
+      "index.ts",
+    ]);
+    const link = path.join(
+      getChatFoldersRoot(home),
+      `2026-11-01-ffffffff-${OWNER}`,
+    );
+    await mkdir(path.dirname(link), { recursive: true });
+    try {
+      await symlink(target, link, "junction");
+    } catch {
+      return; // No permission to make links here.
+    }
+
+    expect(await remove([link], home)).toEqual([]);
+    expect(await exists(path.join(target, "index.ts"))).toBe(true);
   });
 });

@@ -36,7 +36,7 @@ import { createBotScheduler } from "./bot-scheduler.js";
 import { createBotService } from "./bots.js";
 import { createHostCatalog } from "./catalog.js";
 import { sweepChatAttachments } from "./chat-attachments.js";
-import { sweepChatFolders } from "./chat-folders.js";
+import { removeChatFolders, sweepChatFolders } from "./chat-folders.js";
 import { configureHostDataDirectory } from "./host-paths.js";
 import { createHostProofSigner, loadHostIdentity } from "./identity.js";
 import { HOST_CAPABILITIES, HOST_PROTOCOL_VERSION } from "./protocol.js";
@@ -180,10 +180,13 @@ export function createHost({
     getReader,
     getRunningChatIds: turns.streamingChatIds,
     getWriter,
-    onChatsRemoved: () => {
+    onChatsRemoved: ({ chatFolders = [] } = {}) => {
       void sweepChatAttachments(catalog);
-      // A removed standalone project may leave an empty chat folder.
-      void sweepChatFolders(catalog);
+      // A purged standalone chat takes its folder with it; the sweep then
+      // clears any other empty chat folder no Project owns.
+      void removeChatFolders(chatFolders, {
+        claimed: () => catalog.listProjectPaths(),
+      }).then(() => sweepChatFolders(catalog));
     },
   });
   // A chat waiting on its user is news to every client, open or not.

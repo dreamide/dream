@@ -930,6 +930,45 @@ test("a standalone project with no chats left is reported for removal", () => {
   assert.deepEqual(removal.removedChatIds, [chatId]);
 });
 
+test("only a standalone project losing every chat is emptied by a purge", () => {
+  const shown = workspace.showStandaloneProject(
+    emptyDoc(),
+    SETTINGS,
+    "/chats/a",
+    { create: standalone() },
+  );
+  const first = shown.chatId as string;
+  const branched = createChatConfig(projectIn(shown.doc, shown.projectId), {
+    title: "Branch",
+  });
+  const doc = workspace.branchChat(shown.doc, SETTINGS, {
+    chat: branched,
+    messages: [],
+  });
+
+  // A branch still holds the folder; purging both empties the project.
+  assert.deepEqual(
+    workspace.standaloneProjectsEmptiedBy(doc, new Set([first])),
+    [],
+  );
+  assert.deepEqual(
+    workspace
+      .standaloneProjectsEmptiedBy(doc, new Set([first, branched.id]))
+      .map((project) => project.id),
+    [shown.projectId],
+  );
+  // An ordinary project is never emptied this way.
+  const plain = workspace.openProject(doc, SETTINGS, "/workspace/app");
+  const plainChat = projectIn(plain.doc, plain.projectId).ui.activeChatId;
+  assert.deepEqual(
+    workspace.standaloneProjectsEmptiedBy(
+      plain.doc,
+      new Set([plainChat as string]),
+    ),
+    [],
+  );
+});
+
 test("restore keeps an open standalone project with a live chat", () => {
   const project = standalone()(createProjectConfig("/chats/a", SETTINGS));
   const chat = createChatConfig(project, { title: "Question" });

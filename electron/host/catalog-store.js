@@ -126,6 +126,35 @@ export function loadChat(database, chatId) {
  */
 
 /**
+ * The standalone chat Projects a change set removes together with every chat
+ * they have, with their current paths. Rows saved before Bots have a
+ * `standalone` record with no kind: they are standalone chats too.
+ * @param {import("node:sqlite").DatabaseSync} database
+ * @param {CatalogChanges} changes
+ * @returns {{ id: string, path: string }[]}
+ */
+const purgedStandaloneChatFolders = (database, changes) => {
+  const projectIds = idList(changes.removedProjectIds);
+  if (projectIds.length === 0) return [];
+  const removedChatIds = new Set(idList(changes.removedChatIds));
+  const chatsOf = database.prepare("SELECT id FROM chats WHERE project_id = ?");
+  return database
+    .prepare(
+      `SELECT id, path, metadata FROM projects WHERE id IN (${placeholders(projectIds)})`,
+    )
+    .all(...projectIds)
+    .filter((row) => {
+      const standalone = parseJson(row.metadata, {}).standalone;
+      return (
+        isRecord(standalone) &&
+        (standalone.kind === "chat" || standalone.kind === undefined) &&
+        chatsOf.all(row.id).every((chat) => removedChatIds.has(String(chat.id)))
+      );
+    })
+    .map((row) => ({ id: String(row.id), path: String(row.path) }));
+};
+
+/**
  * Applies one change set in one transaction. The caller owns the
  * transaction (persisted-state.js runs it).
  * A Bot's Project and home chat are the Bot's (host/bot-store.js): a
@@ -142,8 +171,12 @@ export function loadChat(database, chatId) {
  *   chats: ReturnType<typeof chatFromRow>[],
  *   removedProjectIds: string[],
  *   removedChatIds: string[],
+ *   removedChatFolders: string[],
  *   conflicts: { id: string, existingId: string, path: string }[],
- * }} what was applied, and the projects refused for a taken path
+ * }} what was applied, and the projects refused for a taken path;
+ *   `removedChatFolders` are the folders of the standalone chat Projects it
+ *   purged: removed together with every chat they had, at the paths they
+ *   had before this change
  */
 export function applyCatalogChanges(
   database,
@@ -156,6 +189,7 @@ export function applyCatalogChanges(
     chats: [],
     conflicts: [],
     projectIds: [],
+    removedChatFolders: [],
     removedChatIds: [],
     removedProjectIds: [],
   };
@@ -163,6 +197,12 @@ export function applyCatalogChanges(
   // A chat may arrive with (or move to) a project inserted later in this
   // same change; foreign keys are checked at commit.
   database.exec("PRAGMA defer_foreign_keys = ON");
+
+  // A purged standalone chat's folder goes with it. Read before this change
+  // writes anything, so the folder is the one the Project had, and only
+  // when the change removes every chat it has: a chat another client added
+  // or restored meanwhile keeps its folder.
+  const purgedChatFolders = purgedStandaloneChatFolders(database, changes);
 
   const findByPath = database.prepare(
     "SELECT id FROM projects WHERE normalized_path = ? LIMIT 1",
@@ -298,6 +338,10 @@ export function applyCatalogChanges(
       )
       .run(...removedProjectIds);
     result.removedProjectIds = removedProjectIds;
+    const removed = new Set(removedProjectIds);
+    result.removedChatFolders = purgedChatFolders
+      .filter((row) => removed.has(row.id))
+      .map((row) => row.path);
   }
 
   return result;

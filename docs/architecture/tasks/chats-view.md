@@ -47,17 +47,18 @@ Remaining/deferred: none yet.
 
 ## CV-02: A purged chat takes its folder with it
 
-Status: proposed
+Status: done
 
 Problem and trigger: the host sweep removes only empty unlisted chat folders, so
 every purged chat that wrote a file leaves its folder behind for good.
 
 Scope: when a catalog change removes a standalone project of kind `chat`, the
 host removes its chat folder, files included, after checking that the path is a
-real folder directly under the chat folder root with this host's owner tag.
+real folder directly under the chat folder root with this host's owner tag
+(`removeChatFolders`; `applyCatalogChanges` reports `removedChatFolders`).
 Bot homes are untouched. The sweep keeps its rule for folders it finds without
 a removal (it never deletes files it cannot attribute to a purge). Permanent
-delete in Settings says that the chats' files go too.
+delete in Settings asks first when it will remove a chat folder.
 
 Completion criteria:
 
@@ -66,9 +67,25 @@ Completion criteria:
   Project folder is never removed.
 - Host tests cover each case; typecheck, lint and tests pass.
 
-Validation: pending.
+Validation: `pnpm check` passes. Host tests: removal with files, refusal of
+a Project folder, another database's folder, an untagged folder, a nested
+folder, the root, a path outside it, a junction and a folder a Project still
+names; catalog tests for which removed Projects report a folder (legacy rows
+without a kind, a Project keeping an unpurged chat, a path changed in the same
+change); store test that purge skips a running chat; workspace test for
+`standaloneProjectsEmptiedBy`. Reviewed by GPT-6.2 Sol; fixed: containment
+compares real paths, not normalized keys; the folder is read before the change
+writes and only when every chat of the Project goes; a folder a Project still
+names is kept; legacy kind-less rows count; running chats are not purged; the
+confirmation says the whole folder goes; the name rule matches creation.
 
-Remaining/deferred: none yet.
+Remaining/deferred: a folder whose removal fails (a file held open on
+Windows, or the host stopping mid-removal) is left behind and not retried; the
+sweep leaves it because it is not empty. Removal is not reserved by moving the
+folder to a quarantine first (review suggestion, judged out of proportion: a
+removed Project's path is re-checked against the catalog just before removal).
+Terminals of the purged Project are stopped by the renderer without waiting
+before the host removes the folder.
 
 ## CV-03: Busy chats keep running in the background
 

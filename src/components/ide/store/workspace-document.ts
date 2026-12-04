@@ -1235,6 +1235,32 @@ export const archiveChats = (
   );
 };
 
+/**
+ * The standalone chat projects that purging `chatIds` leaves without a
+ * chat: they are removed with them, and their chat folders go too.
+ */
+export const standaloneProjectsEmptiedBy = (
+  doc: Pick<WorkspaceDocument, "chats" | "closedProjects" | "projects">,
+  chatIds: ReadonlySet<string>,
+): ProjectConfig[] => {
+  const affected = new Set(
+    doc.chats
+      .filter((chat) => chatIds.has(chat.id))
+      .map((chat) => chat.projectId),
+  );
+  const kept = new Set(
+    doc.chats
+      .filter((chat) => !chatIds.has(chat.id))
+      .map((chat) => chat.projectId),
+  );
+  return [...doc.projects, ...doc.closedProjects].filter(
+    (project) =>
+      isStandaloneChatProject(project) &&
+      affected.has(project.id) &&
+      !kept.has(project.id),
+  );
+};
+
 /** Purges chats and transcripts, and standalone projects that lost their last chat. */
 export const removeChats = (
   doc: WorkspaceDocument,
@@ -1258,19 +1284,8 @@ export const removeChats = (
 
   const chats = doc.chats.filter((chat) => !removed.has(chat.id));
   const next = { ...doc, chats, draftChatIdByProject, messagesByChatId };
-  const affectedProjectIds = new Set(
-    removedChats.map((chat) => chat.projectId),
-  );
-  const projectsWithChats = new Set(chats.map((chat) => chat.projectId));
   const emptied = new Set(
-    allProjectsOf(doc)
-      .filter(
-        (project) =>
-          isStandaloneChatProject(project) &&
-          affectedProjectIds.has(project.id) &&
-          !projectsWithChats.has(project.id),
-      )
-      .map((project) => project.id),
+    standaloneProjectsEmptiedBy(doc, removed).map((project) => project.id),
   );
   // Purge before settling so an emptied standalone project gets no new draft.
   return removalBetween(

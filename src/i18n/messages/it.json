@@ -388,6 +388,8 @@
     "archiveInactiveChats": "Archivia le chat inattive",
     "archiveInactiveChatsDescription": "Archivia le chat che non sono state aggiornate per questo numero di giorni.",
     "archivedChatCount": "{count, plural, one {# chat archiviata} other {# chat archiviate}}",
+    "deleteChatsFilesDescription": "Vengono eliminate anche le loro cartelle di chat con tutto il contenuto. L'operazione non può essere annullata.",
+    "deleteChatsTitle": "{count, plural, one {Eliminare # chat?} other {Eliminare # chat?}}",
     "archivedChats": "Chat archiviate",
     "autoCompactContext": "Compatta automaticamente il contesto",
     "chatMessages": "Messaggi chat",

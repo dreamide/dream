@@ -388,6 +388,8 @@
     "archiveInactiveChats": "비활성 채팅 보관",
     "archiveInactiveChatsDescription": "이 일수 동안 업데이트되지 않은 채팅을 보관합니다.",
     "archivedChatCount": "보관된 채팅 {count}개",
+    "deleteChatsFilesDescription": "채팅 폴더와 그 안의 모든 항목도 함께 삭제됩니다. 이 작업은 되돌릴 수 없습니다.",
+    "deleteChatsTitle": "{count, plural, other {채팅 #개를 삭제할까요?}}",
     "archivedChats": "보관된 채팅",
     "autoCompactContext": "컨텍스트 자동 압축",
     "chatMessages": "채팅 메시지",

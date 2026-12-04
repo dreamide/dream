@@ -388,6 +388,8 @@
     "archiveInactiveChats": "Inaktive Chats archivieren",
     "archiveInactiveChatsDescription": "Archiviert Chats, die seit dieser Anzahl von Tagen nicht aktualisiert wurden.",
     "archivedChatCount": "{count, plural, one {# archivierter Chat} other {# archivierte Chats}}",
+    "deleteChatsFilesDescription": "Ihre Chat-Ordner werden mit ihrem gesamten Inhalt ebenfalls gelöscht. Dies kann nicht rückgängig gemacht werden.",
+    "deleteChatsTitle": "{count, plural, one {# Chat löschen?} other {# Chats löschen?}}",
     "archivedChats": "Archivierte Chats",
     "autoCompactContext": "Kontext automatisch kompaktieren",
     "chatMessages": "Chatnachrichten",

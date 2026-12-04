@@ -56,6 +56,8 @@ const createTestStore = (
         closedProjects: [],
         draftChatIdByProject: {},
         gitWriteByProject: {},
+        hostAwaitingApprovalChatIds: {},
+        hostRunningChatIds: {},
         hosts: {},
         messagesByChatId: {},
         nextTerminalOrdinalByProject: {},
@@ -221,6 +223,21 @@ test("deleting a standalone chat closes its project; purging it removes the proj
     false,
   );
   assert.equal(persisted(), 1);
+});
+
+test("purging skips a chat whose turn still runs on the host", async () => {
+  const { store } = createTestStore();
+
+  const { chatId, projectId } = await created(store);
+  giveMessage(store, chatId as string);
+  store.getState().deleteChat(chatId as string);
+  store.setState({ hostRunningChatIds: { [chatId as string]: "run-1" } });
+
+  store.getState().permanentlyDeleteChats([chatId as string]);
+
+  const state = store.getState();
+  assert.ok(state.closedProjects.some((item) => item.id === projectId));
+  assert.ok(state.chats.some((chat) => chat.id === chatId));
 });
 
 test("showing a chat that is not standalone does nothing", async () => {

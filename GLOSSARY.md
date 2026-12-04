@@ -93,9 +93,11 @@ Showing another closes it (`store/standalone-chat-actions.ts`). A new chat
 gets a chat folder of its own; a chat branched from one joins its Project
 and shares its folder. A standalone
 project closes when its last live chat is deleted, and is removed when its
-chats are purged. `<owner>` is a hash of the Host's state database path:
-every database on a machine shares the root, and a Host removes only empty
-chat folders carrying its own tag that its catalog no longer lists.
+chats are purged; its chat folder goes with it, files included
+(`removeChatFolders`). `<owner>` is a hash of the Host's state database path:
+every database on a machine shares the root, and a Host removes only chat
+folders carrying its own tag: a purged chat's, and empty ones its catalog no
+longer lists.
 Promoting a Standalone chat opens its Project as an ordinary tab in the
 same folder on the same Host. The Workspace document names the Project
 after the selected Chat and focuses it in the same navigation visit.
