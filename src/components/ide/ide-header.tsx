@@ -10,8 +10,17 @@ import { ViewSwitcher } from "./header/view-switcher";
 import { WindowControls } from "./header/window-controls";
 import { useIdeStore } from "./ide-store";
 import { useShortcutTitle } from "./shortcuts/shortcut-keys";
+import { SIDEBAR_COLUMN_CLASS_NAME } from "./workspace/constants";
 
-export const IdeHeader = () => {
+export const IdeHeader = ({
+  sidebarWidthPx,
+}: {
+  /**
+   * The width of the Chats or Bots sidebar on screen, if one is: the header
+   * continues its column behind the arrows and view switcher.
+   */
+  sidebarWidthPx: number | null;
+}) => {
   const t = useTranslations("common");
   const workspaceT = useTranslations("workspace");
   const openChatSearch = useChatSearchStore((s) => s.setOpen);
@@ -35,9 +44,16 @@ export const IdeHeader = () => {
   return (
     <header
       id="app-titlebar"
-      className="flex shrink-0 flex-col text-foreground [-webkit-app-region:drag]"
+      className="relative flex shrink-0 flex-col text-foreground [-webkit-app-region:drag]"
     >
-      <div className="flex h-12 items-center gap-2 [-webkit-app-region:drag]">
+      {sidebarWidthPx !== null ? (
+        <div
+          aria-hidden
+          className={cn(SIDEBAR_COLUMN_CLASS_NAME, "absolute inset-y-0 left-0")}
+          style={{ width: sidebarWidthPx }}
+        />
+      ) : null}
+      <div className="relative flex h-12 items-center gap-2 [-webkit-app-region:drag]">
         <div
           className={cn(
             "h-8 shrink-0 [-webkit-app-region:drag]",

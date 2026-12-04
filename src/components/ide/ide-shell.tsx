@@ -364,7 +364,15 @@ export const IdeShell = () => {
       <ChatRuntimeHost />
       <GlobalShortcuts />
       <div className="contents" inert={settingsOpen}>
-        <IdeHeader />
+        <IdeHeader
+          sidebarWidthPx={
+            chatsViewShown
+              ? CHATS_SIDEBAR_WIDTH_PX
+              : botsViewShown
+                ? BOTS_SIDEBAR_WIDTH_PX
+                : null
+          }
+        />
       </div>
 
       <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
@@ -374,8 +382,7 @@ export const IdeShell = () => {
               <div
                 aria-hidden={!chatsViewShown}
                 className={cn(
-                  // Inset from the window's edges like a Project's panels.
-                  "absolute inset-y-0 left-0 z-20 py-2 ps-2",
+                  "absolute inset-y-0 left-0 z-20",
                   !chatsViewShown && "hidden",
                 )}
                 inert={!chatsViewShown || settingsOpen}
@@ -391,7 +398,7 @@ export const IdeShell = () => {
               <div
                 aria-hidden={!botsViewShown}
                 className={cn(
-                  "absolute inset-y-0 left-0 z-20 py-2 ps-2",
+                  "absolute inset-y-0 left-0 z-20",
                   !botsViewShown && "hidden",
                 )}
                 inert={!botsViewShown || settingsOpen}

@@ -29,6 +29,7 @@ import type { ChatConfig, ProjectConfig } from "@/types/ide";
 import { formatLastActiveTime } from "../activity-time";
 import { useIdeStore } from "../ide-store";
 import { useHostChoices } from "../ssh/use-host-choices";
+import { SIDEBAR_COLUMN_CLASS_NAME } from "../workspace/constants";
 import { type HostBot, useBots } from "./bot-catalog";
 import { showBotSettings, showCreateBotDialog } from "./bot-dialog-state";
 import { botInboxKey, showBotInbox, useBotInbox } from "./bot-inbox";
@@ -184,7 +185,7 @@ const BotsSidebarImpl = ({ project, shown }: BotsSidebarProps) => {
   return (
     <nav
       aria-label={t("bots")}
-      className="flex h-full w-full flex-col overflow-hidden rounded-lg border border-surface-300 bg-background shadow-md dark:border-surface-700"
+      className={SIDEBAR_COLUMN_CLASS_NAME}
       id="bots-sidebar"
     >
       <div className="space-y-2 p-2">
@@ -238,8 +239,8 @@ const BotsSidebarImpl = ({ project, shown }: BotsSidebarProps) => {
                 className={cn(
                   "group relative min-w-0 rounded-md",
                   selected
-                    ? "bg-muted"
-                    : "hover:bg-surface-50 dark:hover:bg-surface-900",
+                    ? "bg-surface-200 dark:bg-surface-800"
+                    : "hover:bg-surface-200/60 dark:hover:bg-surface-800/60",
                 )}
                 key={key}
               >
