@@ -148,7 +148,8 @@ except busy ones, which keep working unshown, as standalone chats do
 (`showBotProject`, `busyStandaloneProjectIds`). The shown Bot renders as
 the **Bots view**: the **Bots sidebar** (`bots/bots-sidebar.tsx`, mounted by
 the shell, the roster of every Host's Bots in creation order, each with its
-status on its avatar, last activity and unread count) beside the Bot's
+status on its avatar, last activity, a green dot when one of its chats
+finished a turn not yet seen, and unread count) beside the Bot's
 chat, with no side nav or Git. Its **Bot header** (`bots/bot-header.tsx`)
 names the Bot, the chat on screen when it is not the home chat, its other
 chats, and its inbox, schedules, memory and settings. The renderer's Bots,

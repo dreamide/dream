@@ -1389,6 +1389,7 @@
     "settingsTitle": "機器人設定",
     "statusAway": "主機離線",
     "statusFailed": "上一回合失敗",
+    "statusFinished": "已完成",
     "statusIdle": "閒置",
     "statusWaiting": "等待你",
     "statusWorking": "工作中",

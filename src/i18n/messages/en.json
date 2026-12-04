@@ -1389,6 +1389,7 @@
     "settingsTitle": "Bot settings",
     "statusAway": "Host away",
     "statusFailed": "Last turn failed",
+    "statusFinished": "Finished",
     "statusIdle": "Idle",
     "statusWaiting": "Waiting on you",
     "statusWorking": "Working",

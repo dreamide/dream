@@ -1389,6 +1389,7 @@
     "settingsTitle": "机器人设置",
     "statusAway": "主机离线",
     "statusFailed": "上一回合失败",
+    "statusFinished": "已完成",
     "statusIdle": "空闲",
     "statusWaiting": "等待你",
     "statusWorking": "工作中",

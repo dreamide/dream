@@ -1389,6 +1389,7 @@
     "settingsTitle": "Impostazioni del bot",
     "statusAway": "Host assente",
     "statusFailed": "L'ultimo turno non è riuscito",
+    "statusFinished": "Completato",
     "statusIdle": "Inattivo",
     "statusWaiting": "Ti aspetta",
     "statusWorking": "Al lavoro",

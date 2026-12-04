@@ -1389,6 +1389,7 @@
     "settingsTitle": "Bot-Einstellungen",
     "statusAway": "Host nicht erreichbar",
     "statusFailed": "Letzter Durchlauf fehlgeschlagen",
+    "statusFinished": "Fertig",
     "statusIdle": "Untätig",
     "statusWaiting": "Wartet auf dich",
     "statusWorking": "Arbeitet",

@@ -1389,6 +1389,7 @@
     "settingsTitle": "ボットの設定",
     "statusAway": "ホスト不在",
     "statusFailed": "前回のターンが失敗しました",
+    "statusFinished": "完了",
     "statusIdle": "待機中",
     "statusWaiting": "あなたの応答待ち",
     "statusWorking": "作業中",

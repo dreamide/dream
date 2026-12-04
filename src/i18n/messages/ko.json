@@ -1389,6 +1389,7 @@
     "settingsTitle": "봇 설정",
     "statusAway": "호스트 연결 안 됨",
     "statusFailed": "마지막 턴 실패",
+    "statusFinished": "완료됨",
     "statusIdle": "대기 중",
     "statusWaiting": "응답 대기 중",
     "statusWorking": "작업 중",

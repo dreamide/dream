@@ -23,10 +23,12 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { SearchInput } from "@/components/ui/search-input";
+import { StatusDot } from "@/components/ui/status-dot";
 import { LOCAL_HOST_ID } from "@/lib/host-routing";
 import { cn } from "@/lib/utils";
 import type { ChatConfig, ProjectConfig } from "@/types/ide";
 import { formatLastActiveTime } from "../activity-time";
+import { useProjectActivity } from "../header/use-project-activity";
 import { useIdeStore } from "../ide-store";
 import { useHostChoices } from "../ssh/use-host-choices";
 import { SIDEBAR_COLUMN_CLASS_NAME } from "../workspace/constants";
@@ -160,6 +162,9 @@ const BotsSidebarImpl = ({ project, shown }: BotsSidebarProps) => {
   const statuses = useBotStatuses(bots);
   const statusLabel = useBotStatusLabel();
   const unread = useBotInbox((state) => state.unread);
+  // Bots whose chat finished a turn the user has not seen, as the view
+  // switcher's Bots dot counts them.
+  const { completed: finishedProjectIds } = useProjectActivity();
   const chats = useIdeStore((state) => state.chats);
   const hostChoices = useHostChoices();
   const showBot = useShowBot();
@@ -222,6 +227,12 @@ const BotsSidebarImpl = ({ project, shown }: BotsSidebarProps) => {
             const status = statuses.get(bot.id) ?? "idle";
             const latest = latestChats.get(bot.projectId);
             const unreadCount = unread[botInboxKey(bot.hostId, bot.id)] ?? 0;
+            // Shown, its finished turn is on screen. Waiting, working and
+            // failed already show on the avatar.
+            const finished =
+              !selected &&
+              status === "idle" &&
+              finishedProjectIds.has(bot.projectId);
             const host =
               bot.hostId === LOCAL_HOST_ID
                 ? null
@@ -297,6 +308,12 @@ const BotsSidebarImpl = ({ project, shown }: BotsSidebarProps) => {
                       >
                         {detail ?? " "}
                       </span>
+                      {finished ? (
+                        <StatusDot
+                          aria-label={t("statusFinished")}
+                          color="green"
+                        />
+                      ) : null}
                       <BotUnreadBadge
                         count={unreadCount}
                         label={t("unreadCount", { count: unreadCount })}
