@@ -77,11 +77,26 @@ written. The originals are in git history:
 - Delegation has no automatic parent wake-up when a child finishes (parents
   poll `task_status`) and no isolated worktrees for child chats.
   (was ORCH-05, host-orchestration.md)
-- Standalone chats: the `~/.dream/chats` root is not configurable (was SC-01);
-  showing another standalone chat closes the previous project and stops its
-  terminals (was SC-02); and there is no way to browse or delete chat folders
-  that outlived their chats because they hold files (was SC-05).
-  (standalone-chats.md)
+- Standalone chats: the `~/.dream/chats` root is not configurable.
+  (was SC-01, standalone-chats.md)
+- A purged chat's folder whose removal fails (a file held open on Windows, or
+  the host stopping mid-removal) is left behind and not retried; the sweep
+  keeps it because it is not empty, and nothing lists it. The renderer stops a
+  purged Project's terminals without waiting before the host removes the
+  folder. (was SC-05, standalone-chats.md; CV-02, chats-view.md)
+- Selecting a chat on another Host in the Chats sidebar waits for that Host;
+  archiving the chat or selecting another meanwhile does not cancel the
+  selection (`revealChat`). (was CV-04, chats-view.md)
+- A browser client window narrower than about 1,100 px clips the chat in the
+  Chats view when the right panel is open; the desktop window's minimum width
+  is 1,180 px. (was CV-04, chats-view.md)
+- Converting a chat into a Project: a host crash between moving the folder and
+  writing the catalog leaves the folder at the destination and the Project at
+  the old path (no journal); a turn or shell started on the Host during the
+  move is not blocked (the window refuses first); a save another window
+  queued before the conversion can briefly restore the old path; the Host's
+  refusals are shown in English. Any chat folder the host owns can be moved by
+  a client that can operate the host. (was CV-05, chats-view.md)
 - The draft clear inside `setMessagesForChat` was not moved into the workspace
   document, because it sits on the streaming hot path. (was WSDOC-01,
   workspace-document-removals.md)
@@ -391,9 +406,17 @@ network, platform, provider or a person looking at the running app.
   themes. (was OPEN-01, open-project-flow.md; D26-03, review-20261026.md)
 - The Chats tab end to end: creating, listing, swapping and deleting standalone
   chats, composer focus after each entry point, the refusal toast, two hosts in
-  one list, and git features after `git init` in a promoted chat. With two
+  one list, and git features after `git init` in a converted chat. With two
   desktop windows, soft-delete the last Chat in one and check the other's terminal exits.
   (was SC-03 and SC-04, standalone-chats.md)
+- The Chats view in light and dark: the sidebar (date headings, search, New
+  chat and its Host menu, a row's menu: rename, pin, turn into project,
+  archive; running, waiting and finished states), the right rail appearing
+  once the chat folder has a file or a terminal or browser tab opens, a busy
+  chat kept open in the background while switching, and Turn into project
+  (the folder field and Browse…, a taken destination, a busy chat, the
+  Project opening at its new folder). (was CV-03, CV-04 and CV-05,
+  chats-view.md)
 - Git panel flows: expand-all and revert in the Changes tab, refresh while a
   diff shows, commit and commit-and-push, the worktree commit dialog, a failing
   PR generation, push/pull/fetch from the footer (commit buttons disabled
