@@ -9,13 +9,26 @@
 // beside a dev build, or a test host). A purged chat's folder goes with it,
 // files included; the sweep clears only empty folders no Project owns.
 //
+// Converting a chat into a Project moves its folder out of the root to a
+// folder the user names (moveChatFolder): the Project is then theirs.
+//
 // The root must not be inside a git checkout: agents would read that
 // repository's instructions and git would report its status, so creating a
 // chat folder there is refused.
 import { createHash } from "node:crypto";
-import { lstat, mkdir, readdir, realpath, rm, stat } from "node:fs/promises";
+import {
+  cp,
+  lstat,
+  mkdir,
+  readdir,
+  realpath,
+  rename,
+  rm,
+  stat,
+} from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { resolveHostDirectory } from "../api/host-directory-routes.js";
 import { runGitCommand } from "../api/project-git/core.js";
 import { normalizeProjectPathKey } from "../shared/persisted-state-codec.js";
 
@@ -61,10 +74,10 @@ const pad = (value) => String(value).padStart(2, "0");
 export const getChatFolderName = (projectId, date, owner) =>
   `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}-${projectId.slice(0, PROJECT_ID_PREFIX_LENGTH)}-${owner}`;
 
-/** Why a chat folder cannot be created; `reason` is shown to the user. */
+/** Why a chat folder cannot be created or moved; the message is shown. */
 export class ChatFolderError extends Error {
   /**
-   * @param {"inside-git" | "exists"} code
+   * @param {"inside-git" | "exists" | "not-chat-folder" | "inside-chats" | "no-parent" | "in-use"} code
    * @param {string} message
    */
   constructor(code, message) {
@@ -182,6 +195,7 @@ export async function restoreChatFolder(
   ) {
     return false;
   }
+  if (convertingFolders.has(pathKey(folder))) return false;
   if (await exists(folder)) return false;
   await mkdir(root, { recursive: true });
   try {
@@ -265,6 +279,7 @@ export async function removeChatFolders(
     if (typeof value !== "string" || !value.trim()) continue;
     const folder = path.resolve(value);
     if (claimedKeys.has(normalizeProjectPathKey(folder))) continue;
+    if (convertingFolders.has(pathKey(folder))) continue;
     try {
       if (!(await isOwnedChatFolder(folder, tag, root))) continue;
       await rm(folder, { force: true, recursive: true });
@@ -347,4 +362,169 @@ export async function sweepChatFolders(
     console.warn("Unable to clean up chat folders.", error);
   }
   return removed;
+}
+
+/**
+ * The chat folders being converted right now. Nothing recreates one
+ * (restoreChatFolder) or removes one (removeChatFolders) meanwhile.
+ * @type {Set<string>}
+ */
+const convertingFolders = new Set();
+
+/** A path as a key that compares the way the filesystem does. */
+const pathKey = (value) => {
+  const resolved = path.resolve(value);
+  return process.platform === "win32" || process.platform === "darwin"
+    ? resolved.toLowerCase()
+    : resolved;
+};
+
+/** Whether `child` is `parent` or inside it, a whole segment at a time. */
+const isWithin = (parent, child) => {
+  const relative = path.relative(pathKey(parent), pathKey(child));
+  return (
+    relative === "" ||
+    (relative !== ".." &&
+      !relative.startsWith(`..${path.sep}`) &&
+      !path.isAbsolute(relative))
+  );
+};
+
+/**
+ * Moves `from` to `to`, which must not exist. On one device it is a
+ * rename, which never replaces a folder with anything in it. Across
+ * devices `to` is claimed first (created on its own, so a folder that
+ * appeared meanwhile is refused, not overwritten) and `from` is copied into
+ * it; `from` stays until `commit`. A failed copy removes only the folder
+ * it claimed.
+ * @param {string} from
+ * @param {string} to
+ * @param {{ move?: typeof rename }} [options] `move`: the rename, for tests.
+ * @returns {Promise<{ commit: () => Promise<void>, undo: () => Promise<void> }>}
+ */
+const moveFolder = async (from, to, { move = rename } = {}) => {
+  try {
+    await move(from, to);
+    return {
+      commit: async () => {},
+      undo: () => move(to, from),
+    };
+  } catch (error) {
+    if (error?.code !== "EXDEV") throw error;
+  }
+  try {
+    await mkdir(to);
+  } catch (error) {
+    if (error?.code === "EEXIST") {
+      throw new ChatFolderError("exists", `${to} already exists.`);
+    }
+    throw error;
+  }
+  try {
+    // Into the claimed folder an entry at a time: copying the folder itself
+    // onto one that exists is refused.
+    for (const name of await readdir(from)) {
+      await cp(path.join(from, name), path.join(to, name), {
+        errorOnExist: true,
+        force: false,
+        recursive: true,
+        verbatimSymlinks: true,
+      });
+    }
+  } catch (error) {
+    await rm(to, { force: true, recursive: true }).catch(() => {});
+    throw error;
+  }
+  return {
+    commit: () =>
+      rm(from, { force: true, recursive: true }).catch((error) => {
+        console.warn(
+          `Unable to remove ${from} after copying it to ${to}.`,
+          error,
+        );
+      }),
+    undo: () => rm(to, { force: true, recursive: true }),
+  };
+};
+
+/**
+ * Moves one of this host's chat folders to `destination` (absolute, `~/...`
+ * or relative to home), a folder that must not exist yet, in a folder that
+ * does, outside the chat folder root wherever its links lead. Until
+ * `commit` or `moveBack` the folder is reserved: nothing recreates or
+ * removes the chat folder. `commit` finishes the move (across devices it
+ * removes the original); `moveBack` undoes it.
+ * @param {string} folder
+ * @param {string} destination
+ * @param {{ home?: string, owner?: string | null, move?: typeof rename }} [options]
+ *   `owner`: this host's tag (getChatFolderOwner); its database's by default.
+ */
+export async function moveChatFolder(
+  folder,
+  destination,
+  { home = os.homedir(), owner, move } = {},
+) {
+  const tag = owner ?? (await defaultOwner());
+  const root = path.resolve(getChatFoldersRoot(home));
+  const source = path.resolve(folder);
+  if (convertingFolders.has(pathKey(source))) {
+    throw new ChatFolderError("in-use", `${source} is already being moved.`);
+  }
+  if (!tag || !(await isOwnedChatFolder(source, tag, root))) {
+    throw new ChatFolderError(
+      "not-chat-folder",
+      `${source} is not one of this host's chat folders.`,
+    );
+  }
+  const target = resolveHostDirectory(destination, home);
+  const parent = path.dirname(target);
+  const parentStats = await stat(parent).catch(() => null);
+  if (!parentStats?.isDirectory()) {
+    throw new ChatFolderError("no-parent", `No folder at ${parent}.`);
+  }
+  // Where the new folder really lands, through any link in its parents.
+  const realTarget = path.join(await realpath(parent), path.basename(target));
+  const realRoot = await realpath(root).catch(() => root);
+  const realSource = await realpath(source);
+  if (
+    [target, realTarget].some(
+      (candidate) =>
+        isWithin(root, candidate) ||
+        isWithin(realRoot, candidate) ||
+        isWithin(realSource, candidate),
+    )
+  ) {
+    throw new ChatFolderError(
+      "inside-chats",
+      `Choose a folder outside ${root}.`,
+    );
+  }
+  if (await lstat(target).catch(() => null)) {
+    throw new ChatFolderError("exists", `${target} already exists.`);
+  }
+
+  const key = pathKey(source);
+  convertingFolders.add(key);
+  let moved;
+  try {
+    moved = await moveFolder(source, target, { move });
+  } catch (error) {
+    convertingFolders.delete(key);
+    if (["EBUSY", "EPERM", "EACCES"].includes(error?.code)) {
+      throw new ChatFolderError(
+        "in-use",
+        `Unable to move ${source} to ${target}: a file in it may be open in another program (${error.code}).`,
+      );
+    }
+    if (["EEXIST", "ENOTEMPTY"].includes(error?.code)) {
+      throw new ChatFolderError("exists", `${target} already exists.`);
+    }
+    throw error;
+  }
+  const release = () => convertingFolders.delete(key);
+  return {
+    path: target,
+    commit: () => moved.commit().finally(release),
+    moveBack: () => moved.undo().finally(release),
+  };
 }

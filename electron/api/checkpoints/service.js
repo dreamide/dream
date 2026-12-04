@@ -99,6 +99,30 @@ export const getShadowRepoDirectory = (projectPath) =>
     createHash("sha1").update(getProjectKey(projectPath)).digest("hex"),
   );
 
+/**
+ * Moves a Project's checkpoints with its folder: they are kept per folder,
+ * and their work tree is named on each command, so the store only changes
+ * its name. Nothing happens when there are none, or the new folder already
+ * has a store.
+ * @param {string} fromPath
+ * @param {string} toPath
+ */
+export const moveCheckpointStore = (fromPath, toPath) =>
+  withProjectCheckpointLock(fromPath, async () => {
+    const from = getShadowRepoDirectory(fromPath);
+    const to = getShadowRepoDirectory(toPath);
+    if (from === to) return false;
+    ensuredShadowRepositories.delete(from);
+    ensuredShadowRepositories.delete(to);
+    try {
+      await fs.rename(from, to);
+      return true;
+    } catch (error) {
+      if (["ENOENT", "EEXIST", "ENOTEMPTY"].includes(error?.code)) return false;
+      throw error;
+    }
+  });
+
 const getGitErrorMessage = (error) => {
   if (error?.code === "ENOENT") {
     return "Git is not available on PATH.";

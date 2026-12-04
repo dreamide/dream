@@ -1077,7 +1077,7 @@ test("restore keeps an open standalone project with a live chat", () => {
   );
 });
 
-test("promoting a standalone project makes it an ordinary tab where its folder is", () => {
+test("promoting a standalone project makes it an ordinary tab in its moved folder", () => {
   const first = workspace.showStandaloneProject(
     emptyDoc(),
     SETTINGS,
@@ -1103,25 +1103,49 @@ test("promoting a standalone project makes it an ordinary tab where its folder i
     },
     SETTINGS,
     first.chatId,
+    { name: "release-notes", path: "/code/release-notes" },
   );
 
   assertInvariant(promoted.doc);
   const project = projectIn(promoted.doc, first.projectId);
   assert.equal(project.standalone, null);
-  assert.equal(project.name, "Release notes");
-  assert.equal(project.path, "/chats/a");
+  assert.equal(project.name, "release-notes");
+  assert.equal(project.path, "/code/release-notes");
   assert.equal(promoted.doc.activeProjectId, first.projectId);
   assert.equal(liveChatsOf(promoted.doc, first.projectId).length, 1);
   // The other standalone project stays open behind the Chats tab.
   assert.ok(projectIn(promoted.doc, second.projectId).standalone);
 
-  // An ordinary project is left as it is.
+  // An ordinary project elsewhere is left as it is.
   const again = workspace.promoteStandaloneChat(
     promoted.doc,
     SETTINGS,
     first.chatId,
+    { name: "elsewhere", path: "/code/elsewhere" },
   );
   assert.equal(again.doc, promoted.doc);
+
+  // The Host's change arrived first: the re-pointed project still opens.
+  const echoed = {
+    ...promoted.doc,
+    activeProjectId: second.projectId,
+    projects: promoted.doc.projects.map((item) =>
+      item.id === first.projectId
+        ? { ...item, ui: { ...item.ui, activeChatId: null } }
+        : item,
+    ),
+  };
+  const opened = workspace.promoteStandaloneChat(
+    echoed,
+    SETTINGS,
+    first.chatId,
+    { name: "release-notes", path: "/code/release-notes" },
+  );
+  assert.equal(opened.doc.activeProjectId, first.projectId);
+  assert.equal(
+    projectIn(opened.doc, first.projectId).ui.activeChatId,
+    first.chatId,
+  );
 });
 
 // ---------------------------------------------------------------------------
@@ -1203,7 +1227,10 @@ test("a Bot is never the standalone draft and never promoted", () => {
 
   const bobChat = liveChatsOf(doc, bobId)[0];
   assert.ok(bobChat);
-  const promoted = workspace.promoteStandaloneChat(doc, SETTINGS, bobChat.id);
+  const promoted = workspace.promoteStandaloneChat(doc, SETTINGS, bobChat.id, {
+    name: "bob",
+    path: "/code/bob",
+  });
   assert.equal(promoted.doc, doc);
   assert.equal(promoted.chatId, null);
 });

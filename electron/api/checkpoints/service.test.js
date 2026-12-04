@@ -23,6 +23,7 @@ const {
   getCheckpointFileDiff,
   getShadowRepoDirectory,
   listCheckpointChanges,
+  moveCheckpointStore,
   restoreCheckpointFiles,
 } = await import("./service.js");
 const { registerCheckpointRoutes } = await import("../checkpoint-routes.js");
@@ -514,4 +515,30 @@ test("a turn waits for its snapshot, not past Stop or its budget, and an abandon
   await createCheckpoint({ chatId: "after", projectPath });
   assert.equal(await refsOf(projectPath, "stopped"), "");
   assert.equal(await refsOf(projectPath, "late"), "");
+});
+
+test("a Project's checkpoints follow its folder when it moves", async (context) => {
+  if (!gitAvailable) return context.skip();
+
+  const projectPath = await createProject();
+  await writeProjectFile(projectPath, "notes.md", "one\n");
+  const checkpointId = await runTurn(projectPath, () =>
+    writeProjectFile(projectPath, "notes.md", "two\n"),
+  );
+  const movedPath = `${projectPath}-moved`;
+  await fs.rename(projectPath, movedPath);
+  temporaryDirectories.push(movedPath);
+
+  assert.equal(await moveCheckpointStore(projectPath, movedPath), true);
+  const changes = await listCheckpointChanges({
+    chatId,
+    checkpointId,
+    projectPath: movedPath,
+  });
+  assert.deepEqual(
+    changes.files.map((file) => file.filePath),
+    ["notes.md"],
+  );
+  // Nothing to move a second time.
+  assert.equal(await moveCheckpointStore(projectPath, movedPath), false);
 });

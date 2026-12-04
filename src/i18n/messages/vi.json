@@ -700,7 +700,12 @@
     "chatGroupPrevious7Days": "Trong 7 ngày qua",
     "chatGroupPrevious30Days": "Trong 30 ngày qua",
     "chatGroupOlder": "Cũ hơn",
-    "renameChat": "Đổi tên"
+    "renameChat": "Đổi tên",
+    "convertDescription": "Chọn một thư mục mới cho cuộc trò chuyện này. Các tệp của nó sẽ được chuyển đến đó và cuộc trò chuyện trở thành dự án.",
+    "convertFolderLabel": "Thư mục mới",
+    "convertSubmit": "Di chuyển và mở",
+    "convertBusy": "Cuộc trò chuyện này vẫn đang làm việc. Hãy thử lại khi nó xong.",
+    "convertFailed": "Không thể biến cuộc trò chuyện thành dự án."
   },
   "worktrees": {
     "baseRef": "Tham chiếu cơ sở",

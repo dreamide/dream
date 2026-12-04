@@ -85,7 +85,10 @@ import type {
   chatSubmitRequestSchema,
   chatTitleRequestBodySchema,
 } from "../../electron/api/chat/schema.js";
-import type { chatFolderCreateRequestSchema } from "../../electron/api/chat-folder-routes.js";
+import type {
+  chatFolderConvertRequestSchema,
+  chatFolderCreateRequestSchema,
+} from "../../electron/api/chat-folder-routes.js";
 import type { chatStopRequestSchema } from "../../electron/api/chat-routes.js";
 import type {
   checkpointChangesRequestSchema,
@@ -291,6 +294,13 @@ export interface HostDirectoryEntry {
 export interface ChatFolderResponse {
   /** Absolute on the host; created and empty. */
   path: string;
+}
+
+export interface ChatFolderConvertResponse {
+  /** Where the chat folder is now: absolute on the host. */
+  path: string;
+  /** The Project as the host's catalog now has it, raw. */
+  project: { name?: unknown };
 }
 
 /** The folders in one folder of a host (`/api/host-directories`). */
@@ -884,6 +894,11 @@ export const API_ROUTES = {
     Input<typeof chatFolderCreateRequestSchema>,
     ChatFolderResponse
   >("createChatFolder"),
+  // A standalone chat turned into a Project, its folder moved on its host
+  convertChatFolder: route<
+    Input<typeof chatFolderConvertRequestSchema>,
+    ChatFolderConvertResponse
+  >("convertChatFolder"),
 
   // Remote access and paired devices (this machine's operator only)
   remoteAccess: route<Record<string, never>, RemoteAccessStatus>(

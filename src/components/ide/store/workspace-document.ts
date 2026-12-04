@@ -650,26 +650,37 @@ export const findStandaloneDraft = (
 };
 
 /**
- * Turns a standalone project into an ordinary one where its folder already
- * is, named after the requested chat and opened with that chat focused.
+ * Turns a standalone chat's project into an ordinary one in the folder its
+ * chat folder was moved to (`moved`, as its Host reported it), and opens it
+ * with the requested chat focused. Its other chats go with it. The Host's
+ * catalog change may have arrived first: a project already re-pointed to
+ * `moved` is opened the same way.
  */
 export const promoteStandaloneChat = (
   doc: WorkspaceDocument,
   settings: AppSettings,
   chatId: string,
+  moved: { name: string; path: string },
 ): { doc: WorkspaceDocument; chatId: string | null } => {
   const chat = doc.chats.find((item) => item.id === chatId);
   const project = allProjectsOf(doc).find(
     (item) => item.id === chat?.projectId,
   );
-  if (!chat || !isStandaloneChatProject(project)) {
+  if (!chat || !project) return { doc, chatId: null };
+  const hostId = getProjectHostId(project);
+  const alreadyMoved =
+    project.standalone === null &&
+    projectDirectoryKey(project.path, hostId) ===
+      projectDirectoryKey(moved.path, hostId);
+  if (!isStandaloneChatProject(project) && !alreadyMoved) {
     return { doc, chatId: null };
   }
   const promote = (item: ProjectConfig): ProjectConfig =>
     item.id === project.id
       ? {
           ...item,
-          name: chat.title.trim() || item.name,
+          name: moved.name,
+          path: moved.path,
           standalone: null,
           ui: { ...item.ui, activeChatId: chatId },
         }
@@ -679,9 +690,7 @@ export const promoteStandaloneChat = (
     closedProjects: doc.closedProjects.map(promote),
     projects: doc.projects.map(promote),
   };
-  return openProject(promoted, settings, project.path, {
-    hostId: getProjectHostId(project),
-  });
+  return openProject(promoted, settings, moved.path, { hostId });
 };
 
 /** Replaces the open project list (a reorder, or the shell's sync). */

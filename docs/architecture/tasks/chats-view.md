@@ -172,15 +172,23 @@ width is 1,180 px).
 
 ## CV-05: Converting a chat moves its folder
 
-Status: proposed
+Status: done
 
 Problem and trigger: promoting a chat leaves the Project inside `~/.dream/chats`,
 so a Project the user owns lives in the app's folder.
 
-Scope: Convert to project asks for a destination folder on the chat's Host,
-moves the chat folder there (a rename, or copy and remove across devices), then
-re-points the Project and opens it as an ordinary Project. Refused while a turn
-runs or when the destination exists.
+Scope: Turn into project (the Chats sidebar's chat menu) asks for a new
+folder on the chat's Host (`ConvertChatDialog`: the Open folder path field,
+prefilled with `~/<chat title>`, with the system picker on this computer).
+The Host (`convertChatFolder`, `POST /api/chat-folders/convert`) refuses
+while a chat of the Project has a turn, starting or waiting on an approval,
+then moves the chat folder (`moveChatFolder`: a rename; across devices it
+claims the destination, copies into it and removes the original only once
+the catalog has the change), re-points the Project in its catalog with no
+`standalone` record, named after the folder, and moves the Project's
+checkpoints with it (`moveCheckpointStore`). The renderer refuses first when
+a chat works or a shell runs, then opens the Project as an ordinary tab with
+the chat shown (`convertStandaloneChat`). The in-place promotion is gone.
 
 Completion criteria:
 
@@ -189,10 +197,41 @@ Completion criteria:
 - Failure leaves the chat and its folder as they were.
 - typecheck, lint and tests pass.
 
-Validation: pending.
+Validation: `pnpm check` passes (266 test files). Host tests: a move with
+files, legacy kind-less chat rows, a Bot refused, busy refusals (running,
+starting, waiting on approval), refusals of a taken destination, a missing
+parent, the chats root, the chat folder itself and a parent linked into the
+root, a name starting with dots allowed, another database's folder and an
+ordinary folder refused, the cross-device copy kept until commit and undone
+by removing only the copy, a destination that appears during a cross-device
+move kept, a folder in use left in place, a purge skipping a folder being
+moved, a catalog that throws, declines or already names the destination
+moving the folder back, checkpoints moved and still readable, the route's
+status codes. Store tests: conversion opens the Project at the new path with
+the chat shown; a busy chat or a refusing Host leaves it as it was. Document
+test: a project the Host's change already re-pointed still opens. Reviewed by
+GPT-6.2 Sol; fixed: a cross-device copy's cleanup could delete a folder that
+appeared at the destination meanwhile (the destination is now claimed
+first); the root check compared paths lexically, so a linked parent got
+through, and `..name` was taken for a parent; a catalog conflict was taken as
+success; the original was removed before the catalog committed; starting
+turns were not counted as busy; a purge or restore could act on a folder
+being moved; the asking window ignored the Host's change, so a lost answer
+left it stale (the change is now announced to every client, and a project
+already re-pointed opens the same way); checkpoints were left behind under
+the old path.
 
-Remaining/deferred: none yet.
+Remaining/deferred: a host crash between the move and the catalog write
+leaves the folder at the destination and the Project at the old path (no
+journal; the user's files are intact at the destination). Starting a turn or
+a shell on the Host during the move is not blocked (the window refuses first
+and the move is a rename on one device). A save queued by another window
+before the conversion can briefly restore the old path until that window
+applies the change. The Host's refusals are shown in English. Any chat
+folder this host owns can be moved by a client that can operate the host,
+which can already write catalog rows (review note).
 
-Recovery: docs/architecture/tasks/chats-view.md, CV-01..CV-05, proposed. The
+Recovery: docs/architecture/tasks/chats-view.md, CV-01..CV-05, done (CV-04's
+running-app inspection pending). The
 user asked for one commit per candidate, each reviewed first by GPT-6.2 Sol
 (openai `gpt-6.2-sol`) as a subagent, with fixes at our discretion.

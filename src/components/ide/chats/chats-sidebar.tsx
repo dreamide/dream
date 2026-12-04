@@ -50,6 +50,7 @@ import {
 } from "../standalone-chats";
 import { CHATS_SIDEBAR_WIDTH_PX } from "../workspace/constants";
 import { type ChatDateGroup, chatDateGroup } from "./chat-date-group";
+import { ConvertChatDialog } from "./convert-chat-dialog";
 
 const GROUP_LABEL_KEYS = {
   pinned: "chatGroupPinned",
@@ -104,7 +105,6 @@ const ChatsSidebarImpl = ({ project, shown }: ChatsSidebarProps) => {
   const hosts = useIdeStore((s) => s.hosts);
   const setActiveChatId = useIdeStore((s) => s.setActiveChatId);
   const revealChat = useIdeStore((s) => s.revealChat);
-  const promoteStandaloneChat = useIdeStore((s) => s.promoteStandaloneChat);
   const deleteChat = useIdeStore((s) => s.deleteChat);
   const toggleChatPinned = useIdeStore((s) => s.toggleChatPinned);
   const updateChat = useIdeStore((s) => s.updateChat);
@@ -122,12 +122,17 @@ const ChatsSidebarImpl = ({ project, shown }: ChatsSidebarProps) => {
   } | null>(null);
   const [menuChatId, setMenuChatId] = useState<string | null>(null);
   const [hostMenuOpen, setHostMenuOpen] = useState(false);
+  const [converting, setConverting] = useState<{
+    chat: ChatConfig;
+    hostId: string;
+  } | null>(null);
 
   useEffect(() => {
     if (shown) return;
     setMenuChatId(null);
     setHostMenuOpen(false);
     setRenaming(null);
+    setConverting(null);
   }, [shown]);
 
   const activeChatId = project.ui.activeChatId;
@@ -365,7 +370,12 @@ const ChatsSidebarImpl = ({ project, shown }: ChatsSidebarProps) => {
                         </DropdownMenuItem>
                         {canPromote ? (
                           <DropdownMenuItem
-                            onClick={() => promoteStandaloneChat(chat.id)}
+                            onClick={() =>
+                              setConverting({
+                                chat,
+                                hostId: chatHostId ?? LOCAL_HOST_ID,
+                              })
+                            }
                           >
                             <FolderInput className="size-4" />
                             {t("turnIntoProject")}
@@ -394,6 +404,13 @@ const ChatsSidebarImpl = ({ project, shown }: ChatsSidebarProps) => {
         onSubmit={submitRename}
         open={renaming !== null}
       />
+      {converting ? (
+        <ConvertChatDialog
+          chat={converting.chat}
+          hostId={converting.hostId}
+          onClose={() => setConverting(null)}
+        />
+      ) : null}
     </nav>
   );
 };

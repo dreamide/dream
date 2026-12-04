@@ -700,7 +700,12 @@
     "chatGroupPrevious7Days": "過去 7 日間",
     "chatGroupPrevious30Days": "過去 30 日間",
     "chatGroupOlder": "それ以前",
-    "renameChat": "名前を変更"
+    "renameChat": "名前を変更",
+    "convertDescription": "このチャット用の新しいフォルダーを選んでください。ファイルがそこへ移動し、チャットはプロジェクトになります。",
+    "convertFolderLabel": "新しいフォルダー",
+    "convertSubmit": "移動して開く",
+    "convertBusy": "このチャットはまだ作業中です。終わってからもう一度お試しください。",
+    "convertFailed": "チャットをプロジェクトにできませんでした。"
   },
   "worktrees": {
     "baseRef": "基本参照",

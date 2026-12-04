@@ -700,7 +700,12 @@
     "chatGroupPrevious7Days": "지난 7일",
     "chatGroupPrevious30Days": "지난 30일",
     "chatGroupOlder": "이전",
-    "renameChat": "이름 바꾸기"
+    "renameChat": "이름 바꾸기",
+    "convertDescription": "이 채팅의 새 폴더를 선택하세요. 파일이 그곳으로 옮겨지고 채팅은 프로젝트가 됩니다.",
+    "convertFolderLabel": "새 폴더",
+    "convertSubmit": "이동하고 열기",
+    "convertBusy": "이 채팅은 아직 작업 중입니다. 끝난 후 다시 시도하세요.",
+    "convertFailed": "채팅을 프로젝트로 바꿀 수 없습니다."
   },
   "worktrees": {
     "baseRef": "기본 참조",

@@ -700,7 +700,12 @@
     "chatGroupPrevious7Days": "过去 7 天",
     "chatGroupPrevious30Days": "过去 30 天",
     "chatGroupOlder": "更早",
-    "renameChat": "重命名"
+    "renameChat": "重命名",
+    "convertDescription": "为此聊天选择一个新文件夹。它的文件会移到那里，聊天将变成项目。",
+    "convertFolderLabel": "新文件夹",
+    "convertSubmit": "移动并打开",
+    "convertBusy": "此聊天仍在工作。请在它完成后重试。",
+    "convertFailed": "无法将聊天转为项目。"
   },
   "worktrees": {
     "baseRef": "基础引用",

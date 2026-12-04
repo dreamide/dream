@@ -349,24 +349,70 @@ test("search restores a closed Project's deleted Chat in one navigation visit", 
   }
 });
 
-test("turning a standalone chat into a project names it after the chat and shows it", async () => {
-  const { calls, store } = createTestStore();
+test("turning a standalone chat into a project moves its folder and shows it there", async () => {
+  const { calls, store } = createTestStore({
+    convertChatFolder: ({ destination }) => ({
+      path: destination.replace("~", "/home/me"),
+      project: { name: "release-notes" },
+    }),
+  });
   const { chatId, projectId } = await created(store);
   giveMessage(store, chatId as string);
-  store.getState().updateChat(chatId as string, (chat) => ({
-    ...chat,
-    title: "Release notes",
-  }));
 
-  assert.equal(store.getState().promoteStandaloneChat(chatId as string), true);
+  assert.deepEqual(
+    await store
+      .getState()
+      .convertStandaloneChat(chatId as string, "~/code/release-notes"),
+    { ok: true },
+  );
 
   const project = store
     .getState()
     .projects.find((item) => item.id === projectId);
   assert.equal(project?.standalone, null);
-  assert.equal(project?.name, "Release notes");
+  assert.equal(project?.name, "release-notes");
+  assert.equal(project?.path, "/home/me/code/release-notes");
+  assert.equal(project?.ui.activeChatId, chatId);
   assert.equal(store.getState().activeProjectId, projectId);
-  // The folder stays where it is: no host call.
-  assert.equal(calls.length, 1);
-  assert.equal(store.getState().promoteStandaloneChat(chatId as string), false);
+  assert.deepEqual(calls.at(-1)?.request, {
+    destination: "~/code/release-notes",
+    projectId,
+  });
+  assert.deepEqual(
+    await store.getState().convertStandaloneChat(chatId as string, "~/again"),
+    { ok: false, reason: "not-standalone" },
+  );
+});
+
+test("a chat that is working, or a Host that refuses, leaves the chat as it was", async () => {
+  const { calls, store } = createTestStore({
+    convertChatFolder: () => {
+      throw fakeApiError("convertChatFolder", 409, "Already exists.");
+    },
+  });
+  const { chatId, projectId } = await created(store);
+  giveMessage(store, chatId as string);
+  const before = () =>
+    store.getState().projects.find((item) => item.id === projectId);
+  const original = before();
+
+  store.setState({
+    hostRunningChatIds: { [chatId as string]: "run-1" },
+  });
+  assert.deepEqual(
+    await store.getState().convertStandaloneChat(chatId as string, "~/x"),
+    { ok: false, reason: "busy" },
+  );
+  assert.equal(
+    calls.some((call) => call.name === "convertChatFolder"),
+    false,
+  );
+
+  store.setState({ hostRunningChatIds: {} });
+  const failed = await store
+    .getState()
+    .convertStandaloneChat(chatId as string, "~/x");
+  assert.equal(failed.ok, false);
+  assert.equal(failed.ok === false && failed.reason, "failed");
+  assert.equal(before(), original);
 });

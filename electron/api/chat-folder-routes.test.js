@@ -3,6 +3,7 @@ import {
   mkdir,
   mkdtemp,
   readdir,
+  readFile,
   stat,
   symlink,
   writeFile,
@@ -10,17 +11,21 @@ import {
 import os from "node:os";
 import path from "node:path";
 import { Hono } from "hono";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import {
   createChatFolder,
   getChatFolderName,
   getChatFolderOwner,
   getChatFoldersRoot,
+  moveChatFolder,
   removeChatFolders,
   restoreChatFolder,
   sweepChatFolders,
 } from "../host/chat-folders.js";
-import { registerChatFolderRoutes } from "./chat-folder-routes.js";
+import {
+  convertChatFolder,
+  registerChatFolderRoutes,
+} from "./chat-folder-routes.js";
 
 const createHome = () => mkdtemp(path.join(os.tmpdir(), "dream-chat-home-"));
 
@@ -404,5 +409,390 @@ describe("removing purged chats' folders", () => {
 
     expect(await remove([link], home)).toEqual([]);
     expect(await exists(path.join(target, "index.ts"))).toBe(true);
+  });
+});
+
+describe("converting a chat into a project", () => {
+  const chatFolder = async (home, files = ["notes.md"]) => {
+    const folder = path.join(
+      getChatFoldersRoot(home),
+      `2026-11-01-aaaaaaaa-${OWNER}`,
+    );
+    await mkdir(folder, { recursive: true });
+    for (const file of files) {
+      const target = path.join(folder, file);
+      await mkdir(path.dirname(target), { recursive: true });
+      await writeFile(target, file);
+    }
+    return folder;
+  };
+  const exists = (folder) =>
+    stat(folder).then(
+      () => true,
+      () => false,
+    );
+  const fakeCatalog = (project, extra = {}) => {
+    const applied = [];
+    return {
+      applied,
+      catalog: {
+        applyChanges: vi.fn(async (changes) => {
+          applied.push(changes);
+          return { conflicts: [], projectIds: [project.id] };
+        }),
+        list: async () => ({
+          awaitingApprovalChatIds: [],
+          chats: [{ id: "chat-1", projectId: project.id }],
+          projects: [project],
+          runningChatIds: [],
+          ...extra,
+        }),
+      },
+    };
+  };
+  const noCheckpoints = async () => {};
+  const chatProject = (
+    folder,
+    standalone = { createdAt: "x", kind: "chat" },
+  ) => ({
+    id: "project-1",
+    name: "Chat",
+    path: folder,
+    standalone,
+  });
+
+  test("moves the folder, files and all, and re-points the Project", async () => {
+    const home = await createHome();
+    const folder = await chatFolder(home, ["notes.md", "src/app.ts"]);
+    await mkdir(path.join(home, "code"));
+    const { applied, catalog } = fakeCatalog(chatProject(folder));
+
+    const result = await convertChatFolder(
+      { destination: "~/code/notes", projectId: "project-1" },
+      { catalog, home, moveCheckpoints: noCheckpoints, owner: OWNER },
+    );
+
+    const target = path.join(home, "code", "notes");
+    expect(result.path).toBe(target);
+    expect(await exists(folder)).toBe(false);
+    expect(await readFile(path.join(target, "src", "app.ts"), "utf8")).toBe(
+      "src/app.ts",
+    );
+    expect(applied).toEqual([
+      {
+        projects: [
+          {
+            id: "project-1",
+            name: "notes",
+            path: target,
+            standalone: null,
+          },
+        ],
+      },
+    ]);
+  });
+
+  test("a legacy chat Project without a kind converts too; a Bot's does not", async () => {
+    const home = await createHome();
+    const folder = await chatFolder(home);
+    const legacy = fakeCatalog(chatProject(folder, { createdAt: "x" }));
+    await convertChatFolder(
+      { destination: "~/legacy", projectId: "project-1" },
+      {
+        catalog: legacy.catalog,
+        home,
+        moveCheckpoints: noCheckpoints,
+        owner: OWNER,
+      },
+    );
+    expect(await exists(path.join(home, "legacy", "notes.md"))).toBe(true);
+
+    const bot = fakeCatalog(
+      chatProject(path.join(home, "legacy"), { createdAt: "x", kind: "bot" }),
+    );
+    await expect(
+      convertChatFolder(
+        { destination: "~/bot", projectId: "project-1" },
+        {
+          catalog: bot.catalog,
+          home,
+          moveCheckpoints: noCheckpoints,
+          owner: OWNER,
+        },
+      ),
+    ).rejects.toMatchObject({ httpStatus: 404 });
+  });
+
+  test("refuses while one of its chats has a turn going, moving nothing", async () => {
+    const home = await createHome();
+    const folder = await chatFolder(home);
+    const starting = fakeCatalog(chatProject(folder));
+    await expect(
+      convertChatFolder(
+        { destination: "~/busy", projectId: "project-1" },
+        {
+          busyChatIds: () => ["chat-1"],
+          catalog: starting.catalog,
+          home,
+          moveCheckpoints: noCheckpoints,
+          owner: OWNER,
+        },
+      ),
+    ).rejects.toMatchObject({ httpStatus: 409 });
+    for (const extra of [
+      { runningChatIds: ["chat-1"] },
+      { awaitingApprovalChatIds: ["chat-1"] },
+    ]) {
+      const { applied, catalog } = fakeCatalog(chatProject(folder), extra);
+      await expect(
+        convertChatFolder(
+          { destination: "~/busy", projectId: "project-1" },
+          { catalog, home, moveCheckpoints: noCheckpoints, owner: OWNER },
+        ),
+      ).rejects.toMatchObject({ httpStatus: 409 });
+      expect(applied).toEqual([]);
+    }
+    expect(await exists(folder)).toBe(true);
+    expect(await exists(path.join(home, "busy"))).toBe(false);
+  });
+
+  test("refuses a destination that exists, has no parent, or is in the chats root", async () => {
+    const home = await createHome();
+    const folder = await chatFolder(home);
+    await mkdir(path.join(home, "taken"));
+    const refuse = (destination, code) =>
+      expect(
+        moveChatFolder(folder, destination, { home, owner: OWNER }),
+      ).rejects.toMatchObject({ code });
+
+    await refuse("~/taken", "exists");
+    await refuse("~/missing/notes", "no-parent");
+    await refuse(path.join(getChatFoldersRoot(home), "kept"), "inside-chats");
+    await refuse(path.join(folder, "inner"), "inside-chats");
+    expect(await exists(path.join(folder, "notes.md"))).toBe(true);
+  });
+
+  test("a parent linked into the chats root is refused; a name starting with dots is not", async () => {
+    const home = await createHome();
+    const folder = await chatFolder(home);
+    const link = path.join(home, "linked");
+    try {
+      await symlink(getChatFoldersRoot(home), link, "junction");
+    } catch {
+      return; // No permission to make links here.
+    }
+    await expect(
+      moveChatFolder(folder, "~/linked/escaped", { home, owner: OWNER }),
+    ).rejects.toMatchObject({ code: "inside-chats" });
+
+    const dotted = await moveChatFolder(folder, "~/..notes", {
+      home,
+      owner: OWNER,
+    });
+    await dotted.commit();
+    expect(await exists(path.join(home, "..notes", "notes.md"))).toBe(true);
+  });
+
+  test("never moves a folder that is not one of this host's chat folders", async () => {
+    const home = await createHome();
+    const project = path.join(home, "projects", "app");
+    await mkdir(project, { recursive: true });
+    const other = path.join(
+      getChatFoldersRoot(home),
+      `2026-11-01-aaaaaaaa-${OTHER_OWNER}`,
+    );
+    await mkdir(other, { recursive: true });
+    for (const folder of [project, other]) {
+      await expect(
+        moveChatFolder(folder, "~/moved", { home, owner: OWNER }),
+      ).rejects.toMatchObject({ code: "not-chat-folder" });
+      expect(await exists(folder)).toBe(true);
+    }
+  });
+
+  test("across devices it copies, then removes the chat folder", async () => {
+    const home = await createHome();
+    const folder = await chatFolder(home, ["notes.md", "deep/a/b.txt"]);
+    const crossDevice = async () => {
+      throw Object.assign(new Error("cross-device"), { code: "EXDEV" });
+    };
+
+    const moved = await moveChatFolder(folder, "~/copied", {
+      home,
+      move: crossDevice,
+      owner: OWNER,
+    });
+
+    // The original stays until the move is committed.
+    expect(await exists(path.join(folder, "notes.md"))).toBe(true);
+    expect(
+      await readFile(path.join(moved.path, "deep", "a", "b.txt"), "utf8"),
+    ).toBe("deep/a/b.txt");
+    await moved.commit();
+    expect(await exists(folder)).toBe(false);
+
+    // Undone instead, only the copy goes.
+    const again = await chatFolder(home);
+    const undone = await moveChatFolder(again, "~/copied-again", {
+      home,
+      move: crossDevice,
+      owner: OWNER,
+    });
+    await undone.moveBack();
+    expect(await exists(path.join(again, "notes.md"))).toBe(true);
+    expect(await exists(path.join(home, "copied-again"))).toBe(false);
+  });
+
+  test("a purge leaves a chat folder alone while it is being moved", async () => {
+    const home = await createHome();
+    const folder = await chatFolder(home);
+    const crossDevice = async () => {
+      throw Object.assign(new Error("cross-device"), { code: "EXDEV" });
+    };
+    const moving = await moveChatFolder(folder, "~/moving", {
+      home,
+      move: crossDevice,
+      owner: OWNER,
+    });
+    expect(await removeChatFolders([folder], { home, owner: OWNER })).toEqual(
+      [],
+    );
+    await expect(
+      moveChatFolder(folder, "~/twice", { home, owner: OWNER }),
+    ).rejects.toMatchObject({ code: "in-use" });
+
+    await moving.moveBack();
+    expect(await removeChatFolders([folder], { home, owner: OWNER })).toEqual([
+      folder,
+    ]);
+  });
+
+  test("across devices a destination that appears meanwhile is refused and kept", async () => {
+    const home = await createHome();
+    const folder = await chatFolder(home);
+    const theirs = path.join(home, "raced");
+    const racing = async () => {
+      await mkdir(theirs);
+      await writeFile(path.join(theirs, "theirs.txt"), "keep");
+      throw Object.assign(new Error("cross-device"), { code: "EXDEV" });
+    };
+
+    await expect(
+      moveChatFolder(folder, "~/raced", { home, move: racing, owner: OWNER }),
+    ).rejects.toMatchObject({ code: "exists" });
+    expect(await readFile(path.join(theirs, "theirs.txt"), "utf8")).toBe(
+      "keep",
+    );
+    expect(await exists(path.join(folder, "notes.md"))).toBe(true);
+  });
+
+  test("a folder in use is reported and left where it was", async () => {
+    const home = await createHome();
+    const folder = await chatFolder(home);
+    const busy = async () => {
+      throw Object.assign(new Error("busy"), { code: "EBUSY" });
+    };
+    await expect(
+      moveChatFolder(folder, "~/notes", { home, move: busy, owner: OWNER }),
+    ).rejects.toMatchObject({ code: "in-use" });
+    expect(await exists(path.join(folder, "notes.md"))).toBe(true);
+  });
+
+  test("a destination another Project names, or a catalog that declines it, moves back", async () => {
+    const home = await createHome();
+    const folder = await chatFolder(home);
+    const claimed = fakeCatalog(chatProject(folder), {
+      projects: [
+        chatProject(folder),
+        { id: "other", path: path.join(home, "notes"), standalone: null },
+      ],
+    });
+    await expect(
+      convertChatFolder(
+        { destination: "~/notes", projectId: "project-1" },
+        {
+          catalog: claimed.catalog,
+          home,
+          moveCheckpoints: noCheckpoints,
+          owner: OWNER,
+        },
+      ),
+    ).rejects.toMatchObject({ httpStatus: 409 });
+    expect(claimed.applied).toEqual([]);
+    expect(await exists(path.join(folder, "notes.md"))).toBe(true);
+
+    const declined = fakeCatalog(chatProject(folder));
+    declined.catalog.applyChanges.mockResolvedValueOnce({
+      conflicts: [{ existingId: "other", id: "project-1" }],
+      projectIds: [],
+    });
+    await expect(
+      convertChatFolder(
+        { destination: "~/notes", projectId: "project-1" },
+        {
+          catalog: declined.catalog,
+          home,
+          moveCheckpoints: noCheckpoints,
+          owner: OWNER,
+        },
+      ),
+    ).rejects.toMatchObject({ httpStatus: 409 });
+    expect(await exists(path.join(folder, "notes.md"))).toBe(true);
+    expect(await exists(path.join(home, "notes"))).toBe(false);
+  });
+
+  test("the Project's checkpoints follow its folder", async () => {
+    const home = await createHome();
+    const folder = await chatFolder(home);
+    const { catalog } = fakeCatalog(chatProject(folder));
+    const moveCheckpoints = vi.fn(async () => true);
+
+    const result = await convertChatFolder(
+      { destination: "~/notes", projectId: "project-1" },
+      { catalog, home, moveCheckpoints, owner: OWNER },
+    );
+
+    expect(moveCheckpoints).toHaveBeenCalledWith(folder, result.path);
+  });
+
+  test("when the catalog refuses the change the folder moves back", async () => {
+    const home = await createHome();
+    const folder = await chatFolder(home);
+    const { catalog } = fakeCatalog(chatProject(folder));
+    catalog.applyChanges.mockRejectedValueOnce(new Error("disk full"));
+
+    await expect(
+      convertChatFolder(
+        { destination: "~/notes", projectId: "project-1" },
+        { catalog, home, moveCheckpoints: noCheckpoints, owner: OWNER },
+      ),
+    ).rejects.toThrow("disk full");
+    expect(await exists(path.join(folder, "notes.md"))).toBe(true);
+    expect(await exists(path.join(home, "notes"))).toBe(false);
+  });
+
+  test("the route answers with the new path, or 409 for a taken destination", async () => {
+    const home = await createHome();
+    const folder = await chatFolder(home);
+    await mkdir(path.join(home, "taken"));
+    const { catalog } = fakeCatalog(chatProject(folder));
+    const app = new Hono();
+    registerChatFolderRoutes(app, {
+      catalog,
+      home,
+      moveCheckpoints: noCheckpoints,
+      owner: OWNER,
+    });
+    const post = (destination) =>
+      app.request("/api/chat-folders/convert", {
+        body: JSON.stringify({ destination, projectId: "project-1" }),
+        headers: { "Content-Type": "application/json" },
+        method: "POST",
+      });
+
+    expect((await post("~/taken")).status).toBe(409);
+    const response = await post("~/notes");
+    expect(response.status).toBe(200);
+    expect((await response.json()).path).toBe(path.join(home, "notes"));
   });
 });

@@ -117,7 +117,11 @@ export function registerHostRoutes(
     registerBrowserToolCallRoutes(app);
   }
   registerHostDirectoryRoutes(app);
-  registerChatFolderRoutes(app);
+  registerChatFolderRoutes(app, {
+    // Turns starting count as well as running ones.
+    busyChatIds: () => turns?.runningChatIds?.() ?? [],
+    catalog,
+  });
   if (catalog)
     registerCatalogRoutes(app, catalog, { describeHost: getHostDescriptor });
   if (bots) registerBotRoutes(app, bots, botSchedules, catalog);

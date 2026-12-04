@@ -227,6 +227,15 @@ export const HOST_ROUTES = Object.freeze(
       path: "/api/chat-folders",
       remote: "operate",
     },
+    /**
+     * Turns a standalone chat into a Project: moves its chat folder to a
+     * folder the user names and re-points the Project there.
+     */
+    convertChatFolder: {
+      method: "POST",
+      path: "/api/chat-folders/convert",
+      remote: "operate",
+    },
     projectDirectory: {
       method: "POST",
       path: "/api/project-directory",

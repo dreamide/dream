@@ -700,7 +700,12 @@
     "chatGroupPrevious7Days": "7 derniers jours",
     "chatGroupPrevious30Days": "30 derniers jours",
     "chatGroupOlder": "Plus anciens",
-    "renameChat": "Renommer"
+    "renameChat": "Renommer",
+    "convertDescription": "Choisissez un nouveau dossier pour cette discussion. Ses fichiers y sont déplacés et la discussion devient un projet.",
+    "convertFolderLabel": "Nouveau dossier",
+    "convertSubmit": "Déplacer et ouvrir",
+    "convertBusy": "Cette discussion travaille encore. Réessayez quand elle aura terminé.",
+    "convertFailed": "Impossible de transformer la discussion en projet."
   },
   "worktrees": {
     "baseRef": "Réf de base",

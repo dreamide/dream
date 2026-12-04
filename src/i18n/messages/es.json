@@ -700,7 +700,12 @@
     "chatGroupPrevious7Days": "Últimos 7 días",
     "chatGroupPrevious30Days": "Últimos 30 días",
     "chatGroupOlder": "Anteriores",
-    "renameChat": "Cambiar nombre"
+    "renameChat": "Cambiar nombre",
+    "convertDescription": "Elige una carpeta nueva para este chat. Sus archivos se mueven allí y el chat se convierte en un proyecto.",
+    "convertFolderLabel": "Carpeta nueva",
+    "convertSubmit": "Mover y abrir",
+    "convertBusy": "Este chat sigue trabajando. Vuelve a intentarlo cuando termine.",
+    "convertFailed": "No se pudo convertir el chat en un proyecto."
   },
   "worktrees": {
     "baseRef": "Referencia base",

@@ -106,9 +106,14 @@ chats are purged; its chat folder goes with it, files included
 every database on a machine shares the root, and a Host removes only chat
 folders carrying its own tag: a purged chat's, and empty ones its catalog no
 longer lists.
-Promoting a Standalone chat opens its Project as an ordinary tab in the
-same folder on the same Host. The Workspace document names the Project
-after the selected Chat and focuses it in the same navigation visit.
+**Converting** a Standalone chat into a Project moves its chat folder to a
+new folder the user names on the same Host (`moveChatFolder`; a copy and
+removal across devices) and re-points the Project there in the host catalog
+(`convertChatFolder`), moving the folder back if the catalog cannot take it.
+It is refused while a chat of that Project works or one of its shells runs,
+and when the destination exists, has no parent folder or is under the chat
+folder root. The Project then opens as an ordinary tab named after the
+folder, with the selected Chat focused in the same navigation visit.
 
 ## Bot
 

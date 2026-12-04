@@ -2,7 +2,8 @@
 // chat folder made on its Host, and showing one. Showing one closes the
 // other open standalone chats the way closing a tab does, terminals
 // included, except busy ones, which keep working unshown. A Bot's Project
-// is shown one at a time, apart from the standalone chats.
+// is shown one at a time, apart from the standalone chats. Converting one
+// into a Project moves its chat folder to a folder the user names.
 import { apiClient } from "@/lib/api-client";
 import { LOCAL_HOST_ID } from "@/lib/host-routing";
 import type { ProjectConfig } from "@/types/ide";
@@ -78,11 +79,21 @@ export interface StandaloneChatActions {
     | { ok: false; error: unknown }
   >;
   /**
-   * Turns a standalone chat's project into an ordinary one where its folder
-   * is, named after the chat, and shows it as its own tab. Its other chats
-   * go with it. False when the chat is not a standalone chat.
+   * Turns a standalone chat's project into an ordinary one: its Host moves
+   * the chat folder to `destination` (a new folder there) and re-points the
+   * Project, which then opens as its own tab, named after the folder, with
+   * this chat shown. Its other chats go with it. Refused while one of them
+   * works or a shell of theirs runs (`busy`); a refusal or failure leaves
+   * the chat and its folder as they were.
    */
-  promoteStandaloneChat: (chatId: string) => boolean;
+  convertStandaloneChat: (
+    chatId: string,
+    destination: string,
+  ) => Promise<
+    | { ok: true }
+    | { ok: false; reason: "busy" | "unreachable" | "not-standalone" }
+    | { ok: false; reason: "failed"; error: unknown }
+  >;
   /**
    * Shows a Bot's Project, reaching its Host first, and closes any other
    * Bot's. False when the Host could not be reached or this window does not
@@ -157,17 +168,65 @@ export const createStandaloneChatActions = (
       };
     },
 
-    promoteStandaloneChat: (chatId) => {
+    convertStandaloneChat: async (chatId, destination) => {
+      const projectOf = () => {
+        const state = get();
+        const chat = state.chats.find((item) => item.id === chatId);
+        const project = [...state.projects, ...state.closedProjects].find(
+          (item) => item.id === chat?.projectId,
+        );
+        return isStandaloneChatProject(project) ? project : null;
+      };
+      const before = projectOf();
+      if (!before) return { ok: false, reason: "not-standalone" };
+      const hostId = getProjectHostId(before);
+      if (!(await reachHost(hostId)))
+        return { ok: false, reason: "unreachable" };
+      const project = projectOf();
+      if (!project) return { ok: false, reason: "not-standalone" };
+      // Its Host refuses a running turn too; a shell only this window knows.
       const state = get();
+      const sessions = state.projectTerminalSessionIds[project.id] ?? [];
+      if (
+        sessions.some((id) => state.terminalStatus[id] !== "stopped") ||
+        state.chats.some(
+          (chat) =>
+            chat.projectId === project.id &&
+            chat.deletedAt === null &&
+            (isChatRunning(state, chat.id) ||
+              isChatWaitingOnUser(state, chat.id)),
+        )
+      ) {
+        return { ok: false, reason: "busy" };
+      }
+
+      let moved: { path: string; project: { name?: unknown } };
+      try {
+        moved = await api.convertChatFolder(
+          { destination, projectId: project.id },
+          { hostId },
+        );
+      } catch (error) {
+        return { ok: false, reason: "failed", error };
+      }
+      // The stopped shells started in the old folder.
+      void terminals.dropProject(project.id);
+      const latest = get();
       const promoted = workspace.promoteStandaloneChat(
-        state,
-        state.settings,
+        latest,
+        latest.settings,
         chatId,
+        {
+          name:
+            typeof moved.project.name === "string"
+              ? moved.project.name
+              : project.name,
+          path: moved.path,
+        },
       );
-      if (promoted.doc === state) return false;
-      set(promoted.doc);
+      if (promoted.doc !== latest) set(promoted.doc);
       if (promoted.chatId) chatTurnOutcomes.seen([promoted.chatId]);
-      return true;
+      return { ok: true };
     },
 
     showBot: async (projectId) => {
