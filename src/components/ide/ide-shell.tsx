@@ -49,10 +49,7 @@ import { GlobalShortcuts } from "./shortcuts/global-shortcuts";
 import { SshPromptDialog } from "./ssh/ssh-prompt-dialog";
 import { useBrowserAgentCommands } from "./use-browser-agent-commands";
 import { watchWindowReturn } from "./window-return";
-import {
-  BOTS_SIDEBAR_WIDTH_PX,
-  CHATS_SIDEBAR_WIDTH_PX,
-} from "./workspace/constants";
+import { SIDEBAR_WIDTH_PX } from "./workspace/constants";
 
 const SettingsWorkspace = lazy(() =>
   import("./settings-workspace").then((module) => ({
@@ -366,11 +363,7 @@ export const IdeShell = () => {
       <div className="contents" inert={settingsOpen}>
         <IdeHeader
           sidebarWidthPx={
-            chatsViewShown
-              ? CHATS_SIDEBAR_WIDTH_PX
-              : botsViewShown
-                ? BOTS_SIDEBAR_WIDTH_PX
-                : null
+            chatsViewShown || botsViewShown ? SIDEBAR_WIDTH_PX : null
           }
         />
       </div>
@@ -386,7 +379,7 @@ export const IdeShell = () => {
                   !chatsViewShown && "hidden",
                 )}
                 inert={!chatsViewShown || settingsOpen}
-                style={{ width: CHATS_SIDEBAR_WIDTH_PX }}
+                style={{ width: SIDEBAR_WIDTH_PX }}
               >
                 <ChatsSidebar
                   project={chatsProject}
@@ -402,7 +395,7 @@ export const IdeShell = () => {
                   !botsViewShown && "hidden",
                 )}
                 inert={!botsViewShown || settingsOpen}
-                style={{ width: BOTS_SIDEBAR_WIDTH_PX }}
+                style={{ width: SIDEBAR_WIDTH_PX }}
               >
                 <BotsSidebar
                   project={botsProject}
@@ -440,10 +433,10 @@ export const IdeShell = () => {
                     // A standalone chat leaves room for the Chats sidebar,
                     // a Bot for the Bots sidebar.
                     style={{
-                      left: isStandaloneChatProject(project)
-                        ? CHATS_SIDEBAR_WIDTH_PX
-                        : isBotProject(project)
-                          ? BOTS_SIDEBAR_WIDTH_PX
+                      left:
+                        isStandaloneChatProject(project) ||
+                        isBotProject(project)
+                          ? SIDEBAR_WIDTH_PX
                           : 0,
                     }}
                   >

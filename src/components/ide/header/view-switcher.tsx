@@ -139,7 +139,7 @@ export const ViewSwitcher = () => {
   return (
     <nav
       aria-label={t("workspaces")}
-      className="relative inline-grid shrink-0 auto-cols-fr grid-flow-col rounded-md border border-surface-200 bg-surface-200/70 p-0.5 [-webkit-app-region:no-drag] dark:border-surface-700 dark:bg-surface-950"
+      className="relative inline-grid shrink-0 auto-cols-fr grid-flow-col rounded-md bg-surface-200/70 p-0.5 [-webkit-app-region:no-drag] dark:bg-surface-800/60"
     >
       {/* Segments are equal width, so the thumb is one segment wide and
           moves by whole multiples of itself, as in SegmentedToggle. */}
@@ -165,7 +165,7 @@ export const ViewSwitcher = () => {
             aria-current={selected ? "page" : undefined}
             aria-label={title}
             className={cn(
-              "relative z-10 flex size-6 items-center justify-center rounded-sm outline-none transition-colors duration-200 focus-visible:ring-[3px] focus-visible:ring-surface-400 dark:focus-visible:ring-surface-500",
+              "relative z-10 flex size-7 items-center justify-center rounded-sm outline-none transition-colors duration-200 focus-visible:ring-[3px] focus-visible:ring-surface-400 dark:focus-visible:ring-surface-500",
               selected
                 ? "text-foreground"
                 : "text-muted-foreground hover:text-foreground",
@@ -176,7 +176,7 @@ export const ViewSwitcher = () => {
             type="button"
           >
             <span className="relative flex">
-              <Icon className="size-3" />
+              <Icon className="size-3.5" />
               {dot ? (
                 <StatusDot
                   className="-right-1 -top-1 absolute size-1.5"
