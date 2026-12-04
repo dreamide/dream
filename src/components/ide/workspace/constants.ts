@@ -11,7 +11,7 @@ export const CHAT_PANEL_MIN_HEIGHT_PX = 180;
 export const PANEL_RESIZE_HANDLE_SIZE_PX = 1;
 export const PANEL_EDGE_PADDING_PX = 8;
 export const WORKSPACE_SIDE_NAV_WIDTH_PX = 48;
-/** The Chats view's fixed left sidebar. */
+/** The room the Chats view's sidebar takes: its panel and the inset beside it. */
 export const CHATS_SIDEBAR_WIDTH_PX = 260;
 export const EMPTY_TERMINAL_SESSION_IDS: string[] = [];
 export const EMPTY_BROWSER_TABS: BrowserTabState[] = [];

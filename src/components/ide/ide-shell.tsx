@@ -364,10 +364,12 @@ export const IdeShell = () => {
               <div
                 aria-hidden={!chatsViewShown}
                 className={cn(
-                  "absolute inset-y-0 left-0 z-20",
+                  // Inset from the window's edges like a Project's panels.
+                  "absolute inset-y-0 left-0 z-20 py-2 ps-2",
                   !chatsViewShown && "hidden",
                 )}
                 inert={!chatsViewShown || settingsOpen}
+                style={{ width: CHATS_SIDEBAR_WIDTH_PX }}
               >
                 <ChatsSidebar
                   project={chatsProject}

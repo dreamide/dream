@@ -247,6 +247,7 @@
     "askAnything": "何でも質問...",
     "build": "ビルド",
     "buildAnything": "何でもビルド",
+    "helpPrompt": "何をお手伝いしましょうか？",
     "contextUsage": "コンテキスト使用量",
     "fullAccess": "フルアクセス",
     "mode": "モード",

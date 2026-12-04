@@ -48,7 +48,6 @@ import {
   standaloneProjectsById,
   useStartStandaloneChat,
 } from "../standalone-chats";
-import { CHATS_SIDEBAR_WIDTH_PX } from "../workspace/constants";
 import { type ChatDateGroup, chatDateGroup } from "./chat-date-group";
 import { ConvertChatDialog } from "./convert-chat-dialog";
 
@@ -87,10 +86,10 @@ export interface ChatsSidebarProps {
 }
 
 /**
- * The Chats view's fixed left sidebar: every standalone chat on every Host,
- * pinned first and then by the day it was last active. It belongs to the
- * shell rather than to one chat's workspace, so switching chats keeps its
- * search and scroll position.
+ * The Chats view's left sidebar, a floating panel like a Project's: every
+ * standalone chat on every Host, pinned first and then by the day it was
+ * last active. It belongs to the shell rather than to one chat's
+ * workspace, so switching chats keeps its search and scroll position.
  */
 const ChatsSidebarImpl = ({ project, shown }: ChatsSidebarProps) => {
   const t = useTranslations("projects");
@@ -201,9 +200,8 @@ const ChatsSidebarImpl = ({ project, shown }: ChatsSidebarProps) => {
   return (
     <nav
       aria-label={commonT("chats")}
-      className="flex h-full shrink-0 flex-col border-border border-e bg-surface-100 dark:bg-surface-950"
+      className="flex h-full w-full flex-col overflow-hidden rounded-lg border border-surface-300 bg-background shadow-md dark:border-surface-700"
       id="chats-sidebar"
-      style={{ width: CHATS_SIDEBAR_WIDTH_PX }}
     >
       <div className="space-y-2 p-2">
         <div className="flex items-center gap-1">
@@ -282,8 +280,8 @@ const ChatsSidebarImpl = ({ project, shown }: ChatsSidebarProps) => {
                   className={cn(
                     "group relative min-w-0 rounded-md",
                     selected
-                      ? "bg-surface-200 dark:bg-surface-800"
-                      : "hover:bg-surface-200/60 dark:hover:bg-surface-800/60",
+                      ? "bg-muted"
+                      : "hover:bg-surface-50 dark:hover:bg-surface-900",
                   )}
                 >
                   {disclosure ? (

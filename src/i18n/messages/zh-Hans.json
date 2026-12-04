@@ -247,6 +247,7 @@
     "askAnything": "询问任何问题...",
     "build": "构建",
     "buildAnything": "构建任何东西",
+    "helpPrompt": "有什么可以帮你的？",
     "contextUsage": "上下文用量",
     "fullAccess": "完全访问",
     "mode": "模式",

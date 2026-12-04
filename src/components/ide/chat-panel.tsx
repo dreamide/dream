@@ -70,7 +70,7 @@ import {
 import { isChatRunning } from "./chat-activity";
 import { chatTurnOutcomes, useChatTurnOutcomes } from "./chat-turn-outcome";
 import { chatQueues, useIdeStore } from "./ide-store";
-import { isBotProject } from "./project-kind";
+import { isBotProject, isStandaloneChatProject } from "./project-kind";
 import { ProjectBranchFooter } from "./project-status-bar";
 import { RunSavedPromptSubmenu } from "./saved-prompts/run-saved-prompt-submenu";
 import { HostAwayNotice, useHostAway } from "./ssh/host-away-notice";
@@ -507,7 +507,14 @@ export const ChatPanel = ({
                   draggable={false}
                   src={dreamSvg}
                 />
-                <p className="font-medium text-lg">{chatT("buildAnything")}</p>
+                {/* A chat is a conversation; building is a Project's. */}
+                <p className="font-medium text-lg">
+                  {chatT(
+                    isStandaloneChatProject(project)
+                      ? "helpPrompt"
+                      : "buildAnything",
+                  )}
+                </p>
               </div>
             ) : (
               <>

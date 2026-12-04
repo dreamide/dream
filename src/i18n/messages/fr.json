@@ -247,6 +247,7 @@
     "askAnything": "Demandez n’importe quoi...",
     "build": "Construire",
     "buildAnything": "Construisez n’importe quoi",
+    "helpPrompt": "Comment puis-je vous aider ?",
     "contextUsage": "Utilisation du contexte",
     "fullAccess": "Accès complet",
     "mode": "Mode",
