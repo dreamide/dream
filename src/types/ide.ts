@@ -413,12 +413,9 @@ export type AppView = "code";
 
 export interface ProjectUiState {
   activeChatId: string | null;
-  openChatIds: string[];
-  chatColumnWidths: Record<string, number>;
   chatHistoryPanelOpen: boolean;
   changesDiffWordWrap: boolean;
   fileEditorWordWrap: boolean;
-  multiChat: boolean;
   panelSizes: PanelSizes;
   rightPanelOpen: boolean;
   rightPanelView: RightPanelView;

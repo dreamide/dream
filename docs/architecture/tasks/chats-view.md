@@ -1,0 +1,146 @@
+# Chats as their own view
+
+Agreed with the user (2026-12-03): chats behave like chats, with a fixed
+ChatGPT-style sidebar, and a chat becomes a Project only when the user converts
+it. Multi-chat goes away. Each chat keeps a chat folder that Dream owns. The
+folder goes when the chat is purged and moves to a folder the user picks when
+the chat is converted. Each candidate is committed on its own, after an
+independent review.
+
+Under the hood a Standalone chat stays a standalone project of kind `chat`
+(GLOSSARY.md): agents, terminals and checkpoints need a Project id and folder,
+and the new view never shows the Project.
+
+## CV-01: Remove multi-chat
+
+Status: done
+
+Problem and trigger: chats side by side complicate chat folder ownership (a new
+standalone chat joined the open standalone project and shared its folder) and
+the user has dropped the concept.
+
+Scope: `ProjectUiState` loses `multiChat`, `openChatIds` and
+`chatColumnWidths`; the codec drops them from saved state on load. The store
+loses `addChatBeside`, `toggleProjectMultiChatMode`, `closeChatColumn`,
+`reorderChatColumns` and `setChatColumnWidths`, and the `toggleSideBySide`
+shortcut goes. `WorkspaceChatStack` shows the active chat and keeps recent
+chats mounted, hidden. A branched chat is shown alone. New chat (button and
+shortcut) in a standalone project always starts a standalone chat with its own
+folder. Feedback, stash and diff targets use the active chat; their "new chat"
+option still adds the chat to the same Project, because the feedback refers to
+files in that folder (review finding, kept deliberately). Settings counts only
+current shortcuts as customized, so a saved override for the retired shortcut
+does not enable Reset all.
+
+Completion criteria:
+
+- No multi-chat state, action, shortcut, control or locale string remains.
+- Saved state with the old fields loads; the active chat is kept.
+- typecheck, lint and tests pass.
+
+Validation: `pnpm check` passes (264 test files; one existing lint warning
+in an untouched file). Reviewed by GPT-6.2 Sol: fixed the chat panel remount on
+switching (the hidden and shown branches had different trees), added a legacy
+state test, removed a dead CSS rule and stale comments.
+
+Remaining/deferred: none yet.
+
+## CV-02: A purged chat takes its folder with it
+
+Status: proposed
+
+Problem and trigger: the host sweep removes only empty unlisted chat folders, so
+every purged chat that wrote a file leaves its folder behind for good.
+
+Scope: when a catalog change removes a standalone project of kind `chat`, the
+host removes its chat folder, files included, after checking that the path is a
+real folder directly under the chat folder root with this host's owner tag.
+Bot homes are untouched. The sweep keeps its rule for folders it finds without
+a removal (it never deletes files it cannot attribute to a purge). Permanent
+delete in Settings says that the chats' files go too.
+
+Completion criteria:
+
+- Purging a standalone chat's last chat removes its folder, files included.
+- A path outside the root, another host's folder, a symlink or an ordinary
+  Project folder is never removed.
+- Host tests cover each case; typecheck, lint and tests pass.
+
+Validation: pending.
+
+Remaining/deferred: none yet.
+
+## CV-03: Busy chats keep running in the background
+
+Status: proposed
+
+Problem and trigger: showing another standalone chat closes the open one, and
+closing a Project stops its terminals. A sidebar makes switching constant.
+
+Scope: showing a standalone chat closes the other open standalone chat projects
+that are idle (no running or approval-waiting turn, no terminal session). Busy
+ones stay open, unshown. The Chats tab and the shortcuts' tab order stand for
+the shown standalone chat: the active Project when it is one, else the most
+recently used open one. Startup keeps one open per kind as before.
+
+Completion criteria:
+
+- Switching chats leaves a busy chat's Project open, with its terminals.
+- An idle chat's Project closes on the next switch.
+- Workspace document tests cover both; typecheck, lint and tests pass.
+
+Validation: pending.
+
+Remaining/deferred: none yet.
+
+## CV-04: The Chats view
+
+Status: proposed
+
+Problem and trigger: standalone chats render in the Project layout (side nav,
+history panel, Git rail). The user wants a chat interface of its own.
+
+Scope: a standalone chat's Project renders a chats view instead of the code
+workspace. It has a fixed left sidebar (new chat, search, chats grouped by date
+with pinned ones first, running and waiting states) and the selected chat in the
+middle. A Files panel on the right (explorer, terminal, browser) is reachable
+only once the chat folder has files or a terminal or browser tab is open.
+
+Completion criteria:
+
+- The Chats tab shows the sidebar and the chat; ordinary Projects and Bots are
+  unchanged.
+- Selecting, creating, renaming, pinning and deleting chats work from the
+  sidebar.
+- Inspected in the running app in light and dark themes.
+
+Validation: pending.
+
+Remaining/deferred: none yet.
+
+## CV-05: Converting a chat moves its folder
+
+Status: proposed
+
+Problem and trigger: promoting a chat leaves the Project inside `~/.dream/chats`,
+so a Project the user owns lives in the app's folder.
+
+Scope: Convert to project asks for a destination folder on the chat's Host,
+moves the chat folder there (a rename, or copy and remove across devices), then
+re-points the Project and opens it as an ordinary Project. Refused while a turn
+runs or when the destination exists.
+
+Completion criteria:
+
+- After conversion the folder is at the chosen path and no longer under the
+  chat folder root; the chats stay in the Project.
+- Failure leaves the chat and its folder as they were.
+- typecheck, lint and tests pass.
+
+Validation: pending.
+
+Remaining/deferred: none yet.
+
+Recovery: docs/architecture/tasks/chats-view.md, CV-01..CV-05, proposed. The
+user asked for one commit per candidate, each reviewed first by GPT-6.2 Sol
+(openai `gpt-6.2-sol`) as a subagent, with fixes at our discretion.

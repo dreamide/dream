@@ -35,11 +35,6 @@
   }
 }
 
-[data-chat-stack-repositioning="true"]
-  [data-sd-animate][style*="--sd-animation"] {
-  animation: none;
-}
-
 /* Sweeps the highlight of <Shimmer> across its text, right to left. */
 @keyframes shimmer-sweep {
   from {

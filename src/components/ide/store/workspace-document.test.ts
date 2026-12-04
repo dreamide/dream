@@ -23,10 +23,9 @@ const liveChatsOf = (doc: workspace.WorkspaceDocument, projectId: string) =>
 
 /**
  * The invariant every operation must leave the document in: every open
- * project has a live chat, its active chat is one of them, its open chats
- * are live chats of that project with the active one among them, and the
- * active project is open. Closed projects may lack a chat but never name a
- * chat that is gone.
+ * project has a live chat, its active chat is one of them, and the active
+ * project is open. Closed projects may lack a chat but never name a chat
+ * that is gone.
  */
 const assertInvariant = (doc: workspace.WorkspaceDocument) => {
   for (const project of doc.projects) {
@@ -36,28 +35,14 @@ const assertInvariant = (doc: workspace.WorkspaceDocument) => {
       project.ui.activeChatId && liveIds.has(project.ui.activeChatId),
       `${project.name} active chat is not a live chat of it`,
     );
-    for (const chatId of project.ui.openChatIds) {
-      assert.ok(liveIds.has(chatId), `${project.name} shows a dead chat`);
-    }
-    assert.ok(
-      project.ui.openChatIds.includes(project.ui.activeChatId),
-      `${project.name} active chat is not open`,
-    );
-    if (!project.ui.multiChat) {
-      assert.equal(project.ui.openChatIds.length, 1);
-    }
-    for (const chatId of Object.keys(project.ui.chatColumnWidths)) {
-      assert.ok(project.ui.openChatIds.includes(chatId));
-    }
   }
   for (const project of doc.closedProjects) {
     const liveIds = new Set(liveChatsOf(doc, project.id).map((c) => c.id));
-    for (const chatId of project.ui.openChatIds) {
-      assert.ok(
-        liveIds.has(chatId),
-        `closed ${project.name} shows a dead chat`,
-      );
-    }
+    const { activeChatId } = project.ui;
+    assert.ok(
+      activeChatId === null || liveIds.has(activeChatId),
+      `closed ${project.name} shows a dead chat`,
+    );
   }
   assert.ok(
     doc.activeProjectId === null ||
@@ -202,7 +187,7 @@ test("a seeded chat is shown alone and is not the project's draft", () => {
   assert.equal(chatId, (seeded as ChatConfig | null)?.id);
   const opened = projectIn(doc, projectId);
   assert.equal(opened.name, `${project.name} / wt`);
-  assert.deepEqual(opened.ui.openChatIds, [chatId]);
+  assert.equal(opened.ui.activeChatId, chatId);
   assert.equal(doc.messagesByChatId[chatId ?? ""]?.length, 2);
   assert.equal(doc.draftChatIdByProject[projectId], null);
   // Only the seeded chat was added: no default chat on top of it.
@@ -258,8 +243,6 @@ test("settle repairs a project whose UI names chats that are gone", () => {
         ui: {
           ...project.ui,
           activeChatId: "missing-chat",
-          chatColumnWidths: { "missing-chat": 300 },
-          openChatIds: ["missing-chat", chat.id],
         },
       },
     ],
@@ -270,8 +253,6 @@ test("settle repairs a project whose UI names chats that are gone", () => {
   assertInvariant(settled);
   assert.equal(settled.activeProjectId, project.id);
   assert.equal(settled.projects[0]?.ui.activeChatId, chat.id);
-  assert.deepEqual(settled.projects[0]?.ui.openChatIds, [chat.id]);
-  assert.deepEqual(settled.projects[0]?.ui.chatColumnWidths, {});
   assert.equal(settled.chats.length, 1);
 });
 
@@ -298,9 +279,7 @@ test("addChat creates a draft once and shows it again until it has messages", ()
   });
   assertInvariant(added.doc);
   assert.equal(added.doc.chats.length, 2);
-  assert.deepEqual(projectIn(added.doc, project.id).ui.openChatIds, [
-    added.chatId,
-  ]);
+  assert.equal(projectIn(added.doc, project.id).ui.activeChatId, added.chatId);
   assert.equal(added.doc.draftChatIdByProject[project.id], added.chatId);
 
   // Back to the first chat, then "new chat" again: the draft is reused.
@@ -329,44 +308,17 @@ test("addChat creates a draft once and shows it again until it has messages", ()
   assert.equal(unknown.doc, forced.doc);
 });
 
-test("addChatBeside opens a column and branchChat inserts after its source", () => {
-  const { chat: first, doc: initial, project } = seededDoc();
-
-  const beside = workspace.addChatBeside(initial, SETTINGS, project.id);
-  assertInvariant(beside.doc);
-  const ui = projectIn(beside.doc, project.id).ui;
-  assert.equal(ui.multiChat, true);
-  assert.deepEqual(ui.openChatIds, [first.id, beside.chatId]);
-  assert.equal(ui.activeChatId, beside.chatId);
+test("branchChat adds the branch with its transcript and shows it", () => {
+  const { doc: initial, project } = seededDoc();
 
   const branched = createChatConfig(project, { title: "Branch of first" });
-  const doc = workspace.branchChat(
-    beside.doc,
-    SETTINGS,
-    { chat: branched, messages: [message("m1")] },
-    first.id,
-  );
+  const doc = workspace.branchChat(initial, SETTINGS, {
+    chat: branched,
+    messages: [message("m1")],
+  });
   assertInvariant(doc);
-  assert.deepEqual(projectIn(doc, project.id).ui.openChatIds, [
-    first.id,
-    branched.id,
-    beside.chatId,
-  ]);
   assert.equal(projectIn(doc, project.id).ui.activeChatId, branched.id);
   assert.equal(doc.messagesByChatId[branched.id]?.length, 1);
-
-  // Outside multi-chat a branch shows alone.
-  const single = workspace.toggleMultiChat(doc, SETTINGS, project.id);
-  assertInvariant(single);
-  const another = createChatConfig(project, { title: "Another branch" });
-  const soloDoc = workspace.branchChat(
-    single,
-    SETTINGS,
-    { chat: another, messages: [] },
-    first.id,
-  );
-  assertInvariant(soloDoc);
-  assert.deepEqual(projectIn(soloDoc, project.id).ui.openChatIds, [another.id]);
 });
 
 test("focusChat falls back to a live chat when the id is not one", () => {
@@ -378,35 +330,14 @@ test("focusChat falls back to a live chat when the id is not one", () => {
   assert.equal(projectIn(focused, project.id).ui.activeChatId, chat.id);
 });
 
-test("toggleMultiChat keeps widths when turning on and drops them when turning off", () => {
-  const { chat, doc, project } = seededDoc();
-  const beside = workspace.addChatBeside(doc, SETTINGS, project.id);
-  const widths = { [chat.id]: 400, [beside.chatId as string]: 300 };
-  const withWidths: workspace.WorkspaceDocument = {
-    ...beside.doc,
-    projects: beside.doc.projects.map((item) => ({
-      ...item,
-      ui: { ...item.ui, chatColumnWidths: widths },
-    })),
-  };
-
-  const single = workspace.toggleMultiChat(withWidths, SETTINGS, project.id);
-  assertInvariant(single);
-  assert.equal(projectIn(single, project.id).ui.multiChat, false);
-  assert.deepEqual(projectIn(single, project.id).ui.chatColumnWidths, {});
-  assert.deepEqual(projectIn(single, project.id).ui.openChatIds, [
-    beside.chatId,
-  ]);
-
-  const multi = workspace.toggleMultiChat(single, SETTINGS, project.id);
-  assertInvariant(multi);
-  assert.equal(projectIn(multi, project.id).ui.multiChat, true);
-});
-
-test("deleteChat hands focus to the neighbour, and the last chat's deletion makes a fresh one", () => {
+test("deleteChat hands focus to a live chat, and the last chat's deletion makes a fresh one", () => {
   const { chat: first, doc: initial, project } = seededDoc();
-  const second = workspace.addChatBeside(initial, SETTINGS, project.id);
-  const third = workspace.addChatBeside(second.doc, SETTINGS, project.id);
+  const second = workspace.addChat(initial, SETTINGS, project.id, {
+    forceNew: true,
+  });
+  const third = workspace.addChat(second.doc, SETTINGS, project.id, {
+    forceNew: true,
+  });
   const focusedMiddle = workspace.focusChat(
     third.doc,
     SETTINGS,
@@ -420,15 +351,8 @@ test("deleteChat hands focus to the neighbour, and the last chat's deletion make
     second.chatId as string,
   );
   assertInvariant(afterMiddle);
-  assert.deepEqual(projectIn(afterMiddle, project.id).ui.openChatIds, [
-    first.id,
-    third.chatId,
-  ]);
-  // The chat to the right of the deleted one takes its place.
-  assert.equal(
-    projectIn(afterMiddle, project.id).ui.activeChatId,
-    third.chatId,
-  );
+  // The project's first live chat takes its place.
+  assert.equal(projectIn(afterMiddle, project.id).ui.activeChatId, first.id);
   assert.ok(
     afterMiddle.chats.find((chat) => chat.id === second.chatId)?.deletedAt,
   );
@@ -488,9 +412,7 @@ test("archiving a parent archives every delegated descendant, including through 
         ...project,
         ui: {
           ...project.ui,
-          multiChat: true,
           activeChatId: grandchild.id,
-          openChatIds: [parent.id, grandchild.id, child.id, branch.id],
         },
       },
     ],
@@ -529,7 +451,6 @@ test("deleting a chat of a closed project trims its UI without creating a chat",
 
   assertInvariant(doc);
   assert.equal(liveChatsOf(doc, project.id).length, 0);
-  assert.deepEqual(doc.closedProjects[0]?.ui.openChatIds, []);
   assert.equal(doc.closedProjects[0]?.ui.activeChatId, null);
 });
 
@@ -861,83 +782,6 @@ test("restore registers each project's empty active chat as its draft", () => {
   assertInvariant(doc);
   assert.equal(doc.activeProjectId, fresh.id);
   assert.deepEqual(doc.draftChatIdByProject, { [fresh.id]: freshChat.id });
-});
-
-// ---------------------------------------------------------------------------
-// Chat columns
-// ---------------------------------------------------------------------------
-
-/** One project showing three chats side by side, the middle one active. */
-const columnsDoc = () => {
-  const { doc: seeded, project } = seededDoc();
-  let doc = workspace.toggleMultiChat(seeded, SETTINGS, project.id);
-  const second = workspace.addChatBeside(doc, SETTINGS, project.id);
-  const third = workspace.addChatBeside(second.doc, SETTINGS, project.id);
-  doc = workspace.focusChat(
-    third.doc,
-    SETTINGS,
-    project.id,
-    second.chatId as string,
-  );
-  const ids = projectIn(doc, project.id).ui.openChatIds;
-  assert.equal(ids.length, 3);
-  assertInvariant(doc);
-  return { doc, ids, projectId: project.id };
-};
-
-test("closing the active column hands focus to the one that took its place", () => {
-  const { doc, ids, projectId } = columnsDoc();
-
-  const closed = workspace.closeChatColumn(
-    doc,
-    SETTINGS,
-    projectId,
-    ids[1] as string,
-  );
-
-  assertInvariant(closed);
-  const ui = projectIn(closed, projectId).ui;
-  assert.deepEqual(ui.openChatIds, [ids[0], ids[2]]);
-  assert.equal(ui.activeChatId, ids[2]);
-  // The chat itself stays; only its column closed.
-  assert.ok(closed.chats.some((chat) => chat.id === ids[1]));
-});
-
-test("the last open column cannot be closed", () => {
-  const { chat, doc, project } = seededDoc();
-  assert.equal(
-    workspace.closeChatColumn(doc, SETTINGS, project.id, chat.id),
-    doc,
-  );
-});
-
-test("reordering columns moves one and keeps the active chat", () => {
-  const { doc, ids, projectId } = columnsDoc();
-
-  const moved = workspace.reorderChatColumns(doc, SETTINGS, projectId, 0, 2);
-
-  assertInvariant(moved);
-  const ui = projectIn(moved, projectId).ui;
-  assert.deepEqual(ui.openChatIds, [ids[1], ids[2], ids[0]]);
-  assert.equal(ui.activeChatId, ids[1]);
-  assert.equal(
-    workspace.reorderChatColumns(doc, SETTINGS, projectId, 0, 9),
-    doc,
-  );
-});
-
-test("column widths are kept only for open chats", () => {
-  const { doc, ids, projectId } = columnsDoc();
-
-  const sized = workspace.setChatColumnWidths(doc, SETTINGS, projectId, {
-    [ids[0] as string]: 320,
-    gone: 400,
-  });
-
-  assertInvariant(sized);
-  assert.deepEqual(projectIn(sized, projectId).ui.chatColumnWidths, {
-    [ids[0] as string]: 320,
-  });
 });
 
 // ---------------------------------------------------------------------------

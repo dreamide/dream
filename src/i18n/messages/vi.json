@@ -211,8 +211,6 @@
   },
   "workspace": {
     "chatHistory": "Lịch sử chat",
-    "disableMultiChat": "Tắt đa chat",
-    "enableMultiChat": "Bật đa chat",
     "newChat": "Chat mới",
     "searchChats": "Tìm kiếm cuộc trò chuyện",
     "searchChatsPlaceholder": "Tìm trong tất cả cuộc trò chuyện...",
@@ -272,8 +270,6 @@
     "attachFile": "Đính kèm tệp",
     "deleteStashItem": "Xóa chat khỏi stash",
     "chatActions": "Thao tác với {title}",
-    "closeChat": "Đóng trò chuyện",
-    "closeNamedChat": "Đóng {title}",
     "compactingContext": "Đang nén ngữ cảnh...",
     "contextCompacted": "Đã nén ngữ cảnh",
     "continueInTerminal": "Tiếp tục trong terminal",
@@ -842,7 +838,6 @@
     "pagination": "Phân trang",
     "previous": "Trước đó",
     "previousPage": "Chuyển đến trang trước",
-    "resizeChatColumns": "Thay đổi kích thước cột trò chuyện",
     "resizePanel": "Thay đổi kích thước bảng điều khiển",
     "scrollTabsLeft": "Cuộn tab sang trái",
     "scrollTabsRight": "Cuộn tab sang phải"
@@ -1137,7 +1132,6 @@
       "newStandaloneChat": "Chat mới không có dự án",
       "focusChatInput": "Chuyển đến ô nhập chat",
       "toggleChatHistory": "Bật/tắt lịch sử chat",
-      "toggleSideBySide": "Bật/tắt chat song song",
       "toggleSidePanel": "Bật/tắt bảng bên",
       "toggleTerminal": "Bật/tắt terminal",
       "showFiles": "Hiện tệp",

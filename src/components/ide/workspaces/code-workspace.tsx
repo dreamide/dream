@@ -45,9 +45,6 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
   const projectPanelSizes = projectUi.panelSizes;
   const rightVisible = projectUi.rightPanelOpen;
   const activeChatId = projectUi.activeChatId;
-  const openChatIds = projectUi.openChatIds;
-  const chatColumnWidths = projectUi.chatColumnWidths;
-  const multiChat = projectUi.multiChat;
   const chats = useIdeStore(
     useShallow((s) => s.chats.filter((chat) => chat.projectId === projectId)),
   );
@@ -73,14 +70,6 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
   const closeRightPanel = useIdeStore((s) => s.closeRightPanel);
   const toggleRightPanel = useIdeStore((s) => s.toggleRightPanel);
   const addChat = useIdeStore((s) => s.addChat);
-  const addChatBeside = useIdeStore((s) => s.addChatBeside);
-  const setActiveChatId = useIdeStore((s) => s.setActiveChatId);
-  const toggleProjectMultiChatMode = useIdeStore(
-    (s) => s.toggleProjectMultiChatMode,
-  );
-  const closeChatColumn = useIdeStore((s) => s.closeChatColumn);
-  const reorderChatColumns = useIdeStore((s) => s.reorderChatColumns);
-  const setChatColumnWidths = useIdeStore((s) => s.setChatColumnWidths);
   const openProjectTerminal = useIdeStore((s) => s.openProjectTerminal);
 
   // ── Local workspace state ───────────────────────────────────────────
@@ -99,7 +88,6 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
   const mountedChats = useMountedProjectChats({
     activeChatId,
     chats,
-    openChatIds,
     projectId,
   });
   const hasProjectTerminalSessions = projectTerminalSessionIds.length > 0;
@@ -309,64 +297,15 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
   const projectHostId = getProjectHostId(project);
 
   const handleAddChat = useCallback(() => {
-    // Side by side, a new chat joins this project, standalone or not: only
-    // one standalone project is open, so a chat in another one would replace
-    // this one rather than sit beside it.
-    if (multiChat) {
-      addChatBeside(projectId);
-      return;
-    }
-    // Alone, a new standalone chat gets a folder of its own, never this one's.
-    // A Bot's new chat stays in its home, where its memory is.
+    // A new standalone chat gets a folder of its own, never this one's. A
+    // Bot's new chat stays in its home, where its memory is.
     if (standaloneChat) {
       void startStandaloneChat(projectHostId);
       return;
     }
 
     addChat(projectId);
-  }, [
-    addChat,
-    addChatBeside,
-    multiChat,
-    projectHostId,
-    projectId,
-    standaloneChat,
-    startStandaloneChat,
-  ]);
-
-  const handleToggleMultiChat = useCallback(() => {
-    toggleProjectMultiChatMode(projectId);
-  }, [projectId, toggleProjectMultiChatMode]);
-
-  const handleActivateChat = useCallback(
-    (chatId: string) => {
-      setActiveChatId(projectId, chatId);
-    },
-    [projectId, setActiveChatId],
-  );
-
-  const handleChatColumnWidthsChange = useCallback(
-    (widths: Record<string, number>) => {
-      setChatColumnWidths(projectId, widths);
-    },
-    [projectId, setChatColumnWidths],
-  );
-
-  const handleChatReorder = useCallback(
-    (fromIndex: number, toIndex: number) => {
-      if (active) {
-        reorderChatColumns(projectId, fromIndex, toIndex);
-      }
-    },
-    [active, projectId, reorderChatColumns],
-  );
-
-  const handleCloseChat = useCallback(
-    (chatId: string) => {
-      closeChatColumn(projectId, chatId);
-    },
-    [closeChatColumn, projectId],
-  );
+  }, [addChat, projectHostId, projectId, standaloneChat, startStandaloneChat]);
 
   const handleToggleHistory = useCallback(() => {
     setProjectChatHistoryPanelOpen(projectId, !historyOpen);
@@ -379,9 +318,8 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
     toggleRightPanel(projectId);
   }, [projectId, toggleRightPanel]);
 
-  // Double-clicking the panel's edge gives it an equal share of the space it
-  // shares with the chats: half beside one chat, one column's worth beside
-  // several (the chat splitters equalize the same way).
+  // Double-clicking the panel's edge gives it half the space it shares with
+  // the chat.
   const handleEqualizeRightPanel = useCallback(() => {
     const chatArea = chatAreaRef.current;
     const rightPanel = rightPanelRef.current;
@@ -389,17 +327,12 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
       return;
     }
 
-    const mountedChatIds = new Set(mountedChats.map((chat) => chat.id));
-    const chatCount = Math.max(
-      1,
-      openChatIds.filter((chatId) => mountedChatIds.has(chatId)).length,
-    );
     const sharedWidth =
       chatArea.getBoundingClientRect().width +
       rightPanel.getBoundingClientRect().width;
     const width = Math.max(
       BROWSER_PANEL_MIN_WIDTH_PX,
-      Math.min(getRightPanelMaxWidth(), sharedWidth / (chatCount + 1)),
+      Math.min(getRightPanelMaxWidth(), sharedWidth / 2),
     );
 
     desiredRightWidthRef.current = width;
@@ -408,8 +341,6 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
   }, [
     getRightPanelMaxWidth,
     handleRightResizeEnd,
-    mountedChats,
-    openChatIds,
     panelExpanded,
     rightVisible,
     syncHorizontalPanelWidths,
@@ -483,7 +414,6 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
   useShortcut("newChat", handleAddChat, active);
   useShortcut("focusChatInput", focusChatInput, active);
   useShortcut("toggleChatHistory", handleToggleHistory, active);
-  useShortcut("toggleSideBySide", handleToggleMultiChat, active);
   useShortcut("toggleSidePanel", handleToggleRightPanel, active);
   useShortcut("toggleTerminal", handleOpenTerminal, active);
   useShortcut(
@@ -605,9 +535,7 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
         historyButtonRef={historyButtonRef}
         historyHasUnseenChats={historyHasUnseenChats}
         historyOpen={historyOpen}
-        multiChat={multiChat}
         onAddChat={handleAddChat}
-        onToggleMultiChat={handleToggleMultiChat}
         onToggleHistory={handleToggleHistory}
       />
 
@@ -634,13 +562,7 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
           <WorkspaceChatStack
             active={active}
             activeChatId={activeChatId}
-            chatColumnWidths={chatColumnWidths}
             mountedChats={mountedChats}
-            onActivateChat={handleActivateChat}
-            onChatColumnWidthsChange={handleChatColumnWidthsChange}
-            onCloseChat={handleCloseChat}
-            onChatReorder={handleChatReorder}
-            openChatIds={openChatIds}
             project={project}
           />
         </div>

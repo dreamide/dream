@@ -211,8 +211,6 @@
   },
   "workspace": {
     "chatHistory": "Chat history",
-    "disableMultiChat": "Disable multi-chat",
-    "enableMultiChat": "Enable multi-chat",
     "newChat": "New chat",
     "searchChats": "Search chats",
     "searchChatsPlaceholder": "Search all chats...",
@@ -272,8 +270,6 @@
     "attachFile": "Attach file",
     "deleteStashItem": "Delete stashed chat",
     "chatActions": "{title} actions",
-    "closeChat": "Close chat",
-    "closeNamedChat": "Close {title}",
     "compactingContext": "Compacting context...",
     "contextCompacted": "Context compacted",
     "continueInTerminal": "Continue in terminal",
@@ -842,7 +838,6 @@
     "pagination": "Pagination",
     "previous": "Previous",
     "previousPage": "Go to previous page",
-    "resizeChatColumns": "Resize chat columns",
     "resizePanel": "Resize panel",
     "scrollTabsLeft": "Scroll tabs left",
     "scrollTabsRight": "Scroll tabs right"
@@ -1137,7 +1132,6 @@
       "newStandaloneChat": "New chat without a project",
       "focusChatInput": "Focus chat input",
       "toggleChatHistory": "Toggle chat history",
-      "toggleSideBySide": "Toggle side-by-side chats",
       "toggleSidePanel": "Toggle side panel",
       "toggleTerminal": "Toggle terminal",
       "showFiles": "Show files",

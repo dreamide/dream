@@ -362,7 +362,6 @@ export const ProjectSidebar = ({
               }
               renderChat={(chat, { disclosure, reserveDisclosureSpace }) => {
                 const isActiveChat = chat.id === activeChatId;
-                const isOpenChat = projectUi.openChatIds.includes(chat.id);
                 // Running or waiting, here or on the host, whether or not
                 // this window follows the turn (chat-activity.ts).
                 const isRunning = isChatRunning(activity, chat.id);
@@ -404,7 +403,7 @@ export const ProjectSidebar = ({
                   <div
                     className={cn(
                       "group relative min-w-0 rounded-md border border-transparent",
-                      isActiveChat || isOpenChat || isRunning
+                      isActiveChat || isRunning
                         ? "bg-muted"
                         : "hover:bg-surface-50 dark:hover:bg-surface-900",
                     )}

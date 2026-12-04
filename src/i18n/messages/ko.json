@@ -211,8 +211,6 @@
   },
   "workspace": {
     "chatHistory": "채팅 기록",
-    "disableMultiChat": "멀티 채팅 비활성화",
-    "enableMultiChat": "멀티 채팅 활성화",
     "newChat": "새 채팅",
     "searchChats": "채팅 검색",
     "searchChatsPlaceholder": "모든 채팅 검색...",
@@ -272,8 +270,6 @@
     "attachFile": "파일 첨부",
     "deleteStashItem": "스태시된 채팅 삭제",
     "chatActions": "{title} 작업",
-    "closeChat": "채팅 닫기",
-    "closeNamedChat": "{title} 닫기",
     "compactingContext": "컨텍스트 압축 중...",
     "contextCompacted": "컨텍스트 압축 완료",
     "continueInTerminal": "터미널에서 계속",
@@ -842,7 +838,6 @@
     "pagination": "페이지 매김",
     "previous": "이전",
     "previousPage": "이전 페이지로 이동",
-    "resizeChatColumns": "채팅 열 크기 조정",
     "resizePanel": "패널 크기 조정",
     "scrollTabsLeft": "탭을 왼쪽으로 스크롤",
     "scrollTabsRight": "탭을 오른쪽으로 스크롤"
@@ -1137,7 +1132,6 @@
       "newStandaloneChat": "프로젝트 없는 새 채팅",
       "focusChatInput": "채팅 입력란으로 이동",
       "toggleChatHistory": "채팅 기록 표시/숨기기",
-      "toggleSideBySide": "채팅 나란히 보기 전환",
       "toggleSidePanel": "사이드 패널 표시/숨기기",
       "toggleTerminal": "터미널 표시/숨기기",
       "showFiles": "파일 보기",

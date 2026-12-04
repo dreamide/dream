@@ -211,8 +211,6 @@
   },
   "workspace": {
     "chatHistory": "聊天記錄",
-    "disableMultiChat": "停用多聊天",
-    "enableMultiChat": "啟用多聊天",
     "newChat": "新增聊天",
     "searchChats": "搜尋聊天",
     "searchChatsPlaceholder": "搜尋所有聊天...",
@@ -272,8 +270,6 @@
     "attachFile": "附加檔案",
     "deleteStashItem": "刪除暫存的聊天",
     "chatActions": "{title} 操作",
-    "closeChat": "關閉聊天",
-    "closeNamedChat": "關閉{title}",
     "compactingContext": "正在壓縮上下文...",
     "contextCompacted": "上下文已壓縮",
     "continueInTerminal": "在終端機中繼續",
@@ -842,7 +838,6 @@
     "pagination": "分頁",
     "previous": "上一頁",
     "previousPage": "到上一頁",
-    "resizeChatColumns": "調整聊天列大小",
     "resizePanel": "調整面板大小",
     "scrollTabsLeft": "向左捲動分頁",
     "scrollTabsRight": "向右捲動分頁"
@@ -1137,7 +1132,6 @@
       "newStandaloneChat": "無專案的新聊天",
       "focusChatInput": "聚焦聊天輸入框",
       "toggleChatHistory": "顯示/隱藏聊天記錄",
-      "toggleSideBySide": "切換並排聊天",
       "toggleSidePanel": "顯示/隱藏側邊面板",
       "toggleTerminal": "顯示/隱藏終端機",
       "showFiles": "顯示檔案",

@@ -90,8 +90,8 @@ Project folder, so agents, terminals and checkpoints work in it unchanged.
 At most one standalone project of kind `chat` is open, and the Chats tab
 stands for it.
 Showing another closes it (`store/standalone-chat-actions.ts`). A new chat
-gets a chat folder of its own, except in multi-chat, where it joins the open
-standalone project beside its chats and shares its folder. A standalone
+gets a chat folder of its own; a chat branched from one joins its Project
+and shares its folder. A standalone
 project closes when its last live chat is deleted, and is removed when its
 chats are purged. `<owner>` is a hash of the Host's state database path:
 every database on a machine shares the root, and a Host removes only empty
@@ -293,19 +293,17 @@ out per message object, so a live turn re-reads only its own message.
 ## Workspace document
 
 One client's **workspace**: which projects (on which hosts) are open or
-closed, which chats are open, the draft per project and which project is
+closed, which chat each shows, the draft per project and which project is
 active. Moving toward holding only that view; projects, chats and
 transcripts themselves belong to the host catalog (today the document still
 carries them):
 `store/workspace-document.ts`. Every operation on it (open, close, set,
 activate and remove projects; remove a host's projects; apply a host's
 catalog changes, load a host's catalog, adopt a project the host refused;
-restore at startup; add, add beside, branch, focus, delete, remove, restore
-chats; close, reorder and size chat columns; toggle multi-chat) is a pure function ending in `settle`, which
-enforces the one invariant the app relies on: every open project has a
-live chat, its active chat is one of them, its open chats are live chats of
-that project with the active one among them, and the active project is
-open. An operation that can take projects or chats out returns a
+restore at startup; add, branch, focus, delete, remove, restore chats) is a
+pure function ending in `settle`, which enforces the one invariant the app
+relies on: every open project has a live chat, its active chat is one of
+them, and the active project is open. An operation that can take projects or chats out returns a
 **workspace removal**: the next document and the ids of everything that
 left it. The zustand actions are thin wrappers around these operations; the
 main process settles persisted state with the same codec primitives, and

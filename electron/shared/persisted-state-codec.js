@@ -124,12 +124,9 @@ export const DEFAULT_PANEL_SIZES = {
 /** @type {ProjectUiState} */
 export const DEFAULT_PROJECT_UI = {
   activeChatId: null,
-  openChatIds: [],
-  chatColumnWidths: {},
   chatHistoryPanelOpen: false,
   changesDiffWordWrap: true,
   fileEditorWordWrap: true,
-  multiChat: false,
   panelSizes: DEFAULT_PANEL_SIZES,
   rightPanelOpen: DEFAULT_PANEL_VISIBILITY.right,
   rightPanelView: "git",
@@ -196,32 +193,6 @@ const asBoolean = (value, fallback) =>
 const asTimestamp = (value) => {
   const trimmed = typeof value === "string" ? value.trim() : "";
   return trimmed && Number.isFinite(Date.parse(trimmed)) ? trimmed : null;
-};
-
-/**
- * Unique, trimmed, non-empty strings in first-seen order.
- * @param {unknown} value
- * @returns {string[]}
- */
-const asIdList = (value) => {
-  if (!Array.isArray(value)) {
-    return [];
-  }
-
-  const seen = new Set();
-  /** @type {string[]} */
-  const ids = [];
-  for (const item of value) {
-    const id = typeof item === "string" ? item.trim() : "";
-    if (!id || seen.has(id)) {
-      continue;
-    }
-
-    seen.add(id);
-    ids.push(id);
-  }
-
-  return ids;
 };
 
 /**
@@ -555,22 +526,6 @@ const normalizePanelSizes = (value, fallback = DEFAULT_PANEL_SIZES) => {
 
 /**
  * @param {unknown} value
- * @returns {Record<string, number>}
- */
-const normalizeChatColumnWidths = (value) => {
-  /** @type {Record<string, number>} */
-  const widths = {};
-  for (const [chatId, width] of Object.entries(asRecord(value))) {
-    if (typeof width === "number" && Number.isFinite(width) && width > 0) {
-      widths[chatId] = width;
-    }
-  }
-
-  return widths;
-};
-
-/**
- * @param {unknown} value
  * @returns {ProjectConfig["icon"]}
  */
 const normalizeProjectIcon = (value) => {
@@ -645,8 +600,6 @@ const normalizeProjectUi = (value) => {
 
   return {
     activeChatId: asNullableString(ui.activeChatId),
-    openChatIds: asIdList(ui.openChatIds),
-    chatColumnWidths: normalizeChatColumnWidths(ui.chatColumnWidths),
     chatHistoryPanelOpen: asBoolean(
       ui.chatHistoryPanelOpen,
       DEFAULT_PROJECT_UI.chatHistoryPanelOpen,
@@ -659,7 +612,6 @@ const normalizeProjectUi = (value) => {
       ui.fileEditorWordWrap,
       DEFAULT_PROJECT_UI.fileEditorWordWrap,
     ),
-    multiChat: asBoolean(ui.multiChat, DEFAULT_PROJECT_UI.multiChat),
     panelSizes: normalizePanelSizes(ui.panelSizes),
     rightPanelOpen: asBoolean(
       ui.rightPanelOpen,
@@ -1035,10 +987,8 @@ export const chatsByProjectOf = (chats) => {
 };
 
 /**
- * A project's UI must only name chats that exist and are not deleted: the
- * active chat falls back to the first live chat, open chats are trimmed to
- * live ones (and to the active chat alone outside multi-chat), and column
- * widths follow the open chats.
+ * A project's UI must only name a chat that exists and is not deleted: the
+ * active chat falls back to the first live chat.
  * @param {ChatConfig[]} chats
  * @param {string} projectId
  * @param {ProjectUiState} ui
@@ -1054,41 +1004,12 @@ export const sanitizeProjectUiForChats = (
   const projectChats = chats.filter(
     (chat) => chat.projectId === projectId && chat.deletedAt === null,
   );
-  const availableChatIds = new Set(projectChats.map((chat) => chat.id));
   const activeChatId =
-    preferredActiveChatId && availableChatIds.has(preferredActiveChatId)
+    preferredActiveChatId &&
+    projectChats.some((chat) => chat.id === preferredActiveChatId)
       ? preferredActiveChatId
       : (projectChats[0]?.id ?? null);
-  const openChatIds = ui.openChatIds.filter((chatId) =>
-    availableChatIds.has(chatId),
-  );
-
-  const nextOpenChatIds = ui.multiChat ? openChatIds : [];
-  if (activeChatId) {
-    if (ui.multiChat) {
-      if (!nextOpenChatIds.includes(activeChatId)) {
-        nextOpenChatIds.push(activeChatId);
-      }
-    } else {
-      nextOpenChatIds.splice(0, nextOpenChatIds.length, activeChatId);
-    }
-  }
-
-  const openChatIdSet = new Set(nextOpenChatIds);
-  const chatColumnWidths = Object.fromEntries(
-    Object.entries(ui.chatColumnWidths).filter(
-      ([chatId, width]) =>
-        openChatIdSet.has(chatId) && Number.isFinite(width) && width > 0,
-    ),
-  );
-
-  return {
-    ...ui,
-    activeChatId,
-    multiChat: ui.multiChat === true,
-    openChatIds: nextOpenChatIds,
-    chatColumnWidths,
-  };
+  return activeChatId === ui.activeChatId ? ui : { ...ui, activeChatId };
 };
 
 /**

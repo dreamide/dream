@@ -1,21 +1,21 @@
 import type { FileDiffMetadata, SelectedLineRange } from "@pierre/diffs";
 import type { ChatConfig, ProjectConfig } from "@/types/ide";
 
+/** The project's active chat when it is live: where feedback goes. */
 export function getFirstActiveDiffChatId(
   project: Pick<ProjectConfig, "id" | "ui"> | undefined,
   chats: Pick<ChatConfig, "id" | "projectId" | "deletedAt">[],
 ): string | null {
-  if (!project) return null;
-  return (
-    [...project.ui.openChatIds, project.ui.activeChatId].find((id) =>
-      chats.some(
-        (chat) =>
-          chat.id === id &&
-          chat.projectId === project.id &&
-          chat.deletedAt === null,
-      ),
-    ) ?? null
-  );
+  const id = project?.ui.activeChatId;
+  if (!project || !id) return null;
+  return chats.some(
+    (chat) =>
+      chat.id === id &&
+      chat.projectId === project.id &&
+      chat.deletedAt === null,
+  )
+    ? id
+    : null;
 }
 
 function getMixedSelectionLines(

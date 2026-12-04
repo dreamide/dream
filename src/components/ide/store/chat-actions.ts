@@ -33,7 +33,6 @@ export interface ChatActions {
     title?: string,
     options?: { forceNew?: boolean },
   ) => string | null;
-  addChatBeside: (projectId: string) => string | null;
   branchChatInWorkspace: (options: {
     chatId: string;
     messageId: string;
@@ -44,18 +43,6 @@ export interface ChatActions {
     chatId: string;
     messageId: string;
   }) => Promise<{ chatId: string; projectId: string }>;
-  toggleProjectMultiChatMode: (projectId: string) => void;
-  /** Closes a side-by-side chat column; the chat stays. */
-  closeChatColumn: (projectId: string, chatId: string) => void;
-  reorderChatColumns: (
-    projectId: string,
-    fromIndex: number,
-    toIndex: number,
-  ) => void;
-  setChatColumnWidths: (
-    projectId: string,
-    widths: Record<string, number>,
-  ) => void;
   setActiveChatId: (projectId: string, chatId: string | null) => void;
   updateChat: (
     chatId: string,
@@ -104,16 +91,6 @@ export const createChatActions = (
     return chatId;
   },
 
-  addChatBeside: (projectId: string) => {
-    let chatId: string | null = null;
-    set((state) => {
-      const result = workspace.addChatBeside(state, state.settings, projectId);
-      chatId = result.chatId;
-      return result.doc;
-    });
-    return chatId;
-  },
-
   branchChatInWorkspace: ({ chatId, messageId }) => {
     if (get().transcriptPageByChatId[chatId]?.before)
       throw new Error("Load the complete transcript before branching.");
@@ -145,12 +122,10 @@ export const createChatActions = (
     branchedChat.messageCount = messages.length;
 
     set((current) =>
-      workspace.branchChat(
-        current,
-        current.settings,
-        { chat: branchedChat, messages },
-        sourceChat.id,
-      ),
+      workspace.branchChat(current, current.settings, {
+        chat: branchedChat,
+        messages,
+      }),
     );
 
     void persistTranscript?.(branchedChat.id);
@@ -199,34 +174,6 @@ export const createChatActions = (
     }
 
     return { chatId: result.chatId, projectId: result.projectId };
-  },
-
-  toggleProjectMultiChatMode: (projectId: string) => {
-    set((state) => workspace.toggleMultiChat(state, state.settings, projectId));
-  },
-
-  closeChatColumn: (projectId, chatId) => {
-    set((state) =>
-      workspace.closeChatColumn(state, state.settings, projectId, chatId),
-    );
-  },
-
-  reorderChatColumns: (projectId, fromIndex, toIndex) => {
-    set((state) =>
-      workspace.reorderChatColumns(
-        state,
-        state.settings,
-        projectId,
-        fromIndex,
-        toIndex,
-      ),
-    );
-  },
-
-  setChatColumnWidths: (projectId, widths) => {
-    set((state) =>
-      workspace.setChatColumnWidths(state, state.settings, projectId, widths),
-    );
   },
 
   setActiveChatId: (projectId: string, chatId: string | null) => {

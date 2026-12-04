@@ -211,8 +211,6 @@
   },
   "workspace": {
     "chatHistory": "聊天记录",
-    "disableMultiChat": "停用多聊天",
-    "enableMultiChat": "启用多聊天",
     "newChat": "新建聊天",
     "searchChats": "搜索聊天",
     "searchChatsPlaceholder": "搜索所有聊天...",
@@ -272,8 +270,6 @@
     "attachFile": "附加文件",
     "deleteStashItem": "删除暂存的聊天",
     "chatActions": "{title} 操作",
-    "closeChat": "关闭聊天",
-    "closeNamedChat": "关闭{title}",
     "compactingContext": "正在压缩上下文...",
     "contextCompacted": "上下文已压缩",
     "continueInTerminal": "在终端中继续",
@@ -842,7 +838,6 @@
     "pagination": "分页",
     "previous": "上一页",
     "previousPage": "转到上一页",
-    "resizeChatColumns": "调整聊天栏大小",
     "resizePanel": "调整面板大小",
     "scrollTabsLeft": "向左滚动选项卡",
     "scrollTabsRight": "向右滚动选项卡"
@@ -1137,7 +1132,6 @@
       "newStandaloneChat": "无项目的新聊天",
       "focusChatInput": "聚焦聊天输入框",
       "toggleChatHistory": "显示/隐藏聊天记录",
-      "toggleSideBySide": "切换并排聊天",
       "toggleSidePanel": "显示/隐藏侧面板",
       "toggleTerminal": "显示/隐藏终端",
       "showFiles": "显示文件",

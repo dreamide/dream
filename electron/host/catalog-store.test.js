@@ -46,7 +46,7 @@ const project = (id, projectPath = `/work/${id}`) => ({
   name: id,
   path: projectPath,
   runCommand: "pnpm dev",
-  ui: { multiChat: true },
+  ui: { chatHistoryPanelOpen: true },
 });
 const chat = (id, projectId, title = id) => ({
   id,

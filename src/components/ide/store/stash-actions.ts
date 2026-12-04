@@ -131,9 +131,7 @@ export const createStashActions = (
 
     const newChat = item.newChat !== false;
     const chatId = newChat
-      ? project.ui.multiChat
-        ? get().addChatBeside(projectId)
-        : get().addChat(projectId, undefined, { forceNew: true })
+      ? get().addChat(projectId, undefined, { forceNew: true })
       : getFirstActiveDiffChatId(project, state.chats);
     if (!chatId) {
       return null;

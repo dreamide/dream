@@ -211,8 +211,6 @@
   },
   "workspace": {
     "chatHistory": "チャット履歴",
-    "disableMultiChat": "マルチチャットを無効化",
-    "enableMultiChat": "マルチチャットを有効化",
     "newChat": "新しいチャット",
     "searchChats": "チャットを検索",
     "searchChatsPlaceholder": "すべてのチャットを検索...",
@@ -272,8 +270,6 @@
     "attachFile": "ファイルを添付",
     "deleteStashItem": "スタッシュしたチャットを削除",
     "chatActions": "{title} アクション",
-    "closeChat": "チャットを閉じる",
-    "closeNamedChat": "{title}を閉じる",
     "compactingContext": "コンテキストを圧縮しています...",
     "contextCompacted": "コンテキストを圧縮しました",
     "continueInTerminal": "ターミナルで続行",
@@ -842,7 +838,6 @@
     "pagination": "ページネーション",
     "previous": "前へ",
     "previousPage": "前のページに移動",
-    "resizeChatColumns": "チャット列のサイズを変更する",
     "resizePanel": "パネルのサイズを変更",
     "scrollTabsLeft": "タブを左にスクロールします",
     "scrollTabsRight": "タブを右にスクロール"
@@ -1137,7 +1132,6 @@
       "newStandaloneChat": "プロジェクトなしの新しいチャット",
       "focusChatInput": "チャット入力欄にフォーカス",
       "toggleChatHistory": "チャット履歴の表示切り替え",
-      "toggleSideBySide": "チャットの並べて表示を切り替え",
       "toggleSidePanel": "サイドパネルの表示切り替え",
       "toggleTerminal": "ターミナルの表示切り替え",
       "showFiles": "ファイルを表示",

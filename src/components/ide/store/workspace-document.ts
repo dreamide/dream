@@ -3,9 +3,8 @@
 // that close or purge projects or chats also report what left.
 // `settle` enforces the invariant the rest of the app relies on:
 //
-//   every open project has a live chat, its active chat is one of them, its
-//   open chats are live chats of that project (the active one among them),
-//   and the active project is an open project.
+//   every open project has a live chat, its active chat is one of them, and
+//   the active project is an open project.
 //
 // The zustand actions are thin wrappers, `set(state => op(state, …))`; the
 // "which chat is showing" question is answered in this file alone. The
@@ -111,27 +110,6 @@ const updateUi = (
   });
   return changed ? next : projects;
 };
-
-const sameRecord = (
-  left: Record<string, unknown>,
-  right: Record<string, unknown>,
-) => {
-  const leftKeys = Object.keys(left);
-  return (
-    leftKeys.length === Object.keys(right).length &&
-    leftKeys.every((key) => left[key] === right[key])
-  );
-};
-
-/** Whether sanitizing changed anything, so untouched projects keep identity. */
-const sameUi = (left: ProjectUiState, right: ProjectUiState) =>
-  left.activeChatId === right.activeChatId &&
-  left.multiChat === right.multiChat &&
-  left.openChatIds.length === right.openChatIds.length &&
-  left.openChatIds.every(
-    (chatId, index) => right.openChatIds[index] === chatId,
-  ) &&
-  sameRecord(left.chatColumnWidths, right.chatColumnWidths);
 
 const allProjectsOf = (doc: WorkspaceDocument) => [
   ...doc.projects,
@@ -282,35 +260,6 @@ const withHost = (project: Record<string, unknown>, hostId: string) =>
   hostId === LOCAL_HOST_ID ? project : { ...project, hostId };
 
 /**
- * Takes a chat out of a project's open chats. When it was the active one,
- * the open chat that took its place (else the one before it) becomes active.
- */
-const withoutOpenChats = (
-  ui: ProjectUiState,
-  archived: ReadonlySet<string>,
-): ProjectUiState => {
-  const openChatIds = ui.openChatIds.filter((id) => !archived.has(id));
-  if (openChatIds.length === ui.openChatIds.length) return ui;
-  let activeChatId = ui.activeChatId;
-  if (activeChatId && archived.has(activeChatId)) {
-    const index = ui.openChatIds.indexOf(activeChatId);
-    activeChatId =
-      ui.openChatIds.slice(index + 1).find((id) => !archived.has(id)) ??
-      openChatIds.at(-1) ??
-      null;
-  }
-  return { ...ui, activeChatId, openChatIds };
-};
-
-/** Shows one chat alone: the single-column focus. */
-const showOnly = (ui: ProjectUiState, chatId: string): ProjectUiState => ({
-  ...ui,
-  activeChatId: chatId,
-  openChatIds: [chatId],
-  chatColumnWidths: {},
-});
-
-/**
  * Enforces the invariant on every project and returns a document in which
  * anything that already held keeps its identity. An open project without a
  * live chat gets a default one, registered as its draft, except a standalone
@@ -335,7 +284,7 @@ export const settle = (
       project.ui,
       activeChatId,
     );
-    return sameUi(ui, project.ui) ? project : { ...project, ui };
+    return ui === project.ui ? project : { ...project, ui };
   };
 
   let projectsChanged = false;
@@ -492,7 +441,10 @@ export const openProject = (
       ...messagesByChatId,
       [seeded.chat.id]: seeded.messages,
     };
-    project = { ...project, ui: showOnly(project.ui, seeded.chat.id) };
+    project = {
+      ...project,
+      ui: { ...project.ui, activeChatId: seeded.chat.id },
+    };
     projects = replaceProject(projects, project);
   }
 
@@ -1110,9 +1062,10 @@ export const addChat = (
         {
           ...doc,
           activeProjectId: projectId,
-          projects: updateUi(doc.projects, projectId, (ui) =>
-            showOnly(ui, draftChatId),
-          ),
+          projects: updateUi(doc.projects, projectId, (ui) => ({
+            ...ui,
+            activeChatId: draftChatId,
+          })),
         },
         settings,
       ),
@@ -1134,44 +1087,9 @@ export const addChat = (
           [projectId]: chat.id,
         },
         messagesByChatId: { ...doc.messagesByChatId, [chat.id]: [] },
-        projects: updateUi(doc.projects, projectId, (ui) =>
-          showOnly(ui, chat.id),
-        ),
-      },
-      settings,
-    ),
-  };
-};
-
-/** Opens a fresh chat in a new column beside the project's open chats. */
-export const addChatBeside = (
-  doc: WorkspaceDocument,
-  settings: AppSettings,
-  projectId: string,
-): { doc: WorkspaceDocument; chatId: string | null } => {
-  const project = doc.projects.find((item) => item.id === projectId);
-  if (!project) {
-    return { chatId: null, doc };
-  }
-
-  const chat = createDefaultChatConfig(project, settings);
-  return {
-    chatId: chat.id,
-    doc: settle(
-      {
-        activeProjectId: projectId,
-        chats: [...doc.chats, chat],
-        closedProjects: doc.closedProjects,
-        draftChatIdByProject: {
-          ...doc.draftChatIdByProject,
-          [projectId]: chat.id,
-        },
-        messagesByChatId: { ...doc.messagesByChatId, [chat.id]: [] },
         projects: updateUi(doc.projects, projectId, (ui) => ({
           ...ui,
           activeChatId: chat.id,
-          multiChat: true,
-          openChatIds: [...ui.openChatIds, chat.id],
         })),
       },
       settings,
@@ -1179,15 +1097,11 @@ export const addChatBeside = (
   };
 };
 
-/**
- * Adds a chat branched from `sourceChatId`, with its transcript, and shows
- * it: beside the source in multi-chat, alone otherwise.
- */
+/** Adds a chat branched from another, with its transcript, and shows it. */
 export const branchChat = (
   doc: WorkspaceDocument,
   settings: AppSettings,
   { chat, messages }: SeededChat,
-  sourceChatId: string,
 ): WorkspaceDocument =>
   settle(
     {
@@ -1195,30 +1109,16 @@ export const branchChat = (
       activeProjectId: chat.projectId,
       chats: [...doc.chats, chat],
       messagesByChatId: { ...doc.messagesByChatId, [chat.id]: messages },
-      projects: updateUi(doc.projects, chat.projectId, (ui) => {
-        if (!ui.multiChat) {
-          return showOnly(ui, chat.id);
-        }
-        const sourceIndex = ui.openChatIds.indexOf(sourceChatId);
-        const insertAt =
-          sourceIndex >= 0 ? sourceIndex + 1 : ui.openChatIds.length;
-        return {
-          ...ui,
-          activeChatId: chat.id,
-          openChatIds: [
-            ...ui.openChatIds.slice(0, insertAt),
-            chat.id,
-            ...ui.openChatIds.slice(insertAt),
-          ],
-        };
-      }),
+      projects: updateUi(doc.projects, chat.projectId, (ui) => ({
+        ...ui,
+        activeChatId: chat.id,
+      })),
     },
     settings,
   );
 
 /**
- * Makes `chatId` the project's active chat (revealing it in multi-chat). An
- * id that is not a live chat of the project falls back to the first one.
+ * Makes `chatId` the project's active chat. An id that is not a live chat of the project falls back to the first one.
  */
 export const focusChat = (
   doc: WorkspaceDocument,
@@ -1290,28 +1190,6 @@ export const revealChat = (
   return removalBetween(doc, focusChat(next, settings, project.id, chat.id));
 };
 
-/** Switches a project between one chat at a time and chats side by side. */
-export const toggleMultiChat = (
-  doc: WorkspaceDocument,
-  settings: AppSettings,
-  projectId: string,
-): WorkspaceDocument =>
-  settle(
-    {
-      ...doc,
-      projects: updateUi(doc.projects, projectId, (ui) => {
-        const multiChat = !ui.multiChat;
-        return {
-          ...ui,
-          activeChatId: ui.activeChatId ?? ui.openChatIds[0] ?? null,
-          chatColumnWidths: multiChat ? ui.chatColumnWidths : {},
-          multiChat,
-        };
-      }),
-    },
-    settings,
-  );
-
 /** Archives a chat and the delegated tasks nested beneath it in history. */
 export const deleteChat = (
   doc: WorkspaceDocument,
@@ -1351,105 +1229,11 @@ export const archiveChats = (
       draftChatIdByProject[chat.projectId] = null;
     return { ...chat, deletedAt };
   });
-  const closeColumns = (project: ProjectConfig) => {
-    const ui = withoutOpenChats(project.ui, chatIds);
-    return ui === project.ui ? project : { ...project, ui };
-  };
   return removalBetween(
     doc,
-    settle(
-      {
-        ...doc,
-        chats,
-        closedProjects: doc.closedProjects.map(closeColumns),
-        draftChatIdByProject,
-        projects: doc.projects.map(closeColumns),
-      },
-      settings,
-    ),
+    settle({ ...doc, chats, draftChatIdByProject }, settings),
   );
 };
-
-/**
- * Closes a chat's column in side-by-side chats; the chat itself stays. The
- * last open column cannot be closed.
- */
-export const closeChatColumn = (
-  doc: WorkspaceDocument,
-  settings: AppSettings,
-  projectId: string,
-  chatId: string,
-): WorkspaceDocument => {
-  const project = doc.projects.find((item) => item.id === projectId);
-  if (
-    !project ||
-    project.ui.openChatIds.length <= 1 ||
-    !project.ui.openChatIds.includes(chatId)
-  ) {
-    return doc;
-  }
-  return settle(
-    {
-      ...doc,
-      projects: updateUi(doc.projects, projectId, (ui) =>
-        withoutOpenChats(ui, new Set([chatId])),
-      ),
-    },
-    settings,
-  );
-};
-
-/** Moves an open chat's column from one position to another. */
-export const reorderChatColumns = (
-  doc: WorkspaceDocument,
-  settings: AppSettings,
-  projectId: string,
-  fromIndex: number,
-  toIndex: number,
-): WorkspaceDocument => {
-  const project = doc.projects.find((item) => item.id === projectId);
-  const count = project?.ui.openChatIds.length ?? 0;
-  if (
-    !project ||
-    fromIndex === toIndex ||
-    fromIndex < 0 ||
-    toIndex < 0 ||
-    fromIndex >= count ||
-    toIndex >= count
-  ) {
-    return doc;
-  }
-  return settle(
-    {
-      ...doc,
-      projects: updateUi(doc.projects, projectId, (ui) => {
-        const openChatIds = [...ui.openChatIds];
-        const [moved] = openChatIds.splice(fromIndex, 1);
-        if (moved !== undefined) openChatIds.splice(toIndex, 0, moved);
-        return { ...ui, openChatIds };
-      }),
-    },
-    settings,
-  );
-};
-
-/** Sets the widths of a project's chat columns; only open chats keep one. */
-export const setChatColumnWidths = (
-  doc: WorkspaceDocument,
-  settings: AppSettings,
-  projectId: string,
-  widths: Record<string, number>,
-): WorkspaceDocument =>
-  settle(
-    {
-      ...doc,
-      projects: updateUi(doc.projects, projectId, (ui) => ({
-        ...ui,
-        chatColumnWidths: widths,
-      })),
-    },
-    settings,
-  );
 
 /** Purges chats and transcripts, and standalone projects that lost their last chat. */
 export const removeChats = (

@@ -211,8 +211,6 @@
   },
   "workspace": {
     "chatHistory": "Historique des chats",
-    "disableMultiChat": "Désactiver le multichat",
-    "enableMultiChat": "Activer le multichat",
     "newChat": "Nouveau chat",
     "searchChats": "Rechercher dans les chats",
     "searchChatsPlaceholder": "Rechercher dans tous les chats...",
@@ -272,8 +270,6 @@
     "attachFile": "Joindre un fichier",
     "deleteStashItem": "Supprimer le chat du stash",
     "chatActions": "Actions de {title}",
-    "closeChat": "Fermer le chat",
-    "closeNamedChat": "Fermer {title}",
     "compactingContext": "Compression du contexte...",
     "contextCompacted": "Contexte compressé",
     "continueInTerminal": "Continuer dans le terminal",
@@ -842,7 +838,6 @@
     "pagination": "Pagination",
     "previous": "Précédent",
     "previousPage": "Aller à la page précédente",
-    "resizeChatColumns": "Redimensionner les colonnes de discussion",
     "resizePanel": "Redimensionner le panneau",
     "scrollTabsLeft": "Faire défiler les onglets vers la gauche",
     "scrollTabsRight": "Faire défiler les onglets vers la droite"
@@ -1137,7 +1132,6 @@
       "newStandaloneChat": "Nouveau chat sans projet",
       "focusChatInput": "Aller au champ du chat",
       "toggleChatHistory": "Afficher/masquer l’historique des chats",
-      "toggleSideBySide": "Activer/désactiver les chats côte à côte",
       "toggleSidePanel": "Afficher/masquer le panneau latéral",
       "toggleTerminal": "Afficher/masquer le terminal",
       "showFiles": "Afficher les fichiers",

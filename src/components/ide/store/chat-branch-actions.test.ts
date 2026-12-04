@@ -31,7 +31,6 @@ const createTestStore = (handlers: FakeApiHandlers = {}) => {
   project.ui = {
     ...project.ui,
     activeChatId: sourceChat.id,
-    openChatIds: [sourceChat.id],
   };
   const messages = [
     {
@@ -101,7 +100,6 @@ test("branches a transcript prefix without mutating the source", () => {
   });
   assert.equal(branch?.remoteConversationId, null);
   assert.equal(state.projects[0].ui.activeChatId, branchId);
-  assert.deepEqual(state.projects[0].ui.openChatIds, [branchId]);
   assert.equal(state.activeProjectId, project.id);
 });
 

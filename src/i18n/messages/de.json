@@ -211,8 +211,6 @@
   },
   "workspace": {
     "chatHistory": "Chatverlauf",
-    "disableMultiChat": "Multi-Chat deaktivieren",
-    "enableMultiChat": "Multi-Chat aktivieren",
     "newChat": "Neuer Chat",
     "searchChats": "Chats durchsuchen",
     "searchChatsPlaceholder": "Alle Chats durchsuchen...",
@@ -272,8 +270,6 @@
     "attachFile": "Datei anhängen",
     "deleteStashItem": "Gespeicherten Chat löschen",
     "chatActions": "{title} Aktionen",
-    "closeChat": "Chat schließen",
-    "closeNamedChat": "Schließen Sie {title}",
     "compactingContext": "Kontext wird komprimiert...",
     "contextCompacted": "Kontext komprimiert",
     "continueInTerminal": "Im Terminal fortsetzen",
@@ -842,7 +838,6 @@
     "pagination": "Paginierung",
     "previous": "Zurück",
     "previousPage": "Zur vorherigen Seite gehen",
-    "resizeChatColumns": "Größe der Chatspalten ändern",
     "resizePanel": "Bedienfeldgröße ändern",
     "scrollTabsLeft": "Tabs nach links scrollen",
     "scrollTabsRight": "Tabs nach rechts scrollen"
@@ -1137,7 +1132,6 @@
       "newStandaloneChat": "Neuer Chat ohne Projekt",
       "focusChatInput": "Chat-Eingabe fokussieren",
       "toggleChatHistory": "Chatverlauf ein-/ausblenden",
-      "toggleSideBySide": "Chats nebeneinander ein/aus",
       "toggleSidePanel": "Seitenbereich ein-/ausblenden",
       "toggleTerminal": "Terminal ein-/ausblenden",
       "showFiles": "Dateien anzeigen",

@@ -4,7 +4,6 @@ import {
   type CSSProperties,
   type FormEvent,
   type KeyboardEventHandler,
-  type PointerEvent as ReactPointerEvent,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -135,23 +134,15 @@ const getLatestAssistantMetadata = (messages: UIMessage[]) => {
 };
 
 export const ChatPanel = ({
-  canCloseChat = false,
   isActive,
   isProjectActive = isActive,
   readOnly = false,
-  onActivateChat,
-  onCloseChat,
-  onHeaderPointerDown,
   project,
   chat,
 }: {
-  canCloseChat?: boolean;
   isActive: boolean;
   isProjectActive?: boolean;
   readOnly?: boolean;
-  onActivateChat?: () => void;
-  onCloseChat?: () => void;
-  onHeaderPointerDown?: (event: ReactPointerEvent<HTMLDivElement>) => void;
   project: ProjectConfig;
   chat: ChatConfig;
 }) => {
@@ -410,11 +401,6 @@ export const ChatPanel = ({
     },
     [chat.id, messages],
   );
-  const handleActivateChat = useCallback(() => {
-    if (!isActive) {
-      onActivateChat?.();
-    }
-  }, [isActive, onActivateChat]);
 
   // A project on an SSH host that is not there: say so, and wait for it.
   const hostAway = useHostAway(project);
@@ -422,7 +408,6 @@ export const ChatPanel = ({
   const handleSubmit = useCallback(
     async (prompt: PromptInputMessage) => {
       if (readOnly) return;
-      handleActivateChat();
 
       // The receipt retires the draft captured before attachment conversion.
       const result = await sendChatMessage(chat.id, prompt, {
@@ -435,7 +420,7 @@ export const ChatPanel = ({
 
       scrollConversationToBottom();
     },
-    [chat.id, draft, handleActivateChat, readOnly, scrollConversationToBottom],
+    [chat.id, draft, readOnly, scrollConversationToBottom],
   );
 
   const closeEditDialog = useCallback(() => {
@@ -466,7 +451,7 @@ export const ChatPanel = ({
     [closeEditDialog, editTarget, editValue, updateChat],
   );
 
-  const showChatHeader = messages.length > 0 || canCloseChat;
+  const showChatHeader = messages.length > 0;
   // The reusable draft ID tracks only one chat; any empty chat is a draft.
   // Keep saved chats' actions available while their transcript is loading.
   const canShowChatMenu = messages.length > 0 || chat.messageCount > 0;
@@ -476,27 +461,22 @@ export const ChatPanel = ({
       <div
         id={panelDomId}
         className="flex h-full min-h-0 flex-col"
-        onFocusCapture={handleActivateChat}
-        onPointerDownCapture={handleActivateChat}
         style={CHAT_PANEL_BACKGROUND_STYLE}
       >
         {showChatHeader ? (
           <ChatPanelHeader
-            canCloseChat={canCloseChat}
             canShowChatMenu={canShowChatMenu}
             chatMenuOpen={chatMenuOpen}
             continueInTerminalDisabled={isProcessing}
             isTitleGenerating={isTitleGenerating}
             isPinned={chat.pinned}
             onTogglePinned={() => toggleChatPinned(chat.id)}
-            onCloseChat={onCloseChat}
             onChatMenuOpenChange={setChatMenuOpen}
             onDeleteChat={() => deleteChat(chat.id)}
             onEditChat={handleEditChat}
             onContinueInTerminal={
               canContinueInTerminal ? handleContinueInTerminal : undefined
             }
-            onHeaderPointerDown={onHeaderPointerDown}
             title={chat.title}
           />
         ) : null}
