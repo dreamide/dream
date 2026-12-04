@@ -2,7 +2,7 @@
 // chat folder made on its Host, and showing one. Showing one closes the
 // other open standalone chats the way closing a tab does, terminals
 // included, except busy ones, which keep working unshown. A Bot's Project
-// is shown one at a time, apart from the standalone chats. Converting one
+// is shown the same way, apart from the standalone chats. Converting one
 // into a Project moves its chat folder to a folder the user names.
 import { apiClient } from "@/lib/api-client";
 import { LOCAL_HOST_ID } from "@/lib/host-routing";
@@ -30,11 +30,12 @@ import {
 import * as workspace from "./workspace-document";
 
 /**
- * The open standalone chat projects that are busy: a chat of theirs runs a
- * turn or waits on its user, here or on the host, or a shell of theirs is
- * still running. Showing another standalone chat leaves them open.
+ * The open standalone projects, chats' and Bots', that are busy: a chat of
+ * theirs runs a turn or waits on its user, here or on the host, or a shell
+ * of theirs is still running. Showing another of their kind leaves them
+ * open.
  */
-export const busyStandaloneChatProjectIds = (
+export const busyStandaloneProjectIds = (
   state: ChatActivityState &
     Pick<
       IdeState,
@@ -42,7 +43,9 @@ export const busyStandaloneChatProjectIds = (
     >,
 ): Set<string> => {
   const open = new Set(
-    state.projects.filter(isStandaloneChatProject).map((project) => project.id),
+    state.projects
+      .filter((project) => project.standalone)
+      .map((project) => project.id),
   );
   const busy = new Set<string>();
   for (const projectId of open) {
@@ -95,8 +98,8 @@ export interface StandaloneChatActions {
     | { ok: false; reason: "failed"; error: unknown }
   >;
   /**
-   * Shows a Bot's Project, reaching its Host first, and closes any other
-   * Bot's. False when the Host could not be reached or this window does not
+   * Shows a Bot's Project, reaching its Host first, and closes the other
+   * Bots' that are idle. False when the Host could not be reached or this window does not
    * know the Project.
    */
   showBot: (projectId: string) => Promise<boolean>;
@@ -131,7 +134,7 @@ export const createStandaloneChatActions = (
       {
         create,
         hostId,
-        keepOpen: busyStandaloneChatProjectIds(state),
+        keepOpen: busyStandaloneProjectIds(state),
       },
     );
     void commitWorkspaceRemoval(set, terminals, removal);
@@ -241,6 +244,7 @@ export const createStandaloneChatActions = (
         state,
         state.settings,
         projectId,
+        busyStandaloneProjectIds(state),
       );
       if (!removal) return false;
       void commitWorkspaceRemoval(set, terminals, removal);

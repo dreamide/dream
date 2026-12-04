@@ -5,7 +5,7 @@ import { chatTurnOutcomes } from "../chat-turn-outcome";
 import { createHostReach, type HostReach } from "./host-reach";
 import type { IdeStoreGet, IdeStoreSet } from "./ide-store-types";
 import { commitWorkspaceRemoval } from "./project-runtime-state";
-import { busyStandaloneChatProjectIds } from "./standalone-chat-actions";
+import { busyStandaloneProjectIds } from "./standalone-chat-actions";
 import {
   createTerminalSessionOwner,
   type TerminalSessionOwner,
@@ -106,7 +106,7 @@ export const createProjectLifecycleActions = (
       state,
       state.settings,
       target,
-      busyStandaloneChatProjectIds(state),
+      busyStandaloneProjectIds(state),
     );
     void commitWorkspaceRemoval(set, terminals, removal);
     if (

@@ -26,6 +26,7 @@ import {
   useBotNotificationWords,
 } from "./bots/bot-inbox-dialog";
 import { BotSchedulesDialog } from "./bots/bot-schedules-dialog";
+import { BotsSidebar } from "./bots/bots-sidebar";
 import { useTrayLabels } from "./bots/tray-labels";
 import { ChatRuntimeHost } from "./chat/chat-runtime-host";
 import { ChatSearchDialog } from "./chat-search-dialog";
@@ -36,7 +37,9 @@ import { IdeHeader } from "./ide-header";
 import { hostReach, terminalSessionOwner, useIdeStore } from "./ide-store";
 import { OpenProjectDialog } from "./open-project/open-project-dialog";
 import {
+  isBotProject,
   isStandaloneChatProject,
+  shownBotProject,
   shownStandaloneChatProject,
 } from "./project-kind";
 import { flushProjectPanelRefresh } from "./project-panel-refresh";
@@ -46,7 +49,10 @@ import { GlobalShortcuts } from "./shortcuts/global-shortcuts";
 import { SshPromptDialog } from "./ssh/ssh-prompt-dialog";
 import { useBrowserAgentCommands } from "./use-browser-agent-commands";
 import { watchWindowReturn } from "./window-return";
-import { CHATS_SIDEBAR_WIDTH_PX } from "./workspace/constants";
+import {
+  BOTS_SIDEBAR_WIDTH_PX,
+  CHATS_SIDEBAR_WIDTH_PX,
+} from "./workspace/constants";
 
 const SettingsWorkspace = lazy(() =>
   import("./settings-workspace").then((module) => ({
@@ -145,6 +151,10 @@ export const IdeShell = () => {
   );
   const chatsViewShown =
     chatsProject !== null && chatsProject.id === renderedActiveProjectId;
+  // The Bots view, the same way: the shown Bot beside the Bots sidebar.
+  const botsProject = shownBotProject(projects, renderedActiveProjectId);
+  const botsViewShown =
+    botsProject !== null && botsProject.id === renderedActiveProjectId;
   const settingsOpen = useIdeStore((s) => s.settingsOpen);
   const settingsSection = useIdeStore((s) => s.settingsSection);
 
@@ -377,6 +387,22 @@ export const IdeShell = () => {
                 />
               </div>
             ) : null}
+            {botsProject ? (
+              <div
+                aria-hidden={!botsViewShown}
+                className={cn(
+                  "absolute inset-y-0 left-0 z-20 py-2 ps-2",
+                  !botsViewShown && "hidden",
+                )}
+                inert={!botsViewShown || settingsOpen}
+                style={{ width: BOTS_SIDEBAR_WIDTH_PX }}
+              >
+                <BotsSidebar
+                  project={botsProject}
+                  shown={botsViewShown && !settingsOpen}
+                />
+              </div>
+            ) : null}
             {projects
               .filter((project) => mountedProjectIdSet.has(project.id))
               .map((project) => {
@@ -404,11 +430,14 @@ export const IdeShell = () => {
                     )}
                     inert={!active}
                     key={project.id}
-                    // A standalone chat leaves room for the Chats sidebar.
+                    // A standalone chat leaves room for the Chats sidebar,
+                    // a Bot for the Bots sidebar.
                     style={{
                       left: isStandaloneChatProject(project)
                         ? CHATS_SIDEBAR_WIDTH_PX
-                        : 0,
+                        : isBotProject(project)
+                          ? BOTS_SIDEBAR_WIDTH_PX
+                          : 0,
                     }}
                   >
                     <ProjectWorkspace active={active} project={project} />

@@ -2,11 +2,12 @@ import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import type { BrowserTabState, GitPanelTab, ProjectConfig } from "@/types/ide";
 import { getProjectHostId } from "../../../../electron/shared/persisted-state-codec.js";
+import { BotHeader } from "../bots/bot-header";
 import { useChatTurnOutcomes } from "../chat-turn-outcome";
 import { areProjectsEqualExceptLastUsedAt } from "../ide-state";
 import { useIdeStore } from "../ide-store";
 import type { RightPanelView } from "../ide-types";
-import { isStandaloneChatProject } from "../project-kind";
+import { isBotProject, isStandaloneChatProject } from "../project-kind";
 import { projectResourceKey, useProjectResource } from "../project-resources";
 import { useShortcut } from "../shortcuts/shortcuts";
 import { useStartStandaloneChat } from "../standalone-chats";
@@ -21,6 +22,7 @@ import {
   PANEL_RESIZE_HANDLE_SIZE_PX,
   RESERVED_SLIDING_PANEL_TRANSITION,
   WORKSPACE_SIDE_NAV_WIDTH_PX,
+  WORKSPACE_VIEWPORT_BACKGROUND,
 } from "../workspace";
 import { WorkspaceChatStack } from "../workspace/chat-stack";
 import { WorkspaceHistoryPanel } from "../workspace/history-panel";
@@ -63,12 +65,17 @@ const useChatFolderHasFiles = (project: ProjectConfig, read: boolean) => {
  * A Project's workspace: its chat between the side nav and the right rail.
  * A standalone chat renders the Chats view's middle instead: no side nav
  * (the shell's Chats sidebar stands in for it) and no Git, and the right
- * rail only once there is something to show in it.
+ * rail only once there is something to show in it. A Bot renders the Bots
+ * view's middle: no side nav (the Bots sidebar stands in for it) and no
+ * Git, with the Bot's header above its chat.
  */
 const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
   const projectId = project.id;
   const standalone = project.standalone !== null;
   const standaloneChat = isStandaloneChatProject(project);
+  const botProject = isBotProject(project);
+  // The shell's Chats or Bots sidebar stands in for the side nav and history.
+  const ownSidebar = !standaloneChat && !botProject;
 
   // ── Store selectors ─────────────────────────────────────────────────
   const projectUi = useIdeStore(
@@ -158,7 +165,7 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
   const showRightRail = rightVisible || rightRailHasContent;
   // Files open in a chat only once its folder has one.
   const filesAvailable = !standaloneChat || chatFolderHasFiles;
-  const leftChromeWidth = standaloneChat ? 0 : WORKSPACE_SIDE_NAV_WIDTH_PX;
+  const leftChromeWidth = ownSidebar ? WORKSPACE_SIDE_NAV_WIDTH_PX : 0;
   const rightRailWidth = showRightRail ? WORKSPACE_SIDE_NAV_WIDTH_PX : 0;
   const rightPanelTransitionEnabledRef = useRef(false);
   const rightPanelTransition = rightPanelTransitionEnabledRef.current
@@ -475,12 +482,9 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
 
   useShortcut("newChat", handleAddChat, active);
   useShortcut("focusChatInput", focusChatInput, active);
-  // A standalone chat's history is the Chats sidebar, always on screen.
-  useShortcut(
-    "toggleChatHistory",
-    handleToggleHistory,
-    active && !standaloneChat,
-  );
+  // A standalone chat's history is the Chats sidebar, always on screen; a
+  // Bot's chats are in its header.
+  useShortcut("toggleChatHistory", handleToggleHistory, active && ownSidebar);
   useShortcut("toggleSidePanel", handleToggleRightPanel, active);
   useShortcut("toggleTerminal", handleOpenTerminal, active);
   useShortcut(
@@ -598,7 +602,7 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
       className="relative flex h-full overflow-hidden"
       ref={horizontalPanelsRef}
     >
-      {standaloneChat ? null : (
+      {ownSidebar ? (
         <>
           <WorkspaceSideNav
             historyButtonRef={historyButtonRef}
@@ -618,7 +622,7 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
             project={project}
           />
         </>
-      )}
+      ) : null}
 
       {/* ─── MIDDLE: Chat ─── */}
       <div
@@ -629,7 +633,15 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
           display: middleVisible ? undefined : "none",
         }}
       >
-        <div className="flex h-full w-full flex-col rounded-lg">
+        <div
+          className="flex h-full w-full flex-col rounded-lg"
+          style={
+            botProject
+              ? { backgroundColor: WORKSPACE_VIEWPORT_BACKGROUND }
+              : undefined
+          }
+        >
+          {botProject ? <BotHeader project={project} /> : null}
           <WorkspaceChatStack
             active={active}
             activeChatId={activeChatId}

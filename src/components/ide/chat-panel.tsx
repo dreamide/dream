@@ -26,6 +26,7 @@ import { getUsageReasoningTokens } from "@/lib/ai-usage";
 import { getModelContextWindow } from "@/lib/models";
 import type { ChatConfig, ProjectConfig } from "@/types/ide";
 import { getProjectHostId } from "../../../electron/shared/persisted-state-codec.js";
+import { BotAvatar } from "./bots/bot-avatar";
 import { useBotOfProject } from "./bots/bot-catalog";
 import {
   CHAT_CONTENT_BOTTOM_PADDING_PX,
@@ -147,6 +148,7 @@ export const ChatPanel = ({
   chat: ChatConfig;
 }) => {
   const chatT = useTranslations("chat");
+  const botsT = useTranslations("bots");
   const commonT = useTranslations("common");
   const workspaceT = useTranslations("workspace");
   const panelDomId = `chat-panel-${chat.id}`;
@@ -451,7 +453,8 @@ export const ChatPanel = ({
     [closeEditDialog, editTarget, editValue, updateChat],
   );
 
-  const showChatHeader = messages.length > 0;
+  // A Bot's chats are named by the Bot header above them.
+  const showChatHeader = messages.length > 0 && !bot;
   // The reusable draft ID tracks only one chat; any empty chat is a draft.
   // Keep saved chats' actions available while their transcript is loading.
   const canShowChatMenu = messages.length > 0 || chat.messageCount > 0;
@@ -501,20 +504,31 @@ export const ChatPanel = ({
               </div>
             ) : messages.length === 0 ? (
               <div className="flex flex-1 flex-col items-center justify-center gap-4 text-center">
-                <img
-                  alt=""
-                  className="size-16"
-                  draggable={false}
-                  src={dreamSvg}
-                />
-                {/* A chat is a conversation; building is a Project's. */}
-                <p className="font-medium text-lg">
-                  {chatT(
-                    isStandaloneChatProject(project)
-                      ? "helpPrompt"
-                      : "buildAnything",
-                  )}
-                </p>
+                {bot ? (
+                  <>
+                    <BotAvatar bot={bot} className="size-16 text-2xl" />
+                    <p className="font-medium text-lg">
+                      {botsT("helpPrompt", { name: bot.name })}
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <img
+                      alt=""
+                      className="size-16"
+                      draggable={false}
+                      src={dreamSvg}
+                    />
+                    {/* A chat is a conversation; building is a Project's. */}
+                    <p className="font-medium text-lg">
+                      {chatT(
+                        isStandaloneChatProject(project)
+                          ? "helpPrompt"
+                          : "buildAnything",
+                      )}
+                    </p>
+                  </>
+                )}
               </div>
             ) : (
               <>

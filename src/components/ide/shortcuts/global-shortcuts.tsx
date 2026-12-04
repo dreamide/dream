@@ -2,8 +2,8 @@ import { useChatSearchStore } from "../chat-search";
 import { useIdeStore } from "../ide-store";
 import { showOpenProjectDialog } from "../open-project/open-project-dialog-state";
 import {
-  isBotProject,
   isOrdinaryProject,
+  shownBotProject,
   shownStandaloneChatProject,
 } from "../project-kind";
 import { useStartStandaloneChat } from "../standalone-chats";
@@ -15,11 +15,13 @@ const cycleProject = (step: 1 | -1) => {
     projects: openProjects,
     setActiveProjectId,
   } = useIdeStore.getState();
-  // In tab order: the Chats tab (the shown standalone chat) comes first.
+  // In tab order: the Chats tab (the shown standalone chat) comes first,
+  // then the Bots tab (the shown Bot).
   const shownChat = shownStandaloneChatProject(openProjects, activeProjectId);
+  const shownBot = shownBotProject(openProjects, activeProjectId);
   const projects = [
     ...(shownChat ? [shownChat] : []),
-    ...openProjects.filter(isBotProject),
+    ...(shownBot ? [shownBot] : []),
     ...openProjects.filter(isOrdinaryProject),
   ];
   if (projects.length === 0) {

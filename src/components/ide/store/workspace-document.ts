@@ -37,6 +37,7 @@ import {
 import {
   isBotProject,
   isStandaloneChatProject,
+  shownBotProject,
   shownStandaloneChatProject,
 } from "../project-kind";
 
@@ -380,8 +381,8 @@ export interface OpenProjectOptions {
   replaceWorktree?: boolean;
   /**
    * Open standalone projects to leave open when a standalone project is
-   * shown: busy standalone chats (a turn running or waiting, a terminal),
-   * which keep working unshown.
+   * shown: busy standalone chats and Bots (a turn running or waiting, a
+   * terminal), which keep working unshown.
    */
   keepOpen?: ReadonlySet<string>;
 }
@@ -598,14 +599,16 @@ export const showStandaloneProject = (
 };
 
 /**
- * Shows a Bot's Project, open or closed, and closes any other open Bot's:
- * the Bots tab stands for one Bot at a time. Null when this window does not
+ * Shows a Bot's Project, open or closed, and closes the other open Bots'
+ * except those in `keepOpen` (busy ones, which keep working unshown): the
+ * Bots tab stands for one Bot at a time. Null when this window does not
  * know the Project.
  */
 export const showBotProject = (
   doc: WorkspaceDocument,
   settings: AppSettings,
   projectId: string,
+  keepOpen?: ReadonlySet<string>,
 ): (WorkspaceRemoval & { projectId: string }) | null => {
   const project = allProjectsOf(doc).find((item) => item.id === projectId);
   if (!project || !isBotProject(project)) return null;
@@ -613,7 +616,7 @@ export const showBotProject = (
     doc,
     settings,
     project.path,
-    { hostId: getProjectHostId(project) },
+    { hostId: getProjectHostId(project), keepOpen },
     "bot",
   );
   return { ...removalBetween(doc, next), projectId };
@@ -807,9 +810,8 @@ export const restore = (
 
 /**
  * Keeps one open standalone project of each kind, the active one where it
- * is of that kind, else the standalone chat used last (or the last Bot); the
- * others are closed. Busy standalone chats left open when the app quit
- * close here, and a saved workspace from before the kinds were apart may
+ * is of that kind, else the one of that kind used last; the others are
+ * closed. Busy standalone projects left open when the app quit close here, and a saved workspace from before the kinds were apart may
  * hold more.
  */
 const oneOpenPerStandaloneKind = ({
@@ -829,6 +831,8 @@ const oneOpenPerStandaloneKind = ({
   }
   const shownChat = shownStandaloneChatProject(projects, activeProjectId);
   if (shownChat) keep.set("chat", shownChat.id);
+  const shownBot = shownBotProject(projects, activeProjectId);
+  if (shownBot) keep.set("bot", shownBot.id);
   const closing = projects.filter(
     (project) =>
       project.standalone && keep.get(project.standalone.kind) !== project.id,

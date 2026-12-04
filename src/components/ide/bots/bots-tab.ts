@@ -1,10 +1,10 @@
-// The Bots tab's side of Bots (GLOSSARY.md, Bot): it stands for the open
-// Bot's Project, as the Chats tab does for the open standalone chat's.
+// The Bots tab's side of Bots (GLOSSARY.md, Bot): it stands for the shown
+// Bot's Project, as the Chats tab does for the shown standalone chat's.
 import { useTranslations } from "next-intl";
 import { useCallback } from "react";
 import { toast } from "sonner";
 import { useIdeStore } from "../ide-store";
-import { isBotProject } from "../project-kind";
+import { shownBotProject } from "../project-kind";
 import { isHostReady } from "../store/host-reach";
 import { botCatalog } from "./bot-catalog";
 import { showCreateBotDialog } from "./bot-dialog-state";
@@ -13,7 +13,7 @@ import { showCreateBotDialog } from "./bot-dialog-state";
 export const BOTS_TAB_ID = "bots";
 
 /**
- * What opening the Bots shows: the open Bot, else the first Bot on a ready
+ * What opening the Bots shows: the shown Bot, else the first Bot on a ready
  * Host, else the dialog that creates one, so a Host that is away never
  * keeps the user from the Bots on the others or from creating one.
  */
@@ -21,7 +21,7 @@ export const useOpenBots = () => {
   const t = useTranslations("bots");
   return useCallback(async () => {
     const state = useIdeStore.getState();
-    const open = state.projects.find(isBotProject);
+    const open = shownBotProject(state.projects, state.activeProjectId);
     if (open) {
       state.setActiveProjectId(open.id);
       return;

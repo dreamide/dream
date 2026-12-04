@@ -13,6 +13,8 @@ export const PANEL_EDGE_PADDING_PX = 8;
 export const WORKSPACE_SIDE_NAV_WIDTH_PX = 48;
 /** The room the Chats view's sidebar takes: its panel and the inset beside it. */
 export const CHATS_SIDEBAR_WIDTH_PX = 260;
+/** The room the Bots view's sidebar takes: its panel and the inset beside it. */
+export const BOTS_SIDEBAR_WIDTH_PX = 288;
 export const EMPTY_TERMINAL_SESSION_IDS: string[] = [];
 export const EMPTY_BROWSER_TABS: BrowserTabState[] = [];
 export const CHAT_HISTORY_PANEL_DEFAULT_WIDTH_PX = 400;

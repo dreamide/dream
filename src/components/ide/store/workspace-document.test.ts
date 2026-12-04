@@ -1208,6 +1208,30 @@ test("showing a Bot closes the other open Bot and leaves the standalone chat ope
   assert.ok(second.doc.projects.some((project) => project.id === annId));
 });
 
+test("showing a Bot leaves a busy Bot open, unshown, until it is idle", () => {
+  const { annId, bobId, doc } = botsDoc();
+
+  // Bob is busy: showing Ann keeps him open behind her.
+  const shown = workspace.showBotProject(
+    doc,
+    SETTINGS,
+    annId,
+    new Set([bobId]),
+  );
+  assert.ok(shown);
+  assertInvariant(shown.doc);
+  assert.deepEqual(shown.closedProjectIds, []);
+  assert.equal(shown.doc.activeProjectId, annId);
+  assert.ok(shown.doc.projects.some((project) => project.id === bobId));
+
+  // Back to Bob, with Ann idle: she closes.
+  const back = workspace.showBotProject(shown.doc, SETTINGS, bobId);
+  assert.ok(back);
+  assertInvariant(back.doc);
+  assert.deepEqual(back.closedProjectIds, [annId]);
+  assert.equal(back.doc.activeProjectId, bobId);
+});
+
 test("showBotProject refuses a Project that is not a Bot's", () => {
   const { chat, doc } = botsDoc();
   assert.equal(workspace.showBotProject(doc, SETTINGS, chat.projectId), null);

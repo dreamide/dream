@@ -13,8 +13,6 @@ import type {
 } from "@/types/ide";
 import { getProjectHostId } from "../../../electron/shared/persisted-state-codec.js";
 import { formatLastActiveTime } from "./activity-time";
-import { useBotOfProject } from "./bots/bot-catalog";
-import { BotsSection } from "./bots/bots-section";
 import {
   isChatRunning,
   isChatWaitingOnUser,
@@ -26,7 +24,6 @@ import { useChatTurnOutcomes } from "./chat-turn-outcome";
 import { RemoveWorktreeDialog } from "./git-actions/remove-worktree-dialog";
 import { byPinnedThenRecent, normalizeProjectPathKey } from "./ide-state";
 import { useIdeStore } from "./ide-store";
-import { isBotProject } from "./project-kind";
 import { projectResourceKey, useProjectResource } from "./project-resources";
 
 type WorktreeRepoPaths = { mainWorktreePath: string; repoRoot: string };
@@ -65,8 +62,9 @@ const useAppManagedWorktrees = (project: ProjectConfig, visible: boolean) => {
 };
 
 /**
- * A Project's or a Bot's chat history, shown over its workspace. Standalone
- * chats have the Chats sidebar instead (chats/chats-sidebar.tsx).
+ * A Project's chat history, shown over its workspace. Standalone chats have
+ * the Chats sidebar instead (chats/chats-sidebar.tsx), and Bots the Bots
+ * sidebar and their header (bots/).
  */
 export const ProjectSidebar = ({
   className,
@@ -94,9 +92,6 @@ export const ProjectSidebar = ({
     (s) => s.projects.find((item) => item.id === project.id)?.ui ?? project.ui,
   );
   const setActiveChatId = useIdeStore((s) => s.setActiveChatId);
-  // A Bot's sidebar lists every Bot above its chats.
-  const bot = useBotOfProject(isBotProject(project) ? project.id : null);
-  const botsT = useTranslations("bots");
   const activity = useIdeStore(useShallow(selectChatActivity));
   const unreadChatIds = useChatTurnOutcomes((s) => s.unread);
   const titleGeneratingChatIds = useIdeStore((s) => s.titleGeneratingChatIds);
@@ -162,11 +157,7 @@ export const ProjectSidebar = ({
       )}
     >
       <div className="px-3 py-3">
-        <p className="font-medium text-sm">
-          {bot
-            ? botsT("chatsWith", { name: bot.name })
-            : projectsT("chatHistory")}
-        </p>
+        <p className="font-medium text-sm">{projectsT("chatHistory")}</p>
         <SearchInput
           className="mt-2"
           clearLabel={panelsT("clearSearch")}
@@ -178,9 +169,6 @@ export const ProjectSidebar = ({
 
       <ScrollArea className="min-h-0 flex-1">
         <div className="space-y-4 px-2 pb-3">
-          {bot ? (
-            <BotsSection activeProjectId={project.id} onSelect={onChatSelect} />
-          ) : null}
           {worktrees.length > 0 || worktreesLoading ? (
             <section className="space-y-1">
               <div className="flex items-center gap-2 px-1 font-medium text-muted-foreground text-sm">
@@ -348,24 +336,22 @@ export const ProjectSidebar = ({
                           <Pin className="size-3.5" />
                         )}
                       </Button>
-                      {chat.id === bot?.homeChatId ? null : (
-                        <Button
-                          aria-label={projectsT("archiveNamedChat", {
-                            name: chat.title,
-                          })}
-                          className="size-7 rounded-md p-0 text-muted-foreground hover:bg-muted hover:text-foreground"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            deleteChat(chat.id);
-                          }}
-                          size="icon-sm"
-                          title={projectsT("archiveChat")}
-                          type="button"
-                          variant="ghost"
-                        >
-                          <Archive className="size-3.5" />
-                        </Button>
-                      )}
+                      <Button
+                        aria-label={projectsT("archiveNamedChat", {
+                          name: chat.title,
+                        })}
+                        className="size-7 rounded-md p-0 text-muted-foreground hover:bg-muted hover:text-foreground"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          deleteChat(chat.id);
+                        }}
+                        size="icon-sm"
+                        title={projectsT("archiveChat")}
+                        type="button"
+                        variant="ghost"
+                      >
+                        <Archive className="size-3.5" />
+                      </Button>
                     </div>
                   </div>
                 );

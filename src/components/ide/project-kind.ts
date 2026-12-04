@@ -25,29 +25,48 @@ export const isOrdinaryProject = (
 ): boolean => !project?.standalone;
 
 /**
- * The open standalone chat project the Chats tab stands for: the active
- * Project when it is one, else the one used last. Busy standalone chats stay
- * open unshown, so more than one can be open.
+ * The open standalone project of `kind` its tab stands for: the active
+ * Project when it is one, else the one used last. Busy standalone projects
+ * stay open unshown, so more than one of a kind can be open.
  */
-export const shownStandaloneChatProject = <
+export const shownStandaloneProject = <
   T extends WithStandalone & Pick<ProjectConfig, "id" | "lastUsedAt">,
+  K extends ProjectStandaloneInfo["kind"],
 >(
   projects: readonly T[],
   activeProjectId: string | null,
-): OfKind<T, "chat"> | null => {
-  let shown: OfKind<T, "chat"> | null = null;
+  kind: K,
+): OfKind<T, K> | null => {
+  let shown: OfKind<T, K> | null = null;
   let shownAt = Number.NEGATIVE_INFINITY;
   for (const project of projects) {
-    if (!isStandaloneChatProject(project)) continue;
-    if (project.id === activeProjectId) return project;
+    if (project.standalone?.kind !== kind) continue;
+    const ofKind = project as OfKind<T, K>;
+    if (project.id === activeProjectId) return ofKind;
     // Saved times may carry offsets: compare instants. On a tie, or with no
     // time, the later one in the list wins.
     const usedAt = Date.parse(project.lastUsedAt ?? "");
     const at = Number.isFinite(usedAt) ? usedAt : Number.NEGATIVE_INFINITY;
     if (!shown || at >= shownAt) {
-      shown = project;
+      shown = ofKind;
       shownAt = at;
     }
   }
   return shown;
 };
+
+/** The open standalone chat project the Chats tab stands for. */
+export const shownStandaloneChatProject = <
+  T extends WithStandalone & Pick<ProjectConfig, "id" | "lastUsedAt">,
+>(
+  projects: readonly T[],
+  activeProjectId: string | null,
+) => shownStandaloneProject(projects, activeProjectId, "chat");
+
+/** The open Bot's Project the Bots tab stands for. */
+export const shownBotProject = <
+  T extends WithStandalone & Pick<ProjectConfig, "id" | "lastUsedAt">,
+>(
+  projects: readonly T[],
+  activeProjectId: string | null,
+) => shownStandaloneProject(projects, activeProjectId, "bot");

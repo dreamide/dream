@@ -116,6 +116,12 @@ written. The originals are in git history:
   that is away at startup are unknown until it connects; a tab drag during
   which the Bots tab disappears can drop at the wrong index. (was BOT-02 and
   BOT-04, bots.md)
+- Bots view roster, modeled on Grok Bot: no last-message preview in a Bot's
+  row (chats carry no preview; the row shows its status or the title of the
+  chat it last worked in), no pinned Bots, sections or hidden Bots, no
+  right-click menu, and no Ctrl+1..9 shortcuts for Bots. A Bot's chats other
+  than its home chat cannot be renamed or pinned from the Bot header (Archive
+  is in its menu).
 - Bot memory: Providers that read `AGENTS.md` themselves get the
   instructions twice on a fresh turn; delivery of the memory context is
   credited when an adapter fails after starting its session but before
@@ -360,6 +366,11 @@ network, platform, provider or a person looking at the running app.
   tab after a restart; the Schedules dialog's note on where the Bot runs and
   what keeps it running, for the desktop, a served browser, an SSH Host and
   a paired Host. (was BOT-04 to BOT-10, bots.md)
+- The Bots view in the running app, light and dark themes: the Bots sidebar
+  (status rings, unread badges, host labels, search, row menu), the Bot
+  header (breadcrumb on a run chat, Chats menu, inbox badge, Archive chat),
+  the Bot's empty chat, a busy Bot kept open while another is shown, and the
+  Bots tab's status dots. No development session was running.
 - Bot notifications as desktop notifications on Windows, macOS and Linux,
   from the window in front (toasts), behind and put away in the tray; a
   click opening the run chat; two desktops on one served host showing each

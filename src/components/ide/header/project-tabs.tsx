@@ -20,8 +20,6 @@ import { useUiStore } from "@/lib/ui-store";
 import { cn } from "@/lib/utils";
 import type { ProjectIconInfo } from "@/types/ide";
 import { getProjectHostId } from "../../../../electron/shared/persisted-state-codec.js";
-import { BotAvatar } from "../bots/bot-avatar";
-import { useBotOfProject } from "../bots/bot-catalog";
 import { BOTS_TAB_ID } from "../bots/bots-tab";
 import {
   chatIdsWaitingOnUser,
@@ -33,6 +31,7 @@ import { useIdeStore } from "../ide-store";
 import {
   isBotProject,
   isStandaloneChatProject,
+  shownBotProject,
   shownStandaloneChatProject,
 } from "../project-kind";
 import { useHostChoices } from "../ssh/use-host-choices";
@@ -167,11 +166,15 @@ export const ProjectTabs = () => {
     [activeProjectId, openProjects],
   );
   const openBotProject = useMemo(
-    () => openProjects.find(isBotProject) ?? null,
+    () => shownBotProject(openProjects, activeProjectId),
+    [activeProjectId, openProjects],
+  );
+  const botsT = useTranslations("bots");
+  const openBotProjectIds = useMemo(
+    () =>
+      new Set(openProjects.filter(isBotProject).map((project) => project.id)),
     [openProjects],
   );
-  const openBot = useBotOfProject(openBotProject?.id ?? null);
-  const botsT = useTranslations("bots");
   const standaloneProjectIds = useMemo(
     () =>
       new Set(
@@ -340,26 +343,33 @@ export const ProjectTabs = () => {
   ]);
 
   const botsTabItem = useMemo<ProjectTabItem | null>(() => {
-    // The Bots tab stands for the open Bot's Project, named after the Bot.
+    // The Bots tab stands for the shown Bot's Project, with busy Bots
+    // working unshown beside it; its sidebar lists every Bot.
     if (!openBotProject) return null;
-    const awaitingAnswer = awaitingAnswerProjectIds.has(openBotProject.id);
-    const completed =
-      !botsTabActive && completedProjectIds.has(openBotProject.id);
+    const anyBot = (ids: Set<string>, except: string | null = null) => {
+      for (const id of openBotProjectIds)
+        if (id !== except && ids.has(id)) return true;
+      return false;
+    };
+    const awaitingAnswer = anyBot(awaitingAnswerProjectIds);
+    const completed = anyBot(
+      completedProjectIds,
+      botsTabActive ? openBotProject.id : null,
+    );
     const activeChatPalette =
       chats.find(
         (chat) =>
           chat.id === openBotProject.ui.activeChatId && chat.deletedAt === null,
       )?.sparklesPalette ?? DEFAULT_SPARKLES_PALETTE;
-    const name = openBot?.name ?? openBotProject.name;
     return {
       awaitingAnswer,
       completed,
       id: BOTS_TAB_ID,
-      label: name,
+      label: botsT("bots"),
       leading: (
         <span
-          className="flex size-4 shrink-0 items-center justify-center self-center leading-none"
-          key={awaitingAnswer ? "awaiting" : completed ? "completed" : "bot"}
+          className="flex size-4 shrink-0 items-center justify-center self-center leading-none text-muted-foreground"
+          key={awaitingAnswer ? "awaiting" : completed ? "completed" : "bots"}
         >
           {awaitingAnswer ? (
             <StatusDot
@@ -371,13 +381,8 @@ export const ProjectTabs = () => {
               aria-label={projectsT("projectFinishedProcessing")}
               color="green"
             />
-          ) : openBot ? (
-            <BotAvatar bot={openBot} className="size-4 text-[0.5rem]" />
           ) : (
-            <BotIcon
-              aria-label={botsT("bots")}
-              className="size-3.5 text-muted-foreground"
-            />
+            <BotIcon className="size-3.5" />
           )}
         </span>
       ),
@@ -386,7 +391,7 @@ export const ProjectTabs = () => {
         activeChatPalette === "accent"
           ? accentSparklesPalette
           : activeChatPalette,
-      streaming: runningProjectIds.has(openBotProject.id),
+      streaming: anyBot(runningProjectIds),
       worktreeBranch: null,
     };
   }, [
@@ -396,8 +401,8 @@ export const ProjectTabs = () => {
     botsTabActive,
     chats,
     completedProjectIds,
-    openBot,
     openBotProject,
+    openBotProjectIds,
     projectsT,
     runningProjectIds,
   ]);
@@ -596,8 +601,10 @@ export const ProjectTabs = () => {
             onActivate={handleActivate}
             onClose={(id) => {
               if (id === CHATS_TAB_ID) handleCloseChatsTab();
-              if (id === BOTS_TAB_ID && openBotProject) {
-                closeProject(openBotProject.id);
+              if (id === BOTS_TAB_ID) {
+                for (const projectId of openBotProjectIds) {
+                  closeProject(projectId);
+                }
               }
             }}
             onDoubleClick={(project) => {

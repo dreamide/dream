@@ -8,7 +8,7 @@ import {
   fakeApiError,
 } from "@/lib/api-client-fake";
 import { createProjectConfig, DEFAULT_SETTINGS } from "@/lib/ide-defaults";
-import { shownStandaloneChatProject } from "../project-kind";
+import { shownBotProject, shownStandaloneChatProject } from "../project-kind";
 import { createCatalogActions } from "./catalog-actions";
 import { createChatActions } from "./chat-actions";
 import type { IdeState } from "./ide-store-types";
@@ -268,6 +268,54 @@ test("switching chats leaves a busy one open and closes an idle one", async () =
   giveMessage(store, third.chatId as string);
   await created(store);
   assert.equal(openIds().includes(second.projectId), false);
+});
+
+test("switching Bots leaves a busy one open and closes an idle one", async () => {
+  const { store, stopped } = createTestStore();
+  const bot = (botId: string) => ({
+    ...createProjectConfig(`/home/me/.dream/bots/${botId}`, DEFAULT_SETTINGS),
+    standalone: {
+      botId,
+      createdAt: "2026-12-02T00:00:00.000Z",
+      kind: "bot" as const,
+    },
+  });
+  const ann = bot("ann");
+  const bob = bot("bob");
+  store.setState({ closedProjects: [ann, bob] });
+  const openBots = () =>
+    store
+      .getState()
+      .projects.filter((project) => project.standalone?.kind === "bot")
+      .map((project) => project.id);
+
+  assert.equal(await store.getState().showBot(ann.id), true);
+  // Ann has a shell running: showing Bob keeps her open, unshown.
+  store.setState({ projectTerminalSessionIds: { [ann.id]: ["terminal-1"] } });
+  assert.equal(await store.getState().showBot(bob.id), true);
+  let state = store.getState();
+  assert.deepEqual(openBots().sort(), [ann.id, bob.id].sort());
+  assert.deepEqual(stopped, []);
+  assert.equal(
+    shownBotProject(state.projects, state.activeProjectId)?.id,
+    bob.id,
+  );
+
+  // On another tab, the Bots tab stands for the Bot used last.
+  state.setActiveProjectId(
+    state.projects.find((project) => !project.standalone)?.id ?? null,
+  );
+  state = store.getState();
+  assert.equal(
+    shownBotProject(state.projects, state.activeProjectId)?.id,
+    bob.id,
+  );
+
+  // Her shell exited: idle again, she closes on the next switch.
+  store.setState({ terminalStatus: { "terminal-1": "stopped" } });
+  assert.equal(await store.getState().showBot(bob.id), true);
+  assert.deepEqual(openBots(), [bob.id]);
+  assert.deepEqual(stopped, [ann.id]);
 });
 
 test("purging skips a chat whose turn still runs on the host", async () => {
