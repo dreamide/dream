@@ -223,7 +223,10 @@
     "notificationWaiting": "Needs your input in {project}",
     "workspaceCode": "Code",
     "workspaceCodeDescription": "Chat with agents and edit code in your projects",
-    "workspaces": "Workspaces"
+    "workspaces": "Workspaces",
+    "viewFinished": "Finished",
+    "viewWaiting": "Needs your input",
+    "viewWorking": "Working"
   },
   "chat": {
     "approvalExpired": "This approval has expired. Review the interrupted turn before retrying.",

@@ -113,8 +113,7 @@ written. The originals are in git history:
 - Bots view: no editor for a Bot's own MCP servers (the Host and its routes
   take them); no avatars beyond the generated default; a new Bot's model
   choices come from the home Host when creating on another; Bots on a Host
-  that is away at startup are unknown until it connects; a tab drag during
-  which the Bots tab disappears can drop at the wrong index. (was BOT-02 and
+  that is away at startup are unknown until it connects. (was BOT-02 and
   BOT-04, bots.md)
 - Bots view roster, modeled on Grok Bot: no last-message preview in a Bot's
   row (chats carry no preview; the row shows its status or the title of the
@@ -370,7 +369,8 @@ network, platform, provider or a person looking at the running app.
   (status rings, unread badges, host labels, search, row menu), the Bot
   header (breadcrumb on a run chat, Chats menu, inbox badge, Archive chat),
   the Bot's empty chat, a busy Bot kept open while another is shown, and the
-  Bots tab's status dots. No development session was running.
+  Bots view's status dot in the view switcher. No development session was
+  running.
 - Bot notifications as desktop notifications on Windows, macOS and Linux,
   from the window in front (toasts), behind and put away in the tray; a
   click opening the run chat; two desktops on one served host showing each
@@ -415,7 +415,7 @@ network, platform, provider or a person looking at the running app.
 - The open-project dialog on desktop and in a browser client: keyboard
   completion, SSH connect states, Add SSH host, Browse…, the native picker, both
   themes. (was OPEN-01, open-project-flow.md; D26-03, review-20261026.md)
-- The Chats tab end to end: creating, listing, swapping and deleting standalone
+- The Chats view end to end: creating, listing, swapping and deleting standalone
   chats, composer focus after each entry point, the refusal toast, two hosts in
   one list, and git features after `git init` in a converted chat. With two
   desktop windows, soft-delete the last Chat in one and check the other's terminal exits.

@@ -310,7 +310,7 @@ export interface ProjectIconInfo {
 
 export type ProjectStandaloneInfo =
   | {
-      /** A standalone chat's Project, in the Chats tab. */
+      /** A standalone chat's Project, in the Chats view. */
       kind: "chat";
       createdAt: string;
     }

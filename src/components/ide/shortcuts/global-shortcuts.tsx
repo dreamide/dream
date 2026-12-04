@@ -1,11 +1,7 @@
 import { useChatSearchStore } from "../chat-search";
 import { useIdeStore } from "../ide-store";
 import { showOpenProjectDialog } from "../open-project/open-project-dialog-state";
-import {
-  isOrdinaryProject,
-  shownBotProject,
-  shownStandaloneChatProject,
-} from "../project-kind";
+import { isOrdinaryProject } from "../project-kind";
 import { useStartStandaloneChat } from "../standalone-chats";
 import { useShortcut, useShortcutDispatcher } from "./shortcuts";
 
@@ -15,21 +11,14 @@ const cycleProject = (step: 1 | -1) => {
     projects: openProjects,
     setActiveProjectId,
   } = useIdeStore.getState();
-  // In tab order: the Chats tab (the shown standalone chat) comes first,
-  // then the Bots tab (the shown Bot).
-  const shownChat = shownStandaloneChatProject(openProjects, activeProjectId);
-  const shownBot = shownBotProject(openProjects, activeProjectId);
-  const projects = [
-    ...(shownChat ? [shownChat] : []),
-    ...(shownBot ? [shownBot] : []),
-    ...openProjects.filter(isOrdinaryProject),
-  ];
+  // The project tabs, in order; the Chats and Bots views are not tabs.
+  const projects = openProjects.filter(isOrdinaryProject);
   if (projects.length === 0) {
     return;
   }
   const index = projects.findIndex((project) => project.id === activeProjectId);
-  // From the new-project page, Next lands on the first tab and Previous on
-  // the last.
+  // From the new-project page, or the Chats or Bots view, Next lands on the
+  // first tab and Previous on the last.
   const nextIndex =
     index === -1
       ? step === 1

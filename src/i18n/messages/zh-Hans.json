@@ -223,7 +223,10 @@
     "notificationWaiting": "{project} 中需要你的输入",
     "workspaceCode": "代码",
     "workspaceCodeDescription": "在项目中与智能体聊天并编辑代码",
-    "workspaces": "工作区"
+    "workspaces": "工作区",
+    "viewFinished": "已完成",
+    "viewWaiting": "需要你的输入",
+    "viewWorking": "运行中"
   },
   "chat": {
     "approvalExpired": "此审批已过期。重试前请检查已中断的轮次。",

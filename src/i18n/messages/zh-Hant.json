@@ -223,7 +223,10 @@
     "notificationWaiting": "{project} 中需要你的輸入",
     "workspaceCode": "程式碼",
     "workspaceCodeDescription": "在專案中與代理聊天並編輯程式碼",
-    "workspaces": "工作區"
+    "workspaces": "工作區",
+    "viewFinished": "已完成",
+    "viewWaiting": "需要你的輸入",
+    "viewWorking": "執行中"
   },
   "chat": {
     "approvalExpired": "此核准已過期。重試前請檢查已中斷的回合。",

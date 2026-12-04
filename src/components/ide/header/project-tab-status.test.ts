@@ -4,6 +4,7 @@ import { test } from "vitest";
 import {
   chatIsAwaitingAnswer,
   getAwaitingAnswerProjectIds,
+  summarizeActivity,
 } from "./project-tab-status";
 
 const createQuestionPart = (
@@ -141,5 +142,51 @@ test("does not restore an amber state for a project with no active run", () => {
       streamingProjectIds: new Set(),
     }),
     new Set(),
+  );
+});
+
+const activityOf = ({
+  awaitingAnswer = [],
+  completed = [],
+  running = [],
+}: {
+  awaitingAnswer?: string[];
+  completed?: string[];
+  running?: string[];
+}) => ({
+  awaitingAnswer: new Set(awaitingAnswer),
+  completed: new Set(completed),
+  running: new Set(running),
+});
+
+test("summarizeActivity puts waiting on the user before finished and running", () => {
+  const activity = activityOf({
+    awaitingAnswer: ["b"],
+    completed: ["a"],
+    running: ["b", "c"],
+  });
+  assert.equal(
+    summarizeActivity(activity, ["a", "b", "c"], null),
+    "awaitingAnswer",
+  );
+  assert.equal(summarizeActivity(activity, ["a", "c"], null), "completed");
+  assert.equal(summarizeActivity(activity, ["c"], null), "running");
+  assert.equal(summarizeActivity(activity, ["d"], null), null);
+});
+
+test("summarizeActivity does not announce a finished turn on the shown Project", () => {
+  const activity = activityOf({ completed: ["shown"], running: ["other"] });
+  assert.equal(summarizeActivity(activity, ["shown"], "shown"), null);
+  assert.equal(
+    summarizeActivity(activity, ["shown", "other"], "shown"),
+    "running",
+  );
+});
+
+test("summarizeActivity still announces the shown Project waiting on the user", () => {
+  const activity = activityOf({ awaitingAnswer: ["shown"] });
+  assert.equal(
+    summarizeActivity(activity, ["shown"], "shown"),
+    "awaitingAnswer",
   );
 });

@@ -223,7 +223,10 @@
     "notificationWaiting": "{project} で入力が必要です",
     "workspaceCode": "コード",
     "workspaceCodeDescription": "プロジェクトでエージェントとチャットしてコードを編集",
-    "workspaces": "ワークスペース"
+    "workspaces": "ワークスペース",
+    "viewFinished": "完了",
+    "viewWaiting": "入力が必要です",
+    "viewWorking": "実行中"
   },
   "chat": {
     "approvalExpired": "この承認は期限切れです。再試行する前に中断されたターンを確認してください。",

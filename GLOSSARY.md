@@ -10,6 +10,21 @@ model selection. `ProjectConfig` in `src/types/ide.ts`. A project is **open**
 (in the tab strip) or **closed** (kept in the closed list so it can be
 reopened with its chats intact).
 
+## View switcher
+
+The header control that shows the **Chats view**, the **Bots view** or the
+**Code view** (`header/view-switcher.tsx`), as icons in the header after the
+back and forward arrows. The view on screen is not
+saved on its own: it follows the active Project's kind (`shellViewOf` in
+`project-kind.ts`), and with no active Project the new-project page belongs
+to the Code view. Switching shows where the user left off in that view
+(the shown standalone chat, the shown Bot, or the ordinary Project used last,
+`lastUsedOrdinaryProject`) and closes nothing. Each view carries one status
+dot for its Projects' chats, most urgent first: waiting on the user, finished
+unseen, still running (`summarizeActivity`). The Code view is the one
+with the tab strip, whose tabs are only ordinary Projects; next and previous
+project cycle those tabs.
+
 A **Project directory** is identified by its Host and normalized path. Two
 Hosts can have Projects at the same path, each with its own Chats and place
 in the open or closed list.
@@ -87,7 +102,7 @@ folder** Dream made on the chat's Host, `~/.dream/chats/<date>-<id8>-<owner>`
 (`electron/host/chat-folders.js`). The folder is created with the Project and
 refused when the root is inside a git checkout; otherwise it is an ordinary
 Project folder, so agents, terminals and checkpoints work in it unchanged.
-The Chats tab stands for the **shown** standalone chat: the active Project
+The Chats view shows the **shown** standalone chat: the active Project
 when it is one, else the open one used last (`shownStandaloneChatProject`).
 Showing another closes the other open standalone chats, except **busy** ones
 (a turn running or waiting on its user, or a shell still running), which
@@ -126,7 +141,7 @@ project of kind `bot`, whose folder is its **bot home**,
 `AGENTS.md` holding its instructions, `memory/` and `workspace/`. The bot
 project, home chat and record are written together and removed together; the
 Host keeps the home chat live and in its Project whatever a client sends, and
-the renderer never archives it. The Bots tab stands for the **shown** Bot:
+the renderer never archives it. The Bots view shows the **shown** Bot:
 the active Project when it is a bot project, else the open one used last
 (`shownBotProject`). Showing another closes the other open bot projects
 except busy ones, which keep working unshown, as standalone chats do
@@ -340,7 +355,7 @@ the store or the save scheduler would notice.
 
 Revealing an existing Chat resolves its ID against the current document after
 any required Host reach. Search may reopen its Project and restore a deleted
-Chat. The Chats tab may swap standalone Projects. Notifications and navigation
+Chat. The Chats view may swap standalone Projects. Notifications and navigation
 history visit live Chats in open Projects. The Project and Chat become active
 in one published document, so the navigation history records one visit.
 

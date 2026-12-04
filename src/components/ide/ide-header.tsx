@@ -6,8 +6,8 @@ import { useChatSearchStore } from "./chat-search";
 import { HistoryNavButtons } from "./header/history-nav-buttons";
 import { ProjectTabs } from "./header/project-tabs";
 import { HeaderUpdateButton } from "./header/update-button";
+import { ViewSwitcher } from "./header/view-switcher";
 import { WindowControls } from "./header/window-controls";
-import { WorkspaceSwitcher } from "./header/workspace-switcher";
 import { useIdeStore } from "./ide-store";
 import { useShortcutTitle } from "./shortcuts/shortcut-keys";
 
@@ -45,10 +45,11 @@ export const IdeHeader = () => {
           )}
         />
 
-        <WorkspaceSwitcher />
-
         {/* Back and forward through projects and chats. */}
         <HistoryNavButtons />
+
+        {/* Chats, Bots and Code. */}
+        <ViewSwitcher />
 
         <ProjectTabs />
 

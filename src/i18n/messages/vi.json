@@ -223,7 +223,10 @@
     "notificationWaiting": "Cần bạn phản hồi trong {project}",
     "workspaceCode": "Mã",
     "workspaceCodeDescription": "Trò chuyện với agent và sửa mã trong dự án của bạn",
-    "workspaces": "Không gian làm việc"
+    "workspaces": "Không gian làm việc",
+    "viewFinished": "Đã xong",
+    "viewWaiting": "Cần bạn phản hồi",
+    "viewWorking": "Đang chạy"
   },
   "chat": {
     "approvalExpired": "Yêu cầu phê duyệt này đã hết hạn. Hãy kiểm tra lượt bị gián đoạn trước khi thử lại.",

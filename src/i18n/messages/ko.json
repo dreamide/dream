@@ -223,7 +223,10 @@
     "notificationWaiting": "{project}에서 입력이 필요함",
     "workspaceCode": "코드",
     "workspaceCodeDescription": "프로젝트에서 에이전트와 채팅하고 코드를 편집",
-    "workspaces": "워크스페이스"
+    "workspaces": "워크스페이스",
+    "viewFinished": "완료됨",
+    "viewWaiting": "입력이 필요합니다",
+    "viewWorking": "작업 중"
   },
   "chat": {
     "approvalExpired": "이 승인 요청은 만료되었습니다. 다시 시도하기 전에 중단된 턴을 확인하세요.",

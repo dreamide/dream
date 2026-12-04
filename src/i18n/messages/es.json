@@ -223,7 +223,10 @@
     "notificationWaiting": "Necesita tu respuesta en {project}",
     "workspaceCode": "Código",
     "workspaceCodeDescription": "Chatea con agentes y edita código en tus proyectos",
-    "workspaces": "Espacios de trabajo"
+    "workspaces": "Espacios de trabajo",
+    "viewFinished": "Terminado",
+    "viewWaiting": "Necesita tu respuesta",
+    "viewWorking": "Trabajando"
   },
   "chat": {
     "approvalExpired": "Esta aprobación ha caducado. Revisa el turno interrumpido antes de reintentarlo.",

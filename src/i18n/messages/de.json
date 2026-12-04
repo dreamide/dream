@@ -223,7 +223,10 @@
     "notificationWaiting": "Benötigt deine Eingabe in {project}",
     "workspaceCode": "Code",
     "workspaceCodeDescription": "Mit Agenten in deinen Projekten chatten und Code bearbeiten",
-    "workspaces": "Arbeitsbereiche"
+    "workspaces": "Arbeitsbereiche",
+    "viewFinished": "Fertig",
+    "viewWaiting": "Wartet auf deine Eingabe",
+    "viewWorking": "Arbeitet"
   },
   "chat": {
     "approvalExpired": "Diese Freigabe ist abgelaufen. Prüfe den unterbrochenen Durchlauf vor einem erneuten Versuch.",

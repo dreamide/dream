@@ -140,3 +140,36 @@ export const getAwaitingAnswerProjectIds = ({
       )
       .map((chat) => chat.projectId),
   );
+
+/** Which Projects have a chat in each state, by Project id. */
+export interface ProjectActivity {
+  /** A running chat is waiting on the user's answer. */
+  awaitingAnswer: ReadonlySet<string>;
+  /** A chat finished a turn the user has not seen yet. */
+  completed: ReadonlySet<string>;
+  /** A chat is running, here or on its Host. */
+  running: ReadonlySet<string>;
+}
+
+/** The one state a group of Projects announces, most urgent first. */
+export type ActivitySummary = "awaitingAnswer" | "completed" | "running" | null;
+
+/**
+ * What a group of Projects announces: one waiting on the user outranks one
+ * that finished unseen, which outranks one still running. `shownId` is the
+ * Project on screen, whose finished turn has nothing to announce.
+ */
+export const summarizeActivity = (
+  activity: ProjectActivity,
+  projectIds: Iterable<string>,
+  shownId: string | null,
+): ActivitySummary => {
+  let completed = false;
+  let running = false;
+  for (const id of projectIds) {
+    if (activity.awaitingAnswer.has(id)) return "awaitingAnswer";
+    if (id !== shownId && activity.completed.has(id)) completed = true;
+    if (activity.running.has(id)) running = true;
+  }
+  return completed ? "completed" : running ? "running" : null;
+};
