@@ -8,6 +8,7 @@ import {
   fakeApiError,
 } from "@/lib/api-client-fake";
 import { createProjectConfig, DEFAULT_SETTINGS } from "@/lib/ide-defaults";
+import { shownStandaloneChatProject } from "../project-kind";
 import { createCatalogActions } from "./catalog-actions";
 import { createChatActions } from "./chat-actions";
 import type { IdeState } from "./ide-store-types";
@@ -223,6 +224,50 @@ test("deleting a standalone chat closes its project; purging it removes the proj
     false,
   );
   assert.equal(persisted(), 1);
+});
+
+test("switching chats leaves a busy one open and closes an idle one", async () => {
+  const { store, stopped } = createTestStore();
+
+  const first = await created(store);
+  giveMessage(store, first.chatId as string);
+  const second = await created(store);
+  giveMessage(store, second.chatId as string);
+  // The second gets a terminal before the switch: it stays open, unshown.
+  store.setState({
+    projectTerminalSessionIds: { [second.projectId]: ["terminal-1"] },
+  });
+  const third = await created(store);
+
+  let state = store.getState();
+  const openIds = () =>
+    store
+      .getState()
+      .projects.filter((project) => project.standalone)
+      .map((project) => project.id);
+  assert.deepEqual(openIds(), [second.projectId, third.projectId]);
+  assert.deepEqual(stopped, [first.projectId]);
+  assert.equal(state.activeProjectId, third.projectId);
+  assert.equal(
+    shownStandaloneChatProject(state.projects, state.activeProjectId)?.id,
+    third.projectId,
+  );
+
+  // On another tab, the Chats tab stands for the one used last.
+  state.setActiveProjectId(
+    state.projects.find((project) => !project.standalone)?.id ?? null,
+  );
+  state = store.getState();
+  assert.equal(
+    shownStandaloneChatProject(state.projects, state.activeProjectId)?.id,
+    third.projectId,
+  );
+
+  // Its shell exited: idle again, the second closes on the next switch.
+  store.setState({ terminalStatus: { "terminal-1": "stopped" } });
+  giveMessage(store, third.chatId as string);
+  await created(store);
+  assert.equal(openIds().includes(second.projectId), false);
 });
 
 test("purging skips a chat whose turn still runs on the host", async () => {

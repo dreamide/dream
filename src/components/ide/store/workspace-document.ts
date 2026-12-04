@@ -34,7 +34,11 @@ import {
   projectDirectoryKey,
   sanitizeProjectUiForChats,
 } from "../../../../electron/shared/persisted-state-codec.js";
-import { isBotProject, isStandaloneChatProject } from "../project-kind";
+import {
+  isBotProject,
+  isStandaloneChatProject,
+  shownStandaloneChatProject,
+} from "../project-kind";
 
 export interface WorkspaceDocument {
   activeProjectId: string | null;
@@ -333,10 +337,17 @@ export const settle = (
     },
   );
 
+  // A shown standalone chat that closed hands over to another open one, a
+  // busy chat working unshown, before any other Project.
+  const closedShownChat = closedStandalone.some(
+    (project) => project.id === doc.activeProjectId,
+  );
   const activeProjectId =
     doc.activeProjectId === null
       ? null
-      : ensureActiveProject(projects, doc.activeProjectId);
+      : ((closedShownChat
+          ? shownStandaloneChatProject(projects, null)?.id
+          : null) ?? ensureActiveProject(projects, doc.activeProjectId));
 
   return {
     activeProjectId,
@@ -367,6 +378,12 @@ export interface OpenProjectOptions {
    */
   worktree?: ProjectWorktreeInfo | null;
   replaceWorktree?: boolean;
+  /**
+   * Open standalone projects to leave open when a standalone project is
+   * shown: busy standalone chats (a turn running or waiting, a terminal),
+   * which keep working unshown.
+   */
+  keepOpen?: ReadonlySet<string>;
 }
 
 /**
@@ -381,7 +398,8 @@ export const openProject = (
   options: OpenProjectOptions = {},
 ): { doc: WorkspaceDocument; chatId: string | null; projectId: string } => {
   // A known standalone project, however it is opened, closes the other open
-  // one of its kind: the Chats tab and the Bots tab each stand for one.
+  // ones of its kind, except those in `keepOpen`: the Chats tab and the Bots
+  // tab each stand for one.
   const known = allProjectsOf(doc).find(
     (project) =>
       directoryOf(project) ===
@@ -390,7 +408,11 @@ export const openProject = (
   if (known?.standalone) {
     const kind = known.standalone.kind;
     for (const project of doc.projects) {
-      if (project.id !== known.id && project.standalone?.kind === kind) {
+      if (
+        project.id !== known.id &&
+        project.standalone?.kind === kind &&
+        !options.keepOpen?.has(project.id)
+      ) {
         doc = moveProjectToClosed(doc, settings, project.id);
       }
     }
@@ -522,7 +544,10 @@ export const closeProject = (
 // Standalone projects (GLOSSARY.md, Standalone chat)
 // ---------------------------------------------------------------------------
 
-type OpenStandaloneOptions = Pick<OpenProjectOptions, "hostId" | "create">;
+type OpenStandaloneOptions = Pick<
+  OpenProjectOptions,
+  "hostId" | "create" | "keepOpen"
+>;
 
 /** Which tab a standalone project belongs to: the Chats tab or the Bots tab. */
 type StandaloneKind = NonNullable<ProjectConfig["standalone"]>["kind"];
@@ -530,8 +555,9 @@ type StandaloneKind = NonNullable<ProjectConfig["standalone"]>["kind"];
 /**
  * Shows the standalone project at `path` on `hostId`, opening it (or
  * creating it with `create`), and closes every other open standalone
- * project of its kind: at most one of each is open, and the Chats tab or
- * the Bots tab stands for it.
+ * project of its kind except those in `keepOpen`: the Chats tab or the Bots
+ * tab stands for the one shown, and busy standalone chats keep working
+ * unshown until a later switch finds them idle.
  */
 const openStandaloneProject = (
   doc: WorkspaceDocument,
@@ -545,7 +571,9 @@ const openStandaloneProject = (
   const closedProjectIds = doc.projects
     .filter(
       (project) =>
-        project.standalone?.kind === kind && directoryOf(project) !== directory,
+        project.standalone?.kind === kind &&
+        directoryOf(project) !== directory &&
+        !options.keepOpen?.has(project.id),
     )
     .map((project) => project.id);
   let next = doc;
@@ -770,8 +798,10 @@ export const restore = (
 
 /**
  * Keeps one open standalone project of each kind, the active one where it
- * is of that kind, else the last; the others are closed. A saved workspace
- * from before the kinds were apart may hold more.
+ * is of that kind, else the standalone chat used last (or the last Bot); the
+ * others are closed. Busy standalone chats left open when the app quit
+ * close here, and a saved workspace from before the kinds were apart may
+ * hold more.
  */
 const oneOpenPerStandaloneKind = ({
   activeProjectId,
@@ -788,6 +818,8 @@ const oneOpenPerStandaloneKind = ({
     if (keep.get(kind) === activeProjectId) continue;
     keep.set(kind, project.id);
   }
+  const shownChat = shownStandaloneChatProject(projects, activeProjectId);
+  if (shownChat) keep.set("chat", shownChat.id);
   const closing = projects.filter(
     (project) =>
       project.standalone && keep.get(project.standalone.kind) !== project.id,
@@ -1168,12 +1200,13 @@ export const revealChat = (
   doc: WorkspaceDocument,
   settings: AppSettings,
   target: NonNullable<ReturnType<typeof chatDestination>>,
+  keepOpen?: ReadonlySet<string>,
 ) => {
   const { chat, project, open } = target;
   let next =
     chat.deletedAt === null ? doc : restoreChats(doc, settings, [chat.id]);
   if (project.standalone || !open) {
-    const options = { hostId: getProjectHostId(project) };
+    const options = { hostId: getProjectHostId(project), keepOpen };
     const opened = project.standalone
       ? openStandaloneProject(
           next,

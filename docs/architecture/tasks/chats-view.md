@@ -89,7 +89,7 @@ before the host removes the folder.
 
 ## CV-03: Busy chats keep running in the background
 
-Status: proposed
+Status: done
 
 Problem and trigger: showing another standalone chat closes the open one, and
 closing a Project stops its terminals. A sidebar makes switching constant.
@@ -106,7 +106,16 @@ Completion criteria:
 - An idle chat's Project closes on the next switch.
 - Workspace document tests cover both; typecheck, lint and tests pass.
 
-Validation: pending.
+Validation: `pnpm check` passes. Workspace test: `keepOpen` leaves a busy
+project open and the next switch closes it once idle. Store test: a chat with a
+terminal stays open across a switch, an idle one closes and has its terminals
+stopped, and the Chats tab stands for the active or last-used one. Closing the
+Chats tab closes every open standalone chat. Reviewed by GPT-6.2 Sol; fixed:
+`openProject` had its own close rule that ignored `keepOpen` when showing an
+existing chat; a background chat's completion dot was hidden while the Chats
+tab was active; an exited shell kept a chat busy; startup and closing the shown
+chat now pick the most recently used standalone chat (instants compared, later
+in the list on a tie). Regression tests added for each.
 
 Remaining/deferred: none yet.
 

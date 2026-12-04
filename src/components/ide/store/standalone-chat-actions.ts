@@ -1,15 +1,22 @@
 // Standalone chats (GLOSSARY.md, Standalone chat): creating one, with its
-// chat folder made on its Host, and showing one. At most one standalone
-// project is open; showing another closes it the way closing a tab does,
-// terminals included. A Bot's Project is shown the same way, one at a time,
-// apart from the standalone chat's.
+// chat folder made on its Host, and showing one. Showing one closes the
+// other open standalone chats the way closing a tab does, terminals
+// included, except busy ones, which keep working unshown. A Bot's Project
+// is shown one at a time, apart from the standalone chats.
 import { apiClient } from "@/lib/api-client";
 import { LOCAL_HOST_ID } from "@/lib/host-routing";
 import type { ProjectConfig } from "@/types/ide";
 import { getProjectHostId } from "../../../../electron/shared/persisted-state-codec.js";
+import {
+  type ChatActivityState,
+  isChatRunning,
+  isChatWaitingOnUser,
+} from "../chat-activity";
 import { chatTurnOutcomes } from "../chat-turn-outcome";
+import { isStandaloneChatProject } from "../project-kind";
 import { createHostReach, type HostReach } from "./host-reach";
 import type {
+  IdeState,
   IdeStoreGet,
   IdeStoreSet,
   StoreActionDependencies,
@@ -20,6 +27,41 @@ import {
   type TerminalSessionOwner,
 } from "./terminal-actions";
 import * as workspace from "./workspace-document";
+
+/**
+ * The open standalone chat projects that are busy: a chat of theirs runs a
+ * turn or waits on its user, here or on the host, or a shell of theirs is
+ * still running. Showing another standalone chat leaves them open.
+ */
+export const busyStandaloneChatProjectIds = (
+  state: ChatActivityState &
+    Pick<
+      IdeState,
+      "chats" | "projects" | "projectTerminalSessionIds" | "terminalStatus"
+    >,
+): Set<string> => {
+  const open = new Set(
+    state.projects.filter(isStandaloneChatProject).map((project) => project.id),
+  );
+  const busy = new Set<string>();
+  for (const projectId of open) {
+    // A session with no status yet is still starting.
+    const sessions = state.projectTerminalSessionIds[projectId] ?? [];
+    if (sessions.some((id) => state.terminalStatus[id] !== "stopped")) {
+      busy.add(projectId);
+    }
+  }
+  for (const chat of state.chats) {
+    if (
+      open.has(chat.projectId) &&
+      chat.deletedAt === null &&
+      (isChatRunning(state, chat.id) || isChatWaitingOnUser(state, chat.id))
+    ) {
+      busy.add(chat.projectId);
+    }
+  }
+  return busy;
+};
 
 /** The standalone chat actions in the store (`IdeState`). */
 export interface StandaloneChatActions {
@@ -78,6 +120,7 @@ export const createStandaloneChatActions = (
       {
         create,
         hostId,
+        keepOpen: busyStandaloneChatProjectIds(state),
       },
     );
     void commitWorkspaceRemoval(set, terminals, removal);

@@ -30,7 +30,11 @@ import {
 } from "../chat-activity";
 import { useChatTurnOutcomes } from "../chat-turn-outcome";
 import { useIdeStore } from "../ide-store";
-import { isBotProject, isStandaloneChatProject } from "../project-kind";
+import {
+  isBotProject,
+  isStandaloneChatProject,
+  shownStandaloneChatProject,
+} from "../project-kind";
 import { useHostChoices } from "../ssh/use-host-choices";
 import { CHATS_TAB_ID, useOpenChatsTab } from "../standalone-chats";
 import {
@@ -157,9 +161,10 @@ export const ProjectTabs = () => {
     () => openProjects.filter((project) => !project.standalone),
     [openProjects],
   );
+  const activeProjectId = useIdeStore((s) => s.activeProjectId);
   const openStandalone = useMemo(
-    () => openProjects.find(isStandaloneChatProject) ?? null,
-    [openProjects],
+    () => shownStandaloneChatProject(openProjects, activeProjectId),
+    [activeProjectId, openProjects],
   );
   const openBotProject = useMemo(
     () => openProjects.find(isBotProject) ?? null,
@@ -176,7 +181,6 @@ export const ProjectTabs = () => {
       ),
     [closedProjects, openProjects],
   );
-  const activeProjectId = useIdeStore((s) => s.activeProjectId);
   const chatsTabActive =
     openStandalone !== null && openStandalone.id === activeProjectId;
   const botsTabActive =
@@ -269,15 +273,22 @@ export const ProjectTabs = () => {
   );
 
   const chatsTabItem = useMemo<ProjectTabItem | null>(() => {
-    // The Chats tab stands for the open standalone project; closing that
-    // closes the tab, and starting or showing a chat brings it back.
+    // The Chats tab stands for the shown standalone chat, with busy ones
+    // working unshown beside it; closing the tab closes them all, and
+    // starting or showing a chat brings it back.
     if (!openStandalone) return null;
-    const anyStandalone = (ids: Set<string>) => {
-      for (const id of standaloneProjectIds) if (ids.has(id)) return true;
+    const anyStandalone = (ids: Set<string>, except: string | null = null) => {
+      for (const id of standaloneProjectIds)
+        if (id !== except && ids.has(id)) return true;
       return false;
     };
     const awaitingAnswer = anyStandalone(awaitingAnswerProjectIds);
-    const completed = !chatsTabActive && anyStandalone(completedProjectIds);
+    // Shown, the chat on screen has nothing to announce; one that finished
+    // unshown still does.
+    const completed = anyStandalone(
+      completedProjectIds,
+      chatsTabActive ? openStandalone.id : null,
+    );
     const activeChatPalette =
       chats.find(
         (chat) =>
@@ -522,9 +533,13 @@ export const ProjectTabs = () => {
     [openBotProject, openProjects, openStandalone, projects, setProjects],
   );
 
+  // Closing the Chats tab closes every open standalone chat, the busy ones
+  // working unshown included.
   const handleCloseChatsTab = useCallback(() => {
-    if (openStandalone) closeProject(openStandalone.id);
-  }, [closeProject, openStandalone]);
+    for (const project of openProjects.filter(isStandaloneChatProject)) {
+      closeProject(project.id);
+    }
+  }, [closeProject, openProjects]);
 
   const handleActivate = useCallback(
     (id: string) => {

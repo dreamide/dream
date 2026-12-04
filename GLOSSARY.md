@@ -87,9 +87,13 @@ folder** Dream made on the chat's Host, `~/.dream/chats/<date>-<id8>-<owner>`
 (`electron/host/chat-folders.js`). The folder is created with the Project and
 refused when the root is inside a git checkout; otherwise it is an ordinary
 Project folder, so agents, terminals and checkpoints work in it unchanged.
-At most one standalone project of kind `chat` is open, and the Chats tab
-stands for it.
-Showing another closes it (`store/standalone-chat-actions.ts`). A new chat
+The Chats tab stands for the **shown** standalone chat: the active Project
+when it is one, else the open one used last (`shownStandaloneChatProject`).
+Showing another closes the other open standalone chats, except **busy** ones
+(a turn running or waiting on its user, or a shell still running), which
+keep working unshown until a later switch finds them idle
+(`busyStandaloneChatProjectIds`, `store/standalone-chat-actions.ts`).
+Startup keeps one open. A new chat
 gets a chat folder of its own; a chat branched from one joins its Project
 and shares its folder. A standalone
 project closes when its last live chat is deleted, and is removed when its

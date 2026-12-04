@@ -4,7 +4,7 @@ import { showOpenProjectDialog } from "../open-project/open-project-dialog-state
 import {
   isBotProject,
   isOrdinaryProject,
-  isStandaloneChatProject,
+  shownStandaloneChatProject,
 } from "../project-kind";
 import { useStartStandaloneChat } from "../standalone-chats";
 import { useShortcut, useShortcutDispatcher } from "./shortcuts";
@@ -15,9 +15,10 @@ const cycleProject = (step: 1 | -1) => {
     projects: openProjects,
     setActiveProjectId,
   } = useIdeStore.getState();
-  // In tab order: the Chats tab (the open standalone project) comes first.
+  // In tab order: the Chats tab (the shown standalone chat) comes first.
+  const shownChat = shownStandaloneChatProject(openProjects, activeProjectId);
   const projects = [
-    ...openProjects.filter(isStandaloneChatProject),
+    ...(shownChat ? [shownChat] : []),
     ...openProjects.filter(isBotProject),
     ...openProjects.filter(isOrdinaryProject),
   ];

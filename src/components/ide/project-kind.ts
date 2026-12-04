@@ -23,3 +23,31 @@ export const isBotProject = <T extends WithStandalone>(
 export const isOrdinaryProject = (
   project: WithStandalone | null | undefined,
 ): boolean => !project?.standalone;
+
+/**
+ * The open standalone chat project the Chats tab stands for: the active
+ * Project when it is one, else the one used last. Busy standalone chats stay
+ * open unshown, so more than one can be open.
+ */
+export const shownStandaloneChatProject = <
+  T extends WithStandalone & Pick<ProjectConfig, "id" | "lastUsedAt">,
+>(
+  projects: readonly T[],
+  activeProjectId: string | null,
+): OfKind<T, "chat"> | null => {
+  let shown: OfKind<T, "chat"> | null = null;
+  let shownAt = Number.NEGATIVE_INFINITY;
+  for (const project of projects) {
+    if (!isStandaloneChatProject(project)) continue;
+    if (project.id === activeProjectId) return project;
+    // Saved times may carry offsets: compare instants. On a tie, or with no
+    // time, the later one in the list wins.
+    const usedAt = Date.parse(project.lastUsedAt ?? "");
+    const at = Number.isFinite(usedAt) ? usedAt : Number.NEGATIVE_INFINITY;
+    if (!shown || at >= shownAt) {
+      shown = project;
+      shownAt = at;
+    }
+  }
+  return shown;
+};

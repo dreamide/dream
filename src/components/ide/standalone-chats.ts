@@ -8,9 +8,12 @@ import { getApiErrorMessage } from "@/lib/api-client";
 import type { ChatConfig, ProjectConfig } from "@/types/ide";
 import { byPinnedThenRecent } from "./ide-state";
 import { useIdeStore } from "./ide-store";
-import { isStandaloneChatProject } from "./project-kind";
+import {
+  isStandaloneChatProject,
+  shownStandaloneChatProject,
+} from "./project-kind";
 
-/** The Chats tab's id in the tab strip; it stands for the open standalone project. */
+/** The Chats tab's id in the tab strip; it stands for the shown standalone chat. */
 export const CHATS_TAB_ID = "standalone-chats";
 
 /** Every standalone project, open or closed, by id. */
@@ -60,14 +63,17 @@ export const useStartStandaloneChat = () => {
 };
 
 /**
- * What activating the Chats tab shows: the open standalone project, else
+ * What activating the Chats tab shows: the shown standalone chat, else
  * the most recent standalone chat, else a new one on the local Host.
  */
 export const useOpenChatsTab = () => {
   const startChat = useStartStandaloneChat();
   return useCallback(async () => {
     const state = useIdeStore.getState();
-    const open = state.projects.find(isStandaloneChatProject);
+    const open = shownStandaloneChatProject(
+      state.projects,
+      state.activeProjectId,
+    );
     if (open) {
       state.setActiveProjectId(open.id);
       return;

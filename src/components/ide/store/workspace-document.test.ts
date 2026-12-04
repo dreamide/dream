@@ -811,6 +811,93 @@ test("a new standalone project opens with a first chat, its draft", () => {
   assert.equal(doc.activeProjectId, projectId);
 });
 
+test("showing a standalone project leaves the busy ones it is told to keep open", () => {
+  const first = workspace.showStandaloneProject(
+    emptyDoc(),
+    SETTINGS,
+    "/chats/a",
+    { create: standalone() },
+  );
+  const second = workspace.showStandaloneProject(
+    first.doc,
+    SETTINGS,
+    "/chats/b",
+    { create: standalone(), keepOpen: new Set([first.projectId]) },
+  );
+
+  assertInvariant(second.doc);
+  assert.deepEqual(second.closedProjectIds, []);
+  assert.equal(second.doc.activeProjectId, second.projectId);
+  assert.deepEqual(
+    second.doc.projects.map((project) => project.id),
+    [first.projectId, second.projectId],
+  );
+
+  // Idle by the next switch, the first closes; the second, kept, stays.
+  const third = workspace.showStandaloneProject(
+    second.doc,
+    SETTINGS,
+    "/chats/c",
+    { create: standalone(), keepOpen: new Set([second.projectId]) },
+  );
+  assertInvariant(third.doc);
+  assert.deepEqual(third.closedProjectIds, [first.projectId]);
+});
+
+test("showing an existing standalone chat keeps the busy one open too", () => {
+  const first = workspace.showStandaloneProject(
+    emptyDoc(),
+    SETTINGS,
+    "/chats/a",
+    { create: standalone() },
+  );
+  const second = workspace.showStandaloneProject(
+    first.doc,
+    SETTINGS,
+    "/chats/b",
+    { create: standalone() },
+  );
+
+  // Back to the first, which already exists, while the second is busy.
+  const back = workspace.showStandaloneProject(
+    second.doc,
+    SETTINGS,
+    "/chats/a",
+    { keepOpen: new Set([second.projectId]) },
+  );
+
+  assertInvariant(back.doc);
+  assert.deepEqual(back.closedProjectIds, []);
+  assert.equal(back.doc.activeProjectId, first.projectId);
+  assert.ok(back.doc.projects.some((item) => item.id === second.projectId));
+});
+
+test("deleting the shown standalone chat hands over to an open busy one", () => {
+  const { doc: base } = workspace.openProject(
+    emptyDoc(),
+    SETTINGS,
+    "/workspace/app",
+  );
+  const busy = workspace.showStandaloneProject(base, SETTINGS, "/chats/a", {
+    create: standalone(),
+  });
+  const shown = workspace.showStandaloneProject(
+    busy.doc,
+    SETTINGS,
+    "/chats/b",
+    { create: standalone(), keepOpen: new Set([busy.projectId]) },
+  );
+
+  const { doc } = workspace.deleteChat(
+    shown.doc,
+    SETTINGS,
+    shown.chatId as string,
+  );
+
+  assertInvariant(doc);
+  assert.equal(doc.activeProjectId, busy.projectId);
+});
+
 test("showing a standalone project closes the other open one, with its chats", () => {
   const { doc: base, projectId: plainId } = workspace.openProject(
     emptyDoc(),
