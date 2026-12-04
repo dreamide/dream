@@ -93,7 +93,11 @@ Showing another closes the other open standalone chats, except **busy** ones
 (a turn running or waiting on its user, or a shell still running), which
 keep working unshown until a later switch finds them idle
 (`busyStandaloneChatProjectIds`, `store/standalone-chat-actions.ts`).
-Startup keeps one open. A new chat
+Startup keeps one open. The shown standalone chat renders as the **Chats
+view**: the **Chats sidebar** (`chats/chats-sidebar.tsx`, mounted by the
+shell, listing every Host's standalone chats under date headings) beside the
+chat, with no side nav or Git, and the right rail only once the chat folder
+holds a file or a terminal, browser tab or panel is open. A new chat
 gets a chat folder of its own; a chat branched from one joins its Project
 and shares its folder. A standalone
 project closes when its last live chat is deleted, and is removed when its

@@ -7,6 +7,7 @@ import { expect, test, vi } from "vitest";
 import { createStore } from "zustand/vanilla";
 import { createFakeApiClient } from "@/lib/api-client-fake";
 import { createProjectConfig, DEFAULT_SETTINGS } from "@/lib/ide-defaults";
+import type { ProjectConfig } from "@/types/ide";
 import { createFileEditorSessions } from "../file-editor-session";
 import type { RightPanelView } from "../ide-types";
 import type { IdeState } from "./ide-store-types";
@@ -14,9 +15,10 @@ import { createPanelActions } from "./panel-actions";
 
 const createTestStore = (
   ui: { rightPanelOpen?: boolean; rightPanelView?: RightPanelView } = {},
+  standalone: ProjectConfig["standalone"] = null,
 ) => {
   const base = createProjectConfig("/work/app", DEFAULT_SETTINGS);
-  const project = { ...base, ui: { ...base.ui, ...ui } };
+  const project = { ...base, standalone, ui: { ...base.ui, ...ui } };
   const fileEditor = createFileEditorSessions({
     api: createFakeApiClient({
       readProjectFile: ({ filePath }) => ({
@@ -195,4 +197,22 @@ test("a path outside the project, or an unknown project, opens nothing", () => {
   expect(store.getState().projects[0]?.ui.rightPanelOpen).toBe(
     project.ui.rightPanelOpen,
   );
+});
+
+test("a standalone project shows its files where Git was asked for", () => {
+  const chat = createTestStore(
+    { rightPanelView: "git" },
+    { createdAt: "2026-12-01T00:00:00.000Z", kind: "chat" },
+  );
+  chat.store.getState().toggleRightPanel(chat.project.id);
+  expect(chat.panel()).toEqual({
+    rightPanelOpen: true,
+    rightPanelView: "explorer",
+  });
+  chat.store.getState().showRightPanelView(chat.project.id, "git");
+  expect(chat.panel().rightPanelView).toBe("explorer");
+
+  const ordinary = createTestStore({ rightPanelView: "git" });
+  ordinary.store.getState().toggleRightPanel(ordinary.project.id);
+  expect(ordinary.panel().rightPanelView).toBe("git");
 });

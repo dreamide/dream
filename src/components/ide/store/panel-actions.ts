@@ -108,12 +108,18 @@ export const createPanelActions = (
 
   const showRightPanelView: PanelActions["showRightPanelView"] = (
     projectId,
-    view,
+    requested,
     options = {},
   ) => {
     const state = get();
     const project = state.projects.find((item) => item.id === projectId);
     if (!project) return;
+    // A standalone project (a chat's or a Bot's folder) has no Git panel:
+    // a request for it, or a saved Git view, shows its files.
+    const view =
+      requested === "git" && project.standalone !== null
+        ? "explorer"
+        : requested;
 
     const { rightPanelOpen, rightPanelView } = project.ui;
     const gitTab =

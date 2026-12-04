@@ -1,28 +1,10 @@
-import {
-  Archive,
-  FolderInput,
-  FolderTree,
-  FolderX,
-  MessageSquarePlus,
-  Pin,
-  PinOff,
-} from "lucide-react";
+import { Archive, FolderTree, FolderX, Pin, PinOff } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { SearchInput } from "@/components/ui/search-input";
-import { Spinner } from "@/components/ui/spinner";
-import { StatusDot } from "@/components/ui/status-dot";
-import { getClientPlatform } from "@/lib/connections/platform";
-import { LOCAL_HOST_ID } from "@/lib/host-routing";
 import { cn } from "@/lib/utils";
 import type {
   ChatConfig,
@@ -39,17 +21,13 @@ import {
   selectChatActivity,
 } from "./chat-activity";
 import { ChatHistoryList } from "./chat-history-list";
+import { ChatStatusIndicator } from "./chat-status-indicator";
 import { useChatTurnOutcomes } from "./chat-turn-outcome";
 import { RemoveWorktreeDialog } from "./git-actions/remove-worktree-dialog";
 import { byPinnedThenRecent, normalizeProjectPathKey } from "./ide-state";
 import { useIdeStore } from "./ide-store";
-import { isBotProject, isStandaloneChatProject } from "./project-kind";
+import { isBotProject } from "./project-kind";
 import { projectResourceKey, useProjectResource } from "./project-resources";
-import { useHostChoices } from "./ssh/use-host-choices";
-import {
-  standaloneProjectsById,
-  useStartStandaloneChat,
-} from "./standalone-chats";
 
 type WorktreeRepoPaths = { mainWorktreePath: string; repoRoot: string };
 
@@ -86,6 +64,10 @@ const useAppManagedWorktrees = (project: ProjectConfig, visible: boolean) => {
   return { loading: resource.loading, repoPaths, worktrees };
 };
 
+/**
+ * A Project's or a Bot's chat history, shown over its workspace. Standalone
+ * chats have the Chats sidebar instead (chats/chats-sidebar.tsx).
+ */
 export const ProjectSidebar = ({
   className,
   onChatSelect,
@@ -102,7 +84,6 @@ export const ProjectSidebar = ({
   const projectsT = useTranslations("projects");
   const panelsT = useTranslations("panels");
   const worktreeT = useTranslations("worktrees");
-  const sshT = useTranslations("sshHosts");
   const relativeTimeFormatter = useMemo(
     () =>
       new Intl.RelativeTimeFormat(locale, { numeric: "auto", style: "narrow" }),
@@ -113,35 +94,9 @@ export const ProjectSidebar = ({
     (s) => s.projects.find((item) => item.id === project.id)?.ui ?? project.ui,
   );
   const setActiveChatId = useIdeStore((s) => s.setActiveChatId);
-  const revealChat = useIdeStore((s) => s.revealChat);
-  const promoteStandaloneChat = useIdeStore((s) => s.promoteStandaloneChat);
-  const openProjects = useIdeStore((s) => s.projects);
-  const closedProjects = useIdeStore((s) => s.closedProjects);
-  const hosts = useIdeStore((s) => s.hosts);
-  const hostChoices = useHostChoices();
-  const startStandaloneChat = useStartStandaloneChat();
-  // A standalone chat's sidebar is the Chats tab's: the standalone chats
-  // of every Host. A Bot's lists its own chats, like any Project.
-  const standaloneChat = isStandaloneChatProject(project);
   // A Bot's sidebar lists every Bot above its chats.
   const bot = useBotOfProject(isBotProject(project) ? project.id : null);
   const botsT = useTranslations("bots");
-  const standaloneProjects = useMemo(
-    () =>
-      standaloneChat
-        ? standaloneProjectsById(openProjects, closedProjects)
-        : null,
-    [closedProjects, openProjects, standaloneChat],
-  );
-  const hostLabels = useMemo(
-    () => new Map(hostChoices.map((host) => [host.id, host.label])),
-    [hostChoices],
-  );
-  /** Hosts a standalone chat can be started on besides this machine. */
-  const otherConnectedHosts = useMemo(
-    () => hostChoices.filter((host) => hosts[host.id]?.state === "connected"),
-    [hostChoices, hosts],
-  );
   const activity = useIdeStore(useShallow(selectChatActivity));
   const unreadChatIds = useChatTurnOutcomes((s) => s.unread);
   const titleGeneratingChatIds = useIdeStore((s) => s.titleGeneratingChatIds);
@@ -162,26 +117,16 @@ export const ProjectSidebar = ({
   const activeProjectChats = useMemo<ChatConfig[]>(() => {
     return allChats
       .filter(
-        (chat) =>
-          chat.deletedAt === null &&
-          (standaloneProjects
-            ? standaloneProjects.has(chat.projectId)
-            : chat.projectId === project.id),
+        (chat) => chat.deletedAt === null && chat.projectId === project.id,
       )
       .sort(byPinnedThenRecent);
-  }, [allChats, project.id, standaloneProjects]);
+  }, [allChats, project.id]);
 
   const activeChatId = projectUi.activeChatId;
 
   const handleChatSelect = useCallback(
-    (chat: ChatConfig) => {
-      if (chat.projectId !== project.id && standaloneChat) {
-        void revealChat(chat.id, "standalone");
-        return;
-      }
-      setActiveChatId(project.id, chat.id);
-    },
-    [project.id, standaloneChat, setActiveChatId, revealChat],
+    (chat: ChatConfig) => setActiveChatId(project.id, chat.id),
+    [project.id, setActiveChatId],
   );
 
   const handleWorktreeSelect = useCallback(
@@ -217,56 +162,11 @@ export const ProjectSidebar = ({
       )}
     >
       <div className="px-3 py-3">
-        <div className="flex items-center justify-between gap-2">
-          <p className="font-medium text-sm">
-            {standaloneChat
-              ? projectsT("chats")
-              : bot
-                ? botsT("chatsWith", { name: bot.name })
-                : projectsT("chatHistory")}
-          </p>
-          {standaloneChat && otherConnectedHosts.length > 0 ? (
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                render={
-                  <Button
-                    aria-label={projectsT("newChatOn")}
-                    className="text-muted-foreground hover:text-foreground"
-                    size="icon-sm"
-                    title={projectsT("newChatOn")}
-                    type="button"
-                    variant="ghost"
-                  />
-                }
-              >
-                <MessageSquarePlus className="size-4" />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem
-                  onClick={() => {
-                    void startStandaloneChat();
-                    onChatSelect?.();
-                  }}
-                >
-                  {getClientPlatform().kind === "web"
-                    ? getClientPlatform().homeLabel
-                    : sshT("localMachine")}
-                </DropdownMenuItem>
-                {otherConnectedHosts.map((host) => (
-                  <DropdownMenuItem
-                    key={host.id}
-                    onClick={() => {
-                      void startStandaloneChat(host.id);
-                      onChatSelect?.();
-                    }}
-                  >
-                    {host.label}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          ) : null}
-        </div>
+        <p className="font-medium text-sm">
+          {bot
+            ? botsT("chatsWith", { name: bot.name })
+            : projectsT("chatHistory")}
+        </p>
         <SearchInput
           className="mt-2"
           clearLabel={panelsT("clearSearch")}
@@ -356,9 +256,7 @@ export const ProjectSidebar = ({
               emptyLabel={
                 searchQuery.trim()
                   ? projectsT("noMatchingChats")
-                  : standaloneChat
-                    ? projectsT("noStandaloneChats")
-                    : projectsT("noChatsForProject")
+                  : projectsT("noChatsForProject")
               }
               renderChat={(chat, { disclosure, reserveDisclosureSpace }) => {
                 const isActiveChat = chat.id === activeChatId;
@@ -366,38 +264,9 @@ export const ProjectSidebar = ({
                 // this window follows the turn (chat-activity.ts).
                 const isRunning = isChatRunning(activity, chat.id);
                 const isAwaiting = isChatWaitingOnUser(activity, chat.id);
-                const isTitleGenerating = !!titleGeneratingChatIds[chat.id];
                 const isCompleted =
                   Boolean(unreadChatIds[chat.id]) && chat.id !== activeChatId;
                 const lastActiveAt = chat.updatedAt || chat.createdAt;
-                // Standalone chats of every Host share one list: a chat on
-                // another Host says which.
-                const chatProject = standaloneProjects?.get(chat.projectId);
-                const chatHostId = chatProject
-                  ? getProjectHostId(chatProject)
-                  : null;
-                // Once it has had a turn, its folder can become a project.
-                const canPromote =
-                  Boolean(chatProject) && chat.messageCount > 0;
-                const statusIndicator = isAwaiting ? (
-                  <StatusDot
-                    aria-label={projectsT("chatAwaitingApproval")}
-                    color="amber"
-                    pulse
-                  />
-                ) : isRunning ? (
-                  <Spinner
-                    aria-label={projectsT("chatStreaming")}
-                    className="size-3 shrink-0"
-                  />
-                ) : isCompleted ? (
-                  <StatusDot
-                    aria-label={projectsT("chatFinished")}
-                    color="green"
-                  />
-                ) : isTitleGenerating ? (
-                  <Spinner className="size-3 shrink-0" />
-                ) : null;
 
                 return (
                   <div
@@ -427,33 +296,24 @@ export const ProjectSidebar = ({
                       }}
                       type="button"
                     >
-                      <div
-                        className={cn(
-                          "flex min-w-0 items-center gap-2",
-                          canPromote ? "pr-24" : "pr-16",
-                        )}
-                      >
+                      <div className="flex min-w-0 items-center gap-2 pr-16">
                         {chat.pinned ? (
                           <Pin
                             aria-label={projectsT("pinnedChat")}
                             className="size-3.5 shrink-0 text-muted-foreground"
                           />
                         ) : null}
-                        {statusIndicator ? (
-                          <div className="flex size-4 shrink-0 items-center justify-center">
-                            {statusIndicator}
-                          </div>
-                        ) : null}
-                        <div className="min-w-0 flex-1">
-                          <p className="min-w-0 truncate text-sm leading-5">
-                            {chat.title}
-                          </p>
-                          {chatHostId && chatHostId !== LOCAL_HOST_ID ? (
-                            <p className="min-w-0 truncate text-muted-foreground text-xs">
-                              {hostLabels.get(chatHostId) ?? chatHostId}
-                            </p>
-                          ) : null}
-                        </div>
+                        <ChatStatusIndicator
+                          awaiting={isAwaiting}
+                          completed={isCompleted}
+                          running={isRunning}
+                          titleGenerating={Boolean(
+                            titleGeneratingChatIds[chat.id],
+                          )}
+                        />
+                        <p className="min-w-0 flex-1 truncate text-sm leading-5">
+                          {chat.title}
+                        </p>
                       </div>
                       <span className="-translate-y-1/2 absolute top-1/2 right-3 text-right text-muted-foreground text-xs group-hover:opacity-0 group-focus-within:opacity-0">
                         {formatLastActiveTime(
@@ -463,25 +323,6 @@ export const ProjectSidebar = ({
                       </span>
                     </button>
                     <div className="-translate-y-1/2 absolute top-1/2 right-2 flex gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
-                      {canPromote ? (
-                        <Button
-                          aria-label={projectsT("turnNamedIntoProject", {
-                            name: chat.title,
-                          })}
-                          className="size-7 rounded-md p-0 text-muted-foreground hover:bg-muted hover:text-foreground"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            promoteStandaloneChat(chat.id);
-                            onChatSelect?.();
-                          }}
-                          size="icon-sm"
-                          title={projectsT("turnIntoProject")}
-                          type="button"
-                          variant="ghost"
-                        >
-                          <FolderInput className="size-3.5" />
-                        </Button>
-                      ) : null}
                       <Button
                         aria-label={projectsT(
                           chat.pinned ? "unpinNamedChat" : "pinNamedChat",

@@ -694,7 +694,13 @@
     "noStandaloneChats": "아직 채팅이 없습니다.",
     "newChatOn": "새 채팅 위치…",
     "turnIntoProject": "프로젝트로 전환",
-    "turnNamedIntoProject": "{name}을(를) 프로젝트로 전환"
+    "chatGroupPinned": "고정됨",
+    "chatGroupToday": "오늘",
+    "chatGroupYesterday": "어제",
+    "chatGroupPrevious7Days": "지난 7일",
+    "chatGroupPrevious30Days": "지난 30일",
+    "chatGroupOlder": "이전",
+    "renameChat": "이름 바꾸기"
   },
   "worktrees": {
     "baseRef": "기본 참조",

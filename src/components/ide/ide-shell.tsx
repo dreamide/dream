@@ -30,10 +30,15 @@ import { useTrayLabels } from "./bots/tray-labels";
 import { ChatRuntimeHost } from "./chat/chat-runtime-host";
 import { ChatSearchDialog } from "./chat-search-dialog";
 import { chatTurnOutcomes } from "./chat-turn-outcome";
+import { ChatsSidebar } from "./chats/chats-sidebar";
 import { EmptyProjectWorkspace } from "./empty-project-workspace";
 import { IdeHeader } from "./ide-header";
 import { hostReach, terminalSessionOwner, useIdeStore } from "./ide-store";
 import { OpenProjectDialog } from "./open-project/open-project-dialog";
+import {
+  isStandaloneChatProject,
+  shownStandaloneChatProject,
+} from "./project-kind";
 import { flushProjectPanelRefresh } from "./project-panel-refresh";
 import { ProjectWorkspace } from "./project-workspace";
 import { watchRendererUnload } from "./renderer-unload-guard";
@@ -41,6 +46,7 @@ import { GlobalShortcuts } from "./shortcuts/global-shortcuts";
 import { SshPromptDialog } from "./ssh/ssh-prompt-dialog";
 import { useBrowserAgentCommands } from "./use-browser-agent-commands";
 import { watchWindowReturn } from "./window-return";
+import { CHATS_SIDEBAR_WIDTH_PX } from "./workspace/constants";
 
 const SettingsWorkspace = lazy(() =>
   import("./settings-workspace").then((module) => ({
@@ -130,6 +136,15 @@ export const IdeShell = () => {
     for (const id of agentBrowserProjectIds) set.add(id);
     return set;
   }, [agentBrowserProjectIds, renderedActiveProjectId, visitedProjectIds]);
+  // The Chats view: a standalone chat on screen gets the Chats sidebar
+  // beside it. The sidebar stays mounted, hidden, while a Project is on
+  // screen, so its search and scroll survive a trip to another tab.
+  const chatsProject = shownStandaloneChatProject(
+    projects,
+    renderedActiveProjectId,
+  );
+  const chatsViewShown =
+    chatsProject !== null && chatsProject.id === renderedActiveProjectId;
   const settingsOpen = useIdeStore((s) => s.settingsOpen);
   const settingsSection = useIdeStore((s) => s.settingsSection);
 
@@ -311,12 +326,23 @@ export const IdeShell = () => {
   // Commits and branch switches made outside the app (another terminal or
   // editor) are noticed when the person comes back to this window: every
   // open project's git is out of date. Only the project in front is read
-  // now; the others when they are shown (ProjectResourcesShown).
+  // now; the others when they are shown (ProjectResourcesShown). A
+  // standalone chat's files are read again too: whether its folder has any
+  // decides whether its Files are offered.
   useEffect(
     () =>
       watchWindowReturn(() => {
-        const { bumpProjectGitRefreshKey, projects } = useIdeStore.getState();
-        for (const project of projects) bumpProjectGitRefreshKey(project.id);
+        const {
+          bumpProjectFilesRefreshKey,
+          bumpProjectGitRefreshKey,
+          projects,
+        } = useIdeStore.getState();
+        for (const project of projects) {
+          bumpProjectGitRefreshKey(project.id);
+          if (isStandaloneChatProject(project)) {
+            bumpProjectFilesRefreshKey(project.id);
+          }
+        }
       }),
     [],
   );
@@ -334,6 +360,21 @@ export const IdeShell = () => {
       <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
         {!stateHydrated ? null : (
           <>
+            {chatsProject ? (
+              <div
+                aria-hidden={!chatsViewShown}
+                className={cn(
+                  "absolute inset-y-0 left-0 z-20",
+                  !chatsViewShown && "hidden",
+                )}
+                inert={!chatsViewShown || settingsOpen}
+              >
+                <ChatsSidebar
+                  project={chatsProject}
+                  shown={chatsViewShown && !settingsOpen}
+                />
+              </div>
+            ) : null}
             {projects
               .filter((project) => mountedProjectIdSet.has(project.id))
               .map((project) => {
@@ -350,7 +391,7 @@ export const IdeShell = () => {
                   <div
                     aria-hidden={!active}
                     className={cn(
-                      "absolute inset-0 min-h-0 bg-surface-50 dark:bg-surface-900",
+                      "absolute inset-y-0 right-0 min-h-0 bg-surface-50 dark:bg-surface-900",
                       selected
                         ? "z-10 pointer-events-auto"
                         : // Keep inactive workspaces painted beneath the active
@@ -361,6 +402,12 @@ export const IdeShell = () => {
                     )}
                     inert={!active}
                     key={project.id}
+                    // A standalone chat leaves room for the Chats sidebar.
+                    style={{
+                      left: isStandaloneChatProject(project)
+                        ? CHATS_SIDEBAR_WIDTH_PX
+                        : 0,
+                    }}
                   >
                     <ProjectWorkspace active={active} project={project} />
                   </div>

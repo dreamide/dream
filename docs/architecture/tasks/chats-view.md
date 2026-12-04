@@ -121,16 +121,25 @@ Remaining/deferred: none yet.
 
 ## CV-04: The Chats view
 
-Status: proposed
+Status: done, except the running-app inspection (below)
 
 Problem and trigger: standalone chats render in the Project layout (side nav,
 history panel, Git rail). The user wants a chat interface of its own.
 
-Scope: a standalone chat's Project renders a chats view instead of the code
-workspace. It has a fixed left sidebar (new chat, search, chats grouped by date
-with pinned ones first, running and waiting states) and the selected chat in the
-middle. A Files panel on the right (explorer, terminal, browser) is reachable
-only once the chat folder has files or a terminal or browser tab is open.
+Scope: the shell mounts the Chats sidebar (`chats/chats-sidebar.tsx`) at the
+left while a standalone chat is on screen, and offsets standalone chat
+workspaces by its width; it stays mounted, hidden, while a Project is shown.
+The sidebar lists every Host's standalone chats under date headings (pinned
+first, then Today, Yesterday, Previous 7 days, Previous 30 days, Older:
+`chatDateGroup`, local calendar days), with search, New chat (on the shown
+chat's Host, or this machine when that Host is away; other connected Hosts
+in a menu), running, waiting and finished states, and a menu per chat:
+rename, pin, turn into project, archive. A standalone chat's workspace has no
+side nav, history popover or Git; its right rail appears once the chat
+folder holds a file, a terminal, browser tab or stash exists, or the panel is
+open. A standalone project's Git requests and saved Git view show its files.
+`ProjectSidebar` now serves only Projects and Bots; the status indicator is
+shared (`ChatStatusIndicator`).
 
 Completion criteria:
 
@@ -140,9 +149,26 @@ Completion criteria:
   sidebar.
 - Inspected in the running app in light and dark themes.
 
-Validation: pending.
+Validation: `pnpm check` passes (265 test files). New tests: date grouping
+(calendar days, pinned, fallback to creation time, future times), history
+headings, and a standalone project's Git request showing its files. Reviewed
+by GPT-6.2 Sol; fixed: the side panel shortcut opened a Git view in a chat;
+Files and find-in-files shortcuts opened an empty chat folder; a failed file
+read hid the rail until something changed (the last answer is kept, and files
+are re-read on Host reconnect and, for chats, on window return); date sections
+were keyed by their first chat, so activity remounted focused rows; the
+sidebar's menus and rename dialog outlived it under Settings; New chat used a
+disconnected Host; two Vietnamese labels; an unused locale key.
 
-Remaining/deferred: none yet.
+Remaining/deferred: no development session was running and none may be
+started from here, so the light and dark inspection in the running app is
+still owed. Declined from review: a chat appears in the sidebar after its
+first message, as before (an empty draft has nothing to rename or archive).
+Deferred: selecting a remote chat waits for its Host, and archiving the chat
+or selecting another meanwhile does not cancel that selection (existing
+`revealChat` behavior); a web client window narrower than about 1,100 px
+clips the chat when the right panel is open (the desktop window's minimum
+width is 1,180 px).
 
 ## CV-05: Converting a chat moves its folder
 

@@ -28,7 +28,11 @@ const chats = [
   { ...row("empty draft"), messageCount: 0 },
 ];
 
-function history(query = "", activeChatId: string | null = null) {
+function history(
+  query = "",
+  activeChatId: string | null = null,
+  groupOf?: ComponentProps<typeof ChatHistoryList>["groupOf"],
+) {
   const html = renderToStaticMarkup(
     createElement(
       NextIntlClientProvider,
@@ -42,6 +46,7 @@ function history(query = "", activeChatId: string | null = null) {
         query,
         activeChatId,
         emptyLabel: "No matching chats",
+        groupOf,
         renderChat: (chat, { disclosure, reserveDisclosureSpace }) =>
           createElement(
             "span",
@@ -101,4 +106,24 @@ test("nested chats only leave room for a chevron when they have one", () => {
     'data-chat="grandchild" data-disclosure-space="false"',
   );
   expect(html).toContain('data-chat="queued" data-disclosure-space="false"');
+});
+
+test("headings start wherever the group changes, over top-level chats only", () => {
+  const { html, rows } = history("", "grandchild", (chat) =>
+    chat.id === "orphan"
+      ? { key: "older", label: "Older" }
+      : { key: "today", label: "Today" },
+  );
+  expect(rows).toEqual([
+    "parent",
+    "review",
+    "grandchild",
+    "queued",
+    "orphan",
+    "Task: ordinary title",
+  ]);
+  const headings = [...html.matchAll(/<h3[^>]*>([^<]+)<\/h3>/g)].map(
+    (match) => match[1],
+  );
+  expect(headings).toEqual(["Today", "Older", "Today"]);
 });

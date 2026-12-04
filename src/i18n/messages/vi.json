@@ -694,7 +694,13 @@
     "noStandaloneChats": "Chưa có cuộc trò chuyện nào.",
     "newChatOn": "Chat mới trên…",
     "turnIntoProject": "Chuyển thành dự án",
-    "turnNamedIntoProject": "Chuyển {name} thành dự án"
+    "chatGroupPinned": "Đã ghim",
+    "chatGroupToday": "Hôm nay",
+    "chatGroupYesterday": "Hôm qua",
+    "chatGroupPrevious7Days": "Trong 7 ngày qua",
+    "chatGroupPrevious30Days": "Trong 30 ngày qua",
+    "chatGroupOlder": "Cũ hơn",
+    "renameChat": "Đổi tên"
   },
   "worktrees": {
     "baseRef": "Tham chiếu cơ sở",

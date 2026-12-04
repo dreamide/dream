@@ -161,9 +161,12 @@ export const createHostCatalogLifecycle = (
           else await load(hostId);
           controller.signal.throwIfAborted();
           readiness(hostId, true, null);
+          // What was read from the Host while it was away failed: read
+          // its Projects' git and files again.
           for (const project of get().projects) {
-            if (getProjectHostId(project) === hostId)
-              get().bumpProjectGitRefreshKey?.(project.id);
+            if (getProjectHostId(project) !== hostId) continue;
+            get().bumpProjectGitRefreshKey?.(project.id);
+            get().bumpProjectFilesRefreshKey?.(project.id);
           }
         })
         .catch((error: unknown) => {

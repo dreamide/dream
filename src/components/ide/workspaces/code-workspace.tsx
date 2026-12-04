@@ -7,6 +7,7 @@ import { areProjectsEqualExceptLastUsedAt } from "../ide-state";
 import { useIdeStore } from "../ide-store";
 import type { RightPanelView } from "../ide-types";
 import { isStandaloneChatProject } from "../project-kind";
+import { projectResourceKey, useProjectResource } from "../project-resources";
 import { useShortcut } from "../shortcuts/shortcuts";
 import { useStartStandaloneChat } from "../standalone-chats";
 import {
@@ -35,8 +36,39 @@ export interface CodeWorkspaceProps {
 
 const EMPTY_BROWSER_TABS: BrowserTabState[] = [];
 
+/**
+ * Whether a standalone chat's folder holds a file yet. Read while the chat
+ * is shown, and again whenever its files change (the host reconnecting and
+ * the window coming back count). A failed read keeps the last answer, so an
+ * unreachable Host does not hide the files it had. Always false for others.
+ */
+const useChatFolderHasFiles = (project: ProjectConfig, read: boolean) => {
+  const resource = useProjectResource(
+    read
+      ? projectResourceKey("projectFiles", project.path, {
+          hostId: getProjectHostId(project),
+          params: { maxResults: 1 },
+        })
+      : null,
+    { active: read },
+  );
+  const lastKnownRef = useRef(false);
+  if (resource.error === undefined && resource.data) {
+    lastKnownRef.current = resource.data.count > 0;
+  }
+  return read && lastKnownRef.current;
+};
+
+/**
+ * A Project's workspace: its chat between the side nav and the right rail.
+ * A standalone chat renders the Chats view's middle instead: no side nav
+ * (the shell's Chats sidebar stands in for it) and no Git, and the right
+ * rail only once there is something to show in it.
+ */
 const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
   const projectId = project.id;
+  const standalone = project.standalone !== null;
+  const standaloneChat = isStandaloneChatProject(project);
 
   // ── Store selectors ─────────────────────────────────────────────────
   const projectUi = useIdeStore(
@@ -65,7 +97,12 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
   const setProjectChatHistoryPanelOpen = useIdeStore(
     (s) => s.setProjectChatHistoryPanelOpen,
   );
-  const rightPanelView = projectUi.rightPanelView;
+  // A standalone project has no Git panel; a saved Git view shows its files
+  // (as showRightPanelView does for a new request).
+  const rightPanelView =
+    standalone && projectUi.rightPanelView === "git"
+      ? "explorer"
+      : projectUi.rightPanelView;
   const showRightPanelView = useIdeStore((s) => s.showRightPanelView);
   const closeRightPanel = useIdeStore((s) => s.closeRightPanel);
   const toggleRightPanel = useIdeStore((s) => s.toggleRightPanel);
@@ -82,6 +119,11 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
   const [rightPanelExpandedRequested, setRightPanelExpandedRequested] =
     useState(false);
   const [workspaceWidth, setWorkspaceWidth] = useState(0);
+
+  const chatFolderHasFiles = useChatFolderHasFiles(
+    project,
+    standaloneChat && active,
+  );
 
   // ── Derived values ──────────────────────────────────────────────────
   const middleVisible = true;
@@ -105,6 +147,19 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
   const panelExpanded = rightPanelExpandedRequested && rightVisible;
   const browserHiddenWithActiveTab =
     Boolean(activeBrowserTab?.url) && !browserPanelVisible;
+  // A chat's Files, terminal and browser stay out of the way until it has
+  // made a file or opened one of them.
+  const rightRailHasContent =
+    !standaloneChat ||
+    chatFolderHasFiles ||
+    hasProjectTerminalSessions ||
+    browserTabs.some((tab) => Boolean(tab.url)) ||
+    stashAvailable;
+  const showRightRail = rightVisible || rightRailHasContent;
+  // Files open in a chat only once its folder has one.
+  const filesAvailable = !standaloneChat || chatFolderHasFiles;
+  const leftChromeWidth = standaloneChat ? 0 : WORKSPACE_SIDE_NAV_WIDTH_PX;
+  const rightRailWidth = showRightRail ? WORKSPACE_SIDE_NAV_WIDTH_PX : 0;
   const rightPanelTransitionEnabledRef = useRef(false);
   const rightPanelTransition = rightPanelTransitionEnabledRef.current
     ? RESERVED_SLIDING_PANEL_TRANSITION
@@ -215,12 +270,19 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
       horizontalPanelsRef.current?.getBoundingClientRect().width ?? 0;
     const availableWidth =
       containerWidth -
-      WORKSPACE_SIDE_NAV_WIDTH_PX * 2 -
+      leftChromeWidth -
+      rightRailWidth -
       getHorizontalChromeWidth() -
       CHAT_PANEL_MIN_WIDTH_PX;
 
     return Math.max(BROWSER_PANEL_MIN_WIDTH_PX, availableWidth);
-  }, [panelExpanded, getHorizontalChromeWidth, rightVisible]);
+  }, [
+    getHorizontalChromeWidth,
+    leftChromeWidth,
+    panelExpanded,
+    rightRailWidth,
+    rightVisible,
+  ]);
 
   const syncHorizontalPanelWidths = useCallback(() => {
     if (!rightVisible || !middleVisible || panelExpanded) {
@@ -292,8 +354,6 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
   }, [projectId, setProjectChatHistoryPanelOpen]);
 
   const startStandaloneChat = useStartStandaloneChat();
-  const standalone = project.standalone !== null;
-  const standaloneChat = isStandaloneChatProject(project);
   const projectHostId = getProjectHostId(project);
 
   const handleAddChat = useCallback(() => {
@@ -315,8 +375,10 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
   // rail, the shortcuts and the Git tabs toggle a view that is already
   // showing closed. Whether it is expanded is this workspace's.
   const handleToggleRightPanel = useCallback(() => {
+    // Nothing to open in a chat that has made nothing yet.
+    if (!rightVisible && !rightRailHasContent) return;
     toggleRightPanel(projectId);
-  }, [projectId, toggleRightPanel]);
+  }, [projectId, rightRailHasContent, rightVisible, toggleRightPanel]);
 
   // Double-clicking the panel's edge gives it half the space it shares with
   // the chat.
@@ -413,13 +475,18 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
 
   useShortcut("newChat", handleAddChat, active);
   useShortcut("focusChatInput", focusChatInput, active);
-  useShortcut("toggleChatHistory", handleToggleHistory, active);
+  // A standalone chat's history is the Chats sidebar, always on screen.
+  useShortcut(
+    "toggleChatHistory",
+    handleToggleHistory,
+    active && !standaloneChat,
+  );
   useShortcut("toggleSidePanel", handleToggleRightPanel, active);
   useShortcut("toggleTerminal", handleOpenTerminal, active);
   useShortcut(
     "showFiles",
     () => handleSelectRightPanelView("explorer"),
-    active,
+    active && filesAvailable,
   );
   useShortcut("showChanges", handleShowChanges, active && !standalone);
   useShortcut(
@@ -433,7 +500,7 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
   useShortcut(
     "findInFiles",
     () => useIdeStore.getState().openProjectFileSearch(projectId),
-    active,
+    active && filesAvailable,
   );
 
   useEffect(() => {
@@ -522,7 +589,7 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
   const rightPanelExpandedWidth = Math.max(
     BROWSER_PANEL_MIN_WIDTH_PX,
     workspaceWidth
-      ? workspaceWidth - WORKSPACE_SIDE_NAV_WIDTH_PX
+      ? workspaceWidth - rightRailWidth
       : renderedRightWidthRef.current,
   );
 
@@ -531,23 +598,27 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
       className="relative flex h-full overflow-hidden"
       ref={horizontalPanelsRef}
     >
-      <WorkspaceSideNav
-        historyButtonRef={historyButtonRef}
-        historyHasUnseenChats={historyHasUnseenChats}
-        historyOpen={historyOpen}
-        onAddChat={handleAddChat}
-        onToggleHistory={handleToggleHistory}
-      />
+      {standaloneChat ? null : (
+        <>
+          <WorkspaceSideNav
+            historyButtonRef={historyButtonRef}
+            historyHasUnseenChats={historyHasUnseenChats}
+            historyOpen={historyOpen}
+            onAddChat={handleAddChat}
+            onToggleHistory={handleToggleHistory}
+          />
 
-      <WorkspaceHistoryPanel
-        active={active}
-        historyOpen={historyOpen}
-        historyPanelRef={historyPanelRef}
-        historyPanelWidth={historyPanelWidth}
-        onChatSelect={closeHistoryPanel}
-        onResizeEnd={handleHistoryResizeEnd}
-        project={project}
-      />
+          <WorkspaceHistoryPanel
+            active={active}
+            historyOpen={historyOpen}
+            historyPanelRef={historyPanelRef}
+            historyPanelWidth={historyPanelWidth}
+            onChatSelect={closeHistoryPanel}
+            onResizeEnd={handleHistoryResizeEnd}
+            project={project}
+          />
+        </>
+      )}
 
       {/* ─── MIDDLE: Chat ─── */}
       <div
@@ -592,19 +663,21 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
         widthRef={renderedRightWidthRef}
       />
 
-      <WorkspaceRightRail
-        active={active}
-        browserHiddenWithActiveTab={browserHiddenWithActiveTab}
-        onOpenTerminal={handleOpenTerminal}
-        onSelectRightPanelView={handleSelectRightPanelView}
-        projectId={projectId}
-        projectPath={project.path}
-        rightPanelView={rightPanelView}
-        rightVisible={rightVisible}
-        showGit={!standalone}
-        stashAvailable={stashAvailable}
-        terminalHiddenWithActiveSession={terminalHiddenWithActiveSession}
-      />
+      {showRightRail ? (
+        <WorkspaceRightRail
+          active={active}
+          browserHiddenWithActiveTab={browserHiddenWithActiveTab}
+          onOpenTerminal={handleOpenTerminal}
+          onSelectRightPanelView={handleSelectRightPanelView}
+          projectId={projectId}
+          projectPath={project.path}
+          rightPanelView={rightPanelView}
+          rightVisible={rightVisible}
+          showGit={!standalone}
+          stashAvailable={stashAvailable}
+          terminalHiddenWithActiveSession={terminalHiddenWithActiveSession}
+        />
+      ) : null}
     </div>
   );
 };

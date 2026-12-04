@@ -694,7 +694,13 @@
     "noStandaloneChats": "還沒有聊天。",
     "newChatOn": "新增聊天於…",
     "turnIntoProject": "轉為專案",
-    "turnNamedIntoProject": "將 {name} 轉為專案"
+    "chatGroupPinned": "已釘選",
+    "chatGroupToday": "今天",
+    "chatGroupYesterday": "昨天",
+    "chatGroupPrevious7Days": "過去 7 天",
+    "chatGroupPrevious30Days": "過去 30 天",
+    "chatGroupOlder": "更早",
+    "renameChat": "重新命名"
   },
   "worktrees": {
     "baseRef": "基礎參照",

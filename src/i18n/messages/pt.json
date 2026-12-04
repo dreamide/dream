@@ -694,7 +694,13 @@
     "noStandaloneChats": "Ainda não há chats.",
     "newChatOn": "Novo chat em…",
     "turnIntoProject": "Transformar em projeto",
-    "turnNamedIntoProject": "Transformar {name} em um projeto"
+    "chatGroupPinned": "Fixadas",
+    "chatGroupToday": "Hoje",
+    "chatGroupYesterday": "Ontem",
+    "chatGroupPrevious7Days": "Últimos 7 dias",
+    "chatGroupPrevious30Days": "Últimos 30 dias",
+    "chatGroupOlder": "Mais antigas",
+    "renameChat": "Renomear"
   },
   "worktrees": {
     "baseRef": "Referência básica",

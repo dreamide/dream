@@ -694,7 +694,13 @@
     "noStandaloneChats": "まだチャットがありません。",
     "newChatOn": "新しいチャットの場所…",
     "turnIntoProject": "プロジェクトにする",
-    "turnNamedIntoProject": "{name} をプロジェクトにする"
+    "chatGroupPinned": "ピン留め",
+    "chatGroupToday": "今日",
+    "chatGroupYesterday": "昨日",
+    "chatGroupPrevious7Days": "過去 7 日間",
+    "chatGroupPrevious30Days": "過去 30 日間",
+    "chatGroupOlder": "それ以前",
+    "renameChat": "名前を変更"
   },
   "worktrees": {
     "baseRef": "基本参照",

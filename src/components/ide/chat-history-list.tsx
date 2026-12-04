@@ -48,12 +48,18 @@ export function ChatHistoryList({
   query,
   activeChatId,
   emptyLabel,
+  groupOf,
   renderChat,
 }: {
   chats: ChatConfig[];
   query: string;
   activeChatId: string | null;
   emptyLabel: string;
+  /**
+   * Puts top-level chats under headings. `chats` must already be in heading
+   * order: a heading starts wherever the key changes.
+   */
+  groupOf?: (chat: ChatConfig) => { key: string; label: string };
   renderChat: (
     chat: ChatConfig,
     options: { disclosure: ReactNode; reserveDisclosureSpace: boolean },
@@ -130,6 +136,48 @@ export function ChatHistoryList({
       </li>
     );
   };
+
+  if (roots.length && groupOf) {
+    const sections: {
+      id: string;
+      key: string;
+      label: string;
+      nodes: HistoryNode[];
+    }[] = [];
+    const seen = new Map<string, number>();
+    for (const node of roots) {
+      const group = groupOf(node.chat);
+      const last = sections.at(-1);
+      if (last?.key === group.key) {
+        last.nodes.push(node);
+        continue;
+      }
+      // Keyed by heading, so a heading's rows keep their elements (and
+      // focus) when another chat joins or leaves it; a heading that comes
+      // back out of order gets a key of its own.
+      const repeat = seen.get(group.key) ?? 0;
+      seen.set(group.key, repeat + 1);
+      sections.push({
+        ...group,
+        id: repeat ? `${group.key}:${repeat}` : group.key,
+        nodes: [node],
+      });
+    }
+    return (
+      <div className="space-y-4">
+        {sections.map((section) => (
+          <section aria-label={section.label} key={section.id}>
+            <h3 className="px-3 pb-1 font-medium text-muted-foreground text-xs">
+              {section.label}
+            </h3>
+            <ul className="space-y-1">
+              {section.nodes.map((node) => renderNode(node, false))}
+            </ul>
+          </section>
+        ))}
+      </div>
+    );
+  }
 
   return roots.length ? (
     <ul className="space-y-1">
