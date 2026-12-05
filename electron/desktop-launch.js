@@ -178,6 +178,7 @@ export function createDesktopLaunch({
           hosts.withInProcessFallback({
             attached: hosts.createHomeHostAttachment({
               ...hostOptions,
+              replaceDesktopHost: isDevelopment,
               stateDatabasePath,
             }),
             createInProcess: createInProcessHost,

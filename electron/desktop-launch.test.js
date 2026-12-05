@@ -8,7 +8,12 @@ import { StateLockedError } from "./host/state-lock.js";
 const STATE_DB = "/data/dream.db";
 const WORKSPACE_DB = "/data/dream.workspace.db";
 
-const createFakes = ({ env = {}, moveFails = false, locked = false } = {}) => {
+const createFakes = ({
+  env = {},
+  isDevelopment = false,
+  moveFails = false,
+  locked = false,
+} = {}) => {
   const steps = [];
   const shown = [];
   const exits = [];
@@ -49,7 +54,7 @@ const createFakes = ({ env = {}, moveFails = false, locked = false } = {}) => {
       },
       withInProcessFallback: (options) => ({ ...options.attached, options }),
     },
-    isDevelopment: false,
+    isDevelopment,
     paths: {
       appDir: "/app/electron",
       clientDirectory: "/app/dist",
@@ -182,6 +187,7 @@ describe("createDesktopLaunch", () => {
       clientDirectory: "/app/dist",
       dataDirectory: "/data",
       diagnosticsEnabled: true,
+      replaceDesktopHost: false,
       resolveRemoteHost: expect.any(Function),
       stateDatabasePath: STATE_DB,
       version: "1.2.3",
@@ -197,13 +203,25 @@ describe("createDesktopLaunch", () => {
     // The fallback host gets the same options; the workspace moved out, so
     // it keeps a writer of its own.
     prepared.host.options.createInProcess();
-    const { stateDatabasePath: _, ...shared } = attachment;
+    const {
+      replaceDesktopHost: _replaceDesktopHost,
+      stateDatabasePath: _,
+      ...shared
+    } = attachment;
     expect(created.hosts).toEqual([{ ...shared, kind: "desktop" }]);
     expect(created.hosts[0].resolveRemoteHost).toBe(
       attachment.resolveRemoteHost,
     );
     prepared.host.mode = "in-process";
     expect(prepared.hostMode()).toBe("in-process");
+  });
+
+  it("replaces a leftover desktop host in development", () => {
+    const { created, launch } = createFakes({ isDevelopment: true });
+
+    launch.prepare();
+
+    expect(created.attachments[0]).toMatchObject({ replaceDesktopHost: true });
   });
 
   it("starts the renderer server on two ports, then remote access, then saves a new install id", async () => {

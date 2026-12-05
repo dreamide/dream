@@ -36,12 +36,13 @@ const version = JSON.parse(
   readFileSync(new URL("../package.json", import.meta.url), "utf8"),
 ).version;
 
-const attach = ({ appVersion = version } = {}) =>
+const attach = ({ appVersion = version, replaceDesktopHost = false } = {}) =>
   createHomeHostAttachment({
     clientDirectory: path.join(dataDirectory, "client"),
     dataDirectory,
     env,
     log: () => {},
+    replaceDesktopHost,
     resolveRemoteHost: () => null,
     stateDatabasePath,
     version: appVersion,
@@ -111,9 +112,10 @@ test("a host the user started is attached to and left running", {
     }),
     home: userHome,
   });
-  const edge = attach({ appVersion: "999.0.0" });
+  const edge = attach({ appVersion: "999.0.0", replaceDesktopHost: true });
   const info = await listen(edge);
-  // Its version is not this app's, and it is attached to all the same.
+  // Its version is not this app's, and replaceDesktopHost is set, yet a
+  // user-started host is attached to and left running all the same.
   expect(info.pid).toBe(record.pid);
   expect(await running()).toMatchObject({
     owner: "user",
@@ -124,7 +126,7 @@ test("a host the user started is attached to and left running", {
   expect((await probeDaemon(userRun))?.pid).toBe(record.pid);
 });
 
-test("a desktop's host left running is reused, or replaced for another version", {
+test("a desktop's host left running is reused, or replaced for another version or in development", {
   timeout: 120_000,
 }, async () => {
   // A desktop that crashed: its host still runs, owned by a desktop.
@@ -138,8 +140,14 @@ test("a desktop's host left running is reused, or replaced for another version",
     runDirectory: desktopRun,
   });
 
+  // In development, the version does not change between edits, so a
+  // leftover desktop host is replaced on attach.
+  const devRestart = attach({ replaceDesktopHost: true });
+  const devPid = (await listen(devRestart)).pid;
+  expect(devPid).not.toBe(firstPid);
+
   const upgraded = attach({ appVersion: "999.0.0" });
-  expect((await listen(upgraded)).pid).not.toBe(firstPid);
+  expect((await listen(upgraded)).pid).not.toBe(devPid);
   await upgraded.close();
   expect(await probeDaemon(desktopRun)).toBeNull();
 });

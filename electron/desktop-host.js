@@ -8,8 +8,8 @@
 //
 // The desktop manages only its own process: a host a desktop started
 // (`--owner desktop`) is stopped when the desktop quits, and replaced when
-// it runs another version; a host the user started is attached to and left
-// running.
+// it runs another version or in development (where edits do not bump the
+// version); a host the user started is attached to and left running.
 
 import { existsSync, watch } from "node:fs";
 import path from "node:path";
@@ -306,12 +306,16 @@ function createHostAttachment({
  *   version: string | null,
  *   clientDirectory: string,
  *   diagnosticsEnabled?: boolean,
+ *   replaceDesktopHost?: boolean,
  *   env?: NodeJS.ProcessEnv,
  *   log?: (message: string) => void,
  *   ensure?: typeof ensureDaemon,
  *   find?: typeof findRunningHost,
  *   stopDaemon?: typeof stopRunningDaemon,
  * }} options
+ *   `replaceDesktopHost`: replace a leftover desktop-owned host even when its
+ *   version matches (used in development, where code edits do not bump the
+ *   version).
  * @returns {import("./host/home-host.js").HomeHost}
  */
 export function createHomeHostAttachment({
@@ -322,6 +326,7 @@ export function createHomeHostAttachment({
   clientDirectory,
   diagnosticsEnabled = false,
   env = process.env,
+  replaceDesktopHost = env.NODE_ENV === "development",
   log = (message) => console.log(`[host] ${message}`),
   ensure = ensureDaemon,
   find = findRunningHost,
@@ -370,11 +375,17 @@ export function createHomeHostAttachment({
       );
     }
     if (found?.owner === "desktop") {
-      // A desktop's own host, left by one that did not stop it (a crash):
-      // still the desktop's to manage, and it must run this desktop's code.
-      if (version && found.record.version !== version) {
+      // A desktop's own host, left by one that did not stop it (a crash, or
+      // an interrupted dev run): still the desktop's to manage, and it must
+      // run this desktop's code.
+      const differentVersion = Boolean(
+        version && found.record.version !== version,
+      );
+      if (replaceDesktopHost || differentVersion) {
         log(
-          `Replacing the host left by Dream ${found.record.version ?? "(unknown)"}.`,
+          differentVersion
+            ? `Replacing the host left by Dream ${found.record.version ?? "(unknown)"}.`
+            : `Replacing this desktop's leftover host ${found.record.pid}.`,
         );
         await stopDaemon(found.runDirectory);
         await startOwn();
