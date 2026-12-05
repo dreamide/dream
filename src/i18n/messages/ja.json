@@ -340,6 +340,8 @@
     "clearSearch": "検索をクリア",
     "wordWrap": "折り返し",
     "revertAllChanges": "すべての変更を元に戻す",
+    "revertAllChangesTitle": "すべての変更を元に戻しますか？",
+    "revertAllChangesDescription": "コミットされていない変更はすべて破棄されます。この操作は取り消せません。",
     "searchFiles": "ファイルを検索",
     "splitDiff": "分割 diff",
     "unifiedDiff": "統一 diff",

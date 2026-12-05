@@ -340,6 +340,8 @@
     "clearSearch": "검색 지우기",
     "wordWrap": "자동 줄 바꿈",
     "revertAllChanges": "모든 변경 사항 되돌리기",
+    "revertAllChangesTitle": "모든 변경 사항을 되돌리시겠습니까?",
+    "revertAllChangesDescription": "커밋되지 않은 모든 변경 사항이 삭제됩니다. 이 작업은 되돌릴 수 없습니다.",
     "searchFiles": "파일 검색",
     "splitDiff": "분할 diff",
     "unifiedDiff": "통합 diff",

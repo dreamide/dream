@@ -339,6 +339,8 @@
     "changesActions": "變更操作",
     "wordWrap": "自動換行",
     "revertAllChanges": "還原所有變更",
+    "revertAllChangesTitle": "要還原所有變更嗎？",
+    "revertAllChangesDescription": "所有未提交的變更都將被捨棄。此操作無法復原。",
     "splitDiff": "並排差異",
     "unifiedDiff": "統一差異",
     "saveChangesTitle": "是否要儲存對 {name} 的變更?",

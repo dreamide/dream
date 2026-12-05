@@ -340,6 +340,8 @@
     "clearSearch": "Suche löschen",
     "wordWrap": "Zeilenumbruch",
     "revertAllChanges": "Alle Änderungen verwerfen",
+    "revertAllChangesTitle": "Alle Änderungen verwerfen?",
+    "revertAllChangesDescription": "Alle nicht committeten Änderungen werden verworfen. Dies kann nicht rückgängig gemacht werden.",
     "searchFiles": "Dateien durchsuchen",
     "splitDiff": "Geteiltes Diff",
     "unifiedDiff": "Vereinheitlichtes Diff",

@@ -4,12 +4,13 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const toggleVariants = cva(
-  "group/toggle inline-flex items-center justify-center gap-1 rounded-md text-sm font-medium whitespace-nowrap text-muted-foreground transition-[color,box-shadow] outline-none hover:bg-muted hover:text-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-surface-400 dark:focus-visible:ring-surface-500 disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive-border aria-pressed:bg-muted aria-pressed:text-foreground dark:aria-invalid:ring-destructive-border-strong [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "group/toggle inline-flex items-center justify-center gap-1 rounded-md text-sm font-medium whitespace-nowrap text-muted-foreground transition-[color,background-color,box-shadow] outline-none hover:bg-surface-200/50 hover:text-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-surface-400 dark:hover:bg-surface-800/60 dark:focus-visible:ring-surface-500 disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive-border aria-pressed:bg-surface-200/70 aria-pressed:text-foreground dark:aria-pressed:bg-surface-800 dark:aria-invalid:ring-destructive-border-strong [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
         default: "bg-transparent",
-        outline: "border border-input bg-transparent shadow-xs hover:bg-muted",
+        outline:
+          "border border-input bg-transparent shadow-xs hover:bg-surface-200/50 dark:hover:bg-surface-800/60",
       },
       size: {
         default: "h-9 min-w-9 px-2",

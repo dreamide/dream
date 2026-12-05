@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
  */
 
 const toggleGroupClassName =
-  "group/toggle-group relative isolate inline-flex w-fit shrink-0 items-center rounded-lg bg-muted p-px text-muted-foreground data-vertical:flex-col data-vertical:items-stretch dark:bg-surface-900";
+  "group/toggle-group relative isolate inline-flex w-fit shrink-0 items-center rounded-lg bg-surface-200/70 p-px text-muted-foreground data-vertical:flex-col data-vertical:items-stretch dark:bg-surface-800/60";
 
 // The track adds 1px on each side, so items are 2px shorter than the matching Button size.
 const toggleGroupItemVariants = cva(

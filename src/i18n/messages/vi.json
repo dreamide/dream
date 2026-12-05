@@ -340,6 +340,8 @@
     "clearSearch": "Xóa tìm kiếm",
     "wordWrap": "Ngắt dòng",
     "revertAllChanges": "Hoàn tác tất cả thay đổi",
+    "revertAllChangesTitle": "Hoàn tác tất cả thay đổi?",
+    "revertAllChangesDescription": "Tất cả các thay đổi chưa commit sẽ bị hủy bỏ. Hành động này không thể hoàn tác.",
     "searchFiles": "Tìm kiếm tệp",
     "splitDiff": "Diff chia đôi",
     "unifiedDiff": "Diff thống nhất",

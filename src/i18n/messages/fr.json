@@ -340,6 +340,8 @@
     "clearSearch": "Effacer la recherche",
     "wordWrap": "Retour à la ligne",
     "revertAllChanges": "Annuler toutes les modifications",
+    "revertAllChangesTitle": "Annuler toutes les modifications ?",
+    "revertAllChangesDescription": "Toutes les modifications non validées seront supprimées. Cette action est irréversible.",
     "searchFiles": "Rechercher des fichiers",
     "splitDiff": "Diff côte à côte",
     "unifiedDiff": "Diff unifié",

@@ -10,6 +10,7 @@ import {
   useState,
 } from "react";
 import { Shimmer } from "@/components/ai-elements/shimmer";
+import { getModelDisplayLabel } from "@/lib/models";
 import type { ChatMessageMetadata } from "../../../../electron/shared/agent-turn-contract.js";
 import {
   ContinueChatPopover,
@@ -121,7 +122,13 @@ export const MessageHoverFooter = ({
   const [now, setNow] = useState(() => Date.now());
   const [fallbackStartedAt] = useState(() => Date.now());
   const metadata = message.metadata as ChatMessageMetadata | undefined;
-  const modelLabel = metadata?.modelLabel;
+  const modelLabel = metadata?.model
+    ? getModelDisplayLabel(
+        metadata.provider,
+        metadata.model,
+        metadata.modelLabel,
+      )
+    : metadata?.modelLabel;
   const modelSpeedLabel = isClaudeMessageMetadata(metadata)
     ? undefined
     : metadata?.modelSpeedLabel;

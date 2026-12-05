@@ -321,17 +321,18 @@ export const formatModelIdLabel = (provider, modelId) => {
 };
 
 /**
- * @param {AiProvider} provider
+ * @param {AiProvider | undefined} provider
  * @param {string} id
  * @param {string | null | undefined} label
  * @returns {string}
  */
-const getModelDisplayLabel = (provider, id, label) => {
+export const getModelDisplayLabel = (provider, id, label) => {
   const trimmedId = id.trim();
   const trimmedLabel = label?.trim() ?? "";
   const normalizedLabel = trimmedLabel.toLowerCase();
+  const labelProvider = provider ?? inferProviderForModelLabel(trimmedId);
   const isGenericGrokLabel =
-    provider === "grok" &&
+    labelProvider === "grok" &&
     trimmedId.toLowerCase().startsWith("grok-") &&
     ["grok", "grok build"].includes(normalizedLabel);
   if (
@@ -339,7 +340,7 @@ const getModelDisplayLabel = (provider, id, label) => {
     normalizedLabel === trimmedId.toLowerCase() ||
     isGenericGrokLabel
   ) {
-    return formatModelIdLabel(provider, trimmedId);
+    return formatModelIdLabel(labelProvider, trimmedId);
   }
 
   return trimmedLabel;
@@ -414,11 +415,7 @@ export const dedupeModelOptions = (models) => {
   for (const model of models) {
     const id = model.id.trim();
     if (!id) continue;
-    const label = getModelDisplayLabel(
-      inferProviderForModelLabel(id),
-      id,
-      model.label,
-    );
+    const label = getModelDisplayLabel(undefined, id, model.label);
     const reasoningEfforts = normalizeReasoningEfforts(model.reasoningEfforts);
     const speedTiers = normalizeModelSpeedTiers(model.speedTiers);
     const contextWindow = normalizeContextWindow(model.contextWindow);

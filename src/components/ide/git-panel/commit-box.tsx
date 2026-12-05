@@ -1,3 +1,4 @@
+import { Undo2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { type KeyboardEvent, memo, useCallback, useMemo, useRef } from "react";
 import { Shimmer } from "@/components/ai-elements/shimmer";
@@ -25,20 +26,25 @@ import { useCommitMessageFocusRequest } from "./show-git-panel";
  */
 const GitCommitBoxImpl = ({
   active,
+  onRevertAll,
   projectId,
   projectPath,
+  revertingAll = false,
   status,
   statusReady,
 }: {
   /** Whether the Changes tab is the one shown in a visible Git panel. */
   active: boolean;
+  onRevertAll?: () => void;
   projectId: string;
   projectPath: string;
+  revertingAll?: boolean;
   /** A full status read. */
   status: ProjectGitStatusResponse | null;
   statusReady: boolean;
 }) => {
   const gitT = useTranslations("git");
+  const panelsT = useTranslations("panels");
   // An agent is changing the project's files, here or from another client.
   const isProjectRunning = useIdeStore((s) => isAgentRunningIn(s, projectId));
   const settings = useIdeStore((s) => s.settings);
@@ -162,7 +168,27 @@ const GitCommitBoxImpl = ({
 
       <div className="flex items-center gap-2">
         {hasChanges ? (
-          <GitChangesDeltaSummary changes={changes} showFileIcon />
+          <>
+            <GitChangesDeltaSummary changes={changes} showFileIcon />
+            {onRevertAll ? (
+              <Button
+                aria-label={panelsT("revertAllChanges")}
+                className="size-6 p-0 text-muted-foreground hover:text-destructive"
+                disabled={revertingAll}
+                onClick={onRevertAll}
+                size="icon-sm"
+                title={panelsT("revertAllChanges")}
+                type="button"
+                variant="ghost"
+              >
+                {revertingAll ? (
+                  <Spinner className="size-3.5" />
+                ) : (
+                  <Undo2 className="size-3.5" />
+                )}
+              </Button>
+            ) : null}
+          </>
         ) : null}
         <Button
           className="ml-auto"

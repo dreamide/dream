@@ -340,6 +340,8 @@
     "clearSearch": "清除搜索",
     "wordWrap": "自动换行",
     "revertAllChanges": "还原所有更改",
+    "revertAllChangesTitle": "要还原所有更改吗？",
+    "revertAllChangesDescription": "所有未提交的更改都将被丢弃。此操作无法撤销。",
     "searchFiles": "搜索文件",
     "splitDiff": "分栏差异",
     "unifiedDiff": "统一差异",

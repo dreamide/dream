@@ -1,11 +1,4 @@
-import {
-  ChevronsDownUp,
-  ChevronsUpDown,
-  Columns2,
-  Ellipsis,
-  Rows3,
-  Undo2,
-} from "lucide-react";
+import { ChevronsDownUp, ChevronsUpDown, Columns2, Rows3 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import {
   memo,
@@ -15,13 +8,17 @@ import {
   useReducer,
   useState,
 } from "react";
-import { Button } from "@/components/ui/button";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useProjectGitStatus } from "@/hooks/use-project-git-status";
@@ -101,6 +98,7 @@ const GitChangesImpl = ({
   active,
   projectId: requestedProjectId,
 }: GitChangesProps) => {
+  const commonT = useTranslations("common");
   const panelsT = useTranslations("panels");
   const activeProject = useIdeStore(
     (s) =>
@@ -108,6 +106,7 @@ const GitChangesImpl = ({
   );
   const [view, dispatch] = useReducer(changesViewReducer, EMPTY_CHANGES_VIEW);
   const [diffViewMode, setDiffViewMode] = useState<DiffViewMode>("unified");
+  const [confirmRevertAllOpen, setConfirmRevertAllOpen] = useState(false);
 
   const projectId = activeProject?.id ?? null;
   const projectPath = activeProject?.path ?? null;
@@ -316,40 +315,15 @@ const GitChangesImpl = ({
           onPressedChange={handleWordWrapChange}
           pressed={wordWrapEnabled}
         />
-
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={
-              <button
-                aria-label={panelsT("changesActions")}
-                className="flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground data-[popup-open]:bg-muted data-[popup-open]:text-foreground"
-                title={panelsT("changesActions")}
-                type="button"
-              />
-            }
-          >
-            <Ellipsis className="size-4" />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-44">
-            <DropdownMenuItem
-              disabled={
-                visibleChanges.length === 0 || view.reverting.length > 0
-              }
-              onClick={handleRevertAllChanges}
-              variant="destructive"
-            >
-              <Undo2 className="size-4" />
-              {panelsT("revertAllChanges")}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
       </GitPanelHeaderActions>
 
       {!statusError && isRepo && visibleChanges.length > 0 ? (
         <GitCommitBox
           active={active}
+          onRevertAll={() => setConfirmRevertAllOpen(true)}
           projectId={activeProject.id}
           projectPath={activeProject.path}
+          revertingAll={view.reverting.length > 0}
           status={gitStatus}
           statusReady={statusCurrent}
         />
@@ -407,6 +381,34 @@ const GitChangesImpl = ({
           </div>
         ) : null}
       </div>
+
+      <AlertDialog
+        onOpenChange={setConfirmRevertAllOpen}
+        open={confirmRevertAllOpen}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {panelsT("revertAllChangesTitle")}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {panelsT("revertAllChangesDescription")}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{commonT("cancel")}</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                setConfirmRevertAllOpen(false);
+                handleRevertAllChanges();
+              }}
+              variant="destructive"
+            >
+              {panelsT("revertAllChanges")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 };

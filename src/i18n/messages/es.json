@@ -340,6 +340,8 @@
     "clearSearch": "Borrar búsqueda",
     "wordWrap": "Ajuste de línea",
     "revertAllChanges": "Revertir todos los cambios",
+    "revertAllChangesTitle": "¿Revertir todos los cambios?",
+    "revertAllChangesDescription": "Se descartarán todos los cambios sin confirmar. Esto no se puede deshacer.",
     "searchFiles": "Buscar archivos",
     "splitDiff": "Diff dividido",
     "unifiedDiff": "Diff unificado",
