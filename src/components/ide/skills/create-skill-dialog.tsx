@@ -165,7 +165,7 @@ export const CreateSkillDialog = ({
           <div className="space-y-2">
             <Label htmlFor="create-skill-body">{t("bodyLabel")}</Label>
             <Textarea
-              className="max-h-[40vh] min-h-32 font-mono text-xs"
+              className="max-h-[40vh] min-h-32"
               id="create-skill-body"
               onChange={(event) => setBody(event.target.value)}
               onKeyDown={(event) => {

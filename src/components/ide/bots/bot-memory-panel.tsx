@@ -242,7 +242,7 @@ export const BotMemoryTab = ({
               <Textarea
                 aria-label={shownTitle}
                 autoFocus
-                className="min-h-64 font-mono text-xs"
+                className="min-h-64"
                 disabled={saving}
                 onChange={(event) =>
                   setEdit((current) =>
