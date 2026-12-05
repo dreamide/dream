@@ -1,10 +1,10 @@
 import {
-  Activity,
   Brain,
   Clock,
   Files,
   Globe,
   Inbox,
+  List,
   TerminalSquare,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -68,7 +68,7 @@ const WorkspaceRightRailImpl = ({
           onClick={() => onSelectRightPanelView("botActivity")}
           title={botsT("activity")}
         >
-          <Activity className="size-4" />
+          <List className="size-4" />
         </WorkspaceNavButton>
         <WorkspaceNavButton
           active={rightVisible && rightPanelView === "botSchedules"}

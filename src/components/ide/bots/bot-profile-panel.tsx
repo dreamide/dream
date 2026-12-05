@@ -1,7 +1,7 @@
 // Each of a Bot's right-panel views (bot-panels.ts): activity
 // (bot-activity.tsx), schedules (bot-schedules-panel.tsx) and memory
 // (bot-memory-panel.tsx), framed with its matching right-rail icon and title.
-import { Activity, Brain, Clock } from "lucide-react";
+import { Brain, Clock, List } from "lucide-react";
 import { useTranslations } from "next-intl";
 import type { ComponentType } from "react";
 import type { BotPanelView } from "@/types/ide";
@@ -19,7 +19,7 @@ const VIEW_META: Record<
     titleKey: "activity" | "schedules" | "memory";
   }
 > = {
-  botActivity: { icon: Activity, titleKey: "activity" },
+  botActivity: { icon: List, titleKey: "activity" },
   botMemory: { icon: Brain, titleKey: "memory" },
   botSchedules: { icon: Clock, titleKey: "schedules" },
 };
