@@ -33,7 +33,7 @@ test("finished runs are never listed", () => {
   ).toEqual([]);
 });
 
-test("a queued follow-up lists the live turn with it", () => {
+test("a queued follow-up omits the live turn already shown in the transcript", () => {
   expect(
     ids(
       visibleQueueRuns([
@@ -42,7 +42,7 @@ test("a queued follow-up lists the live turn with it", () => {
         run("c", "queued"),
       ]),
     ),
-  ).toEqual(["b", "c"]);
+  ).toEqual(["c"]);
 });
 
 test("interrupted and failed runs need attention", () => {

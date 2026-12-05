@@ -330,6 +330,8 @@ export interface ChatComposerProps {
   sparklesPalette: SparklesPaletteName;
   status: ChatStatus;
   todoSummary: ChatTodoSummary;
+  /** Optional docked strip rendered inside the composer card above the input. */
+  topSlot?: ReactNode;
   /** Extra items for the + menu, after "Add photos & files". */
   actionMenuItems?: ReactNode;
 }
@@ -371,6 +373,7 @@ export const ChatComposer = ({
   sparklesPalette,
   status,
   todoSummary,
+  topSlot,
   actionMenuItems,
 }: ChatComposerProps) => {
   const chatT = useTranslations("chat");
@@ -732,7 +735,8 @@ export const ChatComposer = ({
             sway={0}
             speed={2}
           >
-            <div className="overflow-hidden rounded-lg border border-surface-300 bg-surface-50 shadow-md dark:border-surface-700 dark:bg-surface-900">
+            <div className="overflow-hidden rounded-lg border border-surface-300 bg-surface-50 shadow-md dark:border-surface-700 dark:bg-surface-900 [&:has(>[data-chat-queue])>form]:mt-0">
+              {topSlot}
               <PromptInput
                 attachmentState={attachmentState}
                 clearOnSubmit="immediate"

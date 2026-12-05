@@ -653,7 +653,6 @@ export const ChatPanel = ({
           />
         ) : null}
 
-        {readOnly ? null : <ChatQueue chatId={chat.id} />}
         {readOnly ? null : (
           <ChatComposer
             attachmentState={attachmentState}
@@ -729,6 +728,9 @@ export const ChatPanel = ({
             sparklesPalette={chat.sparklesPalette}
             status={status}
             todoSummary={todoSummary}
+            topSlot={
+              <ChatQueue chatId={chat.id} modelSelection={modelSelection} />
+            }
             actionMenuItems={
               <RunSavedPromptSubmenu chatId={chat.id} projectId={project.id} />
             }

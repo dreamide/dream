@@ -19,15 +19,17 @@ const isOpenRun = (run: ChatRunSummary): run is OpenChatRun =>
 const LIVE_RUN_STATUSES = new Set(["running", "waiting"]);
 
 /**
- * The runs the queue panel lists: none unless one needs attention (queued
- * behind the current turn, interrupted or failed). The live turn alone is not
- * a queue; alongside waiting runs it is listed first, as context.
+ * The runs the queue tray lists: only runs waiting behind the current turn or
+ * needing attention (`queued`, `interrupted`, `failed`). The live turn is
+ * already visible in the transcript.
  */
 export function visibleQueueRuns(
   runs: readonly ChatRunSummary[],
 ): OpenChatRun[] {
-  const open = runs.filter(isOpenRun);
-  return open.some((run) => !LIVE_RUN_STATUSES.has(run.status)) ? open : [];
+  return runs.filter(
+    (run): run is OpenChatRun =>
+      isOpenRun(run) && !LIVE_RUN_STATUSES.has(run.status),
+  );
 }
 
 type QueueProject = Pick<ProjectConfig, "id" | "hostId">;
