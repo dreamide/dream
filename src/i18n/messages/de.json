@@ -1440,6 +1440,10 @@
     "whereDesktop": "Läuft auf diesem Computer. Seine Zeitpläne laufen, solange sein Host läuft. Solange ein Zeitplan aktiv ist, bleibt Dream beim Schließen des Fensters im Infobereich. Beim Beenden stoppt Dream einen Host, den es gestartet hat, und die Zeitpläne warten, bis Dream wieder geöffnet wird; ein Host, den du selbst mit dream-host betreibst, lässt sie weiterlaufen.",
     "wherePaired": "Läuft auf {host}. Seine Zeitpläne laufen dort, solange dessen Host läuft, ob Dream hier geöffnet ist oder nicht.",
     "whereServed": "Läuft auf dem Computer, der diese Seite bereitstellt. Seine Zeitpläne laufen, solange dessen dream-host läuft, ob diese Seite geöffnet ist oder nicht.",
-    "whereSsh": "Läuft auf {host}. Seine Zeitpläne laufen dort, solange sein Host läuft. Ein Host, den Dream über SSH gestartet hat, läuft weiter, nachdem du Dream beendet hast, und stoppt nie wegen Inaktivität, solange ein Zeitplan aktiv ist; er stoppt, wenn {host} neu startet."
+    "whereSsh": "Läuft auf {host}. Seine Zeitpläne laufen dort, solange sein Host läuft. Ein Host, den Dream über SSH gestartet hat, läuft weiter, nachdem du Dream beendet hast, und stoppt nie wegen Inaktivität, solange ein Zeitplan aktiv ist; er stoppt, wenn {host} neu startet.",
+    "avatar": "Avatar",
+    "avatarLoadFailed": "Avatar konnte nicht geladen werden. Wähle eine gültige Bilddatei bis 5 MB.",
+    "changeAvatar": "Avatar ändern",
+    "resetAvatar": "Zurücksetzen"
   }
 }

@@ -1440,6 +1440,10 @@
     "whereDesktop": "S’exécute sur cet ordinateur. Ses planifications se déclenchent tant que son hôte tourne. Tant qu’une planification est active, fermer la fenêtre laisse Dream dans la zone de notification. Quitter Dream arrête l’hôte qu’il a lancé, et les planifications attendent sa réouverture ; un hôte que vous lancez vous-même avec dream-host les fait continuer.",
     "wherePaired": "S’exécute sur {host}. Ses planifications s’y déclenchent tant que son hôte tourne, que Dream soit ouvert ici ou non.",
     "whereServed": "S’exécute sur l’ordinateur qui sert cette page. Ses planifications se déclenchent tant que son dream-host tourne, que cette page soit ouverte ou non.",
-    "whereSsh": "S’exécute sur {host}. Ses planifications s’y déclenchent tant que son hôte tourne. Un hôte lancé par Dream via SSH continue de tourner après avoir quitté Dream et, tant qu’une planification est active, ne s’arrête jamais pour inactivité ; il s’arrête au redémarrage de {host}."
+    "whereSsh": "S’exécute sur {host}. Ses planifications s’y déclenchent tant que son hôte tourne. Un hôte lancé par Dream via SSH continue de tourner après avoir quitté Dream et, tant qu’une planification est active, ne s’arrête jamais pour inactivité ; il s’arrête au redémarrage de {host}.",
+    "avatar": "Avatar",
+    "avatarLoadFailed": "Impossible de charger l’avatar. Choisissez une image valide de 5 Mo maximum.",
+    "changeAvatar": "Changer l’avatar",
+    "resetAvatar": "Réinitialiser"
   }
 }

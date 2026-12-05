@@ -1440,6 +1440,10 @@
     "whereDesktop": "Executa neste computador. Seus agendamentos disparam enquanto o host dele estiver rodando. Enquanto houver um agendamento ativo, fechar a janela mantém o Dream na bandeja do sistema. Ao sair, o Dream para o host que iniciou e os agendamentos esperam até ele ser aberto de novo; um host que você mesmo executa com o dream-host os mantém disparando.",
     "wherePaired": "Executa em {host}. Seus agendamentos disparam lá enquanto o host dele estiver rodando, com o Dream aberto aqui ou não.",
     "whereServed": "Executa no computador que serve esta página. Seus agendamentos disparam enquanto o dream-host dele estiver rodando, com esta página aberta ou não.",
-    "whereSsh": "Executa em {host}. Seus agendamentos disparam lá enquanto o host dele estiver rodando. Um host que o Dream iniciou por SSH continua rodando depois que você sai do Dream e, enquanto houver um agendamento ativo, nunca para por inatividade; ele para quando {host} reinicia."
+    "whereSsh": "Executa em {host}. Seus agendamentos disparam lá enquanto o host dele estiver rodando. Um host que o Dream iniciou por SSH continua rodando depois que você sai do Dream e, enquanto houver um agendamento ativo, nunca para por inatividade; ele para quando {host} reinicia.",
+    "avatar": "Avatar",
+    "avatarLoadFailed": "Não foi possível carregar o avatar. Escolha uma imagem válida de até 5 MB.",
+    "changeAvatar": "Alterar avatar",
+    "resetAvatar": "Redefinir"
   }
 }

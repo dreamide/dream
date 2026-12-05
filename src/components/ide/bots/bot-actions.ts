@@ -23,6 +23,7 @@ export interface BotFields {
   reasoningEffort: ReasoningEffort | null;
   permissionLimit: BotPermissionLimit;
   instructions: string;
+  avatar?: BotRecord["avatar"];
 }
 
 export type BotApi = Pick<

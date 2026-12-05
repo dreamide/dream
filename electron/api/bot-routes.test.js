@@ -248,6 +248,32 @@ test("a bot's instructions are read back and replaced, and a rename retitles the
     await readFile(path.join(folder, "AGENTS.md"), "utf8"),
     "# Evening Digest\n\nBe brief.\n",
   );
+
+  const image =
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+  const withAvatar = await call("/api/bots/update", {
+    avatar: { image },
+    id: bot.id,
+  });
+  assert.equal(withAvatar.status, 200);
+  assert.deepEqual(withAvatar.body.bot.avatar, { image });
+
+  const clearedAvatar = await call("/api/bots/update", {
+    avatar: {},
+    id: bot.id,
+  });
+  assert.equal(clearedAvatar.status, 200);
+  assert.deepEqual(clearedAvatar.body.bot.avatar, {});
+
+  assert.equal(
+    (
+      await call("/api/bots/update", {
+        avatar: { image: "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=" },
+        id: bot.id,
+      })
+    ).status,
+    400,
+  );
 });
 
 test("removing a bot removes its rows first, then stops its turns and removes its home", async () => {

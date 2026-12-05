@@ -38,6 +38,11 @@ const avatarSchema = z
       .regex(/^#[0-9a-fA-F]{6}$/)
       .optional(),
     emoji: z.string().max(16).optional(),
+    image: z
+      .string()
+      .regex(/^data:image\/png;base64,[A-Za-z0-9+/=]+$/)
+      .max(200_000)
+      .optional(),
   })
   .strict();
 const nameSchema = z.string().trim().min(1).max(80);

@@ -32,6 +32,7 @@ import { isHostReady } from "../store/host-reach";
 import { botActions } from "./bot-actions";
 import { type BotDialogTarget, useBotDialog } from "./bot-dialog-state";
 import {
+  BotAvatarField,
   type BotFormState,
   BotNameField,
   BotSharedFields,
@@ -113,6 +114,7 @@ const CreateBotForm = ({
       ? settings.defaultModel
       : (enabled[0]?.id ?? "");
     return {
+      avatar: {},
       hostId: LOCAL_HOST_ID,
       instructions: "",
       model,
@@ -124,6 +126,7 @@ const CreateBotForm = ({
   });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
   // The chosen Host can go away while the form is open.
   const hostReady = hostOptions.some((host) => host.id === form.hostId);
 
@@ -131,11 +134,12 @@ const CreateBotForm = ({
     event.preventDefault();
     const provider = providerOf(groups, form.model);
     const name = form.name.trim();
-    if (busy || !name || !provider || !hostReady) return;
+    if (busy || uploadingAvatar || !name || !provider || !hostReady) return;
     setBusy(true);
     setError(null);
     try {
       const { shown } = await botActions.create(form.hostId, {
+        ...(Object.keys(form.avatar).length > 0 ? { avatar: form.avatar } : {}),
         instructions: form.instructions,
         model: form.model,
         modelSpeed: form.modelSpeed,
@@ -203,6 +207,15 @@ const CreateBotForm = ({
         onChange={(name) => setForm((current) => ({ ...current, name }))}
         value={form.name}
       />
+      <BotAvatarField
+        botId="new-bot"
+        disabled={busy}
+        idPrefix="new-bot"
+        name={form.name}
+        onChange={(avatar) => setForm((current) => ({ ...current, avatar }))}
+        onUploadingChange={setUploadingAvatar}
+        value={form.avatar}
+      />
       {hostOptions.length > 1 || !hostReady ? (
         <div className="space-y-2">
           <Label htmlFor="new-bot-host">{t("host")}</Label>
@@ -258,7 +271,13 @@ const CreateBotForm = ({
           {t("cancel")}
         </Button>
         <Button
-          disabled={busy || !form.name.trim() || !form.model || !hostReady}
+          disabled={
+            busy ||
+            uploadingAvatar ||
+            !form.name.trim() ||
+            !form.model ||
+            !hostReady
+          }
           type="submit"
         >
           {busy ? <Spinner className="size-4" /> : null}

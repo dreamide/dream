@@ -14,6 +14,7 @@ import type { AiProvider } from "@/types/ide";
 import { botActions } from "./bot-actions";
 import type { HostBot } from "./bot-catalog";
 import {
+  BotAvatarField,
   type BotFormState,
   BotNameField,
   BotSharedFields,
@@ -28,7 +29,12 @@ const changesOf = (
   provider: AiProvider,
 ) => {
   const name = form.name.trim();
+  const avatarChanged =
+    (form.avatar.image ?? null) !== (initial.avatar.image ?? null) ||
+    (form.avatar.color ?? null) !== (initial.avatar.color ?? null) ||
+    (form.avatar.emoji ?? null) !== (initial.avatar.emoji ?? null);
   return {
+    ...(avatarChanged ? { avatar: form.avatar } : {}),
     ...(name !== initial.name.trim() ? { name } : {}),
     ...(form.model !== initial.model ? { model: form.model, provider } : {}),
     ...(form.modelSpeed !== initial.modelSpeed
@@ -65,6 +71,7 @@ export const EditBotForm = ({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
 
   // The form starts from the Bot as it is, with its instructions read from
   // its home once.
@@ -75,6 +82,7 @@ export const EditBotForm = ({
       (instructions) => {
         if (cancelled) return;
         const opened: BotFormState = {
+          avatar: { ...bot.avatar },
           hostId,
           instructions,
           model: bot.model,
@@ -104,7 +112,7 @@ export const EditBotForm = ({
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!form || !dirty || busy || !form.name.trim()) return;
+    if (!form || !dirty || busy || uploadingAvatar || !form.name.trim()) return;
     setBusy(true);
     setError(null);
     try {
@@ -132,6 +140,17 @@ export const EditBotForm = ({
               setForm((current) => (current ? { ...current, name } : current))
             }
             value={form.name}
+          />
+          <BotAvatarField
+            botId={botId}
+            disabled={busy}
+            idPrefix="bot-settings"
+            name={form.name}
+            onChange={(avatar) =>
+              setForm((current) => (current ? { ...current, avatar } : current))
+            }
+            onUploadingChange={setUploadingAvatar}
+            value={form.avatar}
           />
           <BotSharedFields
             form={form}
@@ -167,7 +186,9 @@ export const EditBotForm = ({
           {t("cancel")}
         </Button>
         <Button
-          disabled={busy || !form || !dirty || !form.name.trim()}
+          disabled={
+            busy || uploadingAvatar || !form || !dirty || !form.name.trim()
+          }
           type="submit"
         >
           {busy ? <Spinner className="size-4" /> : null}

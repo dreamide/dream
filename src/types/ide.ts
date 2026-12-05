@@ -215,7 +215,7 @@ export interface BotRecord {
   projectId: string;
   homeChatId: string;
   name: string;
-  avatar: { color?: string; emoji?: string };
+  avatar: { color?: string; emoji?: string; image?: string };
   provider: AiProvider;
   model: string;
   modelSpeed: ModelSpeed;
