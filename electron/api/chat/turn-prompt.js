@@ -28,12 +28,147 @@ export const RECONSTRUCTED_PROMPT_BOUND = Object.freeze({
   maxToolValueChars: 12_000,
 });
 
+// Conservative char budget per context-window token for code/JSON transcripts
+// (~50-67% of the window), leaving headroom for provider system prompts, tool
+// definitions, and reply/thinking tokens.
+const RECONSTRUCTED_CHARS_PER_CONTEXT_TOKEN = 2;
+
+/**
+ * Tightens `baseBound` so a reconstructed prompt also fits within a model's
+ * `contextWindow` (in tokens) when known. Returns `baseBound` unchanged when
+ * `contextWindow` is missing or invalid.
+ *
+ * @param {number | null | undefined} contextWindow
+ * @param {{ maxBytes?: number, maxChars?: number, maxMessageChars?: number,
+ *   maxToolValueChars?: number }} [baseBound]
+ */
+export const boundForContextWindow = (
+  contextWindow,
+  baseBound = RECONSTRUCTED_PROMPT_BOUND,
+) => {
+  if (
+    typeof contextWindow !== "number" ||
+    !Number.isFinite(contextWindow) ||
+    contextWindow <= 0
+  ) {
+    return baseBound;
+  }
+
+  const windowChars = Math.max(
+    1,
+    Math.floor(contextWindow * RECONSTRUCTED_CHARS_PER_CONTEXT_TOKEN),
+  );
+  const baseMaxChars = getCharLimit(baseBound?.maxChars);
+  const baseMaxBytes = getCharLimit(baseBound?.maxBytes);
+  const maxChars =
+    baseMaxChars !== null ? Math.min(baseMaxChars, windowChars) : windowChars;
+  const maxBytes =
+    baseMaxBytes !== null ? Math.min(baseMaxBytes, windowChars) : undefined;
+  const effectiveMax =
+    maxBytes !== undefined ? Math.min(maxChars, maxBytes) : maxChars;
+  const baseMaxMessage = getCharLimit(baseBound?.maxMessageChars);
+  const maxMessageChars =
+    baseMaxMessage !== null
+      ? Math.min(baseMaxMessage, Math.max(20_000, Math.floor(effectiveMax / 2)))
+      : undefined;
+  const baseMaxTool = getCharLimit(baseBound?.maxToolValueChars);
+  const maxToolValueChars =
+    baseMaxTool !== null
+      ? Math.min(
+          baseMaxTool,
+          maxMessageChars !== undefined
+            ? Math.max(2_000, Math.floor(maxMessageChars / 4))
+            : baseMaxTool,
+        )
+      : undefined;
+
+  return {
+    ...(maxBytes !== undefined ? { maxBytes } : {}),
+    maxChars,
+    ...(maxMessageChars !== undefined ? { maxMessageChars } : {}),
+    ...(maxToolValueChars !== undefined ? { maxToolValueChars } : {}),
+  };
+};
+
+const reserveBoundPrefix = (bound, prefix) => {
+  if (!bound || !prefix) return bound;
+  const charLimit = getCharLimit(bound.maxChars);
+  const byteLimit = getCharLimit(bound.maxBytes);
+  if (charLimit === null && byteLimit === null) return bound;
+  return {
+    ...bound,
+    ...(charLimit !== null
+      ? { maxChars: Math.max(0, charLimit - prefix.length) }
+      : {}),
+    ...(byteLimit !== null
+      ? { maxBytes: Math.max(0, byteLimit - utf8ByteLength(prefix)) }
+      : {}),
+  };
+};
+
 const TEXT_INPUT_CHUNK_CHAR_LIMIT = 900_000;
 
 const getCharLimit = (value) =>
   typeof value === "number" && Number.isFinite(value)
     ? Math.max(0, Math.floor(value))
     : null;
+
+const utf8ByteLength = (value) => Buffer.byteLength(value, "utf8");
+
+const codePointUtf8Bytes = (cp) =>
+  cp <= 0x7f ? 1 : cp <= 0x7ff ? 2 : cp <= 0xffff ? 3 : 4;
+
+/** Largest prefix of `value` whose UTF-8 encoding fits in `maxBytes`. */
+const sliceHeadByUtf8Bytes = (value, maxBytes) => {
+  if (maxBytes <= 0 || !value) return "";
+  if (utf8ByteLength(value) <= maxBytes) return value;
+  let bytes = 0;
+  let end = 0;
+  while (end < value.length) {
+    const cp = value.codePointAt(end);
+    const charBytes = codePointUtf8Bytes(cp);
+    if (bytes + charBytes > maxBytes) break;
+    bytes += charBytes;
+    end += cp > 0xffff ? 2 : 1;
+  }
+  return value.slice(0, end);
+};
+
+/** Largest suffix of `value` whose UTF-8 encoding fits in `maxBytes`. */
+const sliceTailByUtf8Bytes = (value, maxBytes) => {
+  if (maxBytes <= 0 || !value) return "";
+  if (utf8ByteLength(value) <= maxBytes) return value;
+  let bytes = 0;
+  let start = value.length;
+  while (start > 0) {
+    let charStart = start - 1;
+    const code = value.charCodeAt(charStart);
+    if (code >= 0xdc00 && code <= 0xdfff && charStart > 0) {
+      const prev = value.charCodeAt(charStart - 1);
+      if (prev >= 0xd800 && prev <= 0xdbff) {
+        charStart -= 1;
+      }
+    }
+    const cp = value.codePointAt(charStart);
+    const charBytes = codePointUtf8Bytes(cp);
+    if (bytes + charBytes > maxBytes) break;
+    bytes += charBytes;
+    start = charStart;
+  }
+  return value.slice(start);
+};
+
+const CHARS_METRIC = {
+  measure: (value) => value.length,
+  sliceHead: (value, max) => (max <= 0 ? "" : value.slice(0, max)),
+  sliceTail: (value, max) => (max <= 0 ? "" : value.slice(-max)),
+};
+
+const UTF8_BYTES_METRIC = {
+  measure: utf8ByteLength,
+  sliceHead: sliceHeadByUtf8Bytes,
+  sliceTail: sliceTailByUtf8Bytes,
+};
 
 const stringifyValue = (value) => {
   if (typeof value === "string") {
@@ -47,54 +182,68 @@ const stringifyValue = (value) => {
   }
 };
 
-const truncateText = (value, maxChars, label, limitLabel) => {
-  const limit = getCharLimit(maxChars);
-  if (limit === null || value.length <= limit) {
+const truncateText = (
+  value,
+  maxUnits,
+  label,
+  limitLabel,
+  metric = CHARS_METRIC,
+) => {
+  const limit = getCharLimit(maxUnits);
+  if (limit === null || metric.measure(value) <= limit) {
     return value;
   }
 
   const marker = `\n...[${label} truncated to fit ${limitLabel} input limits]...\n`;
-  if (limit <= marker.length) {
-    return value.slice(0, limit);
+  const markerSize = metric.measure(marker);
+  if (limit <= markerSize) {
+    return metric.sliceHead(value, limit);
   }
 
-  const availableChars = limit - marker.length;
-  const headChars = Math.ceil(availableChars * 0.65);
-  const tailChars = availableChars - headChars;
-  return `${value.slice(0, headChars)}${marker}${value.slice(-tailChars)}`;
+  const availableUnits = limit - markerSize;
+  const headUnits = Math.ceil(availableUnits * 0.65);
+  const tailUnits = availableUnits - headUnits;
+  return `${metric.sliceHead(value, headUnits)}${marker}${metric.sliceTail(value, tailUnits)}`;
 };
 
-const buildBoundedTranscript = (serializedMessages, maxChars, limitLabel) => {
-  const limit = getCharLimit(maxChars);
+const buildBoundedTranscript = (
+  serializedMessages,
+  maxUnits,
+  limitLabel,
+  metric = CHARS_METRIC,
+) => {
+  const limit = getCharLimit(maxUnits);
   const transcript = serializedMessages.join("\n\n");
-  if (limit === null || transcript.length <= limit) {
+  if (limit === null || metric.measure(transcript) <= limit) {
     return transcript;
   }
 
   const notice = `[Conversation transcript truncated to fit ${limitLabel} input limits.]`;
-  if (limit <= notice.length) {
-    return notice.slice(0, limit);
+  const noticeSize = metric.measure(notice);
+  if (limit <= noticeSize) {
+    return metric.sliceHead(notice, limit);
   }
 
-  let remainingChars = limit - notice.length - 2;
+  let remainingUnits = limit - noticeSize - 2;
   const selectedMessages = [];
 
   for (let index = serializedMessages.length - 1; index >= 0; index -= 1) {
     const serialized = serializedMessages[index];
-    const separatorChars = selectedMessages.length > 0 ? 2 : 0;
-    const availableChars = remainingChars - separatorChars;
-    if (availableChars <= 0) {
+    const separatorUnits = selectedMessages.length > 0 ? 2 : 0;
+    const availableUnits = remainingUnits - separatorUnits;
+    if (availableUnits <= 0) {
       break;
     }
 
-    if (serialized.length <= availableChars) {
+    const messageSize = metric.measure(serialized);
+    if (messageSize <= availableUnits) {
       selectedMessages.unshift(serialized);
-      remainingChars -= serialized.length + separatorChars;
+      remainingUnits -= messageSize + separatorUnits;
       continue;
     }
 
     selectedMessages.unshift(
-      truncateText(serialized, availableChars, "message", limitLabel),
+      truncateText(serialized, availableUnits, "message", limitLabel, metric),
     );
     break;
   }
@@ -246,7 +395,7 @@ export const applySkillSlashPrefix = (prompt, slashCommand) => {
  * messages give way first so the whole prompt fits.
  *
  * @param {{
- *   bound?: { maxChars?: number, maxMessageChars?: number,
+ *   bound?: { maxBytes?: number, maxChars?: number, maxMessageChars?: number,
  *     maxToolValueChars?: number } | null,
  *   currentTurnAttachments?: string | null,
  *   currentTurnProjectReferences?: string | null,
@@ -267,7 +416,8 @@ export const buildReconstructedPrompt = ({
   runtimeDescription,
   systemPrompt,
 }) => {
-  const { maxChars, maxMessageChars, maxToolValueChars } = bound ?? {};
+  const { maxBytes, maxChars, maxMessageChars, maxToolValueChars } =
+    bound ?? {};
   const serializedMessages = messages
     .map((message) =>
       serializeTurnMessage(message, {
@@ -289,35 +439,62 @@ export const buildReconstructedPrompt = ({
     ]
       .filter(Boolean)
       .join("\n\n");
-  const promptLimit = getCharLimit(maxChars);
-
-  if (promptLimit === null || serializedMessages.length === 0) {
-    return truncateText(
-      composePrompt(serializedMessages.join("\n\n")),
-      promptLimit,
-      "prompt",
-      limitLabel,
-    );
-  }
-
+  const charLimit = getCharLimit(maxChars);
+  const byteLimit = getCharLimit(maxBytes);
   const promptWithoutTranscript = composePrompt(null);
   const transcriptPrefix = "Conversation transcript:\n\n";
-  const transcriptBudget = Math.max(
-    0,
-    promptLimit - promptWithoutTranscript.length - transcriptPrefix.length - 2,
-  );
-  const transcript = buildBoundedTranscript(
-    serializedMessages,
-    transcriptBudget,
-    limitLabel,
-  );
 
-  return truncateText(
-    composePrompt(transcript),
-    promptLimit,
-    "prompt",
-    limitLabel,
-  );
+  const fitToLimit = (limit, metric) => {
+    if (serializedMessages.length === 0) {
+      return truncateText(
+        composePrompt(""),
+        limit,
+        "prompt",
+        limitLabel,
+        metric,
+      );
+    }
+    const transcriptBudget = Math.max(
+      0,
+      limit -
+        metric.measure(promptWithoutTranscript) -
+        metric.measure(transcriptPrefix) -
+        2,
+    );
+    const transcript = buildBoundedTranscript(
+      serializedMessages,
+      transcriptBudget,
+      limitLabel,
+      metric,
+    );
+    return truncateText(
+      composePrompt(transcript),
+      limit,
+      "prompt",
+      limitLabel,
+      metric,
+    );
+  };
+
+  let prompt =
+    charLimit !== null
+      ? fitToLimit(charLimit, CHARS_METRIC)
+      : composePrompt(serializedMessages.join("\n\n"));
+
+  if (byteLimit !== null && utf8ByteLength(prompt) > byteLimit) {
+    prompt = fitToLimit(byteLimit, UTF8_BYTES_METRIC);
+    if (charLimit !== null && prompt.length > charLimit) {
+      prompt = truncateText(
+        prompt,
+        charLimit,
+        "prompt",
+        limitLabel,
+        CHARS_METRIC,
+      );
+    }
+  }
+
+  return prompt;
 };
 
 /**
@@ -339,11 +516,214 @@ export const buildLatestUserPrompt = (
     .join("\n\n");
 };
 
+const measureStructuredPart = (part) => {
+  if (!part || typeof part !== "object") return 0;
+  if (part.type === "text" && typeof part.text === "string") {
+    return part.text.length;
+  }
+  if (part.type === "file") {
+    return describeAttachment(part).length;
+  }
+  if (
+    typeof part.type === "string" &&
+    (part.type.startsWith("tool-") || part.type === "dynamic-tool")
+  ) {
+    let size = 32;
+    if (part.input !== undefined) size += stringifyValue(part.input).length;
+    if (part.output !== undefined) size += stringifyValue(part.output).length;
+    if (typeof part.errorText === "string") size += part.errorText.length;
+    return size;
+  }
+  return 0;
+};
+
+const boundStructuredMessage = (
+  message,
+  { limitLabel, maxMessageChars, maxToolValueChars },
+) => {
+  if (
+    !message ||
+    typeof message !== "object" ||
+    !Array.isArray(message.parts)
+  ) {
+    return { changed: false, message, size: 0 };
+  }
+
+  const isUser =
+    typeof message.role === "string" && message.role.toLowerCase() === "user";
+  let changed = false;
+
+  let parts = message.parts.map((part) => {
+    if (!part || typeof part !== "object" || isUser) return part;
+    if (
+      typeof part.type === "string" &&
+      (part.type.startsWith("tool-") || part.type === "dynamic-tool") &&
+      maxToolValueChars !== null
+    ) {
+      const toolName =
+        part.type === "dynamic-tool"
+          ? typeof part.toolName === "string" && part.toolName.trim()
+            ? part.toolName.trim()
+            : "tool"
+          : part.type.slice(5);
+      let nextPart = part;
+      const ensureClone = () => {
+        if (nextPart === part) {
+          nextPart = { ...part };
+          changed = true;
+        }
+      };
+      if (part.input !== undefined) {
+        const serialized = stringifyValue(part.input);
+        if (serialized.length > maxToolValueChars) {
+          ensureClone();
+          const truncated = truncateText(
+            serialized,
+            maxToolValueChars,
+            `${toolName} input`,
+            limitLabel,
+          );
+          nextPart.input =
+            part.input !== null && typeof part.input === "object"
+              ? { truncated }
+              : truncated;
+        }
+      }
+      if (part.output !== undefined) {
+        const serialized = stringifyValue(part.output);
+        if (serialized.length > maxToolValueChars) {
+          ensureClone();
+          nextPart.output = truncateText(
+            serialized,
+            maxToolValueChars,
+            `${toolName} output`,
+            limitLabel,
+          );
+        }
+      }
+      if (
+        typeof part.errorText === "string" &&
+        part.errorText.length > maxToolValueChars
+      ) {
+        ensureClone();
+        nextPart.errorText = truncateText(
+          part.errorText,
+          maxToolValueChars,
+          `${toolName} error`,
+          limitLabel,
+        );
+      }
+      return nextPart;
+    }
+    return part;
+  });
+
+  let size = parts.reduce((sum, part) => sum + measureStructuredPart(part), 0);
+
+  if (!isUser && maxMessageChars !== null && size > maxMessageChars) {
+    let remainingTextBudget = Math.max(
+      0,
+      maxMessageChars -
+        parts.reduce(
+          (sum, part) =>
+            part?.type === "text" ? sum : sum + measureStructuredPart(part),
+          0,
+        ),
+    );
+    parts = parts.map((part) => {
+      if (part?.type !== "text" || typeof part.text !== "string") return part;
+      if (part.text.length <= remainingTextBudget) {
+        remainingTextBudget -= part.text.length;
+        return part;
+      }
+      changed = true;
+      const truncated = truncateText(
+        part.text,
+        remainingTextBudget,
+        `${message.role || "assistant"} message`,
+        limitLabel,
+      );
+      remainingTextBudget = 0;
+      return { ...part, text: truncated };
+    });
+    size = parts.reduce((sum, part) => sum + measureStructuredPart(part), 0);
+  }
+
+  return {
+    changed,
+    message: changed ? { ...message, parts } : message,
+    size,
+  };
+};
+
+/**
+ * Bounds a structured UI message history (for providers such as Claude Code
+ * that send messages rather than a single flattened transcript) using the same
+ * oldest-first and per-tool/per-message limits. Returns `messages` untouched
+ * when everything already fits.
+ *
+ * @param {any[]} messages
+ * @param {{ bound?: { maxChars?: number, maxMessageChars?: number,
+ *   maxToolValueChars?: number } | null, limitLabel?: string }} [options]
+ */
+export const boundStructuredMessages = (messages, options) => {
+  if (!Array.isArray(messages) || messages.length === 0) return messages;
+  const bound = options?.bound ?? null;
+  if (!bound) return messages;
+
+  const limitLabel = options?.limitLabel ?? "provider";
+  const maxChars = getCharLimit(bound.maxChars);
+  const maxMessageChars = getCharLimit(bound.maxMessageChars);
+  const maxToolValueChars = getCharLimit(bound.maxToolValueChars);
+
+  let anyChanged = false;
+  let totalSize = 0;
+  const bounded = messages.map((message) => {
+    const entry = boundStructuredMessage(message, {
+      limitLabel,
+      maxMessageChars,
+      maxToolValueChars,
+    });
+    if (entry.changed) anyChanged = true;
+    totalSize += entry.size;
+    return entry;
+  });
+
+  if (maxChars === null || totalSize <= maxChars) {
+    return anyChanged ? bounded.map((entry) => entry.message) : messages;
+  }
+
+  const noticeText = `[Conversation transcript truncated to fit ${limitLabel} input limits.]`;
+  const lastEntry = bounded[bounded.length - 1];
+  const selected = [lastEntry.message];
+  let remaining = maxChars - noticeText.length - lastEntry.size;
+
+  for (let index = bounded.length - 2; index >= 0; index -= 1) {
+    const entry = bounded[index];
+    if (entry.size > remaining) {
+      break;
+    }
+    selected.unshift(entry.message);
+    remaining -= entry.size;
+  }
+
+  if (selected.length < bounded.length) {
+    selected.unshift({
+      id: "dream-transcript-truncated",
+      parts: [{ text: noticeText, type: "text" }],
+      role: "user",
+    });
+  }
+
+  return selected;
+};
+
 /**
  * The shared decision, for any form the provider takes: which messages the
  * turn carries and the context sent with them. A resumed turn carries only
  * the latest user message, with the handoff after the references; a turn
- * that did not resume carries the whole history and the references alone.
+ * that did not resume carries the whole history (bounded when `bound` is
+ * given) and the references alone.
  *
  *
  * `sessionContext` is what a provider session must hold, such as a Bot's
@@ -353,11 +733,16 @@ export const buildLatestUserPrompt = (
  * resume that falls back to a fresh session still gets it.
  *
  * @param {{ resumed: boolean, messages: any[],
+ *   bound?: { maxChars?: number, maxMessageChars?: number,
+ *     maxToolValueChars?: number } | null,
+ *   limitLabel?: string,
  *   projectReferencesPrompt?: string | null, sessionHandoff?: string | null,
  *   sessionContext?: { text: string, onResume: boolean } | null }} options
  * @returns {{ resumed: boolean, messages: any[], context: string | null }}
  */
 export const decideTurnContent = ({
+  bound = null,
+  limitLabel = "provider",
   messages,
   projectReferencesPrompt = null,
   resumed,
@@ -378,7 +763,9 @@ export const decideTurnContent = ({
       }
     : {
         context: references,
-        messages,
+        messages: bound
+          ? boundStructuredMessages(messages, { bound, limitLabel })
+          : messages,
         resumed: false,
       };
 };
@@ -401,8 +788,10 @@ export const decideTurnContent = ({
  *   sessionHandoff?: string | null,
  *   currentTurnAttachments?: string | null,
  *   skillSlashCommand?: string | null,
- *   form: { label: string, runtimeDescription: string,
- *     systemPrompt?: string | null, plain?: boolean },
+ *   form: { bound?: { maxBytes?: number, maxChars?: number,
+ *     maxMessageChars?: number, maxToolValueChars?: number }, label: string,
+ *     runtimeDescription: string, systemPrompt?: string | null,
+ *     plain?: boolean },
  * }} options
  */
 export const buildTurnPrompt = ({
@@ -424,13 +813,17 @@ export const buildTurnPrompt = ({
     sessionHandoff,
   });
   const plain = form.plain === true;
+  const slashPrefix = skillSlashCommand ? `/${skillSlashCommand} ` : "";
   const prompt =
     resumed || (plain && messages.length <= 1)
       ? buildLatestUserPrompt(messages, currentTurnAttachments, context, {
           labelled: !plain,
         })
       : buildReconstructedPrompt({
-          bound: RECONSTRUCTED_PROMPT_BOUND,
+          bound: reserveBoundPrefix(
+            form.bound ?? RECONSTRUCTED_PROMPT_BOUND,
+            slashPrefix,
+          ),
           currentTurnAttachments,
           currentTurnProjectReferences: context,
           limitLabel: form.label,

@@ -38,6 +38,9 @@ test("getModelContextWindow matches known model families and falls back to 128k"
   assert.equal(getModelContextWindow("grok-4"), 256_000);
   assert.equal(getModelContextWindow("grok-code-fast-1"), 256_000);
   assert.equal(getModelContextWindow("grok-4.1-fast"), 2_000_000);
+  assert.equal(getModelContextWindow("openai/gpt-5"), 272_000);
+  assert.equal(getModelContextWindow("anthropic/claude-sonnet-4-6"), 1_000_000);
+  assert.equal(getModelContextWindow("google/gemini-2.5-pro"), 1_000_000);
   assert.equal(getModelContextWindow("mystery-model"), 128_000);
 });
 

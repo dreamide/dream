@@ -6,6 +6,7 @@ import {
   ORCHESTRATION_TOOLS_VERSION,
   orchestrationToolSet,
 } from "../../shared/agent-turn-contract.js";
+import { getModelContextWindow } from "../../shared/model-options.js";
 import {
   getProjectGitDiff,
   gitRepositories,
@@ -27,7 +28,7 @@ import {
   getCodexTokenCountUsage,
 } from "./codex-common.js";
 import { commandSessionError } from "./command-dispatch.js";
-import { buildTurnPrompt } from "./turn-prompt.js";
+import { boundForContextWindow, buildTurnPrompt } from "./turn-prompt.js";
 
 /** How long a goal's turn waits for Codex to start the goal's next one. */
 const GOAL_NEXT_TURN_WAIT_MS = 5000;
@@ -1329,7 +1330,13 @@ export const streamCodexAppServerResponse = ({
                 text: buildTurnPrompt({
                   currentTurnAttachments:
                     preparedAttachments?.promptText ?? null,
-                  form: { ...CODEX_PROMPT_FORM, systemPrompt },
+                  form: {
+                    ...CODEX_PROMPT_FORM,
+                    bound: boundForContextWindow(
+                      model ? getModelContextWindow(model) : undefined,
+                    ),
+                    systemPrompt,
+                  },
                   messages: promptMessages,
                   projectPath,
                   projectReferencesPrompt,

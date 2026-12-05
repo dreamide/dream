@@ -2,6 +2,7 @@
 // turn. OpenCode names its own text and tool parts, so those ids are passed
 // through and the turn ends each part when OpenCode does.
 import { Agent } from "undici";
+import { getModelContextWindow } from "../../shared/model-options.js";
 import { getOrchestrationToolName } from "../../shared/tool-call.js";
 import { parseOpenCodeModel } from "../providers/generate-text.js";
 import {
@@ -14,7 +15,11 @@ import { commandSessionError, formatAgentCommand } from "./command-dispatch.js";
 import { formatStreamError } from "./errors.js";
 import { toOpenCodeMcpConfig } from "./mcp-servers.js";
 import { resolveOpenCodeDisabledTools } from "./opencode-tool-budget.js";
-import { buildTurnPrompt, chunkTextInput } from "./turn-prompt.js";
+import {
+  boundForContextWindow,
+  buildTurnPrompt,
+  chunkTextInput,
+} from "./turn-prompt.js";
 
 // The local prompt POST can stay silent for the entire turn, even while
 // /event streams tool progress. The turn's abort signal ends that wait.
@@ -1000,7 +1005,13 @@ export const streamOpenCodeResponse = ({
           ? formatAgentCommand(agentCommand)
           : buildTurnPrompt({
               currentTurnAttachments: preparedAttachments?.promptText ?? null,
-              form: { ...OPENCODE_PROMPT_FORM, systemPrompt },
+              form: {
+                ...OPENCODE_PROMPT_FORM,
+                bound: boundForContextWindow(
+                  model ? getModelContextWindow(model) : undefined,
+                ),
+                systemPrompt,
+              },
               messages,
               projectPath,
               projectReferencesPrompt,

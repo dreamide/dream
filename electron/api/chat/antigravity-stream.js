@@ -8,13 +8,24 @@ import {
   resolveAntigravityEffort,
 } from "../providers/antigravity-cli.js";
 import { streamAgentTurn } from "./agent-turn.js";
-import { buildTurnPrompt } from "./turn-prompt.js";
+import { boundForContextWindow, buildTurnPrompt } from "./turn-prompt.js";
+
+// Antigravity CLI hard-truncates USER_INPUT from the tail at 192,000 UTF-8
+// bytes (including its `<USER_REQUEST>\n` wrapper), which silently drops the
+// latest user message at the end of a reconstructed transcript. Keep
+// reconstructed prompts below that cap so Dream drops oldest messages first.
+export const ANTIGRAVITY_RECONSTRUCTED_PROMPT_BOUND = Object.freeze({
+  maxBytes: 180_000,
+  maxMessageChars: 40_000,
+  maxToolValueChars: 6_000,
+});
 
 // The CLI takes the user's own words, so the latest message goes unlabelled
 // and a first turn is sent as that message. The prompt is text only (`-p` or
 // one stream-json user event), so attachments reach it as their shared
 // descriptions; no attachment files are written for it.
 const ANTIGRAVITY_PROMPT_FORM = {
+  bound: ANTIGRAVITY_RECONSTRUCTED_PROMPT_BOUND,
   label: "Antigravity",
   plain: true,
   runtimeDescription:
@@ -98,7 +109,13 @@ export const streamAntigravityResponse = async (options) => {
   const targetSessionId = resumeSessionId;
 
   const finalPrompt = buildTurnPrompt({
-    form: ANTIGRAVITY_PROMPT_FORM,
+    form: {
+      ...ANTIGRAVITY_PROMPT_FORM,
+      bound: boundForContextWindow(
+        resolveAntigravityContextWindow(model),
+        ANTIGRAVITY_RECONSTRUCTED_PROMPT_BOUND,
+      ),
+    },
     messages,
     projectPath,
     projectReferencesPrompt,

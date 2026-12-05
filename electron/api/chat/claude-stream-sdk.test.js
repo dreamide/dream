@@ -543,3 +543,56 @@ test("leaves Claude in Chrome off when it is disabled, unset or unreadable", asy
     });
   }
 });
+
+test("bounds an unresumed long conversation for Claude Code while preserving the latest request", async () => {
+  const longMessages = [
+    ...Array.from({ length: 10 }, (_, index) => [
+      {
+        id: `u${index}`,
+        parts: [{ text: `Older turn ${index}`, type: "text" }],
+        role: "user",
+      },
+      {
+        id: `a${index}`,
+        parts: [
+          { text: "a".repeat(80_000), type: "text" },
+          {
+            input: { command: `cat file-${index}.txt` },
+            output: "o".repeat(40_000),
+            state: "output-available",
+            toolCallId: `tool-${index}`,
+            type: "tool-Bash",
+          },
+        ],
+        role: "assistant",
+      },
+    ]).flat(),
+    {
+      id: "u-latest",
+      parts: [{ text: "Keep this latest request", type: "text" }],
+      role: "user",
+    },
+  ];
+
+  await readChunks(
+    await streamClaudeResponse({
+      ...request,
+      messages: longMessages,
+      model: "haiku",
+    }),
+  );
+
+  assert.equal(calls.length, 1);
+  const promptJson = JSON.stringify(calls[0].prompt);
+  assert.ok(
+    promptJson.includes(
+      "[Conversation transcript truncated to fit Claude Code input limits.]",
+    ),
+  );
+  assert.ok(promptJson.includes("Bash output truncated"));
+  assert.ok(!promptJson.includes("Older turn 0"));
+  assert.ok(promptJson.includes("Keep this latest request"));
+  // Haiku's 200k context window bounds reconstructed history well below the
+  // ~1.2M chars of raw input.
+  assert.ok(promptJson.length < 500_000);
+});

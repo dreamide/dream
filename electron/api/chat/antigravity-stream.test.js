@@ -466,6 +466,74 @@ describe("streamAntigravityResponse", () => {
     });
   });
 
+  it("bounds reconstructed multi-turn prompts under agy's UTF-8 limit while preserving the latest request", async () => {
+    const {
+      ANTIGRAVITY_RECONSTRUCTED_PROMPT_BOUND,
+      streamAntigravityResponse,
+    } = await import("./antigravity-stream.js");
+
+    let writtenStdin = "";
+    fakeChild.stdin = new PassThrough();
+    fakeChild.stdin.on("data", (d) => {
+      writtenStdin += d.toString();
+    });
+
+    const longMessages = [
+      ...Array.from({ length: 12 }, (_, index) => [
+        {
+          id: `u${index}`,
+          parts: [{ text: `Older turn ${index}`, type: "text" }],
+          role: "user",
+        },
+        {
+          id: `a${index}`,
+          parts: [
+            { text: "━".repeat(12_000), type: "text" },
+            {
+              input: { CommandLine: `echo ${index}` },
+              output: "x".repeat(20_000),
+              type: "tool-run_command",
+            },
+          ],
+          role: "assistant",
+        },
+      ]).flat(),
+      {
+        id: "u-latest",
+        parts: [
+          {
+            text: "commit each recent change as a separate commit",
+            type: "text",
+          },
+        ],
+        role: "user",
+      },
+    ];
+
+    const responsePromise = streamAntigravityResponse({
+      messages: longMessages,
+      model: "gemini-3.8-flash",
+      projectPath: "D:/project",
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    fakeChild.emit("close", 0);
+    await responsePromise;
+
+    const parsed = JSON.parse(writtenStdin.trim());
+    const content = parsed.message.content;
+    expect(Buffer.byteLength(content, "utf8")).toBeLessThanOrEqual(
+      ANTIGRAVITY_RECONSTRUCTED_PROMPT_BOUND.maxBytes,
+    );
+    expect(content).not.toContain("Older turn 0");
+    expect(content).toContain(
+      "USER:\ncommit each recent change as a separate commit",
+    );
+    expect(content).toContain(
+      "Continue the conversation naturally and complete the user's latest request.",
+    );
+  });
+
   it("maps default ask permissionMode to --mode plan", async () => {
     const { streamAntigravityResponse } = await import(
       "./antigravity-stream.js"

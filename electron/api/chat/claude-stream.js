@@ -20,6 +20,7 @@ import {
 } from "../../shared/attachment-content.js";
 import {
   CLAUDE_REASONING_EFFORT_MAP,
+  getModelContextWindow,
   getModelReasoningEfforts,
   getModelSpeedTiers,
   normalizeClaudeCodeModel,
@@ -43,7 +44,11 @@ import {
   DEFAULT_TOOL_STEP_LIMIT,
   REASONING_TOOL_STEP_LIMIT,
 } from "./schema.js";
-import { decideTurnContent, getLatestUserMessage } from "./turn-prompt.js";
+import {
+  boundForContextWindow,
+  decideTurnContent,
+  getLatestUserMessage,
+} from "./turn-prompt.js";
 
 const CLAUDE_PERMISSION_MODE_MAP = {
   ask: "default",
@@ -552,6 +557,10 @@ export const streamClaudeResponse = async ({
   // the context sent as instructions; images and saved attachment paths are
   // encoded here.
   const turnContent = decideTurnContent({
+    bound: boundForContextWindow(
+      model ? getModelContextWindow(model) : undefined,
+    ),
+    limitLabel: "Claude Code",
     messages,
     projectReferencesPrompt,
     resumed: Boolean(resumedSessionId),

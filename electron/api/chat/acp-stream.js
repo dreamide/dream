@@ -3,11 +3,12 @@
 // `adapter` seam (Grok today). ACP session updates become calls
 // on the agent turn.
 import path from "node:path";
+import { getModelContextWindow } from "../../shared/model-options.js";
 import { getOrchestrationToolName } from "../../shared/tool-call.js";
 import { streamAgentTurn } from "./agent-turn.js";
 import { commandSessionError, formatAgentCommand } from "./command-dispatch.js";
 import { toAcpMcpServers } from "./mcp-servers.js";
-import { buildTurnPrompt } from "./turn-prompt.js";
+import { boundForContextWindow, buildTurnPrompt } from "./turn-prompt.js";
 
 const isRecord = (value) =>
   value !== null && typeof value === "object" && !Array.isArray(value);
@@ -395,6 +396,14 @@ export const streamAcpResponse = ({
         commandSessionError({ messages, resumed: loadedSession });
       if (sessionError) throw sessionError;
 
+      const adapterContextWindow = adapter.getContextWindow?.(
+        initializeResult,
+        model,
+      );
+      const promptContextWindow =
+        adapterContextWindow ??
+        (model ? getModelContextWindow(model) : undefined);
+
       // An Agent command is the bare `/name args`, which the agent runs only
       // when it is the whole prompt. A `$skill` mention becomes the agent's
       // own `/name` slash command, which it only recognizes at the start of
@@ -404,6 +413,7 @@ export const streamAcpResponse = ({
         : buildTurnPrompt({
             currentTurnAttachments: preparedAttachments?.promptText ?? null,
             form: {
+              bound: boundForContextWindow(promptContextWindow),
               label,
               runtimeDescription: `You are ${label} running inside the Dream desktop IDE with native project tools.`,
               systemPrompt:
@@ -423,10 +433,7 @@ export const streamAcpResponse = ({
         { prompt: [{ text: prompt, type: "text" }], sessionId },
         30 * 60_000,
       );
-      turn.usage(
-        adapter.getUsage?.(promptResult),
-        adapter.getContextWindow?.(initializeResult, model),
-      );
+      turn.usage(adapter.getUsage?.(promptResult), adapterContextWindow);
     },
   });
 };

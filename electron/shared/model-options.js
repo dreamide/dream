@@ -479,3 +479,66 @@ export const normalizeClaudeCodeModel = (modelId) => {
   }
   return trimmed;
 };
+
+/**
+ * Approximate context-window sizes (in tokens) for well-known model
+ * families. The lookup is intentionally generous: it matches on id prefixes
+ * (and after a `provider/` prefix for catalogs such as OpenCode) so newly
+ * released variants are picked up automatically.
+ *
+ * @type {Array<[RegExp, number]>}
+ */
+const CONTEXT_WINDOW_ENTRIES = [
+  // Anthropic
+  [/^(sonnet|opus)(?:\[1m\])?$/, 1_000_000],
+  [/^haiku$/, 200_000],
+  [/^claude-(fable|mythos)-5(?:$|-)/, 1_000_000],
+  // Opus and Sonnet 5.x and later, Opus and Sonnet 4.6 and later.
+  [/^claude-(sonnet|opus)-(?:[5-9]|\d{2,})(?:$|-)/, 1_000_000],
+  [/^claude-(sonnet|opus)-4-(?:[6-9]|\d{2,})/, 1_000_000],
+  [/^claude-haiku-4/, 200_000],
+  [/^claude-3[.-]7/, 200_000],
+  [/^claude-3[.-]5/, 200_000],
+  [/^claude-3/, 200_000],
+  [/^claude-/, 200_000],
+
+  // OpenAI. The GPT-5 family runs through Codex, whose catalog reports the
+  // 272k input share of the 400k window as the model context window.
+  [/^o[134]/, 200_000],
+  [/^gpt-5\.3-codex-spark(?:$|[-.])/, 128_000],
+  [/^gpt-5/, 272_000],
+  [/^gpt-4o/, 128_000],
+  [/^gpt-4-turbo/, 128_000],
+  [/^gpt-4/, 128_000],
+  [/^codex-/, 200_000],
+
+  // xAI
+  [/^grok-4(?:\.\d+)?-fast/, 2_000_000],
+  [/^grok-/, 256_000],
+
+  // Google
+  [/^gemini-/, 1_000_000],
+];
+
+const DEFAULT_CONTEXT_WINDOW = 128_000;
+
+/**
+ * Approximate context-window size (in tokens) for `modelId`, falling back
+ * to 128k when the model is unrecognized.
+ * @param {string} modelId
+ * @returns {number}
+ */
+export const getModelContextWindow = (modelId) => {
+  const id = String(modelId ?? "")
+    .trim()
+    .toLowerCase();
+  if (!id) return DEFAULT_CONTEXT_WINDOW;
+  const slash = id.indexOf("/");
+  const candidates = slash > 0 ? [id, id.slice(slash + 1)] : [id];
+  for (const candidate of candidates) {
+    for (const [pattern, tokens] of CONTEXT_WINDOW_ENTRIES) {
+      if (pattern.test(candidate)) return tokens;
+    }
+  }
+  return DEFAULT_CONTEXT_WINDOW;
+};

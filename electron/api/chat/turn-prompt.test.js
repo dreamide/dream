@@ -4,6 +4,8 @@ import assert from "node:assert/strict";
 import { describe, test } from "vitest";
 import { describeAttachment } from "../../shared/attachment-content.js";
 import {
+  boundForContextWindow,
+  boundStructuredMessages,
   buildLatestUserPrompt,
   buildReconstructedPrompt,
   buildTurnPrompt,
@@ -348,6 +350,125 @@ test("bounds a reconstructed prompt to maxChars", () => {
     systemPrompt: "SYS",
   });
   assert.ok(prompt.length <= 200);
+});
+
+test("bounds a reconstructed prompt to maxBytes in UTF-8, oldest first, without splitting surrogates", () => {
+  const prompt = buildReconstructedPrompt({
+    bound: { maxBytes: 800, maxMessageChars: 500 },
+    messages: [
+      makeTextMessage("user", "OLDEST"),
+      makeTextMessage("assistant", "漢字🚀".repeat(200)),
+      makeTextMessage("user", "LATEST_REQUEST"),
+    ],
+    projectPath: "/proj",
+    runtimeDescription: "RUNTIME",
+    systemPrompt: "SYS",
+  });
+  assert.ok(Buffer.byteLength(prompt, "utf8") <= 800);
+  assert.ok(!prompt.includes("OLDEST"));
+  assert.ok(prompt.includes("USER:\nLATEST_REQUEST"));
+  // Round-tripping UTF-8 produces no U+FFFD replacement chars from split surrogates.
+  assert.equal(Buffer.from(prompt, "utf8").toString("utf8"), prompt);
+});
+
+test("buildTurnPrompt honors a provider form's reconstructed prompt bound", () => {
+  const prompt = buildTurnPrompt({
+    ...base,
+    form: {
+      ...ANTIGRAVITY,
+      bound: { maxBytes: 4000, maxMessageChars: 1500, maxToolValueChars: 500 },
+    },
+    messages: longHistory,
+    resumed: false,
+    skillSlashCommand: "deploy",
+  });
+  assert.ok(prompt.startsWith("/deploy "));
+  assert.ok(Buffer.byteLength(prompt, "utf8") <= 4000);
+  assert.ok(!prompt.includes("Question 0\n"));
+  assert.ok(prompt.includes("USER:\nLATEST"));
+  assert.ok(prompt.endsWith(`REFS\n\nATT\n\n${CONTINUE}`));
+});
+
+test("boundForContextWindow tightens bounds for smaller windows and keeps tighter provider caps", () => {
+  const small = boundForContextWindow(128_000);
+  assert.equal(small.maxChars, 256_000);
+  assert.equal(small.maxMessageChars, 128_000);
+
+  const medium = boundForContextWindow(200_000);
+  assert.equal(medium.maxChars, 400_000);
+  assert.equal(medium.maxMessageChars, 200_000);
+
+  const large = boundForContextWindow(1_000_000);
+  assert.equal(large.maxChars, RECONSTRUCTED_PROMPT_BOUND.maxChars);
+
+  const agy = boundForContextWindow(1_000_000, {
+    maxBytes: 180_000,
+    maxMessageChars: 40_000,
+    maxToolValueChars: 6_000,
+  });
+  assert.equal(agy.maxBytes, 180_000);
+  assert.equal(agy.maxMessageChars, 40_000);
+
+  assert.equal(boundForContextWindow(undefined), RECONSTRUCTED_PROMPT_BOUND);
+});
+
+test("boundStructuredMessages drops oldest turns and truncates tool payloads while preserving the latest request", () => {
+  assert.equal(
+    boundStructuredMessages(conversation, {
+      bound: RECONSTRUCTED_PROMPT_BOUND,
+      limitLabel: "Claude Code",
+    }),
+    conversation,
+  );
+
+  const huge = [
+    ...Array.from({ length: 6 }, (_, index) => [
+      {
+        id: `u${index}`,
+        parts: [{ text: `Older question ${index}`, type: "text" }],
+        role: "user",
+      },
+      {
+        id: `a${index}`,
+        parts: [
+          { text: "r".repeat(2_000), type: "text" },
+          {
+            input: { command: "c".repeat(2_000) },
+            output: "o".repeat(5_000),
+            state: "output-available",
+            toolCallId: `t${index}`,
+            type: "tool-Bash",
+          },
+        ],
+        role: "assistant",
+      },
+    ]).flat(),
+    {
+      id: "u-latest",
+      parts: [{ text: "LATEST_USER_REQUEST", type: "text" }],
+      role: "user",
+    },
+  ];
+
+  const bounded = boundStructuredMessages(huge, {
+    bound: { maxChars: 3_500, maxMessageChars: 1_500, maxToolValueChars: 400 },
+    limitLabel: "Claude Code",
+  });
+
+  assert.equal(bounded[0].role, "user");
+  assert.ok(
+    bounded[0].parts[0].text.includes(
+      "[Conversation transcript truncated to fit Claude Code input limits.]",
+    ),
+  );
+  assert.equal(bounded.at(-1)?.parts[0]?.text, "LATEST_USER_REQUEST");
+  const serialized = JSON.stringify(bounded);
+  assert.ok(!serialized.includes("Older question 0"));
+  const assistant = bounded.find((message) => message.role === "assistant");
+  const toolPart = assistant?.parts.find((part) => part.type === "tool-Bash");
+  assert.equal(typeof toolPart?.input, "object");
+  assert.ok(toolPart?.input?.truncated?.includes("Bash input truncated"));
+  assert.ok(toolPart?.output?.includes("Bash output truncated"));
 });
 
 test("combines the latest user message with the context and attachments", () => {
