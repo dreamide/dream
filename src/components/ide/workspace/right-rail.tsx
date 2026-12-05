@@ -1,4 +1,4 @@
-import { Files, Globe, Inbox, TerminalSquare, UserRound } from "lucide-react";
+import { Bot, Files, Globe, Inbox, TerminalSquare } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { memo } from "react";
 import { hasDesktopApi } from "@/lib/electron";
@@ -59,7 +59,7 @@ const WorkspaceRightRailImpl = ({
           onClick={() => onSelectRightPanelView("botProfile")}
           title={botsT("profile")}
         >
-          <UserRound className="size-4" />
+          <Bot className="size-4" />
         </WorkspaceNavButton>
         {hasDesktopApi() && (browserShown || browserHiddenWithActiveTab) ? (
           <WorkspaceNavButton

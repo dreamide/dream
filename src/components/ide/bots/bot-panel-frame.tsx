@@ -1,8 +1,8 @@
 // The frame of a Bot's profile in its right panel (bot-panels.ts): the
 // header every right-panel view has (its icon closes the panel, its title,
-// its own actions, expand), what stays above the body (its tabs), and a
-// scrolling body.
+// its tabs, its own actions, expand) and a scrolling body.
 import type { ComponentType, ReactNode } from "react";
+import { cn } from "@/lib/utils";
 import type { ProjectConfig } from "@/types/ide";
 import { RightPanelExpandButton } from "../right-panel-expand-button";
 import { RightPanelHeaderIconButton } from "../right-panel-header-icon-button";
@@ -24,8 +24,8 @@ export const BotPanelFrame = ({
   icon,
   onClosePanel,
   onToggleExpanded,
+  tabs,
   title,
-  toolbar,
 }: {
   actions?: ReactNode;
   children: ReactNode;
@@ -33,24 +33,29 @@ export const BotPanelFrame = ({
   icon: ComponentType<{ className?: string }>;
   onClosePanel: () => void;
   onToggleExpanded?: () => void;
+  /** View switcher rendered in the header next to the title. */
+  tabs?: ReactNode;
   title: string;
-  /** What stays above the scrolling body. */
-  toolbar?: ReactNode;
 }) => (
-  <div className="flex h-full flex-col overflow-hidden">
-    <div className="flex min-h-[50px] items-center gap-2 border-surface-200 border-b bg-surface-50 px-3 py-2 font-medium text-sm dark:border-surface-800 dark:bg-surface-900">
+  <div className="flex h-full min-h-0 flex-col overflow-hidden">
+    <div className="flex min-h-[50px] shrink-0 items-center gap-2 border-surface-200 border-b bg-surface-50 px-3 py-2 dark:border-surface-800 dark:bg-surface-900">
       <RightPanelHeaderIconButton icon={icon} onClose={onClosePanel} />
-      <span className="truncate">{title}</span>
-      <div className="flex-1" />
-      {actions}
-      {onToggleExpanded ? (
-        <RightPanelExpandButton
-          expanded={expanded}
-          onToggle={onToggleExpanded}
-        />
-      ) : null}
+      <span
+        className={cn("min-w-0 truncate font-medium text-sm", tabs && "mr-2")}
+      >
+        {title}
+      </span>
+      {tabs}
+      <div className="ml-auto flex shrink-0 items-center gap-1">
+        {actions}
+        {onToggleExpanded ? (
+          <RightPanelExpandButton
+            expanded={expanded}
+            onToggle={onToggleExpanded}
+          />
+        ) : null}
+      </div>
     </div>
-    {toolbar}
     <div className="min-h-0 flex-1 overflow-y-auto" data-right-panel-body>
       {children}
     </div>
