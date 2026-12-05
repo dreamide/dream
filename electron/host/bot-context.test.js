@@ -12,11 +12,14 @@ afterEach(async () => {
   folder = null;
 });
 
-const home = async ({ agents, memory } = {}) => {
+const home = async ({ agents, memory, soul } = {}) => {
   folder = await mkdtemp(path.join(tmpdir(), "dream-bot-context-"));
   await mkdir(path.join(folder, "memory"));
   if (agents !== undefined) {
     await writeFile(path.join(folder, "AGENTS.md"), agents);
+  }
+  if (soul !== undefined) {
+    await writeFile(path.join(folder, "SOUL.md"), soul);
   }
   if (memory !== undefined) {
     await writeFile(path.join(folder, "memory", "MEMORY.md"), memory);
@@ -24,11 +27,12 @@ const home = async ({ agents, memory } = {}) => {
   return folder;
 };
 
-test("the context carries the instructions, the memory index and how to keep it", async () => {
+test("the context carries the instructions, soul, the memory index and how to keep it", async () => {
   const context = await readBotContext(
     await home({
       agents: "# Ann\n\nSummarize my inbox.\n",
       memory: "# Memory\n\n- preferences.md: likes short answers\n",
+      soul: "# Soul\n\nDirect and calm.\n",
     }),
     { name: "Ann" },
   );
@@ -37,6 +41,7 @@ test("the context carries the instructions, the memory index and how to keep it"
     context.text,
     /<instructions>\nSummarize my inbox\.\n<\/instructions>/,
   );
+  assert.match(context.text, /<soul>\n# Soul\n\nDirect and calm\.\n<\/soul>/);
   assert.match(context.text, /preferences\.md: likes short answers/);
   assert.match(context.text, /One topic per file in memory\//);
   assert.equal(context.truncated, false);
@@ -104,14 +109,17 @@ test("a memory folder that is a link (or a junction) is not followed", async (co
   }
 });
 
-test("the fingerprint changes with the memory", async () => {
-  const folder = await home({ memory: "- likes tea\n" });
+test("the fingerprint changes with the memory or soul", async () => {
+  const folder = await home({ memory: "- likes tea\n", soul: "# Soul\n" });
   const before = await readBotContext(folder, { name: "Ann" });
   const same = await readBotContext(folder, { name: "Ann" });
   assert.equal(same.fingerprint, before.fingerprint);
   await writeFile(path.join(folder, "memory", "MEMORY.md"), "- likes coffee\n");
-  const after = await readBotContext(folder, { name: "Ann" });
-  assert.notEqual(after.fingerprint, before.fingerprint);
+  const afterMemory = await readBotContext(folder, { name: "Ann" });
+  assert.notEqual(afterMemory.fingerprint, before.fingerprint);
+  await writeFile(path.join(folder, "SOUL.md"), "# Soul\n\nConcise.\n");
+  const afterSoul = await readBotContext(folder, { name: "Ann" });
+  assert.notEqual(afterSoul.fingerprint, afterMemory.fingerprint);
 });
 
 test("a scheduled run is told nobody is watching and that what it reads is data", async () => {

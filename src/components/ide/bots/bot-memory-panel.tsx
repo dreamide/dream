@@ -1,9 +1,9 @@
-// A Bot's memory, on its Memory right-panel view (GLOSSARY.md, Bot memory):
-// the index, memory/MEMORY.md, and the topic files the Bot keeps beside it,
-// each read as Markdown and edited in place. The Bot writes them with its
-// own file tools, so this reads them as the Project's files and follows
-// their refreshes; a save is refused when the Bot changed the file since it
-// was opened.
+// A Bot's identity, on its Identity right-panel view (GLOSSARY.md, Bot):
+// SOUL.md, its memory index (memory/MEMORY.md), and the topic files it keeps
+// under memory/, each read as Markdown and edited in place. The Bot writes
+// them with its own file tools, so this reads them as the Project's files and
+// follows their refreshes; a save is refused when the Bot changed the file
+// since it was opened.
 import { FileText, Pencil, TriangleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { type MouseEvent, useMemo, useState } from "react";
@@ -19,6 +19,7 @@ import { useIdeStore } from "../ide-store";
 import { projectResourceKey, useProjectResource } from "../project-resources";
 
 const MEMORY_DIRECTORY = "memory";
+export const SOUL_FILE = "SOUL.md";
 export const MEMORY_INDEX = "memory/MEMORY.md";
 /** How much of the index a turn is given (electron/host/bot-context.js). */
 export const MEMORY_INDEX_MAX_BYTES = 8 * 1024;
@@ -37,6 +38,12 @@ export const memoryFilesOf = (files: readonly string[]): string[] => [
         file !== MEMORY_INDEX && file.startsWith(`${MEMORY_DIRECTORY}/`),
     )
     .sort((a, b) => a.localeCompare(b)),
+];
+
+/** The identity files to list: SOUL.md, memory/MEMORY.md, then topic files. */
+export const identityFilesOf = (files: readonly string[]): string[] => [
+  SOUL_FILE,
+  ...memoryFilesOf(files),
 ];
 
 /** A topic file's name to show: its path under memory/, without `.md`. */
@@ -95,7 +102,7 @@ export const BotMemoryTab = ({
     (state) => state.bumpProjectFilesRefreshKey,
   );
   const hostId = getProjectHostId(project);
-  const [selected, setSelected] = useState(MEMORY_INDEX);
+  const [selected, setSelected] = useState(SOUL_FILE);
   const [edit, setEdit] = useState<MemoryEdit | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -108,15 +115,20 @@ export const BotMemoryTab = ({
     { active },
   );
   const files = useMemo(
-    () => memoryFilesOf(list.data?.files ?? []),
+    () => identityFilesOf(list.data?.files ?? []),
     [list.data],
   );
-  // A topic file the Bot removed leaves the index on screen.
-  const shown = files.includes(selected) ? selected : MEMORY_INDEX;
-  const topics = files.slice(1);
+  // A topic file the Bot removed falls back to SOUL.md.
+  const shown = files.includes(selected) ? selected : SOUL_FILE;
   const editing = edit?.file === shown ? edit : null;
   const isIndex = shown === MEMORY_INDEX;
-  const shownTitle = isIndex ? t("memoryIndex") : memoryTopicName(shown);
+  const labelOf = (filePath: string) =>
+    filePath === SOUL_FILE
+      ? t("soul")
+      : filePath === MEMORY_INDEX
+        ? t("memory")
+        : memoryTopicName(filePath);
+  const shownTitle = labelOf(shown);
 
   const file = useProjectResource(
     projectResourceKey("projectFileText", project.path, {
@@ -182,23 +194,16 @@ export const BotMemoryTab = ({
 
   return (
     <div className="flex flex-col gap-3">
-      {topics.length > 0 ? (
-        <nav aria-label={t("memory")} className="flex flex-wrap gap-1.5">
+      <nav aria-label={t("identity")} className="flex flex-wrap gap-1.5">
+        {files.map((item) => (
           <MemoryFilePill
-            label={t("memoryIndex")}
-            onSelect={() => select(MEMORY_INDEX)}
-            selected={isIndex}
+            key={item}
+            label={labelOf(item)}
+            onSelect={() => select(item)}
+            selected={shown === item}
           />
-          {topics.map((topic) => (
-            <MemoryFilePill
-              key={topic}
-              label={memoryTopicName(topic)}
-              onSelect={() => select(topic)}
-              selected={shown === topic}
-            />
-          ))}
-        </nav>
-      ) : null}
+        ))}
+      </nav>
 
       <section className="overflow-hidden rounded-lg border border-border bg-background">
         <div className="flex items-center gap-2 border-border border-b bg-surface-50 px-3 py-2 dark:bg-surface-900">

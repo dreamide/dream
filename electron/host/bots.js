@@ -10,6 +10,7 @@ import {
 import { normalizeModelSpeed } from "../shared/model-selection.js";
 import {
   createBotHome,
+  ensureBotSoulFile,
   instructionsFromAgentsFile,
   readBotInstructions,
   removeBotHome,
@@ -128,8 +129,30 @@ export function createBotService({
     }
   };
 
+  const ensuredSouls = new Set();
+  const ensureSoul = async (bot) => {
+    if (ensuredSouls.has(bot.id)) return;
+    try {
+      const folder = await catalog.resolveProjectPath({
+        projectId: bot.projectId,
+      });
+      if (!folder) return;
+      await ensureBotSoulFile(folder, await homeOf(bot));
+      ensuredSouls.add(bot.id);
+    } catch {
+      // Missing or unavailable homes are left alone.
+    }
+  };
+
+  const ensureSoulFiles = async () => {
+    const list = await catalog.listBots();
+    await Promise.all(list.map(ensureSoul));
+    return list;
+  };
+
   return {
-    list: () => catalog.listBots(),
+    ensureSoulFiles,
+    list: ensureSoulFiles,
 
     /**
      * Creates a Bot: its home (with its instructions), then its Project,

@@ -1,7 +1,7 @@
 import {
-  Brain,
   Clock,
   Files,
+  Fingerprint,
   Globe,
   Inbox,
   List,
@@ -19,7 +19,7 @@ export interface WorkspaceRightRailProps {
   active: boolean;
   /**
    * For a Bot's Project, whether it has unread notifications: its rail
-   * holds its activity, schedules and memory, and its browser while it has
+   * holds its activity, schedules and identity, and its browser while it has
    * a page open there, instead of the Project's files, terminal, Git and
    * stash.
    */
@@ -78,11 +78,11 @@ const WorkspaceRightRailImpl = ({
           <Clock className="size-4" />
         </WorkspaceNavButton>
         <WorkspaceNavButton
-          active={rightVisible && rightPanelView === "botMemory"}
-          onClick={() => onSelectRightPanelView("botMemory")}
-          title={botsT("memory")}
+          active={rightVisible && rightPanelView === "botIdentity"}
+          onClick={() => onSelectRightPanelView("botIdentity")}
+          title={botsT("identity")}
         >
-          <Brain className="size-4" />
+          <Fingerprint className="size-4" />
         </WorkspaceNavButton>
         {hasDesktopApi() && (browserShown || browserHiddenWithActiveTab) ? (
           <WorkspaceNavButton

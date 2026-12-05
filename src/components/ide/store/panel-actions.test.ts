@@ -222,7 +222,7 @@ test("only a Bot's project shows Bot views, and activity stands in for its termi
     {},
     { botId: "b1", createdAt: "2026-12-01T00:00:00.000Z", kind: "bot" },
   );
-  for (const view of ["botActivity", "botSchedules", "botMemory"] as const) {
+  for (const view of ["botActivity", "botSchedules", "botIdentity"] as const) {
     bot.store.getState().showRightPanelView(bot.project.id, view);
     expect(bot.panel()).toEqual({
       rightPanelOpen: true,
@@ -264,7 +264,7 @@ test("only a Bot's project shows Bot views, and activity stands in for its termi
     {},
     { createdAt: "2026-12-01T00:00:00.000Z", kind: "chat" },
   );
-  for (const view of ["botActivity", "botSchedules", "botMemory"] as const) {
+  for (const view of ["botActivity", "botSchedules", "botIdentity"] as const) {
     chat.store.getState().showRightPanelView(chat.project.id, view);
     expect(chat.panel().rightPanelView).toBe("explorer");
   }

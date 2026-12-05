@@ -110,14 +110,30 @@ export const formatBotInstructions = (name, instructions) => {
   return `# ${String(name ?? "").trim() || "Bot"}\n\n${body ? `${body}\n` : ""}`;
 };
 
+/** The Bot's identity file in its home root. */
+export const BOT_SOUL_FILE = "SOUL.md";
+
+/** Starter contents of a Bot's `SOUL.md`. */
+export const DEFAULT_BOT_SOUL = [
+  "# Soul",
+  "",
+  "## Tone",
+  "",
+  "## Values",
+  "",
+  "## Boundaries",
+  "",
+].join("\n");
+
 /**
  * What a new home holds. `CLAUDE.md` imports `AGENTS.md`, since Claude Code
- * reads only its own file; the Host also carries both files' substance in
- * each Bot turn's context, for Providers that load neither.
+ * reads only its own file; the Host also carries instructions, `SOUL.md` and
+ * the memory index in each Bot turn's context, for Providers that load none.
  */
 const seedFiles = (name, instructions) => ({
   "AGENTS.md": formatBotInstructions(name, instructions),
   "CLAUDE.md": "@AGENTS.md\n",
+  [BOT_SOUL_FILE]: DEFAULT_BOT_SOUL,
   [path.join("memory", "MEMORY.md")]: "# Memory\n",
 });
 
@@ -350,6 +366,32 @@ export async function readBotHomeFile(
 /** A Bot's instructions: its `AGENTS.md`, or "" when there is none or it is a link. */
 export const readBotInstructions = async (folder) =>
   (await readBotHomeFile(folder, "AGENTS.md")).text;
+
+/**
+ * Seeds `SOUL.md` in an existing bot home owned by this host when missing.
+ * Uses exclusive creation (`wx`), so an existing file is never overwritten.
+ * @param {string} folder
+ * @param {{ botId: string, home?: string, owner?: string | null }} options
+ */
+export async function ensureBotSoulFile(
+  folder,
+  { botId, home = os.homedir(), owner },
+) {
+  const tag = owner ?? (await defaultOwner());
+  const verified = tag
+    ? await verifyBotHome(folder, { botId, home, owner: tag })
+    : null;
+  if (!verified) return false;
+  try {
+    await writeFile(path.join(verified, BOT_SOUL_FILE), DEFAULT_BOT_SOUL, {
+      flag: "wx",
+    });
+    return true;
+  } catch (error) {
+    if (error?.code === "EEXIST") return false;
+    throw error;
+  }
+}
 
 /**
  * Replaces a Bot's `AGENTS.md` with its name and `instructions`, in the

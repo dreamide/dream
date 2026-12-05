@@ -3,11 +3,30 @@
 // open another memory file in the tab rather than leaving it.
 import { expect, test } from "vitest";
 import {
+  identityFilesOf,
   MEMORY_INDEX,
   memoryFilesOf,
   memoryLinkTarget,
   memoryTopicName,
+  SOUL_FILE,
 } from "./bot-memory-panel";
+
+test("identity lists SOUL.md first, then MEMORY.md and topics by path", () => {
+  expect(
+    identityFilesOf([
+      "memory/projects/dream.md",
+      "memory/MEMORY.md",
+      "memory/people.md",
+      "workspace/notes.md",
+    ]),
+  ).toEqual([
+    SOUL_FILE,
+    MEMORY_INDEX,
+    "memory/people.md",
+    "memory/projects/dream.md",
+  ]);
+  expect(identityFilesOf([])).toEqual([SOUL_FILE, MEMORY_INDEX]);
+});
 
 test("the index comes first, even before it exists, then the topics by path", () => {
   expect(
