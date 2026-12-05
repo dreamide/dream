@@ -22,7 +22,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { SearchInput } from "@/components/ui/search-input";
-import { StatusDot } from "@/components/ui/status-dot";
 import { LOCAL_HOST_ID } from "@/lib/host-routing";
 import { cn } from "@/lib/utils";
 import type { ChatConfig, ProjectConfig } from "@/types/ide";
@@ -40,7 +39,11 @@ import {
   useBotInbox,
 } from "./bot-inbox";
 import { useBotStatuses } from "./bot-status";
-import { BotStatusAvatar, useBotStatusLabel } from "./bot-status-avatar";
+import {
+  BotStatusAvatar,
+  BotStatusIndicator,
+  useBotStatusLabel,
+} from "./bot-status-avatar";
 
 /** The current instant, renewed each minute for relative times. */
 const useMinuteClock = () => {
@@ -51,24 +54,6 @@ const useMinuteClock = () => {
   }, []);
   return now;
 };
-
-/** A Bot's unread count, as a small badge, or nothing. */
-export const BotUnreadBadge = ({
-  count,
-  label,
-}: {
-  count: number;
-  label: string;
-}) =>
-  count > 0 ? (
-    <span
-      className="min-w-5 shrink-0 rounded-full bg-primary px-1.5 text-center font-medium text-[11px] text-primary-foreground leading-5"
-      title={label}
-    >
-      <span aria-hidden>{count > 99 ? "99+" : count}</span>
-      <span className="sr-only">{label}</span>
-    </span>
-  ) : null;
 
 /** Each Bot Project's latest live chat, the one it last worked in. */
 const latestChatByProject = (chats: ChatConfig[]) => {
@@ -324,15 +309,14 @@ const BotsSidebarImpl = ({ project, shown }: BotsSidebarProps) => {
                       >
                         {detail ?? " "}
                       </span>
-                      {finished ? (
-                        <StatusDot
-                          aria-label={t("statusFinished")}
-                          color="green"
-                        />
-                      ) : null}
-                      <BotUnreadBadge
-                        count={unreadCount}
-                        label={t("unreadCount", { count: unreadCount })}
+                      <BotStatusIndicator
+                        finished={finished}
+                        status={status}
+                        unreadLabel={
+                          unreadCount > 0
+                            ? t("unreadCount", { count: unreadCount })
+                            : undefined
+                        }
                       />
                     </span>
                   </span>

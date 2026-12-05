@@ -28,7 +28,11 @@ import { useHostChoices } from "../ssh/use-host-choices";
 import { useBotOfProject } from "./bot-catalog";
 import { showEditBotDialog } from "./bot-dialog-state";
 import { useBotStatuses } from "./bot-status";
-import { BotStatusAvatar, useBotStatusLabel } from "./bot-status-avatar";
+import {
+  BotStatusAvatar,
+  BotStatusIndicator,
+  useBotStatusLabel,
+} from "./bot-status-avatar";
 
 export const BotHeader = ({ project }: { project: ProjectConfig }) => {
   const t = useTranslations("bots");
@@ -91,7 +95,7 @@ export const BotHeader = ({ project }: { project: ProjectConfig }) => {
             />
           </button>
           <div className="flex min-w-0 flex-col">
-            <div className="flex min-w-0 items-center gap-1 text-sm leading-5">
+            <div className="flex min-w-0 items-center gap-1.5 text-sm leading-5">
               {onHomeChat ? (
                 <button
                   className="truncate text-left font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -120,6 +124,7 @@ export const BotHeader = ({ project }: { project: ProjectConfig }) => {
                   </span>
                 </>
               )}
+              <BotStatusIndicator status={status} />
             </div>
             {subtitle ? (
               <span className="truncate text-muted-foreground text-xs">

@@ -1,13 +1,14 @@
-// A Bot's avatar that also says what it is doing: a ring while it works or
-// waits on its user, a mark when its last turn failed, dimmed while its Host
-// is away. The Bots sidebar and the Bot header show it.
+// A Bot's avatar (dimmed while its Host is away) and Dream's dots-and-spinners
+// status indicator for Bots. The Bots sidebar and the Bot header show them.
 import { useTranslations } from "next-intl";
+import { Spinner } from "@/components/ui/spinner";
+import { StatusDot } from "@/components/ui/status-dot";
 import { cn } from "@/lib/utils";
 import { BotAvatar } from "./bot-avatar";
 import type { HostBot } from "./bot-catalog";
 import type { BotStatus } from "./bot-status";
 
-/** The status's label, for the avatar and the row's description. */
+/** The status's label, for tooltips and row descriptions. */
 export const useBotStatusLabel = () => {
   const t = useTranslations("bots");
   return (status: BotStatus) =>
@@ -20,25 +21,17 @@ export const useBotStatusLabel = () => {
     })[status];
 };
 
-const RING: Partial<Record<BotStatus, string>> = {
-  waiting: "ring-amber-500",
-  working: "ring-blue-500",
-};
-
 export const BotStatusAvatar = ({
   bot,
   className,
   status,
 }: {
   bot: Pick<HostBot, "avatar" | "id" | "name">;
-  /** The avatar's size and text; the ring and mark scale with it. */
   className?: string;
   status: BotStatus;
 }) => {
   const label = useBotStatusLabel()(status);
-  const ring = RING[status];
   return (
-    // Decorative: where it is shown, the status is in words beside it.
     <span
       aria-hidden
       className="relative flex shrink-0"
@@ -46,20 +39,61 @@ export const BotStatusAvatar = ({
     >
       <BotAvatar
         bot={bot}
-        className={cn(
-          className,
-          status === "away" && "opacity-50 grayscale",
-          ring && "ring-2 ring-offset-2 ring-offset-background",
-          ring,
-          status === "working" && "animate-pulse",
-        )}
+        className={cn(className, status === "away" && "opacity-50 grayscale")}
       />
-      {status === "failed" ? (
-        <span
-          aria-hidden
-          className="absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full bg-red-500 ring-2 ring-background"
-        />
-      ) : null}
     </span>
   );
+};
+
+/** Status dot or spinner for a Bot, matching ChatStatusIndicator. */
+export const BotStatusIndicator = ({
+  finished = false,
+  status,
+  unreadLabel,
+}: {
+  finished?: boolean;
+  status: BotStatus;
+  unreadLabel?: string;
+}) => {
+  const t = useTranslations("bots");
+  const label = useBotStatusLabel()(status);
+  if (status === "waiting") {
+    return <StatusDot aria-label={label} color="amber" pulse title={label} />;
+  }
+  if (status === "working") {
+    return (
+      <span className="inline-flex shrink-0" title={label}>
+        <Spinner
+          aria-label={label}
+          className="size-3 shrink-0 text-muted-foreground"
+        />
+      </span>
+    );
+  }
+  if (status === "failed") {
+    return (
+      <StatusDot aria-label={label} color="red" pulse={false} title={label} />
+    );
+  }
+  if (unreadLabel) {
+    return (
+      <StatusDot
+        aria-label={unreadLabel}
+        color="green"
+        pulse
+        title={unreadLabel}
+      />
+    );
+  }
+  if (finished) {
+    return (
+      <StatusDot
+        aria-label={t("statusFinished")}
+        color="green"
+        pulse={false}
+        title={t("statusFinished")}
+      />
+    );
+  }
+  return null;
 };

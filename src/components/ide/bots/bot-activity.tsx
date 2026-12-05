@@ -12,9 +12,9 @@ import { CircleAlert, Pin, ShieldQuestion } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { StatusDot } from "@/components/ui/status-dot";
 import { apiClient, getApiErrorMessage } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import type { BotNotification, BotRun } from "@/types/ide";
@@ -46,21 +46,6 @@ const STATUSES = [
   "missed",
 ] as const;
 type RunStatus = (typeof STATUSES)[number];
-
-const STATUS_VARIANT: Record<
-  RunStatus,
-  "default" | "secondary" | "destructive" | "outline"
-> = {
-  cancelled: "outline",
-  completed: "secondary",
-  failed: "destructive",
-  interrupted: "destructive",
-  missed: "outline",
-  queued: "outline",
-  running: "default",
-  skipped: "outline",
-  waiting: "default",
-};
 
 const asStatus = (value: string): RunStatus | null =>
   STATUSES.find((status) => status === value) ?? null;
@@ -330,7 +315,7 @@ export const BotActivityTab = ({
           <AppShellPlaceholder message={t("activityEmpty")} />
         </div>
       ) : (
-        <ul className="space-y-2">
+        <ul className="space-y-1">
           {entries.map((entry) =>
             entry.kind === "run" ? (
               <RunEntry
@@ -345,10 +330,8 @@ export const BotActivityTab = ({
             ) : (
               <li
                 className={cn(
-                  "rounded-lg border p-3",
-                  inbox.fresh.has(entry.notification.id)
-                    ? "border-primary/40 bg-primary/5"
-                    : "border-border",
+                  "rounded-md px-2 py-2 transition-colors hover:bg-muted/50",
+                  inbox.fresh.has(entry.notification.id) && "bg-primary/5",
                 )}
                 key={`notification:${entry.notification.id}`}
               >
@@ -364,6 +347,42 @@ export const BotActivityTab = ({
         </ul>
       )}
     </div>
+  );
+};
+
+/** Status indicator matching Dream's dots-and-spinners convention. */
+const RunStatusIndicator = ({
+  label,
+  status,
+}: {
+  label: string;
+  status: RunStatus | null;
+}) => {
+  if (status === "running" || status === "queued") {
+    return (
+      <span
+        className="flex h-5 w-4 shrink-0 items-center justify-center"
+        title={label}
+      >
+        <Spinner aria-label={label} className="size-3 text-muted-foreground" />
+      </span>
+    );
+  }
+  const dot =
+    status === "waiting"
+      ? { color: "amber" as const, pulse: true }
+      : status === "completed"
+        ? { color: "green" as const, pulse: false }
+        : status === "failed" || status === "interrupted"
+          ? { color: "red" as const, pulse: false }
+          : { color: "neutral" as const, pulse: false };
+  return (
+    <span
+      className="flex h-5 w-4 shrink-0 items-center justify-center"
+      title={label}
+    >
+      <StatusDot aria-label={label} color={dot.color} pulse={dot.pulse} />
+    </span>
   );
 };
 
@@ -387,35 +406,35 @@ const RunEntry = ({
   const reasonText = useReasonText();
   const format = useFormatting();
   const status = asStatus(run.status);
+  const statusLabel = status ? statusText(status) : run.status;
   const describedBy = `bot-run-${run.id}`;
   const chatId = run.chatId;
   const isNew = notifications.some((item) => fresh.has(item.id));
   const title = run.title ?? t("scheduledRun");
+  const showStatusWord =
+    status !== null &&
+    status !== "completed" &&
+    status !== "running" &&
+    status !== "queued";
+  const metaParts = [
+    showStatusWord ? statusLabel : null,
+    format.time(run.scheduledFor ?? run.firedAt),
+    run.finishedAt
+      ? t("runTook", { duration: format.duration(run.firedAt, run.finishedAt) })
+      : null,
+  ].filter(Boolean);
   return (
     <li
       className={cn(
-        "group flex items-start gap-3 rounded-lg border p-3",
-        isNew ? "border-primary/40 bg-primary/5" : "border-border",
+        "group flex items-start gap-2 rounded-md px-2 py-2 transition-colors hover:bg-muted/50",
+        isNew && "bg-primary/5",
       )}
     >
-      <div className="min-w-0 flex-1 space-y-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge variant={status ? STATUS_VARIANT[status] : "outline"}>
-            {status ? statusText(status) : run.status}
-          </Badge>
-          {run.trigger === "manual" ? (
-            <Badge variant="outline">{t("runNow")}</Badge>
-          ) : null}
-          <span className="text-muted-foreground text-xs">
-            {format.time(run.scheduledFor ?? run.firedAt)}
-            {run.finishedAt
-              ? ` · ${t("runTook", { duration: format.duration(run.firedAt, run.finishedAt) })}`
-              : ""}
-          </span>
-        </div>
+      <RunStatusIndicator label={statusLabel} status={status} />
+      <div className="min-w-0 flex-1 space-y-0.5">
         {chatId ? (
           <button
-            className="line-clamp-2 text-left text-sm hover:underline"
+            className="line-clamp-2 text-left text-sm leading-5 hover:underline"
             id={describedBy}
             onClick={() => onOpen(chatId)}
             title={t("openRunChat")}
@@ -424,12 +443,20 @@ const RunEntry = ({
             {title}
           </button>
         ) : (
-          <p className="line-clamp-2 text-sm" id={describedBy}>
+          <p className="line-clamp-2 text-sm leading-5" id={describedBy}>
             {title}
           </p>
         )}
+        <p className="text-muted-foreground text-xs">{metaParts.join(" · ")}</p>
         {run.reason ? (
-          <p className="line-clamp-3 text-muted-foreground text-xs">
+          <p
+            className={cn(
+              "line-clamp-3 text-xs",
+              status === "failed" || status === "interrupted"
+                ? "text-destructive"
+                : "text-muted-foreground",
+            )}
+          >
             {reasonText(run.reason)}
           </p>
         ) : null}
@@ -489,7 +516,6 @@ const NotificationBody = ({
   const words = useBotNotificationWords();
   const format = useFormatting();
   const { detail, headline } = describeBotNotification(notification, words);
-  // Only what needs the user stands out.
   const Icon =
     notification.kind === "approval"
       ? ShieldQuestion
@@ -499,18 +525,23 @@ const NotificationBody = ({
   const chatId = onOpen ? notification.chatId : null;
   return (
     <div className="min-w-0 space-y-1">
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex items-center gap-2">
         {Icon ? (
           <Icon
             aria-hidden
-            className="size-4 shrink-0 text-amber-600 dark:text-amber-400"
+            className={cn(
+              "size-3.5 shrink-0",
+              notification.kind === "failed"
+                ? "text-destructive"
+                : "text-amber-600 dark:text-amber-400",
+            )}
           />
+        ) : notification.urgency === "high" ? (
+          <StatusDot aria-label={t("urgent")} color="red" pulse />
+        ) : fresh ? (
+          <StatusDot aria-label={t("new")} color="blue" pulse={false} />
         ) : null}
         <span className="font-medium text-sm">{headline}</span>
-        {fresh ? <Badge variant="default">{t("new")}</Badge> : null}
-        {notification.urgency === "high" ? (
-          <Badge variant="destructive">{t("urgent")}</Badge>
-        ) : null}
       </div>
       {detail ? (
         <p className="whitespace-pre-wrap break-words text-muted-foreground text-sm">
