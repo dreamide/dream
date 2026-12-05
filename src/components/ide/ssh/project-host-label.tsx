@@ -59,7 +59,7 @@ export const ProjectHostLabel = ({
 
   if (!hostId && platform.kind === "web") {
     return (
-      <div
+      <span
         className={base}
         title={remoteT("runsOnHost", { host: platform.homeLabel })}
       >
@@ -73,16 +73,16 @@ export const ProjectHostLabel = ({
           )}
           role="img"
         />
-      </div>
+      </span>
     );
   }
 
   if (!hostId) {
     return (
-      <div className={base} title={t("runsHere")}>
+      <span className={base} title={t("runsHere")}>
         <Laptop className="size-3.5 shrink-0" />
         <span className="truncate">{t("localMachine")}</span>
-      </div>
+      </span>
     );
   }
 
@@ -102,7 +102,7 @@ export const ProjectHostLabel = ({
     .join(" · ");
 
   return (
-    <div className={base} title={title}>
+    <span className={base} title={title}>
       <Server className="size-3.5 shrink-0" />
       <span className="truncate text-foreground">{label}</span>
       <span
@@ -110,6 +110,6 @@ export const ProjectHostLabel = ({
         className={cn("size-1.5 shrink-0 rounded-full", STATE_DOT[state])}
         role="img"
       />
-    </div>
+    </span>
   );
 };

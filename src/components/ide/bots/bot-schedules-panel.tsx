@@ -1,20 +1,18 @@
-// One Bot's schedules: when it works on its own, what it does then, and Run
-// now; and, on its History tab, what its runs came to (bot-history.tsx). The times shown and previewed follow the same rules the Host fires
-// by (electron/shared/bot-schedule-times.js). Mounted once in the shell;
-// opened through bot-schedules-state.ts.
-import { CalendarClock, Pencil, Play, Plus } from "lucide-react";
+// One Bot's schedules, on its profile's Schedules tab: when it works on its
+// own, what it does then, and Run now. What its runs came to is on its
+// Activity tab (bot-activity.tsx). The times shown and previewed follow the
+// same rules the Host fires by (electron/shared/bot-schedule-times.js).
+import { CalendarClock, Ellipsis, Pencil, Play, Plus } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { type FormEvent, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -26,7 +24,6 @@ import {
 } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { apiClient, getApiErrorMessage } from "@/lib/api-client";
 import type { BotSchedule } from "@/types/ide";
@@ -34,8 +31,7 @@ import {
   nextBotScheduleRuns,
   validateBotSchedule,
 } from "../../../../electron/shared/bot-schedule-times.js";
-import { useBots } from "./bot-catalog";
-import { BotHistoryView } from "./bot-history";
+import type { HostBot } from "./bot-catalog";
 import {
   changedFields,
   type Draft,
@@ -45,7 +41,10 @@ import {
   readPreset,
   timingOf,
 } from "./bot-schedule-draft";
-import { botSchedulesKey, useBotSchedulesState } from "./bot-schedules-state";
+import {
+  useBotSchedulesState,
+  useBotSchedulesVersion,
+} from "./bot-schedules-state";
 import { BotWhereNote } from "./bot-where";
 
 const PROMPT_MAX_CHARS = 20_000;
@@ -161,64 +160,64 @@ const useSummary = () => {
   };
 };
 
-export const BotSchedulesDialog = () => {
-  const t = useTranslations("bots");
-  const target = useBotSchedulesState((state) => state.target);
-  const setTarget = useBotSchedulesState((state) => state.setTarget);
-  const bots = useBots();
-  const bot = target
-    ? bots.find(
-        (item) => item.hostId === target.hostId && item.id === target.botId,
-      )
-    : undefined;
-  return (
-    <Dialog
-      onOpenChange={(open) => {
-        if (!open) setTarget(null);
+export const BotSchedulesTab = ({
+  active,
+  bot,
+}: {
+  /** Whether it is on screen; it is read only then. */
+  active: boolean;
+  bot: HostBot;
+}) => {
+  // The new schedule's form, or one being changed, replaces the list.
+  const [editing, setEditing] = useState<BotSchedule | "new" | null>(null);
+  return editing ? (
+    <ScheduleForm
+      botId={bot.id}
+      hostId={bot.hostId}
+      key={editing === "new" ? "new" : editing.id}
+      onDone={() => {
+        setEditing(null);
+        useBotSchedulesState.getState().changed(bot.hostId, bot.id);
       }}
-      open={target !== null}
-    >
-      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-xl sm:p-8">
-        {target ? (
-          <SchedulesView
-            botId={target.botId}
-            hostId={target.hostId}
-            key={botSchedulesKey(target.hostId, target.botId)}
-            name={bot?.name ?? t("bots")}
-            view={target.view ?? "schedules"}
-          />
-        ) : null}
-      </DialogContent>
-    </Dialog>
+      schedule={editing === "new" ? null : editing}
+    />
+  ) : (
+    <SchedulesView
+      active={active}
+      botId={bot.id}
+      hostId={bot.hostId}
+      name={bot.name}
+      onEdit={setEditing}
+    />
   );
 };
 
 const SchedulesView = ({
+  active,
   botId,
   hostId,
   name,
-  view,
+  onEdit,
 }: {
+  active: boolean;
   botId: string;
   hostId: string;
   name: string;
-  view: "schedules" | "history";
+  onEdit: (schedule: BotSchedule | "new") => void;
 }) => {
   const t = useTranslations("bots");
-  const version = useBotSchedulesState(
-    (state) => state.versions[botSchedulesKey(hostId, botId)] ?? 0,
-  );
+  const version = useBotSchedulesVersion(hostId, botId);
   const [schedules, setSchedules] = useState<BotSchedule[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [editing, setEditing] = useState<BotSchedule | "new" | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const summary = useSummary();
   const formatTime = useFormatTime();
   const failureText = useFailureText();
-  const setTarget = useBotSchedulesState((state) => state.setTarget);
 
+  // Read while on screen; off screen, again when it comes back.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `version` asks for a fresh list.
   useEffect(() => {
+    if (!active) return;
     let current = true;
     apiClient
       .listBotSchedules({ botId }, { hostId })
@@ -233,7 +232,7 @@ const SchedulesView = ({
     return () => {
       current = false;
     };
-  }, [botId, hostId, version]);
+  }, [active, botId, hostId, version]);
 
   // This window's own changes come back as echoes it skips: it says so
   // itself, for this list and for whatever else follows the Bot's schedules.
@@ -272,151 +271,111 @@ const SchedulesView = ({
     }
   };
 
-  if (editing) {
-    return (
-      <ScheduleForm
-        botId={botId}
-        hostId={hostId}
-        onDone={() => {
-          setEditing(null);
-          refresh();
-        }}
-        schedule={editing === "new" ? null : editing}
-      />
-    );
-  }
-
   return (
-    <div className="space-y-6">
-      <DialogHeader>
-        <DialogTitle className="text-base leading-6">
-          {view === "history"
-            ? t("historyFor", { name })
-            : t("schedulesFor", { name })}
-        </DialogTitle>
-        <DialogDescription>
-          {view === "history"
-            ? t("historyDescription", { name })
-            : t("schedulesDescription", { name })}
-        </DialogDescription>
-      </DialogHeader>
-      <Tabs
-        onValueChange={(value) =>
-          setTarget({ botId, hostId, view: value as typeof view })
-        }
-        value={view}
-      >
-        <TabsList>
-          <TabsTrigger value="schedules">{t("schedules")}</TabsTrigger>
-          <TabsTrigger value="history">{t("history")}</TabsTrigger>
-        </TabsList>
-        <TabsContent className="space-y-6 pt-4" value="history">
-          <BotHistoryView botId={botId} hostId={hostId} />
-        </TabsContent>
-        <TabsContent className="space-y-6 pt-4" value="schedules">
-          <BotWhereNote hostId={hostId} />
-          {loadError ? (
-            <p className="text-destructive text-sm" role="alert">
-              {t("unableToLoadSchedules")} {loadError}
-            </p>
-          ) : null}
-          {schedules === null && !loadError ? (
-            <div className="flex justify-center py-6">
-              <Spinner className="size-5" />
-            </div>
-          ) : null}
-          {schedules?.length === 0 ? (
-            <div className="flex flex-col items-center gap-2 py-6 text-center text-muted-foreground text-sm">
-              <CalendarClock className="size-6" />
-              {t("noSchedules")}
-            </div>
-          ) : null}
-          {schedules && schedules.length > 0 ? (
-            <ul className="space-y-2">
-              {schedules.map((schedule) => (
-                <li
-                  className="flex items-start gap-3 rounded-lg border p-3"
-                  key={schedule.id}
-                >
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <p
-                      className="font-medium text-sm"
-                      id={`schedule-${schedule.id}`}
-                    >
-                      {summary(schedule)}
-                    </p>
-                    <p className="line-clamp-2 text-muted-foreground text-sm">
-                      {schedule.prompt}
-                    </p>
-                    <p className="text-muted-foreground text-xs">
-                      {schedule.enabled && schedule.nextRunAt
-                        ? t("nextRun", {
-                            time: formatTime(
-                              schedule.nextRunAt,
-                              schedule.timezone,
-                            ),
-                          })
-                        : schedule.enabled
-                          ? t("noNextRun")
-                          : t("paused")}
-                    </p>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-1">
-                    <Switch
-                      aria-describedby={`schedule-${schedule.id}`}
-                      aria-label={t("enableSchedule")}
-                      checked={schedule.enabled}
-                      disabled={busyId === schedule.id}
-                      onCheckedChange={(checked) =>
-                        void setEnabled(schedule, checked)
-                      }
-                      title={t("enableSchedule")}
-                    />
-                    <Button
-                      aria-describedby={`schedule-${schedule.id}`}
-                      aria-label={t("runNow")}
-                      disabled={busyId === schedule.id}
-                      onClick={() => void runNow(schedule)}
-                      size="icon-sm"
-                      title={t("runNow")}
-                      type="button"
-                      variant="ghost"
-                    >
-                      <Play className="size-3.5" />
-                    </Button>
-                    <Button
-                      aria-describedby={`schedule-${schedule.id}`}
-                      aria-label={t("editSchedule")}
-                      onClick={() => setEditing(schedule)}
-                      size="icon-sm"
-                      title={t("editSchedule")}
-                      type="button"
-                      variant="ghost"
-                    >
-                      <Pencil className="size-3.5" />
-                    </Button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </TabsContent>
-      </Tabs>
-      <DialogFooter className="gap-2">
-        <Button onClick={() => setTarget(null)} type="button" variant="outline">
-          {t("close")}
+    <div className="space-y-4">
+      <div className="flex items-start gap-3">
+        <p className="flex-1 text-muted-foreground text-xs">
+          {t("schedulesDescription", { name })}
+        </p>
+        <Button
+          className="shrink-0"
+          onClick={() => onEdit("new")}
+          size="sm"
+          type="button"
+          variant="outline"
+        >
+          <Plus className="size-4" />
+          {t("newSchedule")}
         </Button>
-        {view === "schedules" ? (
-          <Button
-            disabled={schedules === null}
-            onClick={() => setEditing("new")}
-            type="button"
-          >
-            <Plus className="size-4" />
-            {t("newSchedule")}
-          </Button>
-        ) : null}
-      </DialogFooter>
+      </div>
+      <BotWhereNote hostId={hostId} />
+      {loadError ? (
+        <p className="text-destructive text-sm" role="alert">
+          {t("unableToLoadSchedules")} {loadError}
+        </p>
+      ) : null}
+      {schedules === null && !loadError ? (
+        <div className="flex justify-center py-6">
+          <Spinner className="size-5" />
+        </div>
+      ) : null}
+      {schedules?.length === 0 ? (
+        <div className="flex flex-col items-center gap-2 py-6 text-center text-muted-foreground text-sm">
+          <CalendarClock className="size-6" />
+          {t("noSchedules")}
+        </div>
+      ) : null}
+      {schedules && schedules.length > 0 ? (
+        <ul className="space-y-2">
+          {schedules.map((schedule) => (
+            <li
+              className="flex items-start gap-3 rounded-lg border p-3"
+              key={schedule.id}
+            >
+              <div className="min-w-0 flex-1 space-y-1">
+                <p
+                  className="font-medium text-sm"
+                  id={`schedule-${schedule.id}`}
+                >
+                  {summary(schedule)}
+                </p>
+                <p className="line-clamp-2 text-muted-foreground text-sm">
+                  {schedule.prompt}
+                </p>
+                <p className="text-muted-foreground text-xs">
+                  {schedule.enabled && schedule.nextRunAt
+                    ? t("nextRun", {
+                        time: formatTime(schedule.nextRunAt, schedule.timezone),
+                      })
+                    : schedule.enabled
+                      ? t("noNextRun")
+                      : t("paused")}
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center gap-1">
+                <Switch
+                  aria-describedby={`schedule-${schedule.id}`}
+                  aria-label={t("enableSchedule")}
+                  checked={schedule.enabled}
+                  disabled={busyId === schedule.id}
+                  onCheckedChange={(checked) =>
+                    void setEnabled(schedule, checked)
+                  }
+                  title={t("enableSchedule")}
+                />
+                <DropdownMenu>
+                  <DropdownMenuTrigger
+                    render={
+                      <Button
+                        aria-describedby={`schedule-${schedule.id}`}
+                        aria-label={t("scheduleActions")}
+                        className="text-muted-foreground hover:text-foreground"
+                        disabled={busyId === schedule.id}
+                        size="icon-sm"
+                        title={t("scheduleActions")}
+                        type="button"
+                        variant="ghost"
+                      />
+                    }
+                  >
+                    <Ellipsis className="size-4" />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-40">
+                    <DropdownMenuItem onClick={() => void runNow(schedule)}>
+                      <Play className="size-4" />
+                      {t("runNow")}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => onEdit(schedule)}>
+                      <Pencil className="size-4" />
+                      {t("editScheduleEllipsis")}
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </div>
   );
 };
@@ -525,14 +484,12 @@ const ScheduleForm = ({
 
   return (
     <form className="space-y-6" onSubmit={submit}>
-      <DialogHeader>
-        <DialogTitle className="text-base leading-6">
-          {schedule ? t("editSchedule") : t("newSchedule")}
-        </DialogTitle>
-      </DialogHeader>
+      <h3 className="font-medium text-base leading-6">
+        {schedule ? t("editSchedule") : t("newSchedule")}
+      </h3>
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="space-y-2 sm:col-span-2">
+      <div className="grid gap-4 @md:grid-cols-2">
+        <div className="space-y-2 @md:col-span-2">
           <Label htmlFor="schedule-preset">{t("scheduleWhen")}</Label>
           <Select
             onValueChange={(value) => set("preset", value as Preset)}
@@ -607,7 +564,7 @@ const ScheduleForm = ({
           </div>
         ) : null}
         {draft.preset === "cron" ? (
-          <div className="space-y-2 sm:col-span-2">
+          <div className="space-y-2 @md:col-span-2">
             <Label htmlFor="schedule-cron">{t("scheduleCron")}</Label>
             <Input
               className="font-mono"
@@ -622,7 +579,7 @@ const ScheduleForm = ({
           </div>
         ) : null}
         {draft.preset !== "once" && draft.preset !== "interval" ? (
-          <div className="space-y-2 sm:col-span-2">
+          <div className="space-y-2 @md:col-span-2">
             <Label htmlFor="schedule-timezone">{t("scheduleTimezone")}</Label>
             <Input
               id="schedule-timezone"
@@ -692,7 +649,7 @@ const ScheduleForm = ({
         </p>
       ) : null}
 
-      <DialogFooter className="gap-2 sm:justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         {schedule ? (
           <Button
             disabled={busy !== null}
@@ -723,7 +680,7 @@ const ScheduleForm = ({
             {busy === "save" ? t("saving") : t("save")}
           </Button>
         </div>
-      </DialogFooter>
+      </div>
     </form>
   );
 };

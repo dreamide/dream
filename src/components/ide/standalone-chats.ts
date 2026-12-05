@@ -45,10 +45,10 @@ export const listStandaloneChats = (
 export const useStartStandaloneChat = () => {
   const t = useTranslations("projects");
   return useCallback(
-    async (hostId?: string) => {
+    async (hostId?: string, fromChatId?: string) => {
       const result = await useIdeStore
         .getState()
-        .createStandaloneChat({ hostId });
+        .createStandaloneChat({ hostId, fromChatId });
       // An unreachable Host has already said so.
       if (!result.ok && result.error !== null) {
         toast.error(getApiErrorMessage(result.error, t("unableToStartChat")));

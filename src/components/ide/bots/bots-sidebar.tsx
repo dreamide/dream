@@ -2,13 +2,12 @@
 // on every Host, each with what it is doing, when it last worked and what
 // it has told the user. Choosing one shows its conversation beside it.
 import {
-  Bell,
-  Brain,
-  CalendarClock,
+  CheckCheck,
   Ellipsis,
-  History,
+  MessageSquarePlus,
+  Pencil,
   Plus,
-  Settings2,
+  Trash2,
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { memo, useEffect, useMemo, useState } from "react";
@@ -33,9 +32,14 @@ import { useIdeStore } from "../ide-store";
 import { useHostChoices } from "../ssh/use-host-choices";
 import { SIDEBAR_COLUMN_CLASS_NAME } from "../workspace/constants";
 import { type HostBot, useBots } from "./bot-catalog";
-import { showBotSettings, showCreateBotDialog } from "./bot-dialog-state";
-import { botInboxKey, showBotInbox, useBotInbox } from "./bot-inbox";
-import { showBotSchedules } from "./bot-schedules-state";
+import { BotDeleteDialog } from "./bot-delete-dialog";
+import { showCreateBotDialog } from "./bot-dialog-state";
+import {
+  botInboxKey,
+  markBotNotificationsRead,
+  useBotInbox,
+} from "./bot-inbox";
+import { useShowBotProfile } from "./bot-panels";
 import { useBotStatuses } from "./bot-status";
 import { BotStatusAvatar, useBotStatusLabel } from "./bot-status-avatar";
 
@@ -91,43 +95,57 @@ const useShowBot = () => {
   };
 };
 
-/** What can be done with a Bot besides talking to it. */
-export const BotActionsMenuItems = ({ bot }: { bot: HostBot }) => {
+/**
+ * What can be done to a Bot from its row: start a chat with it, edit it
+ * (its profile's Settings), mark what it told its user read, delete it.
+ */
+const BotRowMenuItems = ({
+  bot,
+  onDelete,
+  unreadCount,
+}: {
+  bot: HostBot;
+  onDelete: () => void;
+  unreadCount: number;
+}) => {
   const t = useTranslations("bots");
+  const workspaceT = useTranslations("workspace");
   const showBot = useShowBot();
-  const openProjectFile = useIdeStore((state) => state.openProjectFile);
+  const showProfile = useShowBotProfile();
   return (
     <>
-      <DropdownMenuItem onClick={() => showBotInbox(bot.hostId, bot.id)}>
-        <Bell className="size-4" />
-        {t("inbox")}
-      </DropdownMenuItem>
-      <DropdownMenuItem onClick={() => showBotSchedules(bot.hostId, bot.id)}>
-        <CalendarClock className="size-4" />
-        {t("schedules")}
-      </DropdownMenuItem>
-      <DropdownMenuItem
-        onClick={() => showBotSchedules(bot.hostId, bot.id, "history")}
-      >
-        <History className="size-4" />
-        {t("history")}
-      </DropdownMenuItem>
-      {/* Its memory, in the explorer and the file editor. */}
       <DropdownMenuItem
         onClick={() => {
           void showBot(bot).then((shown) => {
-            if (shown) openProjectFile(bot.projectId, "memory/MEMORY.md");
+            if (shown) useIdeStore.getState().addChat(bot.projectId);
           });
         }}
-        title={t("openMemory")}
       >
-        <Brain className="size-4" />
-        {t("memory")}
+        <MessageSquarePlus className="size-4" />
+        {workspaceT("newChat")}
       </DropdownMenuItem>
+      <DropdownMenuItem
+        onClick={() => showProfile(bot.hostId, bot.id, "settings")}
+      >
+        <Pencil className="size-4" />
+        {t("editBot")}
+      </DropdownMenuItem>
+      {unreadCount > 0 ? (
+        <DropdownMenuItem
+          onClick={() => {
+            void markBotNotificationsRead(bot.hostId, bot.id).catch(() => {
+              toast.error(t("unableToMarkRead"));
+            });
+          }}
+        >
+          <CheckCheck className="size-4" />
+          {t("markAllRead")}
+        </DropdownMenuItem>
+      ) : null}
       <DropdownMenuSeparator />
-      <DropdownMenuItem onClick={() => showBotSettings(bot.hostId, bot.id)}>
-        <Settings2 className="size-4" />
-        {t("settings")}
+      <DropdownMenuItem onClick={onDelete} variant="destructive">
+        <Trash2 className="size-4" />
+        {t("deleteEllipsis")}
       </DropdownMenuItem>
     </>
   );
@@ -172,6 +190,7 @@ const BotsSidebarImpl = ({ project, shown }: BotsSidebarProps) => {
 
   const [searchQuery, setSearchQuery] = useState("");
   const [menuBotKey, setMenuBotKey] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<HostBot | null>(null);
 
   useEffect(() => {
     if (!shown) setMenuBotKey(null);
@@ -347,7 +366,11 @@ const BotsSidebarImpl = ({ project, shown }: BotsSidebarProps) => {
                       <Ellipsis className="size-4" />
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="start" className="w-48">
-                      <BotActionsMenuItems bot={bot} />
+                      <BotRowMenuItems
+                        bot={bot}
+                        onDelete={() => setDeleting(bot)}
+                        unreadCount={unreadCount}
+                      />
                     </DropdownMenuContent>
                   </DropdownMenu>
                 </div>
@@ -356,6 +379,7 @@ const BotsSidebarImpl = ({ project, shown }: BotsSidebarProps) => {
           })}
         </ul>
       </ScrollArea>
+      <BotDeleteDialog bot={deleting} onClose={() => setDeleting(null)} />
     </nav>
   );
 };

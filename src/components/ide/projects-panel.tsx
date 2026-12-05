@@ -1,6 +1,6 @@
 import { Archive, FolderTree, FolderX, Pin, PinOff } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import { useCallback, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -13,6 +13,7 @@ import type {
 } from "@/types/ide";
 import { getProjectHostId } from "../../../electron/shared/persisted-state-codec.js";
 import { formatLastActiveTime } from "./activity-time";
+import { useBotOfProject } from "./bots/bot-catalog";
 import {
   isChatRunning,
   isChatWaitingOnUser,
@@ -63,8 +64,9 @@ const useAppManagedWorktrees = (project: ProjectConfig, visible: boolean) => {
 
 /**
  * A Project's chat history, shown over its workspace. Standalone chats have
- * the Chats sidebar instead (chats/chats-sidebar.tsx), and Bots the Bots
- * sidebar and their header (bots/).
+ * the Chats sidebar instead (chats/chats-sidebar.tsx). A Bot's history
+ * starts with its main chat, which is always there and is never pinned or
+ * archived, above its other chats.
  */
 export const ProjectSidebar = ({
   className,
@@ -80,6 +82,7 @@ export const ProjectSidebar = ({
 }) => {
   const locale = useLocale();
   const projectsT = useTranslations("projects");
+  const botsT = useTranslations("bots");
   const panelsT = useTranslations("panels");
   const worktreeT = useTranslations("worktrees");
   const relativeTimeFormatter = useMemo(
@@ -109,13 +112,29 @@ export const ProjectSidebar = ({
   const [pendingRemoveWorktree, setPendingRemoveWorktree] =
     useState<ProjectGitWorktreeInfo | null>(null);
 
-  const activeProjectChats = useMemo<ChatConfig[]>(() => {
+  const bot = useBotOfProject(project.id);
+  const homeChatId = bot?.homeChatId ?? null;
+  const projectChats = useMemo<ChatConfig[]>(() => {
     return allChats
       .filter(
         (chat) => chat.deletedAt === null && chat.projectId === project.id,
       )
       .sort(byPinnedThenRecent);
   }, [allChats, project.id]);
+  const homeChat = homeChatId
+    ? (projectChats.find((chat) => chat.id === homeChatId) ?? null)
+    : null;
+  const activeProjectChats = useMemo(
+    () =>
+      homeChatId
+        ? projectChats.filter((chat) => chat.id !== homeChatId)
+        : projectChats,
+    [homeChatId, projectChats],
+  );
+  const search = searchQuery.trim().toLowerCase();
+  const homeChatShown =
+    homeChat !== null &&
+    (!search || botsT("mainChat").toLowerCase().includes(search));
 
   const activeChatId = projectUi.activeChatId;
 
@@ -146,6 +165,133 @@ export const ProjectSidebar = ({
       repoPaths,
     ],
   );
+
+  const renderChatRow = (
+    chat: ChatConfig,
+    {
+      disclosure,
+      reserveDisclosureSpace,
+    }: { disclosure: ReactNode; reserveDisclosureSpace: boolean },
+    // The Bot's main chat: named for what it is, and kept.
+    main = false,
+  ) => {
+    const isActiveChat = chat.id === activeChatId;
+    const isOpenChat = projectUi.openChatIds.includes(chat.id);
+    // Running or waiting, here or on the host, whether or not
+    // this window follows the turn (chat-activity.ts).
+    const isRunning = isChatRunning(activity, chat.id);
+    const isAwaiting = isChatWaitingOnUser(activity, chat.id);
+    const isCompleted =
+      Boolean(unreadChatIds[chat.id]) && chat.id !== activeChatId;
+    const lastActiveAt = chat.updatedAt || chat.createdAt;
+
+    return (
+      <div
+        className={cn(
+          "group relative min-w-0 rounded-md border border-transparent",
+          isActiveChat || isOpenChat || isRunning
+            ? "bg-muted"
+            : "hover:bg-surface-50 dark:hover:bg-surface-900",
+        )}
+      >
+        {disclosure && (
+          <div className="-translate-y-1/2 absolute start-1 top-1/2 z-10 flex">
+            {disclosure}
+          </div>
+        )}
+        <button
+          className={cn(
+            "w-full rounded-[inherit] pe-3 py-2 text-left",
+            reserveDisclosureSpace ? "ps-9" : "ps-3",
+          )}
+          onClick={(event) => {
+            handleChatSelect(chat);
+            onChatSelect?.();
+            if (event.detail > 0) {
+              event.currentTarget.blur();
+            }
+          }}
+          type="button"
+        >
+          <div
+            className={cn(
+              "flex min-w-0 items-center gap-2",
+              main ? "pr-12" : "pr-16",
+            )}
+          >
+            {chat.pinned && !main ? (
+              <Pin
+                aria-label={projectsT("pinnedChat")}
+                className="size-3.5 shrink-0 text-muted-foreground"
+              />
+            ) : null}
+            <ChatStatusIndicator
+              awaiting={isAwaiting}
+              completed={isCompleted}
+              running={isRunning}
+              titleGenerating={Boolean(titleGeneratingChatIds[chat.id])}
+            />
+            <p className="min-w-0 flex-1 truncate text-sm leading-5">
+              {main ? botsT("mainChat") : chat.title}
+            </p>
+          </div>
+          <span
+            className={cn(
+              "-translate-y-1/2 absolute top-1/2 right-3 text-right text-muted-foreground text-xs",
+              !main && "group-hover:opacity-0 group-focus-within:opacity-0",
+            )}
+          >
+            {formatLastActiveTime(lastActiveAt, relativeTimeFormatter)}
+          </span>
+        </button>
+        {main ? null : (
+          <div className="-translate-y-1/2 absolute top-1/2 right-2 flex gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
+            <Button
+              aria-label={projectsT(
+                chat.pinned ? "unpinNamedChat" : "pinNamedChat",
+                { name: chat.title },
+              )}
+              aria-pressed={chat.pinned}
+              className="size-7 rounded-md p-0 text-muted-foreground hover:bg-muted hover:text-foreground"
+              onClick={(event) => {
+                event.stopPropagation();
+                if (event.detail > 0) {
+                  event.currentTarget.blur();
+                }
+                toggleChatPinned(chat.id);
+              }}
+              size="icon-sm"
+              title={projectsT(chat.pinned ? "unpinChat" : "pinChat")}
+              type="button"
+              variant="ghost"
+            >
+              {chat.pinned ? (
+                <PinOff className="size-3.5" />
+              ) : (
+                <Pin className="size-3.5" />
+              )}
+            </Button>
+            <Button
+              aria-label={projectsT("archiveNamedChat", {
+                name: chat.title,
+              })}
+              className="size-7 rounded-md p-0 text-muted-foreground hover:bg-muted hover:text-foreground"
+              onClick={(event) => {
+                event.stopPropagation();
+                deleteChat(chat.id);
+              }}
+              size="icon-sm"
+              title={projectsT("archiveChat")}
+              type="button"
+              variant="ghost"
+            >
+              <Archive className="size-3.5" />
+            </Button>
+          </div>
+        )}
+      </div>
+    );
+  };
 
   const activeProjectPathKey = normalizeProjectPathKey(project.path);
   return (
@@ -236,126 +382,34 @@ export const ProjectSidebar = ({
             </section>
           ) : null}
 
-          <section>
+          {homeChat && homeChatShown ? (
+            <section aria-label={botsT("mainChat")}>
+              {renderChatRow(
+                homeChat,
+                { disclosure: null, reserveDisclosureSpace: false },
+                true,
+              )}
+            </section>
+          ) : null}
+
+          <section aria-label={homeChat ? botsT("otherChats") : undefined}>
+            {homeChat ? (
+              <h3 className="px-3 pb-1 font-medium text-muted-foreground text-xs">
+                {botsT("otherChats")}
+              </h3>
+            ) : null}
             <ChatHistoryList
               chats={activeProjectChats}
               query={searchQuery}
               activeChatId={activeChatId}
               emptyLabel={
-                searchQuery.trim()
+                search
                   ? projectsT("noMatchingChats")
-                  : projectsT("noChatsForProject")
+                  : homeChat
+                    ? botsT("noOtherChats")
+                    : projectsT("noChatsForProject")
               }
-              renderChat={(chat, { disclosure, reserveDisclosureSpace }) => {
-                const isActiveChat = chat.id === activeChatId;
-                // Running or waiting, here or on the host, whether or not
-                // this window follows the turn (chat-activity.ts).
-                const isRunning = isChatRunning(activity, chat.id);
-                const isAwaiting = isChatWaitingOnUser(activity, chat.id);
-                const isCompleted =
-                  Boolean(unreadChatIds[chat.id]) && chat.id !== activeChatId;
-                const lastActiveAt = chat.updatedAt || chat.createdAt;
-
-                return (
-                  <div
-                    className={cn(
-                      "group relative min-w-0 rounded-md border border-transparent",
-                      isActiveChat || isRunning
-                        ? "bg-muted"
-                        : "hover:bg-surface-50 dark:hover:bg-surface-900",
-                    )}
-                  >
-                    {disclosure && (
-                      <div className="-translate-y-1/2 absolute start-1 top-1/2 z-10 flex">
-                        {disclosure}
-                      </div>
-                    )}
-                    <button
-                      className={cn(
-                        "w-full rounded-[inherit] pe-3 py-2 text-left",
-                        reserveDisclosureSpace ? "ps-9" : "ps-3",
-                      )}
-                      onClick={(event) => {
-                        handleChatSelect(chat);
-                        onChatSelect?.();
-                        if (event.detail > 0) {
-                          event.currentTarget.blur();
-                        }
-                      }}
-                      type="button"
-                    >
-                      <div className="flex min-w-0 items-center gap-2 pr-16">
-                        {chat.pinned ? (
-                          <Pin
-                            aria-label={projectsT("pinnedChat")}
-                            className="size-3.5 shrink-0 text-muted-foreground"
-                          />
-                        ) : null}
-                        <ChatStatusIndicator
-                          awaiting={isAwaiting}
-                          completed={isCompleted}
-                          running={isRunning}
-                          titleGenerating={Boolean(
-                            titleGeneratingChatIds[chat.id],
-                          )}
-                        />
-                        <p className="min-w-0 flex-1 truncate text-sm leading-5">
-                          {chat.title}
-                        </p>
-                      </div>
-                      <span className="-translate-y-1/2 absolute top-1/2 right-3 text-right text-muted-foreground text-xs group-hover:opacity-0 group-focus-within:opacity-0">
-                        {formatLastActiveTime(
-                          lastActiveAt,
-                          relativeTimeFormatter,
-                        )}
-                      </span>
-                    </button>
-                    <div className="-translate-y-1/2 absolute top-1/2 right-2 flex gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
-                      <Button
-                        aria-label={projectsT(
-                          chat.pinned ? "unpinNamedChat" : "pinNamedChat",
-                          { name: chat.title },
-                        )}
-                        aria-pressed={chat.pinned}
-                        className="size-7 rounded-md p-0 text-muted-foreground hover:bg-muted hover:text-foreground"
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          if (event.detail > 0) {
-                            event.currentTarget.blur();
-                          }
-                          toggleChatPinned(chat.id);
-                        }}
-                        size="icon-sm"
-                        title={projectsT(chat.pinned ? "unpinChat" : "pinChat")}
-                        type="button"
-                        variant="ghost"
-                      >
-                        {chat.pinned ? (
-                          <PinOff className="size-3.5" />
-                        ) : (
-                          <Pin className="size-3.5" />
-                        )}
-                      </Button>
-                      <Button
-                        aria-label={projectsT("archiveNamedChat", {
-                          name: chat.title,
-                        })}
-                        className="size-7 rounded-md p-0 text-muted-foreground hover:bg-muted hover:text-foreground"
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          deleteChat(chat.id);
-                        }}
-                        size="icon-sm"
-                        title={projectsT("archiveChat")}
-                        type="button"
-                        variant="ghost"
-                      >
-                        <Archive className="size-3.5" />
-                      </Button>
-                    </div>
-                  </div>
-                );
-              }}
+              renderChat={(chat, options) => renderChatRow(chat, options)}
             />
           </section>
         </div>

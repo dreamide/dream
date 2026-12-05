@@ -150,13 +150,29 @@ the **Bots view**: the **Bots sidebar** (`bots/bots-sidebar.tsx`, mounted by
 the shell, the roster of every Host's Bots in creation order, each with its
 status on its avatar, last activity, a green dot when one of its chats
 finished a turn not yet seen, and unread count) beside the Bot's
-chat, with no side nav or Git. Its **Bot header** (`bots/bot-header.tsx`)
-names the Bot, the chat on screen when it is not the home chat, its other
-chats, and its inbox, schedules, memory and settings. The renderer's Bots,
+chat, laid out as the Code view lays out a Project's: the side nav opens
+the Bot's chat history (its home chat first, as its main chat, which is
+never pinned or archived, then its other chats) and starts a new chat, and the right rail holds its
+**Bot profile** (`bots/bot-profile-panel.tsx`), the right-panel view only a
+bot project has (`botProfile`; `bots/bot-panels.ts`), with the browser
+beside it only while the Bot has a page open there. A Bot's terminal,
+files, Git and stash are not the user's to open, though its files and
+browser still open when something asks (a link to a file, the agent's
+browser). Its **Bot header** (`bots/bot-header.tsx`) names the Bot and its
+status, leads back to its home chat from another, and holds the menu of the
+chat on screen (edit, pin, archive) as every chat header does. The profile
+has one tab each for its **activity** (its runs and what it told its user,
+one timeline; `bots/bot-activity.tsx`), schedules, memory and settings.
+Whatever opens it (the right rail, the Bots sidebar's row menu, a
+notification) shows the Bot
+first, on the tab asked for. Menus hold actions only. The renderer's Bots,
 per Host, are in `src/components/ide/bots/bot-catalog.ts`.
 
 **Bot memory** is the Markdown under the bot home's `memory/`: an index,
-`MEMORY.md`, and topic files the Bot keeps with its own file tools. The
+`MEMORY.md`, and topic files the Bot keeps with its own file tools. Its
+Memory tab (`bots/bot-memory-panel.tsx`) reads them as the Project's
+files and edits one in place; a save is refused when the Bot changed the
+file since it was opened. The
 **Bot context** (`electron/host/bot-context.js`) is its instructions, the
 index (at most 8 KiB) and the rules for keeping memory, put in front of a
 turn whose Provider session may not have it; the session keeps the
@@ -333,17 +349,21 @@ out per message object, so a live turn re-reads only its own message.
 ## Workspace document
 
 One client's **workspace**: which projects (on which hosts) are open or
-closed, which chat each shows, the draft per project and which project is
+closed, which chats are open, the draft per project and which project is
 active. Moving toward holding only that view; projects, chats and
 transcripts themselves belong to the host catalog (today the document still
 carries them):
 `store/workspace-document.ts`. Every operation on it (open, close, set,
 activate and remove projects; remove a host's projects; apply a host's
 catalog changes, load a host's catalog, adopt a project the host refused;
-restore at startup; add, branch, focus, delete, remove, restore chats) is a
-pure function ending in `settle`, which enforces the one invariant the app
-relies on: every open project has a live chat, its active chat is one of
-them, and the active project is open. An operation that can take projects or chats out returns a
+restore at startup; add, add beside, branch, focus, delete, remove, restore
+chats; close, reorder and size chat columns; toggle multi-chat) is a pure
+function ending in `settle`, which enforces the one invariant the app relies
+on: every open project has a live chat, its active chat is one of them, its
+open chats are live chats of that project with the active one among them,
+and the active project is open. Only a Project opened as a folder shows its
+chats side by side (multi-chat); a standalone chat's and a Bot's show one at
+a time. An operation that can take projects or chats out returns a
 **workspace removal**: the next document and the ids of everything that
 left it. The zustand actions are thin wrappers around these operations; the
 main process settles persisted state with the same codec primitives, and

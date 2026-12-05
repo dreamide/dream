@@ -2,12 +2,19 @@ import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import type { BrowserTabState, GitPanelTab, ProjectConfig } from "@/types/ide";
 import { getProjectHostId } from "../../../../electron/shared/persisted-state-codec.js";
+import { useBotOfProject } from "../bots/bot-catalog";
 import { BotHeader } from "../bots/bot-header";
+import { useBotUnread } from "../bots/bot-inbox";
 import { useChatTurnOutcomes } from "../chat-turn-outcome";
 import { areProjectsEqualExceptLastUsedAt } from "../ide-state";
 import { useIdeStore } from "../ide-store";
 import type { RightPanelView } from "../ide-types";
-import { isBotProject, isStandaloneChatProject } from "../project-kind";
+import {
+  isBotProject,
+  isOrdinaryProject,
+  isStandaloneChatProject,
+  rightPanelViewFor,
+} from "../project-kind";
 import { projectResourceKey, useProjectResource } from "../project-resources";
 import { useShortcut } from "../shortcuts/shortcuts";
 import { useStartStandaloneChat } from "../standalone-chats";
@@ -66,16 +73,21 @@ const useChatFolderHasFiles = (project: ProjectConfig, read: boolean) => {
  * A standalone chat renders the Chats view's middle instead: no side nav
  * (the shell's Chats sidebar stands in for it) and no Git, and the right
  * rail only once there is something to show in it. A Bot renders the Bots
- * view's middle: no side nav (the Bots sidebar stands in for it) and no
- * Git, with the Bot's header above its chat.
+ * view's middle: its side nav and history for its chats, the Bot's header
+ * above its chat, and a right rail with its profile instead of the
+ * Project's files, terminal, Git and stash.
  */
 const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
   const projectId = project.id;
   const standalone = project.standalone !== null;
   const standaloneChat = isStandaloneChatProject(project);
   const botProject = isBotProject(project);
-  // The shell's Chats or Bots sidebar stands in for the side nav and history.
-  const ownSidebar = !standaloneChat && !botProject;
+  // The shell's Chats sidebar stands in for a chat's side nav and history.
+  // A Bot's chats are its Project's, in its side nav's history as any
+  // Project's are; the Bots sidebar lists the Bots themselves.
+  const ownSidebar = !standaloneChat;
+  const bot = useBotOfProject(botProject ? projectId : null);
+  const botUnread = useBotUnread(bot?.hostId ?? "", bot?.id ?? "");
 
   // ── Store selectors ─────────────────────────────────────────────────
   const projectUi = useIdeStore(
@@ -84,6 +96,12 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
   const projectPanelSizes = projectUi.panelSizes;
   const rightVisible = projectUi.rightPanelOpen;
   const activeChatId = projectUi.activeChatId;
+  const openChatIds = projectUi.openChatIds;
+  const chatColumnWidths = projectUi.chatColumnWidths;
+  // Chats side by side are a Code view Project's; the Chats and Bots views
+  // show one chat at a time.
+  const multiChatAvailable = isOrdinaryProject(project);
+  const multiChat = multiChatAvailable && projectUi.multiChat;
   const chats = useIdeStore(
     useShallow((s) => s.chats.filter((chat) => chat.projectId === projectId)),
   );
@@ -104,16 +122,21 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
   const setProjectChatHistoryPanelOpen = useIdeStore(
     (s) => s.setProjectChatHistoryPanelOpen,
   );
-  // A standalone project has no Git panel; a saved Git view shows its files
-  // (as showRightPanelView does for a new request).
-  const rightPanelView =
-    standalone && projectUi.rightPanelView === "git"
-      ? "explorer"
-      : projectUi.rightPanelView;
+  // A saved view the Project cannot show is shown as showRightPanelView
+  // shows a new request for it.
+  const rightPanelView = rightPanelViewFor(project, projectUi.rightPanelView);
   const showRightPanelView = useIdeStore((s) => s.showRightPanelView);
   const closeRightPanel = useIdeStore((s) => s.closeRightPanel);
   const toggleRightPanel = useIdeStore((s) => s.toggleRightPanel);
   const addChat = useIdeStore((s) => s.addChat);
+  const addChatBeside = useIdeStore((s) => s.addChatBeside);
+  const setActiveChatId = useIdeStore((s) => s.setActiveChatId);
+  const toggleProjectMultiChatMode = useIdeStore(
+    (s) => s.toggleProjectMultiChatMode,
+  );
+  const closeChatColumn = useIdeStore((s) => s.closeChatColumn);
+  const reorderChatColumns = useIdeStore((s) => s.reorderChatColumns);
+  const setChatColumnWidths = useIdeStore((s) => s.setChatColumnWidths);
   const openProjectTerminal = useIdeStore((s) => s.openProjectTerminal);
 
   // ── Local workspace state ───────────────────────────────────────────
@@ -137,6 +160,7 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
   const mountedChats = useMountedProjectChats({
     activeChatId,
     chats,
+    openChatIds,
     projectId,
   });
   const hasProjectTerminalSessions = projectTerminalSessionIds.length > 0;
@@ -162,6 +186,7 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
     hasProjectTerminalSessions ||
     browserTabs.some((tab) => Boolean(tab.url)) ||
     stashAvailable;
+  // A Bot's panel opens from its header.
   const showRightRail = rightVisible || rightRailHasContent;
   // Files open in a chat only once its folder has one.
   const filesAvailable = !standaloneChat || chatFolderHasFiles;
@@ -364,15 +389,62 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
   const projectHostId = getProjectHostId(project);
 
   const handleAddChat = useCallback(() => {
-    // A new standalone chat gets a folder of its own, never this one's. A
-    // Bot's new chat stays in its home, where its memory is.
+    // Side by side, a new chat opens in a column beside the others.
+    if (multiChat) {
+      addChatBeside(projectId);
+      return;
+    }
+    // Alone, a new standalone chat gets a folder of its own, never this one's.
+    // A Bot's new chat stays in its home, where its memory is.
     if (standaloneChat) {
       void startStandaloneChat(projectHostId);
       return;
     }
 
     addChat(projectId);
-  }, [addChat, projectHostId, projectId, standaloneChat, startStandaloneChat]);
+  }, [
+    addChat,
+    addChatBeside,
+    multiChat,
+    projectHostId,
+    projectId,
+    standaloneChat,
+    startStandaloneChat,
+  ]);
+
+  const handleToggleMultiChat = useCallback(() => {
+    toggleProjectMultiChatMode(projectId);
+  }, [projectId, toggleProjectMultiChatMode]);
+
+  const handleActivateChat = useCallback(
+    (chatId: string) => {
+      setActiveChatId(projectId, chatId);
+    },
+    [projectId, setActiveChatId],
+  );
+
+  const handleChatColumnWidthsChange = useCallback(
+    (widths: Record<string, number>) => {
+      setChatColumnWidths(projectId, widths);
+    },
+    [projectId, setChatColumnWidths],
+  );
+
+  const handleChatReorder = useCallback(
+    (fromIndex: number, toIndex: number) => {
+      if (active) {
+        reorderChatColumns(projectId, fromIndex, toIndex);
+      }
+    },
+    [active, projectId, reorderChatColumns],
+  );
+
+  const handleCloseChat = useCallback(
+    (chatId: string) => {
+      closeChatColumn(projectId, chatId);
+    },
+    [closeChatColumn, projectId],
+  );
 
   const handleToggleHistory = useCallback(() => {
     setProjectChatHistoryPanelOpen(projectId, !historyOpen);
@@ -387,8 +459,9 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
     toggleRightPanel(projectId);
   }, [projectId, rightRailHasContent, rightVisible, toggleRightPanel]);
 
-  // Double-clicking the panel's edge gives it half the space it shares with
-  // the chat.
+  // Double-clicking the panel's edge gives it an equal share of the space it
+  // shares with the chats: half beside one chat, one column's worth beside
+  // several (the chat splitters equalize the same way).
   const handleEqualizeRightPanel = useCallback(() => {
     const chatArea = chatAreaRef.current;
     const rightPanel = rightPanelRef.current;
@@ -396,12 +469,17 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
       return;
     }
 
+    const mountedChatIds = new Set(mountedChats.map((chat) => chat.id));
+    const chatCount = Math.max(
+      1,
+      openChatIds.filter((chatId) => mountedChatIds.has(chatId)).length,
+    );
     const sharedWidth =
       chatArea.getBoundingClientRect().width +
       rightPanel.getBoundingClientRect().width;
     const width = Math.max(
       BROWSER_PANEL_MIN_WIDTH_PX,
-      Math.min(getRightPanelMaxWidth(), sharedWidth / 2),
+      Math.min(getRightPanelMaxWidth(), sharedWidth / (chatCount + 1)),
     );
 
     desiredRightWidthRef.current = width;
@@ -410,6 +488,8 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
   }, [
     getRightPanelMaxWidth,
     handleRightResizeEnd,
+    mountedChats,
+    openChatIds,
     panelExpanded,
     rightVisible,
     syncHorizontalPanelWidths,
@@ -429,6 +509,11 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
 
   const handleOpenTerminal = useCallback(
     () => handleSelectRightPanelView("terminal"),
+    [handleSelectRightPanelView],
+  );
+
+  const handleShowBrowser = useCallback(
+    () => handleSelectRightPanelView("browser"),
     [handleSelectRightPanelView],
   );
 
@@ -482,29 +567,35 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
 
   useShortcut("newChat", handleAddChat, active);
   useShortcut("focusChatInput", focusChatInput, active);
-  // A standalone chat's history is the Chats sidebar, always on screen; a
-  // Bot's chats are in its header.
+  // A standalone chat's history is the Chats sidebar, always on screen.
   useShortcut("toggleChatHistory", handleToggleHistory, active && ownSidebar);
+  useShortcut(
+    "toggleSideBySide",
+    handleToggleMultiChat,
+    active && multiChatAvailable,
+  );
   useShortcut("toggleSidePanel", handleToggleRightPanel, active);
-  useShortcut("toggleTerminal", handleOpenTerminal, active);
+  // A Bot's folder is its own: its terminal, files, browser and stash are
+  // not the user's to open.
+  useShortcut("toggleTerminal", handleOpenTerminal, active && !botProject);
   useShortcut(
     "showFiles",
     () => handleSelectRightPanelView("explorer"),
-    active && filesAvailable,
+    active && filesAvailable && !botProject,
   );
   useShortcut("showChanges", handleShowChanges, active && !standalone);
-  useShortcut(
-    "showBrowser",
-    () => handleSelectRightPanelView("browser"),
-    active,
-  );
+  useShortcut("showBrowser", handleShowBrowser, active && !botProject);
   useShortcut("showGit", handleShowGit, active && !standalone);
   useShortcut("showPullRequests", handleShowPullRequest, active && !standalone);
-  useShortcut("showStash", () => handleSelectRightPanelView("stash"), active);
+  useShortcut(
+    "showStash",
+    () => handleSelectRightPanelView("stash"),
+    active && !botProject,
+  );
   useShortcut(
     "findInFiles",
     () => useIdeStore.getState().openProjectFileSearch(projectId),
-    active && filesAvailable,
+    active && filesAvailable && !botProject,
   );
 
   useEffect(() => {
@@ -608,8 +699,12 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
             historyButtonRef={historyButtonRef}
             historyHasUnseenChats={historyHasUnseenChats}
             historyOpen={historyOpen}
+            multiChat={multiChat}
             onAddChat={handleAddChat}
             onToggleHistory={handleToggleHistory}
+            onToggleMultiChat={
+              multiChatAvailable ? handleToggleMultiChat : undefined
+            }
           />
 
           <WorkspaceHistoryPanel
@@ -645,7 +740,13 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
           <WorkspaceChatStack
             active={active}
             activeChatId={activeChatId}
+            chatColumnWidths={chatColumnWidths}
             mountedChats={mountedChats}
+            onActivateChat={handleActivateChat}
+            onChatColumnWidthsChange={handleChatColumnWidthsChange}
+            onCloseChat={handleCloseChat}
+            onChatReorder={handleChatReorder}
+            openChatIds={openChatIds}
             project={project}
           />
         </div>
@@ -678,6 +779,7 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
       {showRightRail ? (
         <WorkspaceRightRail
           active={active}
+          botUnread={botProject ? botUnread > 0 : null}
           browserHiddenWithActiveTab={browserHiddenWithActiveTab}
           onOpenTerminal={handleOpenTerminal}
           onSelectRightPanelView={handleSelectRightPanelView}

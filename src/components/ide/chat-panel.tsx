@@ -4,6 +4,7 @@ import {
   type CSSProperties,
   type FormEvent,
   type KeyboardEventHandler,
+  type PointerEvent as ReactPointerEvent,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -36,7 +37,12 @@ import {
   type ToolApprovalResponder,
 } from "./chat";
 import { ChatComposer } from "./chat/chat-composer";
-import { chatDrafts, promptHistoryOf, useChatDraft } from "./chat/chat-drafts";
+import {
+  chatDrafts,
+  promptHistoryOf,
+  useChatAttachmentState,
+  useChatDraft,
+} from "./chat/chat-drafts";
 import { ChatErrorBanner } from "./chat/chat-error-banner";
 import {
   getChatModelOptions,
@@ -70,11 +76,13 @@ import {
 } from "./chat/transcript-window";
 import { isChatRunning } from "./chat-activity";
 import { chatTurnOutcomes, useChatTurnOutcomes } from "./chat-turn-outcome";
+import { ChatHostPicker } from "./chats/chat-host-picker";
 import { chatQueues, useIdeStore } from "./ide-store";
 import { isBotProject, isStandaloneChatProject } from "./project-kind";
 import { ProjectBranchFooter } from "./project-status-bar";
 import { RunSavedPromptSubmenu } from "./saved-prompts/run-saved-prompt-submenu";
 import { HostAwayNotice, useHostAway } from "./ssh/host-away-notice";
+import { useStartStandaloneChat } from "./standalone-chats";
 import { WORKSPACE_VIEWPORT_BACKGROUND } from "./workspace";
 
 const CHAT_PANEL_BACKGROUND_STYLE: CSSProperties = {
@@ -135,15 +143,23 @@ const getLatestAssistantMetadata = (messages: UIMessage[]) => {
 };
 
 export const ChatPanel = ({
+  canCloseChat = false,
   isActive,
   isProjectActive = isActive,
   readOnly = false,
+  onActivateChat,
+  onCloseChat,
+  onHeaderPointerDown,
   project,
   chat,
 }: {
+  canCloseChat?: boolean;
   isActive: boolean;
   isProjectActive?: boolean;
   readOnly?: boolean;
+  onActivateChat?: () => void;
+  onCloseChat?: () => void;
+  onHeaderPointerDown?: (event: ReactPointerEvent<HTMLDivElement>) => void;
   project: ProjectConfig;
   chat: ChatConfig;
 }) => {
@@ -202,6 +218,21 @@ export const ChatPanel = ({
   // The chat's draft, kept beyond this panel (chat/chat-drafts.ts): a
   // message that comes back after failing to send lands in it there.
   const { draft, setDraft } = useChatDraft(chat.id);
+  const attachmentState = useChatAttachmentState(chat.id);
+  const startStandaloneChat = useStartStandaloneChat();
+  const [switchingHost, setSwitchingHost] = useState(false);
+  const switchingHostRef = useRef(false);
+  const switchHost = async (hostId: string) => {
+    if (switchingHostRef.current) return;
+    switchingHostRef.current = true;
+    setSwitchingHost(true);
+    try {
+      await startStandaloneChat(hostId, chat.id);
+    } finally {
+      switchingHostRef.current = false;
+      setSwitchingHost(false);
+    }
+  };
   const [chatMenuOpen, setChatMenuOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<EditTarget | null>(null);
   const [editValue, setEditValue] = useState("");
@@ -403,6 +434,11 @@ export const ChatPanel = ({
     },
     [chat.id, messages],
   );
+  const handleActivateChat = useCallback(() => {
+    if (!isActive) {
+      onActivateChat?.();
+    }
+  }, [isActive, onActivateChat]);
 
   // A project on an SSH host that is not there: say so, and wait for it.
   const hostAway = useHostAway(project);
@@ -410,6 +446,9 @@ export const ChatPanel = ({
   const handleSubmit = useCallback(
     async (prompt: PromptInputMessage) => {
       if (readOnly) return;
+      if (switchingHostRef.current)
+        throw new Error("Host selection in progress");
+      handleActivateChat();
 
       // The receipt retires the draft captured before attachment conversion.
       const result = await sendChatMessage(chat.id, prompt, {
@@ -422,7 +461,7 @@ export const ChatPanel = ({
 
       scrollConversationToBottom();
     },
-    [chat.id, draft, readOnly, scrollConversationToBottom],
+    [chat.id, draft, handleActivateChat, readOnly, scrollConversationToBottom],
   );
 
   const closeEditDialog = useCallback(() => {
@@ -454,7 +493,7 @@ export const ChatPanel = ({
   );
 
   // A Bot's chats are named by the Bot header above them.
-  const showChatHeader = messages.length > 0 && !bot;
+  const showChatHeader = (messages.length > 0 || canCloseChat) && !bot;
   // The reusable draft ID tracks only one chat; any empty chat is a draft.
   // Keep saved chats' actions available while their transcript is loading.
   const canShowChatMenu = messages.length > 0 || chat.messageCount > 0;
@@ -464,22 +503,27 @@ export const ChatPanel = ({
       <div
         id={panelDomId}
         className="flex h-full min-h-0 flex-col"
+        onFocusCapture={handleActivateChat}
+        onPointerDownCapture={handleActivateChat}
         style={CHAT_PANEL_BACKGROUND_STYLE}
       >
         {showChatHeader ? (
           <ChatPanelHeader
+            canCloseChat={canCloseChat}
             canShowChatMenu={canShowChatMenu}
             chatMenuOpen={chatMenuOpen}
             continueInTerminalDisabled={isProcessing}
             isTitleGenerating={isTitleGenerating}
             isPinned={chat.pinned}
             onTogglePinned={() => toggleChatPinned(chat.id)}
+            onCloseChat={onCloseChat}
             onChatMenuOpenChange={setChatMenuOpen}
             onDeleteChat={() => deleteChat(chat.id)}
             onEditChat={handleEditChat}
             onContinueInTerminal={
               canContinueInTerminal ? handleContinueInTerminal : undefined
             }
+            onHeaderPointerDown={onHeaderPointerDown}
             title={chat.title}
           />
         ) : null}
@@ -612,12 +656,15 @@ export const ChatPanel = ({
         {readOnly ? null : <ChatQueue chatId={chat.id} />}
         {readOnly ? null : (
           <ChatComposer
+            attachmentState={attachmentState}
             chatProvider={chat.provider}
             hostId={getProjectHostId(project)}
             contextWindow={contextWindow}
             contextUsage={contextUsage}
             contextUsedTokens={contextUsedTokens}
-            isActive={isProjectActive && messagesLoaded && !hostAway}
+            isActive={
+              isProjectActive && messagesLoaded && !hostAway && !switchingHost
+            }
             isProcessing={isProcessing}
             isWorking={isWorking}
             isProviderInstalled={isProviderInstalled}
@@ -688,7 +735,25 @@ export const ChatPanel = ({
           />
         )}
 
-        <ProjectBranchFooter active={isProjectActive} project={project} />
+        <ProjectBranchFooter
+          active={isProjectActive}
+          project={project}
+          hostPicker={
+            isActive &&
+            !readOnly &&
+            isStandaloneChatProject(project) &&
+            !chat.branchedFrom &&
+            messagesLoaded &&
+            !canShowChatMenu &&
+            !isWorking ? (
+              <ChatHostPicker
+                project={project}
+                connecting={switchingHost}
+                onChange={switchHost}
+              />
+            ) : undefined
+          }
+        />
       </div>
 
       <EditChatDialog

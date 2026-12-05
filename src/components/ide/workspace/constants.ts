@@ -39,7 +39,8 @@ export const SLIDING_PANEL_TRANSITION = `transform ${PANEL_TRANSITION_MS}ms cubi
 // chat reflow and panel slide as separate, visibly uneven steps. Animate the
 // reserved width here so open/close follows the same path as manual resizing.
 export const RESERVED_SLIDING_PANEL_TRANSITION = `width ${PANEL_TRANSITION_MS}ms cubic-bezier(0.4, 0, 0.2, 1), transform ${PANEL_TRANSITION_MS}ms cubic-bezier(0.4, 0, 0.2, 1), opacity ${PANEL_TRANSITION_MS}ms cubic-bezier(0.4, 0, 0.2, 1)`;
-// Keep the active chat and a small recent set mounted (useMountedProjectChats).
+// Keep the active chat, a small recent set, and every actively streaming chat.
+// Open split-view chats are retained separately by useMountedProjectChats.
 export const CHAT_KEEP_ALIVE_LIMIT = 3;
 
 export const clampChatHistoryPanelWidth = (width: number) =>

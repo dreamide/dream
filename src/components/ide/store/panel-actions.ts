@@ -7,6 +7,7 @@ import type {
 import type { FileEditorSessions } from "../file-editor-session";
 import { DEFAULT_GIT_PANEL_TAB } from "../ide-types";
 import { resolveProjectFilePath } from "../project-file-path";
+import { isBotProject, rightPanelViewFor } from "../project-kind";
 import { updateProjectUiInList } from "./helpers";
 import type {
   IdeStoreGet,
@@ -114,19 +115,15 @@ export const createPanelActions = (
     const state = get();
     const project = state.projects.find((item) => item.id === projectId);
     if (!project) return;
-    // A standalone project (a chat's or a Bot's folder) has no Git panel:
-    // a request for it, or a saved Git view, shows its files.
-    const view =
-      requested === "git" && project.standalone !== null
-        ? "explorer"
-        : requested;
+    const view = rightPanelViewFor(project, requested);
 
     const { rightPanelOpen, rightPanelView } = project.ui;
     const gitTab =
       state.projectGitPanelTabByProject[projectId] ?? DEFAULT_GIT_PANEL_TAB;
+    // A saved view the Project cannot show is on screen as what it shows.
     const showing =
       rightPanelOpen &&
-      rightPanelView === view &&
+      rightPanelViewFor(project, rightPanelView) === view &&
       (view !== "git" || !options.gitTab || options.gitTab === gitTab);
     if (options.toggle && showing) {
       closeRightPanel(projectId);
@@ -236,7 +233,12 @@ export const createPanelActions = (
       if (project.ui.rightPanelOpen) {
         closeRightPanel(projectId);
       } else {
-        showRightPanelView(projectId, project.ui.rightPanelView);
+        // A Bot's panel opens on its profile; its files and browser open
+        // only when something asks for them.
+        showRightPanelView(
+          projectId,
+          isBotProject(project) ? "botProfile" : project.ui.rightPanelView,
+        );
       }
     },
 

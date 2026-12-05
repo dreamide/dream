@@ -67,32 +67,6 @@ test("decode returns the empty state for anything that is not a record", () => {
   }
 });
 
-test("decode keeps the selected chat and drops side-by-side chat fields", () => {
-  const decoded = decodePersistedState({
-    activeProjectId: "project-one",
-    chats: [
-      createRawChat({ messageCount: 1 }),
-      createRawChat({ id: "chat-two", messageCount: 1, title: "Second" }),
-    ],
-    projects: [
-      createRawProject({
-        ui: {
-          activeChatId: "chat-two",
-          chatColumnWidths: { "chat-one": 320, "chat-two": 480 },
-          multiChat: true,
-          openChatIds: ["chat-one", "chat-two"],
-        },
-      }),
-    ],
-  });
-
-  const { ui } = decoded.projects[0];
-  assert.equal(ui.activeChatId, "chat-two");
-  assert.equal("multiChat" in ui, false);
-  assert.equal("openChatIds" in ui, false);
-  assert.equal("chatColumnWidths" in ui, false);
-});
-
 test("decode merges persisted projects and chats into defaults", () => {
   const decoded = decodePersistedState({
     activeProjectId: "project-one",
@@ -110,6 +84,7 @@ test("decode merges persisted projects and chats into defaults", () => {
   assert.equal(decoded.chats[0].messageCount, 1);
   assert.deepEqual(decoded.messagesByChatId["chat-one"], [userMessage]);
   assert.equal(decoded.projects[0].ui.activeChatId, "chat-one");
+  assert.deepEqual(decoded.projects[0].ui.openChatIds, ["chat-one"]);
   assert.equal(decoded.projects[0].ui.changesDiffWordWrap, true);
   assert.equal(decoded.projects[0].ui.fileEditorWordWrap, true);
   assert.equal(decoded.projects[0].runCommand, "pnpm dev");
@@ -891,12 +866,7 @@ test("merging a workspace with a catalog opens only what this client had open", 
   const workspace = {
     activeProjectId: "b",
     workspaceProjects: [
-      {
-        projectId: "b",
-        sortOrder: 0,
-        status: "open",
-        ui: { chatHistoryPanelOpen: true },
-      },
+      { projectId: "b", sortOrder: 0, status: "open", ui: { multiChat: true } },
       { projectId: "a", sortOrder: 1, status: "open", ui: {} },
       { projectId: "gone", sortOrder: 2, status: "open", ui: {} },
     ],
@@ -916,7 +886,7 @@ test("merging a workspace with a catalog opens only what this client had open", 
     state.closedProjects.map((project) => project.id),
     ["c"],
   );
-  assert.equal(state.projects[0].ui.chatHistoryPanelOpen, true);
+  assert.equal(state.projects[0].ui.multiChat, true);
   assert.equal(state.activeProjectId, "b");
 });
 
@@ -985,7 +955,7 @@ test("an SSH host not loaded yet shows its projects from the workspace snapshot,
         status: "open",
         ui: {},
       },
-      { ...remote, ui: { chatHistoryPanelOpen: true } },
+      { ...remote, ui: { multiChat: true } },
       {
         hostId: "local",
         projectId: "l2",
@@ -1025,7 +995,7 @@ test("an SSH host not loaded yet shows its projects from the workspace snapshot,
   );
   assert.equal(state.projects[1].name, "App on devbox");
   assert.equal(state.projects[1].path, "/srv/app");
-  assert.equal(state.projects[1].ui.chatHistoryPanelOpen, true);
+  assert.equal(state.projects[1].ui.multiChat, true);
   // No chats of its own until the host's catalog loads: a fresh draft only.
   assert.deepEqual(
     state.chats

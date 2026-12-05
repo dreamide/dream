@@ -82,6 +82,7 @@ export const SHORTCUT_ACTIONS = [
     defaults: { mac: "Mod+Y", other: "Mod+H" },
     id: "toggleChatHistory",
   },
+  { category: "chat", defaults: same("Mod+\\"), id: "toggleSideBySide" },
   { category: "panels", defaults: same("Mod+B"), id: "toggleSidePanel" },
   { category: "panels", defaults: same("Ctrl+`"), id: "toggleTerminal" },
   { category: "panels", defaults: same("Mod+Shift+E"), id: "showFiles" },

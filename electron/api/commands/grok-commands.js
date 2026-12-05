@@ -5,6 +5,7 @@
  * its skills together; a skill is the entry whose `_meta.path` is a SKILL.md.
  */
 
+import os from "node:os";
 import path from "node:path";
 import {
   authenticateGrokAcp,
@@ -72,7 +73,11 @@ export const splitGrokCommands = (advertised) => {
 
 /** @returns {Promise<import("./catalog.js").AgentCatalog>} */
 export const readGrokCatalog = async ({ projectPath }) => {
-  const connection = await spawnGrokAcp({ cwd: projectPath });
+  // A session needs a folder, and Grok rejects one without it ("Invalid
+  // params"). With no project (the Skills settings), the home folder gives
+  // the user's own and bundled skills.
+  const cwd = projectPath || os.homedir();
+  const connection = await spawnGrokAcp({ cwd });
   let advertised = null;
   connection.onNotification = (method, params) => {
     const update = params?.update;
@@ -90,7 +95,7 @@ export const readGrokCatalog = async ({ projectPath }) => {
     await authenticateGrokAcp(connection, initializeResult);
     await connection.request(
       "session/new",
-      { cwd: projectPath, mcpServers: [] },
+      { cwd, mcpServers: [] },
       READ_TIMEOUT_MS,
     );
     return splitGrokCommands(advertised);

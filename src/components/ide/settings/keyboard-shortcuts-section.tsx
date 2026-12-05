@@ -325,11 +325,7 @@ export const KeyboardShortcutsSection = () => {
     builtIn.chords.some((chord) => matches(t(`reserved.${builtIn.id}`), chord)),
   );
 
-  // Only shortcuts this version lists: a retired or newer action's saved
-  // override is kept but is nothing to reset here.
-  const hasCustomizations = SHORTCUT_ACTIONS.some((action) =>
-    isBindingCustomized(action.id, overrides, platform),
-  );
+  const hasCustomizations = Object.keys(overrides).length > 0;
 
   return (
     <div className="space-y-8">

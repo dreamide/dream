@@ -3,9 +3,11 @@ import { nanoid } from "nanoid";
 import { useTranslations } from "next-intl";
 import type {
   ChangeEventHandler,
+  Dispatch,
   FormEvent,
   FormEventHandler,
   HTMLAttributes,
+  SetStateAction,
 } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { InputGroup } from "@/components/ui/input-group";
@@ -33,6 +35,12 @@ export interface PromptInputMessage {
   skills?: string[];
 }
 
+export type PromptAttachmentFiles = AttachmentsContext["files"];
+export type PromptAttachmentState = readonly [
+  PromptAttachmentFiles,
+  Dispatch<SetStateAction<PromptAttachmentFiles>>,
+];
+
 export type PromptInputProps = Omit<
   HTMLAttributes<HTMLFormElement>,
   "onSubmit" | "onError"
@@ -49,6 +57,8 @@ export type PromptInputProps = Omit<
   // bytes
   maxFileSize?: number;
   clearOnSubmit?: "after-success" | "immediate";
+  /** When supplied, the caller owns the files and their object URLs. */
+  attachmentState?: PromptAttachmentState;
   onError?: (err: {
     code: "max_files" | "max_file_size" | "accept";
     message: string;
@@ -68,6 +78,7 @@ export const PromptInput = ({
   maxFiles,
   maxFileSize,
   clearOnSubmit = "after-success",
+  attachmentState,
   onError,
   onSubmit,
   children,
@@ -80,7 +91,8 @@ export const PromptInput = ({
   const inputRef = useRef<HTMLInputElement | null>(null);
   const formRef = useRef<HTMLFormElement | null>(null);
 
-  const [items, setItems] = useState<(FileUIPart & { id: string })[]>([]);
+  const localItems = useState<PromptAttachmentFiles>([]);
+  const [items, setItems] = attachmentState ?? localItems;
   const files = usingProvider ? controller.attachments.files : items;
 
   const [referencedSources, setReferencedSources] = useState<
@@ -167,7 +179,7 @@ export const PromptInput = ({
         return [...prev, ...next];
       });
     },
-    [aiT, matchesAccept, maxFiles, maxFileSize, onError],
+    [aiT, matchesAccept, maxFiles, maxFileSize, onError, setItems],
   );
 
   const removeLocal = useCallback(
@@ -179,7 +191,7 @@ export const PromptInput = ({
         }
         return prev.filter((file) => file.id !== id);
       }),
-    [],
+    [setItems],
   );
 
   const addWithProviderValidation = useCallback(
@@ -245,7 +257,7 @@ export const PromptInput = ({
             }
             return [];
           }),
-    [usingProvider, controller],
+    [usingProvider, controller, setItems],
   );
 
   const clearReferencedSources = useCallback(
@@ -340,9 +352,10 @@ export const PromptInput = ({
     };
   }, [add, globalDrop]);
 
+  const ownsFiles = !usingProvider && !attachmentState;
   useEffect(
     () => () => {
-      if (!usingProvider) {
+      if (ownsFiles) {
         for (const file of filesRef.current) {
           if (file.url) {
             URL.revokeObjectURL(file.url);
@@ -351,7 +364,7 @@ export const PromptInput = ({
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- cleanup only on unmount; filesRef always current
-    [usingProvider],
+    [ownsFiles],
   );
 
   const handleChange: ChangeEventHandler<HTMLInputElement> = useCallback(

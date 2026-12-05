@@ -1,61 +1,39 @@
 // The top of a Bot's conversation in the Bots view: who it is and what it
-// is doing, the chat on screen when it is not the Bot's home chat, its
-// other chats, and its inbox, schedules and settings a click away.
+// is doing, and the chat on screen when it is not the Bot's home chat, with
+// the chat menu every chat header has (edit, pin, archive). Its other chats
+// are in its side nav's history; its profile is in its right rail.
 import {
   Archive,
-  Bell,
-  CalendarClock,
   ChevronRight,
   Ellipsis,
-  MessagesSquare,
-  SquarePen,
+  FilePenLine,
+  Pin,
+  PinOff,
 } from "lucide-react";
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuGroup,
   DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { LOCAL_HOST_ID } from "@/lib/host-routing";
-import type { ProjectConfig } from "@/types/ide";
-import { formatLastActiveTime } from "../activity-time";
-import {
-  isChatRunning,
-  isChatWaitingOnUser,
-  selectChatActivity,
-} from "../chat-activity";
-import { ChatStatusIndicator } from "../chat-status-indicator";
-import { useChatTurnOutcomes } from "../chat-turn-outcome";
-import { byPinnedThenRecent } from "../ide-state";
+import type { ChatConfig, ProjectConfig } from "@/types/ide";
+import { RenameChatDialog } from "../chat/edit-chat-dialog";
 import { useIdeStore } from "../ide-store";
 import { useHostChoices } from "../ssh/use-host-choices";
 import { useBotOfProject } from "./bot-catalog";
-import { botInboxKey, showBotInbox, useBotInbox } from "./bot-inbox";
-import { showBotSchedules } from "./bot-schedules-state";
 import { useBotStatuses } from "./bot-status";
 import { BotStatusAvatar, useBotStatusLabel } from "./bot-status-avatar";
-import { BotActionsMenuItems, BotUnreadBadge } from "./bots-sidebar";
-
-/** How many of a Bot's other chats the Chats menu lists. */
-const LISTED_CHATS = 20;
 
 export const BotHeader = ({ project }: { project: ProjectConfig }) => {
   const t = useTranslations("bots");
   const projectsT = useTranslations("projects");
-  const workspaceT = useTranslations("workspace");
-  const locale = useLocale();
-  const relativeTimeFormatter = useMemo(
-    () =>
-      new Intl.RelativeTimeFormat(locale, { numeric: "auto", style: "narrow" }),
-    [locale],
-  );
+  const chatT = useTranslations("chat");
+  const commonT = useTranslations("common");
   const bot = useBotOfProject(project.id);
   const bots = useMemo(() => (bot ? [bot] : []), [bot]);
   const statuses = useBotStatuses(bots);
@@ -74,28 +52,16 @@ export const BotHeader = ({ project }: { project: ProjectConfig }) => {
     ),
   );
   const setActiveChatId = useIdeStore((s) => s.setActiveChatId);
-  const addChat = useIdeStore((s) => s.addChat);
   const deleteChat = useIdeStore((s) => s.deleteChat);
-  const activity = useIdeStore(useShallow(selectChatActivity));
-  const unreadChatIds = useChatTurnOutcomes((s) => s.unread);
-  const unread = useBotInbox((state) =>
-    bot ? (state.unread[botInboxKey(bot.hostId, bot.id)] ?? 0) : 0,
-  );
+  const toggleChatPinned = useIdeStore((s) => s.toggleChatPinned);
   const hostChoices = useHostChoices();
-  const [chatsMenuOpen, setChatsMenuOpen] = useState(false);
-  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const [chatMenuOpen, setChatMenuOpen] = useState(false);
+  const [renaming, setRenaming] = useState<ChatConfig | null>(null);
 
   if (!bot) return null;
 
   const activeChat = chats.find((chat) => chat.id === activeChatId) ?? null;
   const onHomeChat = !activeChat || activeChat.id === bot.homeChatId;
-  const otherChats = chats
-    .filter((chat) => chat.id !== bot.homeChatId)
-    .sort(byPinnedThenRecent)
-    .slice(0, LISTED_CHATS);
-  const otherChatsUnseen = otherChats.some(
-    (chat) => Boolean(unreadChatIds[chat.id]) && chat.id !== activeChatId,
-  );
   const host =
     bot.hostId === LOCAL_HOST_ID
       ? null
@@ -148,114 +114,14 @@ export const BotHeader = ({ project }: { project: ProjectConfig }) => {
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-0.5">
-          <DropdownMenu onOpenChange={setChatsMenuOpen} open={chatsMenuOpen}>
+        {/* The chat on screen, when it is not the Bot's home chat. */}
+        {activeChat && !onHomeChat ? (
+          <DropdownMenu onOpenChange={setChatMenuOpen} open={chatMenuOpen}>
             <DropdownMenuTrigger
               render={
                 <Button
-                  aria-label={t("chatsWith", { name: bot.name })}
-                  className="relative text-muted-foreground hover:text-foreground"
-                  size="icon-sm"
-                  title={t("chatsWith", { name: bot.name })}
-                  type="button"
-                  variant="ghost"
-                />
-              }
-            >
-              <MessagesSquare className="size-4" />
-              {otherChatsUnseen ? (
-                <span
-                  aria-hidden
-                  className="absolute top-1 right-1 size-1.5 rounded-full bg-green-500"
-                />
-              ) : null}
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-72">
-              <DropdownMenuItem onClick={() => addChat(project.id)}>
-                <SquarePen className="size-4" />
-                {workspaceT("newChat")}
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={showHome}>
-                <BotStatusAvatar
-                  bot={bot}
-                  className="size-4 text-[0.5rem]"
-                  status="idle"
-                />
-                <span className="min-w-0 flex-1 truncate">
-                  {t("conversation")}
-                </span>
-              </DropdownMenuItem>
-              {otherChats.length > 0 ? (
-                <>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuGroup>
-                    <DropdownMenuLabel>{t("otherChats")}</DropdownMenuLabel>
-                    {otherChats.map((chat) => (
-                      <DropdownMenuItem
-                        key={chat.id}
-                        onClick={() => setActiveChatId(project.id, chat.id)}
-                      >
-                        <ChatStatusIndicator
-                          awaiting={isChatWaitingOnUser(activity, chat.id)}
-                          completed={
-                            Boolean(unreadChatIds[chat.id]) &&
-                            chat.id !== activeChatId
-                          }
-                          running={isChatRunning(activity, chat.id)}
-                          titleGenerating={false}
-                        />
-                        <span className="min-w-0 flex-1 truncate">
-                          {chat.title}
-                        </span>
-                        <span className="shrink-0 text-muted-foreground text-xs">
-                          {formatLastActiveTime(
-                            chat.updatedAt || chat.createdAt,
-                            relativeTimeFormatter,
-                          )}
-                        </span>
-                      </DropdownMenuItem>
-                    ))}
-                  </DropdownMenuGroup>
-                </>
-              ) : null}
-            </DropdownMenuContent>
-          </DropdownMenu>
-          <Button
-            aria-label={t("inboxFor", { name: bot.name })}
-            className="relative text-muted-foreground hover:text-foreground"
-            onClick={() => showBotInbox(bot.hostId, bot.id)}
-            size="icon-sm"
-            title={t("inboxFor", { name: bot.name })}
-            type="button"
-            variant="ghost"
-          >
-            <Bell className="size-4" />
-            {unread > 0 ? (
-              <span className="-top-1 -right-1 absolute">
-                <BotUnreadBadge
-                  count={unread}
-                  label={t("unreadCount", { count: unread })}
-                />
-              </span>
-            ) : null}
-          </Button>
-          <Button
-            aria-label={t("schedulesFor", { name: bot.name })}
-            className="text-muted-foreground hover:text-foreground"
-            onClick={() => showBotSchedules(bot.hostId, bot.id)}
-            size="icon-sm"
-            title={t("schedulesFor", { name: bot.name })}
-            type="button"
-            variant="ghost"
-          >
-            <CalendarClock className="size-4" />
-          </Button>
-          <DropdownMenu onOpenChange={setMoreMenuOpen} open={moreMenuOpen}>
-            <DropdownMenuTrigger
-              render={
-                <Button
-                  aria-label={t("botActions", { name: bot.name })}
-                  className="text-muted-foreground hover:text-foreground"
+                  aria-label={chatT("chatActions", { title: activeChat.title })}
+                  className="h-8 w-8 p-0"
                   size="icon-sm"
                   type="button"
                   variant="ghost"
@@ -265,25 +131,31 @@ export const BotHeader = ({ project }: { project: ProjectConfig }) => {
               <Ellipsis className="size-4" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-48">
-              {/* The chat on screen, when it is not the Bot's home chat. */}
-              {activeChat && !onHomeChat ? (
-                <>
-                  <DropdownMenuItem
-                    onClick={() => {
-                      deleteChat(activeChat.id);
-                      showHome();
-                    }}
-                  >
-                    <Archive className="size-4" />
-                    {projectsT("archiveChat")}
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                </>
-              ) : null}
-              <BotActionsMenuItems bot={bot} />
+              <DropdownMenuItem onClick={() => setRenaming(activeChat)}>
+                <FilePenLine className="size-4" />
+                {commonT("edit")}
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => toggleChatPinned(activeChat.id)}>
+                {activeChat.pinned ? (
+                  <PinOff className="size-4" />
+                ) : (
+                  <Pin className="size-4" />
+                )}
+                {projectsT(activeChat.pinned ? "unpinChat" : "pinChat")}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={() => {
+                  deleteChat(activeChat.id);
+                  showHome();
+                }}
+              >
+                <Archive className="size-4" />
+                {commonT("archive")}
+              </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
-        </div>
+        ) : null}
+        <RenameChatDialog chat={renaming} onClose={() => setRenaming(null)} />
       </div>
     </div>
   );

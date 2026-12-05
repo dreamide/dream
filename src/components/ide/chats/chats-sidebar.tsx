@@ -1,6 +1,5 @@
 import {
   Archive,
-  ChevronDown,
   Ellipsis,
   FilePenLine,
   FolderInput,
@@ -27,7 +26,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { SearchInput } from "@/components/ui/search-input";
-import { getClientPlatform } from "@/lib/connections/platform";
 import { LOCAL_HOST_ID } from "@/lib/host-routing";
 import { cn } from "@/lib/utils";
 import type { ChatConfig, ProjectConfig } from "@/types/ide";
@@ -49,32 +47,7 @@ import {
   useStartStandaloneChat,
 } from "../standalone-chats";
 import { SIDEBAR_COLUMN_CLASS_NAME } from "../workspace/constants";
-import { type ChatDateGroup, chatDateGroup } from "./chat-date-group";
 import { ConvertChatDialog } from "./convert-chat-dialog";
-
-const GROUP_LABEL_KEYS = {
-  pinned: "chatGroupPinned",
-  today: "chatGroupToday",
-  yesterday: "chatGroupYesterday",
-  previous7Days: "chatGroupPrevious7Days",
-  previous30Days: "chatGroupPrevious30Days",
-  older: "chatGroupOlder",
-} as const satisfies Record<ChatDateGroup, string>;
-
-/** The current instant, renewed just after each local midnight. */
-const useLocalDayClock = () => {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const midnight = new Date(now);
-    midnight.setHours(24, 0, 0, 0);
-    const timer = window.setTimeout(
-      () => setNow(Date.now()),
-      midnight.getTime() - Date.now() + 1000,
-    );
-    return () => window.clearTimeout(timer);
-  }, [now]);
-  return now;
-};
 
 export interface ChatsSidebarProps {
   /** The standalone chat's Project on screen; its chat is the selected one. */
@@ -88,8 +61,8 @@ export interface ChatsSidebarProps {
 
 /**
  * The Chats view's left sidebar, the window's full left column: every
- * standalone chat on every Host, pinned first and then by the day it was
- * last active. It belongs to the shell rather than to one chat's
+ * standalone chat on every Host, under Pinned and then Recents (most recently
+ * active first). It belongs to the shell rather than to one chat's
  * workspace, so switching chats keeps its search and scroll position.
  */
 const ChatsSidebarImpl = ({ project, shown }: ChatsSidebarProps) => {
@@ -98,7 +71,6 @@ const ChatsSidebarImpl = ({ project, shown }: ChatsSidebarProps) => {
   const panelsT = useTranslations("panels");
   const chatT = useTranslations("chat");
   const commonT = useTranslations("common");
-  const sshT = useTranslations("sshHosts");
   const allChats = useIdeStore((s) => s.chats);
   const openProjects = useIdeStore((s) => s.projects);
   const closedProjects = useIdeStore((s) => s.closedProjects);
@@ -113,7 +85,6 @@ const ChatsSidebarImpl = ({ project, shown }: ChatsSidebarProps) => {
   const unreadChatIds = useChatTurnOutcomes((s) => s.unread);
   const hostChoices = useHostChoices();
   const startStandaloneChat = useStartStandaloneChat();
-  const now = useLocalDayClock();
 
   const [searchQuery, setSearchQuery] = useState("");
   const [renaming, setRenaming] = useState<{
@@ -121,7 +92,6 @@ const ChatsSidebarImpl = ({ project, shown }: ChatsSidebarProps) => {
     value: string;
   } | null>(null);
   const [menuChatId, setMenuChatId] = useState<string | null>(null);
-  const [hostMenuOpen, setHostMenuOpen] = useState(false);
   const [converting, setConverting] = useState<{
     chat: ChatConfig;
     hostId: string;
@@ -130,7 +100,6 @@ const ChatsSidebarImpl = ({ project, shown }: ChatsSidebarProps) => {
   useEffect(() => {
     if (shown) return;
     setMenuChatId(null);
-    setHostMenuOpen(false);
     setRenaming(null);
     setConverting(null);
   }, [shown]);
@@ -162,18 +131,16 @@ const ChatsSidebarImpl = ({ project, shown }: ChatsSidebarProps) => {
     () => new Map(hostChoices.map((host) => [host.id, host.label])),
     [hostChoices],
   );
-  /** Hosts a chat can be started on besides this machine. */
-  const otherConnectedHosts = useMemo(
-    () => hostChoices.filter((host) => hosts[host.id]?.state === "connected"),
-    [hostChoices, hosts],
-  );
 
   const groupOf = useCallback(
     (chat: ChatConfig) => {
-      const group = chatDateGroup(chat, now);
-      return { key: group, label: t(GROUP_LABEL_KEYS[group]) };
+      const group = chat.pinned ? "pinned" : "recents";
+      return {
+        key: group,
+        label: t(chat.pinned ? "chatGroupPinned" : "chatGroupRecents"),
+      };
     },
-    [now, t],
+    [t],
   );
 
   const selectChat = useCallback(
@@ -215,39 +182,6 @@ const ChatsSidebarImpl = ({ project, shown }: ChatsSidebarProps) => {
             <SquarePen className="size-4 shrink-0" />
             <span className="truncate">{workspaceT("newChat")}</span>
           </Button>
-          {otherConnectedHosts.length > 0 ? (
-            <DropdownMenu onOpenChange={setHostMenuOpen} open={hostMenuOpen}>
-              <DropdownMenuTrigger
-                render={
-                  <Button
-                    aria-label={t("newChatOn")}
-                    className="text-muted-foreground hover:text-foreground"
-                    size="icon-sm"
-                    title={t("newChatOn")}
-                    type="button"
-                    variant="ghost"
-                  />
-                }
-              >
-                <ChevronDown className="size-4" />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem onClick={() => void startStandaloneChat()}>
-                  {getClientPlatform().kind === "web"
-                    ? getClientPlatform().homeLabel
-                    : sshT("localMachine")}
-                </DropdownMenuItem>
-                {otherConnectedHosts.map((host) => (
-                  <DropdownMenuItem
-                    key={host.id}
-                    onClick={() => void startStandaloneChat(host.id)}
-                  >
-                    {host.label}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          ) : null}
         </div>
         <SearchInput
           clearLabel={panelsT("clearSearch")}

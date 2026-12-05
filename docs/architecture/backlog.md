@@ -119,8 +119,8 @@ written. The originals are in git history:
   row (chats carry no preview; the row shows its status or the title of the
   chat it last worked in), no pinned Bots, sections or hidden Bots, no
   right-click menu, and no Ctrl+1..9 shortcuts for Bots. A Bot's chats other
-  than its home chat cannot be renamed or pinned from the Bot header (Archive
-  is in its menu).
+  than its home chat cannot be renamed or pinned from the Bot header (it
+  has only an Archive button).
 - Bot memory: Providers that read `AGENTS.md` themselves get the
   instructions twice on a fresh turn; delivery of the memory context is
   credited when an adapter fails after starting its session but before
@@ -362,15 +362,20 @@ network, platform, provider or a person looking at the running app.
 - Bots with each live Provider in the running app: the memory context on
   fresh, resumed and failed-over turns; a schedule firing, its run history
   and retention; an approval expiring; the Bot tools; the Bots sidebar and
-  tab after a restart; the Schedules dialog's note on where the Bot runs and
+  tab after a restart; the Schedules tab's note on where the Bot runs and
   what keeps it running, for the desktop, a served browser, an SSH Host and
   a paired Host. (was BOT-04 to BOT-10, bots.md)
-- The Bots view in the running app, light and dark themes: the Bots sidebar
-  (status rings, unread badges, host labels, search, row menu), the Bot
-  header (breadcrumb on a run chat, Chats menu, inbox badge, Archive chat),
-  the Bot's empty chat, a busy Bot kept open while another is shown, and the
-  Bots view's status dot in the view switcher. No development session was
-  running.
+- The Bots view in the running app: the dark theme throughout; the Bots
+  sidebar's status rings, unread badges, host labels and search; the chat
+  history with run chats and its unseen dot; the profile's Activity tab
+  with real runs and notifications (unread badge, a notification within its
+  run, pinning), a schedule's row menu, Memory with topic files and links
+  between them and a save refused after the Bot changed the file, Settings
+  saving and deleting; the right rail's browser button while a Bot has a
+  page open; a busy Bot kept open while another is shown; and the Bots view's
+  status dot in the view switcher. The light theme's profile tabs, header,
+  chat history, row menu and right rail were seen with one Bot and no
+  runs.
 - Bot notifications as desktop notifications on Windows, macOS and Linux,
   from the window in front (toasts), behind and put away in the tray; a
   click opening the run chat; two desktops on one served host showing each

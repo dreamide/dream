@@ -84,7 +84,10 @@ const createProject = (id, lastUsedAt) => ({
   runCommand: "pnpm dev",
   ui: {
     activeChatId: null,
+    chatColumnWidths: {},
     chatHistoryPanelOpen: false,
+    multiChat: false,
+    openChatIds: [],
     panelSizes: {
       chatHistoryPanelWidth: 400,
       leftSidebarWidth: 240,
@@ -155,6 +158,7 @@ test("chat branch lineage survives a relational persistence round trip", async (
   const timestamp = "2026-08-05T12:00:00.000Z";
   const project = createProject("project-one", timestamp);
   project.ui.activeChatId = "branch-chat";
+  project.ui.openChatIds = ["branch-chat"];
 
   try {
     saveWholeState(
@@ -923,9 +927,12 @@ const FULL_SETTINGS = {
 
 const FULL_PROJECT_UI = {
   activeChatId: FULL_CHAT_ID,
+  openChatIds: [FULL_CHAT_ID],
+  chatColumnWidths: { [FULL_CHAT_ID]: 480 },
   chatHistoryPanelOpen: true,
   changesDiffWordWrap: false,
   fileEditorWordWrap: false,
+  multiChat: true,
   panelSizes: {
     chatHistoryPanelWidth: 450,
     leftSidebarWidth: 300,
@@ -1163,6 +1170,7 @@ test("a project of a host not loaded this session only moves when saved", async 
     ui: {
       ...createProject("x").ui,
       activeChatId: "remote-chat",
+      openChatIds: ["remote-chat"],
     },
   };
   const state = {
@@ -1186,7 +1194,7 @@ test("a project of a host not loaded this session only moves when saved", async 
       { databasePath },
     );
     // A later session shows devbox's project from its snapshot, without
-    // its chats (so with its active chat pruned), and the user closes it.
+    // its chats (so with its open chats pruned), and the user closes it.
     savePersistedWorkspace(
       {
         ...state,
@@ -1204,7 +1212,7 @@ test("a project of a host not loaded this session only moves when saved", async 
     );
     assert.equal(row.status, "closed");
     assert.equal(row.sortOrder, 1);
-    assert.equal(row.ui.activeChatId, "remote-chat");
+    assert.deepEqual(row.ui.openChatIds, ["remote-chat"]);
     assert.equal(row.snapshot.name, "App on devbox");
   } finally {
     closePersistedStateDatabase();
@@ -1258,6 +1266,7 @@ test("a pre-relational database is imported: catalog, transcripts and workspace 
   const open = createProject("project-open", timestamp);
   const closed = createProject("project-closed", timestamp);
   open.ui.activeChatId = "chat-one";
+  open.ui.openChatIds = ["chat-one"];
   const savedPrompt = createStoredSavedPrompt("prompt-one", timestamp);
 
   // What a build before the relational tables left behind: one JSON blob.

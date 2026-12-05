@@ -108,4 +108,32 @@ test("executeStashItem opens a new chat and sends the prompt to it", () => {
   ]);
   assert.deepEqual(state.projects[0]?.ui.stashItems, []);
   assert.equal(state.projects[0]?.ui.activeChatId, chatId);
+  assert.deepEqual(state.projects[0]?.ui.openChatIds, [chatId]);
+});
+
+test("executeStashItem adds a chat beside open chats in multi-chat mode", () => {
+  const { project, store } = createTestStore();
+  const firstChatId = store.getState().addChat(project.id);
+  assert.ok(firstChatId);
+  store.getState().addChatBeside(project.id);
+
+  const itemId = store.getState().addStashItem(project.id, {
+    model: "gpt-5",
+    modelSpeed: "standard",
+    permissionMode: "full-access",
+    provider: "openai",
+    reasoningEffort: null,
+    references: [],
+    text: "queued beside",
+  });
+  assert.ok(itemId);
+
+  const openBefore = store.getState().projects[0]?.ui.openChatIds ?? [];
+  const chatId = store.getState().executeStashItem(project.id, itemId);
+  assert.ok(chatId);
+
+  const openAfter = store.getState().projects[0]?.ui.openChatIds ?? [];
+  assert.equal(store.getState().projects[0]?.ui.multiChat, true);
+  assert.deepEqual(openAfter, [...openBefore, chatId]);
+  assert.equal(store.getState().projects[0]?.ui.activeChatId, chatId);
 });

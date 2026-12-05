@@ -25,7 +25,10 @@ const createProject = (id, lastUsedAt) => ({
   runCommand: "pnpm dev",
   ui: {
     activeChatId: null,
+    chatColumnWidths: {},
     chatHistoryPanelOpen: false,
+    multiChat: false,
+    openChatIds: [],
     panelSizes: {
       chatHistoryPanelWidth: 400,
       leftSidebarWidth: 240,

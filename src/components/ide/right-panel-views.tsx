@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import type { ProjectConfig } from "@/types/ide";
 import { useIdeStore } from "./ide-store";
 import type { RightPanelView } from "./ide-types";
+import { isBotProject } from "./project-kind";
 import { useHostAway } from "./ssh/host-away-notice";
 
 const GitPanel = lazy(() =>
@@ -32,6 +33,11 @@ const ProjectTerminalTabsPanel = lazy(() =>
 const StashPanel = lazy(() =>
   import("./stash-panel").then((module) => ({
     default: module.StashPanel,
+  })),
+);
+const BotProfilePanel = lazy(() =>
+  import("./bots/bot-profile-panel").then((module) => ({
+    default: module.BotProfilePanel,
   })),
 );
 
@@ -194,6 +200,22 @@ export const RightPanelViews = (props: RightPanelViewsProps) => {
                   active={
                     props.active && props.open && rightPanelView === "stash"
                   }
+                  expanded={props.panelExpanded}
+                  onClosePanel={props.onClosePanel}
+                  onToggleExpanded={props.onTogglePanelExpanded}
+                  project={props.project}
+                />
+              </RightPanelViewSlot>
+            ) : null}
+            {isBotProject(props.project) &&
+            visitedPersistentViews.has("botProfile") ? (
+              <RightPanelViewSlot active={rightPanelView === "botProfile"}>
+                <BotProfilePanel
+                  active={Boolean(
+                    props.active &&
+                      props.open &&
+                      rightPanelView === "botProfile",
+                  )}
                   expanded={props.panelExpanded}
                   onClosePanel={props.onClosePanel}
                   onToggleExpanded={props.onTogglePanelExpanded}

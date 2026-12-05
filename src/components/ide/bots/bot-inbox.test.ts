@@ -38,8 +38,13 @@ vi.mock("../notification-sound", () => ({ playNotificationSound: () => {} }));
 
 const { useIdeStore } = await import("../ide-store");
 const { botCatalog } = await import("./bot-catalog");
-const { botInboxKey, describeBotNotification, startBotInbox, useBotInbox } =
-  await import("./bot-inbox");
+const {
+  botInboxKey,
+  botInboxVersionOf,
+  describeBotNotification,
+  startBotInbox,
+  useBotInbox,
+} = await import("./bot-inbox");
 
 const WORDS = {
   approval: ({ title }: { title: string }) => `Approve ${title}`,
@@ -116,8 +121,8 @@ beforeEach(() => {
   }));
   useBotInbox.setState({
     hostVersions: {},
+    resets: {},
     runChats: {},
-    target: null,
     unread: {},
     versions: {},
   });
@@ -314,8 +319,8 @@ test("a Host that cannot be read is read again later, waiting longer each time",
   }
 });
 
-test("a Host's counts replace only its own, and a reset re-reads its open inbox", () => {
-  const { hostReset, setTarget, setSummary } = useBotInbox.getState();
+test("a Host's counts replace only its own, and a reset re-reads its inboxes", () => {
+  const { hostReset, setSummary } = useBotInbox.getState();
   setSummary("h1", { unread: { b1: 2, b2: 0 } });
   setSummary("h2", { unread: { b1: 1 } });
   setSummary("h1", { unread: { b3: 4 } });
@@ -323,9 +328,14 @@ test("a Host's counts replace only its own, and a reset re-reads its open inbox"
     [botInboxKey("h1", "b3")]: 4,
     [botInboxKey("h2", "b1")]: 1,
   });
-  setTarget({ botId: "b9", hostId: "h2" });
+  // An inbox panel follows its Bot's version and its Host's resets, so
+  // one open for a Bot that never changed is read again too.
+  const version = (hostId: string) =>
+    botInboxVersionOf(useBotInbox.getState(), hostId, "b9");
+  const before = { h1: version("h1"), h2: version("h2") };
   hostReset("h2");
-  assert.equal(useBotInbox.getState().versions[botInboxKey("h2", "b9")], 1);
+  assert.notEqual(version("h2"), before.h2);
+  assert.equal(version("h1"), before.h1);
   assert.equal(useBotInbox.getState().hostVersions.h2, 1);
 });
 

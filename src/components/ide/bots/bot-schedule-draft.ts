@@ -1,4 +1,4 @@
-// A schedule as the Schedules dialog edits it: a preset (every day at a
+// A schedule as the Schedules panel edits it: a preset (every day at a
 // time, every weekday, ...) or a raw cron expression, interval or one-off
 // time, and the `kind` and `spec` the Host stores for each.
 import type { BotSchedule } from "@/types/ide";

@@ -12,7 +12,8 @@
  * each; a browser window claims nothing, so it never takes one from a
  * desktop.
  */
-import { createElement } from "react";
+import { useTranslations } from "next-intl";
+import { createElement, useMemo } from "react";
 import { toast } from "sonner";
 import { create } from "zustand";
 import { Button } from "@/components/ui/button";
@@ -22,12 +23,7 @@ import type { BotNotification } from "@/types/ide";
 import { useIdeStore } from "../ide-store";
 import { playNotificationSound } from "../notification-sound";
 import { botCatalog, type HostBot } from "./bot-catalog";
-
-/** The Bot whose inbox is shown. */
-export interface BotInboxTarget {
-  hostId: string;
-  botId: string;
-}
+import { showBotProfile } from "./bot-panels";
 
 interface BotInboxState {
   /** Unread notifications, by `host:bot`. */
@@ -38,7 +34,8 @@ interface BotInboxState {
   versions: Record<string, number>;
   /** Bumped when anything of a Host's may have changed, by host. */
   hostVersions: Record<string, number>;
-  target: BotInboxTarget | null;
+  /** Bumped when a Host's events may have been missed, by host. */
+  resets: Record<string, number>;
   changed: (hostId: string, botId: string) => void;
   /** A Host's events may have been missed: everything from it is re-read. */
   hostReset: (hostId: string) => void;
@@ -46,7 +43,6 @@ interface BotInboxState {
     hostId: string,
     summary: { unread: Record<string, number>; runChatIds?: string[] },
   ) => void;
-  setTarget: (target: BotInboxTarget | null) => void;
 }
 
 export const botInboxKey = (hostId: string, botId: string) =>
@@ -64,17 +60,12 @@ export const useBotInbox = create<BotInboxState>((set) => ({
       versions: bump(state.versions, botInboxKey(hostId, botId)),
     })),
   hostReset: (hostId) =>
-    set((state) => {
-      let versions = state.versions;
-      for (const key of Object.keys(versions)) {
-        if (key.startsWith(`${hostId}:`)) versions = bump(versions, key);
-      }
-      if (state.target?.hostId === hostId) {
-        versions = bump(versions, botInboxKey(hostId, state.target.botId));
-      }
-      return { hostVersions: bump(state.hostVersions, hostId), versions };
-    }),
+    set((state) => ({
+      hostVersions: bump(state.hostVersions, hostId),
+      resets: bump(state.resets, hostId),
+    })),
   hostVersions: {},
+  resets: {},
   runChats: {},
   setSummary: (hostId, { unread, runChatIds = [] }) =>
     set((state) => {
@@ -93,16 +84,31 @@ export const useBotInbox = create<BotInboxState>((set) => ({
         unread: next,
       };
     }),
-  setTarget: (target) => set({ target }),
-  target: null,
   unread: {},
   versions: {},
 }));
 
-/** Opens one Bot's inbox. */
-export const showBotInbox = (hostId: string, botId: string) => {
-  useBotInbox.getState().setTarget({ botId, hostId });
-};
+/**
+ * Shows a Bot with its profile open on its activity, where its
+ * notifications are. False when the Bot cannot be shown.
+ */
+export const showBotActivity = (hostId: string, botId: string) =>
+  showBotProfile(hostId, botId, "activity");
+
+/**
+ * What a Bot's notifications were last said to be, as one value that moves
+ * whenever they may have changed: its own changes, or its Host's.
+ */
+export const botInboxVersionOf = (
+  state: Pick<BotInboxState, "resets" | "versions">,
+  hostId: string,
+  botId: string,
+) =>
+  `${state.versions[botInboxKey(hostId, botId)] ?? 0}:${state.resets[hostId] ?? 0}`;
+
+/** A Bot's `botInboxVersionOf`, for the activity that lists its inbox. */
+export const useBotInboxVersion = (hostId: string, botId: string) =>
+  useBotInbox((state) => botInboxVersionOf(state, hostId, botId));
 
 /** How many notifications a Bot has unread. */
 export const useBotUnread = (hostId: string, botId: string) =>
@@ -156,6 +162,24 @@ export interface BotInboxWords {
   bots: string;
 }
 
+/** The words of a run's notification, in the user's language. */
+export const useBotNotificationWords = () => {
+  const t = useTranslations("bots");
+  return useMemo(
+    () => ({
+      approval: (values: { title: string }) =>
+        values.title
+          ? t("notificationApproval", values)
+          : t("notificationApprovalUntitled"),
+      failed: (values: { title: string }) =>
+        values.title
+          ? t("notificationFailed", values)
+          : t("notificationFailedUntitled"),
+    }),
+    [t],
+  );
+};
+
 /** How many notifications are shown one by one; the rest are counted. */
 const SHOWN_SINGLY = 3;
 /** How many desktop notifications a click is matched back to. */
@@ -191,15 +215,15 @@ const shownByTag = new Map<
 /** The latest summary read of each Host; an older answer is dropped. */
 const summaryReads = new Map<string, number>();
 
-/** Shows a Bot's chat a notification opens, else its inbox. */
+/** Shows a Bot's chat a notification opens, else its activity. */
 const openBotChat = (bot: HostBot, chatId: string | null) => {
   if (!chatId) {
-    showBotInbox(bot.hostId, bot.id);
+    void showBotActivity(bot.hostId, bot.id);
     return;
   }
   void showBotChat(bot.projectId, chatId).then((shown) => {
     if (shown === "shown") useIdeStore.getState().setSettingsOpen(false);
-    else showBotInbox(bot.hostId, bot.id);
+    else void showBotActivity(bot.hostId, bot.id);
   });
 };
 

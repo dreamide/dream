@@ -167,7 +167,7 @@ export function ChatHistoryList({
       <div className="space-y-4">
         {sections.map((section) => (
           <section aria-label={section.label} key={section.id}>
-            <h3 className="px-3 pb-1 font-medium text-muted-foreground text-xs">
+            <h3 className="px-2 pb-1 font-medium text-muted-foreground text-xs">
               {section.label}
             </h3>
             <ul className="space-y-1">

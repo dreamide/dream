@@ -122,7 +122,7 @@ VPN. Pairing always controls device access.
 ## Always-on bots
 
 A bot's schedules fire on the host that keeps the bot, and only while that
-host runs. The Schedules dialog says where each bot runs and what that means
+host runs. The bot's Schedules tab says where each bot runs and what that means
 for its schedules.
 
 - **On this computer, with the desktop's host.** Schedules fire while that

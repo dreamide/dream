@@ -33,6 +33,7 @@ import {
   ContextTrigger,
 } from "@/components/ai-elements/context";
 import {
+  type PromptAttachmentState,
   PromptInput,
   PromptInputActionAddAttachments,
   PromptInputActionMenu,
@@ -280,6 +281,7 @@ const ChatComposerSubmitButton = ({
 };
 
 export interface ChatComposerProps {
+  attachmentState?: PromptAttachmentState;
   /** The chat's saved provider; wins a tie between same-id models. */
   chatProvider: AiProvider;
   className?: string;
@@ -335,6 +337,7 @@ export interface ChatComposerProps {
 const noop = () => {};
 
 export const ChatComposer = ({
+  attachmentState,
   chatProvider,
   className,
   contextWindow,
@@ -731,6 +734,7 @@ export const ChatComposer = ({
           >
             <div className="overflow-hidden rounded-lg border border-surface-300 bg-surface-50 shadow-md dark:border-surface-700 dark:bg-surface-900">
               <PromptInput
+                attachmentState={attachmentState}
                 clearOnSubmit="immediate"
                 id={promptInputDomId}
                 className="relative z-10 -mx-px -mt-px w-[calc(100%+2px)] overflow-hidden rounded-lg border border-surface-300 bg-background dark:border-surface-700 [&_[data-slot=input-group]]:h-auto [&_[data-slot=input-group]]:flex-wrap [&_[data-slot=input-group]]:py-1.5 [&_[data-slot=input-group]]:rounded-none [&_[data-slot=input-group]]:border-0 [&_[data-slot=input-group]]:bg-transparent [&_[data-slot=input-group]]:shadow-none [&_[data-slot=input-group]]:backdrop-blur-none [&_[data-slot=input-group]]:ring-0 [&_[data-slot=input-group]]:focus-within:ring-0 [&_[data-slot=input-group]]:focus-within:border-0"

@@ -1,5 +1,5 @@
 // When a Bot schedule runs (GLOSSARY.md, Bot schedule): the host fires by
-// these rules and the Schedules dialog previews with them, so the two never
+// these rules and the Schedules tab previews with them, so the two never
 // disagree.
 //
 // - `cron`: a five-field cron expression, matched against the wall clock of

@@ -216,3 +216,53 @@ test("a standalone project shows its files where Git was asked for", () => {
   ordinary.store.getState().toggleRightPanel(ordinary.project.id);
   expect(ordinary.panel().rightPanelView).toBe("git");
 });
+
+test("only a Bot's project shows a Bot's profile, which stands in for its terminal, Git and stash", () => {
+  const bot = createTestStore(
+    {},
+    { botId: "b1", createdAt: "2026-12-01T00:00:00.000Z", kind: "bot" },
+  );
+  bot.store.getState().showRightPanelView(bot.project.id, "botProfile");
+  expect(bot.panel()).toEqual({
+    rightPanelOpen: true,
+    rightPanelView: "botProfile",
+  });
+  for (const view of ["terminal", "git", "stash"] as const) {
+    bot.store.getState().showRightPanelView(bot.project.id, view);
+    expect(bot.panel().rightPanelView).toBe("botProfile");
+  }
+  // Its files and browser still open when something asks.
+  bot.store.getState().showRightPanelView(bot.project.id, "explorer");
+  expect(bot.panel().rightPanelView).toBe("explorer");
+  // A saved terminal is on screen as its profile, which toggles closed.
+  const saved = createTestStore(
+    { rightPanelOpen: true, rightPanelView: "terminal" },
+    { botId: "b1", createdAt: "2026-12-01T00:00:00.000Z", kind: "bot" },
+  );
+  saved.store
+    .getState()
+    .showRightPanelView(saved.project.id, "botProfile", { toggle: true });
+  expect(saved.panel().rightPanelOpen).toBe(false);
+  // Toggled open, its panel shows its profile.
+  bot.store.getState().closeRightPanel(bot.project.id);
+  bot.store.getState().toggleRightPanel(bot.project.id);
+  expect(bot.panel()).toEqual({
+    rightPanelOpen: true,
+    rightPanelView: "botProfile",
+  });
+
+  const chat = createTestStore(
+    {},
+    { createdAt: "2026-12-01T00:00:00.000Z", kind: "chat" },
+  );
+  chat.store.getState().showRightPanelView(chat.project.id, "botProfile");
+  expect(chat.panel().rightPanelView).toBe("explorer");
+
+  // A saved Bot's profile reopens as files in a project that is not a Bot's.
+  const ordinary = createTestStore({ rightPanelView: "botProfile" });
+  ordinary.store.getState().toggleRightPanel(ordinary.project.id);
+  expect(ordinary.panel()).toEqual({
+    rightPanelOpen: true,
+    rightPanelView: "explorer",
+  });
+});

@@ -1,7 +1,11 @@
 // Which kind of Project a Project is, for the places that treat them apart:
 // a standalone chat's Project lives in the Chats view, a Bot's in the Bots
 // view, and every other Project is a tab of its own in the Code view.
-import type { ProjectConfig, ProjectStandaloneInfo } from "@/types/ide";
+import type {
+  ProjectConfig,
+  ProjectStandaloneInfo,
+  RightPanelView,
+} from "@/types/ide";
 
 type WithStandalone = Pick<ProjectConfig, "standalone">;
 
@@ -23,6 +27,27 @@ export const isBotProject = <T extends WithStandalone>(
 export const isOrdinaryProject = (
   project: WithStandalone | null | undefined,
 ): boolean => !project?.standalone;
+
+/**
+ * What a Project's right panel shows when `view` is asked for, or was saved.
+ * Only a Bot's Project has a Bot's profile, and it stands in there for the
+ * terminal, Git and stash, which a Bot does not show; its files and browser
+ * still open when something asks (a link to a file, the agent's browser). A
+ * standalone chat has no Git. Whatever a Project cannot show becomes its
+ * files.
+ */
+export const rightPanelViewFor = (
+  project: WithStandalone,
+  view: RightPanelView,
+): RightPanelView => {
+  if (isBotProject(project)) {
+    return view === "terminal" || view === "git" || view === "stash"
+      ? "botProfile"
+      : view;
+  }
+  if (view === "botProfile") return "explorer";
+  return view === "git" && !isOrdinaryProject(project) ? "explorer" : view;
+};
 
 /**
  * The open standalone project of `kind` its view shows: the active

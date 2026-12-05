@@ -1,17 +1,10 @@
 import { create } from "zustand";
 
-/** The Bot whose schedules or runs the Schedules dialog shows. */
-export interface BotSchedulesTarget {
-  hostId: string;
-  botId: string;
-  view?: "schedules" | "history";
-}
-
 interface BotSchedulesState {
-  target: BotSchedulesTarget | null;
   /** Bumped when a Host says a Bot's schedules or runs changed, by `host:bot`. */
   versions: Record<string, number>;
-  setTarget: (target: BotSchedulesTarget | null) => void;
+  /** Bumped when a Host's events may have been missed, by host. */
+  resets: Record<string, number>;
   changed: (hostId: string, botId: string) => void;
   /** A Host's events may have been missed: everything from it is re-read. */
   hostReset: (hostId: string) => void;
@@ -29,27 +22,24 @@ export const useBotSchedulesState = create<BotSchedulesState>((set) => ({
       };
     }),
   hostReset: (hostId) =>
-    set((state) => {
-      const versions = { ...state.versions };
-      const keys = Object.keys(versions).filter((key) =>
-        key.startsWith(`${hostId}:`),
-      );
-      if (state.target?.hostId === hostId) {
-        keys.push(botSchedulesKey(hostId, state.target.botId));
-      }
-      for (const key of new Set(keys)) versions[key] = (versions[key] ?? 0) + 1;
-      return { versions };
-    }),
-  setTarget: (target) => set({ target }),
-  target: null,
+    set((state) => ({
+      resets: { ...state.resets, [hostId]: (state.resets[hostId] ?? 0) + 1 },
+    })),
+  resets: {},
   versions: {},
 }));
 
-/** Opens one Bot's schedules, or its run history. */
-export const showBotSchedules = (
+/**
+ * What a Bot's schedules and runs were last said to be, as one value that
+ * moves whenever they may have changed: its own changes, or its Host's.
+ */
+export const botSchedulesVersionOf = (
+  state: Pick<BotSchedulesState, "resets" | "versions">,
   hostId: string,
   botId: string,
-  view: BotSchedulesTarget["view"] = "schedules",
-) => {
-  useBotSchedulesState.getState().setTarget({ botId, hostId, view });
-};
+) =>
+  `${state.versions[botSchedulesKey(hostId, botId)] ?? 0}:${state.resets[hostId] ?? 0}`;
+
+/** A Bot's `botSchedulesVersionOf`, for the views that list them. */
+export const useBotSchedulesVersion = (hostId: string, botId: string) =>
+  useBotSchedulesState((state) => botSchedulesVersionOf(state, hostId, botId));

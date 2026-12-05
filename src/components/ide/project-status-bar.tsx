@@ -1,6 +1,6 @@
 import { Folder, FolderTree } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -140,11 +140,13 @@ const CreateWorktreeDialog = ({
 export const ProjectBranchFooter = ({
   active,
   className,
+  hostPicker,
   project,
 }: {
   /** Whether the project's workspace is on screen. */
   active: boolean;
   className?: string;
+  hostPicker?: ReactNode;
   project: ProjectConfig;
 }) => {
   const worktreeT = useTranslations("worktrees");
@@ -171,7 +173,7 @@ export const ProjectBranchFooter = ({
           <Breadcrumb className="-ml-2 min-w-0">
             <BreadcrumbList className="flex-nowrap gap-0 text-xs sm:gap-0">
               <BreadcrumbItem className="min-w-0">
-                <ProjectHostLabel project={project} />
+                {hostPicker ?? <ProjectHostLabel project={project} />}
               </BreadcrumbItem>
               <BreadcrumbSeparator className="shrink-0 [&>svg]:size-3" />
               <BreadcrumbItem className="min-w-0">

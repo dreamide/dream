@@ -27,9 +27,9 @@ export function resolveFeedbackChatId({
     : getFirstActiveDiffChatId(project, state.chats);
   if (!chatId) throw new Error("Open a chat or enable New chat.");
   if (chatId === "new") {
-    const createdId = state.addChat(project.id, undefined, {
-      forceNew: true,
-    });
+    const createdId = project.ui.multiChat
+      ? state.addChatBeside(project.id)
+      : state.addChat(project.id, undefined, { forceNew: true });
     if (!createdId) throw new Error("Unable to create a chat.");
     return { chatId: createdId, created: true };
   }

@@ -1,5 +1,5 @@
 import { useTranslations } from "next-intl";
-import type { FormEventHandler } from "react";
+import { type FormEventHandler, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -10,6 +10,8 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import type { ChatConfig } from "@/types/ide";
+import { useIdeStore } from "../ide-store";
 
 export interface EditChatDialogProps {
   onClose: () => void;
@@ -66,5 +68,45 @@ export const EditChatDialog = ({
         </form>
       </DialogContent>
     </Dialog>
+  );
+};
+
+/**
+ * Renames `chat`, keeping its own draft of the title. Shown while `chat` is
+ * set; `onClose` clears it.
+ */
+export const RenameChatDialog = ({
+  chat,
+  onClose,
+}: {
+  chat: ChatConfig | null;
+  onClose: () => void;
+}) => {
+  const updateChat = useIdeStore((state) => state.updateChat);
+  const [draft, setDraft] = useState<{ chatId: string; value: string } | null>(
+    null,
+  );
+  const value =
+    chat && draft?.chatId === chat.id ? draft.value : (chat?.title ?? "");
+  return (
+    <EditChatDialog
+      editValue={value}
+      onClose={() => {
+        setDraft(null);
+        onClose();
+      }}
+      onEditValueChange={(next) =>
+        chat && setDraft({ chatId: chat.id, value: next })
+      }
+      onSubmit={(event) => {
+        event.preventDefault();
+        const title = value.trim();
+        if (!chat || !title) return;
+        updateChat(chat.id, (current) => ({ ...current, title }));
+        setDraft(null);
+        onClose();
+      }}
+      open={chat !== null}
+    />
   );
 };

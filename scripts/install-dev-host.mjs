@@ -109,6 +109,8 @@ fi
 
 echo "Installing dependencies on the host..."
 ELECTRON_SKIP_BINARY_DOWNLOAD=1 $pnpm install --frozen-lockfile
+echo "Building the browser client on the host..."
+$pnpm run vite:build
 stage="$root/.stage-${DEV_RUNTIME_VERSION}"
 node scripts/build-host-runtime.mjs --out "$stage"
 "$stage/bin/dream-host" version >/dev/null

@@ -403,7 +403,9 @@ export type RightPanelView =
   | "browser"
   | "explorer"
   | "terminal"
-  | "stash";
+  | "stash"
+  // A Bot's profile; only a bot project shows it (GLOSSARY.md, Bot).
+  | "botProfile";
 
 /** A tab of the Git right-panel view. */
 export type GitPanelTab = "changes" | "log" | "pull-request";
@@ -413,9 +415,12 @@ export type AppView = "code";
 
 export interface ProjectUiState {
   activeChatId: string | null;
+  openChatIds: string[];
+  chatColumnWidths: Record<string, number>;
   chatHistoryPanelOpen: boolean;
   changesDiffWordWrap: boolean;
   fileEditorWordWrap: boolean;
+  multiChat: boolean;
   panelSizes: PanelSizes;
   rightPanelOpen: boolean;
   rightPanelView: RightPanelView;

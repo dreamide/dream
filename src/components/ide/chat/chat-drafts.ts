@@ -13,7 +13,13 @@
  */
 import type { UIMessage } from "ai";
 import { useCallback, useSyncExternalStore } from "react";
-import type { ComposerDraft } from "./composer-draft";
+import type {
+  PromptAttachmentFiles,
+  PromptAttachmentState,
+} from "@/components/ai-elements/prompt-input";
+import { type ComposerDraft, serializeComposerDraft } from "./composer-draft";
+
+const NO_FILES: PromptAttachmentFiles = [];
 
 const EMPTY_DRAFT: ComposerDraft = Object.freeze({
   references: Object.freeze([]) as unknown as ComposerDraft["references"],
@@ -52,11 +58,20 @@ interface Entry {
 
 export const createChatDrafts = () => {
   const entries = new Map<string, Entry>();
+  const attachments = new Map<string, PromptAttachmentFiles>();
   const listeners = new Map<string, Set<() => void>>();
   // Drafts connected only by returned messages share the same original edit.
   // A user edit or a history selection starts a different draft.
   const appendedTo = new WeakMap<ComposerDraft, ComposerDraft>();
 
+  const notify = (chatId: string) => {
+    for (const listener of listeners.get(chatId) ?? []) listener();
+  };
+  const setFiles = (chatId: string, files: PromptAttachmentFiles) => {
+    if (files.length) attachments.set(chatId, files);
+    else attachments.delete(chatId);
+    notify(chatId);
+  };
   const write = (chatId: string, entry: Entry) => {
     const empty =
       entry.draft.text === "" &&
@@ -65,12 +80,24 @@ export const createChatDrafts = () => {
     // An empty draft is no draft: nothing is kept for it.
     if (empty) entries.delete(chatId);
     else entries.set(chatId, entry);
-    for (const listener of listeners.get(chatId) ?? []) listener();
+    notify(chatId);
   };
   const entryOf = (chatId: string): Entry =>
     entries.get(chatId) ?? { draft: EMPTY_DRAFT, history: null };
 
   return {
+    files: (chatId: string) => attachments.get(chatId) ?? NO_FILES,
+    setFiles,
+    /** Carries an unsent prompt to an empty chat on another host. Paths
+     * become ordinary text because picked references belong to the old folder. */
+    moveToHost(from: string, to: string) {
+      const { draft } = entryOf(from);
+      const { text } = serializeComposerDraft(draft, []);
+      write(to, { draft: { references: [], text }, history: null });
+      write(from, { draft: EMPTY_DRAFT, history: null });
+      setFiles(to, attachments.get(from) ?? NO_FILES);
+      setFiles(from, NO_FILES);
+    },
     /** `chatId`'s draft; the same object until it changes. */
     get: (chatId: string): ComposerDraft => entryOf(chatId).draft,
 
@@ -83,7 +110,17 @@ export const createChatDrafts = () => {
       set.add(listener);
       return () => {
         set.delete(listener);
-        if (set.size === 0) listeners.delete(chatId);
+        if (set.size) return;
+        listeners.delete(chatId);
+        if (attachments.has(chatId)) {
+          // StrictMode immediately subscribes again on its trial unmount.
+          queueMicrotask(() => {
+            if (listeners.has(chatId)) return;
+            for (const file of attachments.get(chatId) ?? [])
+              URL.revokeObjectURL(file.url);
+            attachments.delete(chatId);
+          });
+        }
       };
     },
 
@@ -168,6 +205,24 @@ export type ChatDrafts = ReturnType<typeof createChatDrafts>;
 
 /** This window's drafts. */
 export const chatDrafts = createChatDrafts();
+
+export const useChatAttachmentState = (
+  chatId: string,
+): PromptAttachmentState => {
+  const files = useSyncExternalStore(
+    useCallback((listener) => chatDrafts.subscribe(chatId, listener), [chatId]),
+    () => chatDrafts.files(chatId),
+  );
+  const update = useCallback<PromptAttachmentState[1]>(
+    (next) =>
+      chatDrafts.setFiles(
+        chatId,
+        typeof next === "function" ? next(chatDrafts.files(chatId)) : next,
+      ),
+    [chatId],
+  );
+  return [files, update];
+};
 
 /** `chatId`'s draft, kept current, and a way to change it. */
 export const useChatDraft = (chatId: string) => {

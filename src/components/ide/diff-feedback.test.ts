@@ -169,23 +169,32 @@ describe("first active feedback destination", () => {
       deletedAt: null,
     },
   ];
-  it("uses the active chat", () => {
+  it("uses the first open chat even when another chat has focus", () => {
     const current = {
       ...project,
-      ui: { ...project.ui, activeChatId: "focused" },
+      ui: {
+        ...project.ui,
+        openChatIds: ["first", "focused"],
+        activeChatId: "focused",
+      },
+    };
+    expect(getFirstActiveDiffChatId(current, chats)).toBe("first");
+  });
+  it("skips unavailable chats and falls back to the active chat", () => {
+    const current = {
+      ...project,
+      ui: {
+        ...project.ui,
+        openChatIds: ["archived", "foreign", "missing"],
+        activeChatId: "focused",
+      },
     };
     expect(getFirstActiveDiffChatId(current, chats)).toBe("focused");
-  });
-  it("skips an active chat that is archived, foreign or missing", () => {
-    for (const activeChatId of ["archived", "foreign", "missing"]) {
-      const current = { ...project, ui: { ...project.ui, activeChatId } };
-      expect(getFirstActiveDiffChatId(current, chats)).toBeNull();
-    }
   });
   it("does not pick a closed chat when there is no active chat", () => {
     const current = {
       ...project,
-      ui: { ...project.ui, activeChatId: null },
+      ui: { ...project.ui, openChatIds: [], activeChatId: null },
     };
     expect(getFirstActiveDiffChatId(current, chats)).toBeNull();
   });

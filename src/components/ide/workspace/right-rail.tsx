@@ -1,4 +1,4 @@
-import { Files, Globe, Inbox, TerminalSquare } from "lucide-react";
+import { Files, Globe, Inbox, TerminalSquare, UserRound } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { memo } from "react";
 import { hasDesktopApi } from "@/lib/electron";
@@ -9,6 +9,12 @@ import { WorkspaceNavButton } from "./nav-button";
 
 export interface WorkspaceRightRailProps {
   active: boolean;
+  /**
+   * For a Bot's Project, whether it has unread notifications: its rail
+   * holds its profile, and its browser while it has a page open there,
+   * instead of the Project's files, terminal, Git and stash.
+   */
+  botUnread: boolean | null;
   browserHiddenWithActiveTab: boolean;
   onOpenTerminal: () => void;
   onSelectRightPanelView: (view: RightPanelView) => void;
@@ -24,6 +30,7 @@ export interface WorkspaceRightRailProps {
 
 const WorkspaceRightRailImpl = ({
   active,
+  botUnread,
   browserHiddenWithActiveTab,
   onOpenTerminal,
   onSelectRightPanelView,
@@ -40,6 +47,33 @@ const WorkspaceRightRailImpl = ({
   const browserTitle = useShortcutTitle("showBrowser", t("browser"));
   const terminalTitle = useShortcutTitle("toggleTerminal", t("terminal"));
   const stashTitle = useShortcutTitle("showStash", t("stash"));
+  const botsT = useTranslations("bots");
+
+  if (botUnread !== null) {
+    const browserShown = rightVisible && rightPanelView === "browser";
+    return (
+      <aside className="relative z-20 flex w-12 shrink-0 flex-col items-center gap-1 py-2">
+        <WorkspaceNavButton
+          active={rightVisible && rightPanelView === "botProfile"}
+          accent={botUnread}
+          onClick={() => onSelectRightPanelView("botProfile")}
+          title={botsT("profile")}
+        >
+          <UserRound className="size-4" />
+        </WorkspaceNavButton>
+        {hasDesktopApi() && (browserShown || browserHiddenWithActiveTab) ? (
+          <WorkspaceNavButton
+            active={browserShown}
+            accent={browserHiddenWithActiveTab}
+            onClick={() => onSelectRightPanelView("browser")}
+            title={t("browser")}
+          >
+            <Globe className="size-4" />
+          </WorkspaceNavButton>
+        ) : null}
+      </aside>
+    );
+  }
 
   return (
     <aside className="relative z-20 flex w-12 shrink-0 flex-col items-center gap-1 py-2">

@@ -3,17 +3,19 @@ import type { ChatConfig } from "@/types/ide";
 import { CHAT_KEEP_ALIVE_LIMIT } from "./constants";
 
 /**
- * The chat panels a project keeps mounted: the active one, plus a few recent
+ * The chat panels a project keeps mounted: the open ones, plus a few recent
  * ones so switching back is instant. Purely a rendering concern — a chat keeps
  * streaming in the chat runtime whether or not its panel is mounted.
  */
 export const useMountedProjectChats = ({
   activeChatId,
   chats,
+  openChatIds,
   projectId,
 }: {
   activeChatId: string | null;
   chats: ChatConfig[];
+  openChatIds: string[];
   projectId: string;
 }) => {
   const [recentMountedChatIds, setRecentMountedChatIds] = useState<string[]>(
@@ -43,7 +45,17 @@ export const useMountedProjectChats = ({
     );
     const nextChats = [] as typeof chats;
 
-    if (activeChatId) {
+    for (const chatId of openChatIds) {
+      const openChat = projectChatsById.get(chatId);
+      if (!openChat || mountedChatIds.has(openChat.id)) {
+        continue;
+      }
+
+      mountedChatIds.add(openChat.id);
+      nextChats.push(openChat);
+    }
+
+    if (activeChatId && !mountedChatIds.has(activeChatId)) {
       const activeMountedChat = projectChatsById.get(activeChatId);
       if (activeMountedChat) {
         mountedChatIds.add(activeMountedChat.id);
@@ -69,5 +81,5 @@ export const useMountedProjectChats = ({
     }
 
     return nextChats;
-  }, [activeChatId, chats, projectId, recentMountedChatIds]);
+  }, [activeChatId, chats, openChatIds, projectId, recentMountedChatIds]);
 };

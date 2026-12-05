@@ -28,7 +28,7 @@ const project = (path: string): ProjectConfig => ({
   ...createProjectConfig(path, DEFAULT_SETTINGS),
   ui: {
     ...createProjectConfig(path, DEFAULT_SETTINGS).ui,
-    chatHistoryPanelOpen: true,
+    multiChat: true,
   },
 });
 
@@ -82,18 +82,12 @@ test("catalog fields change; this window's workspace fields stay", () => {
   const { catalog, open, store } = createTestStore();
 
   catalog.applyCatalogChanges({
-    projects: [
-      {
-        ...open,
-        runCommand: "pnpm start",
-        ui: { chatHistoryPanelOpen: false },
-      },
-    ],
+    projects: [{ ...open, runCommand: "pnpm start", ui: { multiChat: false } }],
   });
 
   const updated = store.getState().projects[0];
   expect(updated?.runCommand).toBe("pnpm start");
-  expect(updated?.ui.chatHistoryPanelOpen).toBe(true);
+  expect(updated?.ui.multiChat).toBe(true);
 });
 
 test("a project another window added arrives closed", () => {

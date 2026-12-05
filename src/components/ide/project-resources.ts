@@ -20,6 +20,7 @@ import {
 import {
   type ApiRequestOf,
   apiClient,
+  type ProjectFileReadResponse,
   type ProjectFilesResponse,
 } from "@/lib/api-client";
 import { resolveRequestHost } from "@/lib/host-routing";
@@ -140,23 +141,40 @@ const specs = {
   } satisfies ResourceSpec,
   projectFiles: {
     group: "files",
+    // The files under `directory` (the whole project when none), by their
+    // paths in the project.
     load: (key) =>
       apiClient.projectFiles(
         {
-          directory: ".",
+          directory: String(key.params?.directory ?? "."),
           maxResults: Number(key.params?.maxResults ?? 2000),
           projectPath: key.projectPath,
         },
         hostOptions(key),
       ),
     // The host walks in a fixed order and stops at the limit, so a longer
-    // list begins with every shorter one.
-    serves: (have, want) => Number(have.maxResults) >= Number(want.maxResults),
+    // list of the same directory begins with every shorter one.
+    serves: (have, want) =>
+      (have.directory ?? ".") === (want.directory ?? ".") &&
+      Number(have.maxResults) >= Number(want.maxResults),
     serve: (payload, want) => {
       const files = payload.files.slice(0, Number(want.maxResults));
       return { count: files.length, files };
     },
   } satisfies ResourceSpec<ProjectFilesResponse>,
+  projectFileText: {
+    group: "files",
+    // One file's text, for a view that shows it (not the editor, which
+    // keeps its own copy while it is edited).
+    load: (key) =>
+      apiClient.readProjectFile(
+        {
+          filePath: String(key.params?.filePath),
+          projectPath: key.projectPath,
+        },
+        hostOptions(key),
+      ),
+  } satisfies ResourceSpec<ProjectFileReadResponse>,
 };
 
 export type ProjectResourceKind = keyof typeof specs;

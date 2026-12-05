@@ -48,9 +48,7 @@ test("a change is applied and announced with the client that made it", async () 
 
   const { body } = await call("POST", "/api/catalog/changes", {
     chats: [{ id: "c1", projectId: "p1", title: "Hello" }],
-    projects: [
-      { id: "p1", path: "/work/p1", ui: { chatHistoryPanelOpen: true } },
-    ],
+    projects: [{ id: "p1", path: "/work/p1", ui: { multiChat: true } }],
   });
 
   assert.deepEqual(body.chatIds, ["c1"]);
