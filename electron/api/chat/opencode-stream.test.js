@@ -179,6 +179,69 @@ test("a fresh turn streams the answer, drops the echoed prompt, and closes its s
   assert.equal(close.mock.calls.length, 1);
 });
 
+const prosePart = (type, id, messageID, text, end) => ({
+  properties: {
+    part: {
+      id,
+      messageID,
+      sessionID: SESSION,
+      text,
+      type,
+      ...(end === undefined ? {} : { time: { end } }),
+    },
+  },
+  type: "message.part.updated",
+});
+const partDelta = (partID, messageID, delta) => ({
+  properties: {
+    delta,
+    field: "text",
+    messageID,
+    partID,
+    sessionID: SESSION,
+  },
+  type: "message.part.delta",
+});
+const reasoningOf = (chunks) =>
+  chunks
+    .filter((chunk) => chunk.type === "reasoning-delta")
+    .map((chunk) => chunk.delta)
+    .join("");
+
+// OpenCode 1.19 streams prose as `message.part.delta`, and its prompt can
+// answer before the event that ends the answer's text part is read.
+test("delta events stream the answer, and the prompt's parts finish text the events had not", async () => {
+  createFakeServer({
+    onPrompt: async (_prompt, events) => {
+      events.push(
+        assistantMessage("m1"),
+        prosePart("reasoning", "r1", "m1", ""),
+        partDelta("r1", "m1", "Greet "),
+        partDelta("r1", "m1", "them."),
+        prosePart("reasoning", "r1", "m1", "Greet them.", 1),
+        prosePart("text", "t1", "m1", ""),
+        partDelta("t1", "m1", "Hi! "),
+      );
+      await flush();
+      return {
+        data: {
+          info: {},
+          parts: [
+            { id: "r1", text: "Greet them.", type: "reasoning" },
+            { id: "t1", text: "Hi! How can I help?", type: "text" },
+          ],
+        },
+      };
+    },
+  });
+
+  const { chunks } = await run({});
+  assert.equal(errorOf(chunks), undefined);
+  assert.equal(reasoningOf(chunks), "Greet them.");
+  assert.equal(textOf(chunks), "Hi! How can I help?");
+  assert.ok(chunks.some((c) => c.type === "text-end" && c.id === "t1"));
+});
+
 test("a healthy saved session is resumed with only the latest prompt and the handoff", async () => {
   const { calls, close } = createFakeServer({
     last: { finish: "stop", role: "assistant", time: { completed: 1 } },

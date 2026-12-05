@@ -521,6 +521,9 @@ export const streamOpenCodeResponse = ({
       let submittedPrompt = "";
       const permissionIds = new Set();
       const streamedTextByPartId = new Map();
+      // Prose part kinds by id, so a `message.part.delta` (which names only
+      // the part) is written as text or reasoning.
+      const proseTypeByPartId = new Map();
       const messageRoleById = new Map();
       const pendingPartEventsByMessageId = new Map();
       let hasWrittenText = false;
@@ -621,8 +624,75 @@ export const streamOpenCodeResponse = ({
 
         pendingPartEventsByMessageId.delete(message.id);
         for (const pendingEvent of pendingEvents) {
-          await handleMessagePartUpdated(pendingEvent);
+          await handleEvent(pendingEvent);
         }
+      };
+
+      // Whether a part event of `messageId` belongs to the answer: false for
+      // the user's echoed message, and queued (also false) until OpenCode
+      // says whose message it is.
+      const isAssistantPartEvent = (messageId, event) => {
+        if (!messageId) {
+          return true;
+        }
+        const role = messageRoleById.get(messageId);
+        if (!role) {
+          queuePendingPartEvent(messageId, event);
+          return false;
+        }
+        return role === "assistant";
+      };
+
+      // OpenCode 1.19+ streams prose as `message.part.delta` events, sending
+      // the part's full text only once it ends.
+      const handleMessagePartDelta = (event) => {
+        const delta = event.properties;
+        if (
+          delta?.sessionID !== activeSessionId ||
+          delta.field !== "text" ||
+          typeof delta.delta !== "string" ||
+          typeof delta.partID !== "string"
+        ) {
+          return;
+        }
+        const messageId =
+          typeof delta.messageID === "string" && delta.messageID.trim()
+            ? delta.messageID
+            : null;
+        if (!isAssistantPartEvent(messageId, event)) {
+          return;
+        }
+        const type = proseTypeByPartId.get(delta.partID);
+        if (!type) {
+          return;
+        }
+        streamedTextByPartId.set(
+          delta.partID,
+          (streamedTextByPartId.get(delta.partID) ?? "") + delta.delta,
+        );
+        writeText(delta.delta, delta.partID, type);
+      };
+
+      // Writes what the streamed events have not shown of a finished part.
+      const writeRemainingPartText = (part, prompt) => {
+        const text = extractOpenCodePartText(part);
+        if (!text || isLikelySubmittedOpenCodePrompt(text, prompt)) {
+          return;
+        }
+        const id = part.id || `opencode-part-${++textPartIndex}`;
+        const type = getOpenCodePartType(part);
+        const previousText = streamedTextByPartId.get(id) ?? "";
+        streamedTextByPartId.set(id, text);
+        if (previousText !== text) {
+          writeText(
+            text.startsWith(previousText)
+              ? text.slice(previousText.length)
+              : text,
+            id,
+            type,
+          );
+        }
+        turn.endText(id, type);
       };
 
       const handleWriteToolPart = (part) => {
@@ -770,21 +840,12 @@ export const streamOpenCodeResponse = ({
           return;
         }
 
-        const messageId = getOpenCodeMessageId(part);
-        if (messageId) {
-          const role = messageRoleById.get(messageId);
-          if (role === "user") {
-            return;
-          }
+        if (!isAssistantPartEvent(getOpenCodeMessageId(part), event)) {
+          return;
+        }
 
-          if (!role) {
-            queuePendingPartEvent(messageId, event);
-            return;
-          }
-
-          if (role !== "assistant") {
-            return;
-          }
+        if (part.type === "text" || part.type === "reasoning") {
+          proseTypeByPartId.set(part.id, getOpenCodePartType(part));
         }
 
         if (
@@ -874,6 +935,11 @@ export const streamOpenCodeResponse = ({
 
         if (event.type === "message.part.updated") {
           await handleMessagePartUpdated(event);
+          return;
+        }
+
+        if (event.type === "message.part.delta") {
+          handleMessagePartDelta(event);
         }
       };
 
@@ -1032,23 +1098,17 @@ export const streamOpenCodeResponse = ({
           return;
         }
 
+        // The prompt can answer before the events carrying the end of its
+        // last parts are read, and the event stream stops below; the answer's
+        // parts hold the full text, so write what has not streamed.
+        for (const part of promptResult.data?.parts ?? []) {
+          writeRemainingPartText(part, prompt);
+        }
+
         if (!hasWrittenText && !turn.textLimited) {
-          let wroteFallbackText = false;
-          for (const part of promptResult.data?.parts ?? []) {
-            const text = extractOpenCodePartText(part);
-            if (!text || isLikelySubmittedOpenCodePrompt(text, prompt)) {
-              continue;
-            }
-
-            writeText(text, part.id, getOpenCodePartType(part), true);
-            wroteFallbackText = true;
-          }
-
-          if (!wroteFallbackText) {
-            throw new Error(
-              "OpenCode completed without returning assistant text.",
-            );
-          }
+          throw new Error(
+            "OpenCode completed without returning assistant text.",
+          );
         }
 
         serverAbortController.abort();
