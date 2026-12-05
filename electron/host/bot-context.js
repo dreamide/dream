@@ -10,17 +10,17 @@
 // given is kept beside it (provider-session.js), and the Turn prompt
 // decides once the adapter knows whether it resumed (turn-prompt.js).
 import { createHash } from "node:crypto";
-import path from "node:path";
 import {
   instructionsFromAgentsFile,
   readBotHomeFile,
   readBotInstructions,
 } from "./bot-homes.js";
+import {
+  BOT_MEMORY_INDEX_FILE,
+  BOT_MEMORY_INDEX_MAX_BYTES,
+} from "./bot-memory.js";
 
-/** The most of `memory/MEMORY.md` a turn carries, in bytes. */
-export const BOT_MEMORY_INDEX_MAX_BYTES = 8 * 1024;
-
-const MEMORY_INDEX = path.join("memory", "MEMORY.md");
+export { BOT_MEMORY_INDEX_MAX_BYTES };
 
 /**
  * The Bot context text for `bot`, from its home `folder`; `run` for a turn
@@ -35,7 +35,7 @@ export async function readBotContext(folder, { name }, { run = null } = {}) {
   const instructions = instructionsFromAgentsFile(
     await readBotInstructions(folder),
   ).trim();
-  const index = await readBotHomeFile(folder, MEMORY_INDEX, {
+  const index = await readBotHomeFile(folder, BOT_MEMORY_INDEX_FILE, {
     maxBytes: BOT_MEMORY_INDEX_MAX_BYTES,
   });
   const text = formatBotContext({
@@ -93,14 +93,13 @@ export const formatBotContext = ({
       ? `Your memory index (memory/MEMORY.md):\n<memory>\n${memoryIndex}\n</memory>`
       : "Your memory index (memory/MEMORY.md) is empty.",
     truncated
-      ? `The memory index is longer than ${BOT_MEMORY_INDEX_MAX_BYTES / 1024} KiB and was cut there. Shorten it: move details into topic files and keep one line per topic.`
+      ? `The memory index is longer than ${BOT_MEMORY_INDEX_MAX_BYTES / 1024} KiB and was cut there. Shorten it: use memory_delete on obsolete topics or shorten summaries with memory_write.`
       : null,
     [
-      "Keep your memory yourself, with your file tools:",
-      "- Save what will matter in later conversations: the user's preferences, facts about their work, decisions made, and what you are tracking. Not what only matters in this one.",
-      "- One topic per file in memory/ (for example memory/preferences.md), each with a one-line entry in memory/MEMORY.md.",
-      "- Keep memory/MEMORY.md short; it is read at the start of your conversations. Update or remove entries rather than adding new ones that repeat them.",
-      "- Read a topic file when its entry bears on the request.",
+      "Keep your memory up to date with your memory tools (memory_list, memory_read, memory_write, memory_delete):",
+      "- Save durable facts that will matter in later conversations: the user's preferences, corrections, decisions, ongoing work, and what you are tracking. Skip details that only matter right now.",
+      '- Use memory_write with a short topic name (for example "preferences" or "projects/dream") and a one-line summary; it writes memory/<topic>.md and keeps memory/MEMORY.md updated for you.',
+      "- Update or delete existing topics rather than piling up duplicates. Call memory_read when an index entry bears on the request.",
     ].join("\n"),
     run ? BOT_RUN_NOTICES[run] : null,
     "</bot>",

@@ -5,13 +5,16 @@ pointed at a Host with a token and writes none of the code for models,
 skills, worktrees, MCP servers or remote access. Dream's own views become
 the Host's first client.
 
-Status of the whole document: proposed. Nothing here is agreed yet; see
-"Decisions to confirm" before starting any candidate.
+Status of the whole document: agreed, not started.
 
 Direction (user, 2026-12-05): the Host handles every complexity of dealing
 with models, including skills, worktrees, MCP and remote access. A new app
 points at the Host "more like an API or MCP interface", which needs a
 concrete communication and auth model. Package layout alone is not the goal.
+
+Agreed scope (user, 2026-12-05): decisions D1 to D9 below as written, the
+communication and auth models as written, and where Host settings are
+stored (HUB-02). No candidate has been narrowed.
 
 ## Vocabulary used here
 
@@ -249,9 +252,10 @@ default.
 its reach. A run nobody answers ends as an unattended Bot run's does
 ("Approval expired.", 30 minutes).
 
-## Decisions to confirm
+## Decisions
 
-Each is the default this plan assumes.
+Confirmed by the user on 2026-12-05. Reopening one is a change of scope:
+record it here before acting on it.
 
 - **D1. The public surface is a new Hub API**, not the existing 111 routes.
   Those were shaped by Dream's UI (catalog diffs, git panels) and would be a
@@ -291,6 +295,29 @@ Three stages. Each candidate leaves the app working.
 HUB-06, HUB-08 and HUB-11 move many files: start each from a clean working
 tree, land it alone, and change no behaviour in it.
 
+## Working this document
+
+- Take one candidate at a time, in order. Finish its criteria, or record
+  what is left under "Remaining/deferred", before the next.
+- Start a candidate by checking the Background facts it rests on against the
+  code. They were true on 2026-12-05, and line numbers move.
+- A candidate fixes behaviour and what must be observable. Names, paths,
+  table shapes and file layout are yours to choose within that. Where a
+  candidate lists "Open choices", write your choice under it before coding.
+- Stop and ask when a criterion cannot be met as written, when a decision
+  above would have to change, or when the work would alter a stored format
+  an older Host or client reads.
+- Stage 2 and stage 3 candidates are outlines. Before starting one, bring
+  its scope and criteria up to the detail of HUB-01 and have the user agree
+  the result.
+- Do not commit, push or create a branch unless asked. Leave changes in the
+  working tree that are not yours: on 2026-12-05 it held uncommitted work in
+  `src/components/ide/bots/`, `file-code-editor.tsx` and the locale files.
+- Use pnpm. Do not start a dev server. `pnpm check` is the gate, and
+  `docs/development-tools.md` describes how to inspect the running app.
+- Update GLOSSARY.md with the candidate that makes a term true, and this
+  document's status, validation and Recovery section as you go.
+
 ## HUB-01: Open Project kinds
 
 Status: proposed
@@ -299,13 +326,22 @@ Problem and trigger: a Host accepts three kinds of Project and erases what a
 client does not know. A new app's Projects therefore need a Host change, and
 two different clients on one Host corrupt each other.
 
-Scope: the Host catalog (`electron/host/catalog-store.js`), the codec's row
-mapping, chat folders and bot homes.
+Scope: the Host catalog (`electron/host/catalog-store.js`,
+`electron/host/catalog.js`), the catalog channel, the codec's row mapping
+and its decode, chat folders and bot homes, and the renderer's catalog
+requests.
 
 - **Kind.** `standalone.kind` accepts any string of lower-case dotted
   segments. `chat` and `bot` keep every rule they have. A Project with no
   `standalone` is still a folder the user picked. The stored shape does not
   change, so there is no migration.
+- **A client names the kinds it wants.** The catalog list and the catalog
+  channel take the kinds a client shows. The Host sends only those
+  Projects, their Chats and the events about them. A client that names none
+  gets `chat`, `bot` and Projects with no kind, which is what every client
+  released before this change expects. Dream's renderer names those three.
+  This is how a new kind stays out of a client that has no view for it; it
+  is not access control, which HUB-04 adds on the same mechanism.
 - **Kind is fixed at creation.** The Host ignores a catalog change that
   would alter an existing Project's kind, as it already protects a Bot's
   (`catalog-store.js:234`). Converting a Standalone chat keeps its route.
@@ -315,29 +351,40 @@ mapping, chat folders and bot homes.
   client's id. The Host stores and returns each entry untouched, limits the
   total per Project or Chat (propose 64 KiB), and applies a write per key: a
   writer that omits a key leaves it, one that sends `null` removes it.
-- **Nothing unknown is lost.** A client that knows neither a Project's kind
-  nor an App data key leaves both intact after loading the catalog, renaming
-  that Project and saving.
+- **Nothing unknown is lost.** A client that does not know an App data key
+  leaves it intact after loading the catalog, renaming that Project and
+  saving. The same holds for any other `metadata` key the writer's codec
+  does not list.
 - **Managed folders for any kind.** One module replaces the separate chat
-  folder and bot home creation: a root per kind under `~/.dream/`, the
-  existing `<date>-<id8>-<owner>` naming, optional seed files, and removal
-  with the Project only for a folder under that root carrying this Host's
-  owner tag. Existing chat folders and bot homes keep their paths.
+  folder and bot home creation (`electron/host/chat-folders.js`,
+  `bot-homes.js`): new kinds get `~/.dream/projects/<kind>/`, with the
+  existing owner tag in each folder's name, optional seed files, the
+  existing refusal of a root inside a git checkout, and removal with the
+  Project only for a folder under that root carrying this Host's owner tag.
+  Existing chat folders and bot homes keep their paths and names.
 - Advertise the capability `project-kinds`.
+
+Open choices: the request field that names kinds, and how a Project with no
+kind is named in it; the App data size limit; the folder name within a
+kind's root.
 
 Excluded: creating Projects by Operation (HUB-03); any view.
 
 Completion criteria:
 
 - The two-clients test (`catalog-two-clients.host.test.ts` is the pattern):
-  one client writes App data and a Project of kind `example.notes`; a second
-  that knows neither renames the Project; both survive.
+  two clients each write their own App data key on one ordinary Project;
+  each then renames the Project; both keys survive.
+- A client that names no kinds, and one that names only `chat`, neither list
+  a Project of kind `example.notes` nor receive an event about it or its
+  Chats, on the catalog request and on a resumed catalog channel. A client
+  that names `example.notes` gets both.
 - A catalog change that sets an existing Project's kind to another value
   leaves the kind as it was.
 - Removing a Project of a new kind removes its Managed folder and nothing
   outside the root; a folder without this Host's tag is left.
-- Dream's renderer loads a catalog holding a Project of an unknown kind
-  without showing, closing, purging or rewriting it.
+- Dream's renderer, run against a Host holding a Project of kind
+  `example.notes`, shows nothing of it and leaves it intact.
 - Standalone chats and Bots behave as before, shown by their existing tests.
 
 Validation: not started.
@@ -374,6 +421,21 @@ configuration on the Host.
   already has.
 - Advertise the capability `host-settings`. Against a Host without it, the
   renderer keeps sending everything as it does now.
+- **Where it is stored** (agreed 2026-12-05). Host settings and MCP server
+  definitions are rows in the Host's state database, in tables of their
+  own, written through named State writes and announced on the catalog
+  channel. The schema's existing `config` table is the desktop's and is not
+  reused. MCP secret values (environment values, headers) are kept out of
+  the database, in an owner-only file in the Host's data directory beside
+  `host-identity.json`, because the database is copied, backed up and can be
+  moved apart from the data directory. A secret is written before the
+  definition that names it, and a definition whose secret is missing reads
+  as "not set". Identity, remote access and start-up options stay where
+  they are.
+
+Open choices: the table shapes; the secret file's name and format; the
+catalog event kind for a settings change; how Settings picks which Host it
+is editing.
 
 Excluded: opening the Provider enum; per-client appearance settings (theme,
 keybindings, locale), which stay the client's.
@@ -385,7 +447,10 @@ Completion criteria:
   records what it was given.
 - Each level of the resolution order is covered by a test, including a model
   that is not enabled falling back as the renderer's rule does.
-- A `view` or `operate` caller reading MCP servers gets no secret value.
+- A `view` or `operate` caller reading MCP servers gets no secret value, and
+  no secret value is in the state database file.
+- A definition whose secret is missing from the file loads, reads as "not
+  set", and does not stop a run that does not use that server.
 - Two desktops on one Host see the same enabled models and MCP servers; a
   change in one reaches the other through the catalog channel.
 - The one-time import is shown not to overwrite a Host that already has
@@ -436,6 +501,10 @@ and HUB-02.
   copies are removed: the title call in `chat-runtime.ts`, the worktree
   record in `worktree-actions.ts`, checkpoint cleanup in
   `store/checkpoint-cleanup.ts`.
+
+Open choices: each Operation's name, path and exact input and output; how
+the Hub API's rows are marked in the Route table; how long a waiting read
+may wait; which model writes titles when Host settings name none.
 
 Excluded: App tokens (HUB-04); MCP (HUB-05); a stability promise (HUB-07).
 File and git Operations beyond list, read and write.
@@ -490,6 +559,11 @@ HUB-03.
   app can be handed a code and exchange it for its token.
 - Existing device sessions get reach `all` and no ceiling, as they behave
   today.
+- Project reach filters the catalog list and channel with the mechanism
+  HUB-01 built for kinds.
+
+Open choices: the token table's shape; how a Project records its creator;
+the command's flags; how a pairing code carries a Grant.
 
 Excluded: OAuth; operating-system sandboxing of agents; teams or users.
 
@@ -828,7 +902,8 @@ Not candidates. Each needs its own specification.
 ## Recovery
 
 Task: docs/architecture/tasks/host-hub.md
-Status: proposed; no candidate started; decisions D1 to D9 unconfirmed
+Status: agreed, not started; decisions D1 to D9 confirmed 2026-12-05; next
+candidate HUB-01
 Remaining: every criterion of HUB-01 to HUB-12
 Validation: none; the Background section's facts were read from the working
 tree on 2026-12-05

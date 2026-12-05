@@ -125,6 +125,23 @@ test("Skill tool invocations are allowed without an approval prompt", async () =
   assert.equal(parts.length, 0);
 });
 
+test("Bot memory tools on dream_orchestration are allowed without an approval prompt", async () => {
+  const { parts, turn } = createTestTurn();
+  const handler = createClaudePermissionHandler(turn, {
+    mode: "ask",
+    projectPath: process.cwd(),
+  });
+
+  const result = await handler(
+    "mcp__dream_orchestration__memory_write",
+    { content: "Notes", summary: "Summary", topic: "preferences" },
+    { toolUseID: "mem-1" },
+  );
+  assert.equal(result.behavior, "allow");
+  assert.equal(result.toolUseID, "mem-1");
+  assert.equal(parts.length, 0);
+});
+
 test("attachment files are readable but not writable, and only this chat's", async () => {
   const projectPath = path.resolve("project");
   const attachments = path.resolve("state.attachments", "chat-1");

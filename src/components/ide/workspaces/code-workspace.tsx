@@ -3,7 +3,6 @@ import { useShallow } from "zustand/react/shallow";
 import type { BrowserTabState, GitPanelTab, ProjectConfig } from "@/types/ide";
 import { getProjectHostId } from "../../../../electron/shared/persisted-state-codec.js";
 import { useBotOfProject } from "../bots/bot-catalog";
-import { BotHeader } from "../bots/bot-header";
 import { useBotUnread } from "../bots/bot-inbox";
 import { useChatTurnOutcomes } from "../chat-turn-outcome";
 import { areProjectsEqualExceptLastUsedAt } from "../ide-state";
@@ -29,7 +28,6 @@ import {
   PANEL_RESIZE_HANDLE_SIZE_PX,
   RESERVED_SLIDING_PANEL_TRANSITION,
   WORKSPACE_SIDE_NAV_WIDTH_PX,
-  WORKSPACE_VIEWPORT_BACKGROUND,
 } from "../workspace";
 import { WorkspaceChatStack } from "../workspace/chat-stack";
 import { WorkspaceHistoryPanel } from "../workspace/history-panel";
@@ -728,15 +726,7 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
           display: middleVisible ? undefined : "none",
         }}
       >
-        <div
-          className="flex h-full w-full flex-col rounded-lg"
-          style={
-            botProject
-              ? { backgroundColor: WORKSPACE_VIEWPORT_BACKGROUND }
-              : undefined
-          }
-        >
-          {botProject ? <BotHeader project={project} /> : null}
+        <div className="flex h-full w-full flex-col rounded-lg">
           <WorkspaceChatStack
             active={active}
             activeChatId={activeChatId}

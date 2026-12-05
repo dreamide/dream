@@ -4,7 +4,10 @@
 // on the agent turn.
 import path from "node:path";
 import { getModelContextWindow } from "../../shared/model-options.js";
-import { getOrchestrationToolName } from "../../shared/tool-call.js";
+import {
+  getOrchestrationToolName,
+  isBotMemoryToolName,
+} from "../../shared/tool-call.js";
 import { streamAgentTurn } from "./agent-turn.js";
 import { commandSessionError, formatAgentCommand } from "./command-dispatch.js";
 import { toAcpMcpServers } from "./mcp-servers.js";
@@ -244,6 +247,8 @@ export const streamAcpResponse = ({
         const options = Array.isArray(params?.options) ? params.options : [];
         const autoApprove =
           permissionMode === "full-access" ||
+          isBotMemoryToolName(toolCall.title) ||
+          isBotMemoryToolName(toolCall.toolName) ||
           (permissionMode === "auto-accept-edits" &&
             isWorkspaceEdit(toolCall, projectPath));
         if (autoApprove) {

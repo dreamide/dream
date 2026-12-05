@@ -169,9 +169,11 @@ the Bot. Whatever opens a Bot panel (the right rail, a notification) shows
 the Bot first, on the view asked for. Menus hold actions only. The renderer's Bots,
 per Host, are in `src/components/ide/bots/bot-catalog.ts`.
 
-**Bot memory** is the Markdown under the bot home's `memory/`: an index,
-`MEMORY.md`, and topic files the Bot keeps with its own file tools. Its
-Memory tab (`bots/bot-memory-panel.tsx`) reads them as the Project's
+**Bot memory** is the Markdown under the bot home's `memory/`
+(`electron/host/bot-memory.js`): an index, `MEMORY.md`, and topic files the
+Bot maintains through its memory tools (`memory_list`, `memory_read`,
+`memory_write`, `memory_delete`), which keep `MEMORY.md` updated automatically.
+Its Memory tab (`bots/bot-memory-panel.tsx`) reads them as the Project's
 files and edits one in place; a save is refused when the Bot changed the
 file since it was opened. The
 **Bot context** (`electron/host/bot-context.js`) is its instructions, the
@@ -202,6 +204,8 @@ running (`electron/desktop-tray.js`).
 
 **Bot tools** (`electron/api/chat/bot-tools.js`) are what a turn in a bot
 project gets besides the delegation tools, in the same orchestration scope:
+its memory (`memory_list`, `memory_read`, `memory_write`, `memory_delete`,
+auto-allowed across providers because they stay inside the Bot's `memory/`),
 its own schedules (list; make, change and cancel those it made itself, up to
 10 enabled, each run at no more than the **permission ceiling** of the turn
 that made or last changed it), its recent runs, and `notify_user`. Every turn

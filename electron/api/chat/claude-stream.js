@@ -25,6 +25,7 @@ import {
   getModelSpeedTiers,
   normalizeClaudeCodeModel,
 } from "../../shared/model-options.js";
+import { isBotMemoryToolName } from "../../shared/tool-call.js";
 import { resolveProjectPath } from "../project-git/files.js";
 import { resolveCliCommandPath } from "../shared/cli.js";
 import { streamAgentTurn } from "./agent-turn.js";
@@ -338,6 +339,16 @@ export const createClaudePermissionHandler = (
     // tools the skill then uses still go through this handler, so the Skill
     // tool itself never needs an approval prompt.
     if (normalizedToolName === "skill") {
+      return {
+        behavior: "allow",
+        ...(toolUseID ? { toolUseID } : {}),
+        updatedInput: attachedInput,
+      };
+    }
+
+    // Bot memory tools are scoped strictly to the Bot's own memory/ folder on
+    // the host, so they never need a file-edit approval prompt.
+    if (isBotMemoryToolName(toolName)) {
       return {
         behavior: "allow",
         ...(toolUseID ? { toolUseID } : {}),

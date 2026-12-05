@@ -182,6 +182,28 @@ export const getToolKindForName = (toolName) => {
   return KIND_BY_NAME_KEY.get(toolNameKey(toolName)) ?? null;
 };
 
+/** The memory tools a Bot's turns get on the dream_orchestration scope. */
+export const BOT_MEMORY_TOOL_NAMES = Object.freeze([
+  "memory_delete",
+  "memory_list",
+  "memory_read",
+  "memory_write",
+]);
+
+/**
+ * Whether `name` is one of a Bot's memory tools on the dream_orchestration
+ * scope (never another MCP server's tool of the same name).
+ * @param {unknown} name
+ */
+export function isBotMemoryToolName(name) {
+  if (!isString(name)) return false;
+  const command = name.replace(
+    /^(?:functions\.|(?:mcp__)?dream[-_]orchestration(?:_{1,2}|\/))/,
+    "",
+  );
+  return BOT_MEMORY_TOOL_NAMES.includes(command);
+}
+
 /** @param {unknown} name */
 export function getOrchestrationToolName(name) {
   if (!isString(name)) return null;

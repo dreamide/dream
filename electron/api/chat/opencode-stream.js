@@ -3,7 +3,11 @@
 // through and the turn ends each part when OpenCode does.
 import { Agent } from "undici";
 import { getModelContextWindow } from "../../shared/model-options.js";
-import { getOrchestrationToolName } from "../../shared/tool-call.js";
+import {
+  BOT_MEMORY_TOOL_NAMES,
+  getOrchestrationToolName,
+  isBotMemoryToolName,
+} from "../../shared/tool-call.js";
 import { parseOpenCodeModel } from "../providers/generate-text.js";
 import {
   createOpenCodeSession,
@@ -154,6 +158,12 @@ const getOpenCodePermissionConfig = (permissionMode) => {
     webfetch: action,
     external_directory: action,
     doom_loop: action,
+    ...Object.fromEntries(
+      BOT_MEMORY_TOOL_NAMES.map((name) => [
+        `dream_orchestration_${name}`,
+        "allow",
+      ]),
+    ),
   };
   // Set the build agent explicitly too, since agent config overrides globals.
   return { permission, agent: { build: { permission } } };
@@ -240,6 +250,10 @@ const shouldAutoApproveOpenCodePermission = ({
   permission,
 }) => {
   if (permissionMode === "full-access") {
+    return true;
+  }
+
+  if (isBotMemoryToolName(permission.type)) {
     return true;
   }
 

@@ -30,7 +30,8 @@ export interface ChatPanelHeaderProps {
   onChatMenuOpenChange: (open: boolean) => void;
   /** Absent when the chat cannot be deleted on its own (task chats). */
   onDeleteChat?: () => void;
-  onEditChat: () => void;
+  /** Absent when the chat cannot be renamed (a Bot's home chat). */
+  onEditChat?: () => void;
   onContinueInTerminal?: () => void;
   onHeaderPointerDown?: (event: ReactPointerEvent<HTMLDivElement>) => void;
   title: string;
@@ -62,7 +63,7 @@ export const ChatPanelHeader = ({
   return (
     <div className="shrink-0 px-2 pt-2">
       <div
-        className={`mx-auto flex w-full max-w-[700px] items-center justify-between gap-3 pb-2${onHeaderPointerDown ? " cursor-grab active:cursor-grabbing" : ""}`}
+        className={`mx-auto flex min-h-8 w-full max-w-[700px] items-center justify-between gap-3 pb-2${onHeaderPointerDown ? " cursor-grab active:cursor-grabbing" : ""}`}
         onPointerDown={onHeaderPointerDown}
       >
         <div className="min-w-0 flex-1">
@@ -77,19 +78,28 @@ export const ChatPanelHeader = ({
                 </Shimmer>
               </span>
             ) : titleText ? (
-              <button
-                className="block h-6 min-w-0 flex-1 truncate border-b border-transparent p-0 text-left font-medium text-sm leading-5"
-                data-chat-header-drag-handle="true"
-                onDoubleClick={(event) => {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  onEditChat();
-                }}
-                title={chatT("doubleClickToRename")}
-                type="button"
-              >
-                {titleText}
-              </button>
+              onEditChat ? (
+                <button
+                  className="block h-6 min-w-0 flex-1 truncate border-b border-transparent p-0 text-left font-medium text-sm leading-5"
+                  data-chat-header-drag-handle="true"
+                  onDoubleClick={(event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    onEditChat();
+                  }}
+                  title={chatT("doubleClickToRename")}
+                  type="button"
+                >
+                  {titleText}
+                </button>
+              ) : (
+                <span
+                  className="block h-6 min-w-0 flex-1 truncate border-b border-transparent p-0 text-left font-medium text-sm leading-5"
+                  data-chat-header-drag-handle="true"
+                >
+                  {titleText}
+                </span>
+              )
             ) : null}
           </div>
         </div>
@@ -127,10 +137,12 @@ export const ChatPanelHeader = ({
                       {chatT("continueInTerminal")}
                     </DropdownMenuItem>
                   ) : null}
-                  <DropdownMenuItem onClick={onEditChat}>
-                    <FilePenLine className="size-4" />
-                    {commonT("edit")}
-                  </DropdownMenuItem>
+                  {onEditChat ? (
+                    <DropdownMenuItem onClick={onEditChat}>
+                      <FilePenLine className="size-4" />
+                      {commonT("edit")}
+                    </DropdownMenuItem>
+                  ) : null}
                   <DropdownMenuItem onClick={onTogglePinned}>
                     {isPinned ? (
                       <PinOff className="size-4" />

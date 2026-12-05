@@ -2,6 +2,7 @@ import { Search, Settings } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { BotHeader } from "./bots/bot-header";
 import { useChatSearchStore } from "./chat-search";
 import { HistoryNavButtons } from "./header/history-nav-buttons";
 import { ProjectTabs } from "./header/project-tabs";
@@ -9,6 +10,7 @@ import { HeaderUpdateButton } from "./header/update-button";
 import { ViewSwitcher } from "./header/view-switcher";
 import { WindowControls } from "./header/window-controls";
 import { useIdeStore } from "./ide-store";
+import { isBotProject } from "./project-kind";
 import { useShortcutTitle } from "./shortcuts/shortcut-keys";
 import { SIDEBAR_COLUMN_CLASS_NAME } from "./workspace/constants";
 
@@ -25,6 +27,10 @@ export const IdeHeader = ({
   const workspaceT = useTranslations("workspace");
   const openChatSearch = useChatSearchStore((s) => s.setOpen);
   const appReady = useIdeStore((s) => s.appReady);
+  const activeBotProject = useIdeStore((s) => {
+    const project = s.projects.find((item) => item.id === s.activeProjectId);
+    return project && isBotProject(project) ? project : null;
+  });
   const isMacOs = useIdeStore((s) => s.isMacOs);
   const isElectron = useIdeStore((s) => s.isElectron);
   const setSettingsOpen = useIdeStore((s) => s.setSettingsOpen);
@@ -55,19 +61,30 @@ export const IdeHeader = ({
       ) : null}
       <div className="relative flex h-12 items-center gap-2 [-webkit-app-region:drag]">
         <div
-          className={cn(
-            "h-8 shrink-0 [-webkit-app-region:drag]",
-            isMacOs ? "w-24" : "w-0",
-          )}
-        />
+          className="flex shrink-0 items-center gap-2 [-webkit-app-region:drag]"
+          style={
+            sidebarWidthPx !== null ? { width: sidebarWidthPx } : undefined
+          }
+        >
+          <div
+            className={cn(
+              "h-8 shrink-0 [-webkit-app-region:drag]",
+              isMacOs ? "w-24" : "w-0",
+            )}
+          />
 
-        {/* Back and forward through projects and chats. */}
-        <HistoryNavButtons />
+          {/* Back and forward through projects and chats. */}
+          <HistoryNavButtons />
 
-        {/* Chats, Bots and Code. */}
-        <ViewSwitcher />
+          {/* Chats, Bots and Code. */}
+          <ViewSwitcher />
+        </div>
 
-        <ProjectTabs />
+        {appReady && activeBotProject ? (
+          <BotHeader project={activeBotProject} />
+        ) : (
+          <ProjectTabs />
+        )}
 
         <HeaderUpdateButton />
 

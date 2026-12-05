@@ -1,5 +1,5 @@
-// The tools a Bot's turns get (GLOSSARY.md, Bot tools): its own schedules,
-// what its recent runs did, and a way to tell its user something. They join the turn's orchestration scope
+// The tools a Bot's turns get (GLOSSARY.md, Bot tools): its own memory,
+// schedules, what its recent runs did, and a way to tell its user something. They join the turn's orchestration scope
 // (delegation.js), so they are served the same way, over the scope's MCP
 // endpoint or as Codex dynamic tools, live only while the turn runs, and
 // are refused with its scope. Every tool works on the calling Bot alone: a
@@ -14,6 +14,14 @@
 // `notify_user` is the only way a Bot reaches its user unasked: a run that
 // ends well raises no notification of its own (bot-notification-store.js).
 import { z } from "zod";
+import {
+  BOT_MEMORY_SUMMARY_MAX_CHARS,
+  BOT_MEMORY_TOPIC_MAX_BYTES,
+  deleteBotMemoryTopic,
+  listBotMemory,
+  readBotMemoryTopic,
+  writeBotMemoryTopic,
+} from "../../host/bot-memory.js";
 import {
   BOT_NOTIFICATION_BODY_MAX_LENGTH,
   BOT_NOTIFICATION_TITLE_MAX_LENGTH,
@@ -37,6 +45,10 @@ export const BOT_TURN_NOTIFICATIONS_MAX = 3;
 
 /** The tools' names, as the turn sees them. */
 export const BOT_TOOL_NAMES = Object.freeze([
+  "memory_delete",
+  "memory_list",
+  "memory_read",
+  "memory_write",
   "notify_user",
   "recent_runs",
   "schedule_cancel",
@@ -135,6 +147,23 @@ export function createBotTools({
   schedules,
   timezone = hostTimezone,
 }) {
+  // Serialize memory mutations per Bot so concurrent writes in one turn
+  // cannot clobber each other's updates to `memory/MEMORY.md`.
+  const memoryQueues = new Map();
+  const serializeMemory = (botId, task) => {
+    const previous = memoryQueues.get(botId) ?? Promise.resolve();
+    const next = previous.then(task, task);
+    const settled = next.then(
+      () => {},
+      () => {},
+    );
+    memoryQueues.set(botId, settled);
+    void settled.then(() => {
+      if (memoryQueues.get(botId) === settled) memoryQueues.delete(botId);
+    });
+    return next;
+  };
+
   return {
     /**
      * The tools for one turn of `bot`, as name to definition. Each handler
@@ -143,7 +172,7 @@ export function createBotTools({
      * `permissionMode`: what the turn asked for, capped here at the Bot's
      * limit. `botRunId`: the Bot run this turn is, if it is one; `chatId`:
      * the turn's chat, which a notification opens.
-     * @param {{ bot: { id: string, permissionLimit?: string },
+     * @param {{ bot: { id: string, projectId?: string, permissionLimit?: string },
      *   active: () => void, permissionMode?: string,
      *   botRunId?: string | null, chatId?: string | null }} context
      */
@@ -153,6 +182,13 @@ export function createBotTools({
         permissionMode,
         bot.permissionLimit,
       );
+      const botHome = async () => {
+        const folder = bot.projectId
+          ? await catalog.resolveProjectPath({ projectId: bot.projectId })
+          : null;
+        if (!folder) throw new Error("The bot's home is missing.");
+        return folder;
+      };
       /** The Bot's own schedule `id`; another Bot's reads as missing. */
       const ownSchedule = async (id) => {
         const schedule = await catalog.getBotSchedule(id);
@@ -179,6 +215,77 @@ export function createBotTools({
       };
 
       return {
+        memory_list: {
+          description:
+            "List your saved memory topics and read your current memory index (memory/MEMORY.md).",
+          inputSchema: z.object({}),
+          handler: async () => listBotMemory(await botHome()),
+        },
+        memory_read: {
+          description:
+            "Read a saved memory topic file from memory/ when its entry in memory/MEMORY.md bears on the request.",
+          inputSchema: z.object({
+            topic: z
+              .string()
+              .min(1)
+              .describe(
+                'Topic name without .md, such as "preferences" or "projects/dream".',
+              ),
+          }),
+          handler: async ({ topic }) =>
+            readBotMemoryTopic(await botHome(), topic),
+        },
+        memory_write: {
+          description:
+            "Save or update a durable memory topic for future conversations (user preferences, corrections, facts about their work, decisions, ongoing projects). Writes memory/<topic>.md and keeps its one-line entry in memory/MEMORY.md updated automatically. Do not save details that only matter in the current conversation.",
+          inputSchema: z.object({
+            topic: z
+              .string()
+              .min(1)
+              .max(100)
+              .describe(
+                'Short topic name, such as "preferences" or "projects/dream". Use letters, digits, hyphens, underscores, and "/" for subfolders.',
+              ),
+            summary: z
+              .string()
+              .trim()
+              .min(1)
+              .max(BOT_MEMORY_SUMMARY_MAX_CHARS)
+              .describe(
+                "One-line summary kept in memory/MEMORY.md so you know when to read this topic later.",
+              ),
+            content: z
+              .string()
+              .max(BOT_MEMORY_TOPIC_MAX_BYTES)
+              .describe(
+                "Full Markdown notes for this topic. Replaces the existing topic file.",
+              ),
+          }),
+          handler: async ({ topic, summary, content }) =>
+            serializeMemory(bot.id, async () => {
+              active();
+              const folder = await botHome();
+              active();
+              return writeBotMemoryTopic(folder, { content, summary, topic });
+            }),
+        },
+        memory_delete: {
+          description:
+            "Delete an obsolete memory topic file and remove its entry from memory/MEMORY.md.",
+          inputSchema: z.object({
+            topic: z
+              .string()
+              .min(1)
+              .describe('Topic name to remove, such as "old-project".'),
+          }),
+          handler: async ({ topic }) =>
+            serializeMemory(bot.id, async () => {
+              active();
+              const folder = await botHome();
+              active();
+              return deleteBotMemoryTopic(folder, topic);
+            }),
+        },
         schedule_list: {
           description:
             "List your schedules: the ones the user set up and the ones you made (createdBy).",

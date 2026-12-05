@@ -38,7 +38,7 @@ test("the context carries the instructions, the memory index and how to keep it"
     /<instructions>\nSummarize my inbox\.\n<\/instructions>/,
   );
   assert.match(context.text, /preferences\.md: likes short answers/);
-  assert.match(context.text, /One topic per file in memory\//);
+  assert.match(context.text, /memory_write/);
   assert.equal(context.truncated, false);
   assert.match(context.fingerprint, /^[0-9a-f]{64}$/);
 });

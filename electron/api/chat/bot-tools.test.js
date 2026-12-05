@@ -2,7 +2,7 @@
 // turn, work on that Bot alone, change only schedules it made, give readable
 // refusals, and die with the turn.
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, test } from "vitest";
@@ -43,6 +43,9 @@ const setup = async ({ wrapCatalog = (catalog) => catalog } = {}) => {
   });
   const now = new Date(AT).toISOString();
   for (const id of ["b1", "b2"]) {
+    const botPath = path.join(directory, id);
+    await mkdir(path.join(botPath, "memory"), { recursive: true });
+    await writeFile(path.join(botPath, "memory", "MEMORY.md"), "# Memory\n");
     await catalog.writeBot({
       bot: {
         id,
@@ -61,7 +64,7 @@ const setup = async ({ wrapCatalog = (catalog) => catalog } = {}) => {
       project: {
         id: `${id}-p`,
         name: id,
-        path: path.join(directory, id),
+        path: botPath,
         standalone: { botId: id, createdAt: now, kind: "bot" },
       },
       type: "create",
@@ -600,5 +603,106 @@ test("messages sent at once share the turn's cap", async () => {
   assert.equal(
     (await catalog.listBotNotifications("b1")).length,
     BOT_TURN_NOTIFICATIONS_MAX,
+  );
+});
+
+test("a Bot reads, writes, lists and deletes its own memory topics without touching another Bot's", async () => {
+  const { turn } = await setup();
+  const b1 = await turn("b1");
+  const b2 = await turn("b2");
+
+  const written = await b1.call("memory_write", {
+    content: "# Preferences\n\n- Prefers TypeScript\n",
+    summary: "Coding preferences.",
+    topic: "preferences",
+  });
+  assert.deepEqual(written, {
+    path: "memory/preferences.md",
+    summary: "Coding preferences.",
+    topic: "preferences",
+  });
+
+  // Concurrent writes in one turn preserve both entries in MEMORY.md.
+  const concurrent = await Promise.all([
+    b1.call("memory_write", {
+      content: "Project Alpha notes",
+      summary: "Alpha project",
+      topic: "projects/alpha",
+    }),
+    b1.call("memory_write", {
+      content: "Project Beta notes",
+      summary: "Beta project",
+      topic: "projects/beta",
+    }),
+  ]);
+  assert.equal(concurrent.filter((result) => result.topic).length, 2);
+
+  const listed = await b1.call("memory_list");
+  assert.deepEqual(listed.topics, [
+    "preferences",
+    "projects/alpha",
+    "projects/beta",
+  ]);
+  assert.match(listed.index, /projects\/alpha\.md\): Alpha project/);
+  assert.match(listed.index, /projects\/beta\.md\): Beta project/);
+
+  const read = await b1.call("memory_read", { topic: "preferences" });
+  assert.equal(read.content, "# Preferences\n\n- Prefers TypeScript\n");
+
+  // Another Bot sees none of b1's memory.
+  assert.deepEqual((await b2.call("memory_list")).topics, []);
+  assert.match(
+    (await b2.call("memory_read", { topic: "preferences" })).error,
+    /not found/i,
+  );
+
+  assert.deepEqual(
+    await b1.call("memory_delete", { topic: "projects/alpha" }),
+    {
+      deleted: "projects/alpha",
+    },
+  );
+  assert.deepEqual((await b1.call("memory_list")).topics, [
+    "preferences",
+    "projects/beta",
+  ]);
+  assert.doesNotMatch(
+    await readFile(path.join(directory, "b1", "memory", "MEMORY.md"), "utf8"),
+    /alpha/,
+  );
+
+  // Reserved and invalid topics return readable errors.
+  assert.match(
+    (
+      await b1.call("memory_write", {
+        content: "nope",
+        summary: "nope",
+        topic: "MEMORY.md",
+      })
+    ).error,
+    /maintained automatically/,
+  );
+  assert.match(
+    (
+      await b1.call("memory_write", {
+        content: "nope",
+        summary: "nope",
+        topic: "../AGENTS",
+      })
+    ).error,
+    /Invalid topic/,
+  );
+
+  // Ended turn writes nothing.
+  b1.controller.abort();
+  assert.match(
+    (
+      await b1.call("memory_write", {
+        content: "late",
+        summary: "late",
+        topic: "late",
+      })
+    ).error,
+    /no longer active/,
   );
 });
