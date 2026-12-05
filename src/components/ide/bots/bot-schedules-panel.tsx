@@ -2,10 +2,20 @@
 // own, what it does then, and Run now. What its runs came to is on its
 // Activity tab (bot-activity.tsx). The times shown and previewed follow the
 // same rules the Host fires by (electron/shared/bot-schedule-times.js).
-import { Ellipsis, Pencil, Play, Plus } from "lucide-react";
+import { Ellipsis, Pencil, Play, Plus, Trash2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { type FormEvent, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -18,6 +28,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
@@ -223,10 +234,13 @@ const SchedulesView = ({
   onEdit: (schedule: BotSchedule | "new") => void;
 }) => {
   const t = useTranslations("bots");
+  const commonT = useTranslations("common");
   const version = useBotSchedulesVersion(hostId, botId);
   const [schedules, setSchedules] = useState<BotSchedule[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<BotSchedule | null>(null);
+  const [deletingBusy, setDeletingBusy] = useState(false);
   const summary = useSummary();
   const formatTime = useFormatTime();
   const failureText = useFailureText();
@@ -285,6 +299,22 @@ const SchedulesView = ({
       });
     } finally {
       setBusyId(null);
+    }
+  };
+
+  const confirmDelete = async () => {
+    if (!deleting || deletingBusy) return;
+    setDeletingBusy(true);
+    try {
+      await apiClient.removeBotSchedule({ id: deleting.id }, { hostId });
+      setDeleting(null);
+      refresh();
+    } catch (cause) {
+      toast.error(t("unableToDeleteSchedule"), {
+        description: failureText(cause),
+      });
+    } finally {
+      setDeletingBusy(false);
     }
   };
 
@@ -381,6 +411,14 @@ const SchedulesView = ({
                       <Pencil className="size-4" />
                       {t("editScheduleEllipsis")}
                     </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      onClick={() => setDeleting(schedule)}
+                      variant="destructive"
+                    >
+                      <Trash2 className="size-4" />
+                      {commonT("delete")}
+                    </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
               </div>
@@ -388,6 +426,36 @@ const SchedulesView = ({
           ))}
         </ul>
       ) : null}
+      <AlertDialog
+        onOpenChange={(open) => {
+          if (!open && !deletingBusy) setDeleting(null);
+        }}
+        open={deleting !== null}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t("deleteSchedule")}</AlertDialogTitle>
+            {deleting ? (
+              <AlertDialogDescription>
+                {summary(deleting)}
+              </AlertDialogDescription>
+            ) : null}
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deletingBusy}>
+              {commonT("cancel")}
+            </AlertDialogCancel>
+            <AlertDialogAction
+              disabled={deletingBusy}
+              onClick={() => void confirmDelete()}
+              variant="destructive"
+            >
+              {deletingBusy ? <Spinner className="size-4" /> : null}
+              {commonT("delete")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 };
@@ -411,7 +479,7 @@ const ScheduleForm = ({
   const weekdays = useWeekdayNames();
   const formatTime = useFormatTime();
   const [draft, setDraft] = useState<Draft>(() => draftOf(schedule));
-  const [busy, setBusy] = useState<"save" | "delete" | null>(null);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) =>
     setDraft((current) => ({ ...current, [key]: value }));
@@ -441,7 +509,7 @@ const ScheduleForm = ({
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (invalid || promptMissing || busy) return;
-    setBusy("save");
+    setBusy(true);
     setError(null);
     const fields = {
       kind,
@@ -466,21 +534,7 @@ const ScheduleForm = ({
       onSaved();
     } catch (cause) {
       setError(failureText(cause) || t("unableToSaveSchedule"));
-      setBusy(null);
-    }
-  };
-
-  const remove = async () => {
-    if (!schedule || busy) return;
-    setBusy("delete");
-    try {
-      await apiClient.removeBotSchedule({ id: schedule.id }, { hostId });
-      onSaved();
-    } catch (cause) {
-      toast.error(t("unableToDeleteSchedule"), {
-        description: failureText(cause),
-      });
-      setBusy(null);
+      setBusy(false);
     }
   };
 
@@ -662,37 +716,22 @@ const ScheduleForm = ({
         </p>
       ) : null}
 
-      <DialogFooter className="sm:justify-between">
-        {schedule ? (
-          <Button
-            disabled={busy !== null}
-            onClick={() => void remove()}
-            type="button"
-            variant="destructive"
-          >
-            {busy === "delete" ? <Spinner className="size-4" /> : null}
-            {t("deleteSchedule")}
-          </Button>
-        ) : (
-          <span />
-        )}
-        <div className="flex gap-2">
-          <Button
-            disabled={busy !== null}
-            onClick={onCancel}
-            type="button"
-            variant="ghost"
-          >
-            {t("cancel")}
-          </Button>
-          <Button
-            disabled={busy !== null || Boolean(invalid) || promptMissing}
-            type="submit"
-          >
-            {busy === "save" ? <Spinner className="size-4" /> : null}
-            {busy === "save" ? t("saving") : t("save")}
-          </Button>
-        </div>
+      <DialogFooter>
+        <Button
+          disabled={busy}
+          onClick={onCancel}
+          type="button"
+          variant="ghost"
+        >
+          {t("cancel")}
+        </Button>
+        <Button
+          disabled={busy || Boolean(invalid) || promptMissing}
+          type="submit"
+        >
+          {busy ? <Spinner className="size-4" /> : null}
+          {busy ? t("saving") : t("save")}
+        </Button>
       </DialogFooter>
     </form>
   );
