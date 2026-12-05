@@ -23,7 +23,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Spinner } from "@/components/ui/spinner";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useProjectGitStatus } from "@/hooks/use-project-git-status";
 import type { ProjectGitStatusEntry } from "@/types/ide";
 import { getProjectHostId } from "../../../../electron/shared/persisted-state-codec.js";
@@ -284,35 +284,33 @@ const GitChangesImpl = ({
           </Button>
         ) : null}
 
-        <Tabs
-          value={diffViewMode}
-          onValueChange={(value) => {
+        <ToggleGroup
+          aria-label={`${panelsT("unifiedDiff")} / ${panelsT("splitDiff")}`}
+          onValueChange={(groupValue) => {
+            // Pressing the selected item would clear the group; one mode is always chosen.
+            const [value] = groupValue;
             if (value === "unified" || value === "split") {
               setDiffViewMode(value);
             }
           }}
+          size="sm"
+          value={[diffViewMode]}
         >
-          <TabsList
-            aria-label={`${panelsT("unifiedDiff")} / ${panelsT("splitDiff")}`}
+          <ToggleGroupItem
+            aria-label={panelsT("unifiedDiff")}
+            title={panelsT("unifiedDiff")}
+            value="unified"
           >
-            <TabsTrigger
-              value="unified"
-              aria-label={panelsT("unifiedDiff")}
-              title={panelsT("unifiedDiff")}
-              className="w-7 px-0"
-            >
-              <Rows3 className="size-3.5" />
-            </TabsTrigger>
-            <TabsTrigger
-              value="split"
-              aria-label={panelsT("splitDiff")}
-              title={panelsT("splitDiff")}
-              className="w-7 px-0"
-            >
-              <Columns2 className="size-3.5" />
-            </TabsTrigger>
-          </TabsList>
-        </Tabs>
+            <Rows3 />
+          </ToggleGroupItem>
+          <ToggleGroupItem
+            aria-label={panelsT("splitDiff")}
+            title={panelsT("splitDiff")}
+            value="split"
+          >
+            <Columns2 />
+          </ToggleGroupItem>
+        </ToggleGroup>
 
         <WordWrapToggle
           onPressedChange={handleWordWrapChange}

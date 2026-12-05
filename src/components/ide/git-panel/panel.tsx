@@ -1,7 +1,7 @@
 import { useTranslations } from "next-intl";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { Spinner } from "@/components/ui/spinner";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
 import type { GitPanelTab, ProjectConfig } from "@/types/ide";
 import { getProjectHostId } from "../../../../electron/shared/persisted-state-codec.js";
@@ -87,7 +87,9 @@ export const GitPanel = ({
   }, [active, bumpProjectGitRefreshKey, projectId, tab]);
 
   const handleTabChange = useCallback(
-    (value: unknown) => {
+    (groupValue: unknown[]) => {
+      // Pressing the selected view would clear the group; one view is always shown.
+      const [value] = groupValue;
       if (isGitPanelTab(value)) {
         setProjectGitPanelTab(projectId, value);
       }
@@ -118,11 +120,7 @@ export const GitPanel = ({
 
   return (
     <GitPanelHeaderSlotContext.Provider value={headerSlot}>
-      <Tabs
-        className="h-full min-h-0 gap-0"
-        onValueChange={handleTabChange}
-        value={tab}
-      >
+      <div className="flex h-full min-h-0 flex-col">
         <div className="flex min-h-[50px] shrink-0 items-center gap-2 border-b border-surface-200 bg-surface-50 px-3 py-2 dark:border-surface-800 dark:bg-surface-900">
           <RightPanelHeaderIconButton
             icon={SourceControlIcon}
@@ -131,13 +129,21 @@ export const GitPanel = ({
           <span className="mr-2 shrink-0 whitespace-nowrap font-medium text-sm">
             {gitT("title")}
           </span>
-          <TabsList aria-label={gitT("views")} className="min-w-0">
-            <TabsTrigger value="changes">{commonT("changes")}</TabsTrigger>
-            <TabsTrigger value="log">{gitT("log")}</TabsTrigger>
-            <TabsTrigger value="pull-request">
+          <ToggleGroup
+            aria-label={gitT("views")}
+            className="min-w-0"
+            onValueChange={handleTabChange}
+            size="sm"
+            value={[tab]}
+          >
+            <ToggleGroupItem value="changes">
+              {commonT("changes")}
+            </ToggleGroupItem>
+            <ToggleGroupItem value="log">{gitT("log")}</ToggleGroupItem>
+            <ToggleGroupItem value="pull-request">
               {gitT("pullRequest")}
-            </TabsTrigger>
-          </TabsList>
+            </ToggleGroupItem>
+          </ToggleGroup>
           <div className="ml-auto flex shrink-0 items-center gap-1">
             <div className="contents" ref={setHeaderSlot} />
             {onToggleExpanded ? (
@@ -154,22 +160,20 @@ export const GitPanel = ({
         >
           {GIT_PANEL_TABS.map((value) =>
             visitedTabs.has(value) ? (
-              <TabsContent
+              <div
                 className={cn(
                   // Text inherits, as in the other right-panel views.
                   "absolute inset-0 min-h-0 text-[length:inherit]",
                   tab !== value && "hidden",
                 )}
-                keepMounted
                 key={value}
-                value={value}
               >
                 {renderTab(value)}
-              </TabsContent>
+              </div>
             ) : null,
           )}
         </div>
-      </Tabs>
+      </div>
     </GitPanelHeaderSlotContext.Provider>
   );
 };

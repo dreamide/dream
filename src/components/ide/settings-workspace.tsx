@@ -50,7 +50,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { APP_LOCALES, type AppLocale, LOCALE_LABELS } from "@/i18n/config";
 import { forgetHomeConnection } from "@/lib/connections/forget";
 import { getClientPlatform } from "@/lib/connections/platform";
@@ -801,33 +801,33 @@ export const SettingsWorkspace = () => {
                       description={themeT("themeDescription")}
                       label={themeT("theme")}
                     >
-                      <Tabs
-                        className="w-full"
-                        onValueChange={(value) => {
+                      <ToggleGroup
+                        aria-label={themeT("theme")}
+                        // Equal columns sized to the widest label.
+                        className="inline-grid auto-cols-fr grid-flow-col"
+                        onValueChange={(groupValue) => {
+                          // Pressing the selected item would clear the group;
+                          // a theme must always be chosen, so ignore that.
+                          const [value] = groupValue;
                           if (value) {
                             setTheme(value);
                           }
                         }}
-                        value={themeMounted ? (theme ?? "dark") : "dark"}
+                        value={[themeMounted ? (theme ?? "dark") : "dark"]}
                       >
-                        <TabsList
-                          className="w-full justify-start"
-                          id="theme-tabs"
-                        >
-                          <TabsTrigger value="system">
-                            <Monitor className="size-4" />
-                            {themeT("system")}
-                          </TabsTrigger>
-                          <TabsTrigger value="light">
-                            <Sun className="size-4" />
-                            {themeT("light")}
-                          </TabsTrigger>
-                          <TabsTrigger value="dark">
-                            <Moon className="size-4" />
-                            {themeT("dark")}
-                          </TabsTrigger>
-                        </TabsList>
-                      </Tabs>
+                        <ToggleGroupItem value="system">
+                          <Monitor />
+                          {themeT("system")}
+                        </ToggleGroupItem>
+                        <ToggleGroupItem value="light">
+                          <Sun />
+                          {themeT("light")}
+                        </ToggleGroupItem>
+                        <ToggleGroupItem value="dark">
+                          <Moon />
+                          {themeT("dark")}
+                        </ToggleGroupItem>
+                      </ToggleGroup>
                     </SettingsControlRow>
 
                     <SettingsControlRow
