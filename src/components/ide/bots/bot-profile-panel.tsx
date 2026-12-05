@@ -1,168 +1,91 @@
-// A Bot's profile, in its right panel (bot-panels.ts): who it is, with
-// one tab each for what it did and told its user (bot-activity.tsx), when
-// it works on its own (bot-schedules-panel.tsx), what it remembers
-// (bot-memory-panel.tsx) and its settings (bot-settings.tsx). A tab mounts
-// when first shown and keeps what was typed in it while another is shown;
-// it reads only while it is on screen.
-import { Bot } from "lucide-react";
+// Each of a Bot's right-panel views (bot-panels.ts): activity
+// (bot-activity.tsx), schedules (bot-schedules-panel.tsx) and memory
+// (bot-memory-panel.tsx), framed with its matching right-rail icon and title.
+import { Activity, Brain, Clock } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { type ReactNode, useCallback, useState } from "react";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { cn } from "@/lib/utils";
+import type { ComponentType } from "react";
+import type { BotPanelView } from "@/types/ide";
+import { AppShellPlaceholder } from "../ide-helpers";
 import { BotActivityTab } from "./bot-activity";
 import { type HostBot, useBotOfProject } from "./bot-catalog";
-import { useBotUnread } from "./bot-inbox";
 import { BotMemoryTab } from "./bot-memory-panel";
 import { BotPanelFrame, type BotPanelProps } from "./bot-panel-frame";
-import {
-  BOT_PROFILE_TABS,
-  type BotProfileTab,
-  botProfileKey,
-  useBotProfile,
-  useBotProfileTab,
-} from "./bot-panels";
 import { BotSchedulesTab } from "./bot-schedules-panel";
-import { BotSettingsTab } from "./bot-settings";
 
-const isProfileTab = (value: unknown): value is BotProfileTab =>
-  BOT_PROFILE_TABS.includes(value as BotProfileTab);
+const VIEW_META: Record<
+  BotPanelView,
+  {
+    icon: ComponentType<{ className?: string }>;
+    titleKey: "activity" | "schedules" | "memory";
+  }
+> = {
+  botActivity: { icon: Activity, titleKey: "activity" },
+  botMemory: { icon: Brain, titleKey: "memory" },
+  botSchedules: { icon: Clock, titleKey: "schedules" },
+};
 
-export const BotProfilePanel = ({
+export const BotPanel = ({
   active,
   expanded,
   onClosePanel,
   onToggleExpanded,
   project,
-}: BotPanelProps) => {
+  view,
+}: BotPanelProps & { view: BotPanelView }) => {
   const t = useTranslations("bots");
   const bot = useBotOfProject(project.id);
+  const { icon, titleKey } = VIEW_META[view];
+  const title = t(titleKey);
+
   if (!bot) {
     return (
       <BotPanelFrame
         expanded={expanded}
-        icon={Bot}
+        icon={icon}
         onClosePanel={onClosePanel}
         onToggleExpanded={onToggleExpanded}
-        title={t("profile")}
+        title={title}
       >
-        <p className="p-3 text-muted-foreground text-sm">{t("botGone")}</p>
+        <AppShellPlaceholder message={t("botGone")} />
       </BotPanelFrame>
     );
   }
-  return (
-    <BotProfile
-      active={active}
-      bot={bot}
-      expanded={expanded}
-      // Another Bot's profile starts over, with nothing typed in this one.
-      key={botProfileKey(bot.hostId, bot.id)}
-      onClosePanel={onClosePanel}
-      onToggleExpanded={onToggleExpanded}
-      project={project}
-    />
-  );
-};
-
-const BotProfile = ({
-  active,
-  bot,
-  expanded,
-  onClosePanel,
-  onToggleExpanded,
-  project,
-}: BotPanelProps & { bot: HostBot }) => {
-  const t = useTranslations("bots");
-  const tab = useBotProfileTab(bot.hostId, bot.id);
-  const setTab = useBotProfile((state) => state.setTab);
-  const unread = useBotUnread(bot.hostId, bot.id);
-  const shown = (of: BotProfileTab) => active && tab === of;
-  const [visited, setVisited] = useState<ReadonlySet<BotProfileTab>>(
-    () => new Set([tab]),
-  );
-  if (!visited.has(tab)) setVisited(new Set(visited).add(tab));
-
-  const handleTabChange = useCallback(
-    (groupValue: unknown[]) => {
-      // Pressing the selected tab would clear the group; one tab is always shown.
-      const [value] = groupValue;
-      if (isProfileTab(value)) setTab(bot.hostId, bot.id, value);
-    },
-    [bot.hostId, bot.id, setTab],
-  );
-
-  const labels: Record<BotProfileTab, ReactNode> = {
-    activity: (
-      <>
-        {t("activity")}
-        {unread > 0 ? (
-          <span
-            className="min-w-4 rounded-full bg-primary px-1 text-center font-medium text-[10px] text-primary-foreground leading-4"
-            title={t("unreadCount", { count: unread })}
-          >
-            <span aria-hidden>{unread > 99 ? "99+" : unread}</span>
-            <span className="sr-only">
-              {t("unreadCount", { count: unread })}
-            </span>
-          </span>
-        ) : null}
-      </>
-    ),
-    memory: t("memory"),
-    schedules: t("schedules"),
-    settings: t("settings"),
-  };
-
-  const renderTab = (value: BotProfileTab) => {
-    if (value === "activity") {
-      return <BotActivityTab active={shown("activity")} bot={bot} />;
-    }
-    if (value === "schedules") {
-      return <BotSchedulesTab active={shown("schedules")} bot={bot} />;
-    }
-    if (value === "memory") {
-      return (
-        <BotMemoryTab
-          active={shown("memory")}
-          name={bot.name}
-          project={project}
-        />
-      );
-    }
-    return <BotSettingsTab bot={bot} />;
-  };
 
   return (
     <BotPanelFrame
       expanded={expanded}
-      icon={Bot}
+      icon={icon}
       onClosePanel={onClosePanel}
       onToggleExpanded={onToggleExpanded}
-      tabs={
-        <ToggleGroup
-          aria-label={t("profile")}
-          className="min-w-0"
-          onValueChange={handleTabChange}
-          size="sm"
-          value={[tab]}
-        >
-          {BOT_PROFILE_TABS.map((value) => (
-            <ToggleGroupItem key={value} value={value}>
-              {labels[value]}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
-      }
-      title={bot.name}
+      title={title}
     >
-      <div className="@container p-3">
-        {BOT_PROFILE_TABS.map((value) =>
-          visited.has(value) ? (
-            <div className={cn(tab !== value && "hidden")} key={value}>
-              {renderTab(value)}
-            </div>
-          ) : null,
-        )}
+      {/* Another Bot starts over, with nothing typed in this one. */}
+      <div
+        className="@container flex min-h-full flex-col p-3"
+        key={`${bot.hostId}:${bot.id}`}
+      >
+        <BotPanelBody active={active} bot={bot} project={project} view={view} />
       </div>
     </BotPanelFrame>
   );
+};
+
+const BotPanelBody = ({
+  active,
+  bot,
+  project,
+  view,
+}: {
+  active: boolean;
+  bot: HostBot;
+  project: BotPanelProps["project"];
+  view: BotPanelView;
+}) => {
+  if (view === "botActivity") {
+    return <BotActivityTab active={active} bot={bot} />;
+  }
+  if (view === "botSchedules") {
+    return <BotSchedulesTab active={active} bot={bot} />;
+  }
+  return <BotMemoryTab active={active} name={bot.name} project={project} />;
 };

@@ -14,7 +14,11 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { getModelOptionsForProvider } from "@/lib/ide-defaults";
-import type { BotPermissionLimit, ReasoningEffort } from "@/types/ide";
+import type {
+  BotPermissionLimit,
+  ModelSpeed,
+  ReasoningEffort,
+} from "@/types/ide";
 import { PERMISSION_MODE_OPTIONS } from "../chat/permission-selector";
 import { useIdeStore } from "../ide-store";
 import { ALL_PROVIDERS } from "../ide-types";
@@ -30,6 +34,7 @@ export interface BotFormState {
   name: string;
   hostId: string;
   model: string;
+  modelSpeed: ModelSpeed;
   reasoningEffort: ReasoningEffort | null;
   permissionLimit: BotPermissionLimit;
   instructions: string;
@@ -112,17 +117,17 @@ export const BotSharedFields = ({
         <ModelSelectionControl
           groups={groups}
           id={`${idPrefix}-model`}
-          showSpeed={false}
           onChange={(next) =>
             setForm((current) => ({
               ...current,
               model: next.model,
+              modelSpeed: next.modelSpeed,
               reasoningEffort: next.reasoningEffort,
             }))
           }
           value={{
             model: form.model,
-            modelSpeed: "standard",
+            modelSpeed: form.modelSpeed,
             reasoningEffort: form.reasoningEffort,
           }}
         />
@@ -167,9 +172,6 @@ export const BotSharedFields = ({
             ))}
           </SelectContent>
         </Select>
-        <p className="text-muted-foreground text-xs">
-          {t("permissionLimitDescription")}
-        </p>
       </div>
       <div className="space-y-2">
         <Label htmlFor={`${idPrefix}-instructions`}>{t("instructions")}</Label>
@@ -186,9 +188,6 @@ export const BotSharedFields = ({
           placeholder={t("instructionsPlaceholder")}
           value={form.instructions}
         />
-        <p className="text-muted-foreground text-xs">
-          {t("instructionsDescription")}
-        </p>
       </div>
     </>
   );

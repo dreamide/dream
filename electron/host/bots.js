@@ -7,6 +7,7 @@ import {
   forgetProjectDirectory,
   releaseProjectDirectory,
 } from "../api/project-resources.js";
+import { normalizeModelSpeed } from "../shared/model-selection.js";
 import {
   createBotHome,
   instructionsFromAgentsFile,
@@ -134,8 +135,8 @@ export function createBotService({
      * Creates a Bot: its home (with its instructions), then its Project,
      * home chat and record in one write. A failed write removes the home.
      * @param {{ name: string, provider: string, model: string,
-     *   reasoningEffort?: string | null, permissionLimit?: string,
-     *   instructions?: string, avatar?: object,
+     *   modelSpeed?: string, reasoningEffort?: string | null,
+     *   permissionLimit?: string, instructions?: string, avatar?: object,
      *   mcpServers?: object[] }} input
      * @param {{ origin?: string | null }} [options]
      */
@@ -144,6 +145,7 @@ export function createBotService({
       const projectId = createId();
       const chatId = createId();
       const name = input.name.trim();
+      const modelSpeed = normalizeModelSpeed(input.modelSpeed);
       const permissionLimit =
         input.permissionLimit ?? DEFAULT_BOT_PERMISSION_LIMIT;
       const home = await createBotHome({
@@ -163,6 +165,7 @@ export function createBotService({
               id: botId,
               mcpServers: input.mcpServers ?? [],
               model: input.model,
+              modelSpeed,
               name,
               permissionLimit,
               provider: input.provider,
@@ -172,6 +175,7 @@ export function createBotService({
               createdAt,
               id: chatId,
               model: input.model,
+              modelSpeed,
               permissionMode: permissionLimit,
               projectId,
               provider: input.provider,
@@ -183,7 +187,7 @@ export function createBotService({
               browserUrl: "",
               id: projectId,
               model: input.model,
-              modelSpeed: "standard",
+              modelSpeed,
               name,
               path: home.path,
               provider: input.provider,

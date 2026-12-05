@@ -120,6 +120,13 @@
       "when": 1796285234390,
       "tag": "0016_bot_notifications",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1796441889214,
+      "tag": "0017_bot_model_speed",
+      "breakpoints": true
     }
   ]
 }

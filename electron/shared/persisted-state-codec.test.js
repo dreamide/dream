@@ -134,6 +134,22 @@ test("decode opens the Git view for the retired changes view", () => {
   assert.equal(decoded.projects[0].ui.rightPanelView, "git");
 });
 
+test("decode opens Bot activity for retired Bot views and keeps current Bot views", () => {
+  for (const retired of ["botProfile", "botSettings"]) {
+    const decoded = decodePersistedState({
+      projects: [createRawProject({ ui: { rightPanelView: retired } })],
+    });
+    assert.equal(decoded.projects[0].ui.rightPanelView, "botActivity");
+  }
+
+  for (const view of ["botActivity", "botSchedules", "botMemory"]) {
+    const decoded = decodePersistedState({
+      projects: [createRawProject({ ui: { rightPanelView: view } })],
+    });
+    assert.equal(decoded.projects[0].ui.rightPanelView, view);
+  }
+});
+
 test("decode reads the retired panelVisibility and previewUrl fields", () => {
   const decoded = decodePersistedState({
     projects: [

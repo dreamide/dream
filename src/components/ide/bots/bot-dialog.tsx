@@ -1,7 +1,6 @@
-// Creating a Bot: where it lives, what it starts from, its name, model,
-// permission limit and instructions. Mounted once in the shell; opened
-// through bot-dialog-state.ts. A Bot's settings are its profile's Settings
-// tab (bot-settings.tsx).
+// Creating or editing a Bot: where it lives, what it starts from, its name,
+// model, permission limit and instructions. Mounted once in the shell; opened
+// through bot-dialog-state.ts.
 import { useTranslations } from "next-intl";
 import { type FormEvent, useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -39,6 +38,7 @@ import {
   providerOf,
   useModelGroups,
 } from "./bot-fields";
+import { EditBotForm } from "./bot-settings";
 import { BOT_TEMPLATES, type BotTemplateId } from "./bot-templates";
 
 /** Where a Bot can be created: every ready Host (the Chat rule). */
@@ -80,8 +80,15 @@ export const BotDialog = () => {
       open={target !== null}
     >
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-xl sm:p-8">
-        {target ? (
+        {target?.kind === "create" ? (
           <CreateBotForm onCancel={close} onDone={closeIfStill(target)} />
+        ) : target?.kind === "edit" ? (
+          <EditBotForm
+            bot={target.bot}
+            key={`${target.bot.hostId}:${target.bot.id}`}
+            onCancel={close}
+            onDone={closeIfStill(target)}
+          />
         ) : null}
       </DialogContent>
     </Dialog>
@@ -109,6 +116,7 @@ const CreateBotForm = ({
       hostId: LOCAL_HOST_ID,
       instructions: "",
       model,
+      modelSpeed: settings.defaultModelSpeed,
       name: "",
       permissionLimit: "auto-accept-edits",
       reasoningEffort: settings.defaultReasoningEffort,
@@ -130,6 +138,7 @@ const CreateBotForm = ({
       const { shown } = await botActions.create(form.hostId, {
         instructions: form.instructions,
         model: form.model,
+        modelSpeed: form.modelSpeed,
         name,
         permissionLimit: form.permissionLimit,
         provider,
@@ -161,7 +170,6 @@ const CreateBotForm = ({
         <DialogTitle className="text-base leading-6">
           {t("createTitle")}
         </DialogTitle>
-        <DialogDescription>{t("createDescription")}</DialogDescription>
       </DialogHeader>
       <div className="space-y-2">
         <Label htmlFor="new-bot-template">{t("template")}</Label>

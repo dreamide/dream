@@ -1,4 +1,12 @@
-import { Bot, Files, Globe, Inbox, TerminalSquare } from "lucide-react";
+import {
+  Activity,
+  Brain,
+  Clock,
+  Files,
+  Globe,
+  Inbox,
+  TerminalSquare,
+} from "lucide-react";
 import { useTranslations } from "next-intl";
 import { memo } from "react";
 import { hasDesktopApi } from "@/lib/electron";
@@ -11,8 +19,9 @@ export interface WorkspaceRightRailProps {
   active: boolean;
   /**
    * For a Bot's Project, whether it has unread notifications: its rail
-   * holds its profile, and its browser while it has a page open there,
-   * instead of the Project's files, terminal, Git and stash.
+   * holds its activity, schedules and memory, and its browser while it has
+   * a page open there, instead of the Project's files, terminal, Git and
+   * stash.
    */
   botUnread: boolean | null;
   browserHiddenWithActiveTab: boolean;
@@ -54,12 +63,26 @@ const WorkspaceRightRailImpl = ({
     return (
       <aside className="relative z-20 flex w-12 shrink-0 flex-col items-center gap-1 py-2">
         <WorkspaceNavButton
-          active={rightVisible && rightPanelView === "botProfile"}
+          active={rightVisible && rightPanelView === "botActivity"}
           accent={botUnread}
-          onClick={() => onSelectRightPanelView("botProfile")}
-          title={botsT("profile")}
+          onClick={() => onSelectRightPanelView("botActivity")}
+          title={botsT("activity")}
         >
-          <Bot className="size-4" />
+          <Activity className="size-4" />
+        </WorkspaceNavButton>
+        <WorkspaceNavButton
+          active={rightVisible && rightPanelView === "botSchedules"}
+          onClick={() => onSelectRightPanelView("botSchedules")}
+          title={botsT("schedules")}
+        >
+          <Clock className="size-4" />
+        </WorkspaceNavButton>
+        <WorkspaceNavButton
+          active={rightVisible && rightPanelView === "botMemory"}
+          onClick={() => onSelectRightPanelView("botMemory")}
+          title={botsT("memory")}
+        >
+          <Brain className="size-4" />
         </WorkspaceNavButton>
         {hasDesktopApi() && (browserShown || browserHiddenWithActiveTab) ? (
           <WorkspaceNavButton

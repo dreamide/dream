@@ -10,6 +10,7 @@ const bot = (id: string, createdAt: string, extra = {}): BotRecord => ({
   id,
   mcpServers: [],
   model: "gpt-5",
+  modelSpeed: "standard",
   name: id,
   permissionLimit: "auto-accept-edits",
   projectId: `${id}-project`,

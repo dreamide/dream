@@ -1,0 +1,1 @@
+ALTER TABLE `bots` ADD `model_speed` text DEFAULT 'standard' NOT NULL;

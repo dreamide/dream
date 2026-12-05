@@ -27,6 +27,7 @@ const providerSchema = z.enum([
   "grok",
   "antigravity",
 ]);
+const modelSpeedSchema = z.enum(["standard", "fast"]);
 const reasoningEffortSchema = z
   .enum(["low", "medium", "high", "xhigh", "max"])
   .nullable();
@@ -45,6 +46,7 @@ export const botCreateRequestSchema = z.object({
   name: nameSchema,
   provider: providerSchema,
   model: z.string().min(1),
+  modelSpeed: modelSpeedSchema.optional(),
   reasoningEffort: reasoningEffortSchema.optional(),
   permissionLimit: z.enum(BOT_PERMISSION_LIMITS).optional(),
   instructions: z.string().max(20_000).optional(),
@@ -57,6 +59,7 @@ export const botUpdateRequestSchema = z.object({
   name: nameSchema.optional(),
   provider: providerSchema.optional(),
   model: z.string().min(1).optional(),
+  modelSpeed: modelSpeedSchema.optional(),
   reasoningEffort: reasoningEffortSchema.optional(),
   permissionLimit: z.enum(BOT_PERMISSION_LIMITS).optional(),
   instructions: z.string().max(20_000).optional(),

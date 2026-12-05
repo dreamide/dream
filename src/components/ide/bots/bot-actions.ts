@@ -8,6 +8,7 @@ import { apiClient } from "@/lib/api-client";
 import type {
   BotPermissionLimit,
   BotRecord,
+  ModelSpeed,
   ReasoningEffort,
 } from "@/types/ide";
 import { useIdeStore } from "../ide-store";
@@ -18,6 +19,7 @@ export interface BotFields {
   name: string;
   provider: BotRecord["provider"];
   model: string;
+  modelSpeed: ModelSpeed;
   reasoningEffort: ReasoningEffort | null;
   permissionLimit: BotPermissionLimit;
   instructions: string;

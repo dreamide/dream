@@ -269,12 +269,15 @@ const isRightPanelView = (value) =>
   value === "terminal" ||
   value === "stash" ||
   value === "git" ||
-  value === "botProfile";
+  value === "botActivity" ||
+  value === "botSchedules" ||
+  value === "botMemory";
 
 /**
  * The saved right-panel view, or the default. The pull request and changes
  * views became tabs of the Git view, so a saved "pull-requests" or "changes"
- * opens Git (whose first tab is the changes).
+ * opens Git (whose first tab is the changes). The retired "botProfile" and
+ * "botSettings" views open Bot activity (settings moved to a dialog).
  *
  * @param {unknown} value
  * @returns {RightPanelView}
@@ -282,6 +285,9 @@ const isRightPanelView = (value) =>
 const normalizeRightPanelView = (value) => {
   if (value === "pull-requests" || value === "changes") {
     return "git";
+  }
+  if (value === "botProfile" || value === "botSettings") {
+    return "botActivity";
   }
   return isRightPanelView(value) ? value : DEFAULT_PROJECT_UI.rightPanelView;
 };

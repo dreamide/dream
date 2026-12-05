@@ -1272,7 +1272,7 @@
   "bots": {
     "activity": "Actividad",
     "activityDescription": "Lo que {name} ha hecho y te ha dicho, lo más reciente primero. Al abrirla, todo lo que contiene se marca como leído.",
-    "activityEmpty": "Nada todavía. Aquí aparecen sus ejecuciones y todo lo que te diga.",
+    "activityEmpty": "Aún no hay actividad.",
     "backTo": "Volver a {name}",
     "botActions": "Acciones de {name}",
     "botGone": "Este bot ya no existe.",

@@ -1272,7 +1272,7 @@
   "bots": {
     "activity": "Hoạt động",
     "activityDescription": "Những gì {name} đã làm và báo cho bạn, mới nhất trước. Mở mục này sẽ đánh dấu tất cả là đã đọc.",
-    "activityEmpty": "Chưa có gì. Các lần chạy và mọi điều bot báo cho bạn sẽ hiện ở đây.",
+    "activityEmpty": "Chưa có hoạt động nào.",
     "backTo": "Quay lại {name}",
     "botActions": "Thao tác cho {name}",
     "botGone": "Bot này không còn tồn tại.",

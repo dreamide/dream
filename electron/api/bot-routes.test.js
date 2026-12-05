@@ -462,18 +462,23 @@ test("a new model for a bot is its project's model, which new chats start on", a
   const { call, catalog, events } = await setup();
   const { bot } = (await call("/api/bots", createInput)).body;
 
-  await call("/api/bots/update", {
-    id: bot.id,
-    model: "claude-opus-4-1",
-    provider: "anthropic",
-    reasoningEffort: "high",
-  });
+  const updated = (
+    await call("/api/bots/update", {
+      id: bot.id,
+      model: "claude-opus-4-1",
+      modelSpeed: "fast",
+      provider: "anthropic",
+      reasoningEffort: "high",
+    })
+  ).body.bot;
+  assert.equal(updated.modelSpeed, "fast");
 
   const project = (await catalog.list()).projects.find(
     ({ id }) => id === bot.projectId,
   );
   assert.equal(project.provider, "anthropic");
   assert.equal(project.model, "claude-opus-4-1");
+  assert.equal(project.modelSpeed, "fast");
   assert.equal(project.reasoningEffort, "high");
   const changed = events.filter(({ kind }) => kind === "changes").at(-1);
   assert.equal(changed.projects[0].model, "claude-opus-4-1");
@@ -481,6 +486,7 @@ test("a new model for a bot is its project's model, which new chats start on", a
   const homeChat = await catalog.getChat(bot.homeChatId);
   assert.equal(homeChat.provider, "anthropic");
   assert.equal(homeChat.model, "claude-opus-4-1");
+  assert.equal(homeChat.modelSpeed, "fast");
   assert.equal(homeChat.reasoningEffort, "high");
   assert.deepEqual(
     changed.chats.map(({ id }) => id),

@@ -234,6 +234,7 @@ export const bots = sqliteTable(
     avatar: text("avatar").notNull().default("{}"),
     provider: text("provider").notNull(),
     model: text("model").notNull(),
+    modelSpeed: text("model_speed").notNull().default("standard"),
     reasoningEffort: text("reasoning_effort"),
     permissionLimit: text("permission_limit")
       .notNull()

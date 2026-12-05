@@ -62,6 +62,7 @@ const bot = (id: string): BotRecord =>
     id,
     mcpServers: [],
     model: "m",
+    modelSpeed: "standard",
     name: `Bot ${id}`,
     permissionLimit: "auto-accept-edits",
     projectId: `${id}-p`,

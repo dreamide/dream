@@ -23,7 +23,7 @@ import type { BotNotification } from "@/types/ide";
 import { useIdeStore } from "../ide-store";
 import { playNotificationSound } from "../notification-sound";
 import { botCatalog, type HostBot } from "./bot-catalog";
-import { showBotProfile } from "./bot-panels";
+import { showBotPanel } from "./bot-panels";
 
 interface BotInboxState {
   /** Unread notifications, by `host:bot`. */
@@ -89,11 +89,11 @@ export const useBotInbox = create<BotInboxState>((set) => ({
 }));
 
 /**
- * Shows a Bot with its profile open on its activity, where its
- * notifications are. False when the Bot cannot be shown.
+ * Shows a Bot with its Activity view open, where its notifications are.
+ * False when the Bot cannot be shown.
  */
 export const showBotActivity = (hostId: string, botId: string) =>
-  showBotProfile(hostId, botId, "activity");
+  showBotPanel(hostId, botId, "botActivity");
 
 /**
  * What a Bot's notifications were last said to be, as one value that moves

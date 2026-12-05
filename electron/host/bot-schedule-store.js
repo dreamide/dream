@@ -6,6 +6,7 @@ import {
   checkBotSchedule,
   nextBotScheduleRun,
 } from "../shared/bot-schedule-times.js";
+import { normalizeModelSpeed } from "../shared/model-selection.js";
 import { chatToRow } from "../shared/persisted-state-codec.js";
 import { capBotPermission } from "./bot-permissions.js";
 import { loadChat } from "./catalog-store.js";
@@ -239,10 +240,12 @@ const startRun = (
   const permissionMode = schedule.permissionCeiling
     ? capBotPermission(schedule.permissionCeiling, bot.permission_limit)
     : bot.permission_limit;
+  const modelSpeed = normalizeModelSpeed(bot.model_speed);
   const chat = chatToRow({
     createdAt: now,
     id: ids.chatId,
     model: bot.model,
+    modelSpeed,
     permissionMode,
     projectId: project.id,
     provider: bot.provider,
@@ -282,7 +285,7 @@ const startRun = (
         role: "user",
       },
       model: bot.model,
-      modelSpeed: "standard",
+      modelSpeed,
       permissionMode,
       projectId: project.id,
       projectPath: project.path,

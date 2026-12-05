@@ -1272,7 +1272,7 @@
   "bots": {
     "activity": "アクティビティ",
     "activityDescription": "{name} が行ったことと通知した内容です（新しい順）。開くとすべて既読になります。",
-    "activityEmpty": "まだ何もありません。実行と、ボットからの通知がここに表示されます。",
+    "activityEmpty": "アクティビティはまだありません。",
     "backTo": "{name} に戻る",
     "botActions": "{name} の操作",
     "botGone": "このボットはもう存在しません。",

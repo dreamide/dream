@@ -153,19 +153,20 @@ finished a turn not yet seen, and unread count) beside the Bot's
 chat, laid out as the Code view lays out a Project's: the side nav opens
 the Bot's chat history (its home chat first, as its main chat, which is
 never pinned or archived, then its other chats) and starts a new chat, and the right rail holds its
-**Bot profile** (`bots/bot-profile-panel.tsx`), the right-panel view only a
-bot project has (`botProfile`; `bots/bot-panels.ts`), with the browser
-beside it only while the Bot has a page open there. A Bot's terminal,
+**Bot panels** (`bots/bot-profile-panel.tsx`), the right-panel views only a
+bot project has (`botActivity`, `botSchedules` and `botMemory`;
+`bots/bot-panels.ts`), with the browser
+beside them only while the Bot has a page open there. A Bot's terminal,
 files, Git and stash are not the user's to open, though its files and
 browser still open when something asks (a link to a file, the agent's
 browser). Its **Bot header** (`bots/bot-header.tsx`) names the Bot and its
 status, leads back to its home chat from another, and holds the menu of the
-chat on screen (edit, pin, archive) as every chat header does. The profile
-has one tab each for its **activity** (its runs and what it told its user,
-one timeline; `bots/bot-activity.tsx`), schedules, memory and settings.
-Whatever opens it (the right rail, the Bots sidebar's row menu, a
-notification) shows the Bot
-first, on the tab asked for. Menus hold actions only. The renderer's Bots,
+chat on screen (edit, pin, archive) as every chat header does. The Bot panels
+cover its **activity** (its runs and what it told its user,
+one timeline; `bots/bot-activity.tsx`), schedules and memory; its settings
+open in the Bot modal (`bots/bot-dialog.tsx`) from Edit or double-clicking
+the Bot. Whatever opens a Bot panel (the right rail, a notification) shows
+the Bot first, on the view asked for. Menus hold actions only. The renderer's Bots,
 per Host, are in `src/components/ide/bots/bot-catalog.ts`.
 
 **Bot memory** is the Markdown under the bot home's `memory/`: an index,

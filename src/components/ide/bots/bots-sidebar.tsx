@@ -33,13 +33,12 @@ import { useHostChoices } from "../ssh/use-host-choices";
 import { SIDEBAR_COLUMN_CLASS_NAME } from "../workspace/constants";
 import { type HostBot, useBots } from "./bot-catalog";
 import { BotDeleteDialog } from "./bot-delete-dialog";
-import { showCreateBotDialog } from "./bot-dialog-state";
+import { showCreateBotDialog, showEditBotDialog } from "./bot-dialog-state";
 import {
   botInboxKey,
   markBotNotificationsRead,
   useBotInbox,
 } from "./bot-inbox";
-import { useShowBotProfile } from "./bot-panels";
 import { useBotStatuses } from "./bot-status";
 import { BotStatusAvatar, useBotStatusLabel } from "./bot-status-avatar";
 
@@ -96,8 +95,8 @@ const useShowBot = () => {
 };
 
 /**
- * What can be done to a Bot from its row: start a chat with it, edit it
- * (its profile's Settings), mark what it told its user read, delete it.
+ * What can be done to a Bot from its row: start a chat with it, edit its
+ * settings, mark what it told its user read, delete it.
  */
 const BotRowMenuItems = ({
   bot,
@@ -111,7 +110,6 @@ const BotRowMenuItems = ({
   const t = useTranslations("bots");
   const workspaceT = useTranslations("workspace");
   const showBot = useShowBot();
-  const showProfile = useShowBotProfile();
   return (
     <>
       <DropdownMenuItem
@@ -124,9 +122,7 @@ const BotRowMenuItems = ({
         <MessageSquarePlus className="size-4" />
         {workspaceT("newChat")}
       </DropdownMenuItem>
-      <DropdownMenuItem
-        onClick={() => showProfile(bot.hostId, bot.id, "settings")}
-      >
+      <DropdownMenuItem onClick={() => showEditBotDialog(bot)}>
         <Pencil className="size-4" />
         {t("editBot")}
       </DropdownMenuItem>
@@ -281,6 +277,7 @@ const BotsSidebarImpl = ({ project, shown }: BotsSidebarProps) => {
                     void showBot(bot);
                     if (event.detail > 0) event.currentTarget.blur();
                   }}
+                  onDoubleClick={() => showEditBotDialog(bot)}
                   type="button"
                 >
                   <BotStatusAvatar

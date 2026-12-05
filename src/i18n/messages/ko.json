@@ -1272,7 +1272,7 @@
   "bots": {
     "activity": "활동",
     "activityDescription": "{name}이(가) 한 일과 알려 준 내용입니다(최신순). 열면 모두 읽음으로 표시됩니다.",
-    "activityEmpty": "아직 없습니다. 실행과 봇이 알려 주는 내용이 여기에 표시됩니다.",
+    "activityEmpty": "아직 활동이 없습니다.",
     "backTo": "{name}(으)로 돌아가기",
     "botActions": "{name} 작업",
     "botGone": "이 봇은 더 이상 존재하지 않습니다.",

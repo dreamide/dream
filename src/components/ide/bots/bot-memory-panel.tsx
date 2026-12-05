@@ -1,10 +1,10 @@
-// A Bot's memory, on its profile's Memory tab (GLOSSARY.md, Bot memory):
+// A Bot's memory, on its Memory right-panel view (GLOSSARY.md, Bot memory):
 // the index, memory/MEMORY.md, and the topic files the Bot keeps beside it,
 // each read as Markdown and edited in place. The Bot writes them with its
 // own file tools, so this reads them as the Project's files and follows
 // their refreshes; a save is refused when the Bot changed the file since it
 // was opened.
-import { TriangleAlert } from "lucide-react";
+import { FileText, Pencil, TriangleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { type MouseEvent, useMemo, useState } from "react";
 import { MessageResponse } from "@/components/ai-elements/message";
@@ -115,6 +115,8 @@ export const BotMemoryTab = ({
   const shown = files.includes(selected) ? selected : MEMORY_INDEX;
   const topics = files.slice(1);
   const editing = edit?.file === shown ? edit : null;
+  const isIndex = shown === MEMORY_INDEX;
+  const shownTitle = isIndex ? t("memoryIndex") : memoryTopicName(shown);
 
   const file = useProjectResource(
     projectResourceKey("projectFileText", project.path, {
@@ -126,11 +128,13 @@ export const BotMemoryTab = ({
   const content = file.data?.content ?? null;
   const indexBytes = useMemo(
     () =>
-      shown === MEMORY_INDEX && content !== null
+      isIndex && content !== null
         ? new TextEncoder().encode(content).length
         : 0,
-    [content, shown],
+    [content, isIndex],
   );
+  const indexTooLong =
+    isIndex && content !== null && indexBytes > MEMORY_INDEX_MAX_BYTES;
 
   const select = (next: string) => {
     setSelected(next);
@@ -178,59 +182,39 @@ export const BotMemoryTab = ({
 
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-muted-foreground text-xs">
-        {t("memoryDescription", { name })}
-      </p>
+      {topics.length > 0 ? (
+        <nav aria-label={t("memory")} className="flex flex-wrap gap-1.5">
+          <MemoryFilePill
+            label={t("memoryIndex")}
+            onSelect={() => select(MEMORY_INDEX)}
+            selected={isIndex}
+          />
+          {topics.map((topic) => (
+            <MemoryFilePill
+              key={topic}
+              label={memoryTopicName(topic)}
+              onSelect={() => select(topic)}
+              selected={shown === topic}
+            />
+          ))}
+        </nav>
+      ) : null}
 
-      <nav aria-label={t("memory")} className="flex flex-col gap-0.5">
-        <MemoryFileButton
-          label={t("memoryIndex")}
-          onSelect={() => select(MEMORY_INDEX)}
-          selected={shown === MEMORY_INDEX}
-        />
-        {topics.length > 0 ? (
-          <>
-            <p className="px-2 pt-2 pb-1 font-medium text-muted-foreground text-xs">
-              {t("memoryTopics")}
-            </p>
-            {topics.map((topic) => (
-              <MemoryFileButton
-                key={topic}
-                label={memoryTopicName(topic)}
-                onSelect={() => select(topic)}
-                selected={shown === topic}
-              />
-            ))}
-          </>
-        ) : list.data ? (
-          <p className="px-2 pt-2 text-muted-foreground text-xs">
-            {t("memoryNoTopics", { name })}
-          </p>
-        ) : null}
-      </nav>
-
-      <div className="space-y-3 border-surface-200 border-t pt-3 dark:border-surface-800">
-        <div className="flex items-start gap-3">
-          <div className="min-w-0 flex-1">
-            {shown === MEMORY_INDEX && content !== null ? (
-              indexBytes > MEMORY_INDEX_MAX_BYTES ? (
-                <p className="flex items-start gap-2 text-amber-600 text-xs dark:text-amber-400">
-                  <TriangleAlert
-                    aria-hidden
-                    className="mt-0.5 size-3.5 shrink-0"
-                  />
-                  <span>{t("memoryIndexTooLong", { name })}</span>
-                </p>
-              ) : (
-                <p className="text-muted-foreground text-xs">
-                  {t("memoryIndexHint", { name })}
-                </p>
-              )
-            ) : null}
+      <section className="overflow-hidden rounded-lg border border-border bg-background">
+        <div className="flex items-center gap-2 border-border border-b bg-surface-50 px-3 py-2 dark:bg-surface-900">
+          <FileText
+            aria-hidden
+            className="size-3.5 shrink-0 text-muted-foreground"
+          />
+          <div className="flex min-w-0 flex-1 items-baseline gap-2">
+            <span className="truncate font-medium text-sm">{shownTitle}</span>
+            <span className="truncate font-mono text-muted-foreground text-xs">
+              {shown}
+            </span>
           </div>
           {content !== null && !editing ? (
             <Button
-              className="shrink-0"
+              className="h-7 shrink-0 px-2.5 text-xs"
               onClick={() => {
                 setEdit({ draft: content, file: shown, opened: content });
                 setSaveError(null);
@@ -239,79 +223,88 @@ export const BotMemoryTab = ({
               type="button"
               variant="outline"
             >
+              <Pencil className="size-3" />
               {t("memoryEdit")}
             </Button>
           ) : null}
         </div>
-        {editing ? (
-          <div className="space-y-3">
-            <Textarea
-              aria-label={
-                shown === MEMORY_INDEX
-                  ? t("memoryIndex")
-                  : memoryTopicName(shown)
-              }
-              autoFocus
-              className="min-h-64 font-mono text-xs"
-              disabled={saving}
-              onChange={(event) =>
-                setEdit((current) =>
-                  current ? { ...current, draft: event.target.value } : current,
-                )
-              }
-              value={editing.draft}
-            />
-            {saveError ? (
-              <p className="text-destructive text-sm" role="alert">
-                {saveError}
-              </p>
-            ) : null}
-            <div className="flex justify-end gap-2">
-              <Button
+
+        {indexTooLong ? (
+          <p className="flex items-start gap-2 border-amber-500/20 border-b bg-amber-500/10 px-3 py-2 text-amber-600 text-xs dark:text-amber-400">
+            <TriangleAlert aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+            <span>{t("memoryIndexTooLong", { name })}</span>
+          </p>
+        ) : null}
+
+        <div className="p-3.5">
+          {editing ? (
+            <div className="space-y-3">
+              <Textarea
+                aria-label={shownTitle}
+                autoFocus
+                className="min-h-64 font-mono text-xs"
                 disabled={saving}
-                onClick={() => {
-                  setEdit(null);
-                  setSaveError(null);
-                }}
-                type="button"
-                variant="ghost"
-              >
-                {t("cancel")}
-              </Button>
-              <Button
-                disabled={saving || editing.draft === editing.opened}
-                onClick={() => void save()}
-                type="button"
-              >
-                {saving ? <Spinner className="size-4" /> : null}
-                {saving ? t("saving") : t("save")}
-              </Button>
+                onChange={(event) =>
+                  setEdit((current) =>
+                    current
+                      ? { ...current, draft: event.target.value }
+                      : current,
+                  )
+                }
+                value={editing.draft}
+              />
+              {saveError ? (
+                <p className="text-destructive text-sm" role="alert">
+                  {saveError}
+                </p>
+              ) : null}
+              <div className="flex justify-end gap-2">
+                <Button
+                  disabled={saving}
+                  onClick={() => {
+                    setEdit(null);
+                    setSaveError(null);
+                  }}
+                  type="button"
+                  variant="ghost"
+                >
+                  {t("cancel")}
+                </Button>
+                <Button
+                  disabled={saving || editing.draft === editing.opened}
+                  onClick={() => void save()}
+                  type="button"
+                >
+                  {saving ? <Spinner className="size-4" /> : null}
+                  {saving ? t("saving") : t("save")}
+                </Button>
+              </div>
             </div>
-          </div>
-        ) : file.error && content === null ? (
-          <p className="text-destructive text-sm" role="alert">
-            {t("unableToLoadMemory")}
-          </p>
-        ) : content === null ? (
-          <div className="flex justify-center py-6">
-            <Spinner className="size-5" />
-          </div>
-        ) : content.trim() === "" ? (
-          <p className="text-muted-foreground text-sm">
-            {t("memoryFileEmpty")}
-          </p>
-        ) : (
-          // Catches clicks on the links inside; Enter on a link clicks it.
-          <div className="text-sm" onClickCapture={followLink}>
-            <MessageResponse>{content}</MessageResponse>
-          </div>
-        )}
-      </div>
+          ) : file.error && content === null ? (
+            <p className="text-destructive text-sm" role="alert">
+              {t("unableToLoadMemory")}
+            </p>
+          ) : content === null ? (
+            <div className="flex justify-center py-6">
+              <Spinner className="size-5" />
+            </div>
+          ) : content.trim() === "" ? (
+            <p className="text-muted-foreground text-sm">
+              {t("memoryFileEmpty")}
+            </p>
+          ) : (
+            // Catches clicks on the links inside; Enter on a link clicks it.
+            <div className="text-sm" onClickCapture={followLink}>
+              <MessageResponse>{content}</MessageResponse>
+            </div>
+          )}
+        </div>
+      </section>
     </div>
   );
 };
 
-const MemoryFileButton = ({
+const MemoryFilePill = ({
   label,
   onSelect,
   selected,
@@ -323,14 +316,15 @@ const MemoryFileButton = ({
   <button
     aria-current={selected ? "true" : undefined}
     className={cn(
-      "flex min-w-0 items-center rounded-md px-2 py-1.5 text-left text-sm",
+      "inline-flex max-w-full items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
       selected
-        ? "bg-muted text-foreground"
-        : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+        ? "border-border bg-muted font-medium text-foreground"
+        : "border-transparent text-muted-foreground hover:bg-muted/60 hover:text-foreground",
     )}
     onClick={onSelect}
     type="button"
   >
+    <FileText aria-hidden className="size-3 shrink-0" />
     <span className="truncate">{label}</span>
   </button>
 );

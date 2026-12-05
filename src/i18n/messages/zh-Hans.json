@@ -1272,7 +1272,7 @@
   "bots": {
     "activity": "动态",
     "activityDescription": "{name} 做过的事和告诉你的内容，最新的在前。打开后会全部标记为已读。",
-    "activityEmpty": "暂无内容。它的运行和告诉你的内容会显示在这里。",
+    "activityEmpty": "还没有活动。",
     "backTo": "返回 {name}",
     "botActions": "{name} 的操作",
     "botGone": "此机器人已不存在。",

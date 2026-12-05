@@ -1,6 +1,7 @@
 // Durable Bot records. Every write runs on the one catalog writer
 // (state-writes.js); a Bot's Project, home chat and record are created and
 // removed together, in one transaction.
+import { normalizeModelSpeed } from "../shared/model-selection.js";
 import { projectFromRow } from "../shared/persisted-state-codec.js";
 import { applyCatalogChanges, loadChat } from "./catalog-store.js";
 
@@ -40,6 +41,7 @@ export const botFromRow = (row, { secrets = false } = {}) => ({
   avatar: parseJson(row.avatar, {}),
   provider: row.provider,
   model: row.model,
+  modelSpeed: normalizeModelSpeed(row.model_speed),
   reasoningEffort: row.reasoning_effort ?? null,
   permissionLimit: row.permission_limit,
   mcpServers: secrets
@@ -106,6 +108,7 @@ const UPDATABLE = {
   avatar: ["avatar", (value) => JSON.stringify(value ?? {})],
   mcpServers: ["mcp_servers", (value) => JSON.stringify(value ?? [])],
   model: ["model", String],
+  modelSpeed: ["model_speed", normalizeModelSpeed],
   name: ["name", String],
   permissionLimit: ["permission_limit", String],
   provider: ["provider", String],
@@ -150,8 +153,8 @@ export function writeBots(database, operation) {
     database
       .prepare(
         `INSERT INTO bots (id, project_id, home_chat_id, name, avatar, provider,
-          model, reasoning_effort, permission_limit, mcp_servers, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          model, model_speed, reasoning_effort, permission_limit, mcp_servers, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         bot.id,
@@ -161,6 +164,7 @@ export function writeBots(database, operation) {
         JSON.stringify(bot.avatar ?? {}),
         bot.provider,
         bot.model,
+        normalizeModelSpeed(bot.modelSpeed),
         bot.reasoningEffort ?? null,
         bot.permissionLimit,
         JSON.stringify(bot.mcpServers ?? []),
@@ -202,7 +206,7 @@ export function writeBots(database, operation) {
     // chat, which is the Bot's own conversation, moves to it too.
     let chats = [];
     if (
-      ["model", "provider", "reasoningEffort"].some((field) =>
+      ["model", "modelSpeed", "provider", "reasoningEffort"].some((field) =>
         Object.hasOwn(fields, field),
       )
     ) {
@@ -212,9 +216,17 @@ export function writeBots(database, operation) {
           .prepare(
             `UPDATE ${table} SET metadata = json_set(metadata,
               '$.modelSelection.provider', ?, '$.modelSelection.model', ?,
+              '$.modelSelection.modelSpeed', ?,
               '$.modelSelection.reasoningEffort', ?), updated_at = ? WHERE id = ?`,
           )
-          .run(bot.provider, bot.model, bot.reasoningEffort, now, id);
+          .run(
+            bot.provider,
+            bot.model,
+            bot.modelSpeed,
+            bot.reasoningEffort,
+            now,
+            id,
+          );
       setModel("projects", existing.projectId);
       setModel("chats", existing.homeChatId);
       projectChanged = true;

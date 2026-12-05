@@ -26,6 +26,7 @@ import { RenameChatDialog } from "../chat/edit-chat-dialog";
 import { useIdeStore } from "../ide-store";
 import { useHostChoices } from "../ssh/use-host-choices";
 import { useBotOfProject } from "./bot-catalog";
+import { showEditBotDialog } from "./bot-dialog-state";
 import { useBotStatuses } from "./bot-status";
 import { BotStatusAvatar, useBotStatusLabel } from "./bot-status-avatar";
 
@@ -77,20 +78,34 @@ export const BotHeader = ({ project }: { project: ProjectConfig }) => {
     <div className="shrink-0 px-3 pt-2">
       <div className="flex min-h-11 items-center gap-3 pb-2">
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
-          <BotStatusAvatar
-            bot={bot}
-            className="size-8 text-sm"
-            status={status}
-          />
+          <button
+            aria-label={t("settings")}
+            className="shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            onDoubleClick={() => showEditBotDialog(bot)}
+            type="button"
+          >
+            <BotStatusAvatar
+              bot={bot}
+              className="size-8 text-sm"
+              status={status}
+            />
+          </button>
           <div className="flex min-w-0 flex-col">
             <div className="flex min-w-0 items-center gap-1 text-sm leading-5">
               {onHomeChat ? (
-                <span className="truncate font-medium">{bot.name}</span>
+                <button
+                  className="truncate text-left font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  onDoubleClick={() => showEditBotDialog(bot)}
+                  type="button"
+                >
+                  {bot.name}
+                </button>
               ) : (
                 <>
                   <button
                     className="shrink-0 truncate font-medium text-muted-foreground hover:text-foreground"
                     onClick={showHome}
+                    onDoubleClick={() => showEditBotDialog(bot)}
                     title={t("backTo", { name: bot.name })}
                     type="button"
                   >

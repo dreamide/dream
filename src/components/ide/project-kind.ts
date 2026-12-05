@@ -2,6 +2,7 @@
 // a standalone chat's Project lives in the Chats view, a Bot's in the Bots
 // view, and every other Project is a tab of its own in the Code view.
 import type {
+  BotPanelView,
   ProjectConfig,
   ProjectStandaloneInfo,
   RightPanelView,
@@ -28,13 +29,17 @@ export const isOrdinaryProject = (
   project: WithStandalone | null | undefined,
 ): boolean => !project?.standalone;
 
+/** Whether `view` is one of a Bot's right-panel views. */
+export const isBotPanelView = (view: RightPanelView): view is BotPanelView =>
+  view === "botActivity" || view === "botSchedules" || view === "botMemory";
+
 /**
  * What a Project's right panel shows when `view` is asked for, or was saved.
- * Only a Bot's Project has a Bot's profile, and it stands in there for the
- * terminal, Git and stash, which a Bot does not show; its files and browser
- * still open when something asks (a link to a file, the agent's browser). A
- * standalone chat has no Git. Whatever a Project cannot show becomes its
- * files.
+ * Only a Bot's Project has the Bot views (activity, schedules and memory),
+ * and activity stands in there for the terminal, Git and stash, which a Bot
+ * does not show; its files and browser still open when something asks (a link
+ * to a file, the agent's browser). A standalone chat has no Git. Whatever a
+ * Project cannot show becomes its files.
  */
 export const rightPanelViewFor = (
   project: WithStandalone,
@@ -42,10 +47,10 @@ export const rightPanelViewFor = (
 ): RightPanelView => {
   if (isBotProject(project)) {
     return view === "terminal" || view === "git" || view === "stash"
-      ? "botProfile"
+      ? "botActivity"
       : view;
   }
-  if (view === "botProfile") return "explorer";
+  if (isBotPanelView(view)) return "explorer";
   return view === "git" && !isOrdinaryProject(project) ? "explorer" : view;
 };
 

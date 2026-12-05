@@ -1272,7 +1272,7 @@
   "bots": {
     "activity": "Activity",
     "activityDescription": "What {name} did and told you, newest first. Opening it marks everything here as read.",
-    "activityEmpty": "Nothing yet. Its runs show up here, along with anything it tells you.",
+    "activityEmpty": "No activity yet.",
     "backTo": "Back to {name}",
     "botActions": "Actions for {name}",
     "botGone": "This bot no longer exists.",

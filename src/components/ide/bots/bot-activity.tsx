@@ -18,6 +18,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { apiClient, getApiErrorMessage } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import type { BotNotification, BotRun } from "@/types/ide";
+import { AppShellPlaceholder } from "../ide-helpers";
 import type { HostBot } from "./bot-catalog";
 import {
   describeBotNotification,
@@ -309,10 +310,7 @@ export const BotActivityTab = ({
   };
 
   return (
-    <div className="space-y-3">
-      <p className="text-muted-foreground text-xs">
-        {t("activityDescription", { name: bot.name })}
-      </p>
+    <div className="flex flex-1 flex-col space-y-3">
       {inbox.error ? (
         <p className="text-destructive text-sm" role="alert">
           {t("unableToLoadInbox")} {inbox.error}
@@ -324,49 +322,46 @@ export const BotActivityTab = ({
         </p>
       ) : null}
       {inbox.error || history.error ? null : entries === null ? (
-        <div className="flex justify-center py-6">
+        <div className="flex flex-1 items-center justify-center">
           <Spinner className="size-5" />
         </div>
       ) : entries.length === 0 ? (
-        <p className="py-6 text-center text-muted-foreground text-sm">
-          {t("activityEmpty")}
-        </p>
+        <div className="flex flex-1 items-center justify-center">
+          <AppShellPlaceholder message={t("activityEmpty")} />
+        </div>
       ) : (
-        <>
-          <ul className="space-y-2">
-            {entries.map((entry) =>
-              entry.kind === "run" ? (
-                <RunEntry
-                  busy={history.busyId === entry.run.id}
-                  fresh={inbox.fresh}
-                  key={`run:${entry.run.id}`}
-                  notifications={entry.notifications}
-                  onOpen={(chatId) => void open(chatId, t("runChatGone"))}
-                  onPin={() => void history.pin(entry.run)}
-                  run={entry.run}
+        <ul className="space-y-2">
+          {entries.map((entry) =>
+            entry.kind === "run" ? (
+              <RunEntry
+                busy={history.busyId === entry.run.id}
+                fresh={inbox.fresh}
+                key={`run:${entry.run.id}`}
+                notifications={entry.notifications}
+                onOpen={(chatId) => void open(chatId, t("runChatGone"))}
+                onPin={() => void history.pin(entry.run)}
+                run={entry.run}
+              />
+            ) : (
+              <li
+                className={cn(
+                  "rounded-lg border p-3",
+                  inbox.fresh.has(entry.notification.id)
+                    ? "border-primary/40 bg-primary/5"
+                    : "border-border",
+                )}
+                key={`notification:${entry.notification.id}`}
+              >
+                <NotificationBody
+                  fresh={inbox.fresh.has(entry.notification.id)}
+                  notification={entry.notification}
+                  onOpen={(chatId) => void open(chatId, t("chatGone"))}
+                  showTime
                 />
-              ) : (
-                <li
-                  className={cn(
-                    "rounded-lg border p-3",
-                    inbox.fresh.has(entry.notification.id)
-                      ? "border-primary/40 bg-primary/5"
-                      : "border-border",
-                  )}
-                  key={`notification:${entry.notification.id}`}
-                >
-                  <NotificationBody
-                    fresh={inbox.fresh.has(entry.notification.id)}
-                    notification={entry.notification}
-                    onOpen={(chatId) => void open(chatId, t("chatGone"))}
-                    showTime
-                  />
-                </li>
-              ),
-            )}
-          </ul>
-          <p className="text-muted-foreground text-xs">{t("runsKept")}</p>
-        </>
+              </li>
+            ),
+          )}
+        </ul>
       )}
     </div>
   );

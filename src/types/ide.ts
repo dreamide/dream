@@ -218,6 +218,7 @@ export interface BotRecord {
   avatar: { color?: string; emoji?: string };
   provider: AiProvider;
   model: string;
+  modelSpeed: ModelSpeed;
   reasoningEffort: ReasoningEffort | null;
   permissionLimit: BotPermissionLimit;
   mcpServers: BotMcpServer[];
@@ -398,14 +399,16 @@ export interface PanelSizes {
   terminalHeight: number;
 }
 
+export type BotPanelView = "botActivity" | "botSchedules" | "botMemory";
+
 export type RightPanelView =
   | "git"
   | "browser"
   | "explorer"
   | "terminal"
   | "stash"
-  // A Bot's profile; only a bot project shows it (GLOSSARY.md, Bot).
-  | "botProfile";
+  // A Bot's right-panel views; only a bot project shows them (GLOSSARY.md, Bot).
+  | BotPanelView;
 
 /** A tab of the Git right-panel view. */
 export type GitPanelTab = "changes" | "log" | "pull-request";

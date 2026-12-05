@@ -12,6 +12,7 @@ const bot: BotRecord = {
   id: "bot-1",
   mcpServers: [],
   model: "gpt-5",
+  modelSpeed: "standard",
   name: "Ann",
   permissionLimit: "auto-accept-edits",
   projectId: "project-1",
@@ -23,6 +24,7 @@ const bot: BotRecord = {
 const fields = {
   instructions: "Be brief.",
   model: "gpt-5",
+  modelSpeed: "standard" as const,
   name: "Ann",
   permissionLimit: "auto-accept-edits" as const,
   provider: "openai" as const,

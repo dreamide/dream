@@ -2,11 +2,18 @@
 // own, what it does then, and Run now. What its runs came to is on its
 // Activity tab (bot-activity.tsx). The times shown and previewed follow the
 // same rules the Host fires by (electron/shared/bot-schedule-times.js).
-import { CalendarClock, Ellipsis, Pencil, Play, Plus } from "lucide-react";
+import { Ellipsis, Pencil, Play, Plus } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { type FormEvent, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -31,7 +38,9 @@ import {
   nextBotScheduleRuns,
   validateBotSchedule,
 } from "../../../../electron/shared/bot-schedule-times.js";
+import { AppShellPlaceholder } from "../ide-helpers";
 import type { HostBot } from "./bot-catalog";
+import { BotPanelHeaderActions } from "./bot-panel-frame";
 import {
   changedFields,
   type Draft,
@@ -45,7 +54,6 @@ import {
   useBotSchedulesState,
   useBotSchedulesVersion,
 } from "./bot-schedules-state";
-import { BotWhereNote } from "./bot-where";
 
 const PROMPT_MAX_CHARS = 20_000;
 const PREVIEW_COUNT = 5;
@@ -168,27 +176,38 @@ export const BotSchedulesTab = ({
   active: boolean;
   bot: HostBot;
 }) => {
-  // The new schedule's form, or one being changed, replaces the list.
   const [editing, setEditing] = useState<BotSchedule | "new" | null>(null);
-  return editing ? (
-    <ScheduleForm
-      botId={bot.id}
-      hostId={bot.hostId}
-      key={editing === "new" ? "new" : editing.id}
-      onDone={() => {
-        setEditing(null);
-        useBotSchedulesState.getState().changed(bot.hostId, bot.id);
-      }}
-      schedule={editing === "new" ? null : editing}
-    />
-  ) : (
-    <SchedulesView
-      active={active}
-      botId={bot.id}
-      hostId={bot.hostId}
-      name={bot.name}
-      onEdit={setEditing}
-    />
+  return (
+    <>
+      <SchedulesView
+        active={active}
+        botId={bot.id}
+        hostId={bot.hostId}
+        onEdit={setEditing}
+      />
+      <Dialog
+        onOpenChange={(open) => {
+          if (!open) setEditing(null);
+        }}
+        open={editing !== null}
+      >
+        <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-xl sm:p-8">
+          {editing ? (
+            <ScheduleForm
+              botId={bot.id}
+              hostId={bot.hostId}
+              key={editing === "new" ? "new" : editing.id}
+              onCancel={() => setEditing(null)}
+              onSaved={() => {
+                setEditing(null);
+                useBotSchedulesState.getState().changed(bot.hostId, bot.id);
+              }}
+              schedule={editing === "new" ? null : editing}
+            />
+          ) : null}
+        </DialogContent>
+      </Dialog>
+    </>
   );
 };
 
@@ -196,13 +215,11 @@ const SchedulesView = ({
   active,
   botId,
   hostId,
-  name,
   onEdit,
 }: {
   active: boolean;
   botId: string;
   hostId: string;
-  name: string;
   onEdit: (schedule: BotSchedule | "new") => void;
 }) => {
   const t = useTranslations("bots");
@@ -272,11 +289,8 @@ const SchedulesView = ({
   };
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-start gap-3">
-        <p className="flex-1 text-muted-foreground text-xs">
-          {t("schedulesDescription", { name })}
-        </p>
+    <div className="flex flex-1 flex-col space-y-4">
+      <BotPanelHeaderActions>
         <Button
           className="shrink-0"
           onClick={() => onEdit("new")}
@@ -287,22 +301,20 @@ const SchedulesView = ({
           <Plus className="size-4" />
           {t("newSchedule")}
         </Button>
-      </div>
-      <BotWhereNote hostId={hostId} />
+      </BotPanelHeaderActions>
       {loadError ? (
         <p className="text-destructive text-sm" role="alert">
           {t("unableToLoadSchedules")} {loadError}
         </p>
       ) : null}
       {schedules === null && !loadError ? (
-        <div className="flex justify-center py-6">
+        <div className="flex flex-1 items-center justify-center">
           <Spinner className="size-5" />
         </div>
       ) : null}
       {schedules?.length === 0 ? (
-        <div className="flex flex-col items-center gap-2 py-6 text-center text-muted-foreground text-sm">
-          <CalendarClock className="size-6" />
-          {t("noSchedules")}
+        <div className="flex flex-1 items-center justify-center">
+          <AppShellPlaceholder message={t("noSchedules")} />
         </div>
       ) : null}
       {schedules && schedules.length > 0 ? (
@@ -383,12 +395,14 @@ const SchedulesView = ({
 const ScheduleForm = ({
   botId,
   hostId,
-  onDone,
+  onCancel,
+  onSaved,
   schedule,
 }: {
   botId: string;
   hostId: string;
-  onDone: () => void;
+  onCancel: () => void;
+  onSaved: () => void;
   schedule: BotSchedule | null;
 }) => {
   const t = useTranslations("bots");
@@ -449,7 +463,7 @@ const ScheduleForm = ({
       } else {
         await apiClient.createBotSchedule({ ...fields, botId }, { hostId });
       }
-      onDone();
+      onSaved();
     } catch (cause) {
       setError(failureText(cause) || t("unableToSaveSchedule"));
       setBusy(null);
@@ -461,7 +475,7 @@ const ScheduleForm = ({
     setBusy("delete");
     try {
       await apiClient.removeBotSchedule({ id: schedule.id }, { hostId });
-      onDone();
+      onSaved();
     } catch (cause) {
       toast.error(t("unableToDeleteSchedule"), {
         description: failureText(cause),
@@ -484,12 +498,14 @@ const ScheduleForm = ({
 
   return (
     <form className="space-y-6" onSubmit={submit}>
-      <h3 className="font-medium text-base leading-6">
-        {schedule ? t("editSchedule") : t("newSchedule")}
-      </h3>
+      <DialogHeader>
+        <DialogTitle className="text-base leading-6">
+          {schedule ? t("editSchedule") : t("newSchedule")}
+        </DialogTitle>
+      </DialogHeader>
 
-      <div className="grid gap-4 @md:grid-cols-2">
-        <div className="space-y-2 @md:col-span-2">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-2 sm:col-span-2">
           <Label htmlFor="schedule-preset">{t("scheduleWhen")}</Label>
           <Select
             onValueChange={(value) => set("preset", value as Preset)}
@@ -564,7 +580,7 @@ const ScheduleForm = ({
           </div>
         ) : null}
         {draft.preset === "cron" ? (
-          <div className="space-y-2 @md:col-span-2">
+          <div className="space-y-2 sm:col-span-2">
             <Label htmlFor="schedule-cron">{t("scheduleCron")}</Label>
             <Input
               className="font-mono"
@@ -573,13 +589,10 @@ const ScheduleForm = ({
               placeholder="0 9 * * 1-5"
               value={draft.cron}
             />
-            <p className="text-muted-foreground text-xs">
-              {t("scheduleCronHint")}
-            </p>
           </div>
         ) : null}
         {draft.preset !== "once" && draft.preset !== "interval" ? (
-          <div className="space-y-2 @md:col-span-2">
+          <div className="space-y-2 sm:col-span-2">
             <Label htmlFor="schedule-timezone">{t("scheduleTimezone")}</Label>
             <Input
               id="schedule-timezone"
@@ -649,7 +662,7 @@ const ScheduleForm = ({
         </p>
       ) : null}
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <DialogFooter className="sm:justify-between">
         {schedule ? (
           <Button
             disabled={busy !== null}
@@ -666,9 +679,9 @@ const ScheduleForm = ({
         <div className="flex gap-2">
           <Button
             disabled={busy !== null}
-            onClick={onDone}
+            onClick={onCancel}
             type="button"
-            variant="outline"
+            variant="ghost"
           >
             {t("cancel")}
           </Button>
@@ -680,7 +693,7 @@ const ScheduleForm = ({
             {busy === "save" ? t("saving") : t("save")}
           </Button>
         </div>
-      </div>
+      </DialogFooter>
     </form>
   );
 };
