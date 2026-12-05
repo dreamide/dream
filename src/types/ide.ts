@@ -399,7 +399,7 @@ export interface PanelSizes {
   terminalHeight: number;
 }
 
-export type BotPanelView = "botActivity" | "botSchedules" | "botIdentity";
+export type BotPanelView = "botActivity" | "botSchedules" | "botMemory";
 
 export type RightPanelView =
   | "git"

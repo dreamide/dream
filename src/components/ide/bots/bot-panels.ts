@@ -14,7 +14,7 @@ import { botCatalog } from "./bot-catalog";
 export const BOT_PANEL_VIEWS: readonly BotPanelView[] = [
   "botActivity",
   "botSchedules",
-  "botIdentity",
+  "botMemory",
 ];
 
 /**

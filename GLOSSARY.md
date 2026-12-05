@@ -138,8 +138,7 @@ Host's `bots` table (`electron/host/bot-store.js`, served by
 `electron/host/bots.js`). Its Project is a **bot project**, a standalone
 project of kind `bot`, whose folder is its **bot home**,
 `~/.dream/bots/<slug>-<id8>-<owner>` (`electron/host/bot-homes.js`): an
-`AGENTS.md` holding its instructions, `SOUL.md` holding its identity,
-`memory/` and `workspace/`. The bot
+`AGENTS.md` holding its instructions, `memory/` and `workspace/`. The bot
 project, home chat and record are written together and removed together; the
 Host keeps the home chat live and in its Project whatever a client sends, and
 the renderer never archives it. The Bots view shows the **shown** Bot:
@@ -155,7 +154,7 @@ chat, laid out as the Code view lays out a Project's: the side nav opens
 the Bot's chat history (its home chat first, as its main chat, which is
 never pinned or archived, then its other chats) and starts a new chat, and the right rail holds its
 **Bot panels** (`bots/bot-profile-panel.tsx`), the right-panel views only a
-bot project has (`botActivity`, `botSchedules` and `botIdentity`;
+bot project has (`botActivity`, `botSchedules` and `botMemory`;
 `bots/bot-panels.ts`), with the browser
 beside them only while the Bot has a page open there. A Bot's terminal,
 files, Git and stash are not the user's to open, though its files and
@@ -164,8 +163,7 @@ browser). Its **Bot header** (`bots/bot-header.tsx`) names the Bot and its
 status, leads back to its home chat from another, and holds the menu of the
 chat on screen (edit, pin, archive) as every chat header does. The Bot panels
 cover its **activity** (its runs and what it told its user,
-one timeline; `bots/bot-activity.tsx`), schedules and **identity** (`SOUL.md`,
-`memory/MEMORY.md` and topic files; `bots/bot-memory-panel.tsx`); its settings
+one timeline; `bots/bot-activity.tsx`), schedules and memory; its settings
 open in the Bot modal (`bots/bot-dialog.tsx`) from Edit or double-clicking
 the Bot. Whatever opens a Bot panel (the right rail, a notification) shows
 the Bot first, on the view asked for. Menus hold actions only. The renderer's Bots,

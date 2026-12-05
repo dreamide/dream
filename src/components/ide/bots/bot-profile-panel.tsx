@@ -1,7 +1,7 @@
 // Each of a Bot's right-panel views (bot-panels.ts): activity
-// (bot-activity.tsx), schedules (bot-schedules-panel.tsx) and identity
+// (bot-activity.tsx), schedules (bot-schedules-panel.tsx) and memory
 // (bot-memory-panel.tsx), framed with its matching right-rail icon and title.
-import { Clock, Fingerprint, List } from "lucide-react";
+import { Brain, Clock, List } from "lucide-react";
 import { useTranslations } from "next-intl";
 import type { ComponentType } from "react";
 import type { BotPanelView } from "@/types/ide";
@@ -16,11 +16,11 @@ const VIEW_META: Record<
   BotPanelView,
   {
     icon: ComponentType<{ className?: string }>;
-    titleKey: "activity" | "schedules" | "identity";
+    titleKey: "activity" | "schedules" | "memory";
   }
 > = {
   botActivity: { icon: List, titleKey: "activity" },
-  botIdentity: { icon: Fingerprint, titleKey: "identity" },
+  botMemory: { icon: Brain, titleKey: "memory" },
   botSchedules: { icon: Clock, titleKey: "schedules" },
 };
 
@@ -51,17 +51,24 @@ export const BotPanel = ({
     );
   }
 
+  const isMemory = view === "botMemory";
+
   return (
     <BotPanelFrame
       expanded={expanded}
       icon={icon}
       onClosePanel={onClosePanel}
       onToggleExpanded={onToggleExpanded}
+      scrollable={!isMemory}
       title={title}
     >
       {/* Another Bot starts over, with nothing typed in this one. */}
       <div
-        className="@container flex min-h-full flex-col p-3"
+        className={
+          isMemory
+            ? "@container flex h-full min-h-0 flex-col overflow-hidden"
+            : "@container flex min-h-full flex-col p-3"
+        }
         key={`${bot.hostId}:${bot.id}`}
       >
         <BotPanelBody active={active} bot={bot} project={project} view={view} />

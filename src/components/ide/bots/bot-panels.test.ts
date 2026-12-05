@@ -3,12 +3,8 @@ import { expect, test } from "vitest";
 import { isBotPanelView } from "../project-kind";
 import { BOT_PANEL_VIEWS } from "./bot-panels";
 
-test("Bot right-panel views are activity, schedules and identity", () => {
-  expect(BOT_PANEL_VIEWS).toEqual([
-    "botActivity",
-    "botSchedules",
-    "botIdentity",
-  ]);
+test("Bot right-panel views are activity, schedules and memory", () => {
+  expect(BOT_PANEL_VIEWS).toEqual(["botActivity", "botSchedules", "botMemory"]);
   for (const view of BOT_PANEL_VIEWS) {
     expect(isBotPanelView(view)).toBe(true);
   }

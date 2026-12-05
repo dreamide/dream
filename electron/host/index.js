@@ -335,9 +335,6 @@ export function createHost({
       await scheduler.initialize();
       // Bot schedules run from here on, and their runs queued before a stop
       // go on.
-      await bots.ensureSoulFiles().catch((error) => {
-        console.warn("Unable to seed bot SOUL.md files.", error);
-      });
       await botSchedules.start().catch((error) => {
         console.warn("Unable to start the bot scheduler.", error);
       });

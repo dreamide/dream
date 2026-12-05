@@ -31,11 +31,11 @@ export const isOrdinaryProject = (
 
 /** Whether `view` is one of a Bot's right-panel views. */
 export const isBotPanelView = (view: RightPanelView): view is BotPanelView =>
-  view === "botActivity" || view === "botSchedules" || view === "botIdentity";
+  view === "botActivity" || view === "botSchedules" || view === "botMemory";
 
 /**
  * What a Project's right panel shows when `view` is asked for, or was saved.
- * Only a Bot's Project has the Bot views (activity, schedules and identity),
+ * Only a Bot's Project has the Bot views (activity, schedules and memory),
  * and activity stands in there for the terminal, Git and stash, which a Bot
  * does not show; its files and browser still open when something asks (a link
  * to a file, the agent's browser). A standalone chat has no Git. Whatever a

@@ -16,7 +16,6 @@ import path from "node:path";
 import { Hono } from "hono";
 import { afterEach, test } from "vitest";
 import {
-  DEFAULT_BOT_SOUL,
   getBotHomesRoot,
   isOwnBotHome,
   removeBotHome,
@@ -164,10 +163,6 @@ test("creating a bot makes its record, project, home chat and home together", as
   assert.equal(
     await readFile(path.join(project.path, "CLAUDE.md"), "utf8"),
     "@AGENTS.md\n",
-  );
-  assert.equal(
-    await readFile(path.join(project.path, "SOUL.md"), "utf8"),
-    DEFAULT_BOT_SOUL,
   );
   assert.equal(
     await readFile(path.join(project.path, "memory", "MEMORY.md"), "utf8"),
@@ -709,23 +704,4 @@ test("a bot's notifications are listed, counted, marked read and claimed once ov
     (await call("/api/bots/notifications/read", { botId: "" })).status,
     400,
   );
-});
-
-test("listing bots seeds SOUL.md in an existing bot home without overwriting one", async () => {
-  const { call, catalog } = await setup();
-  const { bot } = (await call("/api/bots", createInput)).body;
-  const project = (await catalog.list()).projects.find(
-    ({ id }) => id === bot.projectId,
-  );
-  const soulPath = path.join(project.path, "SOUL.md");
-
-  await rm(soulPath);
-  assert.equal(await exists(soulPath), false);
-
-  await call("/api/bots/list", {});
-  assert.equal(await readFile(soulPath, "utf8"), DEFAULT_BOT_SOUL);
-
-  await writeFile(soulPath, "# Custom Soul\n");
-  await call("/api/bots/list", {});
-  assert.equal(await readFile(soulPath, "utf8"), "# Custom Soul\n");
 });

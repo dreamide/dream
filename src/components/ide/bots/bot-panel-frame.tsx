@@ -42,6 +42,7 @@ export const BotPanelFrame = ({
   icon,
   onClosePanel,
   onToggleExpanded,
+  scrollable = true,
   title,
 }: {
   actions?: ReactNode;
@@ -50,6 +51,7 @@ export const BotPanelFrame = ({
   icon: ComponentType<{ className?: string }>;
   onClosePanel: () => void;
   onToggleExpanded?: () => void;
+  scrollable?: boolean;
   title: string;
 }) => {
   const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
@@ -70,7 +72,14 @@ export const BotPanelFrame = ({
             ) : null}
           </div>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto" data-right-panel-body>
+        <div
+          className={
+            scrollable
+              ? "min-h-0 flex-1 overflow-y-auto"
+              : "min-h-0 flex-1 overflow-hidden"
+          }
+          data-right-panel-body
+        >
           {children}
         </div>
       </div>

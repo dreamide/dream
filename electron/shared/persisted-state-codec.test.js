@@ -141,12 +141,12 @@ test("decode migrates retired Bot views and keeps current Bot views", () => {
     });
     assert.equal(decoded.projects[0].ui.rightPanelView, "botActivity");
   }
-  const renamedMemory = decodePersistedState({
-    projects: [createRawProject({ ui: { rightPanelView: "botMemory" } })],
+  const retiredIdentity = decodePersistedState({
+    projects: [createRawProject({ ui: { rightPanelView: "botIdentity" } })],
   });
-  assert.equal(renamedMemory.projects[0].ui.rightPanelView, "botIdentity");
+  assert.equal(retiredIdentity.projects[0].ui.rightPanelView, "botMemory");
 
-  for (const view of ["botActivity", "botSchedules", "botIdentity"]) {
+  for (const view of ["botActivity", "botSchedules", "botMemory"]) {
     const decoded = decodePersistedState({
       projects: [createRawProject({ ui: { rightPanelView: view } })],
     });

@@ -1,8 +1,8 @@
 // What a Bot's turns start from (GLOSSARY.md, Bot context): its
-// instructions, its identity (SOUL.md), the index of its memory and how to
-// keep that memory, read from its bot home and put in front of a turn. Every
-// Provider gets it the same way, through the turn's project references,
-// because not every Provider reads the home's `AGENTS.md` itself.
+// instructions, the index of its memory and how to keep that memory, read
+// from its bot home and put in front of a turn. Every Provider gets it the
+// same way, through the turn's project references, because not every
+// Provider reads the home's `AGENTS.md` itself.
 //
 // A turn carries it when its Provider session may not have it: a session
 // started fresh, a resumed one that was given another version, or a
@@ -12,7 +12,6 @@
 import { createHash } from "node:crypto";
 import path from "node:path";
 import {
-  BOT_SOUL_FILE,
   instructionsFromAgentsFile,
   readBotHomeFile,
   readBotInstructions,
@@ -20,9 +19,6 @@ import {
 
 /** The most of `memory/MEMORY.md` a turn carries, in bytes. */
 export const BOT_MEMORY_INDEX_MAX_BYTES = 8 * 1024;
-
-/** The most of `SOUL.md` a turn carries, in bytes. */
-export const BOT_SOUL_MAX_BYTES = 16 * 1024;
 
 const MEMORY_INDEX = path.join("memory", "MEMORY.md");
 
@@ -39,9 +35,6 @@ export async function readBotContext(folder, { name }, { run = null } = {}) {
   const instructions = instructionsFromAgentsFile(
     await readBotInstructions(folder),
   ).trim();
-  const soul = await readBotHomeFile(folder, BOT_SOUL_FILE, {
-    maxBytes: BOT_SOUL_MAX_BYTES,
-  });
   const index = await readBotHomeFile(folder, MEMORY_INDEX, {
     maxBytes: BOT_MEMORY_INDEX_MAX_BYTES,
   });
@@ -50,7 +43,6 @@ export async function readBotContext(folder, { name }, { run = null } = {}) {
     memoryIndex: index.text.trim(),
     name,
     run,
-    soul: soul.text.trim(),
     truncated: index.truncated,
   });
   return {
@@ -81,7 +73,7 @@ export const BOT_RUN_NOTICES = Object.freeze({
 
 /**
  * The Bot context as the turn carries it.
- * @param {{ name: string, instructions: string, soul?: string, memoryIndex: string,
+ * @param {{ name: string, instructions: string, memoryIndex: string,
  *   truncated: boolean, run?: "scheduled" | "delegated" | null }} context
  */
 export const formatBotContext = ({
@@ -89,16 +81,14 @@ export const formatBotContext = ({
   memoryIndex,
   name,
   run = null,
-  soul = "",
   truncated,
 }) =>
   [
     `<bot name=${JSON.stringify(name)}>`,
-    `You are ${name}, a bot in Dream. This project's folder is your home: SOUL.md defines your identity, memory/ holds what you remember between conversations, and workspace/ is for the files you make.`,
+    `You are ${name}, a bot in Dream. This project's folder is your home: memory/ holds what you remember between conversations, and workspace/ is for the files you make.`,
     instructions
       ? `Your instructions (AGENTS.md):\n<instructions>\n${instructions}\n</instructions>`
       : "You have no instructions yet beyond these.",
-    soul ? `Your identity (SOUL.md):\n<soul>\n${soul}\n</soul>` : null,
     memoryIndex
       ? `Your memory index (memory/MEMORY.md):\n<memory>\n${memoryIndex}\n</memory>`
       : "Your memory index (memory/MEMORY.md) is empty.",

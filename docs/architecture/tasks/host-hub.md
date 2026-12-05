@@ -1,0 +1,837 @@
+# Host as a hub
+
+Making the Host a product of its own: a new agent-driven app or workflow is
+pointed at a Host with a token and writes none of the code for models,
+skills, worktrees, MCP servers or remote access. Dream's own views become
+the Host's first client.
+
+Status of the whole document: proposed. Nothing here is agreed yet; see
+"Decisions to confirm" before starting any candidate.
+
+Direction (user, 2026-12-05): the Host handles every complexity of dealing
+with models, including skills, worktrees, MCP and remote access. A new app
+points at the Host "more like an API or MCP interface", which needs a
+concrete communication and auth model. Package layout alone is not the goal.
+
+## Vocabulary used here
+
+GLOSSARY.md reserves **workspace** for one client's open Projects. What the
+View switcher changes between is a **view**. A new "workspace" in
+conversation is a new view here. **Project**, **Chat**, **Chat run** and
+**Agent turn** keep their meanings.
+
+Terms this document proposes, for GLOSSARY.md when their candidate lands:
+
+- **Operation**: one thing a client asks of a Host, defined once (name,
+  input, output, the Grant it needs, its handler) and reachable two ways: as
+  an HTTP route and as an MCP tool.
+- **Hub API**: the Operations a Host promises to apps, under `/v1`. Smaller
+  and steadier than the Route table Dream's own UI uses.
+- **App token**: a credential an operator gives an app or workflow. It
+  carries a Grant and is revocable.
+- **Grant**: what a credential allows: a scope (`view`, `operate`,
+  `manage`), a **project reach** (every Project, only those it created, or
+  named ones) and a **permission ceiling** (the highest permission mode a
+  Chat run it starts may use).
+- **Host settings**: defaults the Host holds for every client: the default
+  Provider and model, enabled models, the default permission mode, change
+  checkpoints, and the MCP servers agents get.
+- **Project kind**: an open, namespaced string naming what a Project is for.
+  A Host does not interpret kinds it has no rules for.
+- **App data**: JSON a client keeps on a Project or Chat under its own key.
+  The Host stores and returns it untouched.
+- **Managed folder**: a Project folder the Host made and removes with the
+  Project (today's chat folder and bot home).
+- **Protocol**: everything a Host and a client must agree on. Nothing else
+  is shared between them.
+- **View definition**: what a view registers with the shell.
+- **Client SDK**: UI-free code for reaching Hosts.
+
+## Background (verified 2026-12-05)
+
+Counts came from grep and `wc` on that date. Check one again before relying
+on it.
+
+### What is already there
+
+Do not rebuild these:
+
+- The Host runs as its own process, detached by default, and standalone as
+  `dream-host` (`electron/host/dream-host.js`, `docs/host-service.md`).
+  `electron/host/host-boundary.test.js` keeps Electron out of it.
+- Identity, a protocol version and capabilities (`electron/host/protocol.js`),
+  a Route table of 111 routes with a scope each
+  (`electron/shared/host-routes.js`), a Remote listener with Tailscale and
+  Cloudflare, and a resumable Host socket.
+- Durable Chat runs with a queue, Stop and Pause; a turn stream replayable
+  from its first byte; transcripts the Host saves itself.
+- Skills resolved on the Host: a plain `$name` in the message text gives the
+  same result as Dream's composer (`electron/api/chat/skill-dispatch.js`).
+- Worktree directories decided by the Host
+  (`electron/api/project-git/worktree-lifecycle.js`).
+- The Host already speaks MCP to its own agents: `delegate_task`,
+  `task_status`, `task_cancel` and `orchestration_capabilities`
+  (`electron/api/chat/delegation.js`), served by one shared handler
+  (`electron/api/shared/mcp-handler.js`). These are "start a run and ask how
+  it went", limited to a running turn's own token.
+- Bots show the Host owning everything for an unattended run: ids, folder,
+  Chat, model, permission limit and MCP servers all come from the Host's own
+  rows (`electron/host/bots.js`, `bot-schedule-store.js`).
+
+### What a new app must do today
+
+To run one prompt in a new folder and read the answer, a client must:
+
+1. Invent a Project id and a Chat id and send both as whole rows through
+   `POST /api/catalog/changes`, with `path`, `provider`, `model`,
+   `permissionMode`, `title` and timestamps. No route creates a Project or
+   Chat from a name or path. `POST /api/bots` is the only route where the
+   Host makes ids.
+2. Send `POST /api/chat/submit` with `provider`, `model`, `projectPath`
+   (required by `electron/api/chat/schema.js:50`, then overridden by the
+   Host's own lookup), `permissionMode`, `mcpServers` and
+   `checkpointsEnabled`. The Host cannot fill these in: it holds no settings
+   of its own except remote access and each Bot's row. The default model,
+   enabled models, default permission mode, checkpoints and MCP servers are
+   the desktop's `AppSettings`.
+3. Read the turn from `GET /api/chat/:chatId/stream`, and find an approval's
+   id inside that stream: no route lists pending approvals, which live in
+   Host memory (`electron/api/tool-approvals.js`).
+4. Generate the Chat's title (`POST /api/chat-title` returns one without
+   saving it) and write it back with a new `updatedAt`. The Host never
+   updates either for a turn, so a Chat started by a client that skips this
+   stays "New chat" at its creation time.
+5. For a worktree, call the route that runs `git worktree add`, then build
+   the worktree record and the Project row itself
+   (`src/components/ide/store/worktree-actions.ts`).
+6. Delete a removed Chat's checkpoints itself
+   (`/api/checkpoint-delete-chats`).
+
+### How a client authenticates today
+
+- **Launch token.** Header `x-dream-api-token`, written to an owner-only
+  `host.json` (`electron/host/run-directory.js`). It is the local operator:
+  every scope, every Project. Local listener only.
+- **Device session.** A pairing code typed on another computer becomes
+  `dsess.<id>.<secret>`, kept as an HttpOnly cookie or sent as a bearer. The
+  Host stores a verifier only. It expires after 30 days unused, has a scope
+  of `view`, `operate` or `manage`, and works on the Remote listener only.
+- **Run token.** One per turn, for that turn's agent to call the
+  orchestration tools.
+
+What is missing for an app:
+
+- No credential for something that is not a person's device: nothing
+  long-lived, named, non-interactive and usable on the local listener.
+- No isolation. A session reaches every Project and can read any file by
+  path (backlog). Scopes say what kind of action, never where.
+- A web app on another origin is refused: the Remote listener rejects any
+  `Origin` that is not its own (`electron/api/remote-app.js`).
+- An agent run for a client acts as the Host's OS user at whatever
+  permission mode the request names. Only Bots have a limit.
+
+### Other coupling
+
+- The contract is source files. `src/` imports from `electron/` by relative
+  path in 90 files; responses are typed by hand in the renderer; catalog
+  events are untyped; `SUPPORTED_HOST_PROTOCOLS` is `{ min: 1, max: 1 }`;
+  `assertRuntimeCompatible` has no caller.
+- The Host accepts three kinds of Project. The codec turns anything that is
+  not `bot` into `chat` (`normalizeProjectStandalone`,
+  `electron/shared/persisted-state-codec.js:637`). Every catalog write
+  rebuilds `metadata` from a fixed key list (`projectToCatalogRow` at codec
+  line 1514, called at `electron/host/catalog-store.js:235`), so two
+  different clients on one Host erase each other's data.
+- One renderer, one store, three hard-coded views. Sixteen files outside
+  `chats/` and `bots/` branch on Project kind. An abandoned registry sits at
+  `src/components/ide/workspaces/registry.ts`.
+- One codec, one schema file and one write registry serve both the Host's
+  database and the desktop's.
+
+## The communication model
+
+One set of Operations, defined once, reached three ways.
+
+**1. HTTP.** JSON requests under `/v1`, on both listeners. A Chat run's
+events are the existing turn stream, which is the AI SDK UI message stream
+over server-sent events, resumable by offset. Everything else a client
+follows is the catalog channel, offered as server-sent events as well as on
+the Host socket.
+
+**2. MCP.** One endpoint (`/mcp`, Streamable HTTP) on both listeners, taking
+the same bearer token. Each Operation marked for it is a tool with the same
+input schema. Any MCP client can drive a Host with no code: an agent CLI, a
+workflow tool, another Host's agent.
+
+**3. The Client SDK.** A typed wrapper over the HTTP binding that adds
+connection state and resume. Optional: nothing in it is required to use a
+Host.
+
+The Operations (names are proposals; HUB-03 fixes them):
+
+| Group | Operations | Notes |
+| --- | --- | --- |
+| Host | describe | Identity, protocol, capabilities, the caller's Grant |
+| Models | list | Providers, readiness, models |
+| Projects | create, list, get, update, remove | The Host makes the id. Create takes a path, or a kind for a Managed folder |
+| Worktrees | create, finish | Create makes the checkout and the Project |
+| Chats | create, list, get, remove | Get returns a transcript page |
+| Runs | start, get, stop, events | Start needs only a prompt and where to run it |
+| Approvals | list, answer | Pending approvals with tool and input |
+| Files | list, read, write | Project-relative |
+| Events | subscribe | Catalog changes, turn endings, approvals |
+| Settings | get, update; MCP servers; skills | `manage` |
+| Tokens | create, list, revoke | `manage` |
+| Bots | as today | Already Host-owned |
+
+The call that defines the goal:
+
+```
+POST /v1/runs
+Authorization: Bearer dapp.<id>.<secret>
+{ "prompt": "Summarize the notes in this folder",
+  "project": { "kind": "example.notes" } }
+
+202 { "runId": "...", "chatId": "...", "projectId": "..." }
+
+GET /v1/runs/{runId}?wait=30
+200 { "status": "finished", "text": "...", "approvals": [] }
+```
+
+Model, Provider, permission mode, MCP servers, skills, checkpoints, ids,
+folder, title and timestamps are the Host's. The app may override what its
+Grant allows.
+
+The existing `/api/*` routes stay as Dream's own contract. Dream's UI moves
+to the Hub API where the two overlap, and the code it no longer needs is
+deleted then.
+
+## The auth model
+
+**Principals.** Four kinds of caller, one check.
+
+| Principal | Credential | How it is obtained | Listeners |
+| --- | --- | --- | --- |
+| Operator | launch token | owner-only file on the Host's machine | local |
+| Device | `dsess.…` session | pairing code | remote |
+| App | `dapp.…` App token | made by the operator or a `manage` caller | both |
+| Turn | run token | made by the Host for one turn | local |
+
+**App tokens.** Created with `dream-host token create`, in Settings, or by
+exchanging a pairing code whose creator set the Grant. Sent as
+`Authorization: Bearer`. The Host keeps only a verifier, as it does for
+sessions, records the last use, and revokes at once, closing the token's
+streams. No idle expiry unless one is set.
+
+**Grant.** Every principal has one; the operator's is everything.
+
+- *Scope*: `view`, `operate`, `manage`, as today.
+- *Project reach*: `all`, `own` (Projects this token created, with their
+  worktrees and delegated Chats) or named Projects. Outside its reach a
+  Project does not exist to the caller: not listed, not found, no events.
+- *Permission ceiling*: the highest permission mode a Chat run it starts may
+  use, applied as a Bot's permission limit is
+  (`electron/host/bot-permissions.js`).
+
+Defaults for a new App token: `operate`, `own`, `auto-accept-edits`.
+
+**What reach does and does not protect.** It limits what the API will do for
+a token. It is not an operating-system boundary: an agent run for that token
+still executes as the Host's OS user. The permission ceiling is what bounds
+the agent, and a token whose ceiling is `full-access` can reach anything
+that user can.
+
+**Browser apps.** An App token may name allowed origins. Requests from them
+are accepted cross-origin with the bearer only, never a cookie. None by
+default.
+
+**Approvals.** A caller with `operate` answers approvals for Chat runs in
+its reach. A run nobody answers ends as an unattended Bot run's does
+("Approval expired.", 30 minutes).
+
+## Decisions to confirm
+
+Each is the default this plan assumes.
+
+- **D1. The public surface is a new Hub API**, not the existing 111 routes.
+  Those were shaped by Dream's UI (catalog diffs, git panels) and would be a
+  poor promise to keep. (HUB-03)
+- **D2. One Operation table, two bindings.** HTTP and MCP are generated from
+  the same definitions. (HUB-03, HUB-05)
+- **D3. Settings and MCP servers move to the Host.** Dream's Settings then
+  edit the Host's values, per Host. MCP server secrets (environment values,
+  headers) are stored in the Host's data directory and shown only to a
+  `manage` caller. (HUB-02)
+- **D4. Grants as described**, with isolation at the API and the permission
+  ceiling as the bound on agents. No operating-system sandbox. (HUB-04)
+- **D5. Bearer tokens, no OAuth yet.** MCP clients that take a header work.
+  Those that insist on OAuth discovery wait. (HUB-04, HUB-05)
+- **D6. The Host's unit of work is an Agent turn in a folder.** No direct
+  image or video model endpoints; non-text output is files in the Project
+  folder made by the agent's tools. (Deferred)
+- **D7. One repository, several packages.** The Host gets its own package,
+  version and release; its own repository only when a client outside this
+  one exists. (HUB-08)
+- **D8. Views are packages compiled into one shell**, not separate apps or
+  plugins loaded at run time. (HUB-09, HUB-11)
+- **D9. pnpm workspaces; Turborepo optional**, for cached checks only.
+  (HUB-06)
+
+## Order
+
+Three stages. Each candidate leaves the app working.
+
+1. **The Hub API**, built in the current layout: HUB-01 to HUB-05. This is
+   the stated goal and needs no file moves. Until HUB-07 the API is marked
+   preview.
+2. **The Host as a product**: HUB-06 to HUB-08.
+3. **Dream as the first client**: HUB-09 to HUB-12. HUB-09 depends on
+   nothing and can start at any time.
+
+HUB-06, HUB-08 and HUB-11 move many files: start each from a clean working
+tree, land it alone, and change no behaviour in it.
+
+## HUB-01: Open Project kinds
+
+Status: proposed
+
+Problem and trigger: a Host accepts three kinds of Project and erases what a
+client does not know. A new app's Projects therefore need a Host change, and
+two different clients on one Host corrupt each other.
+
+Scope: the Host catalog (`electron/host/catalog-store.js`), the codec's row
+mapping, chat folders and bot homes.
+
+- **Kind.** `standalone.kind` accepts any string of lower-case dotted
+  segments. `chat` and `bot` keep every rule they have. A Project with no
+  `standalone` is still a folder the user picked. The stored shape does not
+  change, so there is no migration.
+- **Kind is fixed at creation.** The Host ignores a catalog change that
+  would alter an existing Project's kind, as it already protects a Bot's
+  (`catalog-store.js:234`). Converting a Standalone chat keeps its route.
+  This protects a new kind from a client released before this change, which
+  would rewrite it as `chat`.
+- **App data.** `metadata.app` on Projects and Chats: an object keyed by the
+  client's id. The Host stores and returns each entry untouched, limits the
+  total per Project or Chat (propose 64 KiB), and applies a write per key: a
+  writer that omits a key leaves it, one that sends `null` removes it.
+- **Nothing unknown is lost.** A client that knows neither a Project's kind
+  nor an App data key leaves both intact after loading the catalog, renaming
+  that Project and saving.
+- **Managed folders for any kind.** One module replaces the separate chat
+  folder and bot home creation: a root per kind under `~/.dream/`, the
+  existing `<date>-<id8>-<owner>` naming, optional seed files, and removal
+  with the Project only for a folder under that root carrying this Host's
+  owner tag. Existing chat folders and bot homes keep their paths.
+- Advertise the capability `project-kinds`.
+
+Excluded: creating Projects by Operation (HUB-03); any view.
+
+Completion criteria:
+
+- The two-clients test (`catalog-two-clients.host.test.ts` is the pattern):
+  one client writes App data and a Project of kind `example.notes`; a second
+  that knows neither renames the Project; both survive.
+- A catalog change that sets an existing Project's kind to another value
+  leaves the kind as it was.
+- Removing a Project of a new kind removes its Managed folder and nothing
+  outside the root; a folder without this Host's tag is left.
+- Dream's renderer loads a catalog holding a Project of an unknown kind
+  without showing, closing, purging or rewriting it.
+- Standalone chats and Bots behave as before, shown by their existing tests.
+
+Validation: not started.
+
+Remaining/deferred: none yet.
+
+## HUB-02: Host settings
+
+Status: proposed
+
+Problem and trigger: the Host cannot start a Chat run by itself, because the
+model, the permission mode, checkpoints and MCP servers exist only in the
+desktop's settings. Every client would need its own copy of each.
+
+Scope: a settings store in the Host's database, and resolution of a run's
+configuration on the Host.
+
+- **Host settings**: default Provider, model, speed and reasoning effort;
+  enabled models per Provider; default permission mode; change checkpoints;
+  the model for generated titles and git text.
+- **MCP servers** kept by the Host, with the fields the request schema
+  already has (`electron/api/chat/schema.js:3`). Secret values are returned
+  only to a `manage` caller; others see names and whether a value is set.
+- **Resolution.** A run's configuration is: the request's overrides, else
+  the Chat's, else the Project's, else Host settings. The Host applies the
+  enabled-models narrowing the renderer applies today
+  (`src/components/ide/chat/chat-model-selection.ts`) and the Provider's
+  `mcp` capability. `provider`, `model`, `projectPath`, `permissionMode`,
+  `mcpServers` and `checkpointsEnabled` all become optional in the submit
+  schema.
+- **Dream's Settings** read and write the Host's values for the Host being
+  configured. On first connection after the change, the desktop sends its
+  existing values to its Home host once, and never overwrites values a Host
+  already has.
+- Advertise the capability `host-settings`. Against a Host without it, the
+  renderer keeps sending everything as it does now.
+
+Excluded: opening the Provider enum; per-client appearance settings (theme,
+keybindings, locale), which stay the client's.
+
+Completion criteria:
+
+- A submit carrying only `chatId`, `requestId` and `message` runs with the
+  Host's defaults and its MCP servers, shown with a fake Provider that
+  records what it was given.
+- Each level of the resolution order is covered by a test, including a model
+  that is not enabled falling back as the renderer's rule does.
+- A `view` or `operate` caller reading MCP servers gets no secret value.
+- Two desktops on one Host see the same enabled models and MCP servers; a
+  change in one reaches the other through the catalog channel.
+- The one-time import is shown not to overwrite a Host that already has
+  settings, and not to run twice.
+- A Bot's own model and MCP servers still win for its runs.
+- Each provider adapter is accounted for where `projectPath` and
+  `mcpServers` are read.
+
+Validation: not started.
+
+Remaining/deferred: none yet.
+
+## HUB-03: Operations
+
+Status: proposed
+
+Problem and trigger: a client must invent ids, send whole rows, find
+approval ids in a stream, write titles and build worktree Projects. A new
+app would have to copy all of it from Dream's renderer.
+
+Scope: an Operation table and its HTTP binding under `/v1`, in the Route
+table with a mark that sets its rows apart as the Hub API. Depends on HUB-01
+and HUB-02.
+
+- **The table.** Each Operation has a name, a zod input and output schema,
+  the scope it needs, whether it is offered over MCP, and a handler. The
+  HTTP route is registered from it through the existing Route handler
+  (`electron/api/shared/json-route.js`).
+- **Projects.** Create from a path, or from a kind for a Managed folder with
+  optional seed files and App data. The Host makes the id, and answers with
+  the existing Project when the path is already known.
+- **Chats.** Create in a Project; the Host makes the id and takes defaults
+  by HUB-02's order.
+- **Runs.** Start takes a prompt (text and files) and a Chat, or a Project,
+  or neither, creating what is missing in one transaction as delegation does
+  (`electron/host/delegation-store.js`). Get returns status, the ending, the
+  final assistant text and pending approvals, and can wait up to a stated
+  time for a change. Stop and events use what exists.
+- **The Host finishes its own work.** After a Chat's first turn the Host
+  generates and saves its title. A turn's end updates the Chat's
+  `updatedAt`. Removing a Chat removes its checkpoints.
+- **Approvals.** List pending approvals with their id, tool and input for a
+  Chat or for everything in reach; answer by id.
+- **Worktrees.** Create makes the checkout and the worktree Project with its
+  record. Finish merges, removes, or both.
+- **Events.** The catalog channel as server-sent events, with its cursor.
+- Dream's renderer calls these where it did the same work, and its own
+  copies are removed: the title call in `chat-runtime.ts`, the worktree
+  record in `worktree-actions.ts`, checkpoint cleanup in
+  `store/checkpoint-cleanup.ts`.
+
+Excluded: App tokens (HUB-04); MCP (HUB-05); a stability promise (HUB-07).
+File and git Operations beyond list, read and write.
+
+Completion criteria:
+
+- With the launch token and `curl` alone: one call starts a run in a new
+  Managed folder, a second waits for and returns the answer text. No id,
+  model, path or timestamp is supplied by the caller.
+- The resulting Chat has a generated title and an `updatedAt` at the turn's
+  end, and is indistinguishable in Dream from one Dream started.
+- A run waiting on an approval lists it; answering by id resumes it; a Host
+  restart leaves the run interrupted and the list empty.
+- Creating a worktree by Operation yields a Project Dream shows as a
+  worktree with no further client write.
+- Starting a run twice with the same request id creates one run.
+- Every renderer copy named above is gone, and the views behave as before:
+  new chat titles, worktree create and finish, chat delete.
+
+Validation: not started.
+
+Remaining/deferred: none yet.
+
+## HUB-04: App tokens and Grants
+
+Status: proposed
+
+Problem and trigger: an app has no credential of its own, every credential
+reaches every Project, and nothing bounds the agent an app starts.
+
+Scope: `electron/host/auth/`, both listeners, the Route policy, the catalog
+channel, the `dream-host` command, Settings > Connections. Depends on
+HUB-03.
+
+- **App tokens** as the auth model above: `dapp.<id>.<secret>`, verifier
+  only at rest, name, Grant, last use, optional expiry, revocation that
+  closes live streams (as `auth.track` does for sessions).
+- **Both listeners** accept a bearer App token. The local listener keeps
+  accepting the launch token.
+- **Grant enforcement in one place.** Every principal resolves to a Grant
+  before a handler runs. Project reach filters lists, makes out-of-reach
+  ids not found, filters catalog events and Host socket messages, and
+  confines file Operations to Project-relative paths. Routes that take an
+  absolute path (`hostDirectories`, the raw file routes) need reach `all`.
+- **Creator recorded.** A Project records the token that created it. `own`
+  follows worktrees and delegated Chats.
+- **Permission ceiling** applied to every Chat run a principal starts or
+  queues, and inherited by tasks it delegates.
+- **Origins** per token for browser apps, bearer only.
+- **Commands**: `dream-host token create | list | revoke`, and the same in
+  Settings beside paired devices. A pairing code may carry a Grant, so an
+  app can be handed a code and exchange it for its token.
+- Existing device sessions get reach `all` and no ceiling, as they behave
+  today.
+
+Excluded: OAuth; operating-system sandboxing of agents; teams or users.
+
+Completion criteria:
+
+- A token with `operate`, `own` and `auto-accept-edits` can create a
+  Project and run in it; cannot list, read, follow or name any other
+  Project, Chat, file or event; and cannot start a run above its ceiling,
+  including through a delegated task.
+- The same checks hold on the local listener, the Remote listener, the
+  catalog channel and the Host socket.
+- Revoking a token ends its open run stream and event stream at once.
+- A cross-origin request with a token that names the origin succeeds; with
+  one that does not, or with a cookie, it is refused.
+- No route is reachable without a Grant check: a test fails when a
+  registered route has none, as `assertRoutePolicy` does for scopes.
+- Device sessions and the launch token behave as before.
+- `docs/host-service.md` documents tokens, Grants and what reach does not
+  protect.
+
+Validation: not started.
+
+Remaining/deferred: none yet.
+
+## HUB-05: The MCP binding
+
+Status: proposed
+
+Problem and trigger: a workflow tool or an agent outside Dream can only
+drive a Host by writing an HTTP client. The Host already serves tools of
+this shape to its own agents.
+
+Scope: one endpoint on both listeners, built on
+`electron/api/shared/mcp-handler.js`. Depends on HUB-03 and HUB-04.
+
+- `/mcp` takes the same bearer credentials and Grant as HTTP.
+- Every Operation marked for MCP is a tool with the Operation's input
+  schema and a description written for a model. A tool the caller's Grant
+  does not allow is not listed.
+- The run tools wait: starting a run returns its id, and the tool that
+  reads a run waits up to a stated time, so a client without streaming can
+  follow one.
+- The orchestration tools a turn gets (`delegate_task` and the rest) become
+  the same Operations called with the turn's run token, whose Grant is its
+  own Chat's descendants. Their names and behaviour for agents do not
+  change.
+
+Excluded: MCP resources and prompts; OAuth discovery.
+
+Completion criteria:
+
+- An MCP client configured with only the endpoint and a token lists the
+  tools, starts a run in a new Managed folder, waits, reads the answer and
+  a file the agent wrote. Shown with a real agent CLI as the client, and
+  recorded here.
+- The HTTP and MCP bindings of one Operation return the same result for
+  the same input, shown by one test over the table.
+- A token's tool list changes with its scope.
+- Delegation's existing tests pass with the tools served from the table,
+  for each Provider that has MCP and for Codex's thread-scoped tools.
+
+Validation: not started.
+
+Remaining/deferred: none yet.
+
+## HUB-06: The Protocol package
+
+Status: proposed
+
+Problem and trigger: a client can only be built by importing the Host's
+source by relative path, and one codec owns the client's saved state, the
+wire shapes and the database rows together.
+
+Scope: create `packages/protocol` and make it the only code `src/` and the
+Host both import. Turn the repository into a pnpm workspace as far as this
+package needs.
+
+Classify every file in `electron/shared/` and every schema
+`src/lib/api-client.ts` imports by one test: do a Host and a client both
+need it to interoperate? Record the table here before moving anything.
+Starting classification, to verify:
+
+- Protocol: the Operation table's schemas, `host-routes.js`,
+  `electron/host/protocol.js`, `electron/host/auth/scopes.js`,
+  `agent-turn-contract.js`, `tool-call.js`, `chat-permissions.js`,
+  `git-changes.js`, `attachment-content.js`, `bot-schedule-times.js`,
+  `host-verification.js`, `host-proof.js`, `provider-capabilities.js`,
+  `remote-access-view.js`, and every route's request schema.
+- Client or desktop: `desktop-channels.js`, `theme-preferences.js`,
+  `locales.js`, `sparkles-palettes.js`, `host-connections.js`,
+  `routes-to-dial.js`, `route-supervisor.js`, `model-selection.js`,
+  `model-options.js`.
+- Split by owner: `persisted-state-codec.js`. Catalog entries as they cross
+  the wire go to the Protocol, rows to the Host, the persisted workspace
+  and client settings stay with the client.
+
+Excluded: any change to a shape, route or behaviour.
+
+Completion criteria:
+
+- No file under `src/` imports from `electron/` except tests that start a
+  Host, and nothing in the Host's import graph imports a client-only module.
+- `packages/protocol` imports no Node built-in, no DOM global, no React and
+  nothing from the repository outside itself, enforced by a boundary test.
+- `electron/host/remote-access/remote-access.js` importing
+  `electron/connections/https-route.js` is accounted for.
+- `pnpm check` passes, the packaged desktop starts, and
+  `scripts/build-host-runtime.mjs` produces a runtime whose `dream-host
+  version` reports its migrations.
+
+Validation: not started.
+
+Remaining/deferred: none yet.
+
+## HUB-07: A Protocol that can change safely
+
+Status: proposed
+
+Problem and trigger: nothing detects a contract change and no client has met
+a Host of another version. Apps written against the Hub API need it to hold.
+
+Scope: `packages/protocol`, `src/lib/api-client.ts`, the catalog channel.
+
+- Response types the renderer declares by hand move beside their routes.
+- Catalog event kinds and Host socket messages are typed.
+- A **Protocol lock**: a generated, committed description of the Hub API and
+  the Route table. A check fails on a difference. Updating it requires
+  stating whether an older peer can ignore the change (name the capability)
+  or not (raise `HOST_PROTOCOL_VERSION`). A Hub API Operation may gain
+  optional input and output; it may not lose or change any within `/v1`.
+- Clients ignore what they do not know: a response field, an event kind, a
+  socket message, a Project kind.
+- The Hub API stops being preview.
+
+Excluded: running the previous release's client against the current Host in
+CI (Deferred).
+
+Completion criteria:
+
+- Changing a route's path, a request field, an Operation's output or an
+  event kind without updating the lock fails `pnpm check` and says what to
+  decide. A removal from `/v1` is refused outright.
+- `api-client.ts` declares no response type of its own.
+- Tests show a client ignoring an unknown event kind and response field.
+- The two backlog items this closes are removed from `backlog.md`.
+- `assertRuntimeCompatible` has a caller or is deleted, with the reason
+  here.
+
+Validation: not started.
+
+Remaining/deferred: none yet.
+
+## HUB-08: The Host package
+
+Status: proposed
+
+Problem and trigger: the Host is `electron/host` and `electron/api` inside
+the desktop's package, with its version, its dependency list and its
+storage code shared.
+
+Scope: move the Host to `packages/host` with its own `package.json`,
+version and `dream-host` bin; move the desktop to `apps/desktop`. Depends on
+HUB-06.
+
+- The desktop pins the Host version it ships and installs over SSH
+  (`runtimeVersion` in `electron/main.js`, `electron/ssh/host-install.js`).
+- The save queue, read pool, workers and State lock become an engine that
+  knows no tables. The Host registers the catalog's State writes, the
+  desktop the workspace's. Both databases keep their migration history.
+- The desktop reaches the Host through its public entry only.
+- Runtime archives, installers and the npm launcher are named by the Host
+  version.
+
+Known hazards: electron-builder's `files` and `asarUnpack` globs; starting
+`dream-host.js` with `ELECTRON_RUN_AS_NODE` from the packaged app; the path
+switch on `__DREAM_HOST_VERSION__`; `tsconfig.json` excluding `electron`;
+vitest's include globs; the smoke test in
+`.github/workflows/package-installers.yml`.
+
+Excluded: splitting the shared migration set; retiring in-process Host mode.
+
+Completion criteria:
+
+- `packages/host` builds, tests and produces its runtime with no file from
+  `apps/desktop` or `src/`, and lists no renderer or Electron dependency.
+- A desktop built at this commit works with a Host runtime built before a
+  Host-only version bump.
+- Packaged desktop on Windows: first start, detached Host, reuse, stop at
+  quit. macOS and Linux recorded as run or not run.
+- The CI smoke test passes for each runtime target.
+
+Validation: not started.
+
+Remaining/deferred: none yet.
+
+## HUB-09: View and panel registries
+
+Status: proposed
+
+Problem and trigger: each view is written into the shell by hand. Adding one
+changes the switcher, the shell, the header, `code-workspace.tsx`, the
+right-panel views and the panel actions.
+
+Scope: `src/components/ide/` in place, no file moves. Depends on nothing.
+
+- A view registry of View definitions (the kinds a view owns, its switcher
+  entry, sidebar, main area, panels, settings sections, shortcuts). The
+  shell, the View switcher, the header and the status dots read it.
+- A panel registry for the right panel. `right-panel-views.tsx` renders from
+  it and a View definition names the panels it offers.
+- Chats, Bots and Code are three entries; `code-workspace.tsx` stops
+  branching on kind.
+- Remove `workspaces/registry.ts` and the persisted `appView` field, or make
+  them this registry.
+
+Excluded: moving files; a setting to turn views off; any visual change.
+
+Completion criteria:
+
+- No file outside a view's own folder and the registry reads a Project's
+  kind. The sixteen files are each accounted for.
+- A throwaway fourth view registered in a test renders with no edit to the
+  shell, the switcher or another view.
+- The three views look and behave as before in both themes, checked with
+  the fixtures in `docs/development-tools.md`.
+
+Validation: not started.
+
+Remaining/deferred: none yet.
+
+## HUB-10: The Client SDK
+
+Status: proposed
+
+Problem and trigger: reaching a Host from TypeScript requires Dream's store.
+
+Scope: `packages/client` from the UI-free modules (`src/lib/connections/*`,
+`api-client.ts`, `host-socket.ts`, `catalog-events.ts`, `chat-queue.ts`,
+`chat/turn-following.ts`, `chat/turn-stream-cache.ts`), typed over the Hub
+API. Depends on HUB-06.
+
+- A platform adapter supplies storage, `fetch`, the socket and the
+  credential, with a Node case.
+- A headless chat session on `AbstractChat` from `ai`, with what
+  `chat-runtime.ts` takes from the store passed in.
+- After HUB-03 much of `chat-runtime.ts` and `chat-submission.ts` is gone;
+  what remains is following a run and resuming it.
+
+Completion criteria:
+
+- A Node test importing only `packages/client` and `packages/protocol`
+  authenticates with an App token, starts a run, loses and resumes the
+  connection mid-turn, and reads the result.
+- The package imports no `react`, `next-intl`, `sonner` or component,
+  enforced by the boundary test.
+- The desktop and the Browser client behave as before.
+
+Validation: not started.
+
+Remaining/deferred: none yet.
+
+## HUB-11: View packages and a store per owner
+
+Status: proposed
+
+Problem and trigger: after HUB-09 a view is a table entry, but its code
+shares a folder and a store with every other view.
+
+Scope: shared React code to `packages/ui`, the three views to `views/*`, the
+shell to `apps/desktop`. Depends on HUB-09 and HUB-10.
+
+- `IdeState` keeps what every view needs. Terminals, git writes, worktrees,
+  the browser, the stash and Bot state move to the package that owns them.
+- Project runtime state and the save scheduler's slices accept
+  registrations.
+- Messages are split per package; views load lazily.
+
+Completion criteria:
+
+- A boundary test enforces: no view imports another view, the Host or the
+  shell.
+- Removing one view's package and registry line leaves a shell that builds
+  and runs.
+- The in-app checks of HUB-09 pass on the desktop and the Browser client.
+
+Validation: not started.
+
+Remaining/deferred: none yet.
+
+## HUB-12: A fourth view, built from outside
+
+Status: proposed
+
+Problem and trigger: only building a new view tests the claim that one needs
+no change to the Host, the Protocol, the shell or another view.
+
+Scope: `views/images`: Projects of kind `images` with a Managed folder, the
+shared chat panel and a gallery of the folder's image files.
+
+Excluded: choosing an image generation tool.
+
+Completion criteria:
+
+- The change touches only `views/images/`, one registry line and lockfiles.
+  Anything else it needed is recorded here as a finding against an earlier
+  candidate.
+- Creating an images Project, sending a message and seeing a file the agent
+  wrote works on the desktop and in the Browser client.
+- An older desktop on the same Host neither shows nor damages the Project.
+
+Validation: not started.
+
+Remaining/deferred: none yet.
+
+## Deferred
+
+Not candidates. Each needs its own specification.
+
+- **OAuth** for MCP clients that require discovery (D5).
+- **Webhooks** for run endings and approvals, for workflows that cannot hold
+  a connection.
+- **Sandboxing** an app's agents beyond the permission ceiling (D4).
+- **Host-reported Providers.** The five ids are an enum in six schema files.
+- **Generated files outside the Project.** A Session file outside the
+  Project folder has no route a remote client can read it through.
+- **File change events.** There is no filesystem watcher (backlog).
+- **Client-supplied tools.** The browser relay generalized, so an app can
+  offer its own tools to a turn over its connection.
+- **Direct model endpoints** for images, video or audio (D6).
+- **A second repository** for the Host; publishing the Protocol and Client
+  SDK to npm (D7).
+- **Views loaded at run time** or written by third parties (D8).
+- **Retiring in-process Host mode**; **splitting the migration set**.
+- **Running the previous release's client against the current Host** in CI.
+
+## Recovery
+
+Task: docs/architecture/tasks/host-hub.md
+Status: proposed; no candidate started; decisions D1 to D9 unconfirmed
+Remaining: every criterion of HUB-01 to HUB-12
+Validation: none; the Background section's facts were read from the working
+tree on 2026-12-05
+Constraints: the Host handles all complexity of models, skills, worktrees,
+MCP and remote access; a new app or workflow points at the Host and writes
+none of it; the communication and auth model must be concrete

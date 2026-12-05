@@ -1,25 +1,43 @@
-// A Bot's identity, on its Identity right-panel view (GLOSSARY.md, Bot):
-// SOUL.md, its memory index (memory/MEMORY.md), and the topic files it keeps
-// under memory/, each read as Markdown and edited in place. The Bot writes
-// them with its own file tools, so this reads them as the Project's files and
-// follows their refreshes; a save is refused when the Bot changed the file
-// since it was opened.
-import { FileText, Pencil, TriangleAlert } from "lucide-react";
+// A Bot's memory, on its Memory right-panel view (GLOSSARY.md, Bot):
+// its memory index (memory/MEMORY.md) and the topic files it keeps under
+// memory/, each opened directly in the code editor and saved in place.
+// The Bot writes them with its own file tools, so clean files follow its
+// refreshes while unsaved drafts stay put; a save is refused when the Bot
+// changed the file since it was opened.
+import { Brain, FileText, Save, Search, TriangleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { type MouseEvent, useMemo, useState } from "react";
-import { MessageResponse } from "@/components/ai-elements/message";
+import {
+  lazy,
+  type KeyboardEvent as ReactKeyboardEvent,
+  Suspense,
+  useCallback,
+  useMemo,
+  useReducer,
+  useState,
+} from "react";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import { Textarea } from "@/components/ui/textarea";
 import { ApiError, apiClient, getApiErrorMessage } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import type { ProjectConfig } from "@/types/ide";
 import { getProjectHostId } from "../../../../electron/shared/persisted-state-codec.js";
+import {
+  type FileBuffer,
+  type FileBufferAction,
+  type FileBuffersState,
+  fileBuffersReducer,
+  isBufferDirty,
+} from "../file-buffers";
 import { useIdeStore } from "../ide-store";
 import { projectResourceKey, useProjectResource } from "../project-resources";
+import { useShortcutMatcher } from "../shortcuts/shortcuts";
+import { tabSurfaceClassName } from "../tab-styles";
+import { WordWrapToggle } from "../word-wrap-toggle";
+import { BotPanelHeaderActions } from "./bot-panel-frame";
+
+const FileCodeEditor = lazy(() => import("../file-code-editor"));
 
 const MEMORY_DIRECTORY = "memory";
-export const SOUL_FILE = "SOUL.md";
 export const MEMORY_INDEX = "memory/MEMORY.md";
 /** How much of the index a turn is given (electron/host/bot-context.js). */
 export const MEMORY_INDEX_MAX_BYTES = 8 * 1024;
@@ -40,51 +58,80 @@ export const memoryFilesOf = (files: readonly string[]): string[] => [
     .sort((a, b) => a.localeCompare(b)),
 ];
 
-/** The identity files to list: SOUL.md, memory/MEMORY.md, then topic files. */
-export const identityFilesOf = (files: readonly string[]): string[] => [
-  SOUL_FILE,
-  ...memoryFilesOf(files),
-];
-
 /** A topic file's name to show: its path under memory/, without `.md`. */
 export const memoryTopicName = (file: string) =>
   file.slice(MEMORY_DIRECTORY.length + 1).replace(/\.md$/i, "");
 
+export type MemoryBufferAction =
+  | FileBufferAction
+  | {
+      type: "edit-from-disk";
+      key: string;
+      diskContent: string;
+      content: string;
+    };
+
 /**
- * The memory file a link in `from` points to, or null when it points
- * elsewhere (another site, or outside memory/).
+ * Extends `fileBuffersReducer` with `edit-from-disk`, which seeds (or updates
+ * a stale clean buffer from) `diskContent` before applying an edit.
  */
-export const memoryLinkTarget = (from: string, href: string): string | null => {
-  if (!href || href.startsWith("#") || /^[a-z][a-z0-9+.-]*:/i.test(href)) {
-    return null;
+export const memoryBuffersReducer = (
+  state: FileBuffersState,
+  action: MemoryBufferAction,
+): FileBuffersState => {
+  if (action.type !== "edit-from-disk") {
+    return fileBuffersReducer(state, action);
   }
-  let path: string;
-  try {
-    path = decodeURIComponent(href.split("#")[0] ?? "");
-  } catch {
-    return null;
+  const existing = state[action.key];
+  let seeded = state;
+  if (
+    !existing ||
+    (existing.status === "clean" && existing.diskContent !== action.diskContent)
+  ) {
+    seeded = fileBuffersReducer(
+      existing
+        ? fileBuffersReducer(state, { key: action.key, type: "invalidate" })
+        : state,
+      { content: action.diskContent, key: action.key, type: "load" },
+    );
   }
-  if (!path) return null;
-  const parts = path.startsWith("/") ? [] : from.split("/").slice(0, -1);
-  for (const part of path.split("/")) {
-    if (part === "" || part === ".") continue;
-    if (part === "..") {
-      if (parts.length === 0) return null;
-      parts.pop();
-    } else {
-      parts.push(part);
-    }
-  }
-  const resolved = parts.join("/");
-  return resolved.startsWith(`${MEMORY_DIRECTORY}/`) ? resolved : null;
+  return fileBuffersReducer(seeded, {
+    content: action.content,
+    key: action.key,
+    type: "edit",
+  });
 };
 
-/** A memory file being edited: its text as opened, and as changed. */
-interface MemoryEdit {
-  file: string;
-  opened: string;
-  draft: string;
-}
+/**
+ * The buffer to show for `filePath`: dirty, saving, and conflicted drafts stay
+ * put until saved or reloaded, while a clean buffer follows fresh disk content.
+ */
+export const resolveMemoryBuffer = (
+  buffers: FileBuffersState,
+  filePath: string,
+  diskContent: string | null,
+  fresh = true,
+): FileBuffer | null => {
+  const stored = buffers[filePath];
+  if (
+    stored &&
+    (stored.status !== "clean" ||
+      diskContent === null ||
+      !fresh ||
+      stored.diskContent === diskContent)
+  ) {
+    return stored;
+  }
+  if (diskContent === null) {
+    return null;
+  }
+  return {
+    diskContent,
+    draftContent: diskContent,
+    error: null,
+    status: "clean",
+  };
+};
 
 export const BotMemoryTab = ({
   active,
@@ -98,14 +145,19 @@ export const BotMemoryTab = ({
   project: ProjectConfig;
 }) => {
   const t = useTranslations("bots");
+  const panelsT = useTranslations("panels");
+  const uiT = useTranslations("ui");
   const bumpFilesRefresh = useIdeStore(
     (state) => state.bumpProjectFilesRefreshKey,
   );
   const hostId = getProjectHostId(project);
-  const [selected, setSelected] = useState(SOUL_FILE);
-  const [edit, setEdit] = useState<MemoryEdit | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
+  const [selected, setSelected] = useState(MEMORY_INDEX);
+  const [buffers, dispatch] = useReducer(memoryBuffersReducer, {});
+  const [wordWrap, setWordWrap] = useState(true);
+  const [editorSearchRequest, setEditorSearchRequest] = useState(0);
+  const [isEditorSearchOpen, setIsEditorSearchOpen] = useState(false);
+  const [reloadingFile, setReloadingFile] = useState<string | null>(null);
+  const [reloadVersion, setReloadVersion] = useState(0);
 
   const list = useProjectResource(
     projectResourceKey("projectFiles", project.path, {
@@ -115,20 +167,14 @@ export const BotMemoryTab = ({
     { active },
   );
   const files = useMemo(
-    () => identityFilesOf(list.data?.files ?? []),
+    () => memoryFilesOf(list.data?.files ?? []),
     [list.data],
   );
-  // A topic file the Bot removed falls back to SOUL.md.
-  const shown = files.includes(selected) ? selected : SOUL_FILE;
-  const editing = edit?.file === shown ? edit : null;
+  // A topic file the Bot removed falls back to the index.
+  const shown = files.includes(selected) ? selected : MEMORY_INDEX;
   const isIndex = shown === MEMORY_INDEX;
   const labelOf = (filePath: string) =>
-    filePath === SOUL_FILE
-      ? t("soul")
-      : filePath === MEMORY_INDEX
-        ? t("memory")
-        : memoryTopicName(filePath);
-  const shownTitle = labelOf(shown);
+    filePath === MEMORY_INDEX ? t("memory") : memoryTopicName(filePath);
 
   const file = useProjectResource(
     projectResourceKey("projectFileText", project.path, {
@@ -137,199 +183,300 @@ export const BotMemoryTab = ({
     }),
     { active },
   );
-  const content = file.data?.content ?? null;
+  const diskContent = file.data?.content ?? null;
+  const activeBuffer =
+    reloadingFile === shown
+      ? null
+      : resolveMemoryBuffer(buffers, shown, diskContent, file.fresh);
+  const writable = file.data?.writable ?? false;
+  const isDirty = isBufferDirty(activeBuffer);
+  const isSaving = activeBuffer?.status === "saving";
+  const canSave = Boolean(
+    activeBuffer && activeBuffer.status === "dirty" && writable,
+  );
+
+  const indexText = activeBuffer?.draftContent ?? diskContent;
   const indexBytes = useMemo(
     () =>
-      isIndex && content !== null
-        ? new TextEncoder().encode(content).length
+      isIndex && indexText !== null
+        ? new TextEncoder().encode(indexText).length
         : 0,
-    [content, isIndex],
+    [indexText, isIndex],
   );
   const indexTooLong =
-    isIndex && content !== null && indexBytes > MEMORY_INDEX_MAX_BYTES;
+    isIndex && indexText !== null && indexBytes > MEMORY_INDEX_MAX_BYTES;
+
+  const saveError = activeBuffer?.error
+    ? activeBuffer.status === "conflict"
+      ? t("memoryChanged", { name })
+      : getApiErrorMessage(activeBuffer.error, t("unableToSaveMemory"))
+    : null;
 
   const select = (next: string) => {
     setSelected(next);
-    setEdit(null);
-    setSaveError(null);
+    setEditorSearchRequest(0);
+    setIsEditorSearchOpen(false);
   };
 
-  // A link to another memory file opens it here; any other link is left
-  // to the renderer.
-  const followLink = (event: MouseEvent<HTMLDivElement>) => {
-    const anchor = (event.target as HTMLElement).closest("a");
-    const target = memoryLinkTarget(shown, anchor?.getAttribute("href") ?? "");
-    if (!target || !files.includes(target)) return;
-    event.preventDefault();
-    event.stopPropagation();
-    select(target);
-  };
-
-  const save = async () => {
-    if (!editing || saving) return;
-    setSaving(true);
-    setSaveError(null);
+  const save = useCallback(async () => {
+    const targetFile = shown;
+    if (!activeBuffer || activeBuffer.status !== "dirty" || !writable) {
+      return;
+    }
+    const { diskContent: expectedContent, draftContent } = activeBuffer;
+    dispatch({ key: targetFile, type: "save-start" });
     try {
-      await apiClient.writeProjectFile(
+      const payload = await apiClient.writeProjectFile(
         {
-          content: editing.draft,
-          expectedContent: editing.opened,
-          filePath: editing.file,
+          content: draftContent,
+          expectedContent,
+          filePath: targetFile,
           projectPath: project.path,
         },
         { hostId },
       );
-      setEdit(null);
       bumpFilesRefresh(project.id);
+      dispatch({
+        content: payload.content,
+        key: targetFile,
+        type: "save-success",
+      });
     } catch (error) {
-      setSaveError(
-        error instanceof ApiError && error.status === 409
-          ? t("memoryChanged", { name })
-          : getApiErrorMessage(error, t("unableToSaveMemory")),
-      );
-    } finally {
-      setSaving(false);
+      dispatch({
+        error,
+        key: targetFile,
+        type:
+          error instanceof ApiError && error.status === 409
+            ? "save-conflict"
+            : "save-failure",
+      });
     }
-  };
+  }, [
+    activeBuffer,
+    bumpFilesRefresh,
+    hostId,
+    project.id,
+    project.path,
+    shown,
+    writable,
+  ]);
+
+  const reload = useCallback(async () => {
+    const targetFile = shown;
+    setReloadingFile(targetFile);
+    dispatch({ key: targetFile, type: "invalidate" });
+    try {
+      await file.refresh();
+      setReloadVersion((current) => current + 1);
+    } finally {
+      setReloadingFile((current) => (current === targetFile ? null : current));
+    }
+  }, [file, shown]);
+
+  const isSaveShortcut = useShortcutMatcher("saveFile");
+  const handleEditorKeyDown = useCallback(
+    (event: ReactKeyboardEvent<HTMLDivElement>) => {
+      if (isSaveShortcut(event.nativeEvent)) {
+        event.preventDefault();
+        void save();
+      }
+    },
+    [isSaveShortcut, save],
+  );
 
   return (
-    <div className="flex flex-col gap-3">
-      <nav aria-label={t("identity")} className="flex flex-wrap gap-1.5">
-        {files.map((item) => (
-          <MemoryFilePill
-            key={item}
-            label={labelOf(item)}
-            onSelect={() => select(item)}
-            selected={shown === item}
-          />
-        ))}
-      </nav>
+    <div className="flex h-full min-h-0 flex-col overflow-hidden">
+      <BotPanelHeaderActions>
+        <WordWrapToggle onPressedChange={setWordWrap} pressed={wordWrap} />
+      </BotPanelHeaderActions>
 
-      <section className="overflow-hidden rounded-lg border border-border bg-background">
-        <div className="flex items-center gap-2 border-border border-b bg-surface-50 px-3 py-2 dark:bg-surface-900">
-          <FileText
-            aria-hidden
-            className="size-3.5 shrink-0 text-muted-foreground"
-          />
-          <div className="flex min-w-0 flex-1 items-baseline gap-2">
-            <span className="truncate font-medium text-sm">{shownTitle}</span>
-            <span className="truncate font-mono text-muted-foreground text-xs">
-              {shown}
-            </span>
+      <div className="flex shrink-0 items-center gap-2 border-surface-200 border-b bg-surface-50 px-3 py-1.5 dark:border-surface-800 dark:bg-surface-900">
+        <nav
+          aria-label={t("memory")}
+          className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5"
+        >
+          {files.map((item) => (
+            <MemoryFilePill
+              dirty={isBufferDirty(buffers[item])}
+              key={item}
+              label={labelOf(item)}
+              onSelect={() => select(item)}
+              path={item}
+              selected={shown === item}
+              unsavedTitle={panelsT("unsavedChanges")}
+            />
+          ))}
+        </nav>
+
+        <div className="flex shrink-0 items-center gap-1">
+          <Button
+            aria-label={uiT("searchCurrentFile")}
+            aria-pressed={isEditorSearchOpen}
+            className={
+              isEditorSearchOpen
+                ? "bg-muted text-foreground"
+                : "text-muted-foreground"
+            }
+            disabled={!activeBuffer}
+            onClick={() => setEditorSearchRequest((current) => current + 1)}
+            size="icon-xs"
+            title={uiT("searchCurrentFile")}
+            type="button"
+            variant="ghost"
+          >
+            <Search className="size-3.5" />
+          </Button>
+          <Button
+            className={isDirty ? undefined : "text-muted-foreground"}
+            disabled={!canSave}
+            onClick={() => void save()}
+            size="xs"
+            title={t("save")}
+            type="button"
+            variant={isDirty ? "accent-subtle" : "ghost"}
+          >
+            {isSaving ? (
+              <Spinner className="size-3" />
+            ) : (
+              <Save className="size-3" />
+            )}
+            {isSaving ? t("saving") : t("save")}
+          </Button>
+        </div>
+      </div>
+
+      {indexTooLong ? (
+        <p className="flex shrink-0 items-start gap-2 border-amber-500/20 border-b bg-amber-500/10 px-3 py-2 text-amber-600 text-xs dark:text-amber-400">
+          <TriangleAlert aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+          <span>{t("memoryIndexTooLong", { name })}</span>
+        </p>
+      ) : null}
+
+      {file.data?.readOnlyReason ? (
+        <div className="shrink-0 border-amber-500/30 border-b bg-amber-500/10 px-3 py-2 text-amber-800 text-xs dark:text-amber-200">
+          {file.data.readOnlyReason}
+        </div>
+      ) : null}
+
+      {saveError ? (
+        <div
+          className="flex shrink-0 items-center justify-between gap-3 border-destructive-border border-b bg-destructive-surface-muted px-3 py-2 text-destructive text-xs"
+          role="alert"
+        >
+          <div>
+            <div>{saveError}</div>
+            {activeBuffer?.status === "conflict" ? (
+              <div className="mt-1 font-medium">
+                {panelsT("reloadDraftWarning")}
+              </div>
+            ) : null}
           </div>
-          {content !== null && !editing ? (
+          {activeBuffer?.status === "conflict" ? (
             <Button
-              className="h-7 shrink-0 px-2.5 text-xs"
-              onClick={() => {
-                setEdit({ draft: content, file: shown, opened: content });
-                setSaveError(null);
-              }}
-              size="sm"
+              className="shrink-0"
+              onClick={() => void reload()}
+              size="xs"
               type="button"
               variant="outline"
             >
-              <Pencil className="size-3" />
-              {t("memoryEdit")}
+              {panelsT("reloadFromDisk")}
             </Button>
           ) : null}
         </div>
+      ) : null}
 
-        {indexTooLong ? (
-          <p className="flex items-start gap-2 border-amber-500/20 border-b bg-amber-500/10 px-3 py-2 text-amber-600 text-xs dark:text-amber-400">
-            <TriangleAlert aria-hidden className="mt-0.5 size-3.5 shrink-0" />
-            <span>{t("memoryIndexTooLong", { name })}</span>
-          </p>
-        ) : null}
-
-        <div className="p-3.5">
-          {editing ? (
-            <div className="space-y-3">
-              <Textarea
-                aria-label={shownTitle}
-                autoFocus
-                className="min-h-64"
-                disabled={saving}
-                onChange={(event) =>
-                  setEdit((current) =>
-                    current
-                      ? { ...current, draft: event.target.value }
-                      : current,
-                  )
-                }
-                value={editing.draft}
-              />
-              {saveError ? (
-                <p className="text-destructive text-sm" role="alert">
-                  {saveError}
-                </p>
-              ) : null}
-              <div className="flex justify-end gap-2">
-                <Button
-                  disabled={saving}
-                  onClick={() => {
-                    setEdit(null);
-                    setSaveError(null);
-                  }}
-                  type="button"
-                  variant="ghost"
-                >
-                  {t("cancel")}
-                </Button>
-                <Button
-                  disabled={saving || editing.draft === editing.opened}
-                  onClick={() => void save()}
-                  type="button"
-                >
-                  {saving ? <Spinner className="size-4" /> : null}
-                  {saving ? t("saving") : t("save")}
-                </Button>
-              </div>
-            </div>
-          ) : file.error && content === null ? (
-            <p className="text-destructive text-sm" role="alert">
+      <div
+        className="min-h-0 flex-1 overflow-hidden bg-background text-foreground"
+        onKeyDownCapture={handleEditorKeyDown}
+      >
+        {file.error && !activeBuffer ? (
+          <div className="p-3">
+            <div
+              className="rounded-md border border-destructive-border bg-destructive-surface-muted px-3 py-2 text-destructive text-sm"
+              role="alert"
+            >
               {t("unableToLoadMemory")}
-            </p>
-          ) : content === null ? (
-            <div className="flex justify-center py-6">
-              <Spinner className="size-5" />
             </div>
-          ) : content.trim() === "" ? (
-            <p className="text-muted-foreground text-sm">
-              {t("memoryFileEmpty")}
-            </p>
-          ) : (
-            // Catches clicks on the links inside; Enter on a link clicks it.
-            <div className="text-sm" onClickCapture={followLink}>
-              <MessageResponse>{content}</MessageResponse>
-            </div>
-          )}
-        </div>
-      </section>
+          </div>
+        ) : !activeBuffer ? (
+          <div className="flex h-full items-center justify-center">
+            <Spinner className="size-4 text-muted-foreground" />
+          </div>
+        ) : (
+          <Suspense
+            fallback={
+              <div className="flex h-full items-center justify-center">
+                <Spinner className="size-4 text-muted-foreground" />
+              </div>
+            }
+          >
+            <FileCodeEditor
+              disabled={isSaving || !writable}
+              filePath={shown}
+              key={`${shown}:${reloadVersion}`}
+              lineEnding={
+                file.data?.lineEnding ??
+                (activeBuffer.diskContent.includes("\r\n") ? "crlf" : "lf")
+              }
+              lineNumbers={false}
+              onChange={(nextContent) =>
+                dispatch({
+                  content: nextContent,
+                  diskContent: activeBuffer.diskContent,
+                  key: shown,
+                  type: "edit-from-disk",
+                })
+              }
+              onSearchOpenChange={setIsEditorSearchOpen}
+              searchRequest={editorSearchRequest}
+              value={activeBuffer.draftContent}
+              wordWrap={wordWrap}
+            />
+          </Suspense>
+        )}
+      </div>
     </div>
   );
 };
 
 const MemoryFilePill = ({
+  dirty,
   label,
   onSelect,
+  path,
   selected,
+  unsavedTitle,
 }: {
+  dirty: boolean;
   label: string;
   onSelect: () => void;
+  path: string;
   selected: boolean;
-}) => (
-  <button
-    aria-current={selected ? "true" : undefined}
-    className={cn(
-      "inline-flex max-w-full items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-      selected
-        ? "border-border bg-muted font-medium text-foreground"
-        : "border-transparent text-muted-foreground hover:bg-muted/60 hover:text-foreground",
-    )}
-    onClick={onSelect}
-    type="button"
-  >
-    <FileText aria-hidden className="size-3 shrink-0" />
-    <span className="truncate">{label}</span>
-  </button>
-);
+  unsavedTitle: string;
+}) => {
+  const Icon = path === MEMORY_INDEX ? Brain : FileText;
+
+  return (
+    <button
+      aria-current={selected ? "true" : undefined}
+      className={cn(
+        "inline-flex max-w-full items-center gap-1.5 px-2.5 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        tabSurfaceClassName(selected),
+        selected && "font-medium shadow-xs",
+      )}
+      onClick={onSelect}
+      title={path}
+      type="button"
+    >
+      {dirty ? (
+        <span
+          className="size-2 shrink-0 rounded-full bg-amber-500"
+          title={unsavedTitle}
+        />
+      ) : (
+        <Icon aria-hidden className="size-3 shrink-0" />
+      )}
+      <span className="truncate">{label}</span>
+    </button>
+  );
+};

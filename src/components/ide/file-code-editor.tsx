@@ -5,6 +5,11 @@ import { json } from "@codemirror/lang-json";
 import { markdown } from "@codemirror/lang-markdown";
 import { python } from "@codemirror/lang-python";
 import {
+  defaultHighlightStyle,
+  HighlightStyle,
+  syntaxHighlighting,
+} from "@codemirror/language";
+import {
   closeSearchPanel,
   getSearchQuery,
   openSearchPanel,
@@ -13,6 +18,7 @@ import {
   searchPanelOpen,
   setSearchQuery,
 } from "@codemirror/search";
+import { tags } from "@lezer/highlight";
 import CodeMirror, {
   EditorView,
   type Extension,
@@ -40,6 +46,7 @@ interface FileCodeEditorProps {
   disabled?: boolean;
   filePath: string;
   lineEnding: FileLineEnding;
+  lineNumbers?: boolean;
   onChange: (value: string) => void;
   onSearchOpenChange: (open: boolean) => void;
   reveal?: FileEditorReveal | null;
@@ -132,6 +139,20 @@ const fileEditorTheme = EditorView.theme({
   },
 });
 
+// CodeMirror's built-in light highlight style underlines Markdown headings.
+// Keep headings bold without the underline in light mode (dark mode uses
+// oneDark, which already omits the underline).
+const fileEditorLightHighlighting = syntaxHighlighting(
+  HighlightStyle.define(
+    defaultHighlightStyle.specs.map((spec) =>
+      spec.tag === tags.heading
+        ? { fontWeight: "bold", tag: tags.heading }
+        : spec,
+    ),
+    { themeType: "light" },
+  ),
+);
+
 const getLanguageExtension = (filePath: string): Extension | null => {
   const extension = filePath.split(".").pop()?.toLowerCase() ?? "";
 
@@ -177,10 +198,17 @@ const FILE_EDITOR_BASIC_SETUP = {
   lineNumbers: true,
 } as const;
 
+const FILE_EDITOR_BASIC_SETUP_NO_LINE_NUMBERS = {
+  ...FILE_EDITOR_BASIC_SETUP,
+  highlightActiveLineGutter: false,
+  lineNumbers: false,
+} as const;
+
 const FileCodeEditor = ({
   disabled = false,
   filePath,
   lineEnding,
+  lineNumbers = true,
   onChange,
   onSearchOpenChange,
   reveal = null,
@@ -210,6 +238,7 @@ const FileCodeEditor = ({
     const language = getLanguageExtension(filePath);
     return [
       fileEditorTheme,
+      fileEditorLightHighlighting,
       search({
         createPanel: (view) =>
           createFileCodeSearchPanel(
@@ -300,7 +329,11 @@ const FileCodeEditor = ({
 
   return (
     <CodeMirror
-      basicSetup={FILE_EDITOR_BASIC_SETUP}
+      basicSetup={
+        lineNumbers
+          ? FILE_EDITOR_BASIC_SETUP
+          : FILE_EDITOR_BASIC_SETUP_NO_LINE_NUMBERS
+      }
       className="h-full overflow-hidden [&_.cm-editor]:h-full"
       editable={!disabled}
       extensions={extensions}
