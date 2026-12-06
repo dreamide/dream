@@ -2,12 +2,12 @@
 // output mean, is decided in electron/shared/tool-call.js; this file only
 // adapts a message part to it.
 import type { UIMessage } from "ai";
+import { isRecord } from "../../../electron/shared/is-record.js";
 import {
   type ChipToolKind,
   getToolKindForName,
   isChipToolKind,
   isDirectWebToolSearch,
-  isRecord,
   isToolKind,
   type ToolCallSource,
   type ToolKind,

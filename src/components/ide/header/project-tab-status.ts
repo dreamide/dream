@@ -1,5 +1,6 @@
 import type { UIMessage } from "ai";
 import type { ChatConfig } from "@/types/ide";
+import { isRecord } from "../../../../electron/shared/is-record.js";
 import { getToolKind, isToolLikePart } from "../assistant-message-tools";
 
 const COMPLETED_ASK_USER_QUESTION_STATES = new Set([
@@ -8,9 +9,6 @@ const COMPLETED_ASK_USER_QUESTION_STATES = new Set([
   "output-denied",
   "output-error",
 ]);
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 const hasAskUserQuestionPrompt = (input: unknown) =>
   isRecord(input) &&
