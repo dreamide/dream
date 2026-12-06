@@ -302,6 +302,23 @@ export function createHostCatalog({
      * @param {string} chatId
      */
     getChat: (chatId) => read("chat", { chatId }),
+    getProject: (projectId) => read("project", { projectId }),
+
+    /** The Host settings and MCP server definitions (host-settings-store.js). */
+    hostSettings: () => read("host-settings"),
+
+    /**
+     * Writes Host settings (host-settings-store.js) and tells every client
+     * they changed, as a `hostSettings` event that carries nothing else:
+     * each reads them again with what its access allows.
+     * @param {{ settings?: unknown, mcpServers?: any[], importOnce?: boolean }} change
+     * @param {{ origin?: string | null }} [options]
+     */
+    async writeHostSettings(change, { origin = null } = {}) {
+      const result = await getWriter().write("host-settings", change);
+      if (result.written) events.publish({ kind: "hostSettings", origin });
+      return result;
+    },
 
     /**
      * The directory of a chat's project (or a project's), or null.

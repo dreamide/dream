@@ -5,7 +5,7 @@ pointed at a Host with a token and writes none of the code for models,
 skills, worktrees, MCP servers or remote access. Dream's own views become
 the Host's first client.
 
-Status of the whole document: agreed; HUB-01 implemented.
+Status of the whole document: agreed; HUB-01 and HUB-02 implemented.
 
 Direction (user, 2026-12-05): the Host handles every complexity of dealing
 with models, including skills, worktrees, MCP and remote access. A new app
@@ -431,7 +431,7 @@ Remaining/deferred: none.
 
 ## HUB-02: Host settings
 
-Status: proposed
+Status: implemented (2026-12-05).
 
 Problem and trigger: the Host cannot start a Chat run by itself, because the
 model, the permission mode, checkpoints and MCP servers exist only in the
@@ -475,6 +475,40 @@ Open choices: the table shapes; the secret file's name and format; the
 catalog event kind for a settings change; how Settings picks which Host it
 is editing.
 
+Choices made (2026-12-05):
+
+- Tables `host_settings` (`key`, JSON `value`) and `host_mcp_servers` (`id`,
+  unique `name`, `sort_order`, JSON `definition` naming its secrets' keys as
+  `envKeys` and `headerKeys`), migration `0018_host_settings`. Setting names
+  are the desktop settings' own (`HOST_SETTING_KEYS`); the default Provider
+  follows from the default model, as on the desktop.
+- Secrets file `host-secrets.json` (0600) beside `host-identity.json`,
+  `{ format: 1, mcpServers: { <id>: { env, headers } } }`, replaced whole by
+  rename; a database other than `dream.db` has `<database>.host-secrets.json`.
+  Secrets are written before the definitions, and dropped after them.
+- Catalog event `{ kind: "hostSettings", origin }`, carrying nothing else:
+  each client reads the settings again with what its access allows.
+- Routes `POST /api/host-settings/get` (`view`; secret values only for
+  `manage`), `POST /api/host-settings` (`manage`; the MCP list replaces the
+  Host's) and `POST /api/host-settings/import` (`manage`; written only on a
+  Host never given settings, which a marker row records).
+- Settings edit the home host's Host settings, followed from when its
+  catalog is accepted. A home host never given settings is not followed
+  (its defaults would replace the client's) and takes the client's next
+  change. A write carries only the settings that changed, and the MCP list
+  only when it changed. Every other host is sent each run's MCP servers and
+  checkpoints setting with the run, as before.
+- Model and permissions are resolved at submit and stored with the run
+  (delegation reads the parent's); MCP servers at execution, so secrets are
+  never in `chat_runs`. A chat always keeps its own permission mode, so the
+  Host's default applies to a request with no chat; a request's and a Bot's
+  model run as sent, unnarrowed (a Bot's Project and home chat carry its
+  model). A request naming a Provider, speed or effort but no model has
+  them applied. A scheduled Bot run no longer stores its MCP servers: they
+  are the Bot's enabled ones, settled when it runs. The Host narrows in its
+  enabled models' order, where the renderer uses the Provider's listed
+  order.
+
 Excluded: opening the Provider enum; per-client appearance settings (theme,
 keybindings, locale), which stay the client's.
 
@@ -497,9 +531,31 @@ Completion criteria:
 - Each provider adapter is accounted for where `projectPath` and
   `mcpServers` are read.
 
-Validation: not started.
+Validation: `electron/api/host-settings-run.test.js` (a real catalog and
+run queue, a fake Provider recording what it was given): a submit with only
+`chatId`, `requestId` and `message` runs on the Host's default model with its
+MCP server and that server's secret, and the secret is in no state database
+file; a server whose secret is gone reads as not set, is left out of runs and
+a run still goes without it (after a restart re-reads the file); `view` and
+`operate` callers read no secret value or header, `manage` does; the import
+writes once and never over a Host given settings; the submit schema fills
+nothing in.
+`electron/api/chat/run-config.test.js` covers each resolution level, a
+request's values run as sent, a Bot's model before the Host's and never
+narrowed, partial request overrides, narrowing (a model no longer enabled, a
+disabled Provider, a speed not offered) and MCP servers by level, Provider
+capability and a Bot's disabled servers.
+`src/components/ide/store/host-settings.host.test.ts` (a real host): a
+desktop's offer is taken, a second client's refused and it shows the
+host's, and a change on one reaches the other through `hostSettings`; a
+change to settings alone sends no MCP list; a host with no settings is not
+followed until it takes a client's first change.
+Provider adapters read `projectPath` and `mcpServers` only from what
+`executeChatRequest` resolves; the delegation scope reads the provider the
+submit resolved. `pnpm check` passes.
 
-Remaining/deferred: none yet.
+Remaining/deferred: Settings do not yet edit a remote host's Host settings,
+and runs on remote hosts still carry the desktop's MCP servers.
 
 ## HUB-03: Operations
 
@@ -940,10 +996,11 @@ Not candidates. Each needs its own specification.
 ## Recovery
 
 Task: docs/architecture/tasks/host-hub.md
-Status: HUB-01 implemented; decisions D1 to D9 confirmed 2026-12-05; next
-candidate HUB-02
-Remaining: every criterion of HUB-02 to HUB-12
-Validation: HUB-01 as recorded under it; `pnpm check` passed
+Status: HUB-01 and HUB-02 implemented; decisions D1 to D9 confirmed
+2026-12-05; next candidate HUB-03
+Remaining: every criterion of HUB-03 to HUB-12; HUB-02's deferred remote
+host settings
+Validation: HUB-01 and HUB-02 as recorded under them; `pnpm check` passed
 Constraints: the Host handles all complexity of models, skills, worktrees,
 MCP and remote access; a new app or workflow points at the Host and writes
 none of it; the communication and auth model must be concrete

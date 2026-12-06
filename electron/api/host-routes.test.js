@@ -24,6 +24,7 @@ const services = {
   delegation: { handle: () => new Response(null) },
   getHostDescriptor: () => ({}),
   getHostInfo: () => ({}),
+  hostSettings: {},
   hostSocket: { socket: {}, tickets: {} },
   onShutdownRequest: () => {},
   remoteAccess: {},

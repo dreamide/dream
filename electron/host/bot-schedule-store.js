@@ -14,14 +14,6 @@ import { mutateRunQueue } from "./run-store.js";
 
 const live = "'queued', 'running', 'waiting'";
 
-const parseJson = (value, fallback) => {
-  try {
-    return JSON.parse(value);
-  } catch {
-    return fallback;
-  }
-};
-
 /** A `bot_schedules` row as clients see it. */
 export const scheduleFromRow = (row) => ({
   id: row.id,
@@ -278,7 +270,8 @@ const startRun = (
         scheduledFor: scheduledFor ?? null,
       },
       checkpointsEnabled: true,
-      mcpServers: parseJson(bot.mcp_servers, []),
+      // Its MCP servers are the Bot's, settled when it runs
+      // (api/chat/run-config.js), so their secrets are not stored with it.
       message: {
         id: `${ids.runId}-prompt`,
         parts: [{ text: schedule.prompt, type: "text" }],

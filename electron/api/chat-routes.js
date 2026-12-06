@@ -11,6 +11,7 @@ import {
   resolveCommandDispatch,
 } from "./chat/command-dispatch.js";
 import { startProviderSession } from "./chat/provider-session.js";
+import { createRunConfig } from "./chat/run-config.js";
 import {
   chatQueueControlSchema,
   chatQueueRequestSchema,
@@ -86,14 +87,21 @@ const validateProjectPath = async (projectPath) => {
  *   catalog?: ReturnType<typeof import("../host/catalog.js").createHostCatalog>,
  *   turns?: ReturnType<typeof createTurnRegistry>,
  *   scheduler?: ReturnType<typeof import("./chat/run-scheduler.js").createRunScheduler>,
+ *   hostSettings?: ReturnType<typeof import("../host/host-settings.js").createHostSettings> | null,
  * }} [options]
  *   `catalog`: where a turn's transcript is saved as it runs (none in route
  *   tests). `turns`: the host's running turns.
  */
 export const registerChatRoutes = (
   app,
-  { catalog = null, turns = createTurnRegistry(), scheduler = null } = {},
+  {
+    catalog = null,
+    turns = createTurnRegistry(),
+    scheduler = null,
+    hostSettings = null,
+  } = {},
 ) => {
+  const runConfig = createRunConfig({ catalog, hostSettings });
   if (scheduler) {
     registerRoute(app, HOST_ROUTES.submitChat, (c) =>
       handleJsonRoute(c, chatSubmitRequestSchema, (data) =>
@@ -188,7 +196,7 @@ export const registerChatRoutes = (
     )
       return c.text("A bot's chats are sent through its run queue.", 409);
     const run = (signal) =>
-      executeChatRequest(parsed.data, { catalog, signal });
+      executeChatRequest(parsed.data, { catalog, runConfig, signal });
     if (!resolvedChatId) return run(c.req.raw.signal);
     try {
       return await turns.start({ chatId: resolvedChatId, run });
@@ -220,12 +228,22 @@ const botOfRequest = async (catalog, { chatId, projectId }) => {
  * in the catalog as they are (a Chat run saved its submission), so the turn
  * saves only the message it writes. A Bot run (`botRun` on the request,
  * which only the Host's bot scheduler writes) is given its Bot's context
- * even when its session already has it.
+ * even when its session already has it. What the request leaves out is
+ * filled in by `runConfig` (chat/run-config.js).
  */
 export async function executeChatRequest(
-  data,
-  { catalog, signal, onChunk, orchestration, requestSaved = false },
+  request,
+  {
+    catalog,
+    signal,
+    onChunk,
+    orchestration,
+    requestSaved = false,
+    runConfig = createRunConfig({ catalog }),
+  },
 ) {
+  const data = await runConfig.resolve(request);
+  const configuredMcpServers = await runConfig.mcpServers(data);
   const {
     chatId,
     checkpointsEnabled,
@@ -242,10 +260,9 @@ export async function executeChatRequest(
     reasoningEffort,
     reasoningLabel,
     threadId,
-    mcpServers: configuredMcpServers,
   } = data;
   const mcpServers = [
-    ...(configuredMcpServers ?? []),
+    ...configuredMcpServers,
     ...(orchestration?.mcpServers ?? []),
   ];
   const provider = getProvider(providerId);

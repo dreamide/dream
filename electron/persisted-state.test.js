@@ -531,6 +531,8 @@ const SAVED_PROMPTS_MIGRATION_MILLIS = 1790306296429;
 const rewindSavedPromptsMigration = (databasePath, tasksTableSql) => {
   const database = getPersistedStateDatabase({ databasePath });
   database.exec(`
+    DROP TABLE host_mcp_servers;
+    DROP TABLE host_settings;
     DROP TABLE bot_notifications;
     DROP TABLE bot_runs;
     DROP TABLE bot_schedules;
@@ -647,7 +649,7 @@ test("chats and projects saved on Cursor move to Grok on upgrade", async () => {
       .run(timestamp);
     // Later migrations run again too: undo what they made.
     database.exec(
-      `DROP TABLE bot_notifications; DROP TABLE bot_runs; DROP TABLE bot_schedules; DROP TABLE bots; DELETE FROM __drizzle_migrations WHERE created_at >= ${RETIRE_CURSOR_MIGRATION_MILLIS}`,
+      `DROP TABLE host_mcp_servers; DROP TABLE host_settings; DROP TABLE bot_notifications; DROP TABLE bot_runs; DROP TABLE bot_schedules; DROP TABLE bots; DELETE FROM __drizzle_migrations WHERE created_at >= ${RETIRE_CURSOR_MIGRATION_MILLIS}`,
     );
     closePersistedStateDatabase();
 

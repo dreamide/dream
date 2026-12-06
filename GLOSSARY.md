@@ -130,6 +130,32 @@ tag, a hash of its state database path; a Host refuses to make one when its
 root is inside a git checkout and removes only a real folder directly under
 that root that carries its own tag.
 
+## Host settings
+
+The run defaults a Host keeps for every client
+(`electron/shared/host-settings.js`): the default model, speed and
+reasoning effort, the enabled models per Provider, the default permission
+mode, change checkpoints and the model for generated titles and git text,
+named as the desktop's own settings are. With them the Host keeps the **MCP
+servers** its runs are given. Both are rows in the state database
+(`host_settings`, `host_mcp_servers`, `electron/host/host-settings-store.js`);
+the servers' secret values are not, but are in the owner-only **secrets
+file** beside the host identity (`host-secrets.json`,
+`electron/host/host-secrets.js`). A definition whose secret is missing reads
+as not set and is left out of runs. Only a caller that may manage the Host
+reads secret values or changes the settings; every client hears of a change
+as a `hostSettings` catalog event and reads them again.
+
+A run's **run configuration** is what its request leaves out, filled in
+(`electron/api/chat/run-config.js`): the request's value, else its chat's,
+else its Project's, else its Bot's, else the Host settings'. A model from
+the chat, the Project or the Host settings is narrowed to the Host's
+enabled models as Dream's renderer narrows one. The model and permissions
+are settled when the run is submitted; MCP servers when it runs, so their
+secrets are never stored with it. Dream's Settings show and change its home
+host's Host settings (`src/components/ide/store/host-settings-sync.ts`); the
+desktop offers its own once, to a home host that has none.
+
 ## Standalone chat
 
 A Chat not tied to a folder the user picked. Its Project is a **standalone

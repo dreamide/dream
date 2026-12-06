@@ -16,12 +16,15 @@ export const HOST_PROTOCOL_VERSION = 1;
  * `project-kinds`: Project kinds are open (shared/project-kinds.js); the
  * catalog and the host socket's ticket take the kinds a client shows,
  * Projects and chats keep App data, and a kind is fixed at creation.
+ * `host-settings`: the Host keeps run defaults and MCP servers
+ * (shared/host-settings.js), and a submitted run may leave them out.
  */
 export const HOST_CAPABILITIES = Object.freeze([
   "host-socket",
   "host-identity",
   "terminal-discovery",
   "project-kinds",
+  "host-settings",
 ]);
 
 /** The host protocol versions this app can talk to, as a client. */

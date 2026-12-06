@@ -13,6 +13,7 @@ import {
 import { createBotTools } from "../api/chat/bot-tools.js";
 import { stopCodexAppServer } from "../api/chat/codex-app-server-client.js";
 import { createDelegationService } from "../api/chat/delegation.js";
+import { createRunConfig } from "../api/chat/run-config.js";
 import { createRunScheduler } from "../api/chat/run-scheduler.js";
 import { createTurnRegistry } from "../api/chat/turn-registry.js";
 import { executeChatRequest } from "../api/chat-routes.js";
@@ -38,6 +39,8 @@ import { createHostCatalog } from "./catalog.js";
 import { sweepChatAttachments } from "./chat-attachments.js";
 import { removeChatFolders, sweepChatFolders } from "./chat-folders.js";
 import { configureHostDataDirectory } from "./host-paths.js";
+import { createHostSecrets, hostSecretsFileFor } from "./host-secrets.js";
+import { createHostSettings } from "./host-settings.js";
 import { createHostProofSigner, loadHostIdentity } from "./identity.js";
 import { removeKindFolders, sweepKindFolders } from "./managed-folders.js";
 import { HOST_CAPABILITIES, HOST_PROTOCOL_VERSION } from "./protocol.js";
@@ -205,10 +208,19 @@ export function createHost({
       origin: null,
     }),
   );
+  // The run defaults and MCP servers every client shares, and what a run
+  // that leaves them out is given.
+  const hostSettings = createHostSettings({
+    catalog,
+    secrets: createHostSecrets(hostSecretsFileFor(databasePath)),
+  });
+  const runConfig = createRunConfig({ catalog, hostSettings });
   const scheduler = createRunScheduler({
     catalog,
     turns,
-    execute: executeChatRequest,
+    execute: (request, options) =>
+      executeChatRequest(request, { ...options, runConfig }),
+    prepare: runConfig.resolve,
   });
   const bots = createBotService({ catalog, turns });
   const botSchedules = createBotScheduler({
@@ -300,6 +312,7 @@ export function createHost({
     delegation,
     getHostDescriptor,
     getHostInfo,
+    hostSettings,
     hostSocket: { socket: hostSocket, tickets: socketTickets },
     scheduler,
     terminals: {

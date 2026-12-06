@@ -31,11 +31,13 @@ export const mcpServerConfigSchema = z
   });
 
 export const chatRequestBodySchema = z.object({
+  // Each run setting a request leaves out is its chat's, its Project's, its
+  // Bot's or the Host's (run-config.js).
   permissionMode: z
     .enum(["ask", "auto-accept-edits", "full-access"])
-    .default("full-access"),
+    .optional(),
   messages: z.array(z.unknown()),
-  model: z.string().min(1),
+  model: z.string().min(1).optional(),
   modelLabel: z.string().min(1).optional(),
   projectReferences: z
     .array(
@@ -47,8 +49,10 @@ export const chatRequestBodySchema = z.object({
       }),
     )
     .default([]),
-  projectPath: z.string().min(1),
-  provider: z.enum(["openai", "anthropic", "opencode", "grok", "antigravity"]),
+  projectPath: z.string().min(1).optional(),
+  provider: z
+    .enum(["openai", "anthropic", "opencode", "grok", "antigravity"])
+    .optional(),
   remoteConversationId: z.string().nullable().optional(),
   remoteConversationModel: z.string().nullable().optional(),
   remoteConversationModelSpeed: z
@@ -56,7 +60,7 @@ export const chatRequestBodySchema = z.object({
     .nullable()
     .optional(),
   remoteConversationProjectPath: z.string().nullable().optional(),
-  modelSpeed: z.enum(["standard", "fast"]).default("standard"),
+  modelSpeed: z.enum(["standard", "fast"]).optional(),
   modelSpeedLabel: z.string().min(1).optional(),
   reasoningEffort: z
     .enum(["low", "medium", "high", "xhigh", "max"])
@@ -64,10 +68,10 @@ export const chatRequestBodySchema = z.object({
     .optional(),
   reasoningLabel: z.string().min(1).optional(),
   chatId: z.string().min(1).optional(),
-  checkpointsEnabled: z.boolean().default(true),
+  checkpointsEnabled: z.boolean().optional(),
   projectId: z.string().min(1).optional(),
   threadId: z.string().min(1).optional(),
-  mcpServers: z.array(mcpServerConfigSchema).default([]),
+  mcpServers: z.array(mcpServerConfigSchema).optional(),
 });
 
 export const formatProjectReferencesForPrompt = (projectReferences) => {

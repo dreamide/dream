@@ -29,6 +29,7 @@ import { createHostActions } from "./store/host-actions";
 import { watchHostCatalog } from "./store/host-catalog-watch";
 import { replaceHostActivity } from "./store/host-chat-activity";
 import { createHostReach } from "./store/host-reach";
+import { configureHomeHostSettings } from "./store/host-settings-sync";
 import {
   getLoadedWorkspace,
   loadPersistedIdeState,
@@ -473,3 +474,7 @@ setHostResolver((hint) => {
   }
   return LOCAL_HOST_ID;
 });
+
+// Settings follow the home host's own when it keeps them, from when its
+// catalog is accepted (store/host-catalog-lifecycle.ts).
+configureHomeHostSettings(useIdeStore);

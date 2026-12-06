@@ -44,6 +44,7 @@ import {
   readBots,
 } from "./bot-store.js";
 import { readDelegatedTasks } from "./delegation-store.js";
+import { readHostSettings } from "./host-settings-store.js";
 import { readProviderSession } from "./provider-session-store.js";
 import { nextDispatchableRunId, readRunQueue } from "./run-store.js";
 import {
@@ -937,6 +938,13 @@ export const catalogReads = {
   catalog: (database) => loadCatalog(database),
   "catalog-index": (database) => loadCatalogIndex(database),
   chat: (database, { chatId }) => loadChat(database, chatId),
+  project: (database, { projectId }) => {
+    const row = database
+      .prepare("SELECT * FROM projects WHERE id = ? LIMIT 1")
+      .get(projectId);
+    return row ? catalogProject(row) : null;
+  },
+  "host-settings": (database) => readHostSettings(database),
   "project-path": (database, ids) => resolveProjectPath(database, ids),
   search: (database, { limit, query }) =>
     searchChatMessages(database, query, { limit }),

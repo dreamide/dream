@@ -39,6 +39,7 @@ import {
   isProxiedHostSocketPath,
   registerHostProxyRoutes,
 } from "./host-proxy-routes.js";
+import { registerHostSettingsRoutes } from "./host-settings-routes.js";
 import {
   HOST_SOCKET_PATH,
   registerHostSocketRoutes,
@@ -80,6 +81,7 @@ export function registerHostRoutes(
     delegation,
     scheduler,
     catalog,
+    hostSettings,
     resolveRemoteHost,
     turns,
     getHostDescriptor,
@@ -127,7 +129,8 @@ export function registerHostRoutes(
   if (bots) registerBotRoutes(app, bots, botSchedules, catalog);
   registerToolApprovalRoutes(app);
   registerProviderRoutes(app);
-  registerChatRoutes(app, { catalog, turns, scheduler });
+  if (hostSettings) registerHostSettingsRoutes(app, hostSettings);
+  registerChatRoutes(app, { catalog, hostSettings, turns, scheduler });
   registerProjectGitRoutes(app);
   registerCodePullRequestRoutes(app);
   registerCheckpointRoutes(app);

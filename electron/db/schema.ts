@@ -381,3 +381,39 @@ export const deviceSessions = sqliteTable(
     check("device_sessions_scopes_json", sql`json_valid(${table.scopes})`),
   ],
 );
+
+// The Host's own settings: run defaults every client shares. One row per
+// setting, its value as JSON (host/host-settings-store.js).
+export const hostSettings = sqliteTable(
+  "host_settings",
+  {
+    key: text("key").primaryKey(),
+    value: text("value").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (table) => [
+    check("host_settings_value_json", sql`json_valid(${table.value})`),
+  ],
+);
+
+// The MCP servers the Host gives its runs. Secret values (environment
+// values, headers) are not here: they are in the Host's secrets file, and
+// `definition` names only their keys.
+export const hostMcpServers = sqliteTable(
+  "host_mcp_servers",
+  {
+    id: text("id").primaryKey(),
+    name: text("name").notNull(),
+    sortOrder: integer("sort_order").notNull().default(0),
+    definition: text("definition").notNull(),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (table) => [
+    check(
+      "host_mcp_servers_definition_json",
+      sql`json_valid(${table.definition})`,
+    ),
+    uniqueIndex("host_mcp_servers_name_unique").on(table.name),
+  ],
+);

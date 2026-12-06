@@ -55,6 +55,7 @@ test("ensure starts a daemon once, then reuses it until stopped", {
       "host-identity",
       "terminal-discovery",
       "project-kinds",
+      "host-settings",
     ],
     hostProtocolVersion: 1,
     pid: first.result.pid,

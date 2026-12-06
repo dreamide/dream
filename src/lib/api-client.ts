@@ -34,6 +34,7 @@ import type {
   CheckpointDiffResponse,
   CheckpointRestoreResponse,
   HostDescriptor,
+  McpServerConfig,
   McpServerTransport,
   ProjectGitBranchDeletePreview,
   ProjectGitBranchDeleteResponse,
@@ -99,6 +100,7 @@ import type {
 import type { codePullRequestRequestSchema } from "../../electron/api/code-pull-request-schemas.js";
 import type { commandsRequestSchema } from "../../electron/api/commands/schemas.js";
 import type { hostDirectoriesRequestSchema } from "../../electron/api/host-directory-routes.js";
+import type { hostSettingsWriteSchema } from "../../electron/api/host-settings-routes.js";
 import type { hostSocketTicketRequestSchema } from "../../electron/api/host-socket-routes.js";
 import type { mcpImportCandidatesRequestSchema } from "../../electron/api/mcp-servers/schemas.js";
 import type {
@@ -487,6 +489,22 @@ export interface TranscriptPage {
   before: string | null;
 }
 
+/**
+ * A host's settings (electron/shared/host-settings.js) and MCP servers. A
+ * server's `env` and `headers` hold values only for a caller that may
+ * manage the host; `envKeys` and `headerKeys` name them for every caller,
+ * and `secretsMissing` says one is not set on the host.
+ */
+export interface HostSettingsResponse {
+  initialized: boolean;
+  settings: Record<string, unknown>;
+  mcpServers: (McpServerConfig & {
+    envKeys: string[];
+    headerKeys: string[];
+    secretsMissing: boolean;
+  })[];
+}
+
 export interface CatalogChangesResponse {
   projectIds: string[];
   chatIds: string[];
@@ -838,6 +856,19 @@ export const API_ROUTES = {
     Input<typeof hostDirectoriesRequestSchema>,
     HostDirectoriesResponse
   >("hostDirectories"),
+
+  // A host's own settings: run defaults and MCP servers every client shares.
+  hostSettings: route<Record<string, never>, HostSettingsResponse>(
+    "hostSettings",
+  ),
+  updateHostSettings: route<
+    Input<typeof hostSettingsWriteSchema>,
+    HostSettingsResponse
+  >("updateHostSettings"),
+  importHostSettings: route<
+    Input<typeof hostSettingsWriteSchema>,
+    { imported: boolean }
+  >("importHostSettings"),
 
   // Bots on a host
   listBots: route<Record<string, never>, { bots: BotRecord[] }>("listBots"),

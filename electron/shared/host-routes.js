@@ -137,6 +137,25 @@ export const HOST_ROUTES = Object.freeze(
       remote: "operate",
     },
 
+    // Host settings: the run defaults and MCP servers every client shares.
+    // Secret values are answered only to a caller that may manage the host.
+    hostSettings: {
+      method: "POST",
+      path: "/api/host-settings/get",
+      remote: "view",
+    },
+    updateHostSettings: {
+      method: "POST",
+      path: "/api/host-settings",
+      remote: "manage",
+    },
+    /** A client's own settings, taken only by a host that has none. */
+    importHostSettings: {
+      method: "POST",
+      path: "/api/host-settings/import",
+      remote: "manage",
+    },
+
     // Bots
     listBots: { method: "POST", path: "/api/bots/list", remote: "view" },
     createBot: { method: "POST", path: "/api/bots", remote: "operate" },

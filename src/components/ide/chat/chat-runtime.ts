@@ -49,6 +49,7 @@ import {
   scheduleProjectPanelRefresh,
 } from "../project-panel-refresh";
 import { catalogBaselines } from "../store/catalog-baselines";
+import { hostKeepsSettings } from "../store/host-settings-sync";
 import {
   addAskUserQuestionAnswerToMessages,
   preserveAskUserQuestionAnswers,
@@ -931,10 +932,16 @@ export const startChatTurn = async (
     chatId,
     requestId,
     message: message as Parameters<typeof apiClient.submitChat>[0]["message"],
-    checkpointsEnabled: settings.changeCheckpoints,
-    mcpServers: getProviderCapabilities(activeProvider).mcp
-      ? resolveEffectiveMcpServers(settings)
-      : [],
+    // A host that keeps settings gives the run its own MCP servers and
+    // checkpoints setting, so their secrets need not travel with it.
+    ...(hostKeepsSettings(getProjectHostId(project))
+      ? {}
+      : {
+          checkpointsEnabled: settings.changeCheckpoints,
+          mcpServers: getProviderCapabilities(activeProvider).mcp
+            ? resolveEffectiveMcpServers(settings)
+            : [],
+        }),
     permissionMode: config.permissionMode,
     projectId: project.id,
     projectPath: project.path,

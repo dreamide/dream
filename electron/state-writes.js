@@ -16,6 +16,7 @@ import {
   loadChatMessages,
   saveChatMessages,
 } from "./host/catalog-store.js";
+import { writeHostSettings } from "./host/host-settings-store.js";
 import { saveProviderSession } from "./host/provider-session-store.js";
 import { writeRunQueue } from "./host/run-store.js";
 import {
@@ -122,6 +123,8 @@ export const stateWrites = {
   "bot-runs": { run: writeBotRuns },
   /** What a Bot told its user, read or shown (host/bot-notification-store.js). */
   "bot-notifications": { run: writeBotNotifications },
+  /** Host settings and MCP server definitions (host/host-settings-store.js). */
+  "host-settings": { run: writeHostSettings },
   /** A chat's provider session (host/provider-session-store.js). */
   "provider-session": { run: saveProviderSession },
   /** A paired device's session (host/auth/session-store.js). */

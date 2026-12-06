@@ -26,10 +26,13 @@ export const APPROVAL_EXPIRED = "Approval expired.";
  *   approvalTimeoutMs?: number,
  *   timers?: { setTimeout: (callback: () => void, ms: number) => unknown,
  *     clearTimeout: (timer: unknown) => void },
+ *   prepare?: (request: any) => Promise<any>,
  * }} options
  *   `approvals`: whether an approval still waits, each one settled, and
  *   how to cancel one.
  *   `approvalTimeoutMs`: how long a Bot run's approval may wait.
+ *   `prepare`: a submitted request as it is queued, with what it leaves
+ *   out filled in (api/chat/run-config.js).
  */
 export function createRunScheduler({
   catalog,
@@ -41,6 +44,7 @@ export function createRunScheduler({
     onSettled: onToolApprovalSettled,
   },
   approvalTimeoutMs = BOT_RUN_APPROVAL_TIMEOUT_MS,
+  prepare = async (request) => request,
   timers = {
     clearTimeout: (timer) => clearTimeout(timer),
     setTimeout: (callback, ms) => {
@@ -297,7 +301,7 @@ export function createRunScheduler({
     async submit(request) {
       if (closed) throw new Error("Host is stopping.");
       await initialize();
-      const { requestId: id, chatId, ...payload } = request;
+      const { requestId: id, chatId, ...payload } = await prepare(request);
       const receipt = await catalog.mutateRunQueue({
         type: "enqueue",
         chatId,
