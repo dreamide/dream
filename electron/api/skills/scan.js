@@ -9,6 +9,7 @@
 import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { isRecord } from "../../shared/is-record.js";
 import { parseFrontMatter, summarizeMarkdownBody } from "./frontmatter.js";
 
 export const SKILL_FILE_NAME = "SKILL.md";
@@ -29,9 +30,6 @@ export const getHomeDirectory = () =>
   process.env.HOME ||
   process.env.USERPROFILE ||
   os.homedir();
-
-const isRecord = (value) =>
-  Boolean(value) && typeof value === "object" && !Array.isArray(value);
 
 const asString = (value) => (typeof value === "string" ? value.trim() : "");
 

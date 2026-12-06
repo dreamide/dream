@@ -2,6 +2,7 @@
 // turn. OpenCode names its own text and tool parts, so those ids are passed
 // through and the turn ends each part when OpenCode does.
 import { Agent } from "undici";
+import { isRecord } from "../../shared/is-record.js";
 import { getModelContextWindow } from "../../shared/model-options.js";
 import {
   BOT_MEMORY_TOOL_NAMES,
@@ -223,9 +224,6 @@ const getFirstString = (...values) => {
 
   return null;
 };
-
-const isRecord = (value) =>
-  value !== null && typeof value === "object" && !Array.isArray(value);
 
 const isOpenCodeWriteToolPart = (part) =>
   part?.type === "tool" &&
