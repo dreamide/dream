@@ -1,3 +1,13 @@
+import {
+  acceptHostDescriptor,
+  normalizeHostConnections,
+} from "@dream/desktop-shared/host-connections.js";
+import {
+  createEmptyPersistedState,
+  decodePersistedState,
+  mergeWorkspaceAndCatalog,
+  normalizeSshHosts,
+} from "@dream/desktop-shared/persisted-state-codec.js";
 import type { UIMessage } from "ai";
 import { apiClient, type CatalogResponse } from "@/lib/api-client";
 import { getClientPlatform } from "@/lib/connections/platform";
@@ -5,16 +15,6 @@ import { connectionSupervisor } from "@/lib/connections/runtime";
 import { LOCAL_HOST_ID } from "@/lib/host-routing";
 import { SHOWN_PROJECT_KINDS } from "@/lib/host-socket";
 import type { PersistedIdeState, PersistedWorkspace } from "@/types/ide";
-import {
-  acceptHostDescriptor,
-  normalizeHostConnections,
-} from "../../../../electron/shared/host-connections.js";
-import {
-  createEmptyPersistedState,
-  decodePersistedState,
-  mergeWorkspaceAndCatalog,
-  normalizeSshHosts,
-} from "../../../../electron/shared/persisted-state-codec.js";
 import {
   copyWorkspaceRecord,
   recordLoadedWorkspace,

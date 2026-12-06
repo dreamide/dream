@@ -14,6 +14,7 @@ export default defineConfig({
     environment: "node",
     include: [
       "electron/**/*.test.js",
+      "packages/*/src/**/*.test.js",
       "scripts/**/*.test.js",
       "src/**/*.test.ts",
     ],

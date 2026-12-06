@@ -12,16 +12,17 @@
  *
  * Pure: the store's save scheduler calls it (store/save-scheduler.ts).
  */
+
+import {
+  stateToConfig,
+  workspaceRowsOf,
+} from "@dream/desktop-shared/persisted-state-codec.js";
 import type {
   PersistedIdeState,
   PersistedWorkspace,
   PersistedWorkspaceProject,
   WorkspaceChanges,
 } from "@/types/ide";
-import {
-  stateToConfig,
-  workspaceRowsOf,
-} from "../../../../electron/shared/persisted-state-codec.js";
 
 /** What one save (or the load) holds, comparable value by value. */
 export interface WorkspaceRecord {

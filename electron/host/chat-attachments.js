@@ -15,7 +15,7 @@ import {
   isImageFilePart,
   parseAttachmentDataUrl,
   sanitizeAttachmentFilename,
-} from "../shared/attachment-content.js";
+} from "../api/chat/attachment-content.js";
 
 const MAX_FILENAME_LENGTH = 100;
 

@@ -11,6 +11,12 @@ importers:
       '@anthropic-ai/claude-agent-sdk':
         specifier: 0.3.283
         version: 0.3.283(@anthropic-ai/sdk@0.104.2(zod@4.6.5))(@modelcontextprotocol/sdk@1.32.1(supports-color@7.2.0)(zod@4.6.5))(zod@4.6.5)
+      '@dream/desktop-shared':
+        specifier: workspace:*
+        version: link:packages/desktop-shared
+      '@dream/protocol':
+        specifier: workspace:*
+        version: link:packages/protocol
       '@hono/node-server':
         specifier: ^2.1.4
         version: 2.1.4(hono@4.13.13)
@@ -300,6 +306,17 @@ importers:
       zustand:
         specifier: ^5.0.15
         version: 5.0.15(@types/react@19.3.0)(react@19.3.0)(use-sync-external-store@1.6.0(react@19.3.0))
+
+  packages/desktop-shared: {}
+
+  packages/protocol:
+    dependencies:
+      croner:
+        specifier: ^11.0.1
+        version: 11.0.1
+      zod:
+        specifier: ^4.6.5
+        version: 4.6.5
 
 packages:
 

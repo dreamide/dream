@@ -2,6 +2,16 @@
 // accepted edit or removal invalidates older verification; transports and
 // catalog recovery remain with host-actions and the connection runtime.
 
+import {
+  findHostConnection,
+  forgetHostConnection,
+} from "@dream/desktop-shared/host-connections.js";
+import {
+  connectionOfSshHost,
+  connectionRoutes,
+  MAX_HOST_ROUTES,
+  routesToDial,
+} from "@dream/desktop-shared/routes-to-dial.js";
 import { forgetCatalogEventsClient } from "@/lib/catalog-events";
 import { connectionSupervisor } from "@/lib/connections/runtime";
 import { getDesktopApi } from "@/lib/electron";
@@ -12,16 +22,6 @@ import type {
   SavedHostConnection,
   SshHostConfig,
 } from "@/types/ide";
-import {
-  findHostConnection,
-  forgetHostConnection,
-} from "../../../../electron/shared/host-connections.js";
-import {
-  connectionOfSshHost,
-  connectionRoutes,
-  MAX_HOST_ROUTES,
-  routesToDial,
-} from "../../../../electron/shared/routes-to-dial.js";
 import { botCatalog } from "../bots/bot-catalog";
 import { catalogBaselines } from "./catalog-baselines";
 import { HostIdentityError } from "./host-catalog-lifecycle";

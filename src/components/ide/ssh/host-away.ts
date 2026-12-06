@@ -1,7 +1,7 @@
+import { listHostChoices } from "@dream/desktop-shared/host-connections.js";
 import { getClientPlatform } from "@/lib/connections/platform";
 import { LOCAL_HOST_ID } from "@/lib/host-routing";
 import type { HostConnectionState, ProjectConfig } from "@/types/ide";
-import { listHostChoices } from "../../../../electron/shared/host-connections.js";
 import {
   HOME_HOST_STATE,
   type HomeConnection,

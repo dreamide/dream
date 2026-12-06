@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { DEFAULT_HOST_SETTINGS } from "@dream/protocol/host-settings.js";
 import { afterEach, test } from "vitest";
 import { createHostCatalog } from "../../host/catalog.js";
-import { DEFAULT_HOST_SETTINGS } from "../../shared/host-settings.js";
 import { createStateReadPool } from "../../state-read-pool.js";
 import { createStateSaveQueue } from "../../state-save-queue.js";
 import {

@@ -256,7 +256,7 @@ export const createGitHubPullRequests = ({
     return null;
   };
 
-  /** One PR panel action (see code-pull-request-schemas.js). */
+  /** One PR panel action (see @dream/protocol/schemas/code-pull-request.js). */
   const execute = async (input) => {
     const cwd = input.projectPath;
     await ensureProjectDirectory(cwd);

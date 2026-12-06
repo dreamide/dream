@@ -6,13 +6,28 @@
 //
 // Pure apart from the probes, which take the fetch to use: the renderer
 // checks a host descriptor with this module too, so no Node built-ins.
-import { SUPPORTED_HOST_PROTOCOLS } from "../host/protocol.js";
+import { SUPPORTED_HOST_PROTOCOLS } from "./host-protocol.js";
 import { HOST_ROUTES } from "./host-routes.js";
 
 /**
  * @typedef {{ hostId: string, fingerprint?: string | null }} PinnedIdentity
  * @typedef {{ hostId?: string | null, fingerprint?: string | null }} ReportedIdentity
  */
+
+/**
+ * Why a client refuses a Host, for good: its credential was refused, it is
+ * not the Host the connection pinned, or it speaks no protocol this client
+ * supports.
+ * @typedef {"unauthorized" | "identity" | "protocol"} HostRefusal
+ */
+
+/**
+ * A fatal error with its refusal reason.
+ * @param {HostRefusal} refusal
+ * @param {string} message
+ */
+export const refused = (refusal, message) =>
+  Object.assign(new Error(message), { fatal: true, refusal });
 
 /** How long a host has to say who it is. */
 export const HOST_INFO_TIMEOUT_MS = 2_000;

@@ -5,13 +5,14 @@
 // prompt slot gets `system` inlined ahead of the prompt. Every runner stops
 // after `timeoutMs` (two minutes by default) or when `signal` aborts; the
 // spawned CLIs run through agent-cli-run.js.
-import { generateText } from "ai";
-import { claudeCode } from "ai-sdk-provider-claude-code";
+
 import {
   CLAUDE_REASONING_EFFORT_MAP,
   getModelReasoningEfforts,
   normalizeClaudeCodeModel,
-} from "../../shared/model-options.js";
+} from "@dream/protocol/model-options.js";
+import { generateText } from "ai";
+import { claudeCode } from "ai-sdk-provider-claude-code";
 import {
   getCodexCliSpawnErrorMessage,
   resolveCodexCliLaunch,

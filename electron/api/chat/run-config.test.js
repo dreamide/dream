@@ -1,5 +1,5 @@
+import { DEFAULT_HOST_SETTINGS } from "@dream/protocol/host-settings.js";
 import { expect, test } from "vitest";
-import { DEFAULT_HOST_SETTINGS } from "../../shared/host-settings.js";
 import {
   narrowModelChoice,
   resolveRunMcpServers,

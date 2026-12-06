@@ -3,11 +3,11 @@
 // home, and a home chat. The catalog writes the rows and tells every
 // client; this module owns the folder beside them.
 import { randomUUID } from "node:crypto";
+import { normalizeModelSpeed } from "@dream/protocol/model-selection.js";
 import {
   forgetProjectDirectory,
   releaseProjectDirectory,
 } from "../api/project-resources.js";
-import { normalizeModelSpeed } from "../shared/model-selection.js";
 import {
   createBotHome,
   instructionsFromAgentsFile,

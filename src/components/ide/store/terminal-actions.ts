@@ -1,3 +1,4 @@
+import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import { getDesktopApi } from "@/lib/electron";
 import { LOCAL_HOST_ID } from "@/lib/host-routing";
 import { getHostSocketClient, type HostSocketClient } from "@/lib/host-socket";
@@ -7,7 +8,6 @@ import type {
   TerminalDataEvent,
   TerminalStatusEvent,
 } from "@/types/ide";
-import { getProjectHostId } from "../../../../electron/shared/persisted-state-codec.js";
 import {
   createProjectTerminalSessionId,
   getBrowserTerminalSessionId,

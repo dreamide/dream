@@ -1,13 +1,14 @@
 // The OpenCode translator: OpenCode server events become calls on the agent
 // turn. OpenCode names its own text and tool parts, so those ids are passed
 // through and the turn ends each part when OpenCode does.
-import { Agent } from "undici";
-import { getModelContextWindow } from "../../shared/model-options.js";
+
+import { getModelContextWindow } from "@dream/protocol/model-options.js";
 import {
   BOT_MEMORY_TOOL_NAMES,
   getOrchestrationToolName,
   isBotMemoryToolName,
-} from "../../shared/tool-call.js";
+} from "@dream/protocol/tool-call.js";
+import { Agent } from "undici";
 import { parseOpenCodeModel } from "../providers/generate-text.js";
 import {
   createOpenCodeSession,

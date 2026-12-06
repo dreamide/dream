@@ -7,12 +7,12 @@
 import { mkdtempSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { HOST_ROUTES, routePath } from "@dream/protocol/host-routes.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { Hono } from "hono";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { LOCAL_PRINCIPAL } from "../../host/auth/host-auth.js";
-import { HOST_ROUTES, routePath } from "../../shared/host-routes.js";
 import { hubToolName, registerHubMcp } from "./hub-mcp.js";
 import { registerHubRoutes } from "./hub-routes.js";
 import { HUB_OPERATIONS } from "./operations.js";

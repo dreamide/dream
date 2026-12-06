@@ -5,7 +5,7 @@ import {
   createModelOption,
   dedupeModelOptions,
   normalizeReasoningEfforts,
-} from "../../shared/model-options.js";
+} from "@dream/protocol/model-options.js";
 
 export {
   CLAUDE_REASONING_EFFORT_MAP,
@@ -19,7 +19,7 @@ export {
   normalizeModelSpeed,
   normalizeModelSpeedTiers,
   normalizeReasoningEfforts,
-} from "../../shared/model-options.js";
+} from "@dream/protocol/model-options.js";
 
 const normalizeContextWindow = (value) =>
   typeof value === "number" && Number.isFinite(value) && value > 0

@@ -1,3 +1,4 @@
+import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -25,7 +26,6 @@ import type {
   ProjectGitStatusEntry,
   ProjectWorktreeInfo,
 } from "@/types/ide";
-import { getProjectHostId } from "../../../../electron/shared/persisted-state-codec.js";
 import {
   DIFF_RENDER_CHANGED_LINE_LIMIT,
   IdeDiffViewer,

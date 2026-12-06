@@ -1,16 +1,16 @@
 import {
+  applyResolvedTheme,
+  DEFAULT_THEME_PREFERENCES,
+  isThemePreference,
+  resolveTheme,
+} from "@dream/desktop-shared/theme-preferences.js";
+import {
   ThemeProvider as NextThemesProvider,
   type ThemeProviderProps,
   useTheme,
 } from "next-themes";
 import { useEffect, useRef, useState } from "react";
 import { getDesktopApi, hasDesktopApi } from "@/lib/electron";
-import {
-  applyResolvedTheme,
-  DEFAULT_THEME_PREFERENCES,
-  isThemePreference,
-  resolveTheme,
-} from "../../electron/shared/theme-preferences.js";
 
 const systemPrefersDark = () =>
   typeof window !== "undefined" &&

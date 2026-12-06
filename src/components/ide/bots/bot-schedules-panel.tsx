@@ -1,7 +1,12 @@
 // One Bot's schedules, on its profile's Schedules tab: when it works on its
 // own, what it does then, and Run now. What its runs came to is on its
 // Activity tab (bot-activity.tsx). The times shown and previewed follow the
-// same rules the Host fires by (electron/shared/bot-schedule-times.js).
+// same rules the Host fires by (@dream/protocol/bot-schedule-times.js).
+
+import {
+  nextBotScheduleRuns,
+  validateBotSchedule,
+} from "@dream/protocol/bot-schedule-times.js";
 import { Ellipsis, Pencil, Play, Plus, Trash2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { type FormEvent, useEffect, useMemo, useState } from "react";
@@ -45,10 +50,6 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { apiClient, getApiErrorMessage } from "@/lib/api-client";
 import type { BotSchedule } from "@/types/ide";
-import {
-  nextBotScheduleRuns,
-  validateBotSchedule,
-} from "../../../../electron/shared/bot-schedule-times.js";
 import { AppShellPlaceholder } from "../ide-helpers";
 import type { HostBot } from "./bot-catalog";
 import { BotPanelHeaderActions } from "./bot-panel-frame";

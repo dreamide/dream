@@ -1,10 +1,10 @@
+import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import { useTranslations } from "next-intl";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { Spinner } from "@/components/ui/spinner";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
 import type { GitPanelTab, ProjectConfig } from "@/types/ide";
-import { getProjectHostId } from "../../../../electron/shared/persisted-state-codec.js";
 import { useIdeStore } from "../ide-store";
 import { DEFAULT_GIT_PANEL_TAB } from "../ide-types";
 import { RightPanelExpandButton } from "../right-panel-expand-button";

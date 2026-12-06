@@ -7,8 +7,8 @@ import {
 } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { readRemoteAccess } from "@dream/protocol/remote-access-view.js";
 import { expect, test, vi } from "vitest";
-import { readRemoteAccess } from "../../shared/remote-access-view.js";
 import { createRemoteAccess } from "./remote-access.js";
 import { TailscaleProblem } from "./tailscale.js";
 
@@ -65,7 +65,7 @@ test("a host saved with the removed reverse-proxy mode starts with access off", 
 
 test("the enable route refuses the removed mode", async () => {
   const { remoteAccessEnableSchema } = await import(
-    "../../api/remote-access-routes.js"
+    "@dream/protocol/schemas/remote-access.js"
   );
   expect(remoteAccessEnableSchema.safeParse({ mode: "origin" }).success).toBe(
     false,

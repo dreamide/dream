@@ -5,9 +5,9 @@
 import {
   checkBotSchedule,
   nextBotScheduleRun,
-} from "../shared/bot-schedule-times.js";
-import { normalizeModelSpeed } from "../shared/model-selection.js";
-import { chatToRow } from "../shared/persisted-state-codec.js";
+} from "@dream/protocol/bot-schedule-times.js";
+import { chatToRow } from "@dream/protocol/catalog-entries.js";
+import { normalizeModelSpeed } from "@dream/protocol/model-selection.js";
 import { capBotPermission } from "./bot-permissions.js";
 import { loadChat } from "./catalog-store.js";
 import { mutateRunQueue } from "./run-store.js";

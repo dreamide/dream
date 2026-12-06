@@ -6,9 +6,24 @@
 // approval id a tool-approval request carries, and the metadata stamped on
 // the response message. Both live here so neither side guesses.
 
-/** @typedef {import("../../src/types/ide").AiProvider} AiProvider */
-/** @typedef {import("../../src/types/ide").ProjectReference} ProjectReference */
-/** @typedef {import("ai").LanguageModelUsage} LanguageModelUsage */
+/** @typedef {import("./provider-capabilities.js").AiProvider} AiProvider */
+/**
+ * A file or folder a message points the agent at.
+ * @typedef {{ kind: "file" | "folder", name: string, parentPath: string, path: string }} ProjectReference
+ */
+/**
+ * The tokens a turn used, as the AI SDK counts them; a count the provider
+ * did not report is undefined.
+ * @typedef {object} LanguageModelUsage
+ * @property {number | undefined} inputTokens
+ * @property {{ noCacheTokens: number | undefined, cacheReadTokens: number | undefined, cacheWriteTokens: number | undefined }} inputTokenDetails
+ * @property {number | undefined} outputTokens
+ * @property {{ textTokens: number | undefined, reasoningTokens: number | undefined }} outputTokenDetails
+ * @property {number | undefined} totalTokens
+ * @property {JsonObject} [raw] The provider's
+ *   own usage report.
+ */
+/** @typedef {import("./json").JsonObject} JsonObject */
 
 /** @typedef {{ status: "finished" | "interrupted" } | { status: "failed", detail: string }} AgentTurnEnding */
 

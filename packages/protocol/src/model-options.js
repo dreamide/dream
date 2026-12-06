@@ -5,9 +5,9 @@
 
 import { normalizeModelSpeed } from "./model-selection.js";
 
-/** @typedef {import("../../src/types/ide").AiProvider} AiProvider */
-/** @typedef {import("../../src/types/ide").ModelSpeed} ModelSpeed */
-/** @typedef {import("../../src/types/ide").ReasoningEffort} ReasoningEffort */
+/** @typedef {import("./provider-capabilities.js").AiProvider} AiProvider */
+/** @typedef {import("./model-selection.js").ModelSpeed} ModelSpeed */
+/** @typedef {import("./model-selection.js").ReasoningEffort} ReasoningEffort */
 
 /**
  * @typedef {object} ModelOption

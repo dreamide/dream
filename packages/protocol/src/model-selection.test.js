@@ -11,8 +11,19 @@ import {
   settleModelSelection,
   withSelectedModels,
 } from "./model-selection.js";
-import { DEFAULT_SETTINGS } from "./persisted-state-codec.js";
 import { PROVIDER_CAPABILITIES } from "./provider-capabilities.js";
+
+/** The model settings of a fresh client: nothing picked, no defaults. */
+const DEFAULT_SETTINGS = {
+  defaultGitGenerationModel: "",
+  defaultGitGenerationModelSpeed: "standard",
+  defaultGitGenerationReasoningEffort: "low",
+  defaultModel: "",
+  defaultModelSpeed: "standard",
+  defaultReasoningEffort: null,
+  disabledProviders: [],
+  ...decodeSelectedModels({}),
+};
 
 /** Settings where each named provider has picked `models`. */
 const settingsPicking = (picks, overrides = {}) => {

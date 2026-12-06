@@ -16,9 +16,10 @@
  * Not here: whether a chat runs, waits or accepts a message now. Chat
  * activity (chat-activity.ts) answers those from the store's signals.
  */
+
+import type { AgentTurnEnding } from "@dream/protocol/agent-turn-contract.js";
 import { useStore } from "zustand";
 import { createStore, type StoreApi } from "zustand/vanilla";
-import type { AgentTurnEnding } from "../../../electron/shared/agent-turn-contract.js";
 import type { IdeState } from "./store/ide-store-types";
 
 export type TurnStatus =

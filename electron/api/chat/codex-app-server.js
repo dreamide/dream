@@ -1,12 +1,13 @@
 // The Codex app-server translator: app-server notifications and requests
 // become calls on the agent turn. Codex names its own items, so text and
 // reasoning parts use item ids and end when their item completes.
-import { z } from "zod";
+
 import {
   ORCHESTRATION_TOOLS_VERSION,
   orchestrationToolSet,
-} from "../../shared/agent-turn-contract.js";
-import { getModelContextWindow } from "../../shared/model-options.js";
+} from "@dream/protocol/agent-turn-contract.js";
+import { getModelContextWindow } from "@dream/protocol/model-options.js";
+import { z } from "zod";
 import {
   getProjectGitDiff,
   gitRepositories,

@@ -1,13 +1,13 @@
+import {
+  PROVIDER_CAPABILITIES,
+  PROVIDER_IDS,
+} from "@dream/protocol/provider-capabilities.js";
 import type {
   AiProvider,
   AppSettings,
   McpServerConfig,
   McpServerTransport,
 } from "@/types/ide";
-import {
-  PROVIDER_CAPABILITIES,
-  PROVIDER_IDS,
-} from "../../electron/shared/provider-capabilities.js";
 
 export const MCP_SERVER_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
 const KEY_VALUE_KEY_PATTERN = /^[A-Za-z_][A-Za-z0-9_-]*$/;

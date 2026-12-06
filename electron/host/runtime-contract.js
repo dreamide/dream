@@ -1,8 +1,11 @@
 // The runtime's update contract. Migration hashes are deliberately exact:
 // unattended updates must leave a database the previous binary can still use.
 import { fileURLToPath } from "node:url";
+import {
+  HOST_CAPABILITIES,
+  HOST_PROTOCOL_VERSION,
+} from "@dream/protocol/host-protocol.js";
 import { readMigrationFiles } from "drizzle-orm/migrator";
-import { HOST_CAPABILITIES, HOST_PROTOCOL_VERSION } from "./protocol.js";
 
 // Bump for incompatible persisted JSON/queue/session semantics, even when no
 // SQL migration changes. Such a release needs a coordinated data upgrade.

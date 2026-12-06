@@ -18,13 +18,14 @@
 // A response body a session holds open (a chat stream) is closed when the
 // session is revoked. Secrets travel in headers, cookies and bodies only,
 // never in URLs, and nothing here logs a request.
+
+import { hasScope } from "@dream/protocol/scopes.js";
 import { Hono } from "hono";
 import {
   assertRoutePolicy,
   PUBLIC_REMOTE_ROUTES,
   requiredScope,
 } from "../host/auth/route-policy.js";
-import { hasScope } from "../host/auth/scopes.js";
 import { registerHostRoutes, serveApp } from "./app.js";
 import { createClientAssets } from "./client-assets.js";
 import { HOST_SOCKET_PATH } from "./host-socket-routes.js";

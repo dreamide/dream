@@ -11,6 +11,16 @@
 // A web client's credential is an HttpOnly cookie it never sees; a native
 // client (`clientKind: "native"`) receives its token in the body, for its
 // OS secure storage.
+
+import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
+import {
+  appTokenCreateRequestSchema,
+  appTokenRevokeRequestSchema,
+  remoteAccessEnableSchema,
+  remotePairCodeRequestSchema,
+  remotePairingCreateRequestSchema,
+  remoteSessionRevokeRequestSchema,
+} from "@dream/protocol/schemas/remote-access.js";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
 import {
@@ -18,55 +28,12 @@ import {
   LOCAL_PRINCIPAL,
   SESSION_IDLE_TTL_MS,
 } from "../host/auth/host-auth.js";
-import { SCOPES } from "../host/auth/scopes.js";
-import { HOST_ROUTES } from "../shared/host-routes.js";
 import { handleJsonRoute, RouteError } from "./shared/json-route.js";
 import { registerRoute } from "./shared/register-route.js";
 
 /** The web client's session cookie: host-only, HTTPS-only, same-site only. */
 export const SESSION_COOKIE = "__Host-dream-session";
 
-const deviceFields = {
-  clientKind: z.enum(["web", "native"]).default("web"),
-  deviceName: z.string().max(200).optional(),
-};
-
-export const remotePairCodeRequestSchema = z.object({
-  ...deviceFields,
-  code: z.string().min(1).max(32),
-});
-/**
- * The Grant an App token is made with (host/auth/grants.js); anything left
- * out takes the default: `operate`, its own Projects, `auto-accept-edits`.
- */
-const appGrantFields = {
-  ceiling: z.enum(["ask", "auto-accept-edits", "full-access"]).optional(),
-  expiresAt: z.string().max(64).nullable().optional(),
-  name: z.string().max(200).optional(),
-  origins: z.array(z.string().max(500)).max(20).optional(),
-  reach: z
-    .union([
-      z.enum(["all", "own"]),
-      z.array(z.string().min(1).max(200)).min(1).max(100),
-    ])
-    .optional(),
-};
-export const appTokenCreateRequestSchema = z.object({
-  ...appGrantFields,
-  scopes: z.array(z.enum(SCOPES)).min(1).optional(),
-});
-export const appTokenRevokeRequestSchema = z.object({
-  tokenId: z.string().min(1).max(100),
-});
-export const remotePairingCreateRequestSchema = z.object({
-  /** A pairing for an app: its code redeems for an App token. */
-  app: z.object(appGrantFields).optional(),
-  deviceName: z.string().max(200).optional(),
-  scopes: z.array(z.enum(SCOPES)).min(1).default(["view", "operate"]),
-});
-export const remoteSessionRevokeRequestSchema = z.object({
-  sessionId: z.string().min(1).max(100),
-});
 const emptyRequestSchema = z.object({}).passthrough();
 
 /** Runs `work`, answering an AuthError with its status. */
@@ -132,16 +99,6 @@ export { clearSessionCookie };
  *   route). `publicOrigins`: the origins the remote listener is served at,
  *   the only audiences a host proof is signed for.
  */
-export const remoteAccessEnableSchema = z.object({
-  httpsPort: z.number().int().min(1).max(65_535).optional(),
-  mode: z.enum(["tailscale", "cloudflare"]).optional(),
-  // Ignored: the user runs cloudflared. A desktop sends false so a host
-  // older than 2026-10-28 uses that connector instead of asking for a token.
-  cloudflareManaged: z.boolean().optional(),
-  origin: z.string().max(500).optional(),
-  port: z.number().int().min(1).max(65_535).nullable().optional(),
-});
-
 export function registerRemoteAccessRoutes(
   app,
   {

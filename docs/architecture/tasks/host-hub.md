@@ -1000,8 +1000,8 @@ Remaining/deferred:
 
 ## HUB-06: The Protocol package
 
-Status: proposed; detailed 2026-12-05, waiting for the user's agreement
-before any file moves.
+Status: implemented 2026-12-06. Scope and choices agreed with the user on
+2026-12-06 (the proposals: 1a, 2a, 3).
 
 Problem and trigger: a client can only be built by importing the Host's
 source by relative path, and one codec owns the client's saved state, the
@@ -1118,9 +1118,97 @@ Completion criteria:
   `scripts/build-host-runtime.mjs` produces a runtime whose
   `dream-host version` reports its migrations.
 
-Validation: not started.
+As built, where it differs from the table above:
 
-Remaining/deferred: none yet.
+- The catalog rows, both ways, are the Protocol's
+  (`packages/protocol/src/catalog-entries.js`): a client writes rows
+  (`projectToCatalogRow`, `chatToRow`, from `store/catalog-sync.ts`) and a
+  Host answers with the entries it reads them back as (`projectFromRow`,
+  `chatFromRow`), so neither direction is one side's. `createChatConfig`,
+  `normalizeProjectPathKey`, `getProjectName`, `LOCAL_HOST_ID` and
+  `getProjectHostId` go with them. `decodeCatalogEntries` stays with the
+  workspace codec: it decodes entries into the client's own Project and
+  chat types (UI state included).
+- `sparkles-palettes.js` is the Protocol's: a chat row carries its
+  palette name. The MCP server config repair (`normalizeMcpServer`,
+  `normalizeMcpServerList`) moved from `api/chat/mcp-servers.js` to the
+  Protocol's `mcp-servers.js`; the Host keeps the per-provider conversions.
+- Request schemas defined inside route modules moved to
+  `packages/protocol/src/schemas/` (bots, browser tool call, catalog with
+  `CLIENT_ID_HEADER`, chat folders, chat stop, host directories, host
+  settings, host socket, remote access, tool approvals), beside the schema
+  modules moved whole. The Operation table split: definitions (name, route,
+  scope, reach, MCP, description, input, output) are the Protocol's
+  `hub-operations.js`; `electron/api/hub/operations.js` binds each to what
+  it runs by name and refuses at load a definition with no run or a run
+  with no definition. `TURN_OPERATIONS` stay the Host's.
+- `BOT_PERMISSION_LIMITS` is now the Protocol's `CHAT_PERMISSION_MODES`
+  (same values and order). `AiProvider`, `ModelSpeed`, `ReasoningEffort`,
+  `ProjectReference` and `HostRefusal` are the Protocol's JSDoc types,
+  which `src/types/ide.ts` re-exports; model-selection functions take the
+  Protocol's `ModelSettings` (generic where they return settings).
+- `refused` moved from the route supervisor to `host-verification.js`.
+  `createVerifiedHttps` and `httpsOrigin` moved from
+  `electron/connections/https-route.js` to `electron/host/verified-https.js`:
+  remote access checks its own address with it, and the desktop's HTTPS
+  route dials Hosts with it. The desktop depends on the Host, not the
+  reverse.
+- `electron/host/protocol.js` is `packages/protocol/src/host-protocol.js`;
+  `host/auth/scopes.js` is the Protocol's `scopes.js`;
+  `attachment-content.js` is `electron/api/chat/attachment-content.js`.
+  `electron/shared/` is gone.
+- The Protocol depends on `zod` and `croner` (`bot-schedule-times.js`
+  reads a Bot's cron schedule), not on `zod` alone. Usage on a turn's
+  message metadata is the Protocol's own `LanguageModelUsage` typedef, in
+  the AI SDK's shape, so the Protocol does not depend on `ai`.
+- `tsconfig.json` includes `packages/*/src/**/*.js`: TypeScript treats a
+  file reached through a `node_modules` link as a library's and does not
+  check it otherwise.
+- Resolution (choice 2a): the root package depends on both packages with
+  `workspace:*`. electron-builder 26.15's pnpm collector drops a workspace
+  package that is listed twice under different relative links (deduped in
+  `pnpm list`, then unresolved), so `@dream/desktop-shared` declares no
+  dependency on the Protocol; it resolves it from the app that ships it,
+  which declares it (said in its `package.json` description). Test files
+  are kept out of the asar (`!node_modules/@dream/*/src/**/*.test.js`).
+
+Validation (2026-12-06):
+
+- `scripts/package-boundaries.test.js`: the Protocol imports no Node
+  built-in (outside its tests), no React, nothing outside itself and no
+  package it does not declare, and reads no Node or browser global; nothing
+  under `src/` outside a test imports from `electron/`; the Host's import
+  graph from `dream-host.js`, `host/index.js` and both state workers loads
+  nothing from `src/`, the desktop's shared code, `electron/connections`,
+  `electron/ssh` or the desktop's top-level modules, except the one named
+  edge below.
+- `pnpm check`: 282 files, 2208 tests passed.
+- `node scripts/build-host-runtime.mjs --out <temp>`: built; its
+  `dream-host version` reported protocol 1, the capabilities and 20
+  migrations.
+- Packaged desktop (`electron-builder --dir` into a temporary folder;
+  `release/win-unpacked` was held by the running app): the asar carries
+  `node_modules/@dream/protocol` and `@dream/desktop-shared` and no test
+  file. Started with its own `DREAM_DB_PATH`, it opened its window and
+  started its detached Host (Electron as Node, from the asar), which
+  answered `GET /api/v1/host` and `/api/v1/models`. `POST /api/v1/runs`
+  (a new standalone chat's Project, Claude Haiku, "reply pong") finished
+  with "pong" in 4 seconds; closing the window stopped the Host.
+
+Remaining/deferred:
+
+- **The shared database module loads the workspace codec.**
+  `electron/persisted-state.js` holds the desktop's workspace rows beside
+  the Host's catalog, and opening a database imports a legacy `app_state`
+  blob through the workspace codec, so the Host's import graph reaches
+  `@dream/desktop-shared/persisted-state-codec.js` (and through it locales
+  and saved host connections) by that one edge, which the boundary test
+  allows by name. It goes with HUB-08's storage engine that knows no
+  tables.
+- `@dream/desktop-shared` refers to `src/types/ide.ts` in JSDoc types; the
+  boundary rule applies to the Protocol only.
+- The packaged app's window was not driven (opening a Project through the
+  UI); the run went through the Hub API of the same packaged Host.
 
 ## HUB-07: A Protocol that can change safely
 
@@ -1346,12 +1434,14 @@ Not candidates. Each needs its own specification.
 ## Recovery
 
 Task: docs/architecture/tasks/host-hub.md
-Status: HUB-01 to HUB-05 implemented (stage 1, the Hub API); decisions D1
-to D9 confirmed 2026-12-05; next candidate HUB-06, whose scope must be
-brought to HUB-01's detail and agreed with the user before it starts
-Remaining: every criterion of HUB-06 to HUB-12; HUB-05's real agent CLI
-run; the deferred items under HUB-02 to HUB-05
-Validation: HUB-01 to HUB-05 as recorded under them; `pnpm check` passed
+Status: HUB-01 to HUB-06 implemented. On 2026-12-06 the user agreed
+HUB-06's proposals and asked to finish the remaining candidates on the
+recommended choices: each later candidate is still detailed here before it
+starts, with its choices recorded, and work stops only where a criterion
+cannot be met as written or a stored format an older peer reads would change
+Remaining: every criterion of HUB-07 to HUB-12; HUB-05's real agent CLI
+run over MCP; the deferred items under HUB-02 to HUB-06
+Validation: HUB-01 to HUB-06 as recorded under them; `pnpm check` passed
 Constraints: the Host handles all complexity of models, skills, worktrees,
 MCP and remote access; a new app or workflow points at the Host and writes
 none of it; the communication and auth model must be concrete

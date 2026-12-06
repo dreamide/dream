@@ -1,0 +1,10 @@
+{
+  "name": "@dream/desktop-shared",
+  "version": "0.0.0",
+  "private": true,
+  "description": "What Dream's renderer and the desktop's own process share and no Host needs: the IPC channels, saved host connections, how a route to a Host is dialled, and the client's saved workspace. It imports @dream/protocol, which the app it ships in provides (declared there, so a packaged app carries the Protocol once).",
+  "type": "module",
+  "exports": {
+    "./*": "./src/*"
+  }
+}

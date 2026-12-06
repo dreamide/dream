@@ -299,7 +299,9 @@ test("the import happens once, and never over settings a Host has", async () => 
 });
 
 test("the submit route takes a request of only a chat, a request id and a message", async () => {
-  const { chatSubmitRequestSchema } = await import("./chat/schema.js");
+  const { chatSubmitRequestSchema } = await import(
+    "@dream/protocol/schemas/chat.js"
+  );
   const parsed = chatSubmitRequestSchema.parse({
     chatId: "c",
     message: { id: "m", parts: [{ text: "hi", type: "text" }], role: "user" },

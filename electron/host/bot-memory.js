@@ -17,7 +17,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import path from "node:path";
-import { normalizeProjectPathKey } from "../shared/persisted-state-codec.js";
+import { normalizeProjectPathKey } from "@dream/protocol/catalog-entries.js";
 import { readBotHomeFile } from "./bot-homes.js";
 
 /** The memory directory inside a Bot home. */

@@ -4,7 +4,10 @@
 //
 // A definition names its secrets' keys (`envKeys`, `headerKeys`) and never
 // their values, which live in the Host's secrets file (host-secrets.js).
-import { hostSettingsOf, pickHostSettings } from "../shared/host-settings.js";
+import {
+  hostSettingsOf,
+  pickHostSettings,
+} from "@dream/protocol/host-settings.js";
 
 /**
  * The row that says this Host has been given settings, by a client's edit
@@ -25,7 +28,7 @@ const strings = (value) =>
 
 /**
  * An MCP server definition as stored: what `mcpServerConfigSchema`
- * (api/chat/schema.js) carries, with the names of its secrets (`envKeys`,
+ * (@dream/protocol/schemas/chat.js) carries, with the names of its secrets (`envKeys`,
  * `headerKeys`, or the keys of `env` and `headers`) instead of their
  * values.
  */

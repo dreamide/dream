@@ -1,5 +1,5 @@
+import { listHostChoices } from "@dream/desktop-shared/host-connections.js";
 import { useMemo } from "react";
-import { listHostChoices } from "../../../../electron/shared/host-connections.js";
 import { useIdeStore } from "../ide-store";
 
 /** Stable host choices shared by Settings, project opening and host labels. */

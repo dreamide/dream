@@ -1,4 +1,4 @@
-import { HOST_ROUTES } from "../shared/host-routes.js";
+import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
 import { resolveSharedBrowserProject } from "./chat/browser-attach.js";
 import {
   BROWSER_MCP_SERVER_NAME,

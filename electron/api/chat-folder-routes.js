@@ -5,7 +5,13 @@
 // `POST /api/project-folders`: creates the Managed folder of a new Project of
 // a client's kind (host/managed-folders.js).
 import path from "node:path";
-import { z } from "zod";
+import { normalizeProjectPathKey } from "@dream/protocol/catalog-entries.js";
+import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
+import {
+  chatFolderConvertRequestSchema,
+  chatFolderCreateRequestSchema,
+  kindFolderCreateRequestSchema,
+} from "@dream/protocol/schemas/chat-folders.js";
 import {
   ChatFolderError,
   createChatFolder,
@@ -15,44 +21,9 @@ import {
   createKindFolder,
   ManagedFolderError,
 } from "../host/managed-folders.js";
-import { HOST_ROUTES } from "../shared/host-routes.js";
-import { normalizeProjectPathKey } from "../shared/persisted-state-codec.js";
-import { isBuiltInKind, isProjectKind } from "../shared/project-kinds.js";
 import { moveCheckpointStore } from "./checkpoints/service.js";
 import { handleJsonRoute, RouteError } from "./shared/json-route.js";
 import { registerRoute } from "./shared/register-route.js";
-
-export const chatFolderCreateRequestSchema = z.object({
-  /** The new Project's id; its start names the folder. */
-  projectId: z
-    .string()
-    .regex(/^[A-Za-z0-9-]{8,}$/, "projectId must be a Project id."),
-});
-
-export const kindFolderCreateRequestSchema = z.object({
-  /** The new Project's id; its start names the folder. */
-  projectId: z
-    .string()
-    .regex(/^[A-Za-z0-9-]{8,}$/, "projectId must be a Project id."),
-  /** A client's kind; `chat` and `bot` have folders of their own. */
-  kind: z
-    .string()
-    .refine(
-      (kind) => isProjectKind(kind) && !isBuiltInKind(kind),
-      "Expected a Project kind of a client's own.",
-    ),
-  /** The Project's name, whose slug starts the folder's name. */
-  name: z.string().max(200).optional(),
-  /** Seed files: a relative path inside the folder, and its text. */
-  files: z.record(z.string(), z.string()).optional(),
-});
-
-export const chatFolderConvertRequestSchema = z.object({
-  /** The standalone chat's Project. */
-  projectId: z.string().min(1),
-  /** Where its folder goes: a new folder, absolute or `~/...` on the host. */
-  destination: z.string().trim().min(1),
-});
 
 /**
  * A Project the catalog lists as a standalone chat's. Rows saved before Bots

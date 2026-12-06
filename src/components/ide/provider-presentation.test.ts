@@ -1,9 +1,9 @@
+import { PROVIDER_IDS } from "@dream/protocol/provider-capabilities.js";
 import { NextIntlClientProvider } from "next-intl";
 import { type ComponentProps, createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import en from "@/i18n/messages/en.json";
-import { PROVIDER_IDS } from "../../../electron/shared/provider-capabilities.js";
 import { PROVIDER_PRESENTATION } from "./provider-presentation";
 import { SkillsSettingsSection } from "./skills/skills-settings-section";
 

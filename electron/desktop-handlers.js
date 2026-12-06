@@ -1,6 +1,6 @@
 // @ts-check
 // What the main process does for each desktop method the renderer calls
-// (shared/desktop-channels.js), as plain functions of the call's payload.
+// (@dream/desktop-shared/desktop-channels.js), as plain functions of the call's payload.
 // Everything Electron and the app provide is passed in, so the handlers are
 // tested with fakes (desktop-handlers.test.js) and main.js only wires them:
 // `registerDesktopHandlers` puts each one on its channel.
@@ -9,10 +9,10 @@
 // guest and command-result messages (browser-agent-bridge.js), which
 // register themselves on the same table's channels.
 import path from "node:path";
-import { DESKTOP_METHODS } from "./shared/desktop-channels.js";
-import { readConnectRequest } from "./shared/routes-to-dial.js";
+import { DESKTOP_METHODS } from "@dream/desktop-shared/desktop-channels.js";
+import { readConnectRequest } from "@dream/desktop-shared/routes-to-dial.js";
 
-/** @typedef {import("./shared/desktop-channels.js").DesktopMethod} DesktopMethod */
+/** @typedef {import("@dream/desktop-shared/desktop-channels.js").DesktopMethod} DesktopMethod */
 
 /**
  * @typedef {object} DesktopWindow
@@ -392,7 +392,7 @@ export const createDesktopHandlers = ({
       return true;
     },
     connectHost: async (/** @type {unknown} */ payload) => {
-      // The one shape and its one check (shared/routes-to-dial.js).
+      // The one shape and its one check (@dream/desktop-shared/routes-to-dial.js).
       const request = readConnectRequest(payload);
       const { hostId } = request;
       const endpoint = await sshHosts.connect(request);

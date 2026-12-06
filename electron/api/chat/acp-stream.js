@@ -3,11 +3,11 @@
 // `adapter` seam (Grok today). ACP session updates become calls
 // on the agent turn.
 import path from "node:path";
-import { getModelContextWindow } from "../../shared/model-options.js";
+import { getModelContextWindow } from "@dream/protocol/model-options.js";
 import {
   getOrchestrationToolName,
   isBotMemoryToolName,
-} from "../../shared/tool-call.js";
+} from "@dream/protocol/tool-call.js";
 import { streamAgentTurn } from "./agent-turn.js";
 import { commandSessionError, formatAgentCommand } from "./command-dispatch.js";
 import { toAcpMcpServers } from "./mcp-servers.js";

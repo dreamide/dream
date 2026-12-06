@@ -52,7 +52,7 @@ export function createSshRoutes({
      *   hostId: string,
      *   route: { id: string, target: string },
      *   options: { signal: AbortSignal, background: boolean, onLost: (error: Error) => void },
-     * ) => Promise<import("../shared/route-supervisor.js").RouteLink>}
+     * ) => Promise<import("@dream/desktop-shared/route-supervisor.js").RouteLink>}
      */
     async open(hostId, route, { signal, background, onLost }) {
       signal.throwIfAborted();

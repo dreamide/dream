@@ -12,11 +12,11 @@
 //
 // Pure, and shared by the renderer and the main process.
 
-/** @typedef {import("../../src/types/ide").HostRoute} HostRoute */
-/** @typedef {import("../../src/types/ide").SavedHostConnection} SavedHostConnection */
-/** @typedef {import("../../src/types/ide").SshHostConfig} SshHostConfig */
-/** @typedef {import("../../src/types/ide").DialRoute} DialRoute */
-/** @typedef {import("../../src/types/ide").HostConnectRequest} HostConnectRequest */
+/** @typedef {import("../../../src/types/ide").HostRoute} HostRoute */
+/** @typedef {import("../../../src/types/ide").SavedHostConnection} SavedHostConnection */
+/** @typedef {import("../../../src/types/ide").SshHostConfig} SshHostConfig */
+/** @typedef {import("../../../src/types/ide").DialRoute} DialRoute */
+/** @typedef {import("../../../src/types/ide").HostConnectRequest} HostConnectRequest */
 
 /** The most routes one saved connection may have. */
 export const MAX_HOST_ROUTES = 8;

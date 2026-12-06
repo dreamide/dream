@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
+import { normalizeMcpServerList } from "@dream/protocol/mcp-servers.js";
 import { test } from "vitest";
 import {
   getCodexMcpFingerprint,
-  normalizeMcpServerList,
   toAcpMcpServers,
   toClaudeMcpServers,
   toCodexConfigOverrides,

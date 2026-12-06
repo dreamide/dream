@@ -1,5 +1,5 @@
 // Which scope each host route needs from a remote client. Each route's
-// answer is its `remote` in the route table (shared/host-routes.js); this
+// answer is its `remote` in the route table (@dream/protocol/host-routes.js); this
 // module turns those rows into the remote listener's checks. The remote
 // listener serves only the routes the table gives a scope or makes public,
 // and refuses to start if it would serve one it does not
@@ -13,10 +13,10 @@
 //
 // The host socket's channels are checked the same way, per message
 // (socketMessageScope).
-import { HOST_ROUTES } from "../../shared/host-routes.js";
-import { hasScope, SCOPES } from "./scopes.js";
+import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
+import { hasScope, SCOPES } from "@dream/protocol/scopes.js";
 
-/** @typedef {import("./scopes.js").Scope} Scope */
+/** @typedef {import("@dream/protocol/scopes.js").Scope} Scope */
 /** @typedef {Scope | ((c: import("hono").Context) => Promise<Scope>)} RoutePolicy */
 
 const keyOf = (route) => `${route.method} ${route.path}`;
@@ -24,7 +24,7 @@ const keyOf = (route) => `${route.method} ${route.path}`;
 /**
  * A row's policy: its scope, or for a route whose body names an action,
  * `view` for the actions that only read and the row's scope otherwise.
- * @param {import("../../shared/host-routes.js").HostRouteSpec} route
+ * @param {import("@dream/protocol/host-routes.js").HostRouteSpec} route
  * @returns {RoutePolicy}
  */
 const policyOf = (route) => {
@@ -130,7 +130,7 @@ export const assertRoutePolicy = (app, { middlewarePaths }) => {
     .filter((key) => !known.has(key));
   if (unclassified.length > 0) {
     throw new Error(
-      `Routes without a remote access policy: ${[...new Set(unclassified)].join(", ")}. Give each a remote scope in electron/shared/host-routes.js.`,
+      `Routes without a remote access policy: ${[...new Set(unclassified)].join(", ")}. Give each a remote scope in @dream/protocol/host-routes.js.`,
     );
   }
 };

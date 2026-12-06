@@ -4,7 +4,7 @@
 // host cannot handle; add a capability for one it can simply ignore.
 //
 // Pure (no Node built-ins): the renderer checks a host descriptor against it
-// too, through shared/host-verification.js.
+// too, through @dream/protocol/host-verification.js.
 
 export const HOST_PROTOCOL_VERSION = 1;
 
@@ -13,11 +13,11 @@ export const HOST_PROTOCOL_VERSION = 1;
  * `host-identity`: host-info and the catalog name the host's persistent
  * identity (`hostId`, `fingerprint`); older hosts do not.
  * `terminal-discovery`: a fresh client can discover surviving terminals.
- * `project-kinds`: Project kinds are open (shared/project-kinds.js); the
+ * `project-kinds`: Project kinds are open (@dream/protocol/project-kinds.js); the
  * catalog and the host socket's ticket take the kinds a client shows,
  * Projects and chats keep App data, and a kind is fixed at creation.
  * `host-settings`: the Host keeps run defaults and MCP servers
- * (shared/host-settings.js), and a submitted run may leave them out.
+ * (@dream/protocol/host-settings.js), and a submitted run may leave them out.
  * `hub-api`: the Hub API's Operations under `/api/v1` (api/hub/), and the
  * Host titles its chats, touches them at a turn's end and removes a
  * removed chat's checkpoints itself.

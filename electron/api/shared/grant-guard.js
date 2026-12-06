@@ -8,9 +8,10 @@
 // from another origin is refused; one from a named origin is answered with
 // that origin allowed (bearer only, never a cookie), and a preflight is
 // answered for an origin some live token names.
+
+import { hasScope } from "@dream/protocol/scopes.js";
 import { grantOf, reachesAll } from "../../host/auth/grants.js";
 import { isHubRequest, requiredScope } from "../../host/auth/route-policy.js";
-import { hasScope } from "../../host/auth/scopes.js";
 
 /** Headers a browser app may send and read. */
 const ALLOWED_HEADERS =

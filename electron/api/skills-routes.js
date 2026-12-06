@@ -1,4 +1,12 @@
-import { HOST_ROUTES } from "../shared/host-routes.js";
+import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
+import {
+  claudeSkillLinksRequestSchema,
+  createSkillRequestSchema,
+  readSkillRequestSchema,
+  setClaudeSkillLinksRequestSchema,
+  setSkillEnabledRequestSchema,
+  skillsRequestSchema,
+} from "@dream/protocol/schemas/skills.js";
 import { handleJsonRoute } from "./shared/json-route.js";
 import { registerRoute } from "./shared/register-route.js";
 import {
@@ -8,14 +16,6 @@ import {
 import { invalidateSkillCache, listProviderSkills } from "./skills/index.js";
 import { createSkill, setSkillEnabled } from "./skills/manage.js";
 import { readSkillFile } from "./skills/read.js";
-import {
-  claudeSkillLinksRequestSchema,
-  createSkillRequestSchema,
-  readSkillRequestSchema,
-  setClaudeSkillLinksRequestSchema,
-  setSkillEnabledRequestSchema,
-  skillsRequestSchema,
-} from "./skills/schemas.js";
 
 // A missing or non-JSON body reads as `{}`, so the schema names what is
 // missing.

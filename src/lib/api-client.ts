@@ -3,7 +3,7 @@
  * routes (electron/api/*-routes.js).
  *
  * One method per route. Its method and path are its row in the route table
- * (electron/shared/host-routes.js), which the host registers its handlers by.
+ * (@dream/protocol/host-routes.js), which the host registers its handlers by.
  * Each request type is inferred from the zod schema the server validates
  * with, so the contract is written once, in the schema. The
  * response types are the renderer's own declarations (the server has no
@@ -20,6 +20,115 @@
  * Callers that want a client other than the app's pass one in (store action
  * creators take `api`); everything else uses `apiClient`.
  */
+
+import {
+  HOST_ROUTES,
+  type HostRouteName,
+} from "@dream/protocol/host-routes.js";
+import type {
+  hubProjectCreateSchema,
+  hubWorktreeCreateSchema,
+} from "@dream/protocol/hub-operations.js";
+import type {
+  botCreateRequestSchema,
+  botIdOfRequestSchema,
+  botIdRequestSchema,
+  botNotificationsDeliverRequestSchema,
+  botNotificationsReadRequestSchema,
+  botRunPinRequestSchema,
+  botScheduleCreateRequestSchema,
+  botScheduleUpdateRequestSchema,
+  botUpdateRequestSchema,
+} from "@dream/protocol/schemas/bots.js";
+import type { browserToolCallRequestSchema } from "@dream/protocol/schemas/browser-tool-call.js";
+import type {
+  catalogChangesRequestSchema,
+  catalogListRequestSchema,
+  catalogSearchRequestSchema,
+  catalogTranscriptPageSchema,
+  catalogTranscriptRequestSchema,
+  catalogTranscriptSaveRequestSchema,
+} from "@dream/protocol/schemas/catalog.js";
+import type {
+  chatQueueControlSchema,
+  chatQueueRequestSchema,
+  chatStopRequestSchema,
+  chatSubmitRequestSchema,
+} from "@dream/protocol/schemas/chat.js";
+import type {
+  chatFolderConvertRequestSchema,
+  chatFolderCreateRequestSchema,
+} from "@dream/protocol/schemas/chat-folders.js";
+import type {
+  checkpointChangesRequestSchema,
+  checkpointDiffRequestSchema,
+  checkpointRestoreRequestSchema,
+} from "@dream/protocol/schemas/checkpoints.js";
+import type { codePullRequestRequestSchema } from "@dream/protocol/schemas/code-pull-request.js";
+import type { commandsRequestSchema } from "@dream/protocol/schemas/commands.js";
+import type { hostDirectoriesRequestSchema } from "@dream/protocol/schemas/host-directories.js";
+import type { hostSettingsWriteSchema } from "@dream/protocol/schemas/host-settings.js";
+import type { hostSocketTicketRequestSchema } from "@dream/protocol/schemas/host-socket.js";
+import type { mcpImportCandidatesRequestSchema } from "@dream/protocol/schemas/mcp-servers.js";
+import type {
+  projectDirectoryRequestSchema,
+  projectFileRequestSchema,
+  projectFilesRequestSchema,
+  projectFileWriteRequestSchema,
+  projectGitBranchDeletePreviewRequestSchema,
+  projectGitBranchDeleteRequestSchema,
+  projectGitBranchesRequestSchema,
+  projectGitCheckoutRequestSchema,
+  projectGitCommitMessageRequestSchema,
+  projectGitCommitRequestSchema,
+  projectGitCreatePullRequestSchema,
+  projectGitCreateWorktreeRequestSchema,
+  projectGitDiffRequestSchema,
+  projectGitFetchRequestSchema,
+  projectGitLogRequestSchema,
+  projectGitPullRequestDetailsRequestSchema,
+  projectGitPullRequestSchema,
+  projectGitPushPreviewRequestSchema,
+  projectGitPushRequestSchema,
+  projectGitRemoteUrlRequestSchema,
+  projectGitRevertAllRequestSchema,
+  projectGitRevertFileRequestSchema,
+  projectGitStatusRequestSchema,
+  projectGitWorktreeCleanupRequestSchema,
+  projectGitWorktreeCompareDiffRequestSchema,
+  projectGitWorktreeCompareRequestSchema,
+  projectGitWorktreeMergeRequestSchema,
+  projectGitWorktreesRequestSchema,
+  projectIconRequestSchema,
+  projectSearchRequestSchema,
+} from "@dream/protocol/schemas/project-git.js";
+import type {
+  cliUpdatesRequestSchema,
+  cliUpgradeRequestSchema,
+  providerModelsRequestSchema,
+  providerUsageLimitsRequestSchema,
+} from "@dream/protocol/schemas/providers.js";
+import type {
+  appTokenCreateRequestSchema,
+  appTokenRevokeRequestSchema,
+  remoteAccessEnableSchema,
+  remotePairingCreateRequestSchema,
+  remoteSessionRevokeRequestSchema,
+} from "@dream/protocol/schemas/remote-access.js";
+import type {
+  claudeSkillLinksRequestSchema,
+  createSkillRequestSchema,
+  readSkillRequestSchema,
+  setClaudeSkillLinksRequestSchema,
+  setSkillEnabledRequestSchema,
+  skillsRequestSchema,
+} from "@dream/protocol/schemas/skills.js";
+import type {
+  terminalEmptyRequestSchema,
+  terminalStartRequestSchema,
+  terminalStopRequestSchema,
+} from "@dream/protocol/schemas/terminals.js";
+import type { toolApprovalResponseSchema } from "@dream/protocol/schemas/tool-approvals.js";
 import type { UIMessage } from "ai";
 import type { z } from "zod";
 import type { ProviderModelsResponse } from "@/components/ide/ide-types";
@@ -59,114 +168,6 @@ import type {
   TerminalOutputDiagnostics,
   TerminalShellOption,
 } from "@/types/ide";
-import type {
-  botCreateRequestSchema,
-  botIdOfRequestSchema,
-  botIdRequestSchema,
-  botNotificationsDeliverRequestSchema,
-  botNotificationsReadRequestSchema,
-  botRunPinRequestSchema,
-  botScheduleCreateRequestSchema,
-  botScheduleUpdateRequestSchema,
-  botUpdateRequestSchema,
-} from "../../electron/api/bot-routes.js";
-import type { browserToolCallRequestSchema } from "../../electron/api/browser-tool-call-routes.js";
-import type {
-  catalogChangesRequestSchema,
-  catalogListRequestSchema,
-  catalogSearchRequestSchema,
-  catalogTranscriptPageSchema,
-  catalogTranscriptRequestSchema,
-  catalogTranscriptSaveRequestSchema,
-} from "../../electron/api/catalog-routes.js";
-import type {
-  chatQueueControlSchema,
-  chatQueueRequestSchema,
-  chatSubmitRequestSchema,
-} from "../../electron/api/chat/schema.js";
-import type {
-  chatFolderConvertRequestSchema,
-  chatFolderCreateRequestSchema,
-} from "../../electron/api/chat-folder-routes.js";
-import type { chatStopRequestSchema } from "../../electron/api/chat-routes.js";
-import type {
-  checkpointChangesRequestSchema,
-  checkpointDiffRequestSchema,
-  checkpointRestoreRequestSchema,
-} from "../../electron/api/checkpoints/schemas.js";
-import type { codePullRequestRequestSchema } from "../../electron/api/code-pull-request-schemas.js";
-import type { commandsRequestSchema } from "../../electron/api/commands/schemas.js";
-import type { hostDirectoriesRequestSchema } from "../../electron/api/host-directory-routes.js";
-import type { hostSettingsWriteSchema } from "../../electron/api/host-settings-routes.js";
-import type { hostSocketTicketRequestSchema } from "../../electron/api/host-socket-routes.js";
-import type {
-  hubProjectCreateSchema,
-  hubWorktreeCreateSchema,
-} from "../../electron/api/hub/operations.js";
-import type { mcpImportCandidatesRequestSchema } from "../../electron/api/mcp-servers/schemas.js";
-import type {
-  projectDirectoryRequestSchema,
-  projectFileRequestSchema,
-  projectFilesRequestSchema,
-  projectFileWriteRequestSchema,
-  projectGitBranchDeletePreviewRequestSchema,
-  projectGitBranchDeleteRequestSchema,
-  projectGitBranchesRequestSchema,
-  projectGitCheckoutRequestSchema,
-  projectGitCommitMessageRequestSchema,
-  projectGitCommitRequestSchema,
-  projectGitCreatePullRequestSchema,
-  projectGitCreateWorktreeRequestSchema,
-  projectGitDiffRequestSchema,
-  projectGitFetchRequestSchema,
-  projectGitLogRequestSchema,
-  projectGitPullRequestDetailsRequestSchema,
-  projectGitPullRequestSchema,
-  projectGitPushPreviewRequestSchema,
-  projectGitPushRequestSchema,
-  projectGitRemoteUrlRequestSchema,
-  projectGitRevertAllRequestSchema,
-  projectGitRevertFileRequestSchema,
-  projectGitStatusRequestSchema,
-  projectGitWorktreeCleanupRequestSchema,
-  projectGitWorktreeCompareDiffRequestSchema,
-  projectGitWorktreeCompareRequestSchema,
-  projectGitWorktreeMergeRequestSchema,
-  projectGitWorktreesRequestSchema,
-  projectIconRequestSchema,
-  projectSearchRequestSchema,
-} from "../../electron/api/project-git/schemas.js";
-import type {
-  cliUpdatesRequestSchema,
-  cliUpgradeRequestSchema,
-  providerModelsRequestSchema,
-  providerUsageLimitsRequestSchema,
-} from "../../electron/api/providers/schemas.js";
-import type {
-  appTokenCreateRequestSchema,
-  appTokenRevokeRequestSchema,
-  remoteAccessEnableSchema,
-  remotePairingCreateRequestSchema,
-  remoteSessionRevokeRequestSchema,
-} from "../../electron/api/remote-access-routes.js";
-import type {
-  claudeSkillLinksRequestSchema,
-  createSkillRequestSchema,
-  readSkillRequestSchema,
-  setClaudeSkillLinksRequestSchema,
-  setSkillEnabledRequestSchema,
-  skillsRequestSchema,
-} from "../../electron/api/skills/schemas.js";
-import type {
-  terminalEmptyRequestSchema,
-  terminalStartRequestSchema,
-  terminalStopRequestSchema,
-} from "../../electron/api/terminals/schemas.js";
-import type { toolApprovalResponseSchema } from "../../electron/api/tool-approvals.js";
-import {
-  HOST_ROUTES,
-  type HostRouteName,
-} from "../../electron/shared/host-routes.js";
 import { hostFetch } from "./connections/host-endpoint";
 import { resolveRequestHost } from "./host-routing";
 
@@ -245,7 +246,7 @@ export interface RemoteAccessStatus {
   /**
    * Where it is: `notReady` is on and not reachable. This, `address` and
    * `lockedBy` are absent from a host older than 2026-11-17; read all
-   * three with `readRemoteAccess` (electron/shared/remote-access-view.js).
+   * three with `readRemoteAccess` (@dream/protocol/remote-access-view.js).
    */
   phase?: "off" | "checking" | "ready" | "notReady";
   /** The address to show: verified when ready, else the one set up or saved. */
@@ -510,7 +511,7 @@ export interface TranscriptPage {
 }
 
 /**
- * A host's settings (electron/shared/host-settings.js) and MCP servers. A
+ * A host's settings (@dream/protocol/host-settings.js) and MCP servers. A
  * server's `env` and `headers` hold values only for a caller that may
  * manage the host; `envKeys` and `headerKeys` name them for every caller,
  * and `secretsMissing` says one is not set on the host.
@@ -648,7 +649,7 @@ const route = <Request, Response>(
 
 /**
  * Every JSON route the renderer calls: each key is the client's method name
- * and the route table's row (electron/shared/host-routes.js) it calls, which
+ * and the route table's row (@dream/protocol/host-routes.js) it calls, which
  * gives its method and path.
  */
 export const API_ROUTES = {
@@ -908,7 +909,7 @@ export const API_ROUTES = {
     { imported: boolean }
   >("importHostSettings"),
 
-  // The Hub API's Operations Dream calls (electron/api/hub/operations.js)
+  // The Hub API's Operations Dream calls (@dream/protocol/hub-operations.js)
   hubCreateProject: route<
     Input<typeof hubProjectCreateSchema>,
     HubProjectCreateResponse

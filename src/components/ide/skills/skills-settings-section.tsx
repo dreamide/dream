@@ -1,3 +1,4 @@
+import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import { FolderOpen, Package, Plus, RotateCw } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useState } from "react";
@@ -8,7 +9,6 @@ import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import type { AiProvider, ProviderSkill } from "@/types/ide";
-import { getProjectHostId } from "../../../../electron/shared/persisted-state-codec.js";
 import { useProviderSkills } from "../chat/use-provider-skills";
 import { PROVIDER_PRESENTATION, ProviderIcon } from "../provider-presentation";
 import { useOpenLocalPath } from "../ssh/use-open-local-path";

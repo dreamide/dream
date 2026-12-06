@@ -5,6 +5,10 @@
 // Electron's main process and as a standalone daemon on an SSH host
 // (daemon.js).
 import path from "node:path";
+import {
+  HOST_CAPABILITIES,
+  HOST_PROTOCOL_VERSION,
+} from "@dream/protocol/host-protocol.js";
 import { startApiServer } from "../api/app.js";
 import {
   getBrowserToolRelay,
@@ -46,7 +50,6 @@ import { createHostSettings } from "./host-settings.js";
 import { createHub } from "./hub.js";
 import { createHostProofSigner, loadHostIdentity } from "./identity.js";
 import { removeKindFolders, sweepKindFolders } from "./managed-folders.js";
-import { HOST_CAPABILITIES, HOST_PROTOCOL_VERSION } from "./protocol.js";
 import { createRemoteAccess } from "./remote-access/remote-access.js";
 import { createTailscale } from "./remote-access/tailscale.js";
 import { acquireStateLock } from "./state-lock.js";

@@ -1,10 +1,14 @@
 import assert from "node:assert/strict";
-import { test } from "vitest";
 import {
   chatFromRow,
-  chatsByProjectOf,
   chatToRow,
   createChatConfig,
+  projectFromRow,
+  projectToCatalogRow,
+} from "@dream/protocol/catalog-entries.js";
+import { test } from "vitest";
+import {
+  chatsByProjectOf,
   createEmptyPersistedState,
   DEFAULT_SETTINGS,
   decodeCatalogEntries,
@@ -16,8 +20,6 @@ import {
   PLAIN_PERSISTED_FIELD_NAMES,
   PLAIN_PERSISTED_FIELDS,
   plainPersistedFieldsOf,
-  projectFromRow,
-  projectToCatalogRow,
   projectToWorkspaceRow,
   stateFromConfig,
   stateToConfig,

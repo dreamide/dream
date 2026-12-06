@@ -1,5 +1,5 @@
 // What each Host said it can do when its catalog was last accepted here
-// (electron/host/protocol.js lists the capabilities). A Host not yet
+// (@dream/protocol/host-protocol.js lists the capabilities). A Host not yet
 // accepted has none.
 
 /** The capability of a Host with the Hub API, which titles its own chats. */

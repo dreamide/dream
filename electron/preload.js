@@ -1,18 +1,19 @@
-// `window.dream`: the desktop methods of shared/desktop-channels.js over
+// `window.dream`: the desktop methods of @dream/desktop-shared/desktop-channels.js over
 // Electron IPC, plus what the page needs before it runs (its API session
 // token, and the theme preferences, applied before the first paint).
-import { contextBridge, ipcRenderer } from "electron";
+
 import {
   createDesktopMethods,
   DESKTOP_SYNC_CHANNELS,
-} from "./shared/desktop-channels.js";
+} from "@dream/desktop-shared/desktop-channels.js";
 import {
   applyAccentColor,
   applyBaseColor,
   applyResolvedTheme,
   normalizeThemePreferences,
   resolveTheme,
-} from "./shared/theme-preferences.js";
+} from "@dream/desktop-shared/theme-preferences.js";
+import { contextBridge, ipcRenderer } from "electron";
 
 const apiSessionToken = ipcRenderer.sendSync(
   DESKTOP_SYNC_CHANNELS.apiSessionToken,

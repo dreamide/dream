@@ -5,13 +5,13 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { DELEGATION_TOOL_NAMES } from "@dream/protocol/agent-turn-contract.js";
 import { afterEach, test } from "vitest";
 import { BOT_NOTIFICATIONS_PER_HOUR } from "../../host/bot-notification-store.js";
 import { createBotScheduler } from "../../host/bot-scheduler.js";
 import { createHostCatalog } from "../../host/catalog.js";
 import { configureHostDataDirectory } from "../../host/host-paths.js";
 import { closePersistedStateDatabase } from "../../persisted-state.js";
-import { DELEGATION_TOOL_NAMES } from "../../shared/agent-turn-contract.js";
 import { createInThreadStateWriter } from "../../state-writes.js";
 import {
   BOT_MADE_SCHEDULES_MAX,

@@ -11,7 +11,7 @@
 // repository's instructions and git would report its status, so creating a
 // folder there is refused.
 //
-// A Project of a client's kind (shared/project-kinds.js) gets its folder
+// A Project of a client's kind (@dream/protocol/project-kinds.js) gets its folder
 // under `~/.dream/projects/<kind>/`, named `<slug>-<id8>-<owner>`: the slug
 // of the Project's name, the start of its id and the owner tag. Removing
 // the Project removes the folder, files included, but only a real folder
@@ -29,9 +29,9 @@ import {
 } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { normalizeProjectPathKey } from "@dream/protocol/catalog-entries.js";
+import { isBuiltInKind, isProjectKind } from "@dream/protocol/project-kinds.js";
 import { runGitCommand } from "../api/project-git/core.js";
-import { normalizeProjectPathKey } from "../shared/persisted-state-codec.js";
-import { isBuiltInKind, isProjectKind } from "../shared/project-kinds.js";
 
 /** How many hex characters of the database path's hash tag a folder. */
 const OWNER_TAG_LENGTH = 8;

@@ -1,3 +1,4 @@
+import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import {
   ArrowDown,
   ArrowUp,
@@ -13,7 +14,6 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { SavedPrompt } from "@/types/ide";
-import { getProjectHostId } from "../../../../electron/shared/persisted-state-codec.js";
 import { useIdeStore } from "../ide-store";
 import { CreateSkillDialog } from "../skills/create-skill-dialog";
 import { SavedPromptDialog } from "./saved-prompt-dialog";

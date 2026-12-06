@@ -24,12 +24,13 @@ import { closeSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { HOST_PROTOCOL_VERSION } from "@dream/protocol/host-protocol.js";
+import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
+import { requestHostInfo } from "@dream/protocol/host-verification.js";
 import {
   API_SESSION_TOKEN_HEADER,
   createApiSessionToken,
 } from "../api/shared/session-token.js";
-import { HOST_ROUTES } from "../shared/host-routes.js";
-import { requestHostInfo } from "../shared/host-verification.js";
 import { createDaemonEnvironment } from "./daemon-environment.js";
 import { createIdleMonitor } from "./idle-monitor.js";
 import {
@@ -39,7 +40,6 @@ import {
   renderHostOptionsHelp,
   resolveHostOptions,
 } from "./options.js";
-import { HOST_PROTOCOL_VERSION } from "./protocol.js";
 import { REMOTE_COMMANDS, runRemoteCommand } from "./remote-cli.js";
 import {
   acquireStartLock,

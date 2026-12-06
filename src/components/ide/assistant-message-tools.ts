@@ -1,7 +1,7 @@
 // Reading tool parts. What a tool call is, and what its raw input and
-// output mean, is decided in electron/shared/tool-call.js; this file only
+// output mean, is decided in @dream/protocol/tool-call.js; this file only
 // adapts a message part to it.
-import type { UIMessage } from "ai";
+
 import {
   type ChipToolKind,
   getToolKindForName,
@@ -11,7 +11,8 @@ import {
   isToolKind,
   type ToolCallSource,
   type ToolKind,
-} from "../../../electron/shared/tool-call.js";
+} from "@dream/protocol/tool-call.js";
+import type { UIMessage } from "ai";
 
 export {
   type AgentToolCall,
@@ -37,7 +38,7 @@ export {
   type ToolKind,
   type WebFetchToolCall,
   type WriteToolCall,
-} from "../../../electron/shared/tool-call.js";
+} from "@dream/protocol/tool-call.js";
 
 export type MessagePart = UIMessage["parts"][number];
 

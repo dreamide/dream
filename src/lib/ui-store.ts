@@ -1,6 +1,3 @@
-import { create } from "zustand";
-import { getDesktopApi } from "@/lib/electron";
-import type { AccentColor, BaseColor } from "@/types/ide";
 import {
   ACCENT_COLORS,
   applyAccentColor as applyDocumentAccentColor,
@@ -9,14 +6,17 @@ import {
   DEFAULT_THEME_PREFERENCES,
   isAccentColor,
   isBaseColor,
-} from "../../electron/shared/theme-preferences.js";
+} from "@dream/desktop-shared/theme-preferences.js";
+import { create } from "zustand";
+import { getDesktopApi } from "@/lib/electron";
+import type { AccentColor, BaseColor } from "@/types/ide";
 
 const UI_STORAGE_KEY = "dream-ui-preferences";
 const DEFAULT_BASE_COLOR = DEFAULT_THEME_PREFERENCES.baseColor;
 const DEFAULT_ACCENT_COLOR = DEFAULT_THEME_PREFERENCES.accentColor;
 
 // The color lists and their rules are shared with the main process and the
-// preload (electron/shared/theme-preferences.js).
+// preload (@dream/desktop-shared/theme-preferences.js).
 export { ACCENT_COLORS, BASE_COLORS };
 
 interface UiState {

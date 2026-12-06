@@ -1,5 +1,5 @@
 // The Host settings service: the run defaults and MCP servers a Host keeps
-// for every client (shared/host-settings.js), read and written by its
+// for every client (@dream/protocol/host-settings.js), read and written by its
 // clients and read by its runs (api/chat/run-config.js).
 //
 // Definitions are in the state database (host-settings-store.js) and their

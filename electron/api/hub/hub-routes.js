@@ -7,12 +7,13 @@
 // Events (`events.subscribe`) are the catalog channel as server-sent
 // events: the host socket's catalog messages, resumed from the caller's
 // cursor, each sent with its cursor as the event id.
+
+import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
+import { CLIENT_ID_HEADER } from "@dream/protocol/schemas/catalog.js";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
 import { LOCAL_PRINCIPAL } from "../../host/auth/host-auth.js";
 import { grantView, kindsView } from "../../host/catalog-view.js";
-import { HOST_ROUTES } from "../../shared/host-routes.js";
-import { CLIENT_ID_HEADER } from "../catalog-routes.js";
 import { CATALOG_CHANNEL } from "../host-socket/catalog-events.js";
 import { HOST_CHANNEL } from "../host-socket/host-socket.js";
 import { handleJsonRoute } from "../shared/json-route.js";

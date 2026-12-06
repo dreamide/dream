@@ -12,11 +12,12 @@
  * (host-catalog-lifecycle.ts), which loads a host with no baseline afresh and
  * reloads one that has one.
  */
+
+import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import type { UIMessage } from "ai";
 import { type ApiClient, apiClient } from "@/lib/api-client";
 import { LOCAL_HOST_ID, resolveRequestHost } from "@/lib/host-routing";
 import type { ChatConfig, PersistedIdeState, ProjectConfig } from "@/types/ide";
-import { getProjectHostId } from "../../../../electron/shared/persisted-state-codec.js";
 import {
   type CatalogConflict,
   type CatalogState,

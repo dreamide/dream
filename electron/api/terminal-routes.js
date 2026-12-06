@@ -2,14 +2,14 @@
 // sessions. Their output, status, input, resizes and acknowledgments travel
 // on the host socket's terminal channel (terminals/terminal-stream.js).
 
-import { HOST_ROUTES } from "../shared/host-routes.js";
-import { handleJsonRoute } from "./shared/json-route.js";
-import { registerRoute } from "./shared/register-route.js";
+import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
 import {
   terminalEmptyRequestSchema,
   terminalStartRequestSchema,
   terminalStopRequestSchema,
-} from "./terminals/schemas.js";
+} from "@dream/protocol/schemas/terminals.js";
+import { handleJsonRoute } from "./shared/json-route.js";
+import { registerRoute } from "./shared/register-route.js";
 
 /**
  * @param {import("hono").Hono} app

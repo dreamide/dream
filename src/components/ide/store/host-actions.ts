@@ -18,6 +18,11 @@
  * with main's reports.
  */
 
+import {
+  findHostConnection,
+  listHostChoices,
+} from "@dream/desktop-shared/host-connections.js";
+import { routesToDial } from "@dream/desktop-shared/routes-to-dial.js";
 import { forgetCatalogEventsClient } from "@/lib/catalog-events";
 import {
   connectionRecovery,
@@ -33,11 +38,6 @@ import type {
   HostRefusal,
   HostStatusEvent,
 } from "@/types/ide";
-import {
-  findHostConnection,
-  listHostChoices,
-} from "../../../../electron/shared/host-connections.js";
-import { routesToDial } from "../../../../electron/shared/routes-to-dial.js";
 import { botCatalog } from "../bots/bot-catalog";
 import { catalogBaselines } from "./catalog-baselines";
 import {

@@ -1,3 +1,4 @@
+import type { ChatMessageMetadata } from "@dream/protocol/agent-turn-contract.js";
 import type { UIMessage } from "ai";
 import { CheckIcon, CopyIcon, HistoryIcon } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
@@ -11,7 +12,6 @@ import {
 } from "react";
 import { Shimmer } from "@/components/ai-elements/shimmer";
 import { getModelDisplayLabel } from "@/lib/models";
-import type { ChatMessageMetadata } from "../../../../electron/shared/agent-turn-contract.js";
 import {
   ContinueChatPopover,
   type ContinueChatPopoverContext,

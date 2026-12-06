@@ -1,6 +1,6 @@
 /**
  * Dream's Settings and its home host's Host settings (run defaults and MCP
- * servers, electron/shared/host-settings.js) as one: on a home host that
+ * servers, @dream/protocol/host-settings.js) as one: on a home host that
  * keeps them, Settings show the host's values, every change to them is
  * written to the host, and a change another client makes reaches this one
  * through the catalog channel (a `hostSettings` event, then a read).
@@ -16,13 +16,14 @@
  * servers only when the list did, so a write never carries back what this
  * client could not read (a server's secret the host does not have).
  */
+
+import { HOST_SETTING_KEYS } from "@dream/protocol/host-settings.js";
 import { apiClient, type HostSettingsResponse } from "@/lib/api-client";
 import { getCatalogEventsClient } from "@/lib/catalog-events";
 import { CLIENT_ID } from "@/lib/client-id";
 import { getClientPlatform } from "@/lib/connections/platform";
 import { LOCAL_HOST_ID } from "@/lib/host-routing";
 import type { AppSettings, McpServerConfig } from "@/types/ide";
-import { HOST_SETTING_KEYS } from "../../../../electron/shared/host-settings.js";
 
 /** The capability a host that keeps settings advertises. */
 export const HOST_SETTINGS_CAPABILITY = "host-settings";

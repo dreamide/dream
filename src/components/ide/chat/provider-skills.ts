@@ -1,6 +1,6 @@
+import { getProviderCapabilities } from "@dream/protocol/provider-capabilities.js";
 import { apiClient, getApiErrorMessage } from "@/lib/api-client";
 import type { AiProvider, ProviderSkillsResponse } from "@/types/ide";
-import { getProviderCapabilities } from "../../../../electron/shared/provider-capabilities.js";
 import { createProviderCatalog } from "./provider-catalog";
 
 /** Providers whose CLIs load Agent Skills (see provider-capabilities.js). */

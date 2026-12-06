@@ -5,6 +5,18 @@
 
 import path from "node:path";
 import {
+  CLAUDE_REASONING_EFFORT_MAP,
+  getModelContextWindow,
+  getModelReasoningEfforts,
+  getModelSpeedTiers,
+  normalizeClaudeCodeModel,
+} from "@dream/protocol/model-options.js";
+import {
+  DEFAULT_TOOL_STEP_LIMIT,
+  REASONING_TOOL_STEP_LIMIT,
+} from "@dream/protocol/schemas/chat.js";
+import { isBotMemoryToolName } from "@dream/protocol/tool-call.js";
+import {
   convertToModelMessages,
   isStepCount,
   streamText,
@@ -12,23 +24,15 @@ import {
 } from "ai";
 import { claudeCode, getSessionInfo } from "ai-sdk-provider-claude-code";
 import { saveChatAttachments } from "../../host/chat-attachments.js";
+import { resolveProjectPath } from "../project-git/files.js";
+import { resolveCliCommandPath } from "../shared/cli.js";
+import { streamAgentTurn } from "./agent-turn.js";
 import {
   describeAttachment,
   getAttachmentLabel,
   getMessageFileParts,
   isAttachmentContentInPrompt,
-} from "../../shared/attachment-content.js";
-import {
-  CLAUDE_REASONING_EFFORT_MAP,
-  getModelContextWindow,
-  getModelReasoningEfforts,
-  getModelSpeedTiers,
-  normalizeClaudeCodeModel,
-} from "../../shared/model-options.js";
-import { isBotMemoryToolName } from "../../shared/tool-call.js";
-import { resolveProjectPath } from "../project-git/files.js";
-import { resolveCliCommandPath } from "../shared/cli.js";
-import { streamAgentTurn } from "./agent-turn.js";
+} from "./attachment-content.js";
 import {
   BROWSER_MCP_SERVER_NAME,
   BROWSER_READ_ONLY_TOOL_IDS,
@@ -41,10 +45,6 @@ import {
 import { commandSessionError, formatAgentCommand } from "./command-dispatch.js";
 import { formatStreamError } from "./errors.js";
 import { toClaudeMcpServers } from "./mcp-servers.js";
-import {
-  DEFAULT_TOOL_STEP_LIMIT,
-  REASONING_TOOL_STEP_LIMIT,
-} from "./schema.js";
 import {
   boundForContextWindow,
   decideTurnContent,

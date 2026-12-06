@@ -3,6 +3,13 @@
  * on, with its connection state and the route it uses. A host reached more
  * than one way keeps its ordered routes in a dialog, not on the page.
  */
+
+import { listHostChoices } from "@dream/desktop-shared/host-connections.js";
+import {
+  connectionRoutes,
+  MAX_HOST_ROUTES,
+  sshHostOf,
+} from "@dream/desktop-shared/routes-to-dial.js";
 import {
   ArrowDown,
   ArrowUp,
@@ -55,12 +62,6 @@ import type {
   HostRoute,
   SavedHostConnection,
 } from "@/types/ide";
-import { listHostChoices } from "../../../../electron/shared/host-connections.js";
-import {
-  connectionRoutes,
-  MAX_HOST_ROUTES,
-  sshHostOf,
-} from "../../../../electron/shared/routes-to-dial.js";
 import { useIdeStore } from "../ide-store";
 import { SettingsGroup } from "../settings/settings-shared";
 import type { HostPairing, HostRuntimeState } from "../store/ide-store-types";

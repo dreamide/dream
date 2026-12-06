@@ -1,4 +1,4 @@
-import { HOST_ROUTES } from "../shared/host-routes.js";
+import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
 import { registerRoute } from "./shared/register-route.js";
 // `GET /api/host-info`: who this host is, for a client deciding whether it
 // can talk to it (protocol version and capabilities) and a launcher deciding

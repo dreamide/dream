@@ -3,8 +3,8 @@
 // This module is I/O only: opening the database, migrations, transactions and
 // the rows. What a project, a chat or a setting looks like, what deserves to
 // be saved, and how a stored value is repaired on load are all decided by the
-// shared codec (./shared/persisted-state-codec.js), which the renderer uses
-// too.
+// shared codec (@dream/desktop-shared/persisted-state-codec.js), which the
+// renderer uses too.
 //
 // One database holds two owners' rows. The client's **workspace** (config,
 // saved prompts, `workspace_projects`) is saved whole from the renderer's
@@ -22,6 +22,13 @@ import { existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
+import {
+  decodePersistedState,
+  encodePersistedState,
+  stateFromConfig,
+  stateToConfig,
+  workspaceRowsOf,
+} from "@dream/desktop-shared/persisted-state-codec.js";
 import { readMigrationFiles } from "drizzle-orm/migrator";
 import {
   applyCatalogChanges,
@@ -31,13 +38,6 @@ import {
   searchChatMessages,
 } from "./host/catalog-store.js";
 import { requireHostDataDirectory } from "./host/host-paths.js";
-import {
-  decodePersistedState,
-  encodePersistedState,
-  stateFromConfig,
-  stateToConfig,
-  workspaceRowsOf,
-} from "./shared/persisted-state-codec.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);

@@ -7,8 +7,9 @@ import {
   catalogMatchesHost,
   hostProtocolProblem,
   matchesPinnedIdentity,
+  refused,
   requestCatalogProbe,
-} from "./host-verification.js";
+} from "@dream/protocol/host-verification.js";
 import { MAX_HOST_ROUTES } from "./routes-to-dial.js";
 
 const RETRY_MS = [2_000, 4_000, 8_000, 16_000, 30_000, 60_000];
@@ -71,24 +72,6 @@ const RETRY_MS = [2_000, 4_000, 8_000, 16_000, 30_000, 60_000];
  *   },
  * ) => Promise<RouteLink>} RouteAdapter
  */
-
-/**
- * Why a route was refused for good, where that is known: the host refused
- * this client's credential (`unauthorized`), the route reaches another host
- * than the one pinned or cannot prove which host it is (`identity`), or the
- * host speaks a protocol this app does not (`protocol`). Carried on a fatal
- * error as `refusal`, and on the status once every route is refused.
- * @typedef {import("../../src/types/ide").HostRefusal} RefusalReason
- */
-
-/**
- * A fatal error with its refusal reason, for the supervisor and the route
- * adapters alike.
- * @param {RefusalReason} refusal
- * @param {string} message
- */
-export const refused = (refusal, message) =>
-  Object.assign(new Error(message), { fatal: true, refusal });
 
 /**
  * The one rule for a host's refusal: 401 or 403 means the credential is

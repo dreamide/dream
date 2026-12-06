@@ -2,7 +2,7 @@
 // started, in each provider form the adapters use.
 import assert from "node:assert/strict";
 import { describe, test } from "vitest";
-import { describeAttachment } from "../../shared/attachment-content.js";
+import { describeAttachment } from "./attachment-content.js";
 import {
   boundForContextWindow,
   boundStructuredMessages,

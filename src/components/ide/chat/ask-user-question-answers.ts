@@ -1,5 +1,5 @@
+import { formatApprovalId } from "@dream/protocol/agent-turn-contract.js";
 import type { UIMessage } from "ai";
-import { formatApprovalId } from "../../../../electron/shared/agent-turn-contract.js";
 import {
   getToolKind,
   isToolLikePart,

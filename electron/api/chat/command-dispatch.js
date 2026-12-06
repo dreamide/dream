@@ -8,14 +8,14 @@
  * read for `$skill` mentions.
  *
  * How each provider takes a command is data on its capabilities
- * (electron/shared/provider-capabilities.js); the adapter that runs the turn
+ * (@dream/protocol/provider-capabilities.js); the adapter that runs the turn
  * applies it. A name outside the catalog leaves the message as prose, so a
  * path such as `/etc is read-only` is never run as a command. A skill that
  * Claude or Grok runs when typed as `/name` is run the same way, though the
  * `/` menu offers it as a `$` mention instead.
  */
 
-import { getProviderCapabilities } from "../../shared/provider-capabilities.js";
+import { getProviderCapabilities } from "@dream/protocol/provider-capabilities.js";
 import { listProviderCommands } from "../commands/index.js";
 import { getMessageText } from "./skill-dispatch.js";
 import { getLatestUserMessage } from "./turn-prompt.js";

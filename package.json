@@ -40,6 +40,8 @@
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "0.3.283",
+    "@dream/desktop-shared": "workspace:*",
+    "@dream/protocol": "workspace:*",
     "@hono/node-server": "^2.1.4",
     "@modelcontextprotocol/sdk": "^1.32.1",
     "@opencode-ai/sdk": "1.17.11",
@@ -163,7 +165,8 @@
       "electron/**/*",
       "dist/**/*",
       "public/**/*",
-      "package.json"
+      "package.json",
+      "!node_modules/@dream/*/src/**/*.test.js"
     ],
     "extraResources": [
       {

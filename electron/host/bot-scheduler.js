@@ -17,7 +17,7 @@ import { randomUUID } from "node:crypto";
 import {
   checkBotSchedule,
   nextBotScheduleRun,
-} from "../shared/bot-schedule-times.js";
+} from "@dream/protocol/bot-schedule-times.js";
 import { BotNotFoundError } from "./bots.js";
 
 /** How many runs may start in an hour, per Bot and per schedule. */

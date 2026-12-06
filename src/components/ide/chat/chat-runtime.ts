@@ -14,6 +14,10 @@
  * cycle); it sends through the submitter that module registers with it.
  */
 import { Chat } from "@ai-sdk/react";
+import { isAiSdkApproval } from "@dream/protocol/agent-turn-contract.js";
+import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
+import { HOST_ROUTES, routePath } from "@dream/protocol/host-routes.js";
+import { getProviderCapabilities } from "@dream/protocol/provider-capabilities.js";
 import { DefaultChatTransport, type FileUIPart, type UIMessage } from "ai";
 import { ApiError, apiClient } from "@/lib/api-client";
 import {
@@ -29,13 +33,6 @@ import { resolveRequestHost } from "@/lib/host-routing";
 import { getDefaultGitGenerationModelSelection } from "@/lib/ide-defaults";
 import { resolveEffectiveMcpServers } from "@/lib/mcp-servers";
 import type { ProjectReference } from "@/types/ide";
-import { isAiSdkApproval } from "../../../../electron/shared/agent-turn-contract.js";
-import {
-  HOST_ROUTES,
-  routePath,
-} from "../../../../electron/shared/host-routes.js";
-import { getProjectHostId } from "../../../../electron/shared/persisted-state-codec.js";
-import { getProviderCapabilities } from "../../../../electron/shared/provider-capabilities.js";
 import { getActivityAttention } from "../activity-status";
 import { getChipToolKind } from "../assistant-message-tools";
 import { mergeChatMessageHistories } from "../chat-message-history";

@@ -2,13 +2,13 @@
 // adapter, what the message records once the adapter reports, and what it
 // keeps for the next turn. The capability rows are the real ones.
 import assert from "node:assert/strict";
-import { describe, test, vi } from "vitest";
 import {
   DELEGATION_TOOL_NAMES,
   ORCHESTRATION_TOOLS_VERSION,
   orchestrationToolSet,
-} from "../../shared/agent-turn-contract.js";
-import { getProviderCapabilities } from "../../shared/provider-capabilities.js";
+} from "@dream/protocol/agent-turn-contract.js";
+import { getProviderCapabilities } from "@dream/protocol/provider-capabilities.js";
+import { describe, test, vi } from "vitest";
 import { startProviderSession } from "./provider-session.js";
 import {
   prepareTurnTranscript,

@@ -1,10 +1,10 @@
-import { useCallback } from "react";
-import { getDesktopApi } from "@/lib/electron";
-import type { DesktopApi, DetectedEditor, ProjectConfig } from "@/types/ide";
 import {
   getProjectHostId,
   LOCAL_HOST_ID,
-} from "../../../electron/shared/persisted-state-codec.js";
+} from "@dream/protocol/catalog-entries.js";
+import { useCallback } from "react";
+import { getDesktopApi } from "@/lib/electron";
+import type { DesktopApi, DetectedEditor, ProjectConfig } from "@/types/ide";
 import { useHostChoices } from "./ssh/use-host-choices";
 import { useDetectedEditors } from "./use-detected-editors";
 

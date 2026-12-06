@@ -14,7 +14,7 @@
  * drops what the page holds in memory (transcripts, caches).
  */
 
-import { HOST_ROUTES } from "../../../electron/shared/host-routes.js";
+import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
 import { LOCAL_HOST_ID } from "../host-routing";
 import { forgetHostSocketClient } from "../host-socket";
 import { hostFetch } from "./host-endpoint";

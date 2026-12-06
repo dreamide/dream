@@ -1,7 +1,7 @@
 /**
  * Git text a model writes for the user: commit messages and pull request
  * details. One cache for both, keyed by what they are written from: the
- * changes (as `electron/shared/git-changes.js` names them, the same key the
+ * changes (as `@dream/protocol/git-changes.js` names them, the same key the
  * main process caches by), the model settings, and for pull requests the
  * branches, the next step and the git version, since a pull request also
  * describes commits the status does not list.
@@ -10,6 +10,11 @@
  * turn ends is the one the Changes tab then shows. Only answers with text
  * are kept; a failure reaches the caller and is never cached.
  */
+
+import {
+  gitChangesKey,
+  selectCommitChanges,
+} from "@dream/protocol/git-changes.js";
 import { apiClient } from "@/lib/api-client";
 import type {
   AiProvider,
@@ -19,10 +24,6 @@ import type {
   ProjectGitStatusEntry,
   ReasoningEffort,
 } from "@/types/ide";
-import {
-  gitChangesKey,
-  selectCommitChanges,
-} from "../../../electron/shared/git-changes.js";
 import { projectResourceKey, readProjectResource } from "./project-resources";
 
 export { selectCommitChanges };

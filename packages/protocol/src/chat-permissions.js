@@ -1,5 +1,10 @@
 /** @typedef {"ask" | "auto-accept-edits" | "full-access"} ChatPermissionMode */
 
+/** Every permission mode, from the one that allows least to the most. */
+export const CHAT_PERMISSION_MODES = Object.freeze(
+  /** @type {const} */ (["ask", "auto-accept-edits", "full-access"]),
+);
+
 /**
  * Normalize persisted permissions without turning an unknown value into a grant.
  * The former Standard setting depended on the former Plan/Build setting.

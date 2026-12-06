@@ -1,5 +1,5 @@
 // Registers a host route by its row in the route table
-// (electron/shared/host-routes.js), so the row's method and path are the
+// (@dream/protocol/host-routes.js), so the row's method and path are the
 // ones served: `registerRoute(app, HOST_ROUTES.catalog, handler)`.
 
 /**

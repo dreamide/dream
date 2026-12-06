@@ -10,29 +10,20 @@
 // redeemed, and closes when the session is revoked.
 //
 // The ticket request names the Project kinds the client shows
-// (shared/project-kinds.js); its socket's catalog channel carries only
+// (@dream/protocol/project-kinds.js); its socket's catalog channel carries only
 // those (host/catalog-view.js). A client that names none gets the kinds
 // every client released before kinds expects.
-import { z } from "zod";
+
+import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
+import { hostSocketTicketRequestSchema } from "@dream/protocol/schemas/host-socket.js";
 import { grantOf } from "../host/auth/grants.js";
 import { LOCAL_PRINCIPAL } from "../host/auth/host-auth.js";
 import { allowsSocketMessage } from "../host/auth/route-policy.js";
 import { grantView, kindsView } from "../host/catalog-view.js";
-import { HOST_ROUTES } from "../shared/host-routes.js";
-import { isClientKind } from "../shared/project-kinds.js";
 import { handleJsonRoute } from "./shared/json-route.js";
 import { registerRoute } from "./shared/register-route.js";
 
 export const HOST_SOCKET_PATH = HOST_ROUTES.hostSocket.path;
-
-/** The Project kinds a client shows: kinds, and `folder` for none. */
-export const clientKindsSchema = z
-  .array(z.string().refine(isClientKind, "Expected a Project kind."))
-  .max(100);
-
-export const hostSocketTicketRequestSchema = z
-  .object({ kinds: clientKindsSchema.optional() })
-  .passthrough();
 
 /**
  * @param {import("hono").Hono} app

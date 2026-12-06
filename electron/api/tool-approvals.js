@@ -4,8 +4,9 @@
 // Which chats have one waiting is announced (`onToolApprovalsChange`): the
 // host publishes it on its catalog channel and lists it with the catalog,
 // so every client shows a chat waiting for its user, open or not.
-import { z } from "zod";
-import { HOST_ROUTES } from "../shared/host-routes.js";
+
+import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
+import { toolApprovalResponseSchema } from "@dream/protocol/schemas/tool-approvals.js";
 import { handleJsonRoute } from "./shared/json-route.js";
 import { registerRoute } from "./shared/register-route.js";
 
@@ -145,14 +146,6 @@ const removePendingToolApproval = (id) => {
     announce(approval.chatId, false);
   }
 };
-
-export const toolApprovalResponseSchema = z.object({
-  chatId: z.string().min(1).optional(),
-  approved: z.boolean(),
-  id: z.string().min(1),
-  reason: z.string().nullable().optional(),
-  scope: z.enum(["once", "session"]).default("once"),
-});
 
 /**
  * Waits for the user's answer to approval `id`. `chatId`, when the turn

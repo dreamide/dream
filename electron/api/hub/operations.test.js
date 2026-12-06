@@ -2,8 +2,9 @@
 // Operation's binding and every Operation has one, each needs the scope its
 // row gives remote callers, and names and descriptions are there for an
 // MCP binding to offer.
+
+import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
 import { expect, test } from "vitest";
-import { HOST_ROUTES } from "../../shared/host-routes.js";
 import { HUB_OPERATIONS, TURN_OPERATIONS } from "./operations.js";
 
 /** The MCP binding's rows: it serves the Operations, and is none. */

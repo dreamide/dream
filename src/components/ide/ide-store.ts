@@ -1,14 +1,14 @@
+import {
+  encodePersistedState,
+  plainPersistedFieldsOf,
+} from "@dream/desktop-shared/persisted-state-codec.js";
+import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import { create } from "zustand";
 import { apiClient } from "@/lib/api-client";
 import { createChatQueues } from "@/lib/chat-queue";
 import { LOCAL_HOST_ID, setHostResolver } from "@/lib/host-routing";
 import { DEFAULT_SETTINGS } from "@/lib/ide-defaults";
 import { projectScope } from "@/lib/project-resource-cache";
-import {
-  encodePersistedState,
-  getProjectHostId,
-  plainPersistedFieldsOf,
-} from "../../../electron/shared/persisted-state-codec.js";
 import { botCatalog } from "./bots/bot-catalog";
 import { createFileEditorSessions } from "./file-editor-session";
 import { findProjectForPath, getChatsForProject } from "./ide-state";

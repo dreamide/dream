@@ -30,9 +30,9 @@
 //
 // `--json` prints the host's answer as one JSON line instead.
 
+import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
+import { readRemoteAccess } from "@dream/protocol/remote-access-view.js";
 import { API_SESSION_TOKEN_HEADER } from "../api/shared/session-token.js";
-import { HOST_ROUTES } from "../shared/host-routes.js";
-import { readRemoteAccess } from "../shared/remote-access-view.js";
 
 const SCOPES = new Set(["view", "operate", "manage"]);
 

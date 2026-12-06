@@ -7,11 +7,12 @@
  * The one thing said about the host itself is a version that differs from
  * this app's, which only a `dream-host` the user started can have.
  */
+
+import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
 import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 import { hostFetch } from "@/lib/connections/host-endpoint";
 import { LOCAL_HOST_ID } from "@/lib/host-routing";
-import { HOST_ROUTES } from "../../../../electron/shared/host-routes.js";
 import { AppTokensSection } from "./app-tokens-section";
 import { RemoteAccessSection } from "./remote-access-section";
 

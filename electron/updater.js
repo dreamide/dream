@@ -1,8 +1,8 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { desktopChannel } from "@dream/desktop-shared/desktop-channels.js";
 import electronUpdater from "electron-updater";
-import { desktopChannel } from "./shared/desktop-channels.js";
 
 const require = createRequire(import.meta.url);
 const updaterRequire = createRequire(require.resolve("electron-updater"));

@@ -6,8 +6,9 @@
 // turns, raw files). The host socket is proxied as a WebSocket the same
 // way; the one-time ticket in its URL is H's, issued by H through the
 // forwarded ticket route, so H checks it.
+
+import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
 import WebSocket from "ws";
-import { HOST_ROUTES } from "../shared/host-routes.js";
 import { registerRoute } from "./shared/register-route.js";
 import { API_SESSION_TOKEN_HEADER } from "./shared/session-token.js";
 

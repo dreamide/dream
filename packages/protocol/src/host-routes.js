@@ -16,7 +16,7 @@
 //
 // `remote` says what a paired device needs to call it on the remote
 // listener:
-//   view | operate | manage  that scope (host/auth/scopes.js);
+//   view | operate | manage  that scope (@dream/protocol/scopes.js);
 //   public                   nothing: it grants nothing without a secret,
 //                            and only the remote listener serves it;
 //   local                    never served remotely: only this machine's
@@ -34,7 +34,7 @@
 // host (desktop-host.js).
 
 /**
- * @typedef {import("../host/auth/scopes.js").Scope} Scope
+ * @typedef {import("./scopes.js").Scope} Scope
  * @typedef {"GET" | "POST" | "PUT" | "DELETE" | "ALL"} HostRouteMethod
  * @typedef {{
  *   method: HostRouteMethod,

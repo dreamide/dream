@@ -4,10 +4,11 @@
 // included, except busy ones, which keep working unshown. A Bot's Project
 // is shown the same way, apart from the standalone chats. Converting one
 // into a Project moves its chat folder to a folder the user names.
+
+import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import { apiClient } from "@/lib/api-client";
 import { LOCAL_HOST_ID } from "@/lib/host-routing";
 import type { ProjectConfig } from "@/types/ide";
-import { getProjectHostId } from "../../../../electron/shared/persisted-state-codec.js";
 import { chatDrafts } from "../chat/chat-drafts";
 import {
   type ChatActivityState,

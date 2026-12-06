@@ -3,12 +3,13 @@
  * this window has open are announced to it, and their browser tool calls
  * run here (src/lib/host-browser-relay.ts). Runs while the host is loaded.
  */
+
+import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import { apiClient, getApiErrorMessage } from "@/lib/api-client";
 import { createHostBrowserRelay } from "@/lib/host-browser-relay";
 import { fromLoadedText, toLoadableUrl } from "@/lib/host-ports";
 import { LOCAL_HOST_ID } from "@/lib/host-routing";
 import { getHostSocketClient } from "@/lib/host-socket";
-import { getProjectHostId } from "../../../../electron/shared/persisted-state-codec.js";
 import type { FollowedStore } from "./host-reach";
 
 /**

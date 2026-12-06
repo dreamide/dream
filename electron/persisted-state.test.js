@@ -3,6 +3,13 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import {
+  DEFAULT_PROJECT_UI,
+  DEFAULT_SETTINGS,
+  decodePersistedState,
+  mergeWorkspaceAndCatalog,
+} from "@dream/desktop-shared/persisted-state-codec.js";
+import { createChatConfig } from "@dream/protocol/catalog-entries.js";
 import { test } from "vitest";
 import {
   recordLoadedWorkspace,
@@ -16,13 +23,6 @@ import {
   loadPersistedChatMessages,
   loadPersistedState,
 } from "./persisted-state.js";
-import {
-  createChatConfig,
-  DEFAULT_PROJECT_UI,
-  DEFAULT_SETTINGS,
-  decodePersistedState,
-  mergeWorkspaceAndCatalog,
-} from "./shared/persisted-state-codec.js";
 import { writeState } from "./state-writes.js";
 
 /**

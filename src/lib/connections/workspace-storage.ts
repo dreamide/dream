@@ -10,6 +10,8 @@
  * written once. `applyWorkspaceChanges` is what the main process's SQL
  * does (electron/persisted-state.js), on a plain object.
  */
+
+import { stateFromConfig } from "@dream/desktop-shared/persisted-state-codec.js";
 import type {
   DesktopApi,
   PersistedWorkspace,
@@ -17,7 +19,6 @@ import type {
   SavedPrompt,
   WorkspaceChanges,
 } from "@/types/ide";
-import { stateFromConfig } from "../../../electron/shared/persisted-state-codec.js";
 
 export interface WorkspaceStorage {
   /** The workspace as stored, after every save that resolved before it. */

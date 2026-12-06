@@ -30,12 +30,12 @@
 import {
   hostProtocolProblem,
   matchesPinnedIdentity,
-} from "./host-verification.js";
+} from "@dream/protocol/host-verification.js";
 import { sshHostOf, sshRouteFor } from "./routes-to-dial.js";
 
-/** @typedef {import("../../src/types/ide").SavedHostConnection} SavedHostConnection */
-/** @typedef {import("../../src/types/ide").HostRoute} HostRoute */
-/** @typedef {import("../../src/types/ide").HostDescriptor} HostDescriptor */
+/** @typedef {import("../../../src/types/ide").SavedHostConnection} SavedHostConnection */
+/** @typedef {import("../../../src/types/ide").HostRoute} HostRoute */
+/** @typedef {import("../../../src/types/ide").HostDescriptor} HostDescriptor */
 
 export const HOST_CONNECTION_RECORD_VERSION = 1;
 

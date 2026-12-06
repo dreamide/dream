@@ -3,13 +3,14 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { CLIENT_ID_HEADER } from "@dream/protocol/schemas/catalog.js";
 import { Hono } from "hono";
 import { afterEach, test } from "vitest";
 import { createHostCatalog } from "../host/catalog.js";
 import { configureHostDataDirectory } from "../host/host-paths.js";
 import { closePersistedStateDatabase } from "../persisted-state.js";
 import { createInThreadStateWriter } from "../state-writes.js";
-import { CLIENT_ID_HEADER, registerCatalogRoutes } from "./catalog-routes.js";
+import { registerCatalogRoutes } from "./catalog-routes.js";
 
 let directory = null;
 afterEach(async () => {

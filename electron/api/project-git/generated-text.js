@@ -13,7 +13,7 @@
  * passed in as ports: the provider registry and git in production, fakes in
  * tests.
  */
-import { selectCommitChanges } from "../../shared/git-changes.js";
+import { selectCommitChanges } from "@dream/protocol/git-changes.js";
 import { getProvider } from "../providers/registry.js";
 import {
   ensureProjectGitRepository,

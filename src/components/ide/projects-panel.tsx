@@ -1,3 +1,4 @@
+import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import { Archive, FolderTree, FolderX, Pin, PinOff } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { type ReactNode, useCallback, useMemo, useState } from "react";
@@ -11,7 +12,6 @@ import type {
   ProjectConfig,
   ProjectGitWorktreeInfo,
 } from "@/types/ide";
-import { getProjectHostId } from "../../../electron/shared/persisted-state-codec.js";
 import { formatLastActiveTime } from "./activity-time";
 import { useBotOfProject } from "./bots/bot-catalog";
 import {

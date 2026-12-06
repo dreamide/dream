@@ -1,7 +1,8 @@
 // The route supervisor over a fake route adapter: what makes a link ready,
 // what blocks a route, the pinned host, and dialing again after a loss.
+
+import { HOST_PROTOCOL_VERSION } from "@dream/protocol/host-protocol.js";
 import { expect, test } from "vitest";
-import { HOST_PROTOCOL_VERSION } from "../host/protocol.js";
 import { createRouteSupervisor } from "./route-supervisor.js";
 
 const HOST_A = { hostId: "host_a", fingerprint: "SHA256:a" };

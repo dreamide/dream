@@ -1,7 +1,7 @@
+import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import { useTranslations } from "next-intl";
 import { memo } from "react";
 import { useProjectGitStatus } from "@/hooks/use-project-git-status";
-import { getProjectHostId } from "../../../../electron/shared/persisted-state-codec.js";
 import { getStatusFileCount } from "../git-actions/utils";
 import { useIdeStore } from "../ide-store";
 import { usePullRequestContext } from "../pull-requests/api";

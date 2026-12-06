@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { formatProjectReferencesForPrompt } from "./schema.js";
+import { formatProjectReferencesForPrompt } from "./chat.js";
 
 test("returns null for empty or non-array project references", () => {
   assert.equal(formatProjectReferencesForPrompt([]), null);

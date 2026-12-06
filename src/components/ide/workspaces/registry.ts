@@ -1,10 +1,10 @@
-import { Code2, type LucideIcon } from "lucide-react";
-import type { AppView } from "@/types/ide";
 import {
   APP_VIEWS,
   DEFAULT_APP_VIEW,
   normalizeAppView,
-} from "../../../../electron/shared/persisted-state-codec.js";
+} from "@dream/desktop-shared/persisted-state-codec.js";
+import { Code2, type LucideIcon } from "lucide-react";
+import type { AppView } from "@/types/ide";
 
 // The app view is persisted, so which views exist is decided by the codec.
 export { APP_VIEWS, DEFAULT_APP_VIEW, normalizeAppView };

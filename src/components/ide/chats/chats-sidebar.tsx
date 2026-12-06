@@ -1,3 +1,4 @@
+import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import {
   Archive,
   Ellipsis,
@@ -29,7 +30,6 @@ import { SearchInput } from "@/components/ui/search-input";
 import { LOCAL_HOST_ID } from "@/lib/host-routing";
 import { cn } from "@/lib/utils";
 import type { ChatConfig, ProjectConfig } from "@/types/ide";
-import { getProjectHostId } from "../../../../electron/shared/persisted-state-codec.js";
 import { EditChatDialog } from "../chat/edit-chat-dialog";
 import {
   isChatRunning,

@@ -8,6 +8,8 @@
  * "proxy"`) is shown read-only with the reason. How to reach the host is
  * edited in a setup dialog, whose drafts are discarded when it closes.
  */
+
+import { readRemoteAccess } from "@dream/protocol/remote-access-view.js";
 import {
   Check,
   Copy,
@@ -55,7 +57,6 @@ import {
 } from "@/lib/api-client";
 import { getDesktopApi } from "@/lib/electron";
 import { cn } from "@/lib/utils";
-import { readRemoteAccess } from "../../../../electron/shared/remote-access-view.js";
 import { useIdeStore } from "../ide-store";
 import { createRemoteAccessState } from "./remote-access-state";
 import { SettingsGroup } from "./settings-shared";
@@ -74,7 +75,7 @@ export type ScopeChoice = "view" | "operate" | "manage";
 
 /**
  * The access levels a pairing can grant, lowest first. A pairing names only
- * its level; the host adds the levels below it (host/auth/scopes.js).
+ * its level; the host adds the levels below it (@dream/protocol/scopes.js).
  */
 export const SCOPE_CHOICES = [
   { value: "view", label: "scopeView", hint: "scopeViewHint" },

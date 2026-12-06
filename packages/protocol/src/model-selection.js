@@ -11,11 +11,25 @@ import {
   PROVIDER_IDS,
 } from "./provider-capabilities.js";
 
-/** @typedef {import("../../src/types/ide").AiProvider} AiProvider */
-/** @typedef {import("../../src/types/ide").AppSettings} AppSettings */
-/** @typedef {import("../../src/types/ide").ModelSpeed} ModelSpeed */
-/** @typedef {import("../../src/types/ide").ReasoningEffort} ReasoningEffort */
+/** @typedef {import("./provider-capabilities.js").AiProvider} AiProvider */
 /** @typedef {import("./provider-capabilities.js").SelectedModelsSetting} SelectedModelsSetting */
+/** @typedef {"standard" | "fast"} ModelSpeed */
+/** @typedef {"low" | "medium" | "high" | "xhigh" | "max"} ReasoningEffort */
+
+/**
+ * The settings that choose models: each provider's picked models, the
+ * providers switched off, and the defaults a new chat and generated git
+ * text start on. A client's settings hold these among its own.
+ * @typedef {{ [K in SelectedModelsSetting]: string[] } & {
+ *   defaultModel: string,
+ *   defaultModelSpeed: ModelSpeed,
+ *   defaultReasoningEffort: ReasoningEffort | null,
+ *   defaultGitGenerationModel: string,
+ *   defaultGitGenerationModelSpeed: ModelSpeed,
+ *   defaultGitGenerationReasoningEffort: ReasoningEffort | null,
+ *   disabledProviders: AiProvider[],
+ * }} ModelSettings
+ */
 
 /** @type {AiProvider} */
 export const DEFAULT_PROVIDER = "openai";
@@ -126,7 +140,7 @@ export const normalizeModelIdFor = (provider, modelId) =>
  * The models the user picked for `provider`, normalized and without
  * duplicates, whether or not the provider is enabled.
  * @param {AiProvider} provider
- * @param {Pick<AppSettings, SelectedModelsSetting>} settings
+ * @param {Pick<ModelSettings, SelectedModelsSetting>} settings
  * @returns {string[]}
  */
 export const getSelectedModels = (provider, settings) =>
@@ -138,7 +152,7 @@ export const getSelectedModels = (provider, settings) =>
 
 /**
  * `settings` with `models` as the models picked for `provider`.
- * @template {Pick<AppSettings, SelectedModelsSetting>} Settings
+ * @template {Pick<ModelSettings, SelectedModelsSetting>} Settings
  * @param {Settings} settings
  * @param {AiProvider} provider
  * @param {string[]} models
@@ -153,10 +167,10 @@ export const withSelectedModels = (settings, provider, models) => ({
  * Every provider's picked models from anything shaped like settings (a
  * stored record), each normalized; a missing or malformed list is empty.
  * @param {Record<string, unknown>} raw
- * @returns {Pick<AppSettings, SelectedModelsSetting>}
+ * @returns {Pick<ModelSettings, SelectedModelsSetting>}
  */
 export const decodeSelectedModels = (raw) =>
-  /** @type {Pick<AppSettings, SelectedModelsSetting>} */ (
+  /** @type {Pick<ModelSettings, SelectedModelsSetting>} */ (
     Object.fromEntries(
       PROVIDER_IDS.map((provider) => {
         const key = PROVIDER_CAPABILITIES[provider].selectedModelsSetting;
@@ -177,7 +191,7 @@ export const decodeSelectedModels = (raw) =>
 
 /**
  * @param {AiProvider} provider
- * @param {AppSettings} settings
+ * @param {ModelSettings} settings
  * @returns {boolean}
  */
 export const isProviderEnabled = (provider, settings) =>
@@ -187,7 +201,7 @@ export const isProviderEnabled = (provider, settings) =>
  * Models offered for a provider. A disabled provider offers none, which hides
  * it everywhere a model can be picked.
  * @param {AiProvider} provider
- * @param {AppSettings} settings
+ * @param {ModelSettings} settings
  * @returns {string[]}
  */
 export const getModelsForProvider = (provider, settings) => {
@@ -199,7 +213,7 @@ export const getModelsForProvider = (provider, settings) => {
 };
 
 /**
- * @param {AppSettings} settings
+ * @param {ModelSettings} settings
  * @returns {AiProvider[]}
  */
 export const getConnectedProviders = (settings) =>
@@ -209,7 +223,7 @@ export const getConnectedProviders = (settings) =>
 
 /**
  * @param {string} modelId
- * @param {AppSettings} settings
+ * @param {ModelSettings} settings
  * @returns {AiProvider | null}
  */
 export const getProviderForModel = (modelId, settings) => {
@@ -244,7 +258,7 @@ const getDefaultModelCandidates = (modelId) => {
 };
 
 /**
- * @param {AppSettings} settings
+ * @param {ModelSettings} settings
  * @returns {string}
  */
 const getFirstAvailableModel = (settings) => {
@@ -259,7 +273,7 @@ const getFirstAvailableModel = (settings) => {
 };
 
 /**
- * @param {AppSettings} settings
+ * @param {ModelSettings} settings
  * @param {string} [preferredModel]
  * @returns {string}
  */
@@ -285,7 +299,7 @@ export const getPreferredDefaultModel = (
  */
 
 /**
- * @param {AppSettings} settings
+ * @param {ModelSettings} settings
  * @returns {ModelSelection}
  */
 export const getDefaultModelSelection = (settings) => {
@@ -306,7 +320,7 @@ export const getDefaultModelSelection = (settings) => {
 };
 
 /**
- * @param {AppSettings} settings
+ * @param {ModelSettings} settings
  * @returns {ModelSelection}
  */
 export const getDefaultGitGenerationModelSelection = (settings) => {
@@ -333,9 +347,10 @@ export const getDefaultGitGenerationModelSelection = (settings) => {
 
 /**
  * Repairs stale default-model settings against the models actually selected.
- * @param {AppSettings} settings
+ * @template {ModelSettings} Settings
+ * @param {Settings} settings
  * @param {string} [preferredModel]
- * @returns {AppSettings}
+ * @returns {Settings}
  */
 export const normalizeDefaultModelSettings = (
   settings,
@@ -363,7 +378,7 @@ export const normalizeDefaultModelSettings = (
  * The model a project or chat on `provider` falls back to: the default
  * model when it is this provider's, else the provider's first picked model.
  * @param {AiProvider} provider
- * @param {AppSettings} settings
+ * @param {ModelSettings} settings
  * @returns {string}
  */
 export const getDefaultModelForProvider = (provider, settings) => {
@@ -383,8 +398,8 @@ export const getDefaultModelForProvider = (provider, settings) => {
 /**
  * Whether two settings pick the same models and defaults: everything
  * settling can change.
- * @param {AppSettings} a
- * @param {AppSettings} b
+ * @param {ModelSettings} a
+ * @param {ModelSettings} b
  * @returns {boolean}
  */
 export const areModelSettingsEqual = (a, b) =>
@@ -414,8 +429,9 @@ export const areModelSettingsEqual = (a, b) =>
  * caller can tell what moved by identity.
  * @template {{ id: string, provider: AiProvider, model: string }} Project
  * @template {{ projectId: string, provider: AiProvider, model: string }} Chat
- * @param {{ settings: AppSettings, projects: Project[], chats: Chat[] }} state
- * @returns {{ settings: AppSettings, projects: Project[], chats: Chat[] }}
+ * @template {ModelSettings} Settings
+ * @param {{ settings: Settings, projects: Project[], chats: Chat[] }} state
+ * @returns {{ settings: Settings, projects: Project[], chats: Chat[] }}
  */
 export const settleModelSelection = ({ settings, projects, chats }) => {
   let picked = settings;

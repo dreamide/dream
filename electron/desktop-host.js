@@ -13,6 +13,13 @@
 
 import { existsSync, watch } from "node:fs";
 import path from "node:path";
+import { HOST_PROTOCOL_VERSION } from "@dream/protocol/host-protocol.js";
+import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
+import {
+  hostProtocolProblem,
+  matchesPinnedIdentity,
+  requestHostInfo,
+} from "@dream/protocol/host-verification.js";
 import { upgradeWebSocket } from "@hono/node-server";
 import { Hono } from "hono";
 import { serveApp } from "./api/app.js";
@@ -29,19 +36,12 @@ import { ensureDaemon, probeDaemon, stopRunningDaemon } from "./host/daemon.js";
 import { NO_PROCESS_SESSIONS } from "./host/home-host.js";
 import { HOST_IDENTITY_FILE, loadHostIdentity } from "./host/identity.js";
 import { hostOptionFlags } from "./host/options.js";
-import { HOST_PROTOCOL_VERSION } from "./host/protocol.js";
 import {
   getHostHome,
   getRunDirectory,
   readHostRecord,
 } from "./host/run-directory.js";
 import { isStateLockHeld, readStateLockRecord } from "./host/state-lock.js";
-import { HOST_ROUTES } from "./shared/host-routes.js";
-import {
-  hostProtocolProblem,
-  matchesPinnedIdentity,
-  requestHostInfo,
-} from "./shared/host-verification.js";
 
 /**
  * The desktop edge's forwarding of every `/api/*` path its own routes do

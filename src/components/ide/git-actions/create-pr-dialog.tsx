@@ -1,3 +1,4 @@
+import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import {
   ArrowUp,
   Code,
@@ -26,7 +27,6 @@ import type {
   ProjectGitStatusResponse,
   ReasoningEffort,
 } from "@/types/ide";
-import { getProjectHostId } from "../../../../electron/shared/persisted-state-codec.js";
 import {
   cachedPullRequestDetails,
   generatePullRequestDetails,

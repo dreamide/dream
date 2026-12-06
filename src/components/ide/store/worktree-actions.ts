@@ -9,6 +9,7 @@
 // them when it creates the worktree, or when a worktree git lists is
 // opened (electron/host/hub.js); this window takes the Project it answers.
 
+import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import { ApiError, apiClient, type HubProject } from "@/lib/api-client";
 import type {
   ProjectConfig,
@@ -17,7 +18,6 @@ import type {
   ProjectGitWorktreeMergeResponse,
   ProjectWorktreeInfo,
 } from "@/types/ide";
-import { getProjectHostId } from "../../../../electron/shared/persisted-state-codec.js";
 import { createBranchedChatConfig } from "../chat-branching";
 import { normalizeProjectPathKey } from "../ide-state";
 import type { HostCatalog } from "./catalog-actions";

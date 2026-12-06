@@ -1,7 +1,7 @@
+import type { DesktopMethod } from "@dream/desktop-shared/desktop-channels.js";
 import type { DesktopApi } from "@/types/ide";
-import type { DesktopMethod } from "../../electron/shared/desktop-channels.js";
 
-// `DesktopApi` and the channel table (shared/desktop-channels.js) name the
+// `DesktopApi` and the channel table (@dream/desktop-shared/desktop-channels.js) name the
 // same methods: a method in one and not the other does not compile.
 type DesktopApiMethod = Exclude<
   keyof DesktopApi,

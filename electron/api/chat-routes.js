@@ -1,11 +1,19 @@
 import { promises as fs } from "node:fs";
-import { z } from "zod";
+import { orchestrationToolSet } from "@dream/protocol/agent-turn-contract.js";
+import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
+import {
+  chatQueueControlSchema,
+  chatQueueRequestSchema,
+  chatRequestBodySchema,
+  chatStopRequestSchema,
+  chatSubmitRequestSchema,
+  chatTitleRequestBodySchema,
+  formatProjectReferencesForPrompt,
+} from "@dream/protocol/schemas/chat.js";
 import { grantOf } from "../host/auth/grants.js";
 import { readBotContext } from "../host/bot-context.js";
 import { capBotPermission } from "../host/bots.js";
 import { restoreChatFolder } from "../host/chat-folders.js";
-import { orchestrationToolSet } from "../shared/agent-turn-contract.js";
-import { HOST_ROUTES } from "../shared/host-routes.js";
 import { attachBrowser } from "./chat/browser-attach.js";
 import {
   commandSessionError,
@@ -13,14 +21,6 @@ import {
 } from "./chat/command-dispatch.js";
 import { startProviderSession } from "./chat/provider-session.js";
 import { createRunConfig } from "./chat/run-config.js";
-import {
-  chatQueueControlSchema,
-  chatQueueRequestSchema,
-  chatRequestBodySchema,
-  chatSubmitRequestSchema,
-  chatTitleRequestBodySchema,
-  formatProjectReferencesForPrompt,
-} from "./chat/schema.js";
 import {
   applySkillDispatchToMessages,
   resolveSkillDispatch,
@@ -39,8 +39,6 @@ import {
 import { getProvider } from "./providers/registry.js";
 import { handleJsonRoute, RouteError } from "./shared/json-route.js";
 import { registerRoute } from "./shared/register-route.js";
-
-export const chatStopRequestSchema = z.object({ chatId: z.string().min(1) });
 
 const getContinuationCheckpointId = (lastMessage) => {
   const metadata = lastMessage?.metadata;

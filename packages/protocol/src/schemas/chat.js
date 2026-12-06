@@ -136,3 +136,5 @@ export const chatTitleRequestBodySchema = z.object({
 
 export const DEFAULT_TOOL_STEP_LIMIT = 8;
 export const REASONING_TOOL_STEP_LIMIT = 50;
+
+export const chatStopRequestSchema = z.object({ chatId: z.string().min(1) });

@@ -1,5 +1,11 @@
-import { HOST_ROUTES } from "../shared/host-routes.js";
-import { isProviderId } from "../shared/provider-capabilities.js";
+import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
+import { isProviderId } from "@dream/protocol/provider-capabilities.js";
+import {
+  cliUpdatesRequestSchema,
+  cliUpgradeRequestSchema,
+  providerModelsRequestSchema,
+  providerUsageLimitsRequestSchema,
+} from "@dream/protocol/schemas/providers.js";
 import { fetchLatestCliVersions, upgradeCli } from "./providers/cli-updates.js";
 import {
   readCodexAccessToken,
@@ -11,12 +17,6 @@ import {
   normalizeClaudeCodeModel,
 } from "./providers/model-options.js";
 import { getProvider, listProviders } from "./providers/registry.js";
-import {
-  cliUpdatesRequestSchema,
-  cliUpgradeRequestSchema,
-  providerModelsRequestSchema,
-  providerUsageLimitsRequestSchema,
-} from "./providers/schemas.js";
 import {
   findRateLimitsObject,
   storeProviderUsageLimitSnapshot,

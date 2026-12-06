@@ -13,7 +13,7 @@ import type { AiProvider } from "@/types/ide";
 
 /**
  * How the renderer shows a Provider. What a Provider can do is its row in
- * electron/shared/provider-capabilities.js; this is only what it looks like.
+ * @dream/protocol/provider-capabilities.js; this is only what it looks like.
  */
 export type ProviderPresentation = {
   /** Its name in model pickers, the usage popover and its settings card. */

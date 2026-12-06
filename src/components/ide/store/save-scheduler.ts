@@ -16,7 +16,7 @@
  *
  * Pure: the timers are passed in, so it is tested without React or time.
  */
-import { PLAIN_PERSISTED_FIELD_NAMES } from "../../../../electron/shared/persisted-state-codec.js";
+import { PLAIN_PERSISTED_FIELD_NAMES } from "@dream/desktop-shared/persisted-state-codec.js";
 
 export type SaveSlice = "chats" | "config" | "projects" | "savedPrompts";
 

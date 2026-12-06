@@ -1,3 +1,4 @@
+import { normalizeProjectPathKey } from "@dream/protocol/catalog-entries.js";
 import type {
   DynamicToolUIPart,
   FileUIPart,
@@ -9,7 +10,6 @@ import type {
   UIMessage,
 } from "ai";
 import type { ChatConfig, ProjectConfig } from "@/types/ide";
-import { normalizeProjectPathKey } from "../../../electron/shared/persisted-state-codec.js";
 
 // Project paths compare through the shared codec's key, the same one the
 // main process dedupes projects with. The project/chat invariants are the

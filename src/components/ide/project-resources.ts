@@ -8,6 +8,11 @@
  * project's git or file resources here. No panel reads a refresh key to
  * decide when to fetch.
  */
+
+import {
+  narrowGitStatus,
+  SUMMARY_GIT_STATUS_DETAIL,
+} from "@dream/protocol/git-changes.js";
 import {
   createContext,
   useCallback,
@@ -44,10 +49,6 @@ import type {
   ProjectGitStatusResponse,
   ProjectGitWorktreesResponse,
 } from "@/types/ide";
-import {
-  narrowGitStatus,
-  SUMMARY_GIT_STATUS_DETAIL,
-} from "../../../electron/shared/git-changes.js";
 import { normalizeProjectPathKey } from "./ide-state";
 import { useIdeStore } from "./ide-store";
 import type { PullRequestContext } from "./pull-requests/api";

@@ -1,3 +1,4 @@
+import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import type { ChatStatus } from "ai";
 import { Inbox } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -14,7 +15,6 @@ import type {
   ReasoningEffort,
   StashItem,
 } from "@/types/ide";
-import { getProjectHostId } from "../../../electron/shared/persisted-state-codec.js";
 import { ChatComposer } from "./chat/chat-composer";
 import {
   type ChatPanelModelOption,

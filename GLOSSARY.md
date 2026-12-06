@@ -100,7 +100,7 @@ once.
 ## Project kind
 
 What a Project is for: its `standalone.kind`, an open string of lower-case
-dotted segments (`electron/shared/project-kinds.js`). A Project with no
+dotted segments (`packages/protocol/src/project-kinds.js`). A Project with no
 `standalone` record is a folder the user picked; a client names those
 `folder`. `chat` (Standalone chat) and `bot` (Bot) are the kinds the Host
 has rules for; any other kind, such as `example.notes`, is a client's, and
@@ -137,7 +137,7 @@ that root that carries its own tag.
 ## Host settings
 
 The run defaults a Host keeps for every client
-(`electron/shared/host-settings.js`): the default model, speed and
+(`packages/protocol/src/host-settings.js`): the default model, speed and
 reasoning effort, the enabled models per Provider, the default permission
 mode, change checkpoints and the model for generated titles and git text,
 named as the desktop's own settings are. With them the Host keeps the **MCP
@@ -165,11 +165,12 @@ desktop offers its own once, to a home host that has none.
 The Operations a Host offers any client, and the only ones an app outside
 Dream needs: Projects, Chats, runs, approvals, worktrees, files, settings
 and events, each a row of the **Operation table**
-(`electron/api/hub/operations.js`): a name, a zod input, the scope it
-needs, whether it is offered over MCP, and its handler on the **Hub**
-(`electron/host/hub.js`). The HTTP binding (`electron/api/hub/hub-routes.js`)
+(`packages/protocol/src/hub-operations.js`, the Protocol's): a name, a zod
+input and output, the scope it needs, its reach, and whether it is offered
+over MCP. What each runs on the **Hub** (`electron/host/hub.js`) is the
+Host's, by name (`electron/api/hub/operations.js`). The HTTP binding (`electron/api/hub/hub-routes.js`)
 serves each at its Route table row under `/api/v1/`, marked `hub: true`
-(`electron/shared/host-routes.js`); its input is the path parameters, the
+(`packages/protocol/src/host-routes.js`); its input is the path parameters, the
 query and the JSON body as one object. The Host makes every id, path, model
 and timestamp a caller leaves out. A **run** started with a request id is
 started once however often it is sent (`runs.start`); reading it may wait
@@ -292,7 +293,7 @@ turn whose Provider session may not have it; the session keeps the
 fingerprint of what it was given.
 
 A **Bot schedule** (`electron/host/bot-scheduler.js`, times in
-`electron/shared/bot-schedule-times.js`) is when a Bot works on its own: a
+`packages/protocol/src/bot-schedule-times.js`) is when a Bot works on its own: a
 cron expression in a timezone, an interval or one time, with what to do and
 what happens to a time missed while the Host was down. Each time it fires
 is a **Bot run** (`bot_runs`): a run chat in the Bot's Project and its Chat
@@ -531,6 +532,28 @@ their own framing; Claude takes the decided messages and context and encodes
 them itself. Adapters keep their native probe, their native session handling
 and their report of how the turn started.
 
+## Protocol
+
+What a Host and every client both need to interoperate, and nothing either
+keeps to itself: `packages/protocol` (`@dream/protocol`). The Route table,
+the protocol version and capabilities, scopes, every route's request schema
+(`schemas/`), the Hub API's Operations, how a client verifies a Host
+(`host-verification.js`), the turn stream's contract, model choice rules,
+and a Project's and a chat's catalog entries (`catalog-entries.js`: the
+rows a client writes and the entries a Host answers with). Plain ES modules
+with no Node built-in, no browser global, no React and no import from
+outside the package (`scripts/package-boundaries.test.js`). The renderer
+reaches a Host only through it: nothing under `src/` that ships imports
+from `electron/`.
+
+The **desktop's shared code** (`packages/desktop-shared`,
+`@dream/desktop-shared`) is what the renderer and the desktop's own process
+share and no Host needs: the IPC channels, theme preferences, saved host
+connections, how a route to a Host is dialled and supervised, locales, and
+the client's saved workspace (`persisted-state-codec.js`). The Host loads
+none of it, except the workspace codec through the shared database module
+(`electron/persisted-state.js`), which the boundary test names.
+
 ## Host
 
 The machine whose filesystem, agent CLIs and terminals a project uses. The
@@ -572,7 +595,7 @@ is a consistency check, not authentication: the route vouches for the host
 (this app's own process, an authenticated SSH session). A route that cannot
 vouch for it verifies the key instead.
 
-**Host verification** (`electron/shared/host-verification.js`) decides
+**Host verification** (`packages/protocol/src/host-verification.js`) decides
 whether a host is the one pinned for a connection: the same host ID and,
 when a fingerprint is pinned, the same fingerprint; a host that reports none
 does not match. Every route, the SSH modules, the home host attachment and
@@ -583,7 +606,7 @@ catalog names the host just verified.
 ## Saved host connection
 
 One client's record that a **client connection ID** reaches a persistent
-host, and by which **routes** (`electron/shared/host-connections.js`,
+host, and by which **routes** (`packages/desktop-shared/src/host-connections.js`,
 `hostConnections` in persisted state). The connection ID is what that
 client's projects, workspace rows and requests name a host by: `local`, a
 legacy SSH id, or a remote connection id. A **route ID** names one way of
@@ -596,7 +619,7 @@ host's is refused. The local
 route is never refused. Device and session IDs belong to remote
 authorization, which is a separate concern.
 
-**Routes to dial** (`electron/shared/routes-to-dial.js`) are what connecting
+**Routes to dial** (`packages/desktop-shared/src/routes-to-dial.js`) are what connecting
 a saved host sends the main process, and the one shape the desktop bridge
 carries for it: each route in preference order, an SSH route with its target
 from Settings, and the host it is pinned to. It is also the one place a saved
@@ -700,7 +723,7 @@ requests; a **fallback route** carries them while a more preferred route is
 unavailable. A **route adapter** opens one link over one route and reports it
 lost; it never reconnects (`electron/connections/ssh-route.js`,
 `electron/connections/https-route.js`). The **route supervisor**
-(`electron/shared/route-supervisor.js`) owns everything above the link: the
+(`packages/desktop-shared/src/route-supervisor.js`) owns everything above the link: the
 readiness sequence (authorize, pinned host, catalog probe, protocol check,
 catalog names the host), which failures are fatal (a 401 or 403 is), the
 pinned host identity, selection, and retry with backoff. The **desktop
@@ -767,7 +790,7 @@ Cloudflare also requires proof of the host's installation key. The host
 reports one **phase** (`off`, `checking`, `ready` or `notReady`), the
 address to show and, apart from the phase, the start-up options that lock
 it (`lockedBy`); Settings, `dream-host remote` and the host's log read
-those, through `electron/shared/remote-access-view.js` for an older host.
+those, through `packages/protocol/src/remote-access-view.js` for an older host.
 Each way in is one adapter inside the module. The user runs
 the tunnel's cloudflared connector; Dream never installs, starts or stops it.
 Dream changes only the Serve entry it created (`servedBy`).
@@ -988,7 +1011,7 @@ Each runs on the project's host; one runs at a time per project
 (`gitWriteByProject`), and a second is refused; the project's git state is
 read again once when it ends; it answers an outcome and never throws, and
 the surface decides how a failure shows. Which statuses a summary read
-leaves out is `narrowGitStatus` in `electron/shared/git-changes.js`, the
+leaves out is `narrowGitStatus` in `packages/protocol/src/git-changes.js`, the
 same on host and client.
 
 **Branch actions** (`src/components/ide/git-actions/branch-actions.ts`)
@@ -1018,7 +1041,7 @@ them (`electron/api/project-git/generated-text.js`, `generatedGitText`):
 the prompts, the cleanup of the model's answer, the title and description
 written without a model, and the pull request's git reads, over a
 `generateText` port (the Provider registry). It remembers commit messages
-by the changes as `electron/shared/git-changes.js` names them and the model
+by the changes as `packages/protocol/src/git-changes.js` names them and the model
 settings (30, oldest written dropped), and shares one under way: every
 client warms the same message when a turn ends, and a pull request with
 "commit, push and create" reuses the one the Changes tab generated. Pull
@@ -1067,7 +1090,7 @@ that never migrates.
 ## Persisted-state codec
 
 The one module that owns the shape of persisted state, on both sides of the
-renderer ↔ main seam: `electron/shared/persisted-state-codec.js`. It holds
+renderer ↔ main seam: `packages/desktop-shared/src/persisted-state-codec.js`. It holds
 the defaults, decodes anything shaped like persisted state (rows, an IPC
 payload, a legacy blob) into a valid `PersistedIdeState`, encodes live store
 state into what deserves to be saved, and maps projects, chats and settings
@@ -1190,7 +1213,7 @@ rule (`fetchFromHost`), like every other request to a host.
 ## Turn contract
 
 The two things in a turn's stream that are Dream's own rather than the AI
-SDK's, agreed by both sides in `electron/shared/agent-turn-contract.js`:
+SDK's, agreed by both sides in `packages/protocol/src/agent-turn-contract.js`:
 the **approval id** (`<provider>:<toolCallId>`) a tool-approval request
 carries, the `ChatMessageMetadata` stamped on the response message, and the
 **tool kind** stamped on each tool part.
@@ -1204,7 +1227,7 @@ tool: `read`, `write`, `command`, `search`, `list`, `webFetch`, `agent`,
 generic tool call, the question prompt and the todo list). The agent-turn
 writer stamps it on every tool part as `toolMetadata.kind`, from the kind an
 adapter passes or else from the tool's name; a part saved before kinds were
-stamped is classified by name when read. `electron/shared/tool-call.js`
+stamped is classified by name when read. `packages/protocol/src/tool-call.js`
 holds the vocabulary, every known tool-name spelling, and the `describe*`
 readers that turn a tool's raw input and output into the typed fields its
 chip shows (a **tool call** descriptor). A new tool spelling, or a new input
@@ -1228,7 +1251,7 @@ removed; what was saved on it loads on Grok.
 Each has a record in the **provider registry**
 (`electron/api/providers/registry.js`: readiness, stream, one-shot text,
 title model, model and usage fetchers, native fork) built on its row in the
-shared **provider capabilities** (`electron/shared/provider-capabilities.js`:
+shared **provider capabilities** (`packages/protocol/src/provider-capabilities.js`:
 MCP, skill dispatch style, usage limits, how a turn gets browser tools, whether a
 session keeps across models and whether its tools are fixed when it starts,
 the setting holding its picked models, how its model ids are spelt), which the
@@ -1262,7 +1285,7 @@ system, the keychain command, the clock and `fetch`, with an instance over
 the real ones.
 
 **Settling the model selection** (`settleModelSelection` in
-`electron/shared/model-selection.js`) keeps every open project and its
+`packages/protocol/src/model-selection.js`) keeps every open project and its
 chats on a model the settings offer, and the defaults on a picked model.
 It is pure, and runs on every write of settings (`settleSettings` in
 `store/settings-actions.ts`) and on hydration, never in an effect.
@@ -1272,13 +1295,13 @@ It is pure, and runs on every write of settings (`settleSettings` in
 `window.dream` (`DesktopApi`): what the renderer asks of the Electron main
 process (windows, clipboard, dialogs, notifications, SSH hosts, theme
 preferences, the workspace save) and what it is told back. Each **desktop
-method** is a row in `electron/shared/desktop-channels.js`: its channel,
+method** is a row in `packages/desktop-shared/src/desktop-channels.js`: its channel,
 and whether it is invoked, sent or subscribed to. The preload builds
 `window.dream` from the table, the fixture page builds the same over a
 fake, and the main process's **desktop handlers**
 (`electron/desktop-handlers.js`, built with Electron's parts passed in)
 are registered on it. The theme preferences' rules are
-`electron/shared/theme-preferences.js`, shared by the main process, the
+`packages/desktop-shared/src/theme-preferences.js`, shared by the main process, the
 preload and the renderer.
 
 ## Provider adapter
@@ -1452,7 +1475,7 @@ a `/` menu only at the start of the draft.
 ## Route table
 
 Every route a host serves over HTTP, in one shared table
-(`electron/shared/host-routes.js`, `HOST_ROUTES`): each row's name, method,
+(`packages/protocol/src/host-routes.js`, `HOST_ROUTES`): each row's name, method,
 path and `remote`, which says what a paired device needs to call it (a
 scope, `public`, or `local` for routes only this machine's own clients may
 call). A route's method and path are written there only. The host registers

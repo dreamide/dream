@@ -1,10 +1,10 @@
-import { HOST_ROUTES } from "../shared/host-routes.js";
+import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
 import {
   checkpointChangesRequestSchema,
   checkpointDeleteChatsRequestSchema,
   checkpointDiffRequestSchema,
   checkpointRestoreRequestSchema,
-} from "./checkpoints/schemas.js";
+} from "@dream/protocol/schemas/checkpoints.js";
 import {
   deleteChatCheckpoints,
   getCheckpointFileDiff,

@@ -30,7 +30,7 @@ import {
   createBrowserMcpServer,
 } from "./browser-tools.js";
 
-/** @typedef {import("../../shared/provider-capabilities.js").BrowserToolsMechanism} BrowserToolsMechanism */
+/** @typedef {import("@dream/protocol/provider-capabilities.js").BrowserToolsMechanism} BrowserToolsMechanism */
 
 /**
  * @typedef {object} BrowserAttachment

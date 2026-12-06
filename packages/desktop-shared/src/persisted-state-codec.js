@@ -1,28 +1,34 @@
 // @ts-check
-// The persisted-state codec.
+// The persisted-state codec: the client's saved workspace.
 //
-// One module, used by the renderer and the main process, that owns the shape
-// of everything Dream persists: the defaults, how a raw value read from disk
-// (or from an older version of the app) is repaired into a valid
+// One module, used by the renderer and the desktop's process, that owns the
+// shape of everything a client persists: the defaults, how a raw value read
+// from disk (or from an older version of the app) is repaired into a valid
 // `PersistedIdeState`, how live store state is trimmed down to what deserves
-// to be saved, and how projects, chats and settings map to database rows.
-//
-// The rules used to be written twice, once per side of the renderer <-> main
-// IPC seam, and drifted. Now a persisted field is added here, once:
+// to be saved, and how its workspace and settings map to database rows:
 //
 //   decodePersistedState   raw (rows, IPC payload, legacy blob) -> valid state
+//   decodeCatalogEntries   a Host's catalog entries -> projects and chats
 //   encodePersistedState   live store state -> what gets saved
-//   projectToRow/FromRow   ProjectConfig  <-> projects row + metadata blob
-//   chatToRow/FromRow      ChatConfig     <-> chats row + metadata blob
+//   workspaceRowsOf        open and closed projects -> workspace rows
 //   stateToConfig/FromConfig  top-level fields and settings <-> config rows
 //
-// It has no dependency on Electron, Node or the DOM, so it runs unchanged in
-// the renderer bundle, the main process and the save worker.
+// A Project's and a chat's catalog rows are the Protocol's
+// (@dream/protocol/catalog-entries.js). No dependency on Electron, Node or
+// the DOM, so it runs unchanged in the renderer bundle, the desktop's
+// process and the save worker.
 
-import { normalizeMcpServerList } from "../api/chat/mcp-servers.js";
-import { normalizeChatPermissionMode } from "./chat-permissions.js";
-import { normalizeHostConnections } from "./host-connections.js";
-import { normalizeLocalePreference } from "./locales.js";
+import {
+  createChatConfig,
+  getProjectHostId,
+  getProjectName,
+  LOCAL_HOST_ID,
+  normalizeProjectPathKey,
+  projectFromRow,
+  projectToCatalogRow,
+} from "@dream/protocol/catalog-entries.js";
+import { normalizeChatPermissionMode } from "@dream/protocol/chat-permissions.js";
+import { normalizeMcpServerList } from "@dream/protocol/mcp-servers.js";
 import {
   ALL_PROVIDERS,
   decodeSelectedModels,
@@ -33,30 +39,29 @@ import {
   normalizeModelSpeed,
   normalizeProvider,
   normalizeReasoningEffort,
-} from "./model-selection.js";
-import { isBuiltInKind, projectKindOf } from "./project-kinds.js";
-import {
-  DEFAULT_SPARKLES_PALETTE,
-  normalizeSparklesPaletteName,
-} from "./sparkles-palettes.js";
+} from "@dream/protocol/model-selection.js";
+import { isBuiltInKind, projectKindOf } from "@dream/protocol/project-kinds.js";
+import { normalizeSparklesPaletteName } from "@dream/protocol/sparkles-palettes.js";
+import { normalizeHostConnections } from "./host-connections.js";
+import { normalizeLocalePreference } from "./locales.js";
 
-/** @typedef {import("../../src/types/ide").AppSettings} AppSettings */
-/** @typedef {import("../../src/types/ide").AppView} AppView */
-/** @typedef {import("../../src/types/ide").BrowserTabState} BrowserTabState */
-/** @typedef {import("../../src/types/ide").ChatConfig} ChatConfig */
-/** @typedef {import("../../src/types/ide").ChatPermissionMode} ChatPermissionMode */
-/** @typedef {import("../../src/types/ide").ChatSortOrder} ChatSortOrder */
-/** @typedef {import("../../src/types/ide").PanelSizes} PanelSizes */
-/** @typedef {import("../../src/types/ide").PanelVisibility} PanelVisibility */
-/** @typedef {import("../../src/types/ide").PersistedIdeState} PersistedIdeState */
-/** @typedef {import("../../src/types/ide").ProjectConfig} ProjectConfig */
-/** @typedef {import("../../src/types/ide").ProjectReference} ProjectReference */
-/** @typedef {import("../../src/types/ide").ProjectUiState} ProjectUiState */
-/** @typedef {import("../../src/types/ide").ProjectWorktreeInfo} ProjectWorktreeInfo */
-/** @typedef {import("../../src/types/ide").ProjectStandaloneInfo} ProjectStandaloneInfo */
-/** @typedef {import("../../src/types/ide").RightPanelView} RightPanelView */
-/** @typedef {import("../../src/types/ide").SavedPrompt} SavedPrompt */
-/** @typedef {import("../../src/types/ide").StashItem} StashItem */
+/** @typedef {import("../../../src/types/ide").AppSettings} AppSettings */
+/** @typedef {import("../../../src/types/ide").AppView} AppView */
+/** @typedef {import("../../../src/types/ide").BrowserTabState} BrowserTabState */
+/** @typedef {import("../../../src/types/ide").ChatConfig} ChatConfig */
+/** @typedef {import("../../../src/types/ide").ChatPermissionMode} ChatPermissionMode */
+/** @typedef {import("../../../src/types/ide").ChatSortOrder} ChatSortOrder */
+/** @typedef {import("../../../src/types/ide").PanelSizes} PanelSizes */
+/** @typedef {import("../../../src/types/ide").PanelVisibility} PanelVisibility */
+/** @typedef {import("../../../src/types/ide").PersistedIdeState} PersistedIdeState */
+/** @typedef {import("../../../src/types/ide").ProjectConfig} ProjectConfig */
+/** @typedef {import("../../../src/types/ide").ProjectReference} ProjectReference */
+/** @typedef {import("../../../src/types/ide").ProjectUiState} ProjectUiState */
+/** @typedef {import("../../../src/types/ide").ProjectWorktreeInfo} ProjectWorktreeInfo */
+/** @typedef {import("../../../src/types/ide").ProjectStandaloneInfo} ProjectStandaloneInfo */
+/** @typedef {import("../../../src/types/ide").RightPanelView} RightPanelView */
+/** @typedef {import("../../../src/types/ide").SavedPrompt} SavedPrompt */
+/** @typedef {import("../../../src/types/ide").StashItem} StashItem */
 /** @typedef {import("ai").UIMessage} UIMessage */
 /** @typedef {Record<string, unknown>} UnknownRecord */
 
@@ -223,29 +228,6 @@ const asIdList = (value) => {
   }
 
   return ids;
-};
-
-/**
- * @param {string} projectPath
- * @returns {string}
- */
-const getProjectName = (projectPath) =>
-  projectPath.split(/[\\/]/).filter(Boolean).pop() ?? "project";
-
-/**
- * The key two paths share when they name the same directory. Windows paths
- * compare case-insensitively with forward slashes.
- * @param {string} projectPath
- * @returns {string}
- */
-export const normalizeProjectPathKey = (projectPath) => {
-  const trimmed = projectPath.trim();
-  const withoutTrailingSeparators = trimmed.replace(/[\\/]+$/, "") || trimmed;
-  const normalized = withoutTrailingSeparators.replace(/\\/g, "/");
-  const isWindowsPath =
-    /^[a-zA-Z]:\//.test(normalized) || projectPath.includes("\\");
-
-  return isWindowsPath ? normalized.toLowerCase() : normalized;
 };
 
 // ── Field normalizers ─────────────────────────────────────────────────
@@ -1111,40 +1093,6 @@ export const sanitizeProjectUiForChats = (
 };
 
 /**
- * @param {ProjectConfig} project
- * @param {Partial<Pick<ChatConfig, "model" | "modelSpeed" | "permissionMode" | "provider" | "reasoningEffort" | "title">>} [overrides]
- * @returns {ChatConfig}
- */
-export const createChatConfig = (project, overrides) => {
-  const timestamp = new Date().toISOString();
-
-  return {
-    branchedFrom: null,
-    createdAt: timestamp,
-    deletedAt: null,
-    id: crypto.randomUUID(),
-    messageCount: 0,
-    model: overrides?.model ?? project.model,
-    modelSpeed: overrides?.modelSpeed ?? project.modelSpeed,
-    permissionMode: overrides?.permissionMode ?? "full-access",
-    pinned: false,
-    projectId: project.id,
-    provider: overrides?.provider ?? project.provider,
-    reasoningEffort:
-      overrides && "reasoningEffort" in overrides
-        ? (overrides.reasoningEffort ?? null)
-        : project.reasoningEffort,
-    remoteConversationId: null,
-    remoteConversationModel: null,
-    remoteConversationModelSpeed: null,
-    remoteConversationProjectPath: null,
-    sparklesPalette: DEFAULT_SPARKLES_PALETTE,
-    title: overrides?.title?.trim() || "New chat",
-    updatedAt: timestamp,
-  };
-};
-
-/**
  * The chat a project gets when it has none: the workspace default model,
  * speed, provider and reasoning effort (the project's own when no default
  * model is set) and the default permission mode. Both processes create
@@ -1467,36 +1415,9 @@ export const encodePersistedState = (state) => {
 
 // ── Rows ──────────────────────────────────────────────────────────────
 //
-// Projects and chats are stored as a few columns plus a JSON `metadata`
-// blob. The row mappers are deliberately dumb: they move fields between the
-// two shapes and tolerate junk, and leave repair to decodePersistedState.
-
-/**
- * A Project's or chat's App data, `{ app }`, when it carries any: JSON each
- * client keeps under its own key, which the Host stores and returns as it
- * is. Absent otherwise, so a writer that never sends it leaves what is
- * stored (host/catalog-store.js merges it a key at a time). Decoding drops
- * it: Dream's own views keep none, and so never write another client's.
- * @param {unknown} source
- * @returns {{ app?: UnknownRecord }}
- */
-const appDataOf = (source) =>
-  isRecord(source) && isRecord(source.app) ? { app: source.app } : {};
-
-/** The host id of the machine Dream's window runs on. */
-export const LOCAL_HOST_ID = "local";
-
-/**
- * The host a (raw or decoded) project lives on.
- * @param {unknown} project
- * @returns {string}
- */
-export function getProjectHostId(project) {
-  const hostId = isRecord(project) ? project.hostId : null;
-  return typeof hostId === "string" && hostId.trim()
-    ? hostId.trim()
-    : LOCAL_HOST_ID;
-}
+// A client's workspace rows: which Projects it has open, in what order, and
+// its view of each. A Project's catalog row is the Protocol's
+// (catalog-entries.js); a workspace row caches it as a snapshot.
 
 /** A directory is unique within its Host.
  * @param {string} path
@@ -1504,16 +1425,6 @@ export function getProjectHostId(project) {
  */
 export const projectDirectoryKey = (path, hostId = LOCAL_HOST_ID) =>
   `${hostId}\u0000${normalizeProjectPathKey(path)}`;
-
-/**
- * A project's catalog row: what its host owns and every client sees.
- * @typedef {object} ProjectCatalogRow
- * @property {string} id
- * @property {string} path
- * @property {string} normalizedPath
- * @property {string} name
- * @property {UnknownRecord} metadata
- */
 
 /**
  * A project's workspace row: one client's view of a project on some host.
@@ -1526,35 +1437,6 @@ export const projectDirectoryKey = (path, hostId = LOCAL_HOST_ID) =>
  * @property {string | null} lastUsedAt
  * @property {UnknownRecord} snapshot the project's catalog fields, cached
  */
-
-/**
- * @param {ProjectConfig} project
- * @returns {ProjectCatalogRow}
- */
-export const projectToCatalogRow = (project) => {
-  const path = asString(project.path);
-
-  return {
-    id: project.id,
-    path,
-    normalizedPath: normalizeProjectPathKey(path),
-    name: asString(project.name).trim() || getProjectName(path),
-    metadata: {
-      browser: { url: asString(project.browserUrl) },
-      icon: isRecord(project.icon) ? project.icon : null,
-      modelSelection: {
-        model: asString(project.model),
-        modelSpeed: asString(project.modelSpeed, "standard"),
-        provider: asString(project.provider, "openai"),
-        reasoningEffort: asNullableString(project.reasoningEffort),
-      },
-      runCommand: asString(project.runCommand, "pnpm dev"),
-      worktree: isRecord(project.worktree) ? project.worktree : null,
-      standalone: isRecord(project.standalone) ? project.standalone : null,
-      ...appDataOf(project),
-    },
-  };
-};
 
 /**
  * @param {ProjectConfig} project
@@ -1613,40 +1495,6 @@ export const workspaceRowsOf = (state) => {
     }
   }
   return rows;
-};
-
-/**
- * The raw project a catalog row describes, for decodePersistedState. The
- * workspace fields (`ui`, `lastUsedAt`) come from the client's workspace
- * row when there is one; rows written before the split carry them in
- * metadata, which is the fallback.
- * @param {{ id: unknown, path: unknown, name: unknown, metadata: unknown }} row
- * @param {{ ui?: unknown, lastUsedAt?: unknown, hostId?: unknown } | null} [workspace]
- * @returns {UnknownRecord}
- */
-export const projectFromRow = (row, workspace = null) => {
-  const metadata = asRecord(row.metadata);
-  const modelSelection = asRecord(metadata.modelSelection);
-  const hostId = getProjectHostId(workspace);
-
-  return {
-    ...(hostId === LOCAL_HOST_ID ? {} : { hostId }),
-    browserUrl: asRecord(metadata.browser).url,
-    icon: metadata.icon,
-    id: row.id,
-    lastUsedAt: workspace ? workspace.lastUsedAt : metadata.lastUsedAt,
-    model: modelSelection.model,
-    modelSpeed: modelSelection.modelSpeed,
-    name: row.name,
-    path: row.path,
-    provider: modelSelection.provider,
-    reasoningEffort: modelSelection.reasoningEffort,
-    runCommand: metadata.runCommand,
-    ui: workspace ? workspace.ui : metadata.ui,
-    worktree: metadata.worktree,
-    standalone: metadata.standalone,
-    ...appDataOf(metadata),
-  };
 };
 
 /**
@@ -1746,111 +1594,6 @@ export const mergeWorkspaceAndCatalog = ({
     closedProjects: closed.sort(bySortOrder).map((item) => item.project),
     messagesByChatId: {},
     projects: open.sort(bySortOrder).map((item) => item.project),
-  };
-};
-
-/**
- * @typedef {object} ChatRow
- * @property {string} id
- * @property {string} projectId
- * @property {string} title
- * @property {UnknownRecord} metadata
- * @property {string | null} createdAt
- * @property {string | null} updatedAt
- * @property {string | null} deletedAt
- */
-
-/**
- * @param {ChatConfig} chat
- * @returns {ChatRow}
- */
-export const chatToRow = (chat) => {
-  const branchedFrom = asRecord(chat.branchedFrom);
-  const branchChatId = asNullableString(branchedFrom.chatId);
-  const branchMessageId = asNullableString(branchedFrom.messageId);
-
-  return {
-    id: chat.id,
-    projectId: chat.projectId,
-    title: asString(chat.title).trim() || "New chat",
-    createdAt: asNullableString(chat.createdAt),
-    updatedAt: asNullableString(chat.updatedAt),
-    deletedAt: asNullableString(chat.deletedAt),
-    metadata: {
-      branchedFrom:
-        branchChatId && branchMessageId
-          ? { chatId: branchChatId, messageId: branchMessageId }
-          : null,
-      messageCount:
-        Number.isInteger(chat.messageCount) && chat.messageCount >= 0
-          ? chat.messageCount
-          : 0,
-      modelSelection: {
-        model: asString(chat.model),
-        modelSpeed: asString(chat.modelSpeed, "standard"),
-        provider: asString(chat.provider, "openai"),
-        reasoningEffort: asNullableString(chat.reasoningEffort),
-      },
-      permissions: {
-        mode: normalizeChatPermissionMode(
-          chat.permissionMode,
-          /** @type {UnknownRecord} */ (/** @type {unknown} */ (chat))
-            .agentMode,
-        ),
-      },
-      pinned: chat.pinned === true,
-      remoteConversation: {
-        id: asNullableString(chat.remoteConversationId),
-        model: asNullableString(chat.remoteConversationModel),
-        modelSpeed: asNullableString(chat.remoteConversationModelSpeed),
-        projectPath: asNullableString(chat.remoteConversationProjectPath),
-      },
-      sparklesPalette: normalizeSparklesPaletteName(chat.sparklesPalette),
-      ...appDataOf(chat),
-    },
-  };
-};
-
-/**
- * The raw chat a row describes, for decodePersistedState. `messageCount` is
- * the live count from the messages table when the caller supplies it.
- * @param {{ id: unknown, project_id: unknown, title: unknown, metadata: unknown, created_at: unknown, updated_at: unknown, deleted_at: unknown, message_count?: unknown, parent_chat_id?: unknown }} row
- * @returns {UnknownRecord}
- */
-export const chatFromRow = (row) => {
-  const metadata = asRecord(row.metadata);
-  const modelSelection = asRecord(metadata.modelSelection);
-  const remoteConversation = asRecord(metadata.remoteConversation);
-
-  return {
-    // The retired Plan/Build switch, kept so an old Standard mode reads right.
-    agentMode: modelSelection.agentMode,
-    branchedFrom: metadata.branchedFrom,
-    ...(typeof row.parent_chat_id === "string"
-      ? { delegatedByChatId: row.parent_chat_id }
-      : {}),
-    createdAt: row.created_at,
-    deletedAt: row.deleted_at,
-    id: row.id,
-    messageCount:
-      typeof row.message_count === "number"
-        ? row.message_count
-        : metadata.messageCount,
-    model: modelSelection.model,
-    modelSpeed: modelSelection.modelSpeed,
-    permissionMode: asRecord(metadata.permissions).mode,
-    pinned: metadata.pinned,
-    projectId: row.project_id,
-    provider: modelSelection.provider,
-    reasoningEffort: modelSelection.reasoningEffort,
-    remoteConversationId: remoteConversation.id,
-    remoteConversationModel: remoteConversation.model,
-    remoteConversationModelSpeed: remoteConversation.modelSpeed,
-    remoteConversationProjectPath: remoteConversation.projectPath,
-    sparklesPalette: metadata.sparklesPalette,
-    title: row.title,
-    updatedAt: row.updated_at,
-    ...appDataOf(metadata),
   };
 };
 

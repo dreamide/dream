@@ -11,6 +11,8 @@
 //   succeeded or not (the refresh key moves);
 //   it answers an outcome and never throws: how a failure shows (a toast,
 //   a line under the message) is the surface's.
+
+import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import {
   type ApiRequestOf,
   type ApiResponseOf,
@@ -21,7 +23,6 @@ import type {
   ProjectGitPullStrategy,
   ProjectGitStatusEntry,
 } from "@/types/ide";
-import { getProjectHostId } from "../../../../electron/shared/persisted-state-codec.js";
 import type {
   GitWrite,
   GitWriteOutcome,

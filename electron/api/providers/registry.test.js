@@ -1,11 +1,11 @@
 // Every provider record has the whole interface and its title-model policy.
 import assert from "node:assert/strict";
-import { test } from "vitest";
 import {
   getProviderCapabilities,
   isProviderId,
   PROVIDER_IDS,
-} from "../../shared/provider-capabilities.js";
+} from "@dream/protocol/provider-capabilities.js";
+import { test } from "vitest";
 import { getProvider, listProviders } from "./registry.js";
 
 test("every provider has a complete record", () => {

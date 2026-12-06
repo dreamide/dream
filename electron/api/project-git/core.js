@@ -4,7 +4,7 @@ import {
   gitChangesKey,
   narrowGitStatus,
   summarizeGitChanges,
-} from "../../shared/git-changes.js";
+} from "@dream/protocol/git-changes.js";
 import { execFileAsync } from "../shared/cli.js";
 import {
   canonicalProjectRoot,

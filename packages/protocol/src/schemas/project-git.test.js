@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { projectGitStatusRequestSchema } from "./schemas.js";
+import { projectGitStatusRequestSchema } from "./project-git.js";
 
 test("Git status requests default to full detail", () => {
   const parsed = projectGitStatusRequestSchema.parse({

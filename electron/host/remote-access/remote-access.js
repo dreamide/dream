@@ -48,7 +48,7 @@
 //             it), or null. Separate from `phase`: an override is itself
 //             ready or not.
 // The fields before these stay for older desktops; a newer client reads an
-// older host through electron/shared/remote-access-view.js.
+// older host through @dream/protocol/remote-access-view.js.
 import {
   mkdirSync,
   readFileSync,
@@ -57,9 +57,9 @@ import {
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
+import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
 import getPort from "get-port";
-import { createVerifiedHttps } from "../../connections/https-route.js";
-import { HOST_ROUTES } from "../../shared/host-routes.js";
+import { createVerifiedHttps } from "../verified-https.js";
 import { TailscaleProblem } from "./tailscale.js";
 
 const SETTINGS_FILE = "remote-access.json";

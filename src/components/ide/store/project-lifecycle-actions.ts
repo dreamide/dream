@@ -1,6 +1,6 @@
+import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import { LOCAL_HOST_ID } from "@/lib/host-routing";
 import type { ProjectConfig, ProjectWorktreeInfo } from "@/types/ide";
-import { getProjectHostId } from "../../../../electron/shared/persisted-state-codec.js";
 import { chatTurnOutcomes } from "../chat-turn-outcome";
 import { createHostReach, type HostReach } from "./host-reach";
 import type { IdeStoreGet, IdeStoreSet } from "./ide-store-types";

@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { afterEach, test } from "vitest";
 import {
   getProviderCapabilities,
   PROVIDER_IDS,
-} from "../../shared/provider-capabilities.js";
+} from "@dream/protocol/provider-capabilities.js";
+import { afterEach, test } from "vitest";
 import { setBrowserBridge, setBrowserMcpEndpoint } from "../browser-bridge.js";
 import {
   attachBrowser,

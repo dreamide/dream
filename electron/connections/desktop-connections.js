@@ -3,8 +3,8 @@
 // relays its forwards are reached by. Closing a route ends its forward,
 // never the host service or its work.
 import net from "node:net";
-import { matchesPinnedIdentity } from "../shared/host-verification.js";
-import { createRouteSupervisor } from "../shared/route-supervisor.js";
+import { createRouteSupervisor } from "@dream/desktop-shared/route-supervisor.js";
+import { matchesPinnedIdentity } from "@dream/protocol/host-verification.js";
 import { createSshRoutes } from "./ssh-route.js";
 
 export function createDesktopHostConnections({
@@ -25,7 +25,7 @@ export function createDesktopHostConnections({
     onPrompt,
   });
 
-  /** @type {(hostId: string) => import("../shared/route-supervisor.js").RouteAdapter} */
+  /** @type {(hostId: string) => import("@dream/desktop-shared/route-supervisor.js").RouteAdapter} */
   const adapterFor = (hostId) => (route, options) => {
     if (route.kind !== "https") return ssh.open(hostId, route, options);
     if (!httpsRoutes)
@@ -103,7 +103,7 @@ export function createDesktopHostConnections({
   return {
     /**
      * Connects `hostId` over its routes to dial, checked by
-     * `readConnectRequest` (shared/routes-to-dial.js).
+     * `readConnectRequest` (@dream/desktop-shared/routes-to-dial.js).
      * @param {import("../../src/types/ide").HostConnectRequest} request
      */
     connect({ hostId, routes, expectedIdentity = null }) {

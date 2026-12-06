@@ -3,7 +3,7 @@
 // the database once, then held here. This process is the only one that
 // changes them, and a change is written by the save worker, so the main
 // thread never waits on SQLite for them again. The rules (what is valid,
-// the defaults, the window's background) are shared/theme-preferences.js.
+// the defaults, the window's background) are @dream/desktop-shared/theme-preferences.js.
 import {
   DEFAULT_THEME_PREFERENCES,
   isAccentColor,
@@ -11,9 +11,9 @@ import {
   isThemePreference,
   normalizeThemePreferences,
   windowBackground,
-} from "./shared/theme-preferences.js";
+} from "@dream/desktop-shared/theme-preferences.js";
 
-/** @typedef {import("./shared/theme-preferences.js").ThemePreferences} ThemePreferences */
+/** @typedef {import("@dream/desktop-shared/theme-preferences.js").ThemePreferences} ThemePreferences */
 
 /**
  * @param {object} options

@@ -1,5 +1,5 @@
+import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
 import { describe, expect, test, vi } from "vitest";
-import { HOST_ROUTES } from "../../electron/shared/host-routes.js";
 import {
   API_ROUTES,
   ApiError,

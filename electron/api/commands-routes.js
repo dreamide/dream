@@ -1,6 +1,6 @@
-import { HOST_ROUTES } from "../shared/host-routes.js";
+import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
+import { commandsRequestSchema } from "@dream/protocol/schemas/commands.js";
 import { listProviderCommands } from "./commands/index.js";
-import { commandsRequestSchema } from "./commands/schemas.js";
 import { handleJsonRoute } from "./shared/json-route.js";
 import { registerRoute } from "./shared/register-route.js";
 

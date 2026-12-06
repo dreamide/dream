@@ -5,7 +5,7 @@
 // the same scope. Served over HTTP at the orchestration endpoint, or handed
 // to Codex as its thread's own tools.
 import { randomUUID } from "node:crypto";
-import { HOST_ROUTES } from "../../shared/host-routes.js";
+import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
 import { TURN_OPERATIONS } from "../hub/operations.js";
 import { getProvider, listProviders } from "../providers/registry.js";
 import { createMcpRequestHandler, defineTool } from "../shared/mcp-handler.js";

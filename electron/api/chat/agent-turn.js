@@ -22,16 +22,16 @@
 // tool started twice is written once, a completed tool stays completed.
 //
 // Every tool part says what it is: the writer stamps `toolMetadata.kind`
-// (see electron/shared/tool-call.js) on each tool it writes, from the kind
+// (see @dream/protocol/tool-call.js) on each tool it writes, from the kind
 // the adapter passes when it knows one natively, or else from the tool's
 // name. Tools in a merged AI SDK stream (Claude's) are stamped the same way,
 // so the transcript classifies a tool once, here, whatever produced it.
 
 import { AsyncLocalStorage } from "node:async_hooks";
+import { formatApprovalId } from "@dream/protocol/agent-turn-contract.js";
+import { getToolKindForName, isToolKind } from "@dream/protocol/tool-call.js";
 import { createUIMessageStream, createUIMessageStreamResponse } from "ai";
 import { withTemporaryChatAttachments } from "../../host/chat-attachments.js";
-import { formatApprovalId } from "../../shared/agent-turn-contract.js";
-import { getToolKindForName, isToolKind } from "../../shared/tool-call.js";
 import { waitForToolApproval } from "../tool-approvals.js";
 import { formatStreamError } from "./errors.js";
 import { createTurnLifetime } from "./turn-lifetime.js";

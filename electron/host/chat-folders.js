@@ -27,8 +27,8 @@ import {
 } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { normalizeProjectPathKey } from "@dream/protocol/catalog-entries.js";
 import { resolveHostDirectory } from "../api/host-directory-routes.js";
-import { normalizeProjectPathKey } from "../shared/persisted-state-codec.js";
 import {
   createManagedFolder,
   defaultFindGitTopLevel,

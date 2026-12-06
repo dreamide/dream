@@ -10,8 +10,8 @@
 // index.html's inline boot script runs before any module can load and
 // keeps its own copy of the defaults.
 
-/** @typedef {import("../../src/types/ide").AccentColor} AccentColor */
-/** @typedef {import("../../src/types/ide").BaseColor} BaseColor */
+/** @typedef {import("../../../src/types/ide").AccentColor} AccentColor */
+/** @typedef {import("../../../src/types/ide").BaseColor} BaseColor */
 /** @typedef {"light" | "dark" | "system"} ThemePreference */
 /** @typedef {"light" | "dark"} ResolvedTheme */
 

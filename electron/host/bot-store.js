@@ -1,8 +1,9 @@
 // Durable Bot records. Every write runs on the one catalog writer
 // (state-writes.js); a Bot's Project, home chat and record are created and
 // removed together, in one transaction.
-import { normalizeModelSpeed } from "../shared/model-selection.js";
-import { projectFromRow } from "../shared/persisted-state-codec.js";
+
+import { projectFromRow } from "@dream/protocol/catalog-entries.js";
+import { normalizeModelSpeed } from "@dream/protocol/model-selection.js";
 import { applyCatalogChanges, loadChat } from "./catalog-store.js";
 
 const parseJson = (value, fallback) => {

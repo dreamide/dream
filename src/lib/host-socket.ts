@@ -20,12 +20,12 @@
  * connection cannot overwrite what the new one brought.
  */
 
-import { HOST_ROUTES } from "../../electron/shared/host-routes.js";
+import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
 import {
   BOT_KIND,
   CHAT_KIND,
   FOLDER_KIND,
-} from "../../electron/shared/project-kinds.js";
+} from "@dream/protocol/project-kinds.js";
 import { type ApiClient, apiClient } from "./api-client";
 import { hostWebSocketUrl } from "./connections/host-endpoint";
 import type { ConnectionRecovery } from "./connections/recovery";

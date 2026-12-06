@@ -14,11 +14,11 @@
  * registered on it at all.
  */
 
+import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
 import { serve, upgradeWebSocket } from "@hono/node-server";
 import { Hono } from "hono";
 import { WebSocketServer } from "ws";
 import { LOCAL_PRINCIPAL } from "../host/auth/host-auth.js";
-import { HOST_ROUTES } from "../shared/host-routes.js";
 import { registerBotRoutes } from "./bot-routes.js";
 import { setBrowserMcpEndpoint } from "./browser-bridge.js";
 import {

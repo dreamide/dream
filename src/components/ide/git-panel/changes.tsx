@@ -1,3 +1,4 @@
+import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import { ChevronsDownUp, ChevronsUpDown, Columns2, Rows3 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import {
@@ -23,7 +24,6 @@ import { Spinner } from "@/components/ui/spinner";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useProjectGitStatus } from "@/hooks/use-project-git-status";
 import type { ProjectGitStatusEntry } from "@/types/ide";
-import { getProjectHostId } from "../../../../electron/shared/persisted-state-codec.js";
 import { ChangesRow, type DiffViewMode } from "../changes";
 import {
   changesViewReducer,

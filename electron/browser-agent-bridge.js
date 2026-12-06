@@ -1,5 +1,5 @@
+import { desktopChannel } from "@dream/desktop-shared/desktop-channels.js";
 import { ipcMain, webContents } from "electron";
-import { desktopChannel } from "./shared/desktop-channels.js";
 
 /**
  * Main-process bridge that lets agent tools drive the renderer's `<webview>`

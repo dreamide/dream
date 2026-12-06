@@ -13,6 +13,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { CLIENT_ID_HEADER } from "@dream/protocol/schemas/catalog.js";
 import { Hono } from "hono";
 import { afterEach, test } from "vitest";
 import {
@@ -30,7 +31,6 @@ import { configureHostDataDirectory } from "../host/host-paths.js";
 import { closePersistedStateDatabase } from "../persisted-state.js";
 import { createInThreadStateWriter } from "../state-writes.js";
 import { registerBotRoutes } from "./bot-routes.js";
-import { CLIENT_ID_HEADER } from "./catalog-routes.js";
 
 const OWNER = "0wner0wn";
 let directory = null;

@@ -1,6 +1,6 @@
 import { writeFile } from "node:fs/promises";
+import { desktopChannel } from "@dream/desktop-shared/desktop-channels.js";
 import { dialog, webContents } from "electron";
-import { desktopChannel } from "./shared/desktop-channels.js";
 
 function getSafeScreenshotName(value) {
   const base =

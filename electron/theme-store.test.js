@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { test } from "vitest";
 import {
   ACCENT_COLORS,
   BASE_COLORS,
@@ -7,7 +6,8 @@ import {
   normalizeThemePreferences,
   resolveTheme,
   windowBackground,
-} from "./shared/theme-preferences.js";
+} from "@dream/desktop-shared/theme-preferences.js";
+import { test } from "vitest";
 import { createThemeStore } from "./theme-store.js";
 
 test("preferences from anything: each invalid one is its default", () => {

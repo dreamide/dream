@@ -18,7 +18,7 @@
  * fake Route client in tests.
  */
 
-import { getProjectHostId } from "../../electron/shared/persisted-state-codec.js";
+import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 
 /** Which project a resource belongs to: one path on one host. */
 export interface ProjectScope {

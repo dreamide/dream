@@ -1,3 +1,4 @@
+import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import { Check, FolderTree, GitBranch, Plus, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
@@ -29,7 +30,6 @@ import { Spinner } from "@/components/ui/spinner";
 import { useProjectGitBranches } from "@/hooks/use-project-git-branches";
 import { useProjectGitStatus } from "@/hooks/use-project-git-status";
 import { cn } from "@/lib/utils";
-import { getProjectHostId } from "../../../electron/shared/persisted-state-codec.js";
 import { branchDeleteBlockedKey } from "./git-actions/branch-delete-summary";
 import { DeleteBranchDialog } from "./git-actions/delete-branch-dialog";
 import { useIdeStore } from "./ide-store";

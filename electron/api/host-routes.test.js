@@ -1,8 +1,10 @@
-// The route table (shared/host-routes.js) against what the host's two
+// The route table (@dream/protocol/host-routes.js) against what the host's two
 // listeners actually register, built from the same route assembly the host
 // starts with (services are fakes and never called: this checks
 // registration, not request handling), and the remote route policy read
 // from it.
+
+import { HOST_ROUTES, routePath } from "@dream/protocol/host-routes.js";
 import { Hono } from "hono";
 import { describe, expect, test } from "vitest";
 import {
@@ -11,7 +13,6 @@ import {
   REMOTE_ROUTE_POLICY,
   requiredScope,
 } from "../host/auth/route-policy.js";
-import { HOST_ROUTES, routePath } from "../shared/host-routes.js";
 import { registerHostRoutes } from "./app.js";
 import { HUB_OPERATIONS } from "./hub/operations.js";
 import { createRemoteApiApp } from "./remote-app.js";

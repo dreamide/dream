@@ -12,11 +12,12 @@
  * There is no fake desktop bridge in the browser: code that needs a
  * desktop-only service gets `desktop: null` and does without.
  */
-import type { DesktopApi, HostRoute } from "@/types/ide";
+
 import {
   LOCAL_ROUTE,
   originRoute,
-} from "../../../electron/shared/host-connections.js";
+} from "@dream/desktop-shared/host-connections.js";
+import type { DesktopApi, HostRoute } from "@/types/ide";
 import { getDesktopApi } from "../electron";
 import {
   createDesktopWorkspaceStorage,

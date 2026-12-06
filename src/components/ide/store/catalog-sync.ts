@@ -14,13 +14,14 @@
  * store by the caller; `remember` records them in the baseline so they are
  * not sent back.
  */
-import type { UIMessage } from "ai";
-import type { ApiClient, CatalogChangesResponse } from "@/lib/api-client";
-import type { ChatConfig, ProjectConfig } from "@/types/ide";
+
 import {
   chatToRow,
   projectToCatalogRow,
-} from "../../../../electron/shared/persisted-state-codec.js";
+} from "@dream/protocol/catalog-entries.js";
+import type { UIMessage } from "ai";
+import type { ApiClient, CatalogChangesResponse } from "@/lib/api-client";
+import type { ChatConfig, ProjectConfig } from "@/types/ide";
 
 type CatalogRoutes = Pick<
   ApiClient,

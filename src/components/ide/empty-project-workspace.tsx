@@ -1,3 +1,4 @@
+import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import {
   ArrowRight,
   Bot as BotIcon,
@@ -38,7 +39,6 @@ import { SearchInput } from "@/components/ui/search-input";
 import { getClientPlatform } from "@/lib/connections/platform";
 import { getConnectedProviders } from "@/lib/ide-defaults";
 import type { ProjectConfig } from "@/types/ide";
-import { getProjectHostId } from "../../../electron/shared/persisted-state-codec.js";
 import { useBots } from "./bots/bot-catalog";
 import { useOpenBots } from "./bots/bots-view";
 import { ProjectTabIcon } from "./header/project-tab-icon";

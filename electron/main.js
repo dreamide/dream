@@ -5,6 +5,11 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  DESKTOP_SYNC_CHANNELS,
+  desktopChannel,
+} from "@dream/desktop-shared/desktop-channels.js";
+import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
+import {
   app,
   BrowserWindow,
   ClipboardItem,
@@ -66,11 +71,6 @@ import {
   createRendererUnloadGuard,
   getReloadShortcutOptions,
 } from "./renderer-unload-guard.js";
-import {
-  DESKTOP_SYNC_CHANNELS,
-  desktopChannel,
-} from "./shared/desktop-channels.js";
-import { HOST_ROUTES } from "./shared/host-routes.js";
 import { DEV_RUNTIME_VERSION } from "./ssh/host-install.js";
 import { createSshPromptBroker } from "./ssh/prompt-broker.js";
 import { readSshConfigHosts } from "./ssh/ssh-config-hosts.js";
@@ -640,7 +640,7 @@ const trayMode = createTrayMode({
 });
 
 // Every desktop method the renderer calls (desktop-handlers.js), on its
-// channel (shared/desktop-channels.js).
+// channel (@dream/desktop-shared/desktop-channels.js).
 const desktop = createDesktopHandlers({
   browserSessions: browserSessionManager,
   captureAppScreenshot,

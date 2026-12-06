@@ -15,7 +15,7 @@
 // `decideTurnContent` and encodes the messages and attachments natively.
 // Adapters keep their native probe, their native session handling and their
 // report of how the turn started (`turn.session`).
-import { describeAttachment } from "../../shared/attachment-content.js";
+import { describeAttachment } from "./attachment-content.js";
 
 /**
  * The bound on a reconstructed prompt, in characters: the whole prompt, each

@@ -1,6 +1,6 @@
 // What a run is configured with when its request leaves something out: the
 // request's own value, else its chat's, else its Project's, else its Bot's,
-// else the Host settings' (shared/host-settings.js). A request from a client
+// else the Host settings' (@dream/protocol/host-settings.js). A request from a client
 // that sends everything (as every client did before Host settings) runs as
 // sent.
 //
@@ -16,15 +16,14 @@
 // the parent's. MCP servers are settled when it runs, so their secrets
 // are never stored with the queued run.
 
-import { capByCeiling } from "../../host/auth/grants.js";
 import {
   DEFAULT_HOST_SETTINGS,
   PERMISSION_MODES,
-} from "../../shared/host-settings.js";
+} from "@dream/protocol/host-settings.js";
 import {
   getModelReasoningEfforts,
   getModelSpeedTiers,
-} from "../../shared/model-options.js";
+} from "@dream/protocol/model-options.js";
 import {
   DEFAULT_PROVIDER,
   getConnectedProviders,
@@ -35,8 +34,9 @@ import {
   normalizeModelIdFor,
   normalizeModelSpeed,
   normalizeProvider,
-} from "../../shared/model-selection.js";
-import { PROVIDER_CAPABILITIES } from "../../shared/provider-capabilities.js";
+} from "@dream/protocol/model-selection.js";
+import { PROVIDER_CAPABILITIES } from "@dream/protocol/provider-capabilities.js";
+import { capByCeiling } from "../../host/auth/grants.js";
 
 /**
  * @typedef {{

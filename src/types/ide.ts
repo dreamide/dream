@@ -1,14 +1,23 @@
+import type { ProjectReference } from "@dream/protocol/agent-turn-contract.js";
+import type { HostRefusal } from "@dream/protocol/host-verification.js";
+import type {
+  ModelSpeed,
+  ReasoningEffort,
+} from "@dream/protocol/model-selection.js";
+import type { AiProvider } from "@dream/protocol/provider-capabilities.js";
 import type { FileDiffMetadata } from "@pierre/diffs/react";
 import type { UIMessage } from "ai";
 import type { AppLocale } from "@/i18n/config";
 import type { SparklesPaletteName } from "@/lib/sparkles-palettes";
 
-export type AiProvider =
-  | "openai"
-  | "anthropic"
-  | "opencode"
-  | "grok"
-  | "antigravity";
+export type {
+  AiProvider,
+  HostRefusal,
+  ModelSpeed,
+  ProjectReference,
+  ReasoningEffort,
+};
+
 export type AccentColor =
   | "black-white"
   | "red"
@@ -29,8 +38,6 @@ export type AccentColor =
   | "pink"
   | "rose";
 export type BaseColor = "neutral" | "gray" | "zinc" | "stone" | "slate";
-export type ModelSpeed = "standard" | "fast";
-export type ReasoningEffort = "low" | "medium" | "high" | "xhigh" | "max";
 export type ChatPermissionMode = "ask" | "auto-accept-edits" | "full-access";
 export type ChatSortOrder =
   | "recent"
@@ -65,13 +72,6 @@ export interface ChatConfig {
   remoteConversationModelSpeed: ModelSpeed | null;
   remoteConversationProjectPath: string | null;
   sparklesPalette: SparklesPaletteName;
-}
-
-export interface ProjectReference {
-  kind: "file" | "folder";
-  name: string;
-  parentPath: string;
-  path: string;
 }
 
 export type ProviderSkillScope =
@@ -472,7 +472,7 @@ export type HostRoute =
 /**
  * One route to dial, as the desktop bridge carries it: an SSH route with
  * its target from Settings, or a paired HTTPS route
- * (electron/shared/routes-to-dial.js).
+ * (@dream/desktop-shared/routes-to-dial.js).
  */
 export type DialRoute =
   | { id: string; kind: "ssh"; target: string }
@@ -486,7 +486,7 @@ export interface HostConnectRequest {
 }
 
 /**
- * A host this client has verified (electron/shared/host-connections.js):
+ * A host this client has verified (@dream/desktop-shared/host-connections.js):
  * which persistent host one of its connection ids reaches. Saved the first
  * time a route is verified; a connection without one routes by its id.
  */
@@ -513,14 +513,6 @@ export type HostConnectionState =
   | "reconnecting"
   | "disconnected"
   | "failed";
-
-/**
- * Why the route supervisor refused a connection for good
- * (electron/shared/route-supervisor.js): the host refused this client's
- * credential, the route reaches another host than the one pinned, or the
- * host speaks a protocol this app does not.
- */
-export type HostRefusal = "unauthorized" | "identity" | "protocol";
 
 export interface HostStatusEvent {
   hostId: string;

@@ -2,14 +2,14 @@
 // client: a bumped refresh key is what makes a shown resource read again,
 // readers share, and a summary status is the full one narrowed.
 import assert from "node:assert/strict";
+import {
+  narrowGitStatus,
+  SUMMARY_GIT_STATUS_DETAIL,
+} from "@dream/protocol/git-changes.js";
 import { beforeEach, test, vi } from "vitest";
 import { createProjectConfig, DEFAULT_SETTINGS } from "@/lib/ide-defaults";
 import { projectScope } from "@/lib/project-resource-cache";
 import type { ProjectGitStatusResponse } from "@/types/ide";
-import {
-  narrowGitStatus,
-  SUMMARY_GIT_STATUS_DETAIL,
-} from "../../../electron/shared/git-changes.js";
 
 const api = vi.hoisted(() => ({
   gitBranches: vi.fn(),

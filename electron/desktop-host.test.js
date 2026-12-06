@@ -3,6 +3,7 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { HOST_PROTOCOL_VERSION } from "@dream/protocol/host-protocol.js";
 import { afterAll, afterEach, expect, test } from "vitest";
 import { API_SESSION_TOKEN_HEADER } from "./api/shared/session-token.js";
 import {
@@ -13,7 +14,6 @@ import {
 } from "./desktop-host.js";
 import { ensureDaemon, probeDaemon, stopRunningDaemon } from "./host/daemon.js";
 import { hostOptionFlags } from "./host/options.js";
-import { HOST_PROTOCOL_VERSION } from "./host/protocol.js";
 import { getRunDirectory } from "./host/run-directory.js";
 import {
   acquireStateLock,

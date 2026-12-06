@@ -14,6 +14,8 @@
  * Merging needs the comparison with the base branch, read whenever the
  * review is shown, so a commit or a failed merge is followed by a fresh one.
  */
+
+import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useBranchDeletePreview } from "@/hooks/use-branch-delete-preview";
 import { useProjectGitStatus } from "@/hooks/use-project-git-status";
@@ -27,7 +29,6 @@ import type {
   ProjectGitWorktreeCompareResponse,
   ProjectGitWorktreeMergeResponse,
 } from "@/types/ide";
-import { getProjectHostId } from "../../../../electron/shared/persisted-state-codec.js";
 import { useIdeStore } from "../ide-store";
 import { confirmedHeadFor } from "./branch-delete-summary";
 

@@ -1,14 +1,13 @@
 // An SSH host's catalog arriving after its projects showed from the
 // workspace snapshot: the real projects replace the snapshot ones where the
 // tabs are now.
+
+import { projectToWorkspaceRow } from "@dream/desktop-shared/persisted-state-codec.js";
+import { createChatConfig } from "@dream/protocol/catalog-entries.js";
 import { expect, test, vi } from "vitest";
 import { createStore, type StoreApi } from "zustand/vanilla";
 import { createProjectConfig, DEFAULT_SETTINGS } from "@/lib/ide-defaults";
 import type { PersistedWorkspaceProject, ProjectConfig } from "@/types/ide";
-import {
-  createChatConfig,
-  projectToWorkspaceRow,
-} from "../../../../electron/shared/persisted-state-codec.js";
 import { createCatalogActions } from "./catalog-actions";
 import type { IdeState } from "./ide-store-types";
 import {

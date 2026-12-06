@@ -5,6 +5,8 @@
  * connected as soon as it is picked. On the desktop's own computer the
  * system's folder picker is offered too.
  */
+
+import { connectionOfSshHost } from "@dream/desktop-shared/routes-to-dial.js";
 import { FolderOpen, Laptop, PlugZap, Plus, Server } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
@@ -30,7 +32,6 @@ import { getClientPlatform } from "@/lib/connections/platform";
 import { useConnectionState } from "@/lib/connections/use-connection-state";
 import { LOCAL_HOST_ID } from "@/lib/host-routing";
 import type { SshHostConfig } from "@/types/ide";
-import { connectionOfSshHost } from "../../../../electron/shared/routes-to-dial.js";
 import { hostReach, useIdeStore } from "../ide-store";
 import {
   EMPTY_HOST_FORM,

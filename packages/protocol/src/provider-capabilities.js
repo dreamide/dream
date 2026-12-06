@@ -2,9 +2,9 @@
 // What each agent provider can do, as data, shared by the renderer (which
 // hides features a provider lacks) and the main process (whose provider
 // registry is built on it). Adding a provider means adding a row here and
-// a record in electron/api/providers/registry.js.
+// a record in the Host's provider registry.
 
-/** @typedef {import("../../src/types/ide").AiProvider} AiProvider */
+/** @typedef {"openai" | "anthropic" | "opencode" | "grok" | "antigravity"} AiProvider */
 
 /**
  * How a `$skill` mention in the user's message reaches the agent.
@@ -33,10 +33,9 @@
  * @typedef {"method" | "prompt" | "session-command" | "sdk"} CommandDispatchStyle
  */
 
-/** @typedef {import("../../src/types/ide").AppSettings} AppSettings */
 /**
  * A setting holding a provider's picked models.
- * @typedef {Extract<keyof AppSettings, `${string}SelectedModels`>} SelectedModelsSetting
+ * @typedef {"openAiSelectedModels" | "anthropicSelectedModels" | "openCodeSelectedModels" | "grokSelectedModels" | "antigravitySelectedModels"} SelectedModelsSetting
  */
 
 /**

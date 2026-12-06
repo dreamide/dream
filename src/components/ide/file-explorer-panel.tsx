@@ -1,3 +1,4 @@
+import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import {
   FileTree as PierreFileTree,
   useFileTree,
@@ -49,7 +50,6 @@ import {
   getProjectFileRawUrl,
 } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
-import { getProjectHostId } from "../../../electron/shared/persisted-state-codec.js";
 import { isBufferDirty } from "./file-buffers";
 import {
   EMPTY_FILE_EDITOR_SNAPSHOT,

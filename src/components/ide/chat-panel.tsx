@@ -1,3 +1,4 @@
+import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import type { LanguageModelUsage, UIMessage } from "ai";
 import { useTranslations } from "next-intl";
 import {
@@ -26,7 +27,6 @@ import { useProjectGitStatus } from "@/hooks/use-project-git-status";
 import { getUsageReasoningTokens } from "@/lib/ai-usage";
 import { getModelContextWindow } from "@/lib/models";
 import type { ChatConfig, ProjectConfig } from "@/types/ide";
-import { getProjectHostId } from "../../../electron/shared/persisted-state-codec.js";
 import { BotAvatar } from "./bots/bot-avatar";
 import { useBotOfProject } from "./bots/bot-catalog";
 import {

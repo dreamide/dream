@@ -1,17 +1,11 @@
 import {
-  createModelOption,
-  type ModelOption,
-  normalizeModelSpeed,
-} from "@/lib/models";
-import type {
-  AiProvider,
-  AppSettings,
-  ModelSpeed,
-  ProjectConfig,
-  ReasoningEffort,
-  SavedPrompt,
-  StashItem,
-} from "@/types/ide";
+  createDefaultChatConfig,
+  DEFAULT_PANEL_SIZES,
+  DEFAULT_PANEL_VISIBILITY,
+  DEFAULT_PROJECT_UI,
+  DEFAULT_SETTINGS,
+} from "@dream/desktop-shared/persisted-state-codec.js";
+import { createChatConfig } from "@dream/protocol/catalog-entries.js";
 import {
   ALL_PROVIDERS,
   areModelSettingsEqual,
@@ -31,15 +25,21 @@ import {
   normalizeDefaultModelSettings,
   settleModelSelection,
   withSelectedModels,
-} from "../../electron/shared/model-selection.js";
+} from "@dream/protocol/model-selection.js";
 import {
-  createChatConfig,
-  createDefaultChatConfig,
-  DEFAULT_PANEL_SIZES,
-  DEFAULT_PANEL_VISIBILITY,
-  DEFAULT_PROJECT_UI,
-  DEFAULT_SETTINGS,
-} from "../../electron/shared/persisted-state-codec.js";
+  createModelOption,
+  type ModelOption,
+  normalizeModelSpeed,
+} from "@/lib/models";
+import type {
+  AiProvider,
+  AppSettings,
+  ModelSpeed,
+  ProjectConfig,
+  ReasoningEffort,
+  SavedPrompt,
+  StashItem,
+} from "@/types/ide";
 
 // The defaults and the model-selection rules live in the shared codec so
 // the main process applies the same ones when it decodes persisted state.

@@ -154,7 +154,7 @@ Problem and trigger: a message starting with `/goal` reaches Codex as prose.
 
 Scope:
 
-- `electron/shared/provider-capabilities.js`: a `commands` field beside
+- `packages/protocol/src/provider-capabilities.js`: a `commands` field beside
   `skills`, `null` or a dispatch style: `"method"` (Codex: a fixed table of
   commands mapped to protocol methods), `"session-command"` (OpenCode),
   `"prompt"` (Grok, Claude: the bare `/name args` is the prompt). Antigravity

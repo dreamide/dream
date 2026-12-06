@@ -9,7 +9,7 @@
  * script-relative paths intact.
  *
  * How each provider takes the mention is data on its capabilities
- * (electron/shared/provider-capabilities.js):
+ * (@dream/protocol/provider-capabilities.js):
  * - native: the CLI parses `$name` in user text itself (Codex).
  * - instruction: the message ends with an instruction to load the skill
  *   through the agent's own skill tool (Claude, OpenCode). Claude runs
@@ -24,7 +24,7 @@
  */
 
 import path from "node:path";
-import { getProviderCapabilities } from "../../shared/provider-capabilities.js";
+import { getProviderCapabilities } from "@dream/protocol/provider-capabilities.js";
 import { listProviderSkills } from "../skills/index.js";
 import { getLatestUserMessage } from "./turn-prompt.js";
 

@@ -4,7 +4,7 @@
  * on the host is redeemed at once for a session, an HttpOnly cookie this
  * page never sees. Once it is set, the page starts over with it.
  */
-import { HOST_ROUTES } from "../../../electron/shared/host-routes.js";
+import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
 import { LOCAL_HOST_ID } from "../host-routing";
 import { hostFetch } from "./host-endpoint";
 

@@ -20,7 +20,7 @@ import {
 } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { normalizeProjectPathKey } from "../shared/persisted-state-codec.js";
+import { normalizeProjectPathKey } from "@dream/protocol/catalog-entries.js";
 import {
   createManagedFolder,
   defaultFindGitTopLevel,

@@ -1,6 +1,6 @@
+import { CLI_UPDATE_PROVIDERS } from "@dream/protocol/schemas/providers.js";
 import { cliCatalog, execCliCommand, getCliVersion } from "../shared/cli.js";
 import { execAntigravityCliCommand } from "./antigravity-cli.js";
-import { CLI_UPDATE_PROVIDERS } from "./schemas.js";
 
 export { CLI_UPDATE_PROVIDERS };
 

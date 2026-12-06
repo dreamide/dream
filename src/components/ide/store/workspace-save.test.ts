@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { encodePersistedState } from "@dream/desktop-shared/persisted-state-codec.js";
 import { afterEach, test } from "vitest";
 import { createProjectConfig, DEFAULT_SETTINGS } from "@/lib/ide-defaults";
 import type {
@@ -17,7 +18,6 @@ import {
   closePersistedStateDatabase,
   loadPersistedState,
 } from "../../../../electron/persisted-state.js";
-import { encodePersistedState } from "../../../../electron/shared/persisted-state-codec.js";
 import { writeState } from "../../../../electron/state-writes.js";
 import {
   copyWorkspaceRecord,

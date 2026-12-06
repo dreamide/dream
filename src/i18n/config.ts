@@ -4,7 +4,7 @@ import {
   DEFAULT_LOCALE,
   normalizeLocale,
   normalizeLocalePreference,
-} from "../../electron/shared/locales.js";
+} from "@dream/desktop-shared/locales.js";
 
 export {
   APP_LOCALES,

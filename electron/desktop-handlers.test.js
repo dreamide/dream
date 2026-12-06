@@ -3,13 +3,13 @@
 // the renderer calls has exactly one handler.
 import assert from "node:assert/strict";
 import path from "node:path";
+import { DESKTOP_METHODS } from "@dream/desktop-shared/desktop-channels.js";
 import { test } from "vitest";
 import {
   createDesktopHandlers,
   desktopDeviceName,
   registerDesktopHandlers,
 } from "./desktop-handlers.js";
-import { DESKTOP_METHODS } from "./shared/desktop-channels.js";
 import { createThemeStore } from "./theme-store.js";
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]);

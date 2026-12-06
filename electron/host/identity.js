@@ -31,7 +31,7 @@ import {
   writeSync,
 } from "node:fs";
 import path from "node:path";
-import { hostProofMessage } from "../shared/host-proof.js";
+import { hostProofMessage } from "@dream/protocol/host-proof.js";
 
 export const HOST_IDENTITY_FILE = "host-identity.json";
 const IDENTITY_FORMAT = 1;

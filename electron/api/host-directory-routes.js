@@ -5,18 +5,13 @@
 import { readdir, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { z } from "zod";
-import { HOST_ROUTES } from "../shared/host-routes.js";
+import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
+import { hostDirectoriesRequestSchema } from "@dream/protocol/schemas/host-directories.js";
 import { handleJsonRoute, RouteError } from "./shared/json-route.js";
 import { registerRoute } from "./shared/register-route.js";
 
 /** Folders listed at most per folder; a bigger one says it was cut short. */
 export const HOST_DIRECTORY_LIMIT = 2000;
-
-export const hostDirectoriesRequestSchema = z.object({
-  /** A folder on the host: absolute, `~`, `~/...`, or relative to home. */
-  path: z.string().optional(),
-});
 
 /**
  * `requested` as an absolute folder on this host: home when empty, `~`

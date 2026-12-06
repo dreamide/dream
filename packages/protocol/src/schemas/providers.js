@@ -1,7 +1,7 @@
 // Request schemas: the contract with the renderer's route client
 // (src/lib/api-client.ts), which takes its request types from here.
 import { z } from "zod";
-import { PROVIDER_IDS } from "../../shared/provider-capabilities.js";
+import { PROVIDER_IDS } from "../provider-capabilities.js";
 
 /** The agent CLIs Dream can check for and install updates of. */
 export const CLI_UPDATE_PROVIDERS = /** @type {const} */ ([

@@ -11,6 +11,20 @@
 // "which chat is showing" question is answered in this file alone. The
 // primitives (`sanitizeProjectUiForChats`, the default chat) come from the
 // shared codec, so the main process settles persisted state the same way.
+
+import {
+  chatsByProjectOf,
+  decodeCatalogEntries,
+  ensureActiveChatForProject,
+  ensureActiveProject,
+  mergeWorkspaceAndCatalog,
+  projectDirectoryKey,
+  sanitizeProjectUiForChats,
+} from "@dream/desktop-shared/persisted-state-codec.js";
+import {
+  getProjectHostId,
+  LOCAL_HOST_ID,
+} from "@dream/protocol/catalog-entries.js";
 import { isDeepEqualData, type UIMessage } from "ai";
 import {
   createDefaultChatConfig,
@@ -24,17 +38,6 @@ import type {
   ProjectUiState,
   ProjectWorktreeInfo,
 } from "@/types/ide";
-import {
-  chatsByProjectOf,
-  decodeCatalogEntries,
-  ensureActiveChatForProject,
-  ensureActiveProject,
-  getProjectHostId,
-  LOCAL_HOST_ID,
-  mergeWorkspaceAndCatalog,
-  projectDirectoryKey,
-  sanitizeProjectUiForChats,
-} from "../../../../electron/shared/persisted-state-codec.js";
 import {
   isBotProject,
   isOrdinaryProject,

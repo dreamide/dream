@@ -13,8 +13,8 @@
  * adopts a host's projects through it.
  */
 
+import type { AgentTurnEnding } from "@dream/protocol/agent-turn-contract.js";
 import { LOCAL_HOST_ID } from "@/lib/host-routing";
-import type { AgentTurnEnding } from "../../../../electron/shared/agent-turn-contract.js";
 import { botCatalog } from "../bots/bot-catalog";
 import { chatTurnOutcomes } from "../chat-turn-outcome";
 import { catalogBaselines } from "./catalog-baselines";

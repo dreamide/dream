@@ -17,7 +17,7 @@
 import {
   getProviderCapabilities,
   PROVIDER_IDS,
-} from "../../shared/provider-capabilities.js";
+} from "@dream/protocol/provider-capabilities.js";
 import { streamAntigravityResponse } from "../chat/antigravity-stream.js";
 import { streamClaudeResponse } from "../chat/claude-stream.js";
 import { streamCodexAppServerResponse } from "../chat/codex-app-server.js";

@@ -1,0 +1,14 @@
+{
+  "name": "@dream/protocol",
+  "version": "0.0.0",
+  "private": true,
+  "description": "What a Dream Host and its clients both need to interoperate: the Route table, request schemas, the Hub API's Operations, and the shapes that cross the wire.",
+  "type": "module",
+  "exports": {
+    "./*": "./src/*"
+  },
+  "dependencies": {
+    "croner": "^11.0.1",
+    "zod": "^4.6.5"
+  }
+}

@@ -1,6 +1,6 @@
+import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import { createStore } from "zustand/vanilla";
 import type { ChatConfig, ProjectConfig } from "@/types/ide";
-import { getProjectHostId } from "../../electron/shared/persisted-state-codec.js";
 import type {
   ApiClient,
   ChatQueueResponse,

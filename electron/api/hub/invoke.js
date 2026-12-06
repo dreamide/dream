@@ -3,8 +3,9 @@
 // so the same input gives the same answer. Its input is already checked
 // against the Operation's schema; what it names must be in the caller's
 // reach (host/auth/grants.js), checked here before it runs.
+
+import { hasScope } from "@dream/protocol/scopes.js";
 import { grantOf, reachesAll } from "../../host/auth/grants.js";
-import { hasScope } from "../../host/auth/scopes.js";
 
 /**
  * @param {ReturnType<typeof import("../../host/hub.js").createHub>} hub

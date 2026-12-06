@@ -1,14 +1,14 @@
-import { setFixtureDesktopApi } from "@/lib/electron";
-import type { DesktopApi } from "@/types/ide";
 import {
   createDesktopMethods,
   DESKTOP_METHODS,
   type DesktopMethod,
-} from "../../electron/shared/desktop-channels.js";
+} from "@dream/desktop-shared/desktop-channels.js";
+import { setFixtureDesktopApi } from "@/lib/electron";
+import type { DesktopApi } from "@/types/ide";
 
 // This bridge is installed before importing any feature modules. It replaces
 // even a real Electron preload on the fixture page and never calls IPC: it
-// is the same `window.dream` the preload builds (shared/desktop-channels.js),
+// is the same `window.dream` the preload builds (@dream/desktop-shared/desktop-channels.js),
 // over a transport that answers the few methods fixtures use.
 const screenshots = new Set<() => void>();
 const calls: { operation: string; value: unknown }[] = [];

@@ -2,12 +2,10 @@
 // and the cap every one of its turns runs under. A module of its own so
 // the stores can use it without loading the Bot service.
 
+import { CHAT_PERMISSION_MODES } from "@dream/protocol/chat-permissions.js";
+
 /** Who may run a Bot's turns, from least to most. */
-export const BOT_PERMISSION_LIMITS = Object.freeze([
-  "ask",
-  "auto-accept-edits",
-  "full-access",
-]);
+export const BOT_PERMISSION_LIMITS = CHAT_PERMISSION_MODES;
 
 export const DEFAULT_BOT_PERMISSION_LIMIT = "auto-accept-edits";
 

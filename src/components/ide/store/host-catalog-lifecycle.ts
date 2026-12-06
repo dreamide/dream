@@ -7,15 +7,16 @@
  * that this app speaks its protocol, and that its ids collide with no other
  * host's. A catalog that fails is never applied.
  */
-import type { CatalogResponse } from "@/lib/api-client";
-import { getClientPlatform } from "@/lib/connections/platform";
-import { LOCAL_HOST_ID } from "@/lib/host-routing";
+
 import {
   acceptHostDescriptor,
   findCatalogIdCollisions,
   listHostChoices,
-} from "../../../../electron/shared/host-connections.js";
-import { getProjectHostId } from "../../../../electron/shared/persisted-state-codec.js";
+} from "@dream/desktop-shared/host-connections.js";
+import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
+import type { CatalogResponse } from "@/lib/api-client";
+import { getClientPlatform } from "@/lib/connections/platform";
+import { LOCAL_HOST_ID } from "@/lib/host-routing";
 import { catalogBaselines } from "./catalog-baselines";
 import { rememberHostCapabilities } from "./host-capabilities";
 import { homeHostAccepted } from "./host-settings-sync";

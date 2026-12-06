@@ -4,7 +4,39 @@ import {
   constants as fsConstants,
 } from "node:fs";
 import { Readable } from "node:stream";
-import { HOST_ROUTES } from "../shared/host-routes.js";
+import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
+import {
+  projectDirectoryRequestSchema,
+  projectFileRequestSchema,
+  projectFilesRequestSchema,
+  projectFileWriteRequestSchema,
+  projectGitBranchDeletePreviewRequestSchema,
+  projectGitBranchDeleteRequestSchema,
+  projectGitBranchesRequestSchema,
+  projectGitCheckoutRequestSchema,
+  projectGitCommitMessageRequestSchema,
+  projectGitCommitRequestSchema,
+  projectGitCreatePullRequestSchema,
+  projectGitCreateWorktreeRequestSchema,
+  projectGitDiffRequestSchema,
+  projectGitFetchRequestSchema,
+  projectGitLogRequestSchema,
+  projectGitPullRequestDetailsRequestSchema,
+  projectGitPullRequestSchema,
+  projectGitPushPreviewRequestSchema,
+  projectGitPushRequestSchema,
+  projectGitRemoteUrlRequestSchema,
+  projectGitRevertAllRequestSchema,
+  projectGitRevertFileRequestSchema,
+  projectGitStatusRequestSchema,
+  projectGitWorktreeCleanupRequestSchema,
+  projectGitWorktreeCompareDiffRequestSchema,
+  projectGitWorktreeCompareRequestSchema,
+  projectGitWorktreeMergeRequestSchema,
+  projectGitWorktreesRequestSchema,
+  projectIconRequestSchema,
+  projectSearchRequestSchema,
+} from "@dream/protocol/schemas/project-git.js";
 import {
   commitProjectGitChanges,
   createProjectPullRequest,
@@ -38,38 +70,6 @@ import {
 } from "./project-git/files.js";
 import { generatedGitText } from "./project-git/generated-text.js";
 import { detectProjectIcon } from "./project-git/icons.js";
-import {
-  projectDirectoryRequestSchema,
-  projectFileRequestSchema,
-  projectFilesRequestSchema,
-  projectFileWriteRequestSchema,
-  projectGitBranchDeletePreviewRequestSchema,
-  projectGitBranchDeleteRequestSchema,
-  projectGitBranchesRequestSchema,
-  projectGitCheckoutRequestSchema,
-  projectGitCommitMessageRequestSchema,
-  projectGitCommitRequestSchema,
-  projectGitCreatePullRequestSchema,
-  projectGitCreateWorktreeRequestSchema,
-  projectGitDiffRequestSchema,
-  projectGitFetchRequestSchema,
-  projectGitLogRequestSchema,
-  projectGitPullRequestDetailsRequestSchema,
-  projectGitPullRequestSchema,
-  projectGitPushPreviewRequestSchema,
-  projectGitPushRequestSchema,
-  projectGitRemoteUrlRequestSchema,
-  projectGitRevertAllRequestSchema,
-  projectGitRevertFileRequestSchema,
-  projectGitStatusRequestSchema,
-  projectGitWorktreeCleanupRequestSchema,
-  projectGitWorktreeCompareDiffRequestSchema,
-  projectGitWorktreeCompareRequestSchema,
-  projectGitWorktreeMergeRequestSchema,
-  projectGitWorktreesRequestSchema,
-  projectIconRequestSchema,
-  projectSearchRequestSchema,
-} from "./project-git/schemas.js";
 import { searchProjectFiles } from "./project-git/search.js";
 import {
   compareProjectGitWorktree,

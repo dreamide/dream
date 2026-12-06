@@ -3,7 +3,7 @@ import {
   normalizeSparklesPaletteName,
   SPARKLES_PALETTE_ORDER,
   type SparklesPaletteName,
-} from "../../electron/shared/sparkles-palettes.js";
+} from "@dream/protocol/sparkles-palettes.js";
 
 export {
   DEFAULT_SPARKLES_PALETTE,

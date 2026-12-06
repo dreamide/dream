@@ -23,7 +23,7 @@
 // one session across models (`modelSwitchInSession`), how it forks (`fork`),
 // and whether tools are fixed when its session starts
 // (`toolsFixedAtSessionStart`).
-import { sessionToolSet } from "../../shared/agent-turn-contract.js";
+import { sessionToolSet } from "@dream/protocol/agent-turn-contract.js";
 import { serializeTurnMessage } from "./turn-prompt.js";
 
 const MAX_HANDOFF_CHARS = 32_000;

@@ -1,7 +1,7 @@
+import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import type { BrowserTabState, GitPanelTab, ProjectConfig } from "@/types/ide";
-import { getProjectHostId } from "../../../../electron/shared/persisted-state-codec.js";
 import { useBotOfProject } from "../bots/bot-catalog";
 import { useBotUnread } from "../bots/bot-inbox";
 import { useChatTurnOutcomes } from "../chat-turn-outcome";

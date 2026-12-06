@@ -1,3 +1,9 @@
+import {
+  ALL_PROVIDERS,
+  dedupeModels,
+  normalizeModelSpeed,
+  normalizeReasoningEffort,
+} from "@dream/protocol/model-selection.js";
 import type { ModelOption } from "@/lib/models";
 import type {
   AiProvider,
@@ -6,12 +12,6 @@ import type {
   ReasoningEffort,
   RightPanelView,
 } from "@/types/ide";
-import {
-  ALL_PROVIDERS,
-  dedupeModels,
-  normalizeModelSpeed,
-  normalizeReasoningEffort,
-} from "../../../electron/shared/model-selection.js";
 
 export {
   ALL_PROVIDERS,

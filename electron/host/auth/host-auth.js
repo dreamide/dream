@@ -37,6 +37,7 @@ import {
   randomBytes as cryptoRandomBytes,
   timingSafeEqual,
 } from "node:crypto";
+import { hasScope, normalizeScopes } from "@dream/protocol/scopes.js";
 import {
   DEFAULT_APP_GRANT,
   lowerCeiling,
@@ -44,7 +45,6 @@ import {
   parseCeiling,
   parseReach,
 } from "./grants.js";
-import { hasScope, normalizeScopes } from "./scopes.js";
 
 export const PAIRING_TTL_MS = 10 * 60_000;
 export const SESSION_IDLE_TTL_MS = 30 * 24 * 60 * 60_000;

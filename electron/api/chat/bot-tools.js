@@ -13,6 +13,14 @@
 //
 // `notify_user` is the only way a Bot reaches its user unasked: a run that
 // ends well raises no notification of its own (bot-notification-store.js).
+
+import {
+  BOT_SCHEDULE_KINDS,
+  BOT_SCHEDULE_MAX_INTERVAL_MINUTES,
+  BOT_SCHEDULE_MIN_INTERVAL_MINUTES,
+  BOT_SCHEDULE_MISSED_POLICIES,
+  BOT_SCHEDULE_PROMPT_MAX_LENGTH,
+} from "@dream/protocol/bot-schedule-times.js";
 import { z } from "zod";
 import {
   BOT_MEMORY_SUMMARY_MAX_CHARS,
@@ -29,13 +37,6 @@ import {
   BOT_NOTIFICATIONS_PER_HOUR,
 } from "../../host/bot-notification-store.js";
 import { capBotPermission } from "../../host/bot-permissions.js";
-import {
-  BOT_SCHEDULE_KINDS,
-  BOT_SCHEDULE_MAX_INTERVAL_MINUTES,
-  BOT_SCHEDULE_MIN_INTERVAL_MINUTES,
-  BOT_SCHEDULE_MISSED_POLICIES,
-  BOT_SCHEDULE_PROMPT_MAX_LENGTH,
-} from "../../shared/bot-schedule-times.js";
 
 /** The most enabled schedules a Bot may have made itself at once. */
 export const BOT_MADE_SCHEDULES_MAX = 10;

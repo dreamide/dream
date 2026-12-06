@@ -4,15 +4,13 @@
 import { mkdtempSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { encodePersistedState } from "@dream/desktop-shared/persisted-state-codec.js";
+import { createChatConfig } from "@dream/protocol/catalog-entries.js";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { createApiClient, createHttpTransport } from "@/lib/api-client";
 import { createProjectConfig, DEFAULT_SETTINGS } from "@/lib/ide-defaults";
 import type { ProjectConfig } from "@/types/ide";
 import { createHost } from "../../../../electron/host/index.js";
-import {
-  createChatConfig,
-  encodePersistedState,
-} from "../../../../electron/shared/persisted-state-codec.js";
 import { createCatalogSync } from "./catalog-sync";
 
 const TOKEN = "test-token";

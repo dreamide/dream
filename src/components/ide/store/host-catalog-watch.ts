@@ -5,10 +5,11 @@
  * and are skipped. A `reset` (the host restarted, or this window was away
  * too long) re-reads the host's catalog, after hydration if it comes first.
  */
+
+import { readAgentTurnEnding } from "@dream/protocol/agent-turn-contract.js";
 import { getCatalogEventsClient } from "@/lib/catalog-events";
 import type { ChatQueues } from "@/lib/chat-queue";
 import { CLIENT_ID } from "@/lib/client-id";
-import { readAgentTurnEnding } from "../../../../electron/shared/agent-turn-contract.js";
 import { botCatalog } from "../bots/bot-catalog";
 import { useBotInbox } from "../bots/bot-inbox";
 import { useBotSchedulesState } from "../bots/bot-schedules-state";

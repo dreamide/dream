@@ -1,3 +1,4 @@
+import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import {
   ArrowDown,
   ArrowUp,
@@ -31,7 +32,6 @@ import type {
   ProjectGitPullStrategy,
   ProjectWorktreeInfo,
 } from "@/types/ide";
-import { getProjectHostId } from "../../../../electron/shared/persisted-state-codec.js";
 import {
   type BranchPullRequest,
   getBranchActions,

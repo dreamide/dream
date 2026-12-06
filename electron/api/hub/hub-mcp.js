@@ -9,9 +9,10 @@
 // The list is the caller's: a tool its scope, or the reach of its Grant,
 // could never use is not offered. Stateless, JSON answers only: a GET,
 // which would open a stream, is answered 405.
+
+import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
+import { CLIENT_ID_HEADER } from "@dream/protocol/schemas/catalog.js";
 import { LOCAL_PRINCIPAL } from "../../host/auth/host-auth.js";
-import { HOST_ROUTES } from "../../shared/host-routes.js";
-import { CLIENT_ID_HEADER } from "../catalog-routes.js";
 import { createMcpRequestHandler, defineTool } from "../shared/mcp-handler.js";
 import { registerRoute } from "../shared/register-route.js";
 import { invokeOperation, offersOperation } from "./invoke.js";

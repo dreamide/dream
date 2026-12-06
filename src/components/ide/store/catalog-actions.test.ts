@@ -1,8 +1,8 @@
+import { createChatConfig } from "@dream/protocol/catalog-entries.js";
 import { expect, test, vi } from "vitest";
 import { createStore } from "zustand/vanilla";
 import { createProjectConfig, DEFAULT_SETTINGS } from "@/lib/ide-defaults";
 import type { ChatConfig, ProjectConfig } from "@/types/ide";
-import { createChatConfig } from "../../../../electron/shared/persisted-state-codec.js";
 import { createCatalogActions } from "./catalog-actions";
 import type { IdeState } from "./ide-store-types";
 import {

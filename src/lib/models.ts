@@ -1,4 +1,3 @@
-import type { ModelSpeed, ReasoningEffort } from "@/types/ide";
 import {
   createModelOption,
   dedupeModelOptions,
@@ -11,7 +10,8 @@ import {
   type ModelOption,
   normalizeModelSpeed,
   normalizeModelSpeedTiers,
-} from "../../electron/shared/model-options.js";
+} from "@dream/protocol/model-options.js";
+import type { ModelSpeed, ReasoningEffort } from "@/types/ide";
 
 export type { ModelSpeed, ReasoningEffort };
 // The model option rules are shared with the main process, which applies

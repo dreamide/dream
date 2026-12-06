@@ -1,5 +1,5 @@
 // What of the catalog one client is sent. A client names the Project kinds
-// it shows (shared/project-kinds.js) when it lists the catalog or opens the
+// it shows (@dream/protocol/project-kinds.js) when it lists the catalog or opens the
 // host socket, and is sent only the Projects of those kinds, their chats and
 // the events about them. A kind a client has no view for stays out of it,
 // so it can neither show nor rewrite it.
@@ -22,7 +22,7 @@ import {
   clientKindsOf,
   DEFAULT_CLIENT_KINDS,
   projectKindOf,
-} from "../shared/project-kinds.js";
+} from "@dream/protocol/project-kinds.js";
 import { grantReaches, reachesAll } from "./auth/grants.js";
 
 /**

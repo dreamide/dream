@@ -8,11 +8,12 @@
 // the chat back untitled does not erase it (catalog-store.js). It is written with
 // the run's Provider and model: a Provider's own title model when it has
 // one (`titleModel`), else a heuristic (api/chat/title.js).
+
+import { normalizeProjectPathKey } from "@dream/protocol/catalog-entries.js";
 import { generateChatTitle } from "../api/chat/title.js";
 import { deleteChatCheckpoints } from "../api/checkpoints/service.js";
 import { forgetProjectDirectory } from "../api/project-resources.js";
 import { getProvider } from "../api/providers/registry.js";
-import { normalizeProjectPathKey } from "../shared/persisted-state-codec.js";
 import { UNTITLED_CHAT } from "./hub-store.js";
 
 /** The text a run's message carries, for a title. */

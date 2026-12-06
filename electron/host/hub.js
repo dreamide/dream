@@ -12,6 +12,22 @@
 import { randomUUID } from "node:crypto";
 import { promises as fs, constants as fsConstants } from "node:fs";
 import path from "node:path";
+import {
+  createChatConfig,
+  normalizeProjectPathKey,
+} from "@dream/protocol/catalog-entries.js";
+import { DEFAULT_HOST_SETTINGS } from "@dream/protocol/host-settings.js";
+import {
+  getModelsForProvider,
+  isProviderEnabled,
+} from "@dream/protocol/model-selection.js";
+import {
+  BOT_KIND,
+  CHAT_KIND,
+  isProjectKind,
+  projectKindOf,
+} from "@dream/protocol/project-kinds.js";
+import { PROVIDER_IDS } from "@dream/protocol/provider-capabilities.js";
 import { resolveModelChoice } from "../api/chat/run-config.js";
 import {
   listProjectFiles,
@@ -30,22 +46,6 @@ import {
   listToolApprovals,
   resolveToolApproval,
 } from "../api/tool-approvals.js";
-import { DEFAULT_HOST_SETTINGS } from "../shared/host-settings.js";
-import {
-  getModelsForProvider,
-  isProviderEnabled,
-} from "../shared/model-selection.js";
-import {
-  createChatConfig,
-  normalizeProjectPathKey,
-} from "../shared/persisted-state-codec.js";
-import {
-  BOT_KIND,
-  CHAT_KIND,
-  isProjectKind,
-  projectKindOf,
-} from "../shared/project-kinds.js";
-import { PROVIDER_IDS } from "../shared/provider-capabilities.js";
 import { grantOf, grantReaches, reachesAll } from "./auth/grants.js";
 import {
   ChatFolderError,

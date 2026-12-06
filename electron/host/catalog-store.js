@@ -14,14 +14,14 @@ import {
   chatToRow,
   projectFromRow,
   projectToCatalogRow,
-} from "../shared/persisted-state-codec.js";
+} from "@dream/protocol/catalog-entries.js";
 import {
   CHAT_KIND,
   FOLDER_KIND,
   isBuiltInKind,
   isProjectKind,
   projectKindOf,
-} from "../shared/project-kinds.js";
+} from "@dream/protocol/project-kinds.js";
 import { readAppTokens } from "./auth/app-token-store.js";
 import { readDeviceSessions } from "./auth/session-store.js";
 import {
@@ -410,7 +410,7 @@ export function applyCatalogChanges(
         : project,
     );
     if (!row.id.trim() || !row.path) continue;
-    // A kind is a kind (shared/project-kinds.js); a record with none is a
+    // A kind is a kind (@dream/protocol/project-kinds.js); a record with none is a
     // standalone chat's, as rows saved before Bots are.
     const writtenKind = isRecord(row.metadata.standalone)
       ? row.metadata.standalone.kind

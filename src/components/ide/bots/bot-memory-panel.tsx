@@ -4,6 +4,8 @@
 // The Bot writes them with its own file tools, so clean files follow its
 // refreshes while unsaved drafts stay put; a save is refused when the Bot
 // changed the file since it was opened.
+
+import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import { Brain, FileText, Save, Search, TriangleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
 import {
@@ -20,7 +22,6 @@ import { Spinner } from "@/components/ui/spinner";
 import { ApiError, apiClient, getApiErrorMessage } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import type { ProjectConfig } from "@/types/ide";
-import { getProjectHostId } from "../../../../electron/shared/persisted-state-codec.js";
 import {
   type FileBuffer,
   type FileBufferAction,

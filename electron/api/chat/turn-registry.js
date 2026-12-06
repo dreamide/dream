@@ -20,7 +20,7 @@
 import { randomUUID } from "node:crypto";
 import { getTurnProviderFailure } from "./turn-execution.js";
 
-/** @typedef {import("../../shared/agent-turn-contract.js").AgentTurnEnding} AgentTurnEnding */
+/** @typedef {import("@dream/protocol/agent-turn-contract.js").AgentTurnEnding} AgentTurnEnding */
 
 export const TURN_ID_HEADER = "x-dream-turn-id";
 export const TURN_OFFSET_HEADER = "x-dream-turn-offset";

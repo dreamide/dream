@@ -10,6 +10,8 @@
  * is ignored. While generation may not run (the panel is hidden, its status
  * is not current, an agent is still writing) the message stays as it is.
  */
+
+import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
@@ -18,7 +20,6 @@ import type {
   ProjectGitStatusEntry,
   ProjectGitStatusResponse,
 } from "@/types/ide";
-import { getProjectHostId } from "../../../../electron/shared/persisted-state-codec.js";
 import {
   type CommitMessageRequest,
   cachedCommitMessage,

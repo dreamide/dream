@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { chatToRow } from "../shared/persisted-state-codec.js";
+import { chatToRow } from "@dream/protocol/catalog-entries.js";
 
 const permissionRank = { ask: 0, "auto-accept-edits": 1, "full-access": 2 };
 

@@ -9,11 +9,11 @@
 // stamped with the `origin` client that made it so that client can skip
 // its own echo.
 
-import { getPersistedStateDatabase } from "../persisted-state.js";
 import {
   projectFromRow,
   projectToCatalogRow,
-} from "../shared/persisted-state-codec.js";
+} from "@dream/protocol/catalog-entries.js";
+import { getPersistedStateDatabase } from "../persisted-state.js";
 import { catalogReads } from "./catalog-store.js";
 import { filterCatalogListing } from "./catalog-view.js";
 
