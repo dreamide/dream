@@ -38,16 +38,13 @@ written. The originals are in git history:
 - Forgetting a host takes three separate calls in `host-actions.ts` (catalog
   baselines, host socket client, connection supervisor). (was CBL-01,
   catalog-baselines.md)
-- Catalog event payloads are untyped: `CatalogEvent` is
-  `{ kind: string; [key: string]: unknown }`. (was CBL-01, catalog-baselines.md)
 - Chats waiting on an approval are not dropped from
   `hostAwaitingApprovalChatIds` when their project closes. (was DH-06,
   detached-host.md)
-- The host route table does not drive everything: response shapes are only
-  declared in the renderer's `api-client.ts` (the server has no response
-  schemas), which listener registers a route is still decided in the
-  registration code, and the desktop edge's server is not checked against the
-  table. (was ARC17-14, review-20261117.md)
+- The Host's route handlers are not checked against the Protocol's response
+  types (`packages/protocol/src/types/`): `electron/` is not type-checked, so a
+  handler can answer a shape its type does not describe, and the Protocol lock
+  would not notice. (what HUB-07 left of ARC17-14, host-hub.md)
 
 ## Hosts & desktop
 

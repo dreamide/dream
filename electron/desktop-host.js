@@ -48,7 +48,64 @@ import { isStateLockHeld, readStateLockRecord } from "./host/state-lock.js";
  * not answer to its host: not a host route (the route table does not list
  * it), the edge's catch-all in front of them.
  */
-const EDGE_FORWARD_ROUTE = Object.freeze({ method: "ALL", path: "/api/*" });
+export const EDGE_FORWARD_ROUTE = Object.freeze({
+  method: "ALL",
+  path: "/api/*",
+});
+
+/**
+ * The desktop edge's routes, in front of its host: the window's own browser
+ * tool calls and SSH hosts, a refusal of the host's shutdown, and every
+ * other `/api/*` path and the host socket forwarded to the host. Each is a
+ * row of the route table but the forwarding (EDGE_FORWARD_ROUTE).
+ * @param {import("hono").Hono} app
+ * @param {{
+ *   apiToken: string,
+ *   onEndpointError: () => void,
+ *   resolveEndpoint: () => Promise<unknown>,
+ *   resolveRemoteHost: (hostId: string) => unknown,
+ *   shutdownMessage: string,
+ * }} options
+ */
+export const registerEdgeRoutes = (
+  app,
+  {
+    apiToken,
+    onEndpointError,
+    resolveEndpoint,
+    resolveRemoteHost,
+    shutdownMessage,
+  },
+) => {
+  app.use("/api/*", async (c, next) => {
+    if (
+      c.req.path !== HOST_SOCKET_PATH &&
+      !isProxiedHostSocketPath(c.req.path) &&
+      c.req.header(API_SESSION_TOKEN_HEADER) !== apiToken
+    ) {
+      return c.text("Unauthorized", 401);
+    }
+    return next();
+  });
+  // These calls must execute in the process that owns the browser.
+  registerBrowserToolCallRoutes(app);
+  registerHostProxyRoutes(app, {
+    resolveHost: resolveRemoteHost,
+    upgradeWebSocket,
+  });
+  registerRoute(app, HOST_ROUTES.hostShutdown, (c) =>
+    c.text(shutdownMessage, 409),
+  );
+  // Everything else, and the host socket, to the host.
+  registerEndpointProxyRoutes(app, {
+    onEndpointError,
+    resolveEndpoint,
+    route: EDGE_FORWARD_ROUTE,
+    socketRoute: HOST_ROUTES.hostSocket,
+    targetPath: (c) => c.req.path,
+    upgradeWebSocket,
+  });
+};
 
 /** The host home of the desktop's own host, beside its database. */
 export const childHostHome = (stateDatabasePath) => `${stateDatabasePath}.host`;
@@ -252,33 +309,12 @@ function createHostAttachment({
       await verify();
       const app = new Hono();
       app.onError((error, c) => c.text(error.message, 503));
-      app.use("/api/*", async (c, next) => {
-        if (
-          c.req.path !== HOST_SOCKET_PATH &&
-          !isProxiedHostSocketPath(c.req.path) &&
-          c.req.header(API_SESSION_TOKEN_HEADER) !== apiToken
-        ) {
-          return c.text("Unauthorized", 401);
-        }
-        return next();
-      });
-      // These calls must execute in the process that owns the browser.
-      registerBrowserToolCallRoutes(app);
-      registerHostProxyRoutes(app, {
-        resolveHost: resolveRemoteHost,
-        upgradeWebSocket,
-      });
-      registerRoute(app, HOST_ROUTES.hostShutdown, (c) =>
-        c.text(shutdownMessage, 409),
-      );
-      // Everything else, and the host socket, to the host.
-      registerEndpointProxyRoutes(app, {
+      registerEdgeRoutes(app, {
+        apiToken,
         onEndpointError: invalidateVerified,
         resolveEndpoint: () => verify(),
-        route: EDGE_FORWARD_ROUTE,
-        socketRoute: HOST_ROUTES.hostSocket,
-        targetPath: (c) => c.req.path,
-        upgradeWebSocket,
+        resolveRemoteHost,
+        shutdownMessage,
       });
       server = await serveApp(app, { hostname: "127.0.0.1", port });
       return server.port;

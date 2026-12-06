@@ -18,7 +18,8 @@
  */
 
 import { HOST_SETTING_KEYS } from "@dream/protocol/host-settings.js";
-import { apiClient, type HostSettingsResponse } from "@/lib/api-client";
+import type { HostSettingsResponse } from "@dream/protocol/types/host-settings.js";
+import { apiClient } from "@/lib/api-client";
 import { getCatalogEventsClient } from "@/lib/catalog-events";
 import { CLIENT_ID } from "@/lib/client-id";
 import { getClientPlatform } from "@/lib/connections/platform";

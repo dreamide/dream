@@ -1,13 +1,14 @@
+import type { HostSocketToHost } from "@dream/protocol/types/host-socket.js";
 import { expect, test } from "vitest";
 import {
   type BrowserToolCall,
   createHostBrowserRelay,
 } from "./host-browser-relay";
-import type { HostSocketChannel, HostSocketMessage } from "./host-socket";
+import type { HostSocketChannel } from "./host-socket";
 
 const createSocket = () => {
   let channel: HostSocketChannel | null = null;
-  const sent: HostSocketMessage[] = [];
+  const sent: HostSocketToHost[] = [];
   return {
     get channel() {
       if (!channel) throw new Error("No channel registered.");
@@ -19,7 +20,7 @@ const createSocket = () => {
         channel = null;
       };
     },
-    send: (message: HostSocketMessage) => {
+    send: (message: HostSocketToHost) => {
       sent.push(message);
     },
     sent,

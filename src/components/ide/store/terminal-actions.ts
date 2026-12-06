@@ -1,4 +1,5 @@
 import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
+import { TERMINAL_CHANNEL } from "@dream/protocol/host-socket-messages.js";
 import { getDesktopApi } from "@/lib/electron";
 import { LOCAL_HOST_ID } from "@/lib/host-routing";
 import { getHostSocketClient, type HostSocketClient } from "@/lib/host-socket";
@@ -427,7 +428,7 @@ export const createTerminalSessionOwner = (
         const key = JSON.stringify(state.projects.map((project) => project.id));
         if (key === known) return;
         known = key;
-        localHostSocket().send({ channel: "terminal", type: "discover" });
+        localHostSocket().send({ channel: TERMINAL_CHANNEL, type: "discover" });
       };
       discover();
       return subscribe(discover);

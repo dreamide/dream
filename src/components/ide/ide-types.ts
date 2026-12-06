@@ -4,14 +4,24 @@ import {
   normalizeModelSpeed,
   normalizeReasoningEffort,
 } from "@dream/protocol/model-selection.js";
+import type {
+  ModelFetchSource,
+  ProviderModelFetchResult,
+  ProviderModelsResponse,
+} from "@dream/protocol/types/providers.js";
 import type { ModelOption } from "@/lib/models";
 import type {
-  AiProvider,
   GitPanelTab,
   ModelSpeed,
   ReasoningEffort,
   RightPanelView,
 } from "@/types/ide";
+
+export type {
+  ModelFetchSource,
+  ProviderModelFetchResult,
+  ProviderModelsResponse,
+};
 
 export {
   ALL_PROVIDERS,
@@ -38,23 +48,6 @@ export const createProjectTerminalSessionId = (projectId: string): string =>
 export const getBrowserTerminalSessionId = (projectId: string): string =>
   `__browser_terminal__:${projectId}`;
 export const TERMINAL_MIN_HEIGHT_PX = 48;
-
-export type ModelFetchSource = "cli" | "unavailable";
-
-export interface ProviderModelFetchResult {
-  installed: boolean;
-  models: ModelOption[];
-  source: ModelFetchSource;
-  error?: string;
-  version?: string | null;
-}
-
-/** What a model fetch answers: each provider it fetched, and when. */
-export type ProviderModelsResponse = Partial<
-  Record<AiProvider, ProviderModelFetchResult>
-> & {
-  fetchedAt: string;
-};
 
 export type CliUpgradeResult =
   /** The updater ran and the CLI now reports the latest version. */

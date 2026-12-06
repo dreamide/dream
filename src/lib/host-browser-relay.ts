@@ -6,9 +6,16 @@
  * every change), runs each call the host sends on its own browser (through
  * the local API, where the browser bridge lives) and sends back the result.
  */
+import { BROWSER_CHANNEL } from "@dream/protocol/host-socket-messages.js";
+import type {
+  BrowserCursor,
+  BrowserErrorMessage,
+  BrowserProjectsMessage,
+  BrowserResultMessage,
+} from "@dream/protocol/types/host-socket.js";
 import type { HostSocketClient, HostSocketMessage } from "./host-socket";
 
-export const BROWSER_CHANNEL = "browser";
+export { BROWSER_CHANNEL };
 
 export interface BrowserToolCall {
   projectId: string;
@@ -47,8 +54,12 @@ export const createHostBrowserRelay = ({
   let told: string | null = null;
   const keyOf = (ids: string[]) => [...ids].sort().join("\n");
 
-  const reply = (message: Omit<HostSocketMessage, "channel">) =>
-    socket.send({ channel: BROWSER_CHANNEL, ...message } as HostSocketMessage);
+  const reply = (
+    message:
+      | BrowserResultMessage
+      | BrowserErrorMessage
+      | BrowserProjectsMessage,
+  ) => socket.send(message);
 
   const receive = (message: HostSocketMessage) => {
     if (message.type !== "call" || typeof message.id !== "string") return;
@@ -63,6 +74,7 @@ export const createHostBrowserRelay = ({
 
     if (!getProjectIds().includes(projectId)) {
       reply({
+        channel: BROWSER_CHANNEL,
         id,
         message: "This Dream window no longer has the project open.",
         type: "error",
@@ -70,14 +82,20 @@ export const createHostBrowserRelay = ({
       return;
     }
     runTool({ args, projectId, tool }).then(
-      (result) => reply({ id, result, type: "result" }),
+      (result) =>
+        reply({ channel: BROWSER_CHANNEL, id, result, type: "result" }),
       (error: unknown) =>
-        reply({ id, message: describeError(error), type: "error" }),
+        reply({
+          channel: BROWSER_CHANNEL,
+          id,
+          message: describeError(error),
+          type: "error",
+        }),
     );
   };
 
   const unregister = socket.register({
-    cursor: () => {
+    cursor: (): BrowserCursor => {
       const projectIds = getProjectIds();
       told = keyOf(projectIds);
       return { projectIds };
@@ -92,7 +110,7 @@ export const createHostBrowserRelay = ({
       const key = keyOf(projectIds);
       if (key === told) return;
       told = key;
-      reply({ projectIds, type: "projects" });
+      reply({ channel: BROWSER_CHANNEL, projectIds, type: "projects" });
     },
     stop() {
       unregister();

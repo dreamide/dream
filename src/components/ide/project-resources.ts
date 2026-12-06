@@ -13,6 +13,10 @@ import {
   narrowGitStatus,
   SUMMARY_GIT_STATUS_DETAIL,
 } from "@dream/protocol/git-changes.js";
+import type {
+  ProjectFileReadResponse,
+  ProjectFilesResponse,
+} from "@dream/protocol/types/project-files.js";
 import {
   createContext,
   useCallback,
@@ -22,12 +26,7 @@ import {
   useRef,
   useSyncExternalStore,
 } from "react";
-import {
-  type ApiRequestOf,
-  apiClient,
-  type ProjectFileReadResponse,
-  type ProjectFilesResponse,
-} from "@/lib/api-client";
+import { type ApiRequestOf, apiClient } from "@/lib/api-client";
 import { resolveRequestHost } from "@/lib/host-routing";
 import {
   createProjectResourceCache,

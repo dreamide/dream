@@ -193,6 +193,13 @@ Chat run, offered only in that turn's own scope
 (`electron/api/chat/delegation.js`) and reaching its Chat and the tasks it
 delegated. A Host that has them says `hub-api` among its capabilities.
 
+The Hub API holds still within `/api/v1`: an Operation may accept more (a
+new optional input field, or one it no longer requires), answer more (a
+new output field, or one it now always sends) and be offered over MCP too,
+and nothing else; it is not removed, renamed, moved or narrowed. The
+**Protocol lock** refuses anything more, so a change an app could not
+survive is a new Operation instead.
+
 **Chat housekeeping** (`electron/host/chat-housekeeping.js`) is the chat
 work the Host finishes itself, whichever client started the run: a new
 chat's title, written from its first message with the run's Provider and
@@ -544,7 +551,24 @@ rows a client writes and the entries a Host answers with). Plain ES modules
 with no Node built-in, no browser global, no React and no import from
 outside the package (`scripts/package-boundaries.test.js`). The renderer
 reaches a Host only through it: nothing under `src/` that ships imports
-from `electron/`.
+from `electron/`. Its route responses, catalog events and host socket
+messages are TypeScript types in `types/`, imported as types only; a field
+whose shape is another library's (a parsed diff, an AI SDK message) is a
+type parameter the client fills in. The catalog event kinds
+(`catalog-events.js`) and each socket channel's messages
+(`host-socket-messages.js`) are also lists, which a Host publishes nothing
+outside of and a client ignores anything outside of.
+
+The **Protocol lock** (`packages/protocol/protocol-lock.json`, written by
+`pnpm protocol:lock` from `scripts/protocol-lock.mjs`) is the Protocol as
+released: the version and capabilities, every route by method and path,
+every Hub API Operation's binding and input and output JSON Schema, every
+request schema, the event kinds, the socket messages and every type, without
+descriptions or comments. A test fails while the code differs from it and
+says what each difference needs: something an older peer can ignore needs a
+new capability (or a raised version), anything else a raised
+`HOST_PROTOCOL_VERSION`, and a Hub API change other than gaining optional
+input or output is refused.
 
 The **desktop's shared code** (`packages/desktop-shared`,
 `@dream/desktop-shared`) is what the renderer and the desktop's own process
@@ -890,8 +914,11 @@ baseline only when this client forgets the host.
 
 The one live connection between a client and a host, carrying every kind
 of traffic as channels: terminal output and input, host catalog changes,
-and its own resume. A client that reconnects says where each channel
-stopped and gets only what it missed.
+agents' browser tool calls, and its own resume. A client that reconnects
+says where each channel stopped and gets only what it missed. The channels
+and their messages are the Protocol's (`host-socket-messages.js`,
+`types/host-socket.ts`); either side drops a channel or message type it
+does not know.
 
 ## Host runtime
 

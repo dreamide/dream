@@ -10,7 +10,8 @@
 // opened (electron/host/hub.js); this window takes the Project it answers.
 
 import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
-import { ApiError, apiClient, type HubProject } from "@/lib/api-client";
+import type { HubProject } from "@dream/protocol/types/hub.js";
+import { ApiError, apiClient } from "@/lib/api-client";
 import type {
   ProjectConfig,
   ProjectGitWorktreeCleanupResponse,

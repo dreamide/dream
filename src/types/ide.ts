@@ -5,10 +5,138 @@ import type {
   ReasoningEffort,
 } from "@dream/protocol/model-selection.js";
 import type { AiProvider } from "@dream/protocol/provider-capabilities.js";
+import type {
+  BotMcpServer,
+  BotNotification,
+  BotPermissionLimit,
+  BotRecord,
+  BotRun,
+  BotSchedule,
+  BotScheduleKind,
+} from "@dream/protocol/types/bots.js";
+import type {
+  CheckpointChangeEntry,
+  CheckpointChangeStatus,
+  CheckpointChangesResponse,
+  CheckpointRestoreResponse,
+  CheckpointRestoreResult,
+  CheckpointDiffResponse as ProtocolCheckpointDiffResponse,
+} from "@dream/protocol/types/checkpoints.js";
+import type { HostDescriptor } from "@dream/protocol/types/host.js";
+import type {
+  McpServerConfig,
+  McpServerTransport,
+} from "@dream/protocol/types/mcp-servers.js";
+import type {
+  ProjectGitBranchDeleteBlock,
+  ProjectGitBranchDeletePreview,
+  ProjectGitBranchDeleteResponse,
+  ProjectGitBranchEntry,
+  ProjectGitBranchesResponse,
+  ProjectGitChangeStatus,
+  ProjectGitCheckoutResponse,
+  ProjectGitCommitMessageResponse,
+  ProjectGitCommitResponse,
+  ProjectGitCreatePrResponse,
+  ProjectGitCreateWorktreeResponse,
+  ProjectGitLogCommit,
+  ProjectGitLogResponse,
+  ProjectGitPullRequest,
+  ProjectGitPullRequestDetailsResponse,
+  ProjectGitPullResponse,
+  ProjectGitPullStrategy,
+  ProjectGitPushPreviewCommit,
+  ProjectGitPushPreviewResponse,
+  ProjectGitPushResponse,
+  ProjectGitStatusEntry,
+  ProjectGitStatusResponse,
+  ProjectGitWorktreeCleanupResponse,
+  ProjectGitWorktreeCompareResponse,
+  ProjectGitWorktreeInfo,
+  ProjectGitWorktreeMergeResponse,
+  ProjectGitWorktreesResponse,
+  ProjectGitDiffResponse as ProtocolProjectGitDiffResponse,
+} from "@dream/protocol/types/project-git.js";
+import type {
+  AgentCommand,
+  ProviderCommandsResponse,
+  ProviderSkill,
+  ProviderSkillScope,
+  ProviderSkillsResponse,
+} from "@dream/protocol/types/providers.js";
+import type {
+  TerminalDataEvent,
+  TerminalOutputAcknowledgment,
+  TerminalOutputDiagnostics,
+  TerminalShellOption,
+  TerminalStatusEvent,
+} from "@dream/protocol/types/terminals.js";
 import type { FileDiffMetadata } from "@pierre/diffs/react";
 import type { UIMessage } from "ai";
 import type { AppLocale } from "@/i18n/config";
 import type { SparklesPaletteName } from "@/lib/sparkles-palettes";
+
+export type {
+  AgentCommand,
+  BotMcpServer,
+  BotNotification,
+  BotPermissionLimit,
+  BotRecord,
+  BotRun,
+  BotSchedule,
+  BotScheduleKind,
+  CheckpointChangeEntry,
+  CheckpointChangeStatus,
+  CheckpointChangesResponse,
+  CheckpointRestoreResponse,
+  CheckpointRestoreResult,
+  HostDescriptor,
+  McpServerConfig,
+  McpServerTransport,
+  ProjectGitBranchDeleteBlock,
+  ProjectGitBranchDeletePreview,
+  ProjectGitBranchDeleteResponse,
+  ProjectGitBranchEntry,
+  ProjectGitBranchesResponse,
+  ProjectGitChangeStatus,
+  ProjectGitCheckoutResponse,
+  ProjectGitCommitMessageResponse,
+  ProjectGitCommitResponse,
+  ProjectGitCreatePrResponse,
+  ProjectGitCreateWorktreeResponse,
+  ProjectGitLogCommit,
+  ProjectGitLogResponse,
+  ProjectGitPullRequest,
+  ProjectGitPullRequestDetailsResponse,
+  ProjectGitPullResponse,
+  ProjectGitPullStrategy,
+  ProjectGitPushPreviewCommit,
+  ProjectGitPushPreviewResponse,
+  ProjectGitPushResponse,
+  ProjectGitStatusEntry,
+  ProjectGitStatusResponse,
+  ProjectGitWorktreeCleanupResponse,
+  ProjectGitWorktreeCompareResponse,
+  ProjectGitWorktreeInfo,
+  ProjectGitWorktreeMergeResponse,
+  ProjectGitWorktreesResponse,
+  ProviderCommandsResponse,
+  ProviderSkill,
+  ProviderSkillScope,
+  ProviderSkillsResponse,
+  TerminalDataEvent,
+  TerminalOutputAcknowledgment,
+  TerminalOutputDiagnostics,
+  TerminalShellOption,
+  TerminalStatusEvent,
+};
+
+/** A file's diff, parsed by `@pierre/diffs`. */
+export type ProjectGitDiffResponse =
+  ProtocolProjectGitDiffResponse<FileDiffMetadata>;
+/** A file's change since a checkpoint, parsed by `@pierre/diffs`. */
+export type CheckpointDiffResponse =
+  ProtocolCheckpointDiffResponse<FileDiffMetadata>;
 
 export type {
   AiProvider,
@@ -74,69 +202,6 @@ export interface ChatConfig {
   sparklesPalette: SparklesPaletteName;
 }
 
-export type ProviderSkillScope =
-  | "project"
-  | "user"
-  | "system"
-  | "plugin"
-  | "admin";
-
-/**
- * An Agent Skill (SKILL.md folder) or legacy command file that the selected
- * provider can invoke. Discovered by the main process the same way each
- * provider CLI discovers it; Dream never loads the skill body itself.
- */
-export interface ProviderSkill {
-  argumentHint?: string;
-  description: string;
-  directory: string;
-  displayName?: string;
-  enabled: boolean;
-  kind: "skill" | "command";
-  name: string;
-  path: string;
-  pluginId?: string;
-  provider: AiProvider;
-  scope: ProviderSkillScope;
-  shortDescription?: string;
-  /** Where the provider found it: claude, codex, agents, opencode. */
-  source: string;
-  /**
-   * The provider does not load this skill itself (a `.agents/skills` skill
-   * listed for Claude Code): a mention points the agent at its SKILL.md.
-   */
-  readByPath?: true;
-  /** `user-invocable: false`: the model may use it, but it is hidden from menus. */
-  userInvocable?: false;
-  /** `disable-model-invocation`: only runs when the user mentions it. */
-  userInvocationOnly?: true;
-}
-
-export interface ProviderSkillsResponse {
-  errors: string[];
-  provider: AiProvider;
-  skills: ProviderSkill[];
-}
-
-/**
- * A command the provider's agent runs itself, sent as a message whose first
- * token is `/name` (electron/api/commands/index.js). `source` is "builtin"
- * only where the provider marks its own.
- */
-export interface AgentCommand {
-  aliases: string[];
-  argumentHint: string;
-  description: string;
-  name: string;
-  source: "builtin" | "custom";
-}
-
-export interface ProviderCommandsResponse {
-  commands: AgentCommand[];
-  errors: string[];
-  provider: AiProvider;
-}
-
 export interface StashItem {
   createdAt: string;
   id: string;
@@ -191,111 +256,6 @@ export interface ProjectConfig {
    * or a Bot's home (`~/.dream/bots`).
    */
   standalone: ProjectStandaloneInfo | null;
-}
-
-/** How far a Bot's turns may act without asking, at most. */
-export type BotPermissionLimit = "ask" | "auto-accept-edits" | "full-access";
-
-/** A Bot's MCP server as clients see it: its secrets' names, not values. */
-export interface BotMcpServer extends McpServerConfig {
-  envKeys: string[];
-  headerKeys: string[];
-}
-
-/**
- * A Bot as its Host's catalog shares it (GLOSSARY.md, Bot). Its Project is
- * the standalone project of kind `bot` named by `projectId`.
- */
-export interface BotRecord {
-  id: string;
-  projectId: string;
-  homeChatId: string;
-  name: string;
-  avatar: { color?: string; emoji?: string; image?: string };
-  provider: AiProvider;
-  model: string;
-  modelSpeed: ModelSpeed;
-  reasoningEffort: ReasoningEffort | null;
-  permissionLimit: BotPermissionLimit;
-  mcpServers: BotMcpServer[];
-  createdAt: string;
-  updatedAt: string;
-}
-
-export type BotScheduleKind = "cron" | "interval" | "once";
-
-/** When a Bot works on its own (electron/host/bot-scheduler.js). */
-export interface BotSchedule {
-  id: string;
-  botId: string;
-  kind: BotScheduleKind;
-  /** A cron expression, minutes for an interval, or an ISO time. */
-  spec: string;
-  timezone: string;
-  prompt: string;
-  enabled: boolean;
-  nextRunAt: string | null;
-  lastRunAt: string | null;
-  missedPolicy: "run-once" | "skip";
-  createdBy: "user" | "bot";
-  createdAt: string;
-  updatedAt: string;
-}
-
-/** One time a Bot worked on its own, or was due to and did not. */
-export interface BotRun {
-  id: string;
-  botId: string;
-  scheduleId: string | null;
-  chatId: string | null;
-  runId: string | null;
-  trigger: "schedule" | "manual";
-  scheduledFor: string | null;
-  firedAt: string;
-  status: string;
-  reason: string | null;
-  notified: boolean;
-  pinned: boolean;
-  /** What it was asked: its chat's title, or its schedule's prompt. */
-  title: string | null;
-  /** When its Chat run ended, once it has. */
-  finishedAt: string | null;
-}
-
-/**
- * What a Bot told its user (electron/host/bot-notification-store.js): a
- * message it sent, or a run of its that failed or waits on an approval.
- */
-export interface BotNotification {
-  id: string;
-  botId: string;
-  /** The Bot run it is about, if any. */
-  runId: string | null;
-  /** The chat it opens, if it still exists. */
-  chatId: string | null;
-  kind: "message" | "failed" | "approval";
-  /** The message's headline; for a run, what the run was asked. */
-  title: string;
-  /** The message's details; for a failed run, why. */
-  body: string;
-  urgency: "low" | "normal" | "high";
-  createdAt: string;
-  readAt: string | null;
-}
-
-export type McpServerTransport = "stdio" | "http" | "sse";
-
-export interface McpServerConfig {
-  id: string;
-  name: string;
-  transport: McpServerTransport;
-  command: string;
-  args: string[];
-  env: Record<string, string>;
-  url: string;
-  headers: Record<string, string>;
-  enabled: boolean;
-  createdAt: string;
 }
 
 export interface ProjectIconInfo {
@@ -434,24 +394,6 @@ export interface SshHostConfig {
   label: string;
   /** What you would type after `ssh`: an ~/.ssh/config alias or user@host. */
   target: string;
-}
-
-/**
- * Who a host is and what it speaks, as it describes itself (listed with
- * its catalog): its persistent identity and protocol. No paths, no
- * credentials. Hosts older than identities list none.
- */
-export interface HostDescriptor {
-  /** The host's persistent id, the same through any route and restart. */
-  hostId: string;
-  /** `SHA256:` and the digest of `publicKey`, as ssh prints keys. */
-  fingerprint: string;
-  /** The host's Ed25519 public key (SPKI DER, base64). */
-  publicKey: string;
-  hostProtocolVersion: number;
-  capabilities: string[];
-  /** The app version the host was built from. */
-  version: string | null;
 }
 
 /** One way this client reaches a host. */
@@ -597,44 +539,6 @@ export interface PersistedIdeState {
   messagesByChatId: Record<string, UIMessage[]>;
 }
 
-export interface TerminalDataEvent {
-  /** The terminal session (one project can have several). */
-  sessionId: string;
-  chunk: string;
-  generation?: string;
-  sequence?: number;
-}
-
-export interface TerminalOutputAcknowledgment {
-  /** The terminal session (one project can have several). */
-  sessionId: string;
-  generation: string;
-  sequence: number;
-}
-
-export interface TerminalOutputDiagnostics {
-  /** The terminal session (one project can have several). */
-  sessionId: string;
-  outstanding: number;
-  queued: number;
-  pendingBatches: number;
-  paused: boolean;
-  peakOutstanding: number;
-  maxAcknowledgmentMs: number;
-  pauseDurationMs: number;
-}
-
-export interface TerminalStatusEvent {
-  /** The terminal session (one project can have several). */
-  sessionId: string;
-  status: "running" | "stopped";
-  transport?: "pty" | "pipe";
-  shell?: string;
-  pid?: number;
-  code?: number | null;
-  signal?: NodeJS.Signals | null;
-}
-
 export interface BrowserErrorEvent {
   projectId?: string;
   tabId?: string;
@@ -732,342 +636,17 @@ export interface UpdateStatusEvent {
   updateVersion: string | null;
 }
 
-export type ProjectGitChangeStatus =
-  | "modified"
-  | "added"
-  | "renamed"
-  | "copied"
-  | "deleted"
-  | "untracked";
-
-export interface ProjectGitStatusEntry {
-  addedLines: number;
-  path: string;
-  previousPath: string | null;
-  removedLines: number;
-  staged: boolean;
-  status: ProjectGitChangeStatus;
-  unstaged: boolean;
-}
-
-export interface ProjectGitStatusResponse {
-  addedLines: number;
-  aheadCount: number;
-  baseBranch: string | null;
-  branch: string | null;
-  changes: ProjectGitStatusEntry[];
-  behindCount: number;
-  fileCount: number;
-  hasStagedChanges: boolean;
-  hasUnstagedChanges: boolean;
-  isRepo: boolean;
-  remoteName: string | null;
-  removedLines: number;
-  repoRoot: string | null;
-  stagedCount: number;
-  unstagedCount: number;
-  upstreamBranch: string | null;
-}
-
-/** Why a listed branch cannot be deleted from where it is listed. */
-export type ProjectGitBranchDeleteBlock = "base" | "current" | "main-checkout";
-
-export interface ProjectGitBranchEntry {
-  /** The worktree that has the branch checked out, if any. */
-  checkedOutAt: string | null;
-  current: boolean;
-  deleteBlockedReason: ProjectGitBranchDeleteBlock | null;
-  name: string;
-}
-
-export interface ProjectGitBranchesResponse {
-  branches: ProjectGitBranchEntry[];
-  currentBranch: string | null;
-  isRepo: boolean;
-  repoRoot: string | null;
-}
-
-export interface ProjectGitCheckoutResponse extends ProjectGitBranchesResponse {
-  created: boolean;
-}
-
-export interface ProjectGitBranchDeleteResponse
-  extends ProjectGitBranchesResponse {
-  deleted: string;
-}
-
-/** What deleting a branch would cost, and what stands in its way. */
-export interface ProjectGitBranchDeletePreview {
-  baseBranch: string | null;
-  blockedReason: ProjectGitBranchDeleteBlock | null;
-  branch: string;
-  /** The worktree that would have to go with the branch, if any. */
-  checkedOutAt: string | null;
-  /** Sent back as the confirmed head to delete an unmerged branch. */
-  head: string | null;
-  /** Commits that are in neither the base branch nor on any remote. */
-  localOnlyCount: number | null;
-  pullRequest: ProjectGitPullRequest | null;
-  /** Commits not in the base branch; null when there is none to compare. */
-  unmergedCount: number | null;
-}
-
-export interface ProjectGitWorktreeInfo {
-  appManaged: boolean;
-  bare: boolean;
-  branch: string | null;
-  commit: string | null;
-  detached: boolean;
-  locked: boolean;
-  path: string;
-  prunable: boolean;
-}
-
-export interface ProjectGitWorktreesResponse {
-  isRepo: boolean;
-  mainWorktreePath: string | null;
-  repoRoot: string | null;
-  worktrees: ProjectGitWorktreeInfo[];
-}
-
-export interface ProjectGitCreateWorktreeResponse {
-  baseRef: string | null;
-  branch: string;
-  mainWorktreePath: string;
-  path: string;
-  repoRoot: string;
-}
-
-/** A pull request GitHub has for a branch, as `gh` reports it. */
-export interface ProjectGitPullRequest {
-  isDraft: boolean;
-  mergedAt: string | null;
-  number: number;
-  state: "open" | "closed" | "merged";
-  url: string;
-}
-
-export interface ProjectGitWorktreeCompareResponse {
-  aheadCount: number;
-  baseBranch: string;
-  baseExistsLocally: boolean;
-  behindCount: number;
-  branch: string;
-  commits: ProjectGitPushPreviewCommit[];
-  compareRef: string;
-  files: ProjectGitStatusEntry[];
-  ghAvailable: boolean;
-  mainBranch: string | null;
-  mainClean: boolean;
-  mainDirtyCount: number;
-  mainInProgressOperation: boolean;
-  mainWorktreePath: string;
-  mergeBase: string | null;
-  /** The branch's pull request, when GitHub knows of one (needs `gh`). */
-  pullRequest: ProjectGitPullRequest | null;
-  remoteName: string | null;
-  totalCommits: number;
-  truncated: boolean;
-  upstreamBranch: string | null;
-  worktreePath: string;
-  worktreeStatus: ProjectGitStatusResponse;
-}
-
-export type ProjectGitWorktreeMergeResponse =
-  | {
-      baseBranch: string;
-      branch: string;
-      fastForward: boolean;
-      mainWorktreePath: string;
-      mergeCommit: string;
-      previousMainBranch: string | null;
-      status: "merged";
-    }
-  | {
-      baseBranch: string;
-      branch: string;
-      conflictingFiles: string[];
-      mainWorktreePath: string;
-      previousMainBranch: string | null;
-      status: "conflict";
-    };
-
-export interface ProjectGitWorktreeCleanupResponse {
-  branch: string | null;
-  branchDeleted: boolean;
-  branchDeleteError: string | null;
-  path: string;
-  pruned: boolean;
-  removed: true;
-}
-
-export interface ProjectGitDiffResponse {
-  branch: string | null;
-  diff: string;
-  filePath: string;
-  parsedDiff: FileDiffMetadata | null;
-  previousPath: string | null;
-  status: ProjectGitChangeStatus;
-}
-
-export type CheckpointChangeStatus =
-  | "added"
-  | "modified"
-  | "deleted"
-  | "renamed";
-
-export interface CheckpointChangeEntry {
-  additions: number;
-  binary: boolean;
-  deletions: number;
-  filePath: string;
-  modifiedSince: boolean;
-  previousPath: string | null;
-  status: CheckpointChangeStatus;
-}
-
-export interface CheckpointChangesResponse {
-  complete: boolean;
-  files: CheckpointChangeEntry[];
-}
-
-export interface CheckpointDiffResponse {
-  binary: boolean;
-  diff: string;
-  filePath: string;
-  parsedDiff: FileDiffMetadata | null;
-  previousPath: string | null;
-  status: CheckpointChangeStatus;
-}
-
 export type CheckpointRestoreMode = "merge" | "overwrite";
-
-export interface CheckpointRestoreResult {
-  filePath: string;
-  message: string | null;
-  status: "restored" | "conflict" | "error";
-}
-
-export interface CheckpointRestoreResponse {
-  results: CheckpointRestoreResult[];
-}
-
-export interface ProjectGitCommitResponse {
-  commitHash: string | null;
-  commitMessage: string;
-  committed: boolean;
-  status: ProjectGitStatusResponse;
-}
-
-export interface ProjectGitCommitMessageResponse {
-  commitMessage: string;
-}
-
-export interface ProjectGitPushPreviewCommit {
-  authorDate: string;
-  authorName: string;
-  hash: string;
-  shortHash: string;
-  subject: string;
-}
-
-export interface ProjectGitLogCommit {
-  authorDate: string;
-  authorEmail: string;
-  authorName: string;
-  hash: string;
-  /** Parent hashes, first parent first; two or more for a merge. */
-  parents: string[];
-  refs: string[];
-  shortHash: string;
-  subject: string;
-}
-
-export interface ProjectGitLogResponse {
-  commits: ProjectGitLogCommit[];
-  hasMore: boolean;
-}
-
-export interface ProjectGitPushPreviewResponse {
-  aheadCount: number;
-  baseRef: string | null;
-  behindCount: number;
-  branch: string;
-  commits: ProjectGitPushPreviewCommit[];
-  remoteName: string | null;
-  target: string;
-  totalCommits: number;
-  truncated: boolean;
-  upstreamBranch: string | null;
-}
-
-export type ProjectGitPullResponse =
-  | {
-      /** Absent from older hosts, which only fast-forward. */
-      status?: "pulled";
-      commitCount: number;
-      upstreamBranch: string;
-      /** A merge commit joined local and remote work that had diverged. */
-      merged?: boolean;
-      /** Local work that had diverged was replayed on the remote branch. */
-      rebased?: boolean;
-      /**
-       * The commits the pull brought in, newest first and capped like the push
-       * preview, and the files they changed. Absent from older hosts.
-       */
-      commits?: ProjectGitPushPreviewCommit[];
-      files?: ProjectGitStatusEntry[];
-      truncated?: boolean;
-    }
-  | {
-      /** The merge or rebase conflicted and was aborted; nothing changed. */
-      status: "conflict";
-      commitCount: 0;
-      upstreamBranch: string;
-      conflictingFiles: string[];
-      /** The strategy that conflicted. Absent from older hosts, which merge. */
-      strategy?: ProjectGitPullStrategy;
-    };
-
-/** How a pull joins diverged work: merge, merge favouring a side, or rebase. */
-export type ProjectGitPullStrategy = "merge" | "ours" | "theirs" | "rebase";
 
 export type ProjectGitPulledResponse = Extract<
   ProjectGitPullResponse,
   { status?: "pulled" }
 >;
 
-export interface ProjectGitPushResponse {
-  branch: string;
-  commit: ProjectGitCommitResponse | null;
-  pushed: boolean;
-  status: ProjectGitStatusResponse;
-  upstreamBranch: string | null;
-}
-
 export type ProjectGitCreatePrNextStep =
   | "create"
   | "push-create"
   | "commit-push-create";
-
-export interface ProjectGitCreatePrResponse {
-  baseBranch: string;
-  commit: ProjectGitCommitResponse | null;
-  draft: boolean;
-  headBranch: string;
-  push: ProjectGitPushResponse | null;
-  status: ProjectGitStatusResponse;
-  title: string;
-  url: string | null;
-}
-
-export interface ProjectGitPullRequestDetailsResponse {
-  baseBranch: string;
-  commitMessage: string | null;
-  description: string;
-  headBranch: string;
-  title: string;
-}
 
 export interface StartTerminalPayload {
   /** The terminal session (one project can have several). */
@@ -1076,12 +655,6 @@ export interface StartTerminalPayload {
   command?: string;
   shellPath?: string;
   strictCwd?: boolean;
-}
-
-export interface TerminalShellOption {
-  id: string;
-  label: string;
-  shellPath: string;
 }
 
 export interface TerminalInputPayload {

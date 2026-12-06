@@ -15,7 +15,9 @@
 //   host -> client   call {id, projectId, tool, args}
 // Its resume cursor: {projectIds} or null.
 
-export const BROWSER_CHANNEL = "browser";
+import { BROWSER_CHANNEL } from "@dream/protocol/host-socket-messages.js";
+
+export { BROWSER_CHANNEL };
 
 /** How long a window has to answer one tool call (page loads included). */
 export const BROWSER_CALL_TIMEOUT_MS = 120_000;

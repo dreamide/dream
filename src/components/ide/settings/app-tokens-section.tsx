@@ -5,6 +5,8 @@
  * which Projects it reaches and the most a run it starts may do. A new
  * token is shown once; revoking one ends its access and open streams.
  */
+
+import type { AppTokenRecord } from "@dream/protocol/types/remote-access.js";
 import { KeyRound, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
@@ -32,7 +34,6 @@ import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import {
   type ApiClient,
-  type AppTokenRecord,
   apiClient,
   getApiErrorMessage,
 } from "@/lib/api-client";

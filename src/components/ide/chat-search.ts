@@ -1,7 +1,8 @@
 // Search across every chat: titles from the store, transcripts from each
 // host's catalog (`/api/catalog/search`), merged into one list.
+
+import type { CatalogSearchResult } from "@dream/protocol/types/catalog.js";
 import { create } from "zustand";
-import type { CatalogSearchResult } from "@/lib/api-client";
 import type { ChatConfig, ProjectConfig } from "@/types/ide";
 
 /** Transcripts are searched from this many characters; titles from one. */

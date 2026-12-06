@@ -324,6 +324,22 @@ test("decode drops chats of unknown projects and duplicate ids", () => {
   assert.equal(decoded.chats[0].title, "First chat");
 });
 
+test("a field a newer Host adds to a Project or chat is ignored, and the rest decodes", () => {
+  const plain = decodeCatalogEntries(
+    { chats: [createRawChat()], projects: [createRawProject()] },
+    DEFAULT_SETTINGS,
+  );
+  const newer = decodeCatalogEntries(
+    {
+      chats: [createRawChat({ somethingNew: { nested: true } })],
+      projects: [createRawProject({ somethingNew: 1 })],
+    },
+    DEFAULT_SETTINGS,
+  );
+
+  assert.deepEqual(newer, plain);
+});
+
 test("decoding catalog entries a second time gives equal entries", () => {
   const once = decodeCatalogEntries(
     {

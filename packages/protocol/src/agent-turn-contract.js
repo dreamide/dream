@@ -23,7 +23,7 @@
  * @property {JsonObject} [raw] The provider's
  *   own usage report.
  */
-/** @typedef {import("./json").JsonObject} JsonObject */
+/** @typedef {import("./types/json.js").JsonObject} JsonObject */
 
 /** @typedef {{ status: "finished" | "interrupted" } | { status: "failed", detail: string }} AgentTurnEnding */
 

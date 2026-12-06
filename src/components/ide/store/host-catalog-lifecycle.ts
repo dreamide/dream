@@ -14,7 +14,7 @@ import {
   listHostChoices,
 } from "@dream/desktop-shared/host-connections.js";
 import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
-import type { CatalogResponse } from "@/lib/api-client";
+import type { CatalogResponse } from "@dream/protocol/types/catalog.js";
 import { getClientPlatform } from "@/lib/connections/platform";
 import { LOCAL_HOST_ID } from "@/lib/host-routing";
 import { catalogBaselines } from "./catalog-baselines";

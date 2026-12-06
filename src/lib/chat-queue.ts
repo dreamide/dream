@@ -1,11 +1,11 @@
 import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
-import { createStore } from "zustand/vanilla";
-import type { ChatConfig, ProjectConfig } from "@/types/ide";
 import type {
-  ApiClient,
   ChatQueueResponse,
   ChatRunSummary,
-} from "./api-client";
+} from "@dream/protocol/types/catalog.js";
+import { createStore } from "zustand/vanilla";
+import type { ChatConfig, ProjectConfig } from "@/types/ide";
+import type { ApiClient } from "./api-client";
 
 type FinishedRunStatus = "completed" | "cancelled";
 export type OpenChatRun = ChatRunSummary & {

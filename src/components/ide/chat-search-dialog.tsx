@@ -1,3 +1,4 @@
+import type { CatalogSearchResult } from "@dream/protocol/types/catalog.js";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useMemo, useState } from "react";
 import { Badge } from "@/components/ui/badge";
@@ -9,11 +10,7 @@ import {
   CommandList,
 } from "@/components/ui/command";
 import { Spinner } from "@/components/ui/spinner";
-import {
-  apiClient,
-  type CatalogSearchResult,
-  isAbortError,
-} from "@/lib/api-client";
+import { apiClient, isAbortError } from "@/lib/api-client";
 import { LOCAL_HOST_ID } from "@/lib/host-routing";
 import { formatLastActiveTime } from "./activity-time";
 import {

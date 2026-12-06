@@ -1,5 +1,5 @@
 // A JSON value, for the shapes whose fields carry arbitrary JSON. In a
-// declaration file because a JSDoc type alias cannot refer to itself.
+// TypeScript file because a JSDoc type alias cannot refer to itself.
 export type JsonValue =
   | null
   | string

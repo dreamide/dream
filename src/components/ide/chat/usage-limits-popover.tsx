@@ -1,3 +1,7 @@
+import type {
+  UsageLimitsResponse,
+  UsageLimitWindow,
+} from "@dream/protocol/types/providers.js";
 import { GaugeIcon } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
@@ -8,11 +12,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { Spinner } from "@/components/ui/spinner";
-import {
-  apiClient,
-  type UsageLimitsResponse,
-  type UsageLimitWindow,
-} from "@/lib/api-client";
+import { apiClient } from "@/lib/api-client";
 import type { ChatConfig } from "@/types/ide";
 import { PROVIDER_PRESENTATION, ProviderIcon } from "../provider-presentation";
 

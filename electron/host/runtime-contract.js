@@ -1,5 +1,6 @@
-// The runtime's update contract. Migration hashes are deliberately exact:
-// unattended updates must leave a database the previous binary can still use.
+// What a Host runtime is: its platform, protocol, capabilities, storage
+// format and database migrations, which `dream-host version` prints after
+// an install.
 import { fileURLToPath } from "node:url";
 import {
   HOST_CAPABILITIES,
@@ -30,42 +31,4 @@ export function runtimeContract() {
     platform: process.platform,
     storageFormatVersion: HOST_STORAGE_FORMAT_VERSION,
   };
-}
-
-export function assertRuntimeCompatible(previous, next) {
-  if (
-    !previous?.migrations?.length ||
-    !next?.migrations?.length ||
-    !Array.isArray(previous.capabilities) ||
-    !Array.isArray(next.capabilities)
-  ) {
-    throw new Error(
-      "This runtime has no update contract. Install a runtime with service-update support first.",
-    );
-  }
-  if (
-    next.platform !== process.platform ||
-    next.arch !== process.arch ||
-    next.hostProtocolVersion !== HOST_PROTOCOL_VERSION ||
-    previous.platform !== next.platform ||
-    previous.arch !== next.arch ||
-    previous.hostProtocolVersion !== next.hostProtocolVersion ||
-    previous.storageFormatVersion !== HOST_STORAGE_FORMAT_VERSION ||
-    next.storageFormatVersion !== previous.storageFormatVersion ||
-    !previous.capabilities.every((capability) =>
-      next.capabilities.includes(capability),
-    ) ||
-    !HOST_CAPABILITIES.every((capability) =>
-      next.capabilities.includes(capability),
-    )
-  ) {
-    throw new Error(
-      "The runtime's platform, protocol, storage format or capabilities are incompatible with this service.",
-    );
-  }
-  if (JSON.stringify(previous.migrations) !== JSON.stringify(next.migrations)) {
-    throw new Error(
-      "The runtime changes database migrations. Automatic replacement cannot guarantee rollback; keep this service and use a coordinated, backed-up upgrade.",
-    );
-  }
 }

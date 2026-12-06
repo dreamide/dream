@@ -1,10 +1,9 @@
+import type {
+  ChatQueueResponse,
+  ChatRunSummary,
+} from "@dream/protocol/types/catalog.js";
 import { expect, test, vi } from "vitest";
-import {
-  type ApiTransport,
-  type ChatQueueResponse,
-  type ChatRunSummary,
-  createApiClient,
-} from "./api-client";
+import { type ApiTransport, createApiClient } from "./api-client";
 import { createChatQueues, visibleQueueRuns } from "./chat-queue";
 
 const run = (id: string, status: ChatRunSummary["status"]): ChatRunSummary => ({

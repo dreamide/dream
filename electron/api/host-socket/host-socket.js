@@ -1,6 +1,8 @@
 // The host socket: one WebSocket per client per host, carrying every kind of
 // live traffic between them. Each message names its `channel`; this module
-// owns the clients and hands each message to its channel.
+// owns the clients and hands each message to its channel. The channels and
+// their messages are the Protocol's (@dream/protocol/host-socket-messages.js,
+// types/host-socket.ts).
 //
 //   terminal   terminal output, status, input (terminals/terminal-stream.js)
 //   catalog    host catalog changes (catalog-events.js)
@@ -18,12 +20,16 @@
 // send is dropped. What is broadcast reaches every client, except catalog
 // events, which reach each client as its view shows them
 // (host/catalog-view.js).
+import {
+  HOST_CHANNEL,
+  TERMINAL_CHANNEL,
+} from "@dream/protocol/host-socket-messages.js";
 import { DEFAULT_CATALOG_VIEW } from "../../host/catalog-view.js";
 import { createTerminalStream } from "../terminals/terminal-stream.js";
 import { BROWSER_CHANNEL, createBrowserRelay } from "./browser-relay.js";
 import { CATALOG_CHANNEL, createCatalogEvents } from "./catalog-events.js";
 
-export const HOST_CHANNEL = "host";
+export { HOST_CHANNEL };
 
 export function createHostSocket({
   terminalReplayBudget,
@@ -82,7 +88,7 @@ export function createHostSocket({
   const channels = {
     [BROWSER_CHANNEL]: browser,
     [CATALOG_CHANNEL]: catalog,
-    terminal: terminals,
+    [TERMINAL_CHANNEL]: terminals,
   };
 
   const receive = (client, allows, text) => {

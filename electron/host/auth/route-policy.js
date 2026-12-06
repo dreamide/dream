@@ -14,6 +14,12 @@
 // The host socket's channels are checked the same way, per message
 // (socketMessageScope).
 import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
+import {
+  BROWSER_CHANNEL,
+  CATALOG_CHANNEL,
+  HOST_CHANNEL,
+  TERMINAL_CHANNEL,
+} from "@dream/protocol/host-socket-messages.js";
 import { hasScope, SCOPES } from "@dream/protocol/scopes.js";
 
 /** @typedef {import("@dream/protocol/scopes.js").Scope} Scope */
@@ -148,13 +154,13 @@ export const assertRoutePolicy = (app, { middlewarePaths }) => {
  * @returns {Scope | null}
  */
 export const socketMessageScope = (channel, message) => {
-  if (channel === "browser") return null;
-  if (channel === "terminal") {
+  if (channel === BROWSER_CHANNEL) return null;
+  if (channel === TERMINAL_CHANNEL) {
     return message.type === "input" || message.type === "resize"
       ? "operate"
       : "view";
   }
-  if (channel === "catalog" || channel === "host") return "view";
+  if (channel === CATALOG_CHANNEL || channel === HOST_CHANNEL) return "view";
   return null;
 };
 

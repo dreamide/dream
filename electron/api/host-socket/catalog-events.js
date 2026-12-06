@@ -20,13 +20,15 @@
 //                    reset {epoch, seq}
 // Its resume cursor: {epoch, seq} or null.
 import { randomUUID } from "node:crypto";
+import { isCatalogEventKind } from "@dream/protocol/catalog-events.js";
+import { CATALOG_CHANNEL } from "@dream/protocol/host-socket-messages.js";
 import {
   createCatalogIndex,
   DEFAULT_CATALOG_VIEW,
   filterCatalogEvent,
 } from "../../host/catalog-view.js";
 
-export const CATALOG_CHANNEL = "catalog";
+export { CATALOG_CHANNEL };
 export const CATALOG_EVENTS_RETAINED = 1000;
 
 /**
@@ -77,10 +79,16 @@ export function createCatalogEvents({
     index,
 
     /**
-     * Records a change and tells every client that sees it.
+     * Records a change and tells every client that sees it. Its kind must
+     * be one the Protocol lists (@dream/protocol/catalog-events.js), whose
+     * type it has (types/catalog-events.ts).
      * @param {{ kind: string } & Record<string, unknown>} event
      */
     publish(event) {
+      if (!isCatalogEventKind(event.kind))
+        throw new Error(
+          `"${event.kind}" is not a catalog event kind of the Protocol.`,
+        );
       seq += 1;
       const entry = { event, facts: index.factsOf(event), seq };
       index.observe(event);

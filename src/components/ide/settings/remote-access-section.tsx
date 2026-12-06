@@ -10,6 +10,12 @@
  */
 
 import { readRemoteAccess } from "@dream/protocol/remote-access-view.js";
+import type {
+  RemoteAccessProblem,
+  RemoteAccessProblemCode,
+  RemoteAccessStatus,
+  RemoteDeviceSession,
+} from "@dream/protocol/types/remote-access.js";
 import {
   Check,
   Copy,
@@ -47,14 +53,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Spinner } from "@/components/ui/spinner";
 import { StatusDot } from "@/components/ui/status-dot";
 import { Switch } from "@/components/ui/switch";
-import {
-  type ApiRequestOf,
-  getApiErrorMessage,
-  type RemoteAccessProblem,
-  type RemoteAccessProblemCode,
-  type RemoteAccessStatus,
-  type RemoteDeviceSession,
-} from "@/lib/api-client";
+import { type ApiRequestOf, getApiErrorMessage } from "@/lib/api-client";
 import { getDesktopApi } from "@/lib/electron";
 import { cn } from "@/lib/utils";
 import { useIdeStore } from "../ide-store";

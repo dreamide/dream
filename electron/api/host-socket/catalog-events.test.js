@@ -24,8 +24,8 @@ const setup = (options = {}) => {
 test("each change goes to every client, numbered", () => {
   const { broadcasts, catalog } = setup();
 
-  catalog.publish({ kind: "chat-created", chatId: "a" });
-  catalog.publish({ kind: "chat-deleted", chatId: "a" });
+  catalog.publish({ kind: "transcript", chatId: "a" });
+  catalog.publish({ kind: "turn", chatId: "a" });
 
   expect(broadcasts).toEqual([
     {
@@ -33,37 +33,46 @@ test("each change goes to every client, numbered", () => {
       type: "event",
       epoch: "e1",
       seq: 1,
-      event: { kind: "chat-created", chatId: "a" },
+      event: { kind: "transcript", chatId: "a" },
     },
     {
       channel: "catalog",
       type: "event",
       epoch: "e1",
       seq: 2,
-      event: { kind: "chat-deleted", chatId: "a" },
+      event: { kind: "turn", chatId: "a" },
     },
   ]);
   expect(catalog.getCursor()).toEqual({ epoch: "e1", seq: 2 });
 });
 
+test("a kind the Protocol does not list is refused, not sent", () => {
+  const { broadcasts, catalog } = setup();
+  expect(() => catalog.publish({ kind: "chat-created" })).toThrow(
+    '"chat-created" is not a catalog event kind of the Protocol.',
+  );
+  expect(broadcasts).toEqual([]);
+  expect(catalog.getCursor()).toEqual({ epoch: "e1", seq: 0 });
+});
+
 test("a reconnecting client gets only what came after its cursor", () => {
   const { catalog, resume } = setup();
-  catalog.publish({ kind: "a" });
-  catalog.publish({ kind: "b" });
-  catalog.publish({ kind: "c" });
+  catalog.publish({ kind: "transcript", chatId: "a" });
+  catalog.publish({ kind: "queue", chatId: "a", chatIds: ["a"] });
+  catalog.publish({ kind: "turn", chatId: "a", running: true });
 
   expect(resume({ epoch: "e1", seq: 1 }).map((m) => m.event.kind)).toEqual([
-    "b",
-    "c",
+    "queue",
+    "turn",
   ]);
   expect(resume({ epoch: "e1", seq: 3 })).toEqual([]);
 });
 
 test("a client the log cannot catch up is told to refetch", () => {
   const { catalog, resume } = setup({ retain: 2 });
-  catalog.publish({ kind: "a" });
-  catalog.publish({ kind: "b" });
-  catalog.publish({ kind: "c" });
+  catalog.publish({ kind: "transcript", chatId: "a" });
+  catalog.publish({ kind: "queue", chatId: "a", chatIds: ["a"] });
+  catalog.publish({ kind: "turn", chatId: "a", running: true });
   const reset = { channel: "catalog", type: "reset", epoch: "e1", seq: 3 };
 
   expect(resume(null)).toEqual([reset]); // a first connect

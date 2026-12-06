@@ -106,12 +106,12 @@ test("one socket carries terminals and catalog events both ways", async () => {
     sequence: 1,
     chunk: "hi",
   });
-  hostSocket.catalog.publish({ kind: "chat-created", chatId: "c1" });
+  hostSocket.catalog.publish({ kind: "transcript", chatId: "c1" });
   await waitFor(() => messages.length === 3);
   expect(messages[1]).toMatchObject({ channel: "terminal", chunk: "hi" });
   expect(messages[2]).toMatchObject({
     channel: "catalog",
-    event: { chatId: "c1", kind: "chat-created" },
+    event: { chatId: "c1", kind: "transcript" },
     seq: 1,
     type: "event",
   });

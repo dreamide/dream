@@ -1,0 +1,5625 @@
+{
+  "describedWith": {
+    "typescript": "6.0.3",
+    "zod": "4.6.5"
+  },
+  "version": 1,
+  "capabilities": [
+    "host-socket",
+    "host-identity",
+    "terminal-discovery",
+    "project-kinds",
+    "host-settings",
+    "hub-api"
+  ],
+  "routes": {
+    "POST /api/host/shutdown": {
+      "remote": "local"
+    },
+    "GET /api/host-info": {
+      "remote": "local"
+    },
+    "ALL /api/mcp/orchestration": {
+      "remote": "local"
+    },
+    "ALL /api/mcp/browser": {
+      "remote": "local"
+    },
+    "ALL /api/mcp/browser/:projectId": {
+      "remote": "local"
+    },
+    "POST /api/browser-tools/call": {
+      "remote": "local"
+    },
+    "ALL /api/hosts/:hostId/*": {
+      "remote": "local"
+    },
+    "GET /api/hosts/:hostId/host-socket": {
+      "remote": "local"
+    },
+    "POST /api/catalog": {
+      "remote": "view"
+    },
+    "POST /api/catalog/search": {
+      "remote": "view"
+    },
+    "POST /api/catalog/transcript": {
+      "remote": "view"
+    },
+    "POST /api/catalog/transcript/page": {
+      "remote": "view"
+    },
+    "POST /api/catalog/changes": {
+      "remote": "operate"
+    },
+    "PUT /api/catalog/transcript": {
+      "remote": "operate"
+    },
+    "GET /api/chat/:chatId/stream": {
+      "remote": "view"
+    },
+    "POST /api/chat/queue": {
+      "remote": "view"
+    },
+    "POST /api/chat": {
+      "remote": "operate"
+    },
+    "POST /api/chat/submit": {
+      "remote": "operate"
+    },
+    "POST /api/chat/queue/control": {
+      "remote": "operate"
+    },
+    "POST /api/chat/stop": {
+      "remote": "operate"
+    },
+    "POST /api/chat-title": {
+      "remote": "operate"
+    },
+    "POST /api/tool-approval-response": {
+      "remote": "operate"
+    },
+    "POST /api/host-settings/get": {
+      "remote": "view"
+    },
+    "POST /api/host-settings": {
+      "remote": "manage"
+    },
+    "POST /api/host-settings/import": {
+      "remote": "manage"
+    },
+    "GET /api/v1/host": {
+      "remote": "view",
+      "hub": true
+    },
+    "GET /api/v1/models": {
+      "remote": "view",
+      "hub": true
+    },
+    "GET /api/v1/projects": {
+      "remote": "view",
+      "hub": true
+    },
+    "POST /api/v1/projects": {
+      "remote": "operate",
+      "hub": true
+    },
+    "GET /api/v1/projects/:projectId": {
+      "remote": "view",
+      "hub": true
+    },
+    "POST /api/v1/projects/:projectId": {
+      "remote": "operate",
+      "hub": true
+    },
+    "DELETE /api/v1/projects/:projectId": {
+      "remote": "operate",
+      "hub": true
+    },
+    "GET /api/v1/projects/:projectId/files": {
+      "remote": "view",
+      "hub": true
+    },
+    "GET /api/v1/projects/:projectId/file": {
+      "remote": "view",
+      "hub": true
+    },
+    "PUT /api/v1/projects/:projectId/file": {
+      "remote": "operate",
+      "hub": true
+    },
+    "GET /api/v1/chats": {
+      "remote": "view",
+      "hub": true
+    },
+    "POST /api/v1/chats": {
+      "remote": "operate",
+      "hub": true
+    },
+    "GET /api/v1/chats/:chatId": {
+      "remote": "view",
+      "hub": true
+    },
+    "DELETE /api/v1/chats/:chatId": {
+      "remote": "operate",
+      "hub": true
+    },
+    "POST /api/v1/runs": {
+      "remote": "operate",
+      "hub": true
+    },
+    "GET /api/v1/runs/:runId": {
+      "remote": "view",
+      "hub": true
+    },
+    "POST /api/v1/runs/:runId/stop": {
+      "remote": "operate",
+      "hub": true
+    },
+    "GET /api/v1/runs/:runId/events": {
+      "remote": "view",
+      "hub": true
+    },
+    "GET /api/v1/approvals": {
+      "remote": "view",
+      "hub": true
+    },
+    "POST /api/v1/approvals/:approvalId": {
+      "remote": "operate",
+      "hub": true
+    },
+    "POST /api/v1/worktrees": {
+      "remote": "operate",
+      "hub": true
+    },
+    "POST /api/v1/worktrees/:projectId/finish": {
+      "remote": "operate",
+      "hub": true
+    },
+    "GET /api/v1/events": {
+      "remote": "view",
+      "hub": true
+    },
+    "POST /api/v1/mcp": {
+      "remote": "view",
+      "hub": true
+    },
+    "GET /api/v1/mcp": {
+      "remote": "view",
+      "hub": true
+    },
+    "GET /api/v1/settings": {
+      "remote": "view",
+      "hub": true
+    },
+    "POST /api/v1/settings": {
+      "remote": "manage",
+      "hub": true
+    },
+    "POST /api/bots/list": {
+      "remote": "view"
+    },
+    "POST /api/bots": {
+      "remote": "operate"
+    },
+    "POST /api/bots/update": {
+      "remote": "operate"
+    },
+    "POST /api/bots/remove": {
+      "remote": "operate"
+    },
+    "POST /api/bots/instructions": {
+      "remote": "view"
+    },
+    "POST /api/bots/schedules/list": {
+      "remote": "view"
+    },
+    "POST /api/bots/schedules": {
+      "remote": "operate"
+    },
+    "POST /api/bots/schedules/update": {
+      "remote": "operate"
+    },
+    "POST /api/bots/schedules/remove": {
+      "remote": "operate"
+    },
+    "POST /api/bots/schedules/run": {
+      "remote": "operate"
+    },
+    "POST /api/bots/schedules/summary": {
+      "remote": "view"
+    },
+    "POST /api/bots/runs": {
+      "remote": "view"
+    },
+    "POST /api/bots/runs/pin": {
+      "remote": "operate"
+    },
+    "POST /api/bots/notifications/list": {
+      "remote": "view"
+    },
+    "POST /api/bots/notifications/summary": {
+      "remote": "view"
+    },
+    "POST /api/bots/notifications/read": {
+      "remote": "operate"
+    },
+    "POST /api/bots/notifications/deliver": {
+      "remote": "operate"
+    },
+    "POST /api/host-directories": {
+      "remote": "operate"
+    },
+    "POST /api/chat-folders": {
+      "remote": "operate"
+    },
+    "POST /api/chat-folders/convert": {
+      "remote": "operate"
+    },
+    "POST /api/project-folders": {
+      "remote": "operate"
+    },
+    "POST /api/project-directory": {
+      "remote": "view"
+    },
+    "POST /api/project-files": {
+      "remote": "view"
+    },
+    "POST /api/project-file": {
+      "remote": "view"
+    },
+    "GET /api/project-file-raw": {
+      "remote": "view"
+    },
+    "POST /api/project-search": {
+      "remote": "view"
+    },
+    "POST /api/project-icon": {
+      "remote": "view"
+    },
+    "PUT /api/project-file": {
+      "remote": "operate"
+    },
+    "POST /api/project-git-status": {
+      "remote": "view"
+    },
+    "POST /api/project-git-branches": {
+      "remote": "view"
+    },
+    "POST /api/project-git-branch-delete-preview": {
+      "remote": "view"
+    },
+    "POST /api/project-git-worktrees": {
+      "remote": "view"
+    },
+    "POST /api/project-git-remote-url": {
+      "remote": "view"
+    },
+    "POST /api/project-git-push-preview": {
+      "remote": "view"
+    },
+    "POST /api/project-git-log": {
+      "remote": "view"
+    },
+    "POST /api/project-git-pull-request-details": {
+      "remote": "view"
+    },
+    "POST /api/project-git-worktree-compare": {
+      "remote": "view"
+    },
+    "POST /api/project-git-worktree-compare-diff": {
+      "remote": "view"
+    },
+    "POST /api/project-git-diff": {
+      "remote": "view"
+    },
+    "GET /api/project-git-file-at-head-raw": {
+      "remote": "view"
+    },
+    "POST /api/project-git-checkout": {
+      "remote": "operate"
+    },
+    "POST /api/project-git-branch-delete": {
+      "remote": "operate"
+    },
+    "POST /api/project-git-worktree-create": {
+      "remote": "operate"
+    },
+    "POST /api/project-git-commit": {
+      "remote": "operate"
+    },
+    "POST /api/project-git-commit-message": {
+      "remote": "operate"
+    },
+    "POST /api/project-git-push": {
+      "remote": "operate"
+    },
+    "POST /api/project-git-fetch": {
+      "remote": "operate"
+    },
+    "POST /api/project-git-pull": {
+      "remote": "operate"
+    },
+    "POST /api/project-git-create-pr": {
+      "remote": "operate"
+    },
+    "POST /api/project-git-worktree-merge": {
+      "remote": "operate"
+    },
+    "POST /api/project-git-worktree-cleanup": {
+      "remote": "operate"
+    },
+    "POST /api/project-git-revert-file": {
+      "remote": "operate"
+    },
+    "POST /api/project-git-revert-all": {
+      "remote": "operate"
+    },
+    "POST /api/code-pull-requests": {
+      "remote": "operate",
+      "remoteViewActions": [
+        "comments",
+        "context",
+        "detail",
+        "files",
+        "list",
+        "mergeInfo",
+        "reviews",
+        "threads"
+      ]
+    },
+    "POST /api/checkpoint-changes": {
+      "remote": "view"
+    },
+    "POST /api/checkpoint-diff": {
+      "remote": "view"
+    },
+    "POST /api/checkpoint-restore": {
+      "remote": "operate"
+    },
+    "POST /api/checkpoint-delete-chats": {
+      "remote": "operate"
+    },
+    "POST /api/terminal-shells": {
+      "remote": "view"
+    },
+    "POST /api/terminal-diagnostics": {
+      "remote": "view"
+    },
+    "POST /api/terminal-start": {
+      "remote": "operate"
+    },
+    "POST /api/terminal-stop": {
+      "remote": "operate"
+    },
+    "POST /api/terminal-stop-all": {
+      "remote": "operate"
+    },
+    "POST /api/provider-models": {
+      "remote": "view"
+    },
+    "POST /api/provider-usage-limits": {
+      "remote": "view"
+    },
+    "POST /api/cli-updates": {
+      "remote": "view"
+    },
+    "POST /api/skills": {
+      "remote": "view"
+    },
+    "POST /api/commands": {
+      "remote": "view"
+    },
+    "POST /api/skills/read": {
+      "remote": "view"
+    },
+    "POST /api/cli-upgrade": {
+      "remote": "manage"
+    },
+    "POST /api/skills/create": {
+      "remote": "manage"
+    },
+    "POST /api/skills/set-enabled": {
+      "remote": "manage"
+    },
+    "POST /api/skills/claude-links": {
+      "remote": "view"
+    },
+    "POST /api/skills/claude-links/set": {
+      "remote": "manage"
+    },
+    "POST /api/mcp-servers/import-candidates": {
+      "remote": "manage"
+    },
+    "POST /api/host-socket-ticket": {
+      "remote": "view"
+    },
+    "GET /api/host-socket": {
+      "remote": "view"
+    },
+    "POST /api/remote/proof": {
+      "remote": "public"
+    },
+    "GET /api/remote/descriptor": {
+      "remote": "public"
+    },
+    "POST /api/remote/pair/code": {
+      "remote": "public"
+    },
+    "GET /api/remote/session": {
+      "remote": "view"
+    },
+    "POST /api/remote/session/renew": {
+      "remote": "view"
+    },
+    "POST /api/remote/session/end": {
+      "remote": "view"
+    },
+    "POST /api/remote/pairings": {
+      "remote": "manage"
+    },
+    "POST /api/remote/sessions": {
+      "remote": "manage"
+    },
+    "POST /api/remote/sessions/revoke": {
+      "remote": "manage"
+    },
+    "POST /api/remote/app-tokens": {
+      "remote": "manage"
+    },
+    "POST /api/remote/app-tokens/create": {
+      "remote": "manage"
+    },
+    "POST /api/remote/app-tokens/revoke": {
+      "remote": "manage"
+    },
+    "POST /api/remote/access": {
+      "remote": "manage"
+    },
+    "POST /api/remote/access/enable": {
+      "remote": "local"
+    },
+    "POST /api/remote/access/disable": {
+      "remote": "local"
+    },
+    "POST /api/remote/access/check": {
+      "remote": "local"
+    }
+  },
+  "operations": {
+    "host.describe": {
+      "method": "GET",
+      "path": "/api/v1/host",
+      "scope": "view",
+      "reach": "host",
+      "mcp": true,
+      "makesProject": false,
+      "status": 200,
+      "input": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": {}
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "grant": {
+            "type": "object",
+            "properties": {
+              "scopes": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "scopes"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "grant"
+        ],
+        "additionalProperties": {}
+      }
+    },
+    "models.list": {
+      "method": "GET",
+      "path": "/api/v1/models",
+      "scope": "view",
+      "reach": "host",
+      "mcp": true,
+      "makesProject": false,
+      "status": 200,
+      "input": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": {}
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "providers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "models": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "ready": {
+                  "type": "boolean"
+                },
+                "readyProblem": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "enabled",
+                "id",
+                "models",
+                "ready",
+                "readyProblem"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "providers"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "projects.list": {
+      "method": "GET",
+      "path": "/api/v1/projects",
+      "scope": "view",
+      "reach": "list",
+      "mcp": true,
+      "makesProject": false,
+      "status": 200,
+      "input": {
+        "type": "object",
+        "properties": {
+          "kinds": {
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 200
+            }
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "projects": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "path"
+              ],
+              "additionalProperties": {}
+            }
+          }
+        },
+        "required": [
+          "projects"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "projects.get": {
+      "method": "GET",
+      "path": "/api/v1/projects/:projectId",
+      "scope": "view",
+      "reach": "project",
+      "mcp": true,
+      "makesProject": false,
+      "status": 200,
+      "input": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "projectId"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "path"
+            ],
+            "additionalProperties": {}
+          }
+        },
+        "required": [
+          "project"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "projects.create": {
+      "method": "POST",
+      "path": "/api/v1/projects",
+      "scope": "operate",
+      "reach": "create",
+      "mcp": true,
+      "makesProject": false,
+      "status": 200,
+      "input": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "kind": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "files": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "app": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {}
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "created": {
+            "type": "boolean"
+          },
+          "project": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "path"
+            ],
+            "additionalProperties": {}
+          }
+        },
+        "required": [
+          "created",
+          "project"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "projects.update": {
+      "method": "POST",
+      "path": "/api/v1/projects/:projectId",
+      "scope": "operate",
+      "reach": "project",
+      "mcp": true,
+      "makesProject": false,
+      "status": 200,
+      "input": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "model": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "modelSpeed": {
+            "type": "string",
+            "enum": [
+              "standard",
+              "fast"
+            ]
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "openai",
+              "anthropic",
+              "opencode",
+              "grok",
+              "antigravity"
+            ]
+          },
+          "reasoningEffort": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "app": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {}
+          }
+        },
+        "required": [
+          "projectId"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "path"
+            ],
+            "additionalProperties": {}
+          }
+        },
+        "required": [
+          "project"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "projects.remove": {
+      "method": "DELETE",
+      "path": "/api/v1/projects/:projectId",
+      "scope": "operate",
+      "reach": "project",
+      "mcp": false,
+      "makesProject": false,
+      "status": 200,
+      "input": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "projectId"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "removed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "removed"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "chats.list": {
+      "method": "GET",
+      "path": "/api/v1/chats",
+      "scope": "view",
+      "reach": "list",
+      "mcp": true,
+      "makesProject": false,
+      "status": 200,
+      "input": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "archived": {
+            "type": "boolean"
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "chats": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "projectId": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "projectId",
+                "title"
+              ],
+              "additionalProperties": {}
+            }
+          }
+        },
+        "required": [
+          "chats"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "chats.get": {
+      "method": "GET",
+      "path": "/api/v1/chats/:chatId",
+      "scope": "view",
+      "reach": "chat",
+      "mcp": true,
+      "makesProject": false,
+      "status": 200,
+      "input": {
+        "type": "object",
+        "properties": {
+          "chatId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "before": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200
+          }
+        },
+        "required": [
+          "chatId"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "chat": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "projectId": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "projectId",
+              "title"
+            ],
+            "additionalProperties": {}
+          },
+          "transcript": {
+            "type": "object",
+            "properties": {
+              "messages": {
+                "type": "array",
+                "items": {}
+              }
+            },
+            "required": [
+              "messages"
+            ],
+            "additionalProperties": {}
+          }
+        },
+        "required": [
+          "chat",
+          "transcript"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "chats.create": {
+      "method": "POST",
+      "path": "/api/v1/chats",
+      "scope": "operate",
+      "reach": "project",
+      "mcp": true,
+      "makesProject": false,
+      "status": 200,
+      "input": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "model": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "modelSpeed": {
+            "type": "string",
+            "enum": [
+              "standard",
+              "fast"
+            ]
+          },
+          "permissionMode": {
+            "type": "string",
+            "enum": [
+              "ask",
+              "auto-accept-edits",
+              "full-access"
+            ]
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "openai",
+              "anthropic",
+              "opencode",
+              "grok",
+              "antigravity"
+            ]
+          },
+          "reasoningEffort": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "projectId"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "chat": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "projectId": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "projectId",
+              "title"
+            ],
+            "additionalProperties": {}
+          }
+        },
+        "required": [
+          "chat"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "chats.remove": {
+      "method": "DELETE",
+      "path": "/api/v1/chats/:chatId",
+      "scope": "operate",
+      "reach": "chat",
+      "mcp": false,
+      "makesProject": false,
+      "status": 200,
+      "input": {
+        "type": "object",
+        "properties": {
+          "chatId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "chatId"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "removed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "removed"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "runs.start": {
+      "method": "POST",
+      "path": "/api/v1/runs",
+      "scope": "operate",
+      "reach": "start",
+      "mcp": true,
+      "makesProject": false,
+      "status": 202,
+      "input": {
+        "type": "object",
+        "properties": {
+          "prompt": {
+            "default": "",
+            "type": "string",
+            "maxLength": 200000
+          },
+          "files": {
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "url": {
+                  "type": "string",
+                  "maxLength": 20000000,
+                  "format": "starts_with",
+                  "pattern": "^data:.*"
+                },
+                "mediaType": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "filename": {
+                  "type": "string",
+                  "maxLength": 500
+                }
+              },
+              "required": [
+                "url",
+                "mediaType"
+              ]
+            }
+          },
+          "chatId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "projectId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "project": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096
+              },
+              "kind": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "name": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "files": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              "app": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {}
+              }
+            }
+          },
+          "requestId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._:-]{1,200}$"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "model": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "modelSpeed": {
+            "type": "string",
+            "enum": [
+              "standard",
+              "fast"
+            ]
+          },
+          "permissionMode": {
+            "type": "string",
+            "enum": [
+              "ask",
+              "auto-accept-edits",
+              "full-access"
+            ]
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "openai",
+              "anthropic",
+              "opencode",
+              "grok",
+              "antigravity"
+            ]
+          },
+          "reasoningEffort": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "chatId": {
+            "type": "string"
+          },
+          "projectId": {
+            "type": "string"
+          },
+          "runId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "chatId",
+          "projectId",
+          "runId",
+          "status"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "runs.get": {
+      "method": "GET",
+      "path": "/api/v1/runs/:runId",
+      "scope": "view",
+      "reach": "run",
+      "mcp": true,
+      "makesProject": false,
+      "status": 200,
+      "input": {
+        "type": "object",
+        "properties": {
+          "runId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "wait": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 60
+          }
+        },
+        "required": [
+          "runId"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "approvals": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "chatId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "id": {
+                  "type": "string"
+                },
+                "input": {},
+                "provider": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "toolName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "chatId",
+                "id",
+                "input",
+                "provider",
+                "title",
+                "toolName"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "chatId": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "projectId": {
+            "type": "string"
+          },
+          "runId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "approvals",
+          "chatId",
+          "createdAt",
+          "error",
+          "projectId",
+          "runId",
+          "status",
+          "text",
+          "updatedAt"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "runs.stop": {
+      "method": "POST",
+      "path": "/api/v1/runs/:runId/stop",
+      "scope": "operate",
+      "reach": "run",
+      "mcp": true,
+      "makesProject": false,
+      "status": 200,
+      "input": {
+        "type": "object",
+        "properties": {
+          "runId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "runId"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "approvals": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "chatId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "id": {
+                  "type": "string"
+                },
+                "input": {},
+                "provider": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "toolName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "chatId",
+                "id",
+                "input",
+                "provider",
+                "title",
+                "toolName"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "chatId": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "projectId": {
+            "type": "string"
+          },
+          "runId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "approvals",
+          "chatId",
+          "createdAt",
+          "error",
+          "projectId",
+          "runId",
+          "status",
+          "text",
+          "updatedAt"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "runs.events": {
+      "method": "GET",
+      "path": "/api/v1/runs/:runId/events",
+      "scope": "view",
+      "reach": "run",
+      "mcp": false,
+      "makesProject": false,
+      "status": 200,
+      "input": {
+        "type": "object",
+        "properties": {
+          "runId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "from": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "turnId": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "runId"
+        ]
+      },
+      "output": null
+    },
+    "approvals.list": {
+      "method": "GET",
+      "path": "/api/v1/approvals",
+      "scope": "view",
+      "reach": "list",
+      "mcp": true,
+      "makesProject": false,
+      "status": 200,
+      "input": {
+        "type": "object",
+        "properties": {
+          "chatId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "approvals": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "chatId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "id": {
+                  "type": "string"
+                },
+                "input": {},
+                "provider": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "toolName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "chatId",
+                "id",
+                "input",
+                "provider",
+                "title",
+                "toolName"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "approvals"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "approvals.answer": {
+      "method": "POST",
+      "path": "/api/v1/approvals/:approvalId",
+      "scope": "operate",
+      "reach": "approval",
+      "mcp": true,
+      "makesProject": false,
+      "status": 200,
+      "input": {
+        "type": "object",
+        "properties": {
+          "approvalId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "approved": {
+            "type": "boolean"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "once",
+              "session"
+            ]
+          }
+        },
+        "required": [
+          "approvalId",
+          "approved"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "answered": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "answered"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "worktrees.create": {
+      "method": "POST",
+      "path": "/api/v1/worktrees",
+      "scope": "operate",
+      "reach": "project",
+      "mcp": true,
+      "makesProject": true,
+      "status": 200,
+      "input": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "branchName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 250
+          },
+          "baseRef": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 250
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "projectId",
+          "branchName"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "path"
+            ],
+            "additionalProperties": {}
+          },
+          "worktree": {
+            "type": "object",
+            "properties": {
+              "branch": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "branch",
+              "path"
+            ],
+            "additionalProperties": {}
+          }
+        },
+        "required": [
+          "project",
+          "worktree"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "worktrees.finish": {
+      "method": "POST",
+      "path": "/api/v1/worktrees/:projectId/finish",
+      "scope": "operate",
+      "reach": "project",
+      "mcp": true,
+      "makesProject": false,
+      "status": 200,
+      "input": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "merge": {
+            "type": "boolean"
+          },
+          "remove": {
+            "type": "boolean"
+          },
+          "deleteBranch": {
+            "type": "boolean"
+          },
+          "acknowledgeUncommitted": {
+            "type": "boolean"
+          },
+          "force": {
+            "type": "boolean"
+          },
+          "confirmedBranchHead": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "projectId"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "merge": {},
+          "removal": {},
+          "removed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "merge",
+          "removal",
+          "removed"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "files.list": {
+      "method": "GET",
+      "path": "/api/v1/projects/:projectId/files",
+      "scope": "view",
+      "reach": "project",
+      "mcp": true,
+      "makesProject": false,
+      "status": 200,
+      "input": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "directory": {
+            "type": "string",
+            "maxLength": 4096
+          },
+          "maxResults": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5000
+          }
+        },
+        "required": [
+          "projectId"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "number"
+          },
+          "files": {
+            "type": "array",
+            "items": {}
+          }
+        },
+        "required": [
+          "count",
+          "files"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "files.read": {
+      "method": "GET",
+      "path": "/api/v1/projects/:projectId/file",
+      "scope": "view",
+      "reach": "project",
+      "mcp": true,
+      "makesProject": false,
+      "status": 200,
+      "input": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "startLine": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "endLine": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "projectId",
+          "path"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "content"
+        ],
+        "additionalProperties": {}
+      }
+    },
+    "files.write": {
+      "method": "PUT",
+      "path": "/api/v1/projects/:projectId/file",
+      "scope": "operate",
+      "reach": "project",
+      "mcp": true,
+      "makesProject": false,
+      "status": 200,
+      "input": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "content": {
+            "type": "string"
+          },
+          "expectedContent": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "projectId",
+          "path",
+          "content"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "bytes": {
+            "type": "number"
+          },
+          "created": {
+            "type": "boolean"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "bytes",
+          "created",
+          "path"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "events.subscribe": {
+      "method": "GET",
+      "path": "/api/v1/events",
+      "scope": "view",
+      "reach": "list",
+      "mcp": false,
+      "makesProject": false,
+      "status": 200,
+      "input": {
+        "type": "object",
+        "properties": {
+          "cursor": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "kinds": {
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 200
+            }
+          }
+        }
+      },
+      "output": null
+    },
+    "settings.get": {
+      "method": "GET",
+      "path": "/api/v1/settings",
+      "scope": "view",
+      "reach": "host",
+      "mcp": true,
+      "makesProject": false,
+      "status": 200,
+      "input": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": {}
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "initialized": {
+            "type": "boolean"
+          },
+          "mcpServers": {
+            "type": "array",
+            "items": {}
+          }
+        },
+        "required": [
+          "initialized",
+          "mcpServers"
+        ],
+        "additionalProperties": {}
+      }
+    },
+    "settings.update": {
+      "method": "POST",
+      "path": "/api/v1/settings",
+      "scope": "manage",
+      "reach": "every",
+      "mcp": false,
+      "makesProject": false,
+      "status": 200,
+      "input": {
+        "type": "object",
+        "properties": {
+          "settings": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {}
+          },
+          "mcpServers": {
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "name": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+                },
+                "transport": {
+                  "type": "string",
+                  "enum": [
+                    "stdio",
+                    "http",
+                    "sse"
+                  ]
+                },
+                "command": {
+                  "default": "",
+                  "type": "string"
+                },
+                "args": {
+                  "default": [],
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "env": {
+                  "default": {},
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                },
+                "url": {
+                  "default": "",
+                  "type": "string"
+                },
+                "headers": {
+                  "default": {},
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                },
+                "enabled": {
+                  "default": true,
+                  "type": "boolean"
+                },
+                "createdAt": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "transport"
+              ]
+            }
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "initialized": {
+            "type": "boolean"
+          },
+          "mcpServers": {
+            "type": "array",
+            "items": {}
+          }
+        },
+        "required": [
+          "initialized",
+          "mcpServers"
+        ],
+        "additionalProperties": {}
+      }
+    }
+  },
+  "requests": {
+    "hub-operations.js#hubProjectCreateSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "kind": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "files": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "app": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
+        }
+      }
+    },
+    "hub-operations.js#hubWorktreeCreateSchema": {
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "branchName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 250
+        },
+        "baseRef": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 250
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "projectId",
+        "branchName"
+      ]
+    },
+    "schemas/bots.js#botCreateRequestSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "provider": {
+          "type": "string",
+          "enum": [
+            "openai",
+            "anthropic",
+            "opencode",
+            "grok",
+            "antigravity"
+          ]
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1
+        },
+        "modelSpeed": {
+          "type": "string",
+          "enum": [
+            "standard",
+            "fast"
+          ]
+        },
+        "reasoningEffort": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "permissionLimit": {
+          "type": "string",
+          "enum": [
+            "ask",
+            "auto-accept-edits",
+            "full-access"
+          ]
+        },
+        "instructions": {
+          "type": "string",
+          "maxLength": 20000
+        },
+        "avatar": {
+          "type": "object",
+          "properties": {
+            "color": {
+              "type": "string",
+              "pattern": "^#[0-9a-fA-F]{6}$"
+            },
+            "emoji": {
+              "type": "string",
+              "maxLength": 16
+            },
+            "image": {
+              "type": "string",
+              "maxLength": 200000,
+              "pattern": "^data:image\\/png;base64,[A-Za-z0-9+/=]+$"
+            }
+          },
+          "additionalProperties": false
+        },
+        "mcpServers": {
+          "maxItems": 32,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "name": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+              },
+              "transport": {
+                "type": "string",
+                "enum": [
+                  "stdio",
+                  "http",
+                  "sse"
+                ]
+              },
+              "command": {
+                "default": "",
+                "type": "string"
+              },
+              "args": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "env": {
+                "default": {},
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              "url": {
+                "default": "",
+                "type": "string"
+              },
+              "headers": {
+                "default": {},
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              "enabled": {
+                "default": true,
+                "type": "boolean"
+              },
+              "createdAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "transport"
+            ]
+          }
+        }
+      },
+      "required": [
+        "name",
+        "provider",
+        "model"
+      ]
+    },
+    "schemas/bots.js#botIdOfRequestSchema": {
+      "type": "object",
+      "properties": {
+        "botId": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "botId"
+      ]
+    },
+    "schemas/bots.js#botIdRequestSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    "schemas/bots.js#botNotificationsDeliverRequestSchema": {
+      "type": "object",
+      "properties": {
+        "botIds": {
+          "maxItems": 500,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "required": [
+        "botIds"
+      ]
+    },
+    "schemas/bots.js#botNotificationsReadRequestSchema": {
+      "type": "object",
+      "properties": {
+        "botId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "ids": {
+          "maxItems": 500,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "required": [
+        "botId"
+      ]
+    },
+    "schemas/bots.js#botRunPinRequestSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "pinned": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "pinned"
+      ]
+    },
+    "schemas/bots.js#botScheduleCreateRequestSchema": {
+      "type": "object",
+      "properties": {
+        "botId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "cron",
+            "interval",
+            "once"
+          ]
+        },
+        "spec": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "timezone": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "prompt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20000
+        },
+        "missedPolicy": {
+          "type": "string",
+          "enum": [
+            "run-once",
+            "skip"
+          ]
+        },
+        "enabled": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "botId",
+        "kind",
+        "spec",
+        "timezone",
+        "prompt"
+      ]
+    },
+    "schemas/bots.js#botScheduleUpdateRequestSchema": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "cron",
+            "interval",
+            "once"
+          ]
+        },
+        "spec": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "timezone": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "prompt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20000
+        },
+        "missedPolicy": {
+          "type": "string",
+          "enum": [
+            "run-once",
+            "skip"
+          ]
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "expectedUpdatedAt": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    "schemas/bots.js#botUpdateRequestSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "provider": {
+          "type": "string",
+          "enum": [
+            "openai",
+            "anthropic",
+            "opencode",
+            "grok",
+            "antigravity"
+          ]
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1
+        },
+        "modelSpeed": {
+          "type": "string",
+          "enum": [
+            "standard",
+            "fast"
+          ]
+        },
+        "reasoningEffort": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "permissionLimit": {
+          "type": "string",
+          "enum": [
+            "ask",
+            "auto-accept-edits",
+            "full-access"
+          ]
+        },
+        "instructions": {
+          "type": "string",
+          "maxLength": 20000
+        },
+        "avatar": {
+          "type": "object",
+          "properties": {
+            "color": {
+              "type": "string",
+              "pattern": "^#[0-9a-fA-F]{6}$"
+            },
+            "emoji": {
+              "type": "string",
+              "maxLength": 16
+            },
+            "image": {
+              "type": "string",
+              "maxLength": 200000,
+              "pattern": "^data:image\\/png;base64,[A-Za-z0-9+/=]+$"
+            }
+          },
+          "additionalProperties": false
+        },
+        "mcpServers": {
+          "maxItems": 32,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "name": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+              },
+              "transport": {
+                "type": "string",
+                "enum": [
+                  "stdio",
+                  "http",
+                  "sse"
+                ]
+              },
+              "command": {
+                "default": "",
+                "type": "string"
+              },
+              "args": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "env": {
+                "default": {},
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              "url": {
+                "default": "",
+                "type": "string"
+              },
+              "headers": {
+                "default": {},
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              "enabled": {
+                "default": true,
+                "type": "boolean"
+              },
+              "createdAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "transport"
+            ]
+          }
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    "schemas/browser-tool-call.js#browserToolCallRequestSchema": {
+      "type": "object",
+      "properties": {
+        "args": {
+          "default": {},
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "tool": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "projectId",
+        "tool"
+      ]
+    },
+    "schemas/catalog.js#catalogChangesRequestSchema": {
+      "type": "object",
+      "properties": {
+        "chats": {
+          "type": "array",
+          "items": {}
+        },
+        "projects": {
+          "type": "array",
+          "items": {}
+        },
+        "removedChatIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "removedProjectIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "schemas/catalog.js#catalogListRequestSchema": {
+      "type": "object",
+      "properties": {
+        "kinds": {
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": {}
+    },
+    "schemas/catalog.js#catalogSearchRequestSchema": {
+      "type": "object",
+      "properties": {
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
+        },
+        "query": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "query"
+      ]
+    },
+    "schemas/catalog.js#catalogTranscriptPageSchema": {
+      "type": "object",
+      "properties": {
+        "chatId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "before": {
+          "type": "string",
+          "minLength": 1
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
+        }
+      },
+      "required": [
+        "chatId"
+      ]
+    },
+    "schemas/catalog.js#catalogTranscriptRequestSchema": {
+      "type": "object",
+      "properties": {
+        "chatId": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "chatId"
+      ]
+    },
+    "schemas/catalog.js#catalogTranscriptSaveRequestSchema": {
+      "type": "object",
+      "properties": {
+        "chatId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "messages": {
+          "type": "array",
+          "items": {}
+        },
+        "mergeOnly": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "chatId",
+        "messages"
+      ]
+    },
+    "schemas/chat-folders.js#chatFolderConvertRequestSchema": {
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "destination": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "projectId",
+        "destination"
+      ]
+    },
+    "schemas/chat-folders.js#chatFolderCreateRequestSchema": {
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9-]{8,}$"
+        }
+      },
+      "required": [
+        "projectId"
+      ]
+    },
+    "schemas/chat-folders.js#kindFolderCreateRequestSchema": {
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9-]{8,}$"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "files": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "projectId",
+        "kind"
+      ]
+    },
+    "schemas/chat.js#chatQueueControlSchema": {
+      "type": "object",
+      "properties": {
+        "chatId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "pause",
+            "resume",
+            "cancel",
+            "retry"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "chatId",
+        "action"
+      ]
+    },
+    "schemas/chat.js#chatQueueRequestSchema": {
+      "type": "object",
+      "properties": {
+        "chatId": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "chatId"
+      ]
+    },
+    "schemas/chat.js#chatRequestBodySchema": {
+      "type": "object",
+      "properties": {
+        "permissionMode": {
+          "type": "string",
+          "enum": [
+            "ask",
+            "auto-accept-edits",
+            "full-access"
+          ]
+        },
+        "messages": {
+          "type": "array",
+          "items": {}
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1
+        },
+        "modelLabel": {
+          "type": "string",
+          "minLength": 1
+        },
+        "projectReferences": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "file",
+                  "folder"
+                ]
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "parentPath": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "kind",
+              "path"
+            ]
+          }
+        },
+        "projectPath": {
+          "type": "string",
+          "minLength": 1
+        },
+        "provider": {
+          "type": "string",
+          "enum": [
+            "openai",
+            "anthropic",
+            "opencode",
+            "grok",
+            "antigravity"
+          ]
+        },
+        "remoteConversationId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "remoteConversationModel": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "remoteConversationModelSpeed": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "standard",
+                "fast"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "remoteConversationProjectPath": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "modelSpeed": {
+          "type": "string",
+          "enum": [
+            "standard",
+            "fast"
+          ]
+        },
+        "modelSpeedLabel": {
+          "type": "string",
+          "minLength": 1
+        },
+        "reasoningEffort": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reasoningLabel": {
+          "type": "string",
+          "minLength": 1
+        },
+        "chatId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "checkpointsEnabled": {
+          "type": "boolean"
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "threadId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "mcpServers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "name": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+              },
+              "transport": {
+                "type": "string",
+                "enum": [
+                  "stdio",
+                  "http",
+                  "sse"
+                ]
+              },
+              "command": {
+                "default": "",
+                "type": "string"
+              },
+              "args": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "env": {
+                "default": {},
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              "url": {
+                "default": "",
+                "type": "string"
+              },
+              "headers": {
+                "default": {},
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              "enabled": {
+                "default": true,
+                "type": "boolean"
+              },
+              "createdAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "transport"
+            ]
+          }
+        }
+      },
+      "required": [
+        "messages"
+      ]
+    },
+    "schemas/chat.js#chatStopRequestSchema": {
+      "type": "object",
+      "properties": {
+        "chatId": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "chatId"
+      ]
+    },
+    "schemas/chat.js#chatSubmitRequestSchema": {
+      "type": "object",
+      "properties": {
+        "permissionMode": {
+          "type": "string",
+          "enum": [
+            "ask",
+            "auto-accept-edits",
+            "full-access"
+          ]
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1
+        },
+        "modelLabel": {
+          "type": "string",
+          "minLength": 1
+        },
+        "projectReferences": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "file",
+                  "folder"
+                ]
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "parentPath": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "kind",
+              "path"
+            ]
+          }
+        },
+        "projectPath": {
+          "type": "string",
+          "minLength": 1
+        },
+        "provider": {
+          "type": "string",
+          "enum": [
+            "openai",
+            "anthropic",
+            "opencode",
+            "grok",
+            "antigravity"
+          ]
+        },
+        "remoteConversationId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "remoteConversationModel": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "remoteConversationModelSpeed": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "standard",
+                "fast"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "remoteConversationProjectPath": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "modelSpeed": {
+          "type": "string",
+          "enum": [
+            "standard",
+            "fast"
+          ]
+        },
+        "modelSpeedLabel": {
+          "type": "string",
+          "minLength": 1
+        },
+        "reasoningEffort": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reasoningLabel": {
+          "type": "string",
+          "minLength": 1
+        },
+        "chatId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "checkpointsEnabled": {
+          "type": "boolean"
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "threadId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "mcpServers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "name": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+              },
+              "transport": {
+                "type": "string",
+                "enum": [
+                  "stdio",
+                  "http",
+                  "sse"
+                ]
+              },
+              "command": {
+                "default": "",
+                "type": "string"
+              },
+              "args": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "env": {
+                "default": {},
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              "url": {
+                "default": "",
+                "type": "string"
+              },
+              "headers": {
+                "default": {},
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              "enabled": {
+                "default": true,
+                "type": "boolean"
+              },
+              "createdAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "transport"
+            ]
+          }
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "message": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "role": {
+              "type": "string",
+              "const": "user"
+            },
+            "parts": {
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "const": "text"
+                      },
+                      "text": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "text"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "const": "file"
+                      },
+                      "url": {
+                        "type": "string"
+                      },
+                      "mediaType": {
+                        "type": "string"
+                      },
+                      "filename": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "url",
+                      "mediaType"
+                    ]
+                  }
+                ]
+              }
+            },
+            "metadata": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {}
+            }
+          },
+          "required": [
+            "id",
+            "role",
+            "parts"
+          ]
+        }
+      },
+      "required": [
+        "chatId",
+        "requestId",
+        "message"
+      ]
+    },
+    "schemas/chat.js#chatTitleRequestBodySchema": {
+      "type": "object",
+      "properties": {
+        "fallbackModel": {
+          "type": "string",
+          "minLength": 1
+        },
+        "projectPath": {
+          "type": "string",
+          "minLength": 1
+        },
+        "promptText": {
+          "type": "string"
+        },
+        "provider": {
+          "type": "string",
+          "enum": [
+            "openai",
+            "anthropic",
+            "opencode",
+            "grok",
+            "antigravity"
+          ]
+        }
+      },
+      "required": [
+        "projectPath",
+        "promptText",
+        "provider"
+      ]
+    },
+    "schemas/chat.js#mcpServerConfigSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+        },
+        "transport": {
+          "type": "string",
+          "enum": [
+            "stdio",
+            "http",
+            "sse"
+          ]
+        },
+        "command": {
+          "default": "",
+          "type": "string"
+        },
+        "args": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "env": {
+          "default": {},
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "url": {
+          "default": "",
+          "type": "string"
+        },
+        "headers": {
+          "default": {},
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "enabled": {
+          "default": true,
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "transport"
+      ]
+    },
+    "schemas/checkpoints.js#checkpointChangesRequestSchema": {
+      "type": "object",
+      "properties": {
+        "chatId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "checkpointId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "projectPath": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "chatId",
+        "checkpointId",
+        "projectPath"
+      ]
+    },
+    "schemas/checkpoints.js#checkpointDeleteChatsRequestSchema": {
+      "type": "object",
+      "properties": {
+        "chatIds": {
+          "minItems": 1,
+          "maxItems": 1000,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "projectPath": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "chatIds",
+        "projectPath"
+      ]
+    },
+    "schemas/checkpoints.js#checkpointDiffRequestSchema": {
+      "type": "object",
+      "properties": {
+        "chatId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "checkpointId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "projectPath": {
+          "type": "string",
+          "minLength": 1
+        },
+        "filePath": {
+          "type": "string",
+          "minLength": 1
+        },
+        "previousPath": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "chatId",
+        "checkpointId",
+        "projectPath",
+        "filePath"
+      ]
+    },
+    "schemas/checkpoints.js#checkpointRestoreRequestSchema": {
+      "type": "object",
+      "properties": {
+        "chatId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "checkpointId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "projectPath": {
+          "type": "string",
+          "minLength": 1
+        },
+        "filePaths": {
+          "minItems": 1,
+          "maxItems": 500,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "mode": {
+          "default": "merge",
+          "type": "string",
+          "enum": [
+            "merge",
+            "overwrite"
+          ]
+        }
+      },
+      "required": [
+        "chatId",
+        "checkpointId",
+        "projectPath",
+        "filePaths"
+      ]
+    },
+    "schemas/code-pull-request.js#codePullRequestRequestSchema": {
+      "type": "object",
+      "properties": {
+        "projectPath": {
+          "type": "string",
+          "minLength": 1
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "context",
+            "list",
+            "detail",
+            "files",
+            "comments",
+            "reviews",
+            "threads",
+            "edit",
+            "comment",
+            "editComment",
+            "inline",
+            "reply",
+            "review",
+            "checkout",
+            "merge",
+            "mergeInfo"
+          ]
+        },
+        "repository": {
+          "type": "string"
+        },
+        "number": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "page": {
+          "default": 1,
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "state": {
+          "default": "open",
+          "type": "string",
+          "enum": [
+            "open",
+            "closed",
+            "merged",
+            "all"
+          ]
+        },
+        "search": {
+          "default": "",
+          "type": "string",
+          "maxLength": 200
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "body": {
+          "type": "string",
+          "maxLength": 65536
+        },
+        "commentId": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "line": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "side": {
+          "type": "string",
+          "enum": [
+            "LEFT",
+            "RIGHT"
+          ]
+        },
+        "commit": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{40,64}$"
+        },
+        "updatedAt": {
+          "type": "string"
+        },
+        "event": {
+          "type": "string",
+          "enum": [
+            "COMMENT",
+            "APPROVE",
+            "REQUEST_CHANGES"
+          ]
+        },
+        "mergeMethod": {
+          "type": "string",
+          "enum": [
+            "merge",
+            "squash",
+            "rebase"
+          ]
+        }
+      },
+      "required": [
+        "projectPath",
+        "action"
+      ]
+    },
+    "schemas/commands.js#commandsRequestSchema": {
+      "type": "object",
+      "properties": {
+        "force": {
+          "type": "boolean"
+        },
+        "projectPath": {
+          "type": "string"
+        },
+        "provider": {
+          "type": "string",
+          "enum": [
+            "openai",
+            "anthropic",
+            "opencode",
+            "grok",
+            "antigravity"
+          ]
+        }
+      },
+      "required": [
+        "provider"
+      ]
+    },
+    "schemas/host-directories.js#hostDirectoriesRequestSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string"
+        }
+      }
+    },
+    "schemas/host-settings.js#hostSettingsWriteSchema": {
+      "type": "object",
+      "properties": {
+        "settings": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
+        },
+        "mcpServers": {
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "name": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+              },
+              "transport": {
+                "type": "string",
+                "enum": [
+                  "stdio",
+                  "http",
+                  "sse"
+                ]
+              },
+              "command": {
+                "default": "",
+                "type": "string"
+              },
+              "args": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "env": {
+                "default": {},
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              "url": {
+                "default": "",
+                "type": "string"
+              },
+              "headers": {
+                "default": {},
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              "enabled": {
+                "default": true,
+                "type": "boolean"
+              },
+              "createdAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "transport"
+            ]
+          }
+        },
+        "origin": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 200
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "schemas/host-socket.js#clientKindsSchema": {
+      "maxItems": 100,
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "schemas/host-socket.js#hostSocketTicketRequestSchema": {
+      "type": "object",
+      "properties": {
+        "kinds": {
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": {}
+    },
+    "schemas/mcp-servers.js#mcpImportCandidatesRequestSchema": {
+      "type": "object",
+      "properties": {
+        "projectPath": {
+          "type": "string"
+        }
+      }
+    },
+    "schemas/project-git.js#projectDirectoryRequestSchema": {
+      "type": "object",
+      "properties": {
+        "directory": {
+          "default": ".",
+          "type": "string",
+          "minLength": 1
+        },
+        "projectPath": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "projectPath"
+      ]
+    },
+    "schemas/project-git.js#projectFileRequestSchema": {
+      "type": "object",
+      "properties": {
+        "endLine": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "filePath": {
+          "type": "string",
+          "minLength": 1
+        },
+        "projectPath": {
+          "type": "string",
+          "minLength": 1
+        },
+        "startLine": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "filePath",
+        "projectPath"
+      ]
+    },
+    "schemas/project-git.js#projectFileWriteRequestSchema": {
+      "type": "object",
+      "properties": {
+        "content": {
+          "type": "string"
+        },
+        "expectedContent": {
+          "type": "string"
+        },
+        "filePath": {
+          "type": "string",
+          "minLength": 1
+        },
+        "projectPath": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "content",
+        "expectedContent",
+        "filePath",
+        "projectPath"
+      ]
+    },
+    "schemas/project-git.js#projectFilesRequestSchema": {
+      "type": "object",
+      "properties": {
+        "directory": {
+          "default": ".",
+          "type": "string",
+          "minLength": 1
+        },
+        "maxResults": {
+          "default": 2000,
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50000
+        },
+        "projectPath": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "projectPath"
+      ]
+    },
+    "schemas/project-git.js#projectGitBranchDeletePreviewRequestSchema": {
+      "type": "object",
+      "properties": {
+        "branchName": {
+          "type": "string",
+          "minLength": 1
+        },
+        "projectPath": {
+          "type": "string",
+          "minLength": 1
+        },
+        "removingWorktreePath": {
+          "default": null,
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "branchName",
+        "projectPath"
+      ]
+    },
+    "schemas/project-git.js#projectGitBranchDeleteRequestSchema": {
+      "type": "object",
+      "properties": {
+        "branchName": {
+          "type": "string",
+          "minLength": 1
+        },
+        "confirmedHead": {
+          "default": null,
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[0-9a-f]{40,64}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "projectPath": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "branchName",
+        "projectPath"
+      ]
+    },
+    "schemas/project-git.js#projectGitBranchesRequestSchema": {
+      "type": "object",
+      "properties": {
+        "projectPath": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "projectPath"
+      ]
+    },
+    "schemas/project-git.js#projectGitCheckoutRequestSchema": {
+      "type": "object",
+      "properties": {
+        "branchName": {
+          "type": "string",
+          "minLength": 1
+        },
+        "create": {
+          "default": false,
+          "type": "boolean"
+        },
+        "projectPath": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "branchName",
+        "projectPath"
+      ]
+    },
+    "schemas/project-git.js#projectGitCommitMessageRequestSchema": {
+      "type": "object",
+      "properties": {
+        "includeUnstaged": {
+          "default": true,
+          "type": "boolean"
+        },
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "modelSpeed": {
+          "default": "standard",
+          "type": "string",
+          "enum": [
+            "standard",
+            "fast"
+          ]
+        },
+        "projectPath": {
+          "type": "string",
+          "minLength": 1
+        },
+        "provider": {
+          "default": "openai",
+          "type": "string",
+          "enum": [
+            "openai",
+            "anthropic",
+            "opencode",
+            "grok",
+            "antigravity"
+          ]
+        },
+        "reasoningEffort": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "projectPath"
+      ]
+    },
+    "schemas/project-git.js#projectGitCommitRequestSchema": {
+      "type": "object",
+      "properties": {
+        "customInstructions": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "includeUnstaged": {
+          "default": true,
+          "type": "boolean"
+        },
+        "message": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "projectPath": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "projectPath"
+      ]
+    },
+    "schemas/project-git.js#projectGitCreatePullRequestSchema": {
+      "type": "object",
+      "properties": {
+        "baseBranch": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "commitMessage": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "customInstructions": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "draft": {
+          "default": true,
+          "type": "boolean"
+        },
+        "includeUnstaged": {
+          "default": true,
+          "type": "boolean"
+        },
+        "nextStep": {
+          "default": "create",
+          "type": "string",
+          "enum": [
+            "create",
+            "push-create",
+            "commit-push-create"
+          ]
+        },
+        "openPrPage": {
+          "default": false,
+          "type": "boolean"
+        },
+        "projectPath": {
+          "type": "string",
+          "minLength": 1
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "projectPath"
+      ]
+    },
+    "schemas/project-git.js#projectGitCreateWorktreeRequestSchema": {
+      "type": "object",
+      "properties": {
+        "baseRef": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "branchName": {
+          "type": "string",
+          "minLength": 1
+        },
+        "projectPath": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "branchName",
+        "projectPath"
+      ]
+    },
+    "schemas/project-git.js#projectGitDiffRequestSchema": {
+      "type": "object",
+      "properties": {
+        "filePath": {
+          "type": "string",
+          "minLength": 1
+        },
+        "previousPath": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "projectPath": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "modified",
+            "added",
+            "renamed",
+            "copied",
+            "deleted",
+            "untracked"
+          ]
+        }
+      },
+      "required": [
+        "filePath",
+        "previousPath",
+        "projectPath",
+        "status"
+      ]
+    },
+    "schemas/project-git.js#projectGitFetchRequestSchema": {
+      "type": "object",
+      "properties": {
+        "projectPath": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "projectPath"
+      ]
+    },
+    "schemas/project-git.js#projectGitLogRequestSchema": {
+      "type": "object",
+      "properties": {
+        "limit": {
+          "default": 100,
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500
+        },
+        "projectPath": {
+          "type": "string",
+          "minLength": 1
+        },
+        "skip": {
+          "default": 0,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "projectPath"
+      ]
+    },
+    "schemas/project-git.js#projectGitPullRequestDetailsRequestSchema": {
+      "type": "object",
+      "properties": {
+        "baseBranch": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "customInstructions": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "includeUnstaged": {
+          "default": true,
+          "type": "boolean"
+        },
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "modelSpeed": {
+          "default": "standard",
+          "type": "string",
+          "enum": [
+            "standard",
+            "fast"
+          ]
+        },
+        "nextStep": {
+          "default": "create",
+          "type": "string",
+          "enum": [
+            "create",
+            "push-create",
+            "commit-push-create"
+          ]
+        },
+        "projectPath": {
+          "type": "string",
+          "minLength": 1
+        },
+        "provider": {
+          "default": "openai",
+          "type": "string",
+          "enum": [
+            "openai",
+            "anthropic",
+            "opencode",
+            "grok",
+            "antigravity"
+          ]
+        },
+        "reasoningEffort": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "projectPath"
+      ]
+    },
+    "schemas/project-git.js#projectGitPullRequestSchema": {
+      "type": "object",
+      "properties": {
+        "projectPath": {
+          "type": "string",
+          "minLength": 1
+        },
+        "strategy": {
+          "default": "merge",
+          "type": "string",
+          "enum": [
+            "merge",
+            "ours",
+            "theirs",
+            "rebase"
+          ]
+        }
+      },
+      "required": [
+        "projectPath"
+      ]
+    },
+    "schemas/project-git.js#projectGitPullStrategySchema": {
+      "type": "string",
+      "enum": [
+        "merge",
+        "ours",
+        "theirs",
+        "rebase"
+      ]
+    },
+    "schemas/project-git.js#projectGitPushPreviewRequestSchema": {
+      "type": "object",
+      "properties": {
+        "branch": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "projectPath": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "projectPath"
+      ]
+    },
+    "schemas/project-git.js#projectGitPushRequestSchema": {
+      "type": "object",
+      "properties": {
+        "branch": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "commitMessage": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "customInstructions": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "includeUnstaged": {
+          "default": true,
+          "type": "boolean"
+        },
+        "nextStep": {
+          "default": "push",
+          "type": "string",
+          "enum": [
+            "push",
+            "commit-push"
+          ]
+        },
+        "projectPath": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "projectPath"
+      ]
+    },
+    "schemas/project-git.js#projectGitRemoteUrlRequestSchema": {
+      "type": "object",
+      "properties": {
+        "projectPath": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "projectPath"
+      ]
+    },
+    "schemas/project-git.js#projectGitRevertAllRequestSchema": {
+      "type": "object",
+      "properties": {
+        "projectPath": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "projectPath"
+      ]
+    },
+    "schemas/project-git.js#projectGitRevertFileRequestSchema": {
+      "type": "object",
+      "properties": {
+        "filePath": {
+          "type": "string",
+          "minLength": 1
+        },
+        "previousPath": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "projectPath": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "modified",
+            "added",
+            "renamed",
+            "copied",
+            "deleted",
+            "untracked"
+          ]
+        }
+      },
+      "required": [
+        "filePath",
+        "previousPath",
+        "projectPath",
+        "status"
+      ]
+    },
+    "schemas/project-git.js#projectGitStatusRequestSchema": {
+      "type": "object",
+      "properties": {
+        "detail": {
+          "default": "full",
+          "type": "string",
+          "enum": [
+            "full",
+            "summary"
+          ]
+        },
+        "projectPath": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "projectPath"
+      ]
+    },
+    "schemas/project-git.js#projectGitWorktreeCleanupRequestSchema": {
+      "type": "object",
+      "properties": {
+        "branch": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "confirmedBranchHead": {
+          "default": null,
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[0-9a-f]{40,64}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "deleteBranch": {
+          "default": false,
+          "type": "boolean"
+        },
+        "force": {
+          "default": false,
+          "type": "boolean"
+        },
+        "projectPath": {
+          "type": "string",
+          "minLength": 1
+        },
+        "worktreePath": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "projectPath",
+        "worktreePath"
+      ]
+    },
+    "schemas/project-git.js#projectGitWorktreeCompareDiffRequestSchema": {
+      "type": "object",
+      "properties": {
+        "baseRef": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "projectPath": {
+          "type": "string",
+          "minLength": 1
+        },
+        "filePath": {
+          "type": "string",
+          "minLength": 1
+        },
+        "previousPath": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "modified",
+            "added",
+            "renamed",
+            "copied",
+            "deleted",
+            "untracked"
+          ]
+        }
+      },
+      "required": [
+        "projectPath",
+        "filePath",
+        "previousPath",
+        "status"
+      ]
+    },
+    "schemas/project-git.js#projectGitWorktreeCompareRequestSchema": {
+      "type": "object",
+      "properties": {
+        "baseRef": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "projectPath": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "projectPath"
+      ]
+    },
+    "schemas/project-git.js#projectGitWorktreeMergeRequestSchema": {
+      "type": "object",
+      "properties": {
+        "acknowledgeUncommitted": {
+          "default": false,
+          "type": "boolean"
+        },
+        "baseRef": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "projectPath": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "projectPath"
+      ]
+    },
+    "schemas/project-git.js#projectGitWorktreesRequestSchema": {
+      "type": "object",
+      "properties": {
+        "projectPath": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "projectPath"
+      ]
+    },
+    "schemas/project-git.js#projectIconRequestSchema": {
+      "type": "object",
+      "properties": {
+        "projectPath": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "projectPath"
+      ]
+    },
+    "schemas/project-git.js#projectSearchRequestSchema": {
+      "type": "object",
+      "properties": {
+        "caseSensitive": {
+          "default": false,
+          "type": "boolean"
+        },
+        "exclude": {
+          "default": "",
+          "type": "string",
+          "maxLength": 2000
+        },
+        "include": {
+          "default": "",
+          "type": "string",
+          "maxLength": 2000
+        },
+        "maxResults": {
+          "default": 2000,
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000
+        },
+        "projectPath": {
+          "type": "string",
+          "minLength": 1
+        },
+        "query": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "regexp": {
+          "default": false,
+          "type": "boolean"
+        },
+        "wholeWord": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "projectPath",
+        "query"
+      ]
+    },
+    "schemas/providers.js#cliUpdatesRequestSchema": {
+      "type": "object",
+      "properties": {
+        "force": {
+          "type": "boolean"
+        },
+        "providers": {
+          "maxItems": 10,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "anthropic",
+              "antigravity",
+              "grok",
+              "openai",
+              "opencode"
+            ]
+          }
+        }
+      },
+      "required": [
+        "providers"
+      ]
+    },
+    "schemas/providers.js#cliUpgradeRequestSchema": {
+      "type": "object",
+      "properties": {
+        "provider": {
+          "type": "string",
+          "enum": [
+            "anthropic",
+            "antigravity",
+            "grok",
+            "openai",
+            "opencode"
+          ]
+        }
+      },
+      "required": [
+        "provider"
+      ]
+    },
+    "schemas/providers.js#providerModelsRequestSchema": {
+      "type": "object",
+      "properties": {
+        "force": {
+          "type": "boolean"
+        },
+        "provider": {
+          "type": "string",
+          "enum": [
+            "openai",
+            "anthropic",
+            "opencode",
+            "grok",
+            "antigravity"
+          ]
+        }
+      }
+    },
+    "schemas/providers.js#providerUsageLimitsRequestSchema": {
+      "type": "object",
+      "properties": {
+        "provider": {
+          "type": "string",
+          "enum": [
+            "openai",
+            "anthropic",
+            "opencode",
+            "grok",
+            "antigravity"
+          ]
+        },
+        "projectPath": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "provider"
+      ]
+    },
+    "schemas/remote-access.js#appTokenCreateRequestSchema": {
+      "type": "object",
+      "properties": {
+        "ceiling": {
+          "type": "string",
+          "enum": [
+            "ask",
+            "auto-accept-edits",
+            "full-access"
+          ]
+        },
+        "expiresAt": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 64
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "origins": {
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "reach": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "all",
+                "own"
+              ]
+            },
+            {
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            }
+          ]
+        },
+        "scopes": {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "view",
+              "operate",
+              "manage"
+            ]
+          }
+        }
+      }
+    },
+    "schemas/remote-access.js#appTokenRevokeRequestSchema": {
+      "type": "object",
+      "properties": {
+        "tokenId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        }
+      },
+      "required": [
+        "tokenId"
+      ]
+    },
+    "schemas/remote-access.js#remoteAccessEnableSchema": {
+      "type": "object",
+      "properties": {
+        "httpsPort": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "tailscale",
+            "cloudflare"
+          ]
+        },
+        "cloudflareManaged": {
+          "type": "boolean"
+        },
+        "origin": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "port": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 65535
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "schemas/remote-access.js#remotePairCodeRequestSchema": {
+      "type": "object",
+      "properties": {
+        "clientKind": {
+          "default": "web",
+          "type": "string",
+          "enum": [
+            "web",
+            "native"
+          ]
+        },
+        "deviceName": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        }
+      },
+      "required": [
+        "code"
+      ]
+    },
+    "schemas/remote-access.js#remotePairingCreateRequestSchema": {
+      "type": "object",
+      "properties": {
+        "app": {
+          "type": "object",
+          "properties": {
+            "ceiling": {
+              "type": "string",
+              "enum": [
+                "ask",
+                "auto-accept-edits",
+                "full-access"
+              ]
+            },
+            "expiresAt": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "name": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "origins": {
+              "maxItems": 20,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "maxLength": 500
+              }
+            },
+            "reach": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "all",
+                    "own"
+                  ]
+                },
+                {
+                  "minItems": 1,
+                  "maxItems": 100,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "deviceName": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "scopes": {
+          "default": [
+            "view",
+            "operate"
+          ],
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "view",
+              "operate",
+              "manage"
+            ]
+          }
+        }
+      }
+    },
+    "schemas/remote-access.js#remoteSessionRevokeRequestSchema": {
+      "type": "object",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        }
+      },
+      "required": [
+        "sessionId"
+      ]
+    },
+    "schemas/skills.js#claudeSkillLinksRequestSchema": {
+      "type": "object",
+      "properties": {}
+    },
+    "schemas/skills.js#createSkillRequestSchema": {
+      "type": "object",
+      "properties": {
+        "body": {
+          "default": "",
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "projectPath": {
+          "type": "string"
+        },
+        "targets": {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "project-agents",
+              "project-claude",
+              "user-agents",
+              "user-claude"
+            ]
+          }
+        },
+        "userInvocationOnly": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "description",
+        "name",
+        "targets"
+      ]
+    },
+    "schemas/skills.js#readSkillRequestSchema": {
+      "type": "object",
+      "properties": {
+        "mcpServers": {
+          "type": "array",
+          "items": {}
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "projectPath": {
+          "type": "string"
+        },
+        "provider": {
+          "type": "string",
+          "enum": [
+            "openai",
+            "anthropic",
+            "opencode",
+            "grok",
+            "antigravity"
+          ]
+        }
+      },
+      "required": [
+        "path",
+        "provider"
+      ]
+    },
+    "schemas/skills.js#setClaudeSkillLinksRequestSchema": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "enabled"
+      ]
+    },
+    "schemas/skills.js#setSkillEnabledRequestSchema": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "mcpServers": {
+          "type": "array",
+          "items": {}
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "path": {
+          "type": "string"
+        },
+        "provider": {
+          "type": "string",
+          "enum": [
+            "openai",
+            "anthropic",
+            "opencode",
+            "grok",
+            "antigravity"
+          ]
+        }
+      },
+      "required": [
+        "enabled",
+        "name",
+        "provider"
+      ]
+    },
+    "schemas/skills.js#skillsRequestSchema": {
+      "type": "object",
+      "properties": {
+        "force": {
+          "type": "boolean"
+        },
+        "mcpServers": {
+          "type": "array",
+          "items": {}
+        },
+        "projectPath": {
+          "type": "string"
+        },
+        "provider": {
+          "type": "string",
+          "enum": [
+            "openai",
+            "anthropic",
+            "opencode",
+            "grok",
+            "antigravity"
+          ]
+        }
+      },
+      "required": [
+        "provider"
+      ]
+    },
+    "schemas/terminals.js#terminalEmptyRequestSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": {}
+    },
+    "schemas/terminals.js#terminalStartRequestSchema": {
+      "type": "object",
+      "properties": {
+        "command": {
+          "type": "string"
+        },
+        "cwd": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "shellPath": {
+          "type": "string"
+        },
+        "strictCwd": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "cwd",
+        "sessionId"
+      ]
+    },
+    "schemas/terminals.js#terminalStopRequestSchema": {
+      "type": "object",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "sessionId"
+      ]
+    },
+    "schemas/tool-approvals.js#toolApprovalResponseSchema": {
+      "type": "object",
+      "properties": {
+        "chatId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "approved": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "scope": {
+          "default": "once",
+          "type": "string",
+          "enum": [
+            "once",
+            "session"
+          ]
+        }
+      },
+      "required": [
+        "approved",
+        "id"
+      ]
+    }
+  },
+  "events": [
+    "changes",
+    "queue",
+    "transcript",
+    "turn",
+    "approval",
+    "bots",
+    "botSchedules",
+    "botNotifications",
+    "hostSettings"
+  ],
+  "socket": {
+    "terminal": {
+      "toClient": [
+        "data",
+        "status"
+      ],
+      "toHost": [
+        "input",
+        "resize",
+        "ack",
+        "discover"
+      ]
+    },
+    "catalog": {
+      "toClient": [
+        "event",
+        "reset"
+      ],
+      "toHost": []
+    },
+    "browser": {
+      "toClient": [
+        "call"
+      ],
+      "toHost": [
+        "projects",
+        "result",
+        "error"
+      ]
+    },
+    "host": {
+      "toClient": [],
+      "toHost": [
+        "resume"
+      ]
+    }
+  },
+  "types": {
+    "types/bots.ts#BotNotification": "export interface BotNotification { id: string; botId: string; runId: string | null; chatId: string | null; kind: \"message\" | \"failed\" | \"approval\"; title: string; body: string; urgency: \"low\" | \"normal\" | \"high\"; createdAt: string; readAt: string | null; }",
+    "types/bots.ts#BotRecord": "export interface BotRecord { id: string; projectId: string; homeChatId: string; name: string; avatar: { color?: string; emoji?: string; image?: string; }; provider: AiProvider; model: string; modelSpeed: ModelSpeed; reasoningEffort: ReasoningEffort | null; permissionLimit: BotPermissionLimit; mcpServers: BotMcpServer[]; createdAt: string; updatedAt: string; }",
+    "types/bots.ts#BotRun": "export interface BotRun { id: string; botId: string; scheduleId: string | null; chatId: string | null; runId: string | null; trigger: \"schedule\" | \"manual\"; scheduledFor: string | null; firedAt: string; status: string; reason: string | null; notified: boolean; pinned: boolean; title: string | null; finishedAt: string | null; }",
+    "types/bots.ts#BotSchedule": "export interface BotSchedule { id: string; botId: string; kind: BotScheduleKind; spec: string; timezone: string; prompt: string; enabled: boolean; nextRunAt: string | null; lastRunAt: string | null; missedPolicy: \"run-once\" | \"skip\"; createdBy: \"user\" | \"bot\"; createdAt: string; updatedAt: string; }",
+    "types/bots.ts#BotPermissionLimit": "export type BotPermissionLimit = \"ask\" | \"auto-accept-edits\" | \"full-access\";",
+    "types/bots.ts#BotMcpServer": "export interface BotMcpServer extends McpServerConfig { envKeys: string[]; headerKeys: string[]; }",
+    "types/bots.ts#BotScheduleKind": "export type BotScheduleKind = \"cron\" | \"interval\" | \"once\";",
+    "types/catalog-events.ts#CatalogEventOrigin": "export type CatalogEventOrigin = string | null;",
+    "types/catalog-events.ts#CatalogChangesEvent": "export interface CatalogChangesEvent { kind: \"changes\"; projects: Record<string, unknown>[]; chats: Record<string, unknown>[]; removedProjectIds: string[]; removedChatIds: string[]; origin: CatalogEventOrigin; }",
+    "types/catalog-events.ts#CatalogQueueEvent": "export interface CatalogQueueEvent { kind: \"queue\"; chatId: string; chatIds?: string[]; origin: CatalogEventOrigin; }",
+    "types/catalog-events.ts#CatalogTranscriptEvent": "export interface CatalogTranscriptEvent { kind: \"transcript\"; chatId: string; messageCount?: number; origin: CatalogEventOrigin; }",
+    "types/catalog-events.ts#CatalogTurnEvent": "export interface CatalogTurnEvent { kind: \"turn\"; chatId: string; running: boolean; ending?: AgentTurnEnding; origin: null; }",
+    "types/catalog-events.ts#CatalogApprovalEvent": "export interface CatalogApprovalEvent { kind: \"approval\"; chatId: string; awaiting: boolean; origin: null; }",
+    "types/catalog-events.ts#CatalogBotsEvent": "export interface CatalogBotsEvent { kind: \"bots\"; bots: BotRecord[]; removedBotIds: string[]; origin: CatalogEventOrigin; }",
+    "types/catalog-events.ts#CatalogBotSchedulesEvent": "export interface CatalogBotSchedulesEvent { kind: \"botSchedules\"; botId: string; origin: CatalogEventOrigin; }",
+    "types/catalog-events.ts#CatalogBotNotificationsEvent": "export interface CatalogBotNotificationsEvent { kind: \"botNotifications\"; botId: string; origin: CatalogEventOrigin; }",
+    "types/catalog-events.ts#CatalogHostSettingsEvent": "export interface CatalogHostSettingsEvent { kind: \"hostSettings\"; origin: CatalogEventOrigin; }",
+    "types/catalog-events.ts#CatalogEvent": "export type CatalogEvent = CatalogChangesEvent | CatalogQueueEvent | CatalogTranscriptEvent | CatalogTurnEvent | CatalogApprovalEvent | CatalogBotsEvent | CatalogBotSchedulesEvent | CatalogBotNotificationsEvent | CatalogHostSettingsEvent;",
+    "types/catalog-events.ts#CatalogEventKind": "export type CatalogEventKind = CatalogEvent[\"kind\"];",
+    "types/catalog.ts#CatalogResponse": "export interface CatalogResponse { projects: Record<string, unknown>[]; chats: Record<string, unknown>[]; host?: HostDescriptor; runningChatIds?: string[]; awaitingApprovalChatIds?: string[]; bots?: BotRecord[]; }",
+    "types/catalog.ts#CatalogChangesResponse": "export interface CatalogChangesResponse { projectIds: string[]; chatIds: string[]; removedProjectIds: string[]; removedChatIds: string[]; conflicts: { id: string; existingId: string; path: string; }[]; appDataRefused?: string[]; invalidKinds?: string[]; }",
+    "types/catalog.ts#CatalogSearchResult": "export interface CatalogSearchResult { chatId: string; matchCount: number; messageId: string | null; role: string; snippet: { before: string; match: string; after: string; }; }",
+    "types/catalog.ts#CatalogSearchResponse": "export interface CatalogSearchResponse { results: CatalogSearchResult[]; truncated: boolean; }",
+    "types/catalog.ts#TranscriptPage": "export interface TranscriptPage<Message = unknown> { messages: Message[]; total: number; startIndex: number; before: string | null; }",
+    "types/catalog.ts#ChatRunSummary": "export interface ChatRunSummary { id: string; chatId: string; status: \"queued\" | \"running\" | \"waiting\" | \"completed\" | \"interrupted\" | \"failed\" | \"cancelled\"; text: string; provider: string; model: string; error: string | null; }",
+    "types/catalog.ts#ChatQueueResponse": "export interface ChatQueueResponse { paused: boolean; runs: ChatRunSummary[]; delegatedTasks?: { id: string; title: string; model?: string; prompt?: string; error?: string | null; status: ChatRunSummary[\"status\"]; }[]; }",
+    "types/catalog.ts#ToolApprovalResolution": "export interface ToolApprovalResolution { handled: boolean; provider?: AiProvider; status: string; }",
+    "types/checkpoints.ts#CheckpointChangesResponse": "export interface CheckpointChangesResponse { complete: boolean; files: CheckpointChangeEntry[]; }",
+    "types/checkpoints.ts#CheckpointDiffResponse": "export interface CheckpointDiffResponse<ParsedDiff = unknown> { binary: boolean; diff: string; filePath: string; parsedDiff: ParsedDiff | null; previousPath: string | null; status: CheckpointChangeStatus; }",
+    "types/checkpoints.ts#CheckpointRestoreResponse": "export interface CheckpointRestoreResponse { results: CheckpointRestoreResult[]; }",
+    "types/checkpoints.ts#CheckpointChangeEntry": "export interface CheckpointChangeEntry { additions: number; binary: boolean; deletions: number; filePath: string; modifiedSince: boolean; previousPath: string | null; status: CheckpointChangeStatus; }",
+    "types/checkpoints.ts#CheckpointChangeStatus": "export type CheckpointChangeStatus = \"added\" | \"modified\" | \"deleted\" | \"renamed\";",
+    "types/checkpoints.ts#CheckpointRestoreResult": "export interface CheckpointRestoreResult { filePath: string; message: string | null; status: \"restored\" | \"conflict\" | \"error\"; }",
+    "types/host-directories.ts#HostDirectoryEntry": "export interface HostDirectoryEntry { name: string; path: string; hidden: boolean; }",
+    "types/host-directories.ts#HostDirectoriesResponse": "export interface HostDirectoriesResponse { path: string; parent: string | null; home: string; separator: string; directories: HostDirectoryEntry[]; truncated: boolean; }",
+    "types/host-directories.ts#ChatFolderResponse": "export interface ChatFolderResponse { path: string; }",
+    "types/host-directories.ts#ChatFolderConvertResponse": "export interface ChatFolderConvertResponse { path: string; project: { name?: unknown; }; }",
+    "types/host-settings.ts#HostSettingsResponse": "export interface HostSettingsResponse { initialized: boolean; settings: Record<string, unknown>; mcpServers: (McpServerConfig & { envKeys: string[]; headerKeys: string[]; secretsMissing: boolean; })[]; }",
+    "types/host-socket.ts#HostSocketEnvelope": "export interface HostSocketEnvelope { channel: string; type: string; }",
+    "types/host-socket.ts#TerminalDataMessage": "export type TerminalDataMessage = { channel: \"terminal\"; type: \"data\"; } & TerminalDataEvent;",
+    "types/host-socket.ts#TerminalStatusMessage": "export type TerminalStatusMessage = { channel: \"terminal\"; type: \"status\"; } & TerminalStatusEvent;",
+    "types/host-socket.ts#TerminalInputMessage": "export interface TerminalInputMessage { channel: \"terminal\"; type: \"input\"; sessionId: string; data: string; }",
+    "types/host-socket.ts#TerminalResizeMessage": "export interface TerminalResizeMessage { channel: \"terminal\"; type: \"resize\"; sessionId: string; cols: number; rows: number; }",
+    "types/host-socket.ts#TerminalAckMessage": "export type TerminalAckMessage = { channel: \"terminal\"; type: \"ack\"; } & TerminalOutputAcknowledgment;",
+    "types/host-socket.ts#TerminalDiscoverMessage": "export interface TerminalDiscoverMessage { channel: \"terminal\"; type: \"discover\"; }",
+    "types/host-socket.ts#TerminalCursor": "export type TerminalCursor = { sessionId: string; generation: string | null; sequence: number; }[];",
+    "types/host-socket.ts#CatalogCursor": "export interface CatalogCursor { epoch: string; seq: number; }",
+    "types/host-socket.ts#CatalogEventMessage": "export type CatalogEventMessage = { channel: \"catalog\"; type: \"event\"; event: CatalogEvent; } & CatalogCursor;",
+    "types/host-socket.ts#CatalogResetMessage": "export type CatalogResetMessage = { channel: \"catalog\"; type: \"reset\"; } & CatalogCursor;",
+    "types/host-socket.ts#BrowserProjectsMessage": "export interface BrowserProjectsMessage { channel: \"browser\"; type: \"projects\"; projectIds: string[]; }",
+    "types/host-socket.ts#BrowserCallMessage": "export interface BrowserCallMessage { channel: \"browser\"; type: \"call\"; id: string; projectId: string; tool: string; args: Record<string, unknown>; }",
+    "types/host-socket.ts#BrowserResultMessage": "export interface BrowserResultMessage { channel: \"browser\"; type: \"result\"; id: string; result: unknown; }",
+    "types/host-socket.ts#BrowserErrorMessage": "export interface BrowserErrorMessage { channel: \"browser\"; type: \"error\"; id: string; message: string; }",
+    "types/host-socket.ts#BrowserCursor": "export type BrowserCursor = { projectIds: string[]; } | null;",
+    "types/host-socket.ts#HostResumeMessage": "export interface HostResumeMessage { channel: \"host\"; type: \"resume\"; cursors: { terminal?: TerminalCursor; catalog?: CatalogCursor | null; browser?: BrowserCursor; }; }",
+    "types/host-socket.ts#HostSocketToClient": "export type HostSocketToClient = TerminalDataMessage | TerminalStatusMessage | CatalogEventMessage | CatalogResetMessage | BrowserCallMessage;",
+    "types/host-socket.ts#HostSocketToHost": "export type HostSocketToHost = TerminalInputMessage | TerminalResizeMessage | TerminalAckMessage | TerminalDiscoverMessage | BrowserProjectsMessage | BrowserResultMessage | BrowserErrorMessage | HostResumeMessage;",
+    "types/host.ts#HostDescriptor": "export interface HostDescriptor { hostId: string; fingerprint: string; publicKey: string; hostProtocolVersion: number; capabilities: string[]; version: string | null; }",
+    "types/hub.ts#HubProject": "export type HubProject = Record<string, unknown> & { id: string; name: string; path: string; };",
+    "types/hub.ts#HubProjectCreateResponse": "export interface HubProjectCreateResponse { created: boolean; project: HubProject; }",
+    "types/hub.ts#HubWorktreeCreateResponse": "export interface HubWorktreeCreateResponse { project: HubProject; worktree: { baseRef: string; branch: string; mainWorktreePath: string; path: string; repoRoot: string; }; }",
+    "types/json.ts#JsonValue": "export type JsonValue = null | string | number | boolean | JsonObject | JsonValue[];",
+    "types/json.ts#JsonObject": "export type JsonObject = { [key: string]: JsonValue | undefined; };",
+    "types/mcp-servers.ts#McpServerTransport": "export type McpServerTransport = \"stdio\" | \"http\" | \"sse\";",
+    "types/mcp-servers.ts#McpServerConfig": "export interface McpServerConfig { id: string; name: string; transport: McpServerTransport; command: string; args: string[]; env: Record<string, string>; url: string; headers: Record<string, string>; enabled: boolean; createdAt: string; }",
+    "types/mcp-servers.ts#McpImportSourceKind": "export type McpImportSourceKind = \"claudeUser\" | \"claudeProject\" | \"codexUser\";",
+    "types/mcp-servers.ts#McpImportCandidate": "export interface McpImportCandidate { args: string[]; command: string; env: Record<string, string>; headers: Record<string, string>; name: string; sources: { kind: McpImportSourceKind; path: string; }[]; transport: McpServerTransport; url: string; warnings: string[]; }",
+    "types/mcp-servers.ts#McpImportCandidatesResponse": "export interface McpImportCandidatesResponse { candidates: McpImportCandidate[]; }",
+    "types/project-files.ts#ProjectDirectoryEntryKind": "export type ProjectDirectoryEntryKind = \"directory\" | \"file\" | \"symlink\";",
+    "types/project-files.ts#ProjectDirectoryEntry": "export interface ProjectDirectoryEntry { kind: ProjectDirectoryEntryKind; path: string; }",
+    "types/project-files.ts#ProjectDirectoryResponse": "export interface ProjectDirectoryResponse { directory: string; entries: ProjectDirectoryEntry[]; }",
+    "types/project-files.ts#ProjectFilesResponse": "export interface ProjectFilesResponse { count: number; files: string[]; }",
+    "types/project-files.ts#ProjectFileLineEnding": "export type ProjectFileLineEnding = \"crlf\" | \"lf\";",
+    "types/project-files.ts#ProjectFileReadResponse": "export interface ProjectFileReadResponse { content: string; endLine?: number; filePath: string; lineEnding: ProjectFileLineEnding; readOnlyReason: string | null; startLine?: number; writable: boolean; }",
+    "types/project-files.ts#ProjectFileWriteResponse": "export interface ProjectFileWriteResponse { content: string; filePath: string; lineEnding: ProjectFileLineEnding; }",
+    "types/project-files.ts#ProjectIconResponse": "export interface ProjectIconResponse { icon: unknown; }",
+    "types/project-files.ts#ProjectSearchLine": "export interface ProjectSearchLine { line: number; column: number; length: number; matchCount: number; preview: string; ranges: [ number, number ][]; }",
+    "types/project-files.ts#ProjectSearchFile": "export interface ProjectSearchFile { path: string; lines: ProjectSearchLine[]; }",
+    "types/project-files.ts#ProjectSearchResponse": "export interface ProjectSearchResponse { files: ProjectSearchFile[]; matchCount: number; truncated: boolean; }",
+    "types/project-git.ts#ProjectGitRevertFileResponse": "export interface ProjectGitRevertFileResponse { filePath: string; reverted: true; }",
+    "types/project-git.ts#ProjectGitRevertAllResponse": "export interface ProjectGitRevertAllResponse { reverted: true; }",
+    "types/project-git.ts#ProjectGitBranchDeletePreview": "export interface ProjectGitBranchDeletePreview { baseBranch: string | null; blockedReason: ProjectGitBranchDeleteBlock | null; branch: string; checkedOutAt: string | null; head: string | null; localOnlyCount: number | null; pullRequest: ProjectGitPullRequest | null; unmergedCount: number | null; }",
+    "types/project-git.ts#ProjectGitBranchDeleteResponse": "export interface ProjectGitBranchDeleteResponse extends ProjectGitBranchesResponse { deleted: string; }",
+    "types/project-git.ts#ProjectGitBranchesResponse": "export interface ProjectGitBranchesResponse { branches: ProjectGitBranchEntry[]; currentBranch: string | null; isRepo: boolean; repoRoot: string | null; }",
+    "types/project-git.ts#ProjectGitCheckoutResponse": "export interface ProjectGitCheckoutResponse extends ProjectGitBranchesResponse { created: boolean; }",
+    "types/project-git.ts#ProjectGitCommitMessageResponse": "export interface ProjectGitCommitMessageResponse { commitMessage: string; }",
+    "types/project-git.ts#ProjectGitCommitResponse": "export interface ProjectGitCommitResponse { commitHash: string | null; commitMessage: string; committed: boolean; status: ProjectGitStatusResponse; }",
+    "types/project-git.ts#ProjectGitCreatePrResponse": "export interface ProjectGitCreatePrResponse { baseBranch: string; commit: ProjectGitCommitResponse | null; draft: boolean; headBranch: string; push: ProjectGitPushResponse | null; status: ProjectGitStatusResponse; title: string; url: string | null; }",
+    "types/project-git.ts#ProjectGitCreateWorktreeResponse": "export interface ProjectGitCreateWorktreeResponse { baseRef: string | null; branch: string; mainWorktreePath: string; path: string; repoRoot: string; }",
+    "types/project-git.ts#ProjectGitDiffResponse": "export interface ProjectGitDiffResponse<ParsedDiff = unknown> { branch: string | null; diff: string; filePath: string; parsedDiff: ParsedDiff | null; previousPath: string | null; status: ProjectGitChangeStatus; }",
+    "types/project-git.ts#ProjectGitLogResponse": "export interface ProjectGitLogResponse { commits: ProjectGitLogCommit[]; hasMore: boolean; }",
+    "types/project-git.ts#ProjectGitPullRequestDetailsResponse": "export interface ProjectGitPullRequestDetailsResponse { baseBranch: string; commitMessage: string | null; description: string; headBranch: string; title: string; }",
+    "types/project-git.ts#ProjectGitPullResponse": "export type ProjectGitPullResponse = { status?: \"pulled\"; commitCount: number; upstreamBranch: string; merged?: boolean; rebased?: boolean; commits?: ProjectGitPushPreviewCommit[]; files?: ProjectGitStatusEntry[]; truncated?: boolean; } | { status: \"conflict\"; commitCount: 0; upstreamBranch: string; conflictingFiles: string[]; strategy?: ProjectGitPullStrategy; };",
+    "types/project-git.ts#ProjectGitPushPreviewResponse": "export interface ProjectGitPushPreviewResponse { aheadCount: number; baseRef: string | null; behindCount: number; branch: string; commits: ProjectGitPushPreviewCommit[]; remoteName: string | null; target: string; totalCommits: number; truncated: boolean; upstreamBranch: string | null; }",
+    "types/project-git.ts#ProjectGitPushResponse": "export interface ProjectGitPushResponse { branch: string; commit: ProjectGitCommitResponse | null; pushed: boolean; status: ProjectGitStatusResponse; upstreamBranch: string | null; }",
+    "types/project-git.ts#ProjectGitStatusResponse": "export interface ProjectGitStatusResponse { addedLines: number; aheadCount: number; baseBranch: string | null; branch: string | null; changes: ProjectGitStatusEntry[]; behindCount: number; fileCount: number; hasStagedChanges: boolean; hasUnstagedChanges: boolean; isRepo: boolean; remoteName: string | null; removedLines: number; repoRoot: string | null; stagedCount: number; unstagedCount: number; upstreamBranch: string | null; }",
+    "types/project-git.ts#ProjectGitWorktreeCleanupResponse": "export interface ProjectGitWorktreeCleanupResponse { branch: string | null; branchDeleted: boolean; branchDeleteError: string | null; path: string; pruned: boolean; removed: true; }",
+    "types/project-git.ts#ProjectGitWorktreeCompareResponse": "export interface ProjectGitWorktreeCompareResponse { aheadCount: number; baseBranch: string; baseExistsLocally: boolean; behindCount: number; branch: string; commits: ProjectGitPushPreviewCommit[]; compareRef: string; files: ProjectGitStatusEntry[]; ghAvailable: boolean; mainBranch: string | null; mainClean: boolean; mainDirtyCount: number; mainInProgressOperation: boolean; mainWorktreePath: string; mergeBase: string | null; pullRequest: ProjectGitPullRequest | null; remoteName: string | null; totalCommits: number; truncated: boolean; upstreamBranch: string | null; worktreePath: string; worktreeStatus: ProjectGitStatusResponse; }",
+    "types/project-git.ts#ProjectGitWorktreeMergeResponse": "export type ProjectGitWorktreeMergeResponse = { baseBranch: string; branch: string; fastForward: boolean; mainWorktreePath: string; mergeCommit: string; previousMainBranch: string | null; status: \"merged\"; } | { baseBranch: string; branch: string; conflictingFiles: string[]; mainWorktreePath: string; previousMainBranch: string | null; status: \"conflict\"; };",
+    "types/project-git.ts#ProjectGitWorktreesResponse": "export interface ProjectGitWorktreesResponse { isRepo: boolean; mainWorktreePath: string | null; repoRoot: string | null; worktrees: ProjectGitWorktreeInfo[]; }",
+    "types/project-git.ts#ProjectGitBranchDeleteBlock": "export type ProjectGitBranchDeleteBlock = \"base\" | \"current\" | \"main-checkout\";",
+    "types/project-git.ts#ProjectGitPullRequest": "export interface ProjectGitPullRequest { isDraft: boolean; mergedAt: string | null; number: number; state: \"open\" | \"closed\" | \"merged\"; url: string; }",
+    "types/project-git.ts#ProjectGitBranchEntry": "export interface ProjectGitBranchEntry { checkedOutAt: string | null; current: boolean; deleteBlockedReason: ProjectGitBranchDeleteBlock | null; name: string; }",
+    "types/project-git.ts#ProjectGitStatusEntry": "export interface ProjectGitStatusEntry { addedLines: number; path: string; previousPath: string | null; removedLines: number; staged: boolean; status: ProjectGitChangeStatus; unstaged: boolean; }",
+    "types/project-git.ts#ProjectGitChangeStatus": "export type ProjectGitChangeStatus = \"modified\" | \"added\" | \"renamed\" | \"copied\" | \"deleted\" | \"untracked\";",
+    "types/project-git.ts#ProjectGitLogCommit": "export interface ProjectGitLogCommit { authorDate: string; authorEmail: string; authorName: string; hash: string; parents: string[]; refs: string[]; shortHash: string; subject: string; }",
+    "types/project-git.ts#ProjectGitPushPreviewCommit": "export interface ProjectGitPushPreviewCommit { authorDate: string; authorName: string; hash: string; shortHash: string; subject: string; }",
+    "types/project-git.ts#ProjectGitPullStrategy": "export type ProjectGitPullStrategy = \"merge\" | \"ours\" | \"theirs\" | \"rebase\";",
+    "types/project-git.ts#ProjectGitWorktreeInfo": "export interface ProjectGitWorktreeInfo { appManaged: boolean; bare: boolean; branch: string | null; commit: string | null; detached: boolean; locked: boolean; path: string; prunable: boolean; }",
+    "types/providers.ts#CliUpdatesResponse": "export interface CliUpdatesResponse { checkedAt: string; latest: Partial<Record<AiProvider, string | null>>; }",
+    "types/providers.ts#CliUpgradeResponse": "export type CliUpgradeResponse = { ok: true; output: string; } | { ok: false; error: string; };",
+    "types/providers.ts#UsageLimitWindow": "export interface UsageLimitWindow { label: string; resetAfterSeconds?: number | null; resetAt?: string | null; usedPercent: number; }",
+    "types/providers.ts#UsageLimitsResponse": "export interface UsageLimitsResponse { error?: string | null; fetchedAt?: string; limits?: UsageLimitWindow[]; note?: string | null; provider?: AiProvider; source?: string; status?: \"ok\" | \"unavailable\"; }",
+    "types/providers.ts#ProviderModelsResponse": "export type ProviderModelsResponse = Partial<Record<AiProvider, ProviderModelFetchResult>> & { fetchedAt: string; };",
+    "types/providers.ts#ProviderModelFetchResult": "export interface ProviderModelFetchResult { installed: boolean; models: ModelOption[]; source: ModelFetchSource; error?: string; version?: string | null; }",
+    "types/providers.ts#ModelFetchSource": "export type ModelFetchSource = \"cli\" | \"unavailable\";",
+    "types/providers.ts#ProviderCommandsResponse": "export interface ProviderCommandsResponse { commands: AgentCommand[]; errors: string[]; provider: AiProvider; }",
+    "types/providers.ts#AgentCommand": "export interface AgentCommand { aliases: string[]; argumentHint: string; description: string; name: string; source: \"builtin\" | \"custom\"; }",
+    "types/providers.ts#ProviderSkillsResponse": "export interface ProviderSkillsResponse { errors: string[]; provider: AiProvider; skills: ProviderSkill[]; }",
+    "types/providers.ts#ProviderSkill": "export interface ProviderSkill { argumentHint?: string; description: string; directory: string; displayName?: string; enabled: boolean; kind: \"skill\" | \"command\"; name: string; path: string; pluginId?: string; provider: AiProvider; scope: ProviderSkillScope; shortDescription?: string; source: string; readByPath?: true; userInvocable?: false; userInvocationOnly?: true; }",
+    "types/providers.ts#ProviderSkillScope": "export type ProviderSkillScope = \"project\" | \"user\" | \"system\" | \"plugin\" | \"admin\";",
+    "types/remote-access.ts#RemoteAccessProblemCode": "export type RemoteAccessProblemCode = \"not-installed\" | \"not-running\" | \"needs-login\" | \"needs-approval\" | \"https-disabled\" | \"port-taken\" | \"permission\" | \"needs-origin\" | \"quick-tunnel\" | \"port-in-use\" | \"unreachable\" | \"failed\";",
+    "types/remote-access.ts#RemoteAccessProblem": "export interface RemoteAccessProblem { code: RemoteAccessProblemCode | (string & {}); message: string; url: string | null; params?: { detail?: string; origin?: string; port?: number; }; refused?: boolean; }",
+    "types/remote-access.ts#RemoteAccessStatus": "export interface RemoteAccessStatus { enabled: boolean; mode: \"tailscale\" | \"cloudflare\" | \"proxy\"; override?: { sources: Record<string, string>; }; cloudflare?: { defaultPort: number; origin?: string | null; }; port: number | null; httpsPort: number; listening: boolean; origin: string | null; ready: boolean; requestedOrigin: string | null; configured?: boolean; problem: RemoteAccessProblem | null; checkedAt: string | null; phase?: \"off\" | \"checking\" | \"ready\" | \"notReady\"; address?: string | null; lockedBy?: string[] | null; }",
+    "types/remote-access.ts#RemotePairing": "export interface RemotePairing { pairingId: string; code: string; expiresAt: string; scopes: string[]; }",
+    "types/remote-access.ts#RemoteDeviceSession": "export interface RemoteDeviceSession { id: string; deviceName: string; clientKind: \"web\" | \"native\"; scopes: string[]; grantedBy: string; createdAt: string; lastUsedAt: string; expiresAt: string; revokedAt: string | null; }",
+    "types/remote-access.ts#AppTokenReach": "export type AppTokenReach = { mode: \"all\"; } | { mode: \"own\"; } | { mode: \"projects\"; projectIds: string[]; };",
+    "types/remote-access.ts#AppTokenRecord": "export interface AppTokenRecord { id: string; name: string; scopes: string[]; reach: AppTokenReach; ceiling: \"ask\" | \"auto-accept-edits\" | \"full-access\"; origins: string[]; grantedBy: string; createdAt: string; lastUsedAt: string | null; expiresAt: string | null; revokedAt: string | null; }",
+    "types/routes.ts#RouteResponses": "export interface RouteResponses<Message = unknown, ParsedDiff = unknown> { projectDirectory: ProjectDirectoryResponse; projectFiles: ProjectFilesResponse; readProjectFile: ProjectFileReadResponse; writeProjectFile: ProjectFileWriteResponse; searchProjectFiles: ProjectSearchResponse; projectIcon: ProjectIconResponse; gitStatus: ProjectGitStatusResponse; gitBranches: ProjectGitBranchesResponse; gitCheckout: ProjectGitCheckoutResponse; gitBranchDeletePreview: ProjectGitBranchDeletePreview; gitBranchDelete: ProjectGitBranchDeleteResponse; gitDiff: ProjectGitDiffResponse<ParsedDiff>; gitRevertFile: ProjectGitRevertFileResponse; gitRevertAll: ProjectGitRevertAllResponse; gitCommit: ProjectGitCommitResponse; gitCommitMessage: ProjectGitCommitMessageResponse; gitPush: ProjectGitPushResponse; gitPushPreview: ProjectGitPushPreviewResponse; gitFetch: { remote: string; }; gitPull: ProjectGitPullResponse; gitRemoteUrl: { url: string; }; gitLog: ProjectGitLogResponse; gitCreatePullRequest: ProjectGitCreatePrResponse; gitPullRequestDetails: ProjectGitPullRequestDetailsResponse; gitWorktrees: ProjectGitWorktreesResponse; gitWorktreeCreate: ProjectGitCreateWorktreeResponse; gitWorktreeCompare: ProjectGitWorktreeCompareResponse; gitWorktreeCompareDiff: ProjectGitDiffResponse<ParsedDiff>; gitWorktreeMerge: ProjectGitWorktreeMergeResponse; gitWorktreeCleanup: ProjectGitWorktreeCleanupResponse; checkpointChanges: CheckpointChangesResponse; checkpointDiff: CheckpointDiffResponse<ParsedDiff>; checkpointRestore: CheckpointRestoreResponse; providerModels: ProviderModelsResponse; providerUsageLimits: UsageLimitsResponse; cliUpdates: CliUpdatesResponse; cliUpgrade: CliUpgradeResponse; skills: ProviderSkillsResponse; commands: ProviderCommandsResponse; readSkill: SkillFileContents; createSkill: CreateSkillResponse; setSkillEnabled: { ok: true; }; claudeSkillLinks: ClaudeSkillLinkStatus; setClaudeSkillLinks: ClaudeSkillLinkStatus; stopChatTurn: { stopped: boolean; }; toolApprovalResponse: ToolApprovalResolution; submitChat: { id: string; duplicate: boolean; }; chatQueue: ChatQueueResponse; controlChatQueue: ChatQueueResponse; catalog: CatalogResponse; catalogChanges: CatalogChangesResponse; catalogTranscript: Message[]; catalogTranscriptPage: TranscriptPage<Message>; catalogSearch: CatalogSearchResponse; saveCatalogTranscript: { saved: boolean; }; callBrowserTool: unknown; hostDirectories: HostDirectoriesResponse; hostSettings: HostSettingsResponse; updateHostSettings: HostSettingsResponse; importHostSettings: { imported: boolean; }; hubCreateProject: HubProjectCreateResponse; hubCreateWorktree: HubWorktreeCreateResponse; listBots: { bots: BotRecord[]; }; createBot: { bot: BotRecord; }; updateBot: { bot: BotRecord; }; removeBot: { removed: boolean; }; botInstructions: { instructions: string; }; listBotSchedules: { schedules: BotSchedule[]; }; createBotSchedule: { schedule: BotSchedule; }; updateBotSchedule: { schedule: BotSchedule; }; removeBotSchedule: { removed: boolean; }; runBotSchedule: { chatId: string; run: BotRun; }; listBotRuns: { runs: BotRun[]; }; pinBotRun: { run: BotRun; }; listBotNotifications: { notifications: BotNotification[]; }; botNotificationSummary: { unread: Record<string, number>; runChatIds: string[]; }; readBotNotifications: { marked: number; }; deliverBotNotifications: { notifications: BotNotification[]; }; createChatFolder: ChatFolderResponse; convertChatFolder: ChatFolderConvertResponse; remoteAccess: RemoteAccessStatus; remoteAccessEnable: RemoteAccessStatus; remoteAccessDisable: RemoteAccessStatus; remoteAccessCheck: RemoteAccessStatus; remotePairingCreate: RemotePairing; remoteSessions: { sessions: RemoteDeviceSession[]; }; remoteSessionRevoke: { session: RemoteDeviceSession; }; appTokens: { tokens: AppTokenRecord[]; }; appTokenCreate: { appToken: AppTokenRecord; token: string; }; appTokenRevoke: { appToken: AppTokenRecord; }; hostSocketTicket: { ticket: string; }; terminalShells: TerminalShellOption[]; terminalStart: TerminalStartResponse; terminalStop: boolean; terminalStopAll: boolean; terminalDiagnostics: TerminalOutputDiagnostics[]; mcpImportCandidates: McpImportCandidatesResponse; codePullRequests: unknown; }",
+    "types/skills.ts#SkillFileContents": "export interface SkillFileContents { attributes: Record<string, unknown>; body: string; path: string; text: string; }",
+    "types/skills.ts#CreateSkillResponse": "export interface CreateSkillResponse { paths: string[]; }",
+    "types/skills.ts#ClaudeSkillLinkStatus": "export interface ClaudeSkillLinkStatus { agentsDirectory: string; alreadyAvailable: string[]; claudeDirectory: string; conflicts: { name: string; path: string; }[]; enabled: boolean; errors: string[]; linked: string[]; pending: string[]; }",
+    "types/terminals.ts#TerminalStartResponse": "export interface TerminalStartResponse { status: string; pid?: number; transport?: \"pty\" | \"pipe\"; shell?: string; }",
+    "types/terminals.ts#TerminalOutputDiagnostics": "export interface TerminalOutputDiagnostics { sessionId: string; outstanding: number; queued: number; pendingBatches: number; paused: boolean; peakOutstanding: number; maxAcknowledgmentMs: number; pauseDurationMs: number; }",
+    "types/terminals.ts#TerminalShellOption": "export interface TerminalShellOption { id: string; label: string; shellPath: string; }",
+    "types/terminals.ts#TerminalDataEvent": "export interface TerminalDataEvent { sessionId: string; chunk: string; generation?: string; sequence?: number; }",
+    "types/terminals.ts#TerminalOutputAcknowledgment": "export interface TerminalOutputAcknowledgment { sessionId: string; generation: string; sequence: number; }",
+    "types/terminals.ts#TerminalStatusEvent": "export interface TerminalStatusEvent { sessionId: string; status: \"running\" | \"stopped\"; transport?: \"pty\" | \"pipe\"; shell?: string; pid?: number; code?: number | null; signal?: string | null; }"
+  }
+}

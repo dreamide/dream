@@ -1,5 +1,8 @@
+import type {
+  ChatQueueResponse,
+  ChatRunSummary,
+} from "@dream/protocol/types/catalog.js";
 import type { UIMessage } from "ai";
-import type { ChatQueueResponse, ChatRunSummary } from "@/lib/api-client";
 import {
   describeOrchestration,
   getToolCallSource,

@@ -18,7 +18,7 @@ test("broadcasts every channel's messages to every connected client", () => {
     status: "running",
   });
   closing.close();
-  hostSocket.catalog.publish({ kind: "chat-created" });
+  hostSocket.catalog.publish({ kind: "hostSettings", origin: null });
 
   expect(first.received.map((m) => m.channel)).toEqual(["terminal", "catalog"]);
   expect(second.received.map((m) => m.channel)).toEqual(["terminal"]);
@@ -37,7 +37,7 @@ test("one resume message resumes every channel for that client only", () => {
     sequence: 1,
     chunk: "a",
   });
-  hostSocket.catalog.publish({ kind: "x" });
+  hostSocket.catalog.publish({ kind: "hostSettings", origin: null });
   const bystander = createClient();
   hostSocket.connect(bystander);
   const client = createClient();

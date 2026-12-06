@@ -1,4 +1,9 @@
-import { expect, test } from "vitest";
+import type { HOST_SOCKET_MESSAGES } from "@dream/protocol/host-socket-messages.js";
+import type {
+  HostSocketToClient,
+  HostSocketToHost,
+} from "@dream/protocol/types/host-socket.js";
+import { expect, expectTypeOf, test } from "vitest";
 import { createFakeHostSocket } from "./host-socket-fake";
 
 test("connects with a ticket only once someone retains it", async () => {
@@ -18,14 +23,14 @@ test("resumes every channel in one message, then sends the outbox", async () => 
   socket.register({ name: "a", cursor: () => ({ at: 1 }), receive: () => {} });
   socket.register({ name: "b", cursor: () => null, receive: () => {} });
   socket.retain();
-  socket.send({ channel: "a", type: "ping" });
+  socket.send({ channel: "terminal", type: "discover" });
   await flush();
 
   transports[0].open();
 
   expect(transports[0].sent).toEqual([
     { channel: "host", type: "resume", cursors: { a: { at: 1 }, b: null } },
-    { channel: "a", type: "ping" },
+    { channel: "terminal", type: "discover" },
   ]);
 });
 
@@ -63,4 +68,20 @@ test("reconnects while retained, and not after release", async () => {
   transports[1].open();
   transports[1].close();
   expect(timers).toHaveLength(1);
+});
+
+test("the Protocol's message lists and its message types name the same messages", () => {
+  type Listed = typeof HOST_SOCKET_MESSAGES;
+  type Channel = keyof Listed;
+  type ListedAs<Side extends "toClient" | "toHost"> = {
+    [Name in Channel]: `${Name} ${Listed[Name][Side][number]}`;
+  }[Channel];
+  type Typed<Message extends { channel: string; type: string }> =
+    Message extends unknown
+      ? `${Message["channel"]} ${Message["type"]}`
+      : never;
+  expectTypeOf<ListedAs<"toClient">>().toEqualTypeOf<
+    Typed<HostSocketToClient>
+  >();
+  expectTypeOf<ListedAs<"toHost">>().toEqualTypeOf<Typed<HostSocketToHost>>();
 });

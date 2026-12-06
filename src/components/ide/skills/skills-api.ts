@@ -60,7 +60,7 @@ export const setSkillEnabledRequest = async (
 export type {
   ClaudeSkillLinkStatus,
   SkillFileContents,
-} from "@/lib/api-client";
+} from "@dream/protocol/types/skills.js";
 
 export const fetchClaudeSkillLinksRequest = (hostId: string) =>
   skillRequest(

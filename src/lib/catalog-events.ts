@@ -8,7 +8,15 @@
  * it sends `reset`, and whoever holds the catalog must refetch it from the
  * JSON routes; events after that apply on top. An event from an epoch the
  * client has not been reset into is treated as a reset too.
+ *
+ * Only the event kinds this client's Protocol lists reach its listeners
+ * (@dream/protocol/catalog-events.js): a newer Host's other kinds move the
+ * cursor and are otherwise ignored.
  */
+import { isCatalogEventKind } from "@dream/protocol/catalog-events.js";
+import { CATALOG_CHANNEL } from "@dream/protocol/host-socket-messages.js";
+import type { CatalogEvent } from "@dream/protocol/types/catalog-events.js";
+import type { CatalogCursor } from "@dream/protocol/types/host-socket.js";
 import { LOCAL_HOST_ID } from "./host-routing";
 import {
   getHostSocketClient,
@@ -17,18 +25,8 @@ import {
   hostSocketClient,
 } from "./host-socket";
 
-export const CATALOG_CHANNEL = "catalog";
-
-export interface CatalogCursor {
-  epoch: string;
-  seq: number;
-}
-
-/** A host catalog change; its fields depend on `kind`. */
-export interface CatalogEvent {
-  kind: string;
-  [key: string]: unknown;
-}
+export type { CatalogCursor, CatalogEvent };
+export { CATALOG_CHANNEL };
 
 export interface CatalogEventsClient {
   /** Each change, once, in order. */
@@ -73,8 +71,10 @@ export const createCatalogEventsClient = ({
     }
     if (seq <= cursor.seq) return;
     cursor = { epoch, seq };
-    const event = message.event as CatalogEvent;
-    for (const listener of eventListeners) listener(event, cursor);
+    const event = message.event as { kind?: unknown } | null;
+    if (!event || !isCatalogEventKind(event.kind)) return;
+    for (const listener of eventListeners)
+      listener(event as CatalogEvent, cursor);
   };
 
   socket.register({ name: CATALOG_CHANNEL, cursor: () => cursor, receive });

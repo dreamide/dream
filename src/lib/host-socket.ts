@@ -21,11 +21,17 @@
  */
 
 import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
+import { HOST_CHANNEL } from "@dream/protocol/host-socket-messages.js";
 import {
   BOT_KIND,
   CHAT_KIND,
   FOLDER_KIND,
 } from "@dream/protocol/project-kinds.js";
+import type {
+  HostResumeMessage,
+  HostSocketEnvelope,
+  HostSocketToHost,
+} from "@dream/protocol/types/host-socket.js";
 import { type ApiClient, apiClient } from "./api-client";
 import { hostWebSocketUrl } from "./connections/host-endpoint";
 import type { ConnectionRecovery } from "./connections/recovery";
@@ -50,11 +56,12 @@ export interface HostSocketTransport {
   onerror: ((event: unknown) => void) | null;
 }
 
-export interface HostSocketMessage {
-  channel: string;
-  type: string;
-  [key: string]: unknown;
-}
+/**
+ * A message on the socket, of any channel: the envelope, and whatever
+ * fields its type has (@dream/protocol/types/host-socket.ts). A channel
+ * narrows it by `type` and drops a type it does not know.
+ */
+export type HostSocketMessage = HostSocketEnvelope & Record<string, unknown>;
 
 /** One kind of traffic on the socket. */
 export interface HostSocketChannel {
@@ -77,7 +84,7 @@ export interface HostSocketClient {
   /** Adds a channel; returns its removal. */
   register(channel: HostSocketChannel): () => void;
   /** Sends now, or after the next (re)connect's resume (see `replay`). */
-  send(message: HostSocketMessage, options?: HostSocketSendOptions): void;
+  send(message: HostSocketToHost, options?: HostSocketSendOptions): void;
   /** Keeps the socket connected until the returned release is called. */
   retain(): () => void;
   /** Opens the socket now if it is closed (without retaining it). */
@@ -192,9 +199,16 @@ export const createHostSocketClient = ({
       }
       connecting = false;
       retryDelay = MIN_RETRY_MS;
+      // Channels register by name at run time, so each types its own
+      // cursor (the Protocol's TerminalCursor, CatalogCursor, BrowserCursor).
       const cursors: Record<string, unknown> = {};
       for (const [name, channel] of channels) cursors[name] = channel.cursor();
-      next.send(JSON.stringify({ channel: "host", type: "resume", cursors }));
+      const resume = {
+        channel: HOST_CHANNEL,
+        type: "resume",
+        cursors: cursors as HostResumeMessage["cursors"],
+      } satisfies HostResumeMessage;
+      next.send(JSON.stringify(resume));
       const time = now();
       const pending = outbox
         .filter((entry) => entry.until === null || entry.until >= time)

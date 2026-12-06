@@ -1,9 +1,14 @@
 import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
-import { describe, expect, test, vi } from "vitest";
+import type { RouteResponses } from "@dream/protocol/types/routes.js";
+import type { FileDiffMetadata } from "@pierre/diffs/react";
+import type { UIMessage } from "ai";
+import { describe, expect, expectTypeOf, test, vi } from "vitest";
 import {
   API_ROUTES,
   ApiError,
   type ApiRequestOf,
+  type ApiResponseOf,
+  type ApiRouteName,
   type ApiTransportRequest,
   createApiClient,
   createHttpTransport,
@@ -59,6 +64,13 @@ describe("createApiClient", () => {
   test("has one method per route", () => {
     const client = createApiClient(async () => null);
     expect(Object.keys(client).sort()).toEqual(Object.keys(API_ROUTES).sort());
+  });
+
+  test("answers each route with the Protocol's response for its row", () => {
+    type Answers = { [Name in ApiRouteName]: ApiResponseOf<Name> };
+    expectTypeOf<Answers>().toEqualTypeOf<
+      Pick<RouteResponses<UIMessage, FileDiffMetadata>, ApiRouteName>
+    >();
   });
 
   test("calls each route by its row in the route table", () => {

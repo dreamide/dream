@@ -1,12 +1,11 @@
 /** Accepted Remote access state. Polls and mutations share one request lifetime. */
-import {
-  type ApiClient,
-  type ApiRequestOf,
-  apiClient,
-  type RemoteAccessStatus,
-  type RemoteDeviceSession,
-  type RemotePairing,
-} from "@/lib/api-client";
+
+import type {
+  RemoteAccessStatus,
+  RemoteDeviceSession,
+  RemotePairing,
+} from "@dream/protocol/types/remote-access.js";
+import { type ApiClient, type ApiRequestOf, apiClient } from "@/lib/api-client";
 
 interface RemoteAccessSnapshot {
   status: RemoteAccessStatus | null;

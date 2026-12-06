@@ -12,6 +12,7 @@
       "!node_modules",
       "!dist",
       "!build",
+      "!packages/protocol/protocol-lock.json",
       "!src/components/ai-elements/*.tsx",
       "src/components/ai-elements/code-block.tsx",
       "src/components/ai-elements/streamdown-*.tsx"

@@ -13,8 +13,9 @@
  * mounts this module with `attach`, unmounts it with `detach`, and renders
  * its snapshot: how far the root has loaded and which directories failed.
  */
+
+import type { ProjectDirectoryResponse } from "@dream/protocol/types/project-files.js";
 import type { FileTree } from "@pierre/trees";
-import type { ProjectDirectoryResponse } from "@/lib/api-client";
 import {
   ProjectDirectoryLoader,
   resolveSelectedProjectFile,

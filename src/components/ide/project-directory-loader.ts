@@ -1,13 +1,13 @@
 import type {
   ProjectDirectoryEntry,
   ProjectDirectoryResponse,
-} from "@/lib/api-client";
+} from "@dream/protocol/types/project-files.js";
 
 export type {
   ProjectDirectoryEntry,
   ProjectDirectoryEntryKind,
   ProjectDirectoryResponse,
-} from "@/lib/api-client";
+} from "@dream/protocol/types/project-files.js";
 
 export interface ProjectDirectoryLoadContext {
   generation: number;

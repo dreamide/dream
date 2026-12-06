@@ -1,5 +1,6 @@
+import type { TranscriptPage } from "@dream/protocol/types/catalog.js";
 import type { UIMessage } from "ai";
-import { apiClient, type TranscriptPage } from "@/lib/api-client";
+import { apiClient } from "@/lib/api-client";
 import { preserveAskUserQuestionAnswers } from "../chat/ask-user-question-answers";
 import { catalogBaselines } from "./catalog-baselines";
 import { areMessagesEqual } from "./helpers";
@@ -219,7 +220,7 @@ export const createTranscriptCache = (
           request.refreshRequested = false;
           const previousMessages = get().messagesByChatId[id];
           let messages: UIMessage[];
-          let page: TranscriptPage | null = null;
+          let page: TranscriptPage<UIMessage> | null = null;
           try {
             if (recent) {
               page = await apiClient.catalogTranscriptPage({ chatId: id });

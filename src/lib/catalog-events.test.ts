@@ -1,4 +1,6 @@
-import { expect, test } from "vitest";
+import type { CATALOG_EVENT_KINDS } from "@dream/protocol/catalog-events.js";
+import type { CatalogEventKind } from "@dream/protocol/types/catalog-events.js";
+import { expect, expectTypeOf, test } from "vitest";
 import { createCatalogEventsClient } from "./catalog-events";
 import { createFakeHostSocket } from "./host-socket-fake";
 
@@ -36,10 +38,10 @@ test("a first connect asks from nowhere and is told to refetch", async () => {
     epoch: "e1",
     seq: 5,
   });
-  transports[0].deliver(event("e1", 6, "chat-created"));
+  transports[0].deliver(event("e1", 6, "transcript"));
 
   expect(resets).toEqual([{ epoch: "e1", seq: 5 }]);
-  expect(events).toEqual(["chat-created"]);
+  expect(events).toEqual(["transcript"]);
   expect(client.getCursor()).toEqual({ epoch: "e1", seq: 6 });
 });
 
@@ -52,11 +54,28 @@ test("events are applied once, in order", async () => {
     seq: 0,
   });
 
-  transports[0].deliver(event("e1", 1, "a"));
-  transports[0].deliver(event("e1", 1, "a"));
-  transports[0].deliver(event("e1", 2, "b"));
+  transports[0].deliver(event("e1", 1, "transcript"));
+  transports[0].deliver(event("e1", 1, "transcript"));
+  transports[0].deliver(event("e1", 2, "queue"));
 
-  expect(events).toEqual(["a", "b"]);
+  expect(events).toEqual(["transcript", "queue"]);
+});
+
+test("a kind this client does not know moves the cursor and reaches no listener", async () => {
+  const { client, events, transports } = await setup();
+  transports[0].deliver({
+    channel: "catalog",
+    type: "reset",
+    epoch: "e1",
+    seq: 0,
+  });
+
+  transports[0].deliver(event("e1", 1, "somethingNew"));
+  transports[0].deliver({ ...event("e1", 2, "x"), event: null });
+  transports[0].deliver(event("e1", 3, "turn"));
+
+  expect(events).toEqual(["turn"]);
+  expect(client.getCursor()).toEqual({ epoch: "e1", seq: 3 });
 });
 
 test("an event from a new epoch starts over instead of applying", async () => {
@@ -68,7 +87,7 @@ test("an event from a new epoch starts over instead of applying", async () => {
     seq: 3,
   });
 
-  transports[0].deliver(event("e2", 1, "a"));
+  transports[0].deliver(event("e2", 1, "transcript"));
 
   expect(events).toEqual([]);
   expect(resets.at(-1)).toEqual({ epoch: "e2", seq: 1 });
@@ -82,7 +101,7 @@ test("a reconnect resumes from the last event seen", async () => {
     epoch: "e1",
     seq: 0,
   });
-  transports[0].deliver(event("e1", 1, "a"));
+  transports[0].deliver(event("e1", 1, "transcript"));
 
   transports[0].close();
   timers[0]();
@@ -94,4 +113,10 @@ test("a reconnect resumes from the last event seen", async () => {
     type: "resume",
     cursors: { catalog: { epoch: "e1", seq: 1 } },
   });
+});
+
+test("the Protocol's kinds and its event types name the same kinds", () => {
+  expectTypeOf<
+    (typeof CATALOG_EVENT_KINDS)[number]
+  >().toEqualTypeOf<CatalogEventKind>();
 });

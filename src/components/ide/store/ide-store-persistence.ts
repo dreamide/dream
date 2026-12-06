@@ -8,8 +8,9 @@ import {
   mergeWorkspaceAndCatalog,
   normalizeSshHosts,
 } from "@dream/desktop-shared/persisted-state-codec.js";
+import type { CatalogResponse } from "@dream/protocol/types/catalog.js";
 import type { UIMessage } from "ai";
-import { apiClient, type CatalogResponse } from "@/lib/api-client";
+import { apiClient } from "@/lib/api-client";
 import { getClientPlatform } from "@/lib/connections/platform";
 import { connectionSupervisor } from "@/lib/connections/runtime";
 import { LOCAL_HOST_ID } from "@/lib/host-routing";

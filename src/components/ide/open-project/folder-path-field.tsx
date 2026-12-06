@@ -1,14 +1,11 @@
+import type { HostDirectoriesResponse } from "@dream/protocol/types/host-directories.js";
 import { ArrowUp, Folder } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
-import {
-  apiClient,
-  getApiErrorMessage,
-  type HostDirectoriesResponse,
-} from "@/lib/api-client";
+import { apiClient, getApiErrorMessage } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import {
   completeFolder,

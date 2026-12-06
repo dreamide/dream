@@ -3,7 +3,7 @@
  * the text is split at its last separator into the folder to list and the
  * start of a name in it. Pure, so the dialog only renders the result.
  */
-import type { HostDirectoryEntry } from "@/lib/api-client";
+import type { HostDirectoryEntry } from "@dream/protocol/types/host-directories.js";
 
 /** What a new path starts as: the host's home. */
 export const HOME_FOLDER_INPUT = "~/";

@@ -7,6 +7,7 @@
 import { HOST_ROUTES, routePath } from "@dream/protocol/host-routes.js";
 import { Hono } from "hono";
 import { describe, expect, test } from "vitest";
+import { EDGE_FORWARD_ROUTE, registerEdgeRoutes } from "../desktop-host.js";
 import {
   assertRoutePolicy,
   PUBLIC_REMOTE_ROUTES,
@@ -100,6 +101,28 @@ describe("the route table", () => {
     expect([...remoteRoutes()].sort()).toEqual(
       keysWhere((route) => route.remote !== "local"),
     );
+  });
+});
+
+describe("the desktop edge", () => {
+  test("serves only rows of the route table, and forwards the rest", () => {
+    const app = new Hono();
+    registerEdgeRoutes(app, {
+      apiToken: "token",
+      onEndpointError: () => {},
+      resolveEndpoint: async () => null,
+      resolveRemoteHost: () => null,
+      shutdownMessage: "",
+    });
+    const listed = new Set([...rows.map(keyOf), keyOf(EDGE_FORWARD_ROUTE)]);
+    const served = registered(app);
+    expect([...served].filter((key) => !listed.has(key))).toEqual([]);
+    expect(served).toContain(keyOf(HOST_ROUTES.hostShutdown));
+    // The token check is one `ALL /api/*` entry; the forwarding is another.
+    const catchAll = app.routes.filter(
+      (route) => keyOf(route) === keyOf(EDGE_FORWARD_ROUTE),
+    );
+    expect(catchAll.length).toBeGreaterThanOrEqual(2);
   });
 });
 

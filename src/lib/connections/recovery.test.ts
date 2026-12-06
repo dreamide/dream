@@ -48,7 +48,7 @@ test("refusal blocks retain, send, connect, resume and a scheduled retry", async
   socket.connect();
   socket.reconnect();
   socket.send(
-    { channel: "terminal", type: "input", data: "old" },
+    { channel: "terminal", type: "input", sessionId: "s1", data: "old" },
     { replay: false },
   );
   timers[0]();
@@ -164,7 +164,7 @@ test("terminal input expired during suspension is not replayed", async () => {
   const now = vi.spyOn(Date, "now").mockReturnValue(0);
   socket.retain();
   socket.send(
-    { channel: "terminal", type: "input", data: "old" },
+    { channel: "terminal", type: "input", sessionId: "s1", data: "old" },
     { replay: false },
   );
   await flush();

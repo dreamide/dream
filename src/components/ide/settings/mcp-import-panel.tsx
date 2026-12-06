@@ -1,3 +1,4 @@
+import type { McpImportCandidate } from "@dream/protocol/types/mcp-servers.js";
 import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
@@ -12,7 +13,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Spinner } from "@/components/ui/spinner";
-import { apiClient, type McpImportCandidate } from "@/lib/api-client";
+import { apiClient } from "@/lib/api-client";
 import {
   describeMcpServerTarget,
   type McpServerInput,

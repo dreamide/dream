@@ -18,7 +18,9 @@
 //                    ack {sessionId, generation, sequence}
 // Its resume cursor: [{sessionId, generation, sequence}, ...].
 
-export const TERMINAL_CHANNEL = "terminal";
+import { TERMINAL_CHANNEL } from "@dream/protocol/host-socket-messages.js";
+
+export { TERMINAL_CHANNEL };
 export const TERMINAL_REPLAY_BUDGET = 512 * 1024;
 
 const GAP_NOTICE =

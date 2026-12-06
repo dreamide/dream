@@ -1,7 +1,9 @@
 // What a client checks before talking to a host. The app version only names
 // the folder a host runtime is installed in; compatibility is this integer
 // plus the capabilities. Bump the version for a change an older client or
-// host cannot handle; add a capability for one it can simply ignore.
+// host cannot handle; add a capability for one it can simply ignore. The
+// Protocol lock (packages/protocol/protocol-lock.json) holds both, and
+// `pnpm protocol:lock` asks for one or the other before recording a change.
 //
 // Pure (no Node built-ins): the renderer checks a host descriptor against it
 // too, through @dream/protocol/host-verification.js.

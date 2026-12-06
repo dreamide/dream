@@ -1,3 +1,8 @@
+import type {
+  ProjectSearchFile,
+  ProjectSearchLine,
+  ProjectSearchResponse,
+} from "@dream/protocol/types/project-files.js";
 import {
   CaseSensitive,
   ChevronRight,
@@ -18,14 +23,7 @@ import { Input } from "@/components/ui/input";
 import { SearchInput } from "@/components/ui/search-input";
 import { Spinner } from "@/components/ui/spinner";
 import { Toggle } from "@/components/ui/toggle";
-import {
-  apiClient,
-  getApiErrorMessage,
-  isAbortError,
-  type ProjectSearchFile,
-  type ProjectSearchLine,
-  type ProjectSearchResponse,
-} from "@/lib/api-client";
+import { apiClient, getApiErrorMessage, isAbortError } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import { MaterialFileIcon } from "./material-file-icon";
 import type { ProjectFilePosition } from "./store/ide-store-types";

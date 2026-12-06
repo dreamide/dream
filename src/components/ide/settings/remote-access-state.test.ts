@@ -1,9 +1,9 @@
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type {
   RemoteAccessStatus,
   RemoteDeviceSession,
   RemotePairing,
-} from "@/lib/api-client";
+} from "@dream/protocol/types/remote-access.js";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import {
   createFakeApiClient,
   type FakeApiHandlers,

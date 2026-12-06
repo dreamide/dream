@@ -36,7 +36,8 @@
     "bench:file-tree": "tsx scripts/bench-file-tree.mts",
     "architecture:report": "node scripts/render-architecture-report.mjs",
     "typecheck": "tsc --noEmit",
-    "format": "biome format --write ."
+    "format": "biome format --write .",
+    "protocol:lock": "node scripts/protocol-lock.mjs"
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "0.3.283",

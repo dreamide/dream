@@ -286,8 +286,8 @@ record it here before acting on it.
 Three stages. Each candidate leaves the app working.
 
 1. **The Hub API**, built in the current layout: HUB-01 to HUB-05. This is
-   the stated goal and needs no file moves. Until HUB-07 the API is marked
-   preview.
+   the stated goal and needs no file moves. Until HUB-07 the API was a
+   preview; since then the Protocol lock holds `/v1` still.
 2. **The Host as a product**: HUB-06 to HUB-08.
 3. **Dream as the first client**: HUB-09 to HUB-12. HUB-09 depends on
    nothing and can start at any time.
@@ -1212,26 +1212,108 @@ Remaining/deferred:
 
 ## HUB-07: A Protocol that can change safely
 
-Status: proposed
+Status: implemented 2026-12-06 (detailed the same day; the choices are the
+recommended ones, as the user agreed on 2026-12-06)
 
 Problem and trigger: nothing detects a contract change and no client has met
 a Host of another version. Apps written against the Hub API need it to hold.
 
-Scope: `packages/protocol`, `src/lib/api-client.ts`, the catalog channel.
+Background (verified 2026-12-06):
 
-- Response types the renderer declares by hand move beside their routes.
-- Catalog event kinds and Host socket messages are typed.
-- A **Protocol lock**: a generated, committed description of the Hub API and
-  the Route table. A check fails on a difference. Updating it requires
-  stating whether an older peer can ignore the change (name the capability)
-  or not (raise `HOST_PROTOCOL_VERSION`). A Hub API Operation may gain
-  optional input and output; it may not lose or change any within `/v1`.
-- Clients ignore what they do not know: a response field, an event kind, a
-  socket message, a Project kind.
-- The Hub API stops being preview.
+- `src/lib/api-client.ts` declares 45 response types (lines 174 to 622) and
+  imports 35 more from `src/types/ide.ts` and
+  `src/components/ide/ide-types.ts`. Those 35 and what they use are 54
+  types, about 460 lines, that reach outside the two files only for
+  `AiProvider`, `ModelSpeed`, `ReasoningEffort`, `ModelOption` (all the
+  Protocol's) and two library types: `FileDiffMetadata` from
+  `@pierre/diffs` (`ProjectGitDiffResponse.parsedDiff`, which the Host makes
+  with that library) and `UIMessage` from `ai` (`TranscriptPage`).
+- The Host publishes nine catalog event kinds (`electron/host/catalog.js`,
+  `electron/host/index.js`): `changes`, `queue`, `transcript`, `turn`,
+  `approval`, `bots`, `botSchedules`, `botNotifications`, `hostSettings`.
+  The client types an event as `{ kind: string; [key: string]: unknown }`
+  (`src/lib/catalog-events.ts`) and hands every kind to its listeners.
+- The host socket has four channels, each named twice (a constant in the
+  Host's module and another in the client's): `terminal` (to the client
+  `data`, `status`; to the Host `input`, `resize`, `ack`, `discover`),
+  `catalog` (`event`, `reset`), `browser` (`call`; `projects`, `result`,
+  `error`), `host` (`resume`). The messages are untyped on both sides.
+- Every zod schema the Protocol exports (136, Operation inputs and outputs
+  included) converts with `z.toJSONSchema`.
+- `assertRuntimeCompatible` (`electron/host/runtime-contract.js`) lost its
+  only caller when service updates were removed (0be15ac4, 2026-10-30).
+  `runtimeContract` is still printed by `dream-host version`.
+- The desktop edge (`electron/desktop-host.js`, `listen`) registers its
+  routes inline; no test compares them with the route table.
+- "Preview" is said only in this document: no code or user document marks
+  the Hub API as one.
+
+Scope: `packages/protocol`, `src/lib/api-client.ts`, the catalog channel,
+the host socket.
+
+- **Response types in the Protocol.** The route responses `api-client.ts`
+  declares or imports move to `packages/protocol/src/types/`, a TypeScript
+  file per area, types only. `src/types/ide.ts` and `ide-types.ts`
+  re-export the ones the UI uses by name. A response carrying a library's
+  shape takes it as a type parameter (`ProjectGitDiffResponse<ParsedDiff>`,
+  `TranscriptPage<Message>`), which the client fills in, so the Protocol
+  depends on neither library.
+- **Typed events and socket messages.** `CATALOG_EVENT_KINDS` and
+  `HOST_SOCKET_MESSAGES` (each channel's name and the message types each
+  side sends) are the Protocol's, and the Host and client use them in place
+  of their own constants. Each event kind and socket message has a type.
+  The Host refuses to publish an event kind the Protocol does not list.
+- **The Protocol lock.** `packages/protocol/protocol-lock.json`, generated
+  by `pnpm protocol:lock` (`scripts/protocol-lock.mjs`) and committed. It
+  holds the protocol version and capabilities; every row of the route
+  table; every Operation's binding, scope, reach and input and output JSON
+  Schema; every request schema the Protocol exports, as JSON Schema; the
+  event kinds; the socket messages; and every type in `types/`, printed
+  without comments. Descriptions are not in it.
+- **What a change needs.** Comparing the lock with the code sorts each
+  difference:
+  - *refused*: a Hub API row or Operation removed, or changed other than by
+    accepting more (an optional input field gained, an input field no
+    longer required), answering more (an output field gained, or always
+    sent where it was optional) or being offered over MCP too. Never
+    written; the change needs a new Operation (or a `/v2`).
+  - *additive* (an older peer can ignore it): something added; a request
+    schema or Operation gaining optional input or output. Needs a
+    capability the lock does not have yet, or a raised
+    `HOST_PROTOCOL_VERSION`.
+  - *breaking*: anything removed or otherwise changed outside the Hub API,
+    a capability dropped. Needs a raised `HOST_PROTOCOL_VERSION`.
+  - A type's text changing is either; it needs a new capability or a raised
+    version, and the person who changes it says which by doing one.
+  `scripts/protocol-lock.test.js` fails while the lock differs from the
+  code, listing each difference, its sort and what to do. The script
+  refuses to write a lock whose differences are not covered.
+- **Clients ignore what they do not know.** The catalog client delivers
+  only the kinds it knows and still advances its cursor past the others;
+  socket channels drop a message type they do not know; decoding a
+  response keeps the fields it knows. Project kinds already do (HUB-01).
+- **The Hub API stops being preview**: GLOSSARY.md states the `/v1` rule
+  the lock enforces.
+- The desktop edge's routes come from one exported function, and a test
+  holds them to the route table and the edge's forwarding row.
+- `assertRuntimeCompatible` is deleted: its only caller was the service
+  updater, removed on 2026-10-30 (0be15ac4), and nothing replaces a runtime
+  unattended any more. What it guarded (a protocol an older peer cannot
+  use) is now caught before release by the lock. `runtimeContract` stays
+  for `dream-host version`.
+
+Choices made (recommended, agreed):
+
+1. Types as `.ts` files, not `.d.ts`: `skipLibCheck` would leave a `.d.ts`
+   unchecked. They are imported with `import type` only and never loaded.
+2. Library shapes as type parameters, not Protocol dependencies.
+3. The lock is JSON beside the package, with one script to write it and a
+   test to check it, rather than a snapshot test: the update has a rule to
+   enforce, which a snapshot cannot.
 
 Excluded: running the previous release's client against the current Host in
-CI (Deferred).
+CI (Deferred); checking the Host's JavaScript handlers against the response
+types (`electron/` is not type-checked; recorded in the backlog).
 
 Completion criteria:
 
@@ -1244,9 +1326,106 @@ Completion criteria:
 - `assertRuntimeCompatible` has a caller or is deleted, with the reason
   here.
 
-Validation: not started.
+As built, where it differs from the scope above:
 
-Remaining/deferred: none yet.
+- The types are `packages/protocol/src/types/*.ts`, one file per area
+  (bots, catalog, catalog events, checkpoints, host, host directories,
+  host settings, host socket, Hub, JSON, MCP servers, project files,
+  project git, providers, remote access, skills, terminals): 101 types moved
+  from `api-client.ts`, `src/types/ide.ts` and `ide-types.ts`, and the
+  terminal events beside them. The two files re-export the names the UI
+  imports, `ProjectGitDiffResponse` and `CheckpointDiffResponse` as their
+  Protocol types with `@pierre/diffs`' `FileDiffMetadata`. A terminal
+  status's `signal` is a string (it was Node's signal type).
+- `json.d.ts` became `types/json.ts` for the same reason as choice 1.
+- The Protocol's `CatalogQueueEvent.chatIds` is optional: older Hosts send
+  only `chatId`, and the client already handled that.
+- The channel constants each side kept (`TERMINAL_CHANNEL`,
+  `CATALOG_CHANNEL`, `BROWSER_CHANNEL`, `HOST_CHANNEL`) are the Protocol's;
+  the Host's and the client's modules re-export them under the same names.
+- The lock is excluded from Biome: it is generated, and Biome's JSON layout
+  differs from the script's. The test compares meaning, not text.
+- The lock keys routes by method and path, not by their names in the table:
+  a name is not on the wire, so renaming one is no change.
+- The response of every route is one interface, `RouteResponses<Message,
+  ParsedDiff>` (`types/routes.ts`), keyed by the route's name in the table;
+  `api-client.ts` reads each route's response from it, with `UIMessage` and
+  `FileDiffMetadata` as the parameters. The 29 shapes `api-client.ts` wrote
+  inline are there too, so they are in the lock.
+- Comparing JSON Schemas follows required-ness as well as fields: an input
+  field no longer required is additive, newly required refused; an output
+  field always sent is additive, no longer always sent refused. An object
+  that refuses unknown fields (`additionalProperties: false`, or a record)
+  gaining one is refused as input, since an older Host would reject it.
+- The lock records the zod and TypeScript versions that described it
+  (`describedWith`). After either is upgraded the test fails with what
+  changed, and `pnpm protocol:lock --tooling` rewrites the lock once a
+  person has confirmed that the differences are only the tools' wording.
+- The lock holds every type in `types/`, exported or not.
+- The channel code sends typed messages: the host socket client's `send`
+  takes the Protocol's `HostSocketToHost`, and the terminal channel
+  narrows what it receives with checks on each field rather than casts.
+  The Host's channel table and the remote socket policy use the Protocol's
+  channel constants.
+- Of ARC17-14: response shapes are the Protocol's now; which listener
+  serves a route was already the table's `remote`, which
+  `electron/api/host-routes.test.js` holds both listeners to; the desktop
+  edge's routes are `registerEdgeRoutes` (`electron/desktop-host.js`), held
+  to the table by a test there. What is left (the Host's JavaScript handlers
+  are not checked against the response types) is a narrower backlog item.
+
+Validation (2026-12-06):
+
+- Gemini 4 Neon High reviewed the work. Its findings, all addressed: the
+  required-ness of fields was not compared; 29 inline response shapes
+  escaped the lock; strict objects and records gaining a field; socket
+  types unused by the channel code; the MCP flag's rule; the edge test
+  passing on the token check alone; non-exported types missing from the
+  lock; a wrong comment; channel names still written out.
+- `scripts/protocol-lock.test.js` (19 tests): the committed lock matches
+  the code;
+  removing a Hub API Operation or route is refused even with a raised
+  version; an Operation gaining optional input and any output is additive
+  and needs a new capability; gaining required input, losing output,
+  retyping a field or changing a status is refused; moving a route outside
+  the Hub API needs a raised version; a request schema gaining an optional
+  field is additive and losing one breaking; event kinds and capabilities
+  likewise; a type's text changing takes a capability or a version;
+  offering an Operation over MCP is additive and withdrawing it refused;
+  socket messages added or removed; a zod or TypeScript upgrade needs
+  `--tooling`; dropping a capability or lowering the version is not
+  covered. JSON Schema comparison follows nested objects and arrays,
+  required-ness both ways, and strict objects and records.
+- `src/lib/api-client.test.ts`: every route's response type is the
+  Protocol's `RouteResponses` entry (a type test).
+- By hand: moving `hostInfo`'s path failed the test with "breaking ... Raise
+  HOST_PROTOCOL_VERSION"; renaming an output field of `projects.remove`
+  failed it with "refused", and `pnpm protocol:lock` refused to write.
+- `src/lib/catalog-events.test.ts`: an unknown kind (and an event with no
+  kind) moves the cursor and reaches no listener; the Protocol's kind list
+  and its event types name the same kinds (a type test, which fails when one
+  is dropped). `src/lib/host-socket.test.ts`: the same for each channel's
+  messages, both directions.
+- `electron/api/host-socket/catalog-events.test.js`: the Host refuses to
+  publish a kind the Protocol does not list, and sends nothing.
+- `persisted-state-codec.test.js`: a Project and a chat carrying a field a
+  newer Host added decode to the same entries as without it.
+- `electron/api/host-routes.test.js`: the desktop edge serves only rows of
+  the route table and its forwarding row, which is registered besides the
+  token check.
+- `pnpm check` passed: 283 files, 2,235 tests.
+- The Host runtime built with `scripts/build-host-runtime.mjs` started on a
+  temporary home; `events.subscribe` streamed a `reset` and then a
+  `changes` event in the Protocol's shape when `projects.create` made a
+  Managed folder, which `projects.remove` then removed. `vite build`
+  succeeded. The packaged desktop was not started: the edge's `listen` is
+  exercised by `electron/desktop-host.test.js`, which starts a real Host.
+
+Remaining/deferred:
+
+- The Host's handlers are not checked against the response types (backlog).
+- The JSDoc types in the Protocol's `.js` files (catalog entries, model
+  settings, the turn contract) are not in the lock; only `types/` is.
 
 ## HUB-08: The Host package
 
@@ -1434,14 +1613,14 @@ Not candidates. Each needs its own specification.
 ## Recovery
 
 Task: docs/architecture/tasks/host-hub.md
-Status: HUB-01 to HUB-06 implemented. On 2026-12-06 the user agreed
+Status: HUB-01 to HUB-07 implemented. On 2026-12-06 the user agreed
 HUB-06's proposals and asked to finish the remaining candidates on the
 recommended choices: each later candidate is still detailed here before it
 starts, with its choices recorded, and work stops only where a criterion
 cannot be met as written or a stored format an older peer reads would change
-Remaining: every criterion of HUB-07 to HUB-12; HUB-05's real agent CLI
-run over MCP; the deferred items under HUB-02 to HUB-06
-Validation: HUB-01 to HUB-06 as recorded under them; `pnpm check` passed
+Remaining: every criterion of HUB-08 to HUB-12; HUB-05's real agent CLI
+run over MCP; the deferred items under HUB-02 to HUB-07
+Validation: HUB-01 to HUB-07 as recorded under them; `pnpm check` passed
 Constraints: the Host handles all complexity of models, skills, worktrees,
 MCP and remote access; a new app or workflow points at the Host and writes
 none of it; the communication and auth model must be concrete

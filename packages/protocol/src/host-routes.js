@@ -5,9 +5,10 @@
 // by these rows (electron/api/*-routes.js, through registerRoute), the
 // remote listener's route policy reads each row's `remote`
 // (host/auth/route-policy.js), and the renderer's route client builds its
-// methods from the rows it calls (src/lib/api-client.ts). Handlers and
-// request schemas stay beside the routes that use them; response shapes are
-// the renderer's own declarations.
+// methods from the rows it calls (src/lib/api-client.ts). Handlers stay
+// beside the routes that use them; request schemas are the Protocol's
+// (schemas/) and response types too (types/). The Protocol lock
+// (protocol-lock.json) holds all of them.
 //
 // A new route is a row here, its registration, and (when the renderer calls
 // it as JSON) a route client row. electron/api/host-routes.test.js fails

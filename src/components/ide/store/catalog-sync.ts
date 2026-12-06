@@ -19,8 +19,9 @@ import {
   chatToRow,
   projectToCatalogRow,
 } from "@dream/protocol/catalog-entries.js";
+import type { CatalogChangesResponse } from "@dream/protocol/types/catalog.js";
 import type { UIMessage } from "ai";
-import type { ApiClient, CatalogChangesResponse } from "@/lib/api-client";
+import type { ApiClient } from "@/lib/api-client";
 import type { ChatConfig, ProjectConfig } from "@/types/ide";
 
 type CatalogRoutes = Pick<

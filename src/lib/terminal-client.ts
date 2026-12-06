@@ -9,6 +9,18 @@
  * resends only what was missed; a batch received twice (live, then again in
  * the replay) is delivered once.
  */
+
+import { TERMINAL_CHANNEL } from "@dream/protocol/host-socket-messages.js";
+import type {
+  HostSocketEnvelope,
+  TerminalAckMessage,
+  TerminalCursor,
+  TerminalDataMessage,
+  TerminalInputMessage,
+  TerminalResizeMessage,
+  TerminalStatusMessage,
+} from "@dream/protocol/types/host-socket.js";
+import type { TerminalStartResponse } from "@dream/protocol/types/terminals.js";
 import type {
   StartTerminalPayload,
   TerminalDataEvent,
@@ -19,11 +31,7 @@ import type {
   TerminalShellOption,
   TerminalStatusEvent,
 } from "@/types/ide";
-import {
-  type ApiClient,
-  apiClient,
-  type TerminalStartResponse,
-} from "./api-client";
+import { type ApiClient, apiClient } from "./api-client";
 import { LOCAL_HOST_ID, resolveRequestHost } from "./host-routing";
 import {
   getHostSocketClient,
@@ -32,7 +40,7 @@ import {
   hostSocketClient,
 } from "./host-socket";
 
-export const TERMINAL_CHANNEL = "terminal";
+export { TERMINAL_CHANNEL };
 
 type TerminalRoutes = Pick<
   ApiClient,
@@ -68,11 +76,27 @@ interface Cursor {
   sequence: number;
 }
 
-const withoutEnvelope = ({
+const withoutEnvelope = <Message extends HostSocketEnvelope>({
   channel: _channel,
   type: _type,
   ...rest
-}: HostSocketMessage) => rest;
+}: Message) => rest;
+
+/** Output the host sent, as the Protocol has it; anything else is dropped. */
+const isDataMessage = (
+  message: HostSocketMessage,
+): message is HostSocketMessage & TerminalDataMessage =>
+  message.type === "data" &&
+  typeof message.sessionId === "string" &&
+  typeof message.chunk === "string";
+
+/** A session's status the host sent, as the Protocol has it. */
+const isStatusMessage = (
+  message: HostSocketMessage,
+): message is HostSocketMessage & TerminalStatusMessage =>
+  message.type === "status" &&
+  typeof message.sessionId === "string" &&
+  (message.status === "running" || message.status === "stopped");
 
 export const createTerminalClient = ({
   api = apiClient,
@@ -86,8 +110,9 @@ export const createTerminalClient = ({
   const cursors = new Map<string, Cursor>();
 
   const receive = (message: HostSocketMessage) => {
-    if (message.type === "data") {
-      const data = withoutEnvelope(message) as unknown as TerminalDataEvent;
+    if (isDataMessage(message)) {
+      const data: TerminalDataEvent =
+        withoutEnvelope<TerminalDataMessage>(message);
       if (data.generation !== undefined && data.sequence !== undefined) {
         const cursor = cursors.get(data.sessionId);
         // A batch already received (sent live and again by the replay).
@@ -106,8 +131,9 @@ export const createTerminalClient = ({
       return;
     }
 
-    if (message.type === "status") {
-      const status = withoutEnvelope(message) as unknown as TerminalStatusEvent;
+    if (isStatusMessage(message)) {
+      const status: TerminalStatusEvent =
+        withoutEnvelope<TerminalStatusMessage>(message);
       if (status.status === "stopped") cursors.delete(status.sessionId);
       else if (!cursors.has(status.sessionId)) {
         cursors.set(status.sessionId, { generation: null, sequence: 0 });
@@ -118,18 +144,16 @@ export const createTerminalClient = ({
 
   socket.register({
     name: TERMINAL_CHANNEL,
-    cursor: () =>
+    cursor: (): TerminalCursor =>
       [...cursors].map(([sessionId, cursor]) => ({ sessionId, ...cursor })),
     receive,
   });
 
   // Input typed while disconnected waits only briefly: after an outage it
   // is dropped, not replayed into a shell that may have moved on.
-  const send = (type: string, payload: object) =>
-    socket.send(
-      { channel: TERMINAL_CHANNEL, type, ...payload },
-      { replay: type !== "input" },
-    );
+  const send = (
+    message: TerminalInputMessage | TerminalResizeMessage | TerminalAckMessage,
+  ) => socket.send(message, { replay: message.type !== "input" });
 
   const listen = <Listener>(listeners: Set<Listener>, listener: Listener) => {
     listeners.add(listener);
@@ -161,13 +185,26 @@ export const createTerminalClient = ({
 
     getDiagnostics: () => api.terminalDiagnostics({}, onHost),
 
-    sendInput: ({ sessionId, data }) => send("input", { sessionId, data }),
+    sendInput: ({ sessionId, data }) =>
+      send({ channel: TERMINAL_CHANNEL, type: "input", sessionId, data }),
 
     resize: ({ sessionId, cols, rows }) =>
-      send("resize", { sessionId, cols, rows }),
+      send({
+        channel: TERMINAL_CHANNEL,
+        type: "resize",
+        sessionId,
+        cols,
+        rows,
+      }),
 
     acknowledge: ({ sessionId, generation, sequence }) =>
-      send("ack", { sessionId, generation, sequence }),
+      send({
+        channel: TERMINAL_CHANNEL,
+        type: "ack",
+        sessionId,
+        generation,
+        sequence,
+      }),
 
     onData: (listener) => listen(dataListeners, listener),
 
