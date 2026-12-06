@@ -235,6 +235,8 @@ export const useIdeStore = create<IdeState>((set, get) => ({
     terminals: terminalSessionOwner,
   }),
   ...createWorktreeActions(set, get, {
+    catalog: hostCatalog,
+    ensureProject: catalogBaselines.ensureProject,
     persistTranscript: transcriptCache.persistMessagesForChat,
     terminals: terminalSessionOwner,
   }),

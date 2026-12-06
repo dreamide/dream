@@ -12,7 +12,6 @@ import {
 } from "../chat-branching";
 import { mergeChatMessageHistories } from "../chat-message-history";
 import { chatTurnOutcomes } from "../chat-turn-outcome";
-import { requestChatCheckpointCleanup } from "./checkpoint-cleanup";
 import { areMessagesEqual, shouldTouchChatUpdatedAt } from "./helpers";
 import type {
   IdeStoreGet,
@@ -74,7 +73,6 @@ export const createChatActions = (
   set: IdeStoreSet,
   get: IdeStoreGet,
   {
-    api,
     persist,
     persistTranscript,
     terminals = createTerminalSessionOwner(set, get),
@@ -310,12 +308,7 @@ export const createChatActions = (
       return;
     }
 
-    requestChatCheckpointCleanup(
-      deletedChats,
-      [...current.projects, ...current.closedProjects],
-      api,
-    );
-
+    // Their Host drops their checkpoints once it has removed them.
     const removal = workspace.removeChats(
       current,
       current.settings,

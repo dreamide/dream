@@ -19,6 +19,7 @@ import { createTurnRegistry } from "../api/chat/turn-registry.js";
 import { executeChatRequest } from "../api/chat-routes.js";
 import { deleteChatCheckpoints } from "../api/checkpoints/service.js";
 import { createHostSocket } from "../api/host-socket/host-socket.js";
+import { getProvider } from "../api/providers/registry.js";
 import { startRemoteApiServer } from "../api/remote-app.js";
 import { createSocketTickets } from "../api/shared/socket-tickets.js";
 import { stopSkillWatchers } from "../api/skills/watch.js";
@@ -38,9 +39,11 @@ import { createBotService } from "./bots.js";
 import { createHostCatalog } from "./catalog.js";
 import { sweepChatAttachments } from "./chat-attachments.js";
 import { removeChatFolders, sweepChatFolders } from "./chat-folders.js";
+import { createChatHousekeeping } from "./chat-housekeeping.js";
 import { configureHostDataDirectory } from "./host-paths.js";
 import { createHostSecrets, hostSecretsFileFor } from "./host-secrets.js";
 import { createHostSettings } from "./host-settings.js";
+import { createHub } from "./hub.js";
 import { createHostProofSigner, loadHostIdentity } from "./identity.js";
 import { removeKindFolders, sweepKindFolders } from "./managed-folders.js";
 import { HOST_CAPABILITIES, HOST_PROTOCOL_VERSION } from "./protocol.js";
@@ -174,7 +177,10 @@ export function createHost({
         running,
         ...(ending ? { ending } : {}),
       });
-      if (!running) scheduler.dispatch(chatId);
+      if (!running) {
+        housekeeping.turnEnded(chatId);
+        scheduler.dispatch(chatId);
+      }
     },
   });
   const catalog = createHostCatalog({
@@ -184,21 +190,36 @@ export function createHost({
     getReader,
     getRunningChatIds: turns.streamingChatIds,
     getWriter,
-    onChatsRemoved: ({ chatFolders = [], kindFolders = [] } = {}) => {
+    onChatsRemoved: ({
+      chatCheckpoints = [],
+      chatFolders = [],
+      kindFolders = [],
+    } = {}) => {
       void sweepChatAttachments(catalog);
       // A purged standalone chat takes its folder with it; the sweep then
       // clears any other empty chat folder no Project owns.
-      void removeChatFolders(chatFolders, {
+      const chatFoldersRemoved = removeChatFolders(chatFolders, {
         claimed: () => catalog.listProjectPaths(),
-      }).then(() => sweepChatFolders(catalog));
+      });
+      void chatFoldersRemoved.then(() => sweepChatFolders(catalog));
       // So does a removed Project of a client's kind.
-      if (kindFolders.length > 0) {
-        void removeKindFolders(kindFolders, {
-          claimed: () => catalog.listProjectPaths(),
-        });
-      }
+      const kindFoldersRemoved =
+        kindFolders.length > 0
+          ? removeKindFolders(kindFolders, {
+              claimed: () => catalog.listProjectPaths(),
+            })
+          : Promise.resolve([]);
+      void housekeeping.chatsRemoved(
+        chatCheckpoints,
+        Promise.all([chatFoldersRemoved, kindFoldersRemoved]).then(
+          ([chats, kinds]) => [...chats, ...kinds],
+        ),
+      );
     },
   });
+  // What the Host finishes itself in every chat: titles, the time a turn
+  // ended, removed chats' checkpoints.
+  const housekeeping = createChatHousekeeping({ catalog });
   // A chat waiting on its user is news to every client, open or not.
   const stopApprovalEvents = onToolApprovalsChange(({ awaiting, chatId }) =>
     hostSocket.catalog.publish({
@@ -220,6 +241,7 @@ export function createHost({
     turns,
     execute: (request, options) =>
       executeChatRequest(request, { ...options, runConfig }),
+    onSubmitted: housekeeping.submitted,
     prepare: runConfig.resolve,
   });
   const bots = createBotService({ catalog, turns });
@@ -234,6 +256,20 @@ export function createHost({
     scheduler,
   });
   scheduler.setDelegation(delegation);
+
+  // The Hub API's service: what any app asks of this Host.
+  const hub = createHub({
+    catalog,
+    describeHost: () => getHostDescriptor(),
+    hostSettings,
+    housekeeping,
+    providers: {
+      checkReady: (provider) => getProvider(provider).checkReady(),
+    },
+    runConfig,
+    scheduler,
+    turns,
+  });
 
   let requestsInFlight = 0;
   const activity = trackActivity
@@ -314,6 +350,7 @@ export function createHost({
     getHostInfo,
     hostSettings,
     hostSocket: { socket: hostSocket, tickets: socketTickets },
+    hub,
     scheduler,
     terminals: {
       detectShells: detectAvailableTerminalShells,

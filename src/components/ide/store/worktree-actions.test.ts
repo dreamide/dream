@@ -12,8 +12,13 @@ import {
   createProjectConfig,
   DEFAULT_SETTINGS,
 } from "@/lib/ide-defaults";
-import type { BrowserTabState, ProjectGitWorktreeInfo } from "@/types/ide";
+import type {
+  BrowserTabState,
+  ProjectGitWorktreeInfo,
+  ProjectWorktreeInfo,
+} from "@/types/ide";
 import { normalizeProjectPathKey } from "../ide-state";
+import { createCatalogActions } from "./catalog-actions";
 import type { IdeState } from "./ide-store-types";
 import { createProjectLifecycleActions } from "./project-lifecycle-actions";
 import {
@@ -24,25 +29,36 @@ import {
   TERMINAL_SESSION_KEYED_STATE,
 } from "./project-runtime-state";
 import { createRuntimeActions } from "./runtime-actions";
-import {
-  createWorktreeActions,
-  createWorktreeRecord,
-} from "./worktree-actions";
+import { createWorktreeActions } from "./worktree-actions";
 
 const WORKTREE_PATH = "/workspace/worktrees/source-feature";
+
+/** A worktree record as its Host keeps it. */
+const worktreeRecord = (
+  fields: Pick<
+    ProjectWorktreeInfo,
+    "branch" | "mainWorktreePath" | "parentProjectId"
+  > &
+    Partial<ProjectWorktreeInfo>,
+): ProjectWorktreeInfo => ({
+  baseRef: null,
+  createdAt: "2026-01-01T00:00:00.000Z",
+  kind: "worktree",
+  managed: true,
+  repoRoot: fields.mainWorktreePath,
+  ...fields,
+});
 
 const createTestStore = (handlers: FakeApiHandlers = {}) => {
   const api = createFakeApiClient(handlers);
   const persist = vi.fn();
   const parent = createProjectConfig("/workspace/source", DEFAULT_SETTINGS);
   const worktree = createProjectConfig(WORKTREE_PATH, DEFAULT_SETTINGS);
-  worktree.worktree = createWorktreeRecord({
+  worktree.worktree = worktreeRecord({
     baseRef: "main",
     branch: "feature",
     mainWorktreePath: parent.path,
-    managed: true,
     parentProjectId: parent.id,
-    repoRoot: parent.path,
   });
   const staleClosedWorktree = createProjectConfig(
     `${WORKTREE_PATH}/`,
@@ -82,16 +98,21 @@ const createTestStore = (handlers: FakeApiHandlers = {}) => {
         terminalTransport: {},
         projects: [parent, worktree],
         settings: DEFAULT_SETTINGS,
+        stateHydrated: true,
         streamingChatIds: {},
         titleGeneratingChatIds: {},
       }) as unknown as IdeState,
   );
+  const catalog = createCatalogActions(store.setState, store.getState, {
+    persist: () => {},
+  });
   store.setState({
     ...createProjectLifecycleActions(store.setState, store.getState, {
       persist,
     }),
     ...createWorktreeActions(store.setState, store.getState, {
       api: api.client,
+      catalog,
     }),
     ...createRuntimeActions(store.setState),
   });
@@ -369,19 +390,65 @@ test("completeWorktreeProject leaves the parent alone on a conflict", async () =
   assert.equal(store.getState().projectGitRefreshKeys[parent.id], undefined);
 });
 
+/** The Hub API's worktree Operation, answering as the Host would. */
+const hubWorktrees =
+  (paths: Record<string, string>): FakeApiHandlers["hubCreateWorktree"] =>
+  ({ baseRef, branchName, projectId }) => {
+    const worktreePath = paths[branchName] ?? `/workspace/${branchName}`;
+    const worktree = {
+      baseRef: baseRef || "main",
+      branch: branchName,
+      mainWorktreePath: "/workspace/source",
+      path: worktreePath,
+      repoRoot: "/workspace/source",
+    };
+    return {
+      project: {
+        id: `host-${branchName}`,
+        name: `source / ${branchName}`,
+        path: worktreePath,
+        worktree: worktreeRecord({
+          baseRef: worktree.baseRef,
+          branch: branchName,
+          mainWorktreePath: worktree.mainWorktreePath,
+          parentProjectId: projectId,
+        }),
+      },
+      worktree,
+    };
+  };
+
+test("createWorktreeProject opens the Project its Host made, on its changes", async () => {
+  const worktreePath = "/workspace/foreground-worktree";
+  const { calls, parent, store } = createTestStore({
+    hubCreateWorktree: hubWorktrees({ feature: worktreePath }),
+  });
+
+  const created = await store
+    .getState()
+    .createWorktreeProject(parent.id, { branchName: "feature" });
+
+  assert.deepEqual(
+    calls.find((call) => call.name === "hubCreateWorktree")?.request,
+    { baseRef: null, branchName: "feature", projectId: parent.id },
+  );
+  const state = store.getState();
+  assert.equal(created?.projectId, "host-feature");
+  assert.equal(state.activeProjectId, "host-feature");
+  const opened = state.projects.find(
+    (project) => project.id === "host-feature",
+  );
+  assert.equal(opened?.path, worktreePath);
+  assert.equal(opened?.name, "source / feature");
+  assert.equal(opened?.worktree?.branch, "feature");
+  assert.equal(opened?.worktree?.parentProjectId, parent.id);
+  assert.equal(opened?.ui.rightPanelView, "git");
+});
+
 test("createWorktreeProject can open the worktree without taking focus", async () => {
   const backgroundPath = "/workspace/background-worktree";
   const { parent, store } = createTestStore({
-    gitWorktreeCreate: ({ branchName, projectPath }) => ({
-      baseRef: "main",
-      branch: branchName,
-      mainWorktreePath: projectPath,
-      path:
-        branchName === "background"
-          ? backgroundPath
-          : "/workspace/foreground-worktree",
-      repoRoot: projectPath,
-    }),
+    hubCreateWorktree: hubWorktrees({ background: backgroundPath }),
   });
   store.setState({ activeProjectId: parent.id });
 
@@ -410,6 +477,20 @@ test("createWorktreeProject can open the worktree without taking focus", async (
   assert.equal(store.getState().activeProjectId, foreground?.projectId);
 });
 
+test("createWorktreeProject passes on its Host's refusal", async () => {
+  const { parent, store } = createTestStore({
+    hubCreateWorktree: () => {
+      throw fakeApiError("hubCreateWorktree", 409, "branch exists");
+    },
+  });
+
+  await assert.rejects(
+    store.getState().createWorktreeProject(parent.id, { branchName: "taken" }),
+    /branch exists/,
+  );
+  assert.equal(store.getState().projects.length, 2);
+});
+
 const listedWorktree = (
   worktreePath: string,
   branch: string | null = "listed",
@@ -424,94 +505,133 @@ const listedWorktree = (
   prunable: false,
 });
 
-test("attachWorktreeProject opens a listed worktree as a worktree of its main checkout", () => {
-  const { parent, store } = createTestStore();
+test("attachWorktreeProject opens the Project its Host recorded for the folder", async () => {
+  const { calls, parent, store } = createTestStore({
+    hubCreateProject: ({ path }) => ({
+      created: true,
+      project: {
+        id: "host-listed",
+        name: "source-listed",
+        path: path ?? "",
+        worktree: worktreeRecord({
+          branch: "listed",
+          mainWorktreePath: parent.path,
+          parentProjectId: parent.id,
+        }),
+      },
+    }),
+  });
   const listedPath = "/workspace/worktrees/source-listed";
 
-  store.getState().attachWorktreeProject(listedWorktree(listedPath), {
+  await store.getState().attachWorktreeProject(listedWorktree(listedPath), {
     mainWorktreePath: parent.path,
     repoRoot: parent.path,
   });
 
+  assert.deepEqual(
+    calls.find((call) => call.name === "hubCreateProject")?.request,
+    { path: listedPath },
+  );
   const opened = store
     .getState()
     .projects.find((project) => project.path === listedPath);
+  assert.equal(opened?.id, "host-listed");
   assert.equal(opened?.worktree?.branch, "listed");
   assert.equal(opened?.worktree?.parentProjectId, parent.id);
-  assert.equal(opened?.worktree?.baseRef, null);
   assert.equal(store.getState().activeProjectId, opened?.id);
 });
 
-test("attachWorktreeProject fills in worktree info on an open project that lacks it", () => {
-  const { parent, store } = createTestStore();
+test("attachWorktreeProject takes the Host's record for a Project already open", async () => {
   const listedPath = "/workspace/worktrees/source-listed";
+  const harness: { id?: string } = {};
+  const { parent, store } = createTestStore({
+    hubCreateProject: ({ path }) => ({
+      created: false,
+      project: {
+        id: harness.id ?? "",
+        name: "source-listed",
+        path: path ?? "",
+        worktree: worktreeRecord({
+          branch: "listed",
+          mainWorktreePath: parent.path,
+          parentProjectId: parent.id,
+        }),
+      },
+    }),
+  });
   store.getState().addProject(listedPath);
-  assert.equal(
-    store.getState().projects.find((project) => project.path === listedPath)
-      ?.worktree,
-    null,
-  );
-
-  store.getState().attachWorktreeProject(listedWorktree(listedPath), {
-    mainWorktreePath: parent.path,
-    repoRoot: parent.path,
-  });
-
-  assert.equal(
-    store.getState().projects.find((project) => project.path === listedPath)
-      ?.worktree?.branch,
-    "listed",
-  );
-});
-
-test("attachWorktreeProject keeps the worktree info recorded at creation", () => {
-  const { parent, store, worktree } = createTestStore();
-
-  store.getState().attachWorktreeProject(listedWorktree(WORKTREE_PATH), {
-    mainWorktreePath: parent.path,
-    repoRoot: parent.path,
-  });
-
-  const opened = store
+  const open = store
     .getState()
-    .projects.find((project) => project.id === worktree.id);
-  assert.equal(opened?.worktree?.branch, "feature");
-  assert.equal(opened?.worktree?.baseRef, "main");
-});
+    .projects.find((project) => project.path === listedPath);
+  assert.equal(open?.worktree, null);
+  harness.id = open?.id;
 
-test("attachWorktreeProject opens a detached worktree as a plain folder", () => {
-  const { parent, store } = createTestStore();
-  const listedPath = "/workspace/worktrees/source-detached";
-
-  store.getState().attachWorktreeProject(listedWorktree(listedPath, null), {
+  await store.getState().attachWorktreeProject(listedWorktree(listedPath), {
     mainWorktreePath: parent.path,
     repoRoot: parent.path,
   });
 
-  assert.equal(
-    store.getState().projects.find((project) => project.path === listedPath)
-      ?.worktree,
-    null,
-  );
+  const projects = store
+    .getState()
+    .projects.filter((project) => project.path === listedPath);
+  assert.equal(projects.length, 1);
+  assert.equal(projects[0]?.worktree?.branch, "listed");
 });
 
-test("attachWorktreeProject opens a worktree listed on an SSH host on that host", () => {
-  const { parent, store } = createTestStore();
+test("attachWorktreeProject opens a worktree listed on an SSH host on that host", async () => {
+  const { calls, parent, store } = createTestStore({
+    hubCreateProject: ({ path }) => ({
+      created: true,
+      project: {
+        id: "devbox-listed",
+        name: "source-listed",
+        path: path ?? "",
+        // The Host's own Project at the main checkout, if any: not the
+        // local one at the same path, which is another machine's folder.
+        worktree: worktreeRecord({
+          branch: "listed",
+          mainWorktreePath: parent.path,
+          parentProjectId: null,
+        }),
+      },
+    }),
+  });
   const listedPath = "/workspace/worktrees/source-listed";
 
-  store.getState().attachWorktreeProject(listedWorktree(listedPath), {
+  await store.getState().attachWorktreeProject(listedWorktree(listedPath), {
     hostId: "devbox",
     mainWorktreePath: parent.path,
     repoRoot: parent.path,
   });
 
+  assert.equal(
+    calls.filter((call) => call.name === "hubCreateProject").length,
+    1,
+  );
   const opened = store
     .getState()
     .projects.find((project) => project.path === listedPath);
+  assert.equal(opened?.id, "devbox-listed");
   assert.equal(opened?.hostId, "devbox");
-  // The local project at the same path is not its parent: that is another
-  // machine's folder.
   assert.equal(opened?.worktree?.parentProjectId, null);
+});
+
+test("attachWorktreeProject still opens the folder when its Host cannot record it", async () => {
+  const { parent, store } = createTestStore({
+    hubCreateProject: () => {
+      throw fakeApiError("hubCreateProject", 500, "catalog unavailable");
+    },
+  });
+  const listedPath = "/workspace/worktrees/source-listed";
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+  await store.getState().attachWorktreeProject(listedWorktree(listedPath), {
+    mainWorktreePath: parent.path,
+    repoRoot: parent.path,
+  });
+
+  warn.mockRestore();
+  assert.equal(hasProjectPath(store.getState(), listedPath), true);
 });
 
 test("forgetClosedProject removes a closed project for good, with its chats", () => {

@@ -77,8 +77,12 @@ the route seam. The main process's **worktree lifecycle**
 (`electron/api/project-git/worktree-lifecycle.js`) lists, creates,
 compares, merges and forgets worktrees over the one git runner. The store's
 **worktree actions** (`src/components/ide/store/worktree-actions.ts`)
-create, attach, complete, forget and purge worktree projects, and build the
-worktree record in one place. To **forget** a worktree is to remove its
+create, attach, complete, forget and purge worktree projects. The
+**worktree record** is the Host's: it makes the checkout and its Project
+with the record in one Hub API Operation (`worktrees.create`), and records a
+folder git lists as a linked worktree when a Project is created at it
+(`projects.create`), keeping a record made at creation (`electron/host/hub.js`).
+To **forget** a worktree is to remove its
 checkout, its branch once merged, and what Dream kept for the directory
 (checkpoints); to **purge** it is to drop the app's own record of it, chats
 included. A worktree git has already forgotten is answered as gone (404),
@@ -155,6 +159,39 @@ are settled when the run is submitted; MCP servers when it runs, so their
 secrets are never stored with it. Dream's Settings show and change its home
 host's Host settings (`src/components/ide/store/host-settings-sync.ts`); the
 desktop offers its own once, to a home host that has none.
+
+## Hub API
+
+The Operations a Host offers any client, and the only ones an app outside
+Dream needs: Projects, Chats, runs, approvals, worktrees, files, settings
+and events, each a row of the **Operation table**
+(`electron/api/hub/operations.js`): a name, a zod input, the scope it
+needs, whether it is offered over MCP, and its handler on the **Hub**
+(`electron/host/hub.js`). The HTTP binding (`electron/api/hub/hub-routes.js`)
+serves each at its Route table row under `/api/v1/`, marked `hub: true`
+(`electron/shared/host-routes.js`); its input is the path parameters, the
+query and the JSON body as one object. The Host makes every id, path, model
+and timestamp a caller leaves out. A **run** started with a request id is
+started once however often it is sent (`runs.start`); reading it may wait
+up to 60 seconds for it to end (`runs.get`), and answers with its status
+(`queued`, `running`, `waiting`, `finished`, `failed`, `stopped`,
+`interrupted`), its last assistant text and its pending approvals.
+**Events** (`events.subscribe`) are the catalog channel as server-sent
+events, each with its `epoch:seq` cursor as its id, resumed from a cursor or
+`Last-Event-ID`. The local listener takes the launch token in its own
+header or as a bearer token. A Host that has them says `hub-api` among its
+capabilities.
+
+**Chat housekeeping** (`electron/host/chat-housekeeping.js`) is the chat
+work the Host finishes itself, whichever client started the run: a new
+chat's title, written from its first message with the run's Provider and
+model and saved only while the chat is still untitled; its `updatedAt` at
+each turn's end; and a removed chat's checkpoints, dropped (all of a
+Managed folder's once the folder itself is removed). A catalog write that
+sends a chat back untitled keeps the title it has, so a client that read
+the chat before its title arrived cannot erase it. Dream's window does none
+of these; on a Host that says `hub-api` it shows a new chat's title as
+being written until the Host's arrives.
 
 ## Standalone chat
 

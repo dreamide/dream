@@ -17,6 +17,7 @@ import {
 } from "../../../../electron/shared/host-connections.js";
 import { getProjectHostId } from "../../../../electron/shared/persisted-state-codec.js";
 import { catalogBaselines } from "./catalog-baselines";
+import { rememberHostCapabilities } from "./host-capabilities";
 import { homeHostAccepted } from "./host-settings-sync";
 import { loadCatalog } from "./ide-store-persistence";
 import type { IdeStoreGet, IdeStoreSet } from "./ide-store-types";
@@ -112,6 +113,7 @@ export const createHostCatalogLifecycle = (
     if (accepted.connections !== state.hostConnections) {
       set({ hostConnections: accepted.connections });
     }
+    rememberHostCapabilities(hostId, catalog.host?.capabilities);
     if (hostId === LOCAL_HOST_ID) homeHostAccepted(catalog.host?.capabilities);
   };
 

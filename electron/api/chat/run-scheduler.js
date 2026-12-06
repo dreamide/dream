@@ -27,12 +27,15 @@ export const APPROVAL_EXPIRED = "Approval expired.";
  *   timers?: { setTimeout: (callback: () => void, ms: number) => unknown,
  *     clearTimeout: (timer: unknown) => void },
  *   prepare?: (request: any) => Promise<any>,
+ *   onSubmitted?: (chatId: string, request: any) => void,
  * }} options
  *   `approvals`: whether an approval still waits, each one settled, and
  *   how to cancel one.
  *   `approvalTimeoutMs`: how long a Bot run's approval may wait.
  *   `prepare`: a submitted request as it is queued, with what it leaves
  *   out filled in (api/chat/run-config.js).
+ *   `onSubmitted`: told of each submission newly queued, as queued (the
+ *   host titles a new chat from it: host/chat-housekeeping.js).
  */
 export function createRunScheduler({
   catalog,
@@ -45,6 +48,7 @@ export function createRunScheduler({
   },
   approvalTimeoutMs = BOT_RUN_APPROVAL_TIMEOUT_MS,
   prepare = async (request) => request,
+  onSubmitted = () => {},
   timers = {
     clearTimeout: (timer) => clearTimeout(timer),
     setTimeout: (callback, ms) => {
@@ -309,6 +313,7 @@ export function createRunScheduler({
         request: payload,
       });
       drain(chatId);
+      if (receipt && !receipt.duplicate) onSubmitted(chatId, payload);
       return receipt;
     },
     async list(chatId) {

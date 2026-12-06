@@ -5,7 +5,7 @@ pointed at a Host with a token and writes none of the code for models,
 skills, worktrees, MCP servers or remote access. Dream's own views become
 the Host's first client.
 
-Status of the whole document: agreed; HUB-01 and HUB-02 implemented.
+Status of the whole document: agreed; HUB-01 to HUB-03 implemented.
 
 Direction (user, 2026-12-05): the Host handles every complexity of dealing
 with models, including skills, worktrees, MCP and remote access. A new app
@@ -28,7 +28,7 @@ Terms this document proposes, for GLOSSARY.md when their candidate lands:
 - **Operation**: one thing a client asks of a Host, defined once (name,
   input, output, the Grant it needs, its handler) and reachable two ways: as
   an HTTP route and as an MCP tool.
-- **Hub API**: the Operations a Host promises to apps, under `/v1`. Smaller
+- **Hub API**: the Operations a Host promises to apps, under `/api/v1`. Smaller
   and steadier than the Route table Dream's own UI uses.
 - **App token**: a credential an operator gives an app or workflow. It
   carries a Grant and is revocable.
@@ -559,7 +559,7 @@ and runs on remote hosts still carry the desktop's MCP servers.
 
 ## HUB-03: Operations
 
-Status: proposed
+Status: implemented (2026-12-05).
 
 Problem and trigger: a client must invent ids, send whole rows, find
 approval ids in a stream, write titles and build worktree Projects. A new
@@ -600,6 +600,47 @@ Open choices: each Operation's name, path and exact input and output; how
 the Hub API's rows are marked in the Route table; how long a waiting read
 may wait; which model writes titles when Host settings name none.
 
+Answers (2026-12-05):
+
+- **Paths** are under `/api/v1/`, not `/v1/`: every listener, guard, proxy
+  and credential scope already covers `/api/*` (the local token guard, the
+  desktop edge, the renderer server, the SSH host proxy at
+  `/api/hosts/<id>/*`, the Remote listener's route policy and the renderer's
+  `hostFetch`). A second prefix would have to be added to each.
+- **Operations** (`electron/api/hub/operations.js`), each with its row:
+  `host.describe` (GET `/api/v1/host`), `models.list`, `projects.list`,
+  `projects.get`, `projects.create`, `projects.update`, `projects.remove`,
+  `chats.list`, `chats.get` (with a transcript page; archived chats too),
+  `chats.create`, `chats.remove`, `runs.start` (202), `runs.get`,
+  `runs.stop` (answered once the run has ended, or after five seconds),
+  `runs.events` (the turn's stream, HTTP only, resumed by `turnId` and
+  `from`), `approvals.list`,
+  `approvals.answer`, `worktrees.create`, `worktrees.finish`, `files.list`,
+  `files.read`, `files.write`, `events.subscribe` (SSE),
+  `settings.get` and `settings.update`. Input is the path parameters, the
+  query and the JSON body as one object, checked by the Operation's zod
+  schema; an empty body is no input, and a body that is not a JSON object
+  is refused. A refusal is plain text with its status, as every route
+  answers. A `requestId` that already started a run in another chat or
+  Project is refused (409).
+- **Marked** `hub: true` on the Route table row; its scope (`view`,
+  `operate`, `manage`) is the row's `remote` scope, as for every route.
+  `host-routes.test.js` and `operations.test.js` hold the table and the rows
+  to each other.
+- **A waiting read** waits at most 60 seconds (`wait` in seconds).
+- **Titles** are written with the run's own Provider and model: the
+  Provider's title model when it has one, else the heuristic every
+  Provider's title falls back to. The title setting in Host settings is not
+  used for chat titles. A chat is titled when no user message but the run's
+  own is saved in it. Since the Host and a client both write the chat, a
+  catalog write of an untitled chat keeps the stored title.
+- **Run status** names for apps: `finished` for a completed run and
+  `stopped` for a cancelled one; the rest are the Chat run's own.
+- The local listener also takes the launch token as `Authorization: Bearer`,
+  which is what `curl` and most HTTP clients send.
+- A Host with the Hub API says `hub-api` in its capabilities; the protocol
+  version is unchanged.
+
 Excluded: App tokens (HUB-04); MCP (HUB-05); a stability promise (HUB-07).
 File and git Operations beyond list, read and write.
 
@@ -618,9 +659,57 @@ Completion criteria:
 - Every renderer copy named above is gone, and the views behave as before:
   new chat titles, worktree create and finish, chat delete.
 
-Validation: not started.
+Validation: `electron/api/hub/hub-api.test.js` runs a real Host
+(`createHost`) over HTTP with only its launch token, and a fake Provider:
+one `POST /api/v1/runs` with a prompt alone starts a run in a new
+`example.notes` Managed folder and a `GET /api/v1/runs/<id>?wait=30` returns
+its answer text; its chat has the Host's generated title and an `updatedAt`
+at the turn's end; the same request id twice starts one run; a run in an
+existing chat follows on in it; refused inputs answer 400, 404 and 401; a
+run waiting on an approval lists it, answering by id finishes it, and after
+a Host restart a waiting run is interrupted and no approval is listed; a
+worktree made by `POST /api/v1/worktrees` is a worktree Project with its
+record and parent, a file is written, read and listed in it and a path
+outside it refused, opening its folder again keeps its record, a worktree
+made outside Dream is recorded with its main checkout's Project as parent
+and a detached one as a plain folder, untracked work is not removed, and a
+finish merges and removes it; events arrive as SSE with a `reset`, a change
+event, and resume from a cursor. The same file also shows the chat's
+`updatedAt` reaching its reply's time (only the turn-end write sets it), a
+client writing the chat back untitled leaving the title, a waiting run
+stopped with its approval gone, a malformed body on `worktrees.finish`
+refused rather than merging, and a write through a link out of the Project,
+or one that leads nowhere, refused.
+`electron/api/hub/operations.test.js` holds the Operation table to the
+`hub` rows and their scopes, and checks `runs.start`'s input.
+`electron/host/chat-housekeeping.test.js` covers titling an untitled
+chat's first message with the run's model, leaving a titled chat or one a
+user had written in, a turn's end dating its chat, and a removed chat's
+checkpoints (a removed folder's all at once).
+Dream's renderer: `src/components/ide/store/worktree-actions.test.ts` and
+`chat-branch-actions.test.ts` create and attach worktrees through
+`hubCreateWorktree` and `hubCreateProject` and open the Host's Project; the
+title call (`chat-runtime.ts`), the worktree record and
+`store/checkpoint-cleanup.ts` are removed. `pnpm check` passes. The views
+were not exercised in a running app.
 
-Remaining/deferred: none yet.
+Remaining/deferred:
+
+- A paired Host older than this one has no Hub API: Dream cannot create a
+  worktree through it, a listed worktree opens there as a plain folder, and
+  it leaves new chats untitled and a removed chat's checkpoints in place.
+  SSH Hosts install the window's own version and are not affected. The
+  window checks `hub-api` only to show a title being written.
+- A chat renamed in Dream in the second or two before its rename is saved
+  can lose the rename to the Host's title arriving meanwhile, as any Host
+  change does to an unsaved edit.
+- Two `runs.start` calls for the same new folder at once: the second is
+  refused (another project took the folder) rather than joining it.
+- The Host keeps `/api/chat-title` and `/api/checkpoint-delete-chats` for
+  older windows. Remove them once no supported client calls them.
+- Skills have no Operation yet; an app reads them through the existing
+  routes.
+- App tokens and Grants are HUB-04; the MCP binding is HUB-05.
 
 ## HUB-04: App tokens and Grants
 
@@ -996,11 +1085,11 @@ Not candidates. Each needs its own specification.
 ## Recovery
 
 Task: docs/architecture/tasks/host-hub.md
-Status: HUB-01 and HUB-02 implemented; decisions D1 to D9 confirmed
-2026-12-05; next candidate HUB-03
-Remaining: every criterion of HUB-03 to HUB-12; HUB-02's deferred remote
-host settings
-Validation: HUB-01 and HUB-02 as recorded under them; `pnpm check` passed
+Status: HUB-01 to HUB-03 implemented; decisions D1 to D9 confirmed
+2026-12-05; next candidate HUB-04
+Remaining: every criterion of HUB-04 to HUB-12; HUB-02's deferred remote
+host settings; HUB-03's deferred items
+Validation: HUB-01 to HUB-03 as recorded under them; `pnpm check` passed
 Constraints: the Host handles all complexity of models, skills, worktrees,
 MCP and remote access; a new app or workflow points at the Host and writes
 none of it; the communication and auth model must be concrete

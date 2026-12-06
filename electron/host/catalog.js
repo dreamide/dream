@@ -35,13 +35,13 @@ const catalogProject = (project) =>
 
 /**
  * @param {{
- *   events: { publish: (event: object) => void, index?: ReturnType<typeof import("./catalog-view.js").createCatalogIndex> },
+ *   events: { publish: (event: object) => void, subscribe?: (listener: (event: Record<string, unknown>) => void) => () => void, index?: ReturnType<typeof import("./catalog-view.js").createCatalogIndex> },
  *   getWriter: () => import("../state-save-queue.js").StateWriter,
  *   getReader?: () => { read: (type: string, payload?: object) => Promise<any> },
  *   getRunningChatIds?: () => string[],
  *   getBusyChatIds?: () => string[],
  *   getAwaitingApprovalChatIds?: () => string[],
- *   onChatsRemoved?: (removed?: { chatFolders?: string[], kindFolders?: { id: string, kind: string, path: string }[] }) => void,
+ *   onChatsRemoved?: (removed?: { chatCheckpoints?: { chatId: string, projectPath: string }[], chatFolders?: string[], kindFolders?: { id: string, kind: string, path: string }[] }) => void,
  * }} options
  *   `getReader`: where reads run (state-read-pool.js); this thread when
  *   omitted. `getRunningChatIds`: the chats with a turn running now,
@@ -51,8 +51,9 @@ const catalogProject = (project) =>
  *   `getAwaitingApprovalChatIds`: the chats whose turn waits on a tool
  *   approval now, listed so a client shows them before any event.
  *   `onChatsRemoved`: after a change removes chats or projects, with the
- *   folders of the standalone chat Projects a client's change removed and
- *   those of the Projects of a client's kind (`kindFolders`).
+ *   folders of the standalone chat Projects a client's change removed,
+ *   those of the Projects of a client's kind (`kindFolders`) and each
+ *   removed chat with its Project's folder (`chatCheckpoints`).
  */
 export function createHostCatalog({
   events,
@@ -304,6 +305,73 @@ export function createHostCatalog({
     getChat: (chatId) => read("chat", { chatId }),
     getProject: (projectId) => read("project", { projectId }),
 
+    /** One Chat run by its id, with its chat's Project, or null. */
+    getRun: (runId) => read("run", { runId }),
+
+    /** How many messages a chat's transcript holds. */
+    chatPromptCount: (chatId, { except = null } = {}) =>
+      read("chat-prompt-count", { chatId, except }),
+
+    /**
+     * Starts a run, with the Project and chat it creates when they are new,
+     * in one write (hub-store.js), and tells every client: the new Project
+     * and chat as a change `origin` made, the queue as the host's.
+     * @param {Parameters<typeof import("./hub-store.js").startHubRun>[1]} payload
+     * @param {{ origin?: string | null }} [options]
+     */
+    async startRun(payload, { origin = null } = {}) {
+      const { chats, projects, queue } = await getWriter().write(
+        "hub-run",
+        payload,
+      );
+      if (chats.length > 0 || projects.length > 0) {
+        events.publish({
+          chats,
+          kind: "changes",
+          origin,
+          projects,
+          removedChatIds: [],
+          removedProjectIds: [],
+        });
+      }
+      if (queue.chatIds.length > 0) {
+        events.publish({
+          chatId: payload.run.chatId,
+          chatIds: queue.chatIds,
+          kind: "queue",
+          origin: "host",
+        });
+      }
+      return queue.result;
+    },
+
+    /**
+     * The chat work the Host finishes itself (hub-store.js): tells every
+     * client of the chat it changed, and answers it, or null.
+     * @param {Parameters<typeof import("./hub-store.js").writeChatHousekeeping>[1]} operation
+     */
+    async housekeepChat(operation) {
+      const chat = await getWriter().write("chat-housekeeping", operation);
+      if (chat) {
+        events.publish({
+          chats: [chat],
+          kind: "changes",
+          origin: "host",
+          projects: [],
+          removedChatIds: [],
+          removedProjectIds: [],
+        });
+      }
+      return chat;
+    },
+
+    /**
+     * Tells `listener` of every catalog event as it is published; returns
+     * the unsubscribe. None for a catalog whose events cannot be followed.
+     * @param {(event: Record<string, unknown>) => void} listener
+     */
+    subscribe: (listener) => events.subscribe?.(listener) ?? (() => {}),
+
     /** The Host settings and MCP server definitions (host-settings-store.js). */
     hostSettings: () => read("host-settings"),
 
@@ -335,6 +403,7 @@ export function createHostCatalog({
       const {
         chats,
         projects,
+        removedChatCheckpoints = [],
         removedChatFolders = [],
         removedKindFolders = [],
         ...result
@@ -359,6 +428,7 @@ export function createHostCatalog({
         result.removedChatIds.length > 0
       ) {
         onChatsRemoved({
+          chatCheckpoints: removedChatCheckpoints,
           chatFolders: removedChatFolders,
           kindFolders: removedKindFolders,
         });

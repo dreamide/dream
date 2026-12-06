@@ -119,6 +119,27 @@ shows it as set by those options and cannot change it.
 See [Cloudflare Tunnel](cloudflare-tunnel.md) for public HTTPS access without a
 VPN. Pairing always controls device access.
 
+## Call it from an app
+
+The Hub API (`/api/v1/`) is what an app or script calls: Projects, chats,
+runs, approvals, worktrees, files and settings, with every id, folder,
+model and timestamp left to the host. On this machine it takes the token in
+the host's run record, `~/.dream/host/run/p1/host.json` (`port`, `token`):
+
+```sh
+# Start a run in a new folder the host makes, then wait for its answer.
+curl -s -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+  -d '{"prompt":"Summarize the notes in this folder","project":{"kind":"example.notes"}}' \
+  http://127.0.0.1:$PORT/api/v1/runs
+curl -s -H "Authorization: Bearer $TOKEN" \
+  "http://127.0.0.1:$PORT/api/v1/runs/<runId>?wait=60"
+```
+
+A run's `requestId`, when you send one, makes a repeated call start it once.
+`GET /api/v1/events` streams changes as server-sent events. The operations
+and their inputs are in `electron/api/hub/operations.js`. This token is the
+host's own and can do everything; tokens for apps come later.
+
 ## Always-on bots
 
 A bot's schedules fire on the host that keeps the bot, and only while that

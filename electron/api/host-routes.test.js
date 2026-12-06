@@ -25,6 +25,7 @@ const services = {
   getHostDescriptor: () => ({}),
   getHostInfo: () => ({}),
   hostSettings: {},
+  hub: {},
   hostSocket: { socket: {}, tickets: {} },
   onShutdownRequest: () => {},
   remoteAccess: {},

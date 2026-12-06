@@ -17,6 +17,7 @@ import {
   saveChatMessages,
 } from "./host/catalog-store.js";
 import { writeHostSettings } from "./host/host-settings-store.js";
+import { startHubRun, writeChatHousekeeping } from "./host/hub-store.js";
 import { saveProviderSession } from "./host/provider-session-store.js";
 import { writeRunQueue } from "./host/run-store.js";
 import {
@@ -116,6 +117,10 @@ export const stateWrites = {
   transcript: { coalesce: mergeTranscriptSaves, run: saveTranscript },
   /** A Chat run queue operation (host/run-store.js). */
   "run-queue": { run: writeRunQueue },
+  /** A Hub run, with the Project and chat it creates (host/hub-store.js). */
+  "hub-run": { run: startHubRun },
+  /** A chat's generated title, or its last turn's end (host/hub-store.js). */
+  "chat-housekeeping": { run: writeChatHousekeeping },
   /** A Bot's record, with its Project and home chat (host/bot-store.js). */
   bots: { run: writeBots },
   /** A Bot schedule, or one firing of it (host/bot-schedule-store.js). */

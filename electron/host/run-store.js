@@ -117,6 +117,21 @@ const row = (value) =>
     updatedAt: value.updated_at,
   };
 
+/**
+ * One Chat run by its id, with its chat's Project, or null.
+ * @param {import("node:sqlite").DatabaseSync} db
+ * @param {string} runId
+ */
+export const readRun = (db, runId) => {
+  const found = db
+    .prepare(
+      `SELECT r.*, c.project_id AS project_id FROM chat_runs r
+      JOIN chats c ON c.id = r.chat_id WHERE r.id = ?`,
+    )
+    .get(runId);
+  return found ? { ...row(found), projectId: found.project_id } : null;
+};
+
 // The worker's last recheck and the writer's claim agree on eligibility.
 // Only the writer needs the submission itself.
 export const nextDispatchableRunId = (db, chatId) =>

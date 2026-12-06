@@ -78,11 +78,61 @@ const registerPendingToolApproval = ({
   chatId,
   provider,
   request,
+  tool,
   respond,
 }) => {
   const first = typeof chatId === "string" && !isAwaiting(chatId);
-  pendingToolApprovals.set(id, { chatId, provider, request, respond });
+  pendingToolApprovals.set(id, {
+    chatId,
+    provider,
+    request,
+    respond,
+    tool,
+  });
   if (first) announce(chatId, true);
+};
+
+/**
+ * @typedef {{
+ *   id: string,
+ *   chatId: string | null,
+ *   provider: string,
+ *   toolName: string | null,
+ *   title: string | null,
+ *   input: unknown,
+ * }} PendingToolApproval
+ */
+
+/**
+ * The approvals waiting now, oldest first, with the tool each asks for and
+ * its input as its user is shown them; only `chatIds`' when given.
+ * @param {{ chatIds?: Iterable<string> }} [options]
+ * @returns {PendingToolApproval[]}
+ */
+export const listToolApprovals = ({ chatIds } = {}) => {
+  const only = chatIds ? new Set(chatIds) : null;
+  return [...pendingToolApprovals]
+    .filter(([, approval]) => !only || only.has(approval.chatId))
+    .map(([id, approval]) => {
+      const request =
+        approval.request && typeof approval.request === "object"
+          ? approval.request
+          : {};
+      const tool = approval.tool ?? {};
+      return {
+        chatId: typeof approval.chatId === "string" ? approval.chatId : null,
+        id,
+        input: tool.input ?? request.input ?? null,
+        provider: approval.provider,
+        title: typeof tool.title === "string" ? tool.title : null,
+        toolName:
+          typeof tool.toolName === "string"
+            ? tool.toolName
+            : typeof request.toolName === "string"
+              ? request.toolName
+              : null,
+      };
+    });
 };
 
 /** Settles approval `id`; announces its chat when nothing else waits there. */
@@ -106,14 +156,23 @@ export const toolApprovalResponseSchema = z.object({
 
 /**
  * Waits for the user's answer to approval `id`. `chatId`, when the turn
- * knows it, is the chat announced as waiting meanwhile.
- * @param {{ id: string, chatId?: string | null, provider: string, request: unknown, signal?: AbortSignal }} options
+ * knows it, is the chat announced as waiting meanwhile. `tool`: the tool
+ * and input its user is shown, for whoever lists the approval.
+ * @param {{
+ *   id: string,
+ *   chatId?: string | null,
+ *   provider: string,
+ *   request: unknown,
+ *   tool?: { toolName?: string, title?: string, input?: unknown },
+ *   signal?: AbortSignal,
+ * }} options
  */
 export const waitForToolApproval = ({
   id,
   chatId = null,
   provider,
   request,
+  tool,
   signal,
 }) =>
   new Promise((resolve) => {
@@ -145,6 +204,7 @@ export const waitForToolApproval = ({
       provider,
       request,
       respond: finish,
+      tool,
     });
 
     if (signal?.aborted) {

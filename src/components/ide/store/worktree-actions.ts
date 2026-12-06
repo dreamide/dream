@@ -5,9 +5,11 @@
 // `purgeWorktreeProject` drops the app's own record of it. Both dialogs that
 // finish a worktree run these through one flow
 // (git-actions/worktree-finish.ts), which purges only after a removal went
-// through. The worktree record is built in one place, `createWorktreeRecord`.
+// through. The worktree's Project and its record are the Host's: it makes
+// them when it creates the worktree, or when a worktree git lists is
+// opened (electron/host/hub.js); this window takes the Project it answers.
 
-import { ApiError, apiClient } from "@/lib/api-client";
+import { ApiError, apiClient, type HubProject } from "@/lib/api-client";
 import type {
   ProjectConfig,
   ProjectGitWorktreeCleanupResponse,
@@ -18,6 +20,7 @@ import type {
 import { getProjectHostId } from "../../../../electron/shared/persisted-state-codec.js";
 import { createBranchedChatConfig } from "../chat-branching";
 import { normalizeProjectPathKey } from "../ide-state";
+import type { HostCatalog } from "./catalog-actions";
 import type {
   IdeStoreGet,
   IdeStoreSet,
@@ -31,32 +34,6 @@ import {
   type TerminalSessionOwner,
 } from "./terminal-actions";
 import * as workspace from "./workspace-document";
-
-/** The one place a `ProjectWorktreeInfo` is built. */
-export const createWorktreeRecord = ({
-  baseRef,
-  branch,
-  mainWorktreePath,
-  managed,
-  parentProjectId,
-  repoRoot,
-}: {
-  baseRef: string | null;
-  branch: string;
-  mainWorktreePath: string;
-  managed: boolean;
-  parentProjectId: string | null;
-  repoRoot: string;
-}): ProjectWorktreeInfo => ({
-  baseRef,
-  branch,
-  createdAt: new Date().toISOString(),
-  kind: "worktree",
-  mainWorktreePath,
-  managed,
-  parentProjectId,
-  repoRoot,
-});
 
 const findProjectByPath = (
   projects: ProjectConfig[],
@@ -115,7 +92,7 @@ export interface WorktreeActions {
       mainWorktreePath: string;
       repoRoot: string;
     },
-  ) => void;
+  ) => Promise<void>;
   /**
    * Merges the worktree's branch into its base in the main checkout, and
    * refreshes the parent's git status when it moved.
@@ -161,239 +138,265 @@ export const createWorktreeActions = (
   get: IdeStoreGet,
   {
     api = apiClient,
+    catalog,
+    ensureProject = async () => {},
     persistTranscript,
     terminals = createTerminalSessionOwner(set, get),
   }: StoreActionDependencies & {
+    /**
+     * Applies a Host's catalog changes here (store/catalog-actions.ts): the
+     * Project a Host answered, which the Host does not echo back to the
+     * window that asked.
+     */
+    catalog?: Pick<HostCatalog, "applyCatalogChanges">;
+    /**
+     * Sends a Project its Host does not have yet (store/catalog-baselines.ts):
+     * one opened a moment ago may not be saved there.
+     */
+    ensureProject?: (project: ProjectConfig) => Promise<void>;
     /** Saves a chat's transcript (store/transcript-cache.ts). */
     persistTranscript?: (chatId: string) => Promise<void>;
     /** The Terminal session owner, which stops a removed Project's terminals. */
     terminals?: Pick<TerminalSessionOwner, "dropProject">;
   } = {},
-): WorktreeActions => ({
-  createWorktreeProject: async (parentProjectId, options) => {
-    const parentProject = get().projects.find(
-      (project) => project.id === parentProjectId,
-    );
-    if (!parentProject) {
-      throw new Error();
-    }
-
-    const payload = await api.gitWorktreeCreate(
+): WorktreeActions => {
+  /** Takes a Project its Host made or recorded, as its catalog would. */
+  const accept = (hostId: string, project: HubProject) =>
+    catalog?.applyCatalogChanges(
       {
-        baseRef: options.baseRef ?? null,
-        branchName: options.branchName,
-        projectPath: parentProject.path,
+        chats: [],
+        projects: [project],
+        removedChatIds: [],
+        removedProjectIds: [],
       },
-      { hostId: getProjectHostId(parentProject) },
+      hostId,
     );
-    const worktree = createWorktreeRecord({
-      baseRef: payload.baseRef,
-      branch: payload.branch,
-      mainWorktreePath: payload.mainWorktreePath,
-      managed: true,
-      parentProjectId,
-      repoRoot: payload.repoRoot,
-    });
-    const seed = options.initialChatSeed ?? null;
-    const created: { value: WorktreeProjectCreationResult | null } = {
-      value: null,
-    };
 
-    set((state) => {
-      const opened = workspace.openProject(
-        state,
-        state.settings,
-        payload.path,
-        {
-          activate: options.activate,
-          // On the parent's host: the worktree is a folder there.
-          hostId: parentProject.hostId,
-          // A new worktree project takes after its parent and opens on its
-          // changes (the Git panel's first tab), which are what the worktree
-          // is for.
-          create: (project) => ({
-            ...project,
-            browserUrl: parentProject.browserUrl,
-            model: parentProject.model,
-            modelSpeed: parentProject.modelSpeed,
-            name: `${parentProject.name} / ${payload.branch}`,
-            provider: parentProject.provider,
-            reasoningEffort: parentProject.reasoningEffort,
-            runCommand: parentProject.runCommand,
-            ui: { ...project.ui, rightPanelView: "git" },
-          }),
-          replaceWorktree: true,
-          seed: seed
-            ? (project) => {
-                const chat = createBranchedChatConfig(
-                  seed.sourceChat,
-                  project,
-                  seed.messageId,
-                );
-                chat.messageCount = seed.messages.length;
-                return { chat, messages: seed.messages };
-              }
-            : undefined,
-          worktree,
-        },
+  return {
+    createWorktreeProject: async (parentProjectId, options) => {
+      const parentProject = get().projects.find(
+        (project) => project.id === parentProjectId,
       );
-      created.value = { chatId: opened.chatId, projectId: opened.projectId };
-      return opened.doc;
-    });
-
-    if (created.value?.chatId && seed) {
-      await persistTranscript?.(created.value.chatId);
-    }
-
-    return created.value;
-  },
-
-  attachWorktreeProject: (
-    listed: ProjectGitWorktreeInfo,
-    repo: { hostId?: string; mainWorktreePath: string; repoRoot: string },
-  ) => {
-    // Its main checkout is a project on the same host.
-    const sameHost = onHost(get().projects, repo.hostId);
-    // A detached worktree has no branch to record; it opens as a plain
-    // folder. Details recorded at creation (base branch) win over these.
-    const worktree = listed.branch
-      ? createWorktreeRecord({
-          baseRef: null,
-          branch: listed.branch,
-          mainWorktreePath: repo.mainWorktreePath,
-          managed: listed.appManaged,
-          parentProjectId: resolveWorktreeParentId(sameHost, {
-            mainWorktreePath: repo.mainWorktreePath,
-            parentProjectId: null,
-          }),
-          repoRoot: repo.repoRoot,
-        })
-      : undefined;
-    get().addProject(listed.path, { hostId: repo.hostId, worktree });
-  },
-
-  completeWorktreeProject: async (projectId, options = {}) => {
-    const project = get().projects.find((item) => item.id === projectId);
-    if (!project?.worktree) {
-      throw new Error("Project is not a worktree.");
-    }
-    const result = await api.gitWorktreeMerge(
-      {
-        acknowledgeUncommitted: options.acknowledgeUncommitted ?? false,
-        baseRef: project.worktree.baseRef,
-        projectPath: project.path,
-      },
-      { hostId: getProjectHostId(project) },
-    );
-    if (result.status === "merged") {
-      // The main checkout moved: its status is stale.
-      const parentId = resolveWorktreeParentId(
-        onHost(get().projects, project.hostId),
-        project.worktree,
-      );
-      if (parentId) {
-        get().bumpProjectGitRefreshKey(parentId);
+      if (!parentProject) {
+        throw new Error();
       }
-    }
-    return result;
-  },
 
-  forgetWorktree: async ({
-    branch,
-    confirmedBranchHead = null,
-    deleteBranch = false,
-    force = false,
-    hostId,
-    mainWorktreePath,
-    worktreePath,
-  }) => {
-    const state = get();
-    const project = findProjectByPath(
-      onHost([...state.projects, ...state.closedProjects], hostId),
-      worktreePath,
-    );
-    if (project && state.projects.includes(project)) {
-      void terminals.dropProject(project.id);
-    }
-
-    const knownBranch = branch ?? project?.worktree?.branch ?? null;
-    // The main checkout's worktrees and branches change however the removal
-    // ends, a partial one included: its git state is stale.
-    const refreshMainCheckout = () => {
-      const mainId = resolveWorktreeParentId(onHost(get().projects, hostId), {
-        mainWorktreePath,
-        parentProjectId: project?.worktree?.parentProjectId ?? null,
-      });
-      if (mainId) get().bumpProjectGitRefreshKey(mainId);
-    };
-    try {
-      return await api.gitWorktreeCleanup(
+      // The Host makes the checkout and its Project, named and configured
+      // after the parent and recorded as its worktree.
+      const hostId = getProjectHostId(parentProject);
+      await ensureProject(parentProject);
+      const { project: hostProject } = await api.hubCreateWorktree(
         {
-          branch: knownBranch,
-          confirmedBranchHead,
-          deleteBranch,
-          force,
-          projectPath: mainWorktreePath,
-          worktreePath,
+          baseRef: options.baseRef ?? null,
+          branchName: options.branchName,
+          projectId: parentProjectId,
         },
-        { hostId: getProjectHostId({ hostId }) },
+        { hostId },
       );
-    } catch (error) {
-      // Git had already forgotten it: as gone as a removal would leave it.
-      if (error instanceof ApiError && error.status === 404) {
+      accept(hostId, hostProject);
+      const seed = options.initialChatSeed ?? null;
+      const created: { value: WorktreeProjectCreationResult | null } = {
+        value: null,
+      };
+
+      set((state) => {
+        const opened = workspace.openProject(
+          state,
+          state.settings,
+          hostProject.path,
+          {
+            activate: options.activate,
+            // On the parent's host: the worktree is a folder there.
+            hostId: parentProject.hostId,
+            // Already taken from the Host above; should it not have been,
+            // it is the Host's Project still.
+            create: (project) => ({
+              ...project,
+              ...(hostProject as Partial<ProjectConfig>),
+              lastUsedAt: project.lastUsedAt,
+              ui: project.ui,
+            }),
+            seed: seed
+              ? (project) => {
+                  const chat = createBranchedChatConfig(
+                    seed.sourceChat,
+                    project,
+                    seed.messageId,
+                  );
+                  chat.messageCount = seed.messages.length;
+                  return { chat, messages: seed.messages };
+                }
+              : undefined,
+          },
+        );
+        created.value = { chatId: opened.chatId, projectId: opened.projectId };
+        // A new worktree opens on its changes (the Git panel's first tab),
+        // which are what the worktree is for.
         return {
-          branch: knownBranch,
-          branchDeleted: false,
-          branchDeleteError: null,
-          path: worktreePath,
-          pruned: true,
-          removed: true,
-        } satisfies ProjectGitWorktreeCleanupResponse;
+          ...opened.doc,
+          projects: opened.doc.projects.map((project) =>
+            project.id === opened.projectId
+              ? { ...project, ui: { ...project.ui, rightPanelView: "git" } }
+              : project,
+          ),
+        };
+      });
+
+      if (created.value?.chatId && seed) {
+        await persistTranscript?.(created.value.chatId);
       }
-      throw error;
-    } finally {
-      refreshMainCheckout();
-    }
-  },
 
-  purgeWorktreeProject: (worktreePath, options = {}) => {
-    const worktreePathKey = normalizeProjectPathKey(worktreePath);
-    const hostProjects = onHost(get().projects, options.hostId);
-    const openProject = findProjectByPath(hostProjects, worktreePath);
-    const activateProjectId =
-      options.activateProjectId ??
-      (openProject?.worktree
-        ? resolveWorktreeParentId(hostProjects, openProject.worktree)
-        : null);
-    const host = getProjectHostId({ hostId: options.hostId });
-    if (openProject) {
-      get().closeProject(openProject.id);
-    }
+      return created.value;
+    },
 
-    // The worktree's chats go with it.
-    const current = get();
-    void commitWorkspaceRemoval(
-      set,
-      terminals,
-      workspace.removeProjects(
-        current,
-        current.settings,
-        [...current.projects, ...current.closedProjects]
-          .filter(
-            (item) =>
-              normalizeProjectPathKey(item.path) === worktreePathKey &&
-              getProjectHostId(item) === host,
-          )
-          .map((item) => item.id),
-      ),
-    );
+    attachWorktreeProject: async (
+      listed: ProjectGitWorktreeInfo,
+      repo: { hostId?: string; mainWorktreePath: string; repoRoot: string },
+    ) => {
+      // Its Host records it as a worktree of its main checkout (a detached
+      // one is a plain folder), keeping what it recorded at creation.
+      const hostId = getProjectHostId({ hostId: repo.hostId });
+      const activeBefore = get().activeProjectId;
+      try {
+        const { project } = await api.hubCreateProject(
+          { path: listed.path },
+          { hostId },
+        );
+        accept(hostId, project);
+      } catch (error) {
+        // An older Host has no Hub API: the folder opens unrecorded.
+        console.warn(`Unable to record the worktree ${listed.path}.`, error);
+      }
+      // Opened in the background when another project was picked meanwhile.
+      get().addProject(listed.path, {
+        activate: get().activeProjectId === activeBefore,
+        hostId: repo.hostId,
+      });
+    },
 
-    if (
-      activateProjectId &&
-      get().projects.some((project) => project.id === activateProjectId)
-    ) {
-      get().setActiveProjectId(activateProjectId);
-      get().bumpProjectGitRefreshKey(activateProjectId);
-    }
-  },
-});
+    completeWorktreeProject: async (projectId, options = {}) => {
+      const project = get().projects.find((item) => item.id === projectId);
+      if (!project?.worktree) {
+        throw new Error("Project is not a worktree.");
+      }
+      const result = await api.gitWorktreeMerge(
+        {
+          acknowledgeUncommitted: options.acknowledgeUncommitted ?? false,
+          baseRef: project.worktree.baseRef,
+          projectPath: project.path,
+        },
+        { hostId: getProjectHostId(project) },
+      );
+      if (result.status === "merged") {
+        // The main checkout moved: its status is stale.
+        const parentId = resolveWorktreeParentId(
+          onHost(get().projects, project.hostId),
+          project.worktree,
+        );
+        if (parentId) {
+          get().bumpProjectGitRefreshKey(parentId);
+        }
+      }
+      return result;
+    },
+
+    forgetWorktree: async ({
+      branch,
+      confirmedBranchHead = null,
+      deleteBranch = false,
+      force = false,
+      hostId,
+      mainWorktreePath,
+      worktreePath,
+    }) => {
+      const state = get();
+      const project = findProjectByPath(
+        onHost([...state.projects, ...state.closedProjects], hostId),
+        worktreePath,
+      );
+      if (project && state.projects.includes(project)) {
+        void terminals.dropProject(project.id);
+      }
+
+      const knownBranch = branch ?? project?.worktree?.branch ?? null;
+      // The main checkout's worktrees and branches change however the removal
+      // ends, a partial one included: its git state is stale.
+      const refreshMainCheckout = () => {
+        const mainId = resolveWorktreeParentId(onHost(get().projects, hostId), {
+          mainWorktreePath,
+          parentProjectId: project?.worktree?.parentProjectId ?? null,
+        });
+        if (mainId) get().bumpProjectGitRefreshKey(mainId);
+      };
+      try {
+        return await api.gitWorktreeCleanup(
+          {
+            branch: knownBranch,
+            confirmedBranchHead,
+            deleteBranch,
+            force,
+            projectPath: mainWorktreePath,
+            worktreePath,
+          },
+          { hostId: getProjectHostId({ hostId }) },
+        );
+      } catch (error) {
+        // Git had already forgotten it: as gone as a removal would leave it.
+        if (error instanceof ApiError && error.status === 404) {
+          return {
+            branch: knownBranch,
+            branchDeleted: false,
+            branchDeleteError: null,
+            path: worktreePath,
+            pruned: true,
+            removed: true,
+          } satisfies ProjectGitWorktreeCleanupResponse;
+        }
+        throw error;
+      } finally {
+        refreshMainCheckout();
+      }
+    },
+
+    purgeWorktreeProject: (worktreePath, options = {}) => {
+      const worktreePathKey = normalizeProjectPathKey(worktreePath);
+      const hostProjects = onHost(get().projects, options.hostId);
+      const openProject = findProjectByPath(hostProjects, worktreePath);
+      const activateProjectId =
+        options.activateProjectId ??
+        (openProject?.worktree
+          ? resolveWorktreeParentId(hostProjects, openProject.worktree)
+          : null);
+      const host = getProjectHostId({ hostId: options.hostId });
+      if (openProject) {
+        get().closeProject(openProject.id);
+      }
+
+      // The worktree's chats go with it.
+      const current = get();
+      void commitWorkspaceRemoval(
+        set,
+        terminals,
+        workspace.removeProjects(
+          current,
+          current.settings,
+          [...current.projects, ...current.closedProjects]
+            .filter(
+              (item) =>
+                normalizeProjectPathKey(item.path) === worktreePathKey &&
+                getProjectHostId(item) === host,
+            )
+            .map((item) => item.id),
+        ),
+      );
+
+      if (
+        activateProjectId &&
+        get().projects.some((project) => project.id === activateProjectId)
+      ) {
+        get().setActiveProjectId(activateProjectId);
+        get().bumpProjectGitRefreshKey(activateProjectId);
+      }
+    },
+  };
+};

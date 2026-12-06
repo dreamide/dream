@@ -145,12 +145,29 @@ test("branch failures and streaming leave chat state unchanged", () => {
 
 test("worktree creation adds exactly one seeded branch chat", async () => {
   const { project, sourceChat, store } = createTestStore({
-    gitWorktreeCreate: () => ({
-      baseRef: "main",
-      branch: "source-branch",
-      mainWorktreePath: "/workspace/source",
-      path: "/workspace/worktrees/source-branch",
-      repoRoot: "/workspace/source",
+    hubCreateWorktree: ({ projectId }) => ({
+      project: {
+        id: "host-source-branch",
+        name: "source / source-branch",
+        path: "/workspace/worktrees/source-branch",
+        worktree: {
+          baseRef: "main",
+          branch: "source-branch",
+          createdAt: "2026-01-01T00:00:00.000Z",
+          kind: "worktree",
+          mainWorktreePath: "/workspace/source",
+          managed: true,
+          parentProjectId: projectId,
+          repoRoot: "/workspace/source",
+        },
+      },
+      worktree: {
+        baseRef: "main",
+        branch: "source-branch",
+        mainWorktreePath: "/workspace/source",
+        path: "/workspace/worktrees/source-branch",
+        repoRoot: "/workspace/source",
+      },
     }),
   });
 
@@ -183,8 +200,8 @@ test("worktree creation adds exactly one seeded branch chat", async () => {
 
 test("a failed worktree request leaves project and chat state unchanged", async () => {
   const { project, store } = createTestStore({
-    gitWorktreeCreate: () => {
-      throw fakeApiError("gitWorktreeCreate", 409, "branch exists");
+    hubCreateWorktree: () => {
+      throw fakeApiError("hubCreateWorktree", 409, "branch exists");
     },
   });
   const originalState = store.getState();

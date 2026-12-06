@@ -29,7 +29,6 @@ import type {
   BotRecord,
   BotRun,
   BotSchedule,
-  ChatTitleResponse,
   CheckpointChangesResponse,
   CheckpointDiffResponse,
   CheckpointRestoreResponse,
@@ -84,7 +83,6 @@ import type {
   chatQueueControlSchema,
   chatQueueRequestSchema,
   chatSubmitRequestSchema,
-  chatTitleRequestBodySchema,
 } from "../../electron/api/chat/schema.js";
 import type {
   chatFolderConvertRequestSchema,
@@ -93,7 +91,6 @@ import type {
 import type { chatStopRequestSchema } from "../../electron/api/chat-routes.js";
 import type {
   checkpointChangesRequestSchema,
-  checkpointDeleteChatsRequestSchema,
   checkpointDiffRequestSchema,
   checkpointRestoreRequestSchema,
 } from "../../electron/api/checkpoints/schemas.js";
@@ -102,6 +99,10 @@ import type { commandsRequestSchema } from "../../electron/api/commands/schemas.
 import type { hostDirectoriesRequestSchema } from "../../electron/api/host-directory-routes.js";
 import type { hostSettingsWriteSchema } from "../../electron/api/host-settings-routes.js";
 import type { hostSocketTicketRequestSchema } from "../../electron/api/host-socket-routes.js";
+import type {
+  hubProjectCreateSchema,
+  hubWorktreeCreateSchema,
+} from "../../electron/api/hub/operations.js";
 import type { mcpImportCandidatesRequestSchema } from "../../electron/api/mcp-servers/schemas.js";
 import type {
   projectDirectoryRequestSchema,
@@ -358,10 +359,6 @@ export interface ProjectGitRevertAllResponse {
   reverted: true;
 }
 
-export interface CheckpointDeleteChatsResponse {
-  deletedRefs: number;
-}
-
 export interface CliUpdatesResponse {
   checkedAt: string;
   latest: Partial<Record<AiProvider, string | null>>;
@@ -503,6 +500,31 @@ export interface HostSettingsResponse {
     headerKeys: string[];
     secretsMissing: boolean;
   })[];
+}
+
+/** A Project as a Host's catalog shares it (no workspace fields). */
+export type HubProject = Record<string, unknown> & {
+  id: string;
+  name: string;
+  path: string;
+};
+
+/** A Project the Hub API created, or found already at that folder. */
+export interface HubProjectCreateResponse {
+  created: boolean;
+  project: HubProject;
+}
+
+/** A worktree the Hub API created, and its Project. */
+export interface HubWorktreeCreateResponse {
+  project: HubProject;
+  worktree: {
+    baseRef: string;
+    branch: string;
+    mainWorktreePath: string;
+    path: string;
+    repoRoot: string;
+  };
 }
 
 export interface CatalogChangesResponse {
@@ -746,10 +768,6 @@ export const API_ROUTES = {
     Input<typeof checkpointRestoreRequestSchema>,
     CheckpointRestoreResponse
   >("checkpointRestore"),
-  checkpointDeleteChats: route<
-    Input<typeof checkpointDeleteChatsRequestSchema>,
-    CheckpointDeleteChatsResponse
-  >("checkpointDeleteChats"),
 
   // Providers
   providerModels: route<
@@ -796,9 +814,6 @@ export const API_ROUTES = {
   >("setClaudeSkillLinks"),
 
   // Chat
-  chatTitle: route<Input<typeof chatTitleRequestBodySchema>, ChatTitleResponse>(
-    "chatTitle",
-  ),
   /** Stops the chat's running turn (dropping the request does not). */
   stopChatTurn: route<
     Input<typeof chatStopRequestSchema>,
@@ -869,6 +884,16 @@ export const API_ROUTES = {
     Input<typeof hostSettingsWriteSchema>,
     { imported: boolean }
   >("importHostSettings"),
+
+  // The Hub API's Operations Dream calls (electron/api/hub/operations.js)
+  hubCreateProject: route<
+    Input<typeof hubProjectCreateSchema>,
+    HubProjectCreateResponse
+  >("hubCreateProject"),
+  hubCreateWorktree: route<
+    Input<typeof hubWorktreeCreateSchema>,
+    HubWorktreeCreateResponse
+  >("hubCreateWorktree"),
 
   // Bots on a host
   listBots: route<Record<string, never>, { bots: BotRecord[] }>("listBots"),

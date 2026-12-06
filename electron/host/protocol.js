@@ -18,6 +18,9 @@ export const HOST_PROTOCOL_VERSION = 1;
  * Projects and chats keep App data, and a kind is fixed at creation.
  * `host-settings`: the Host keeps run defaults and MCP servers
  * (shared/host-settings.js), and a submitted run may leave them out.
+ * `hub-api`: the Hub API's Operations under `/api/v1` (api/hub/), and the
+ * Host titles its chats, touches them at a turn's end and removes a
+ * removed chat's checkpoints itself.
  */
 export const HOST_CAPABILITIES = Object.freeze([
   "host-socket",
@@ -25,6 +28,7 @@ export const HOST_CAPABILITIES = Object.freeze([
   "terminal-discovery",
   "project-kinds",
   "host-settings",
+  "hub-api",
 ]);
 
 /** The host protocol versions this app can talk to, as a client. */

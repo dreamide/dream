@@ -148,7 +148,7 @@ export const ProjectSidebar = ({
       // Open it as a worktree project, so it gets the worktree footer and the
       // Complete worktree action, rather than as a plain folder.
       if (repoPaths) {
-        attachWorktreeProject(worktree, {
+        void attachWorktreeProject(worktree, {
           ...repoPaths,
           hostId: project.hostId,
         });

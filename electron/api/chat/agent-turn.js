@@ -419,6 +419,7 @@ export const createAgentTurn = ({
         provider,
         request: request ?? { input, toolName },
         signal: signal ?? abortSignal,
+        tool: { input, title, toolName },
       });
     },
 

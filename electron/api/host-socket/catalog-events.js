@@ -55,6 +55,8 @@ export function createCatalogEvents({
   /** @type {{ seq: number, event: Record<string, unknown>, facts: import("../../host/catalog-view.js").EventFacts }[]} */
   const retained = [];
   let seq = 0;
+  /** @type {Set<(event: Record<string, unknown>) => void>} */
+  const listeners = new Set();
 
   /** The message `view` is sent for `entry`, or null when it sees none of it. */
   const eventMessage = (entry, view) => {
@@ -85,6 +87,26 @@ export function createCatalogEvents({
       retained.push(entry);
       if (retained.length > retain) retained.shift();
       broadcast((view) => eventMessage(entry, view));
+      for (const listener of listeners) {
+        try {
+          listener(event);
+        } catch (error) {
+          console.warn("[catalog] An event listener failed.", error);
+        }
+      }
+    },
+
+    /**
+     * Tells `listener` of every event as it is published, unfiltered: for
+     * the host's own work that waits on one (a run read that waits).
+     * Returns the unsubscribe.
+     * @param {(event: Record<string, unknown>) => void} listener
+     */
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
     },
 
     /** Where the log is now. */

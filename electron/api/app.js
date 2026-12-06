@@ -44,6 +44,7 @@ import {
   HOST_SOCKET_PATH,
   registerHostSocketRoutes,
 } from "./host-socket-routes.js";
+import { registerHubRoutes } from "./hub/hub-routes.js";
 import { registerMcpServerRoutes } from "./mcp-server-routes.js";
 import { registerProjectGitRoutes } from "./project-git-routes.js";
 import { registerProviderRoutes } from "./provider-routes.js";
@@ -82,6 +83,7 @@ export function registerHostRoutes(
     scheduler,
     catalog,
     hostSettings,
+    hub,
     resolveRemoteHost,
     turns,
     getHostDescriptor,
@@ -149,6 +151,7 @@ export function registerHostRoutes(
     });
   }
   registerHostSocketRoutes(app, { ...hostSocket, auth, upgradeWebSocket });
+  if (hub) registerHubRoutes(app, { hostSocket, hub });
 }
 
 /**
@@ -217,7 +220,12 @@ function createApiApp(deps) {
       return;
     }
 
-    if (c.req.header(API_SESSION_TOKEN_HEADER) !== apiToken) {
+    // The launch token, in its own header or as a bearer token (what an
+    // app or `curl` sends).
+    if (
+      c.req.header(API_SESSION_TOKEN_HEADER) !== apiToken &&
+      c.req.header("authorization") !== `Bearer ${apiToken}`
+    ) {
       return c.text("Unauthorized", 401);
     }
 

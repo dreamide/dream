@@ -160,10 +160,11 @@ export const createCatalogSync = ({
 
     remember,
     forget,
-    ensureChat: (project: ProjectConfig, chat: ChatConfig) =>
+    /** Makes sure the host has `project`, and `chat` when given. */
+    ensureChat: (project: ProjectConfig, chat: ChatConfig | null) =>
       enqueue(async () => {
         const projects = syncedProjects.has(project.id) ? [] : [project];
-        const chats = syncedChats.has(chat.id) ? [] : [chat];
+        const chats = !chat || syncedChats.has(chat.id) ? [] : [chat];
         if (!projects.length && !chats.length) return;
         const result = await api.catalogChanges({
           projects,

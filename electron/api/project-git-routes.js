@@ -121,7 +121,12 @@ const getProjectFileWritability = async (absolutePath) => {
   }
 };
 
-const readProjectFile = async ({
+/**
+ * A text file in a Project, whole or by lines, with its line ending and
+ * whether Dream may write it; refused when it is large, binary or outside
+ * the Project.
+ */
+export const readProjectTextFile = async ({
   endLine,
   filePath,
   projectPath,
@@ -264,7 +269,7 @@ export const registerProjectGitRoutes = (app) => {
     app,
     HOST_ROUTES.readProjectFile,
     projectFileRequestSchema,
-    readProjectFile,
+    readProjectTextFile,
     { errorMessage: "Unable to read file." },
   );
 

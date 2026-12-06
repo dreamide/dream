@@ -182,6 +182,13 @@ export const createCatalogBaselines = ({
     /** Makes sure `chat` exists on its project's host before a turn starts. */
     ensureChat: (project: ProjectConfig, chat: ChatConfig) =>
       sync(getProjectHostId(project)).ensureChat(project, chat),
+
+    /**
+     * Makes sure `project` exists on its host before the host is asked
+     * about it by id (a Hub API call).
+     */
+    ensureProject: (project: ProjectConfig) =>
+      sync(getProjectHostId(project)).ensureChat(project, null),
   };
 };
 

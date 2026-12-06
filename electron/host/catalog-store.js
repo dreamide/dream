@@ -46,7 +46,7 @@ import {
 import { readDelegatedTasks } from "./delegation-store.js";
 import { readHostSettings } from "./host-settings-store.js";
 import { readProviderSession } from "./provider-session-store.js";
-import { nextDispatchableRunId, readRunQueue } from "./run-store.js";
+import { nextDispatchableRunId, readRun, readRunQueue } from "./run-store.js";
 import {
   readTranscriptPage,
   readTranscriptPageJson,
@@ -72,6 +72,9 @@ const idList = (value) =>
     : [];
 
 const placeholders = (values) => values.map(() => "?").join(", ");
+
+/** The title a chat has until one is written for it. */
+export const UNTITLED_CHAT = "New chat";
 
 /** The most App data one Project or chat may hold, as JSON text in bytes. */
 export const APP_DATA_MAX_BYTES = 64 * 1024;
@@ -208,6 +211,27 @@ export function loadCatalogIndex(database) {
 }
 
 /**
+ * One chat as the catalog lists it (its live message count included), or
+ * null: what a change event carries for a chat the Host itself changed.
+ * @param {import("node:sqlite").DatabaseSync} database
+ * @param {string} chatId
+ */
+export function loadListedChat(database, chatId) {
+  const row = database
+    .prepare(
+      `
+        SELECT chats.*, COUNT(chat_messages.chat_id) AS message_count, ${parentChatColumn}
+        FROM chats
+        LEFT JOIN chat_messages ON chat_messages.chat_id = chats.id
+        WHERE chats.id = ?
+        GROUP BY chats.id
+      `,
+    )
+    .get(chatId);
+  return row ? catalogChat(row) : null;
+}
+
+/**
  * One chat, raw, or null.
  * @param {import("node:sqlite").DatabaseSync} database
  * @param {string} chatId
@@ -283,6 +307,7 @@ const purgedManagedFolders = (database, changes) => {
  *   removedProjectIds: string[],
  *   removedChatIds: string[],
  *   projects: ReturnType<typeof projectFromRow>[],
+ *   removedChatCheckpoints: { chatId: string, projectPath: string }[],
  *   removedChatFolders: string[],
  *   removedKindFolders: { id: string, kind: string, path: string }[],
  *   conflicts: { id: string, existingId: string, path: string }[],
@@ -293,7 +318,10 @@ const purgedManagedFolders = (database, changes) => {
  *   `removedChatFolders` are the folders of the standalone chat Projects it
  *   purged: removed together with every chat they had, at the paths they
  *   had before this change; `removedKindFolders` the folders of removed
- *   Projects of a client's kind; `appDataRefused` the Projects and chats
+ *   Projects of a client's kind; `removedChatCheckpoints` each removed
+ *   chat (by id, or with its Project) and its Project's folder, which
+ *   names where its checkpoints are kept;
+ *   `appDataRefused` the Projects and chats
  *   whose App data write was refused for its size (the rest of their
  *   write applied); `invalidKinds` the Projects refused for a
  *   `standalone.kind` that is not a kind
@@ -312,6 +340,7 @@ export function applyCatalogChanges(
     conflicts: [],
     projectIds: [],
     projects: [],
+    removedChatCheckpoints: [],
     removedChatFolders: [],
     removedChatIds: [],
     removedKindFolders: [],
@@ -422,6 +451,8 @@ export function applyCatalogChanges(
   const storedChat = database.prepare(
     "SELECT metadata FROM chats WHERE id = ?",
   );
+  // A chat sent back untitled keeps the title it has: a client may write
+  // a whole chat it read before its Host titled it.
   const upsertChat = database.prepare(
     `
       INSERT INTO chats (
@@ -430,7 +461,8 @@ export function applyCatalogChanges(
       VALUES (?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         project_id = excluded.project_id,
-        title = excluded.title,
+        title = CASE WHEN excluded.title = '${UNTITLED_CHAT}'
+          THEN chats.title ELSE excluded.title END,
         metadata = excluded.metadata,
         updated_at = excluded.updated_at,
         deleted_at = excluded.deleted_at
@@ -479,6 +511,19 @@ export function applyCatalogChanges(
     botHomeChat,
   );
   if (removedChatIds.length > 0) {
+    // Each removed chat's checkpoints live with its Project's folder: read
+    // where that is before the rows go.
+    result.removedChatCheckpoints = database
+      .prepare(
+        `SELECT chats.id AS chat_id, projects.path AS path FROM chats
+        JOIN projects ON projects.id = chats.project_id
+        WHERE chats.id IN (${placeholders(removedChatIds)})`,
+      )
+      .all(...removedChatIds)
+      .map((row) => ({
+        chatId: String(row.chat_id),
+        projectPath: String(row.path),
+      }));
     database
       .prepare(
         `DELETE FROM chats WHERE id IN (${placeholders(removedChatIds)})`,
@@ -493,6 +538,20 @@ export function applyCatalogChanges(
     botProject,
   );
   if (removedProjectIds.length > 0) {
+    // Their chats' checkpoints, as for chats removed by id.
+    result.removedChatCheckpoints.push(
+      ...database
+        .prepare(
+          `SELECT chats.id AS chat_id, projects.path AS path FROM chats
+          JOIN projects ON projects.id = chats.project_id
+          WHERE projects.id IN (${placeholders(removedProjectIds)})`,
+        )
+        .all(...removedProjectIds)
+        .map((row) => ({
+          chatId: String(row.chat_id),
+          projectPath: String(row.path),
+        })),
+    );
     database
       .prepare(
         `DELETE FROM projects WHERE id IN (${placeholders(removedProjectIds)})`,
@@ -945,6 +1004,14 @@ export const catalogReads = {
     return row ? catalogProject(row) : null;
   },
   "host-settings": (database) => readHostSettings(database),
+  run: (database, { runId }) => readRun(database, runId),
+  // The messages a user sent in a chat, but for `except`.
+  "chat-prompt-count": (database, { chatId, except = null }) =>
+    database
+      .prepare(
+        "SELECT COUNT(*) AS count FROM chat_messages WHERE chat_id = ? AND role = 'user' AND id IS NOT ?",
+      )
+      .get(chatId, except).count,
   "project-path": (database, ids) => resolveProjectPath(database, ids),
   search: (database, { limit, query }) =>
     searchChatMessages(database, query, { limit }),

@@ -23,6 +23,9 @@
 //                            own clients, holding the launch token.
 // `remoteViewActions`, on a route whose body names an `action`: the actions
 // that need only `view` (the others need the route's own scope).
+// `hub`: a route of the Hub API, under `/api/v1`: the HTTP binding of one
+// Operation (api/hub/operations.js), for any app, where the other rows are
+// Dream's own contract.
 //
 // Kept out, because they are not routes a host registers by name: the
 // remote listener's static client files (client-assets.js, its not-found
@@ -32,12 +35,13 @@
 
 /**
  * @typedef {import("../host/auth/scopes.js").Scope} Scope
- * @typedef {"GET" | "POST" | "PUT" | "ALL"} HostRouteMethod
+ * @typedef {"GET" | "POST" | "PUT" | "DELETE" | "ALL"} HostRouteMethod
  * @typedef {{
  *   method: HostRouteMethod,
  *   path: string,
  *   remote: Scope | "public" | "local",
  *   remoteViewActions?: readonly string[],
+ *   hub?: true,
  * }} HostRouteSpec
  */
 
@@ -154,6 +158,158 @@ export const HOST_ROUTES = Object.freeze(
       method: "POST",
       path: "/api/host-settings/import",
       remote: "manage",
+    },
+
+    // The Hub API (api/hub/operations.js): one row per Operation
+    hubDescribe: {
+      method: "GET",
+      path: "/api/v1/host",
+      remote: "view",
+      hub: true,
+    },
+    hubModels: {
+      method: "GET",
+      path: "/api/v1/models",
+      remote: "view",
+      hub: true,
+    },
+    hubProjects: {
+      method: "GET",
+      path: "/api/v1/projects",
+      remote: "view",
+      hub: true,
+    },
+    hubCreateProject: {
+      method: "POST",
+      path: "/api/v1/projects",
+      remote: "operate",
+      hub: true,
+    },
+    hubProject: {
+      method: "GET",
+      path: "/api/v1/projects/:projectId",
+      remote: "view",
+      hub: true,
+    },
+    hubUpdateProject: {
+      method: "POST",
+      path: "/api/v1/projects/:projectId",
+      remote: "operate",
+      hub: true,
+    },
+    hubRemoveProject: {
+      method: "DELETE",
+      path: "/api/v1/projects/:projectId",
+      remote: "operate",
+      hub: true,
+    },
+    hubFiles: {
+      method: "GET",
+      path: "/api/v1/projects/:projectId/files",
+      remote: "view",
+      hub: true,
+    },
+    hubReadFile: {
+      method: "GET",
+      path: "/api/v1/projects/:projectId/file",
+      remote: "view",
+      hub: true,
+    },
+    hubWriteFile: {
+      method: "PUT",
+      path: "/api/v1/projects/:projectId/file",
+      remote: "operate",
+      hub: true,
+    },
+    hubChats: {
+      method: "GET",
+      path: "/api/v1/chats",
+      remote: "view",
+      hub: true,
+    },
+    hubCreateChat: {
+      method: "POST",
+      path: "/api/v1/chats",
+      remote: "operate",
+      hub: true,
+    },
+    hubChat: {
+      method: "GET",
+      path: "/api/v1/chats/:chatId",
+      remote: "view",
+      hub: true,
+    },
+    hubRemoveChat: {
+      method: "DELETE",
+      path: "/api/v1/chats/:chatId",
+      remote: "operate",
+      hub: true,
+    },
+    hubStartRun: {
+      method: "POST",
+      path: "/api/v1/runs",
+      remote: "operate",
+      hub: true,
+    },
+    hubRun: {
+      method: "GET",
+      path: "/api/v1/runs/:runId",
+      remote: "view",
+      hub: true,
+    },
+    hubStopRun: {
+      method: "POST",
+      path: "/api/v1/runs/:runId/stop",
+      remote: "operate",
+      hub: true,
+    },
+    hubRunEvents: {
+      method: "GET",
+      path: "/api/v1/runs/:runId/events",
+      remote: "view",
+      hub: true,
+    },
+    hubApprovals: {
+      method: "GET",
+      path: "/api/v1/approvals",
+      remote: "view",
+      hub: true,
+    },
+    hubAnswerApproval: {
+      method: "POST",
+      path: "/api/v1/approvals/:approvalId",
+      remote: "operate",
+      hub: true,
+    },
+    hubCreateWorktree: {
+      method: "POST",
+      path: "/api/v1/worktrees",
+      remote: "operate",
+      hub: true,
+    },
+    hubFinishWorktree: {
+      method: "POST",
+      path: "/api/v1/worktrees/:projectId/finish",
+      remote: "operate",
+      hub: true,
+    },
+    hubEvents: {
+      method: "GET",
+      path: "/api/v1/events",
+      remote: "view",
+      hub: true,
+    },
+    hubSettings: {
+      method: "GET",
+      path: "/api/v1/settings",
+      remote: "view",
+      hub: true,
+    },
+    hubUpdateSettings: {
+      method: "POST",
+      path: "/api/v1/settings",
+      remote: "manage",
+      hub: true,
     },
 
     // Bots

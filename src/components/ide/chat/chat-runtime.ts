@@ -28,7 +28,7 @@ import {
 import { resolveRequestHost } from "@/lib/host-routing";
 import { getDefaultGitGenerationModelSelection } from "@/lib/ide-defaults";
 import { resolveEffectiveMcpServers } from "@/lib/mcp-servers";
-import type { AiProvider, ProjectReference } from "@/types/ide";
+import type { ProjectReference } from "@/types/ide";
 import { isAiSdkApproval } from "../../../../electron/shared/agent-turn-contract.js";
 import {
   HOST_ROUTES,
@@ -49,6 +49,10 @@ import {
   scheduleProjectPanelRefresh,
 } from "../project-panel-refresh";
 import { catalogBaselines } from "../store/catalog-baselines";
+import {
+  HUB_API_CAPABILITY,
+  hostHasCapability,
+} from "../store/host-capabilities";
 import { hostKeepsSettings } from "../store/host-settings-sync";
 import {
   addAskUserQuestionAnswerToMessages,
@@ -801,43 +805,34 @@ const formatProjectReferencesForPrompt = (references: ProjectReference[]) =>
     .map((reference) => `- ${reference.kind}: ${reference.path}`)
     .join("\n");
 
-const generateChatTitle = ({
-  chatId,
-  fallbackModel,
-  projectPath,
-  promptText,
-  provider,
-  titleBeforeGeneration,
-}: {
-  chatId: string;
-  fallbackModel: string;
-  projectPath: string;
-  promptText: string;
-  provider: AiProvider;
-  titleBeforeGeneration: string;
-}) => {
-  useIdeStore.getState().setChatTitleGenerating(chatId, true);
-  void apiClient
-    .chatTitle({ fallbackModel, projectPath, promptText, provider })
-    .then((payload) => payload.title.trim())
-    .then((generatedTitle) => {
-      if (!generatedTitle) {
-        return;
-      }
-      useIdeStore
-        .getState()
-        .updateChat(chatId, (current) =>
-          current.title === titleBeforeGeneration
-            ? { ...current, title: generatedTitle }
-            : current,
-        );
-    })
-    .catch(() => {
-      // Keep the default title when background title generation fails.
-    })
-    .finally(() => {
-      useIdeStore.getState().setChatTitleGenerating(chatId, false);
-    });
+/**
+ * How long a new chat shows its title being written, at most: a little
+ * longer than its Host gives the title model.
+ */
+const TITLE_WAIT_MS = 65_000;
+
+/**
+ * Shows `chatId`'s title as being written until its Host's title arrives
+ * (the Host titles a chat from its first message) or a while has passed.
+ * Answers the stop, for a submission that failed.
+ */
+const awaitHostTitle = (chatId: string, untitled: string) => {
+  const store = useIdeStore;
+  store.getState().setChatTitleGenerating(chatId, true);
+  let finished = false;
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    unsubscribe();
+    clearTimeout(timer);
+    store.getState().setChatTitleGenerating(chatId, false);
+  };
+  const unsubscribe = store.subscribe((state) => {
+    const chat = state.chats.find((item) => item.id === chatId);
+    if (!chat || chat.title !== untitled) finish();
+  });
+  const timer = setTimeout(finish, TITLE_WAIT_MS);
+  return finish;
 };
 
 /**
@@ -890,21 +885,14 @@ export const startChatTurn = async (
   };
 
   const storedMessages = state.messagesByChatId[chatId] ?? [];
-  if (
+  // A Host with the Hub API titles a new chat from its first message.
+  const stopAwaitingTitle =
     storedMessages.length === 0 &&
     !config.messageCount &&
-    config.title === "New chat"
-  ) {
-    generateChatTitle({
-      chatId,
-      fallbackModel: activeModel,
-      projectPath: project.path,
-      promptText:
-        prompt.text || formatProjectReferencesForPrompt(projectReferences),
-      provider: activeProvider,
-      titleBeforeGeneration: config.title,
-    });
-  }
+    config.title === "New chat" &&
+    hostHasCapability(getProjectHostId(project), HUB_API_CAPABILITY)
+      ? awaitHostTitle(chatId, config.title)
+      : null;
   const requestId = crypto.randomUUID();
   const message: UIMessage = {
     id: requestId,
@@ -926,7 +914,6 @@ export const startChatTurn = async (
       text: formatProjectReferencesForPrompt(projectReferences),
     });
 
-  await catalogBaselines.ensureChat(project, config);
   const submission = {
     ...selectionMetadata,
     chatId,
@@ -949,12 +936,19 @@ export const startChatTurn = async (
     provider: activeProvider,
   };
   try {
-    await apiClient.submitChat(submission);
+    await catalogBaselines.ensureChat(project, config);
+    try {
+      await apiClient.submitChat(submission);
+    } catch (error) {
+      if (error instanceof ApiError && error.status < 500) throw error;
+      // A lost receipt may hide a committed submission. Retry the exact ID;
+      // the host returns its receipt without dispatching it twice.
+      await apiClient.submitChat(submission);
+    }
   } catch (error) {
-    if (error instanceof ApiError && error.status < 500) throw error;
-    // A lost receipt may hide a committed submission. Retry the exact ID;
-    // the host returns its receipt without dispatching it twice.
-    await apiClient.submitChat(submission);
+    // Not submitted: no title is coming.
+    stopAwaitingTitle?.();
+    throw error;
   }
   await chatQueues.refresh(chatId, getProjectHostId(project));
   // Very short turns can finish before a stream subscription is established.

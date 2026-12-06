@@ -67,10 +67,6 @@ export interface ChatConfig {
   sparklesPalette: SparklesPaletteName;
 }
 
-export interface ChatTitleResponse {
-  title: string;
-}
-
 export interface ProjectReference {
   kind: "file" | "folder";
   name: string;
