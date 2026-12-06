@@ -26,9 +26,7 @@ import {
   saveWorkspaceChanges,
   writeConfigValue,
 } from "./persisted-state.js";
-
-const isRecord = (value) =>
-  value !== null && typeof value === "object" && !Array.isArray(value);
+import { isRecord } from "./shared/is-record.js";
 
 const saveStartIndex = (payload) =>
   Number.isInteger(payload?.fromIndex) && payload.fromIndex > 0

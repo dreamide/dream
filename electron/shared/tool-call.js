@@ -17,6 +17,8 @@
 //
 // Adding a tool spelling means adding it here, and nowhere else.
 
+import { isRecord } from "./is-record.js";
+
 /**
  * @typedef {"agent" | "command" | "list" | "mcp" | "orchestration" | "planMode" | "question"
  *   | "read" | "search" | "taskCreate" | "taskOutput" | "taskUpdate" | "todo"
@@ -37,10 +39,6 @@
  * @property {unknown} [input]
  * @property {unknown} [output]
  */
-
-/** @param {unknown} value @returns {value is Record<string, unknown>} */
-export const isRecord = (value) =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** @param {unknown} value @returns {value is string} */
 const isString = (value) => typeof value === "string";

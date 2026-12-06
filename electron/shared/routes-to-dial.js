@@ -1,3 +1,5 @@
+import { isRecord } from "./is-record.js";
+
 // What connecting a saved host dials. A Saved host connection names each SSH
 // route by its SSH host in Settings (`sshHostId`); this module is the one
 // place that reads such a route against those settings, and it states the
@@ -108,10 +110,6 @@ export const routesToDial = ({ connectionId, saved, sshHosts }) => ({
     ? { hostId: saved.hostId, fingerprint: saved.fingerprint ?? null }
     : null,
 });
-
-/** @param {unknown} value */
-const isRecord = (value) =>
-  value !== null && typeof value === "object" && !Array.isArray(value);
 
 /** @param {unknown} value */
 const nonEmpty = (value) =>
