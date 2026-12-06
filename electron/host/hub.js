@@ -46,6 +46,7 @@ import {
   projectKindOf,
 } from "../shared/project-kinds.js";
 import { PROVIDER_IDS } from "../shared/provider-capabilities.js";
+import { grantOf, grantReaches, reachesAll } from "./auth/grants.js";
 import {
   ChatFolderError,
   createChatFolder,
@@ -109,6 +110,15 @@ const modelOverrides = (input) =>
     provider: input.provider,
     reasoningEffort: input.reasoningEffort,
   });
+
+/**
+ * What a Grant's permission ceiling adds to a run's request: the field
+ * run configuration caps its permission mode by (api/chat/run-config.js),
+ * which its delegated tasks inherit with the rest of it.
+ * @param {{ ceiling: string | null } | undefined} grant
+ */
+const ceilingOf = (grant) =>
+  grant?.ceiling ? { grantCeiling: grant.ceiling } : {};
 
 /**
  * The path of `relative` inside `root`, which need not exist yet; refused
@@ -178,6 +188,35 @@ export function createHub({
 }) {
   /** Runs being started now, by request id: a repeat joins the first. */
   const starting = new Map();
+
+  /** Whether `grant` reaches Project `projectId`; no Grant reaches all. */
+  const reaches = (grant, projectId) =>
+    !grant ||
+    reachesAll(grant) ||
+    grantReaches(grant, catalog.projectFacts?.(projectId));
+
+  /**
+   * Refuses a call that would make a Project the caller's Grant could not
+   * then reach: one at a folder it names (its reach is by Project, not by
+   * path), or any for a Grant that names its Projects.
+   * @param {ReturnType<typeof grantOf> | undefined} grant
+   * @param {{ path?: string }} spec
+   */
+  const assertMayCreate = (grant, spec) => {
+    if (!grant || reachesAll(grant)) return;
+    if (grant.reach.mode !== "own") {
+      throw new RouteError(
+        "This token reaches only the Projects it names: it cannot make one.",
+        403,
+      );
+    }
+    if (spec.path !== undefined) {
+      throw new RouteError(
+        "A Project at a folder needs a token that reaches every Project; name a kind instead.",
+        403,
+      );
+    }
+  };
 
   const settings = async () =>
     hostSettings
@@ -501,7 +540,7 @@ export function createHub({
       void check();
     });
 
-  const startNewRun = async (runId, input, origin) => {
+  const startNewRun = async (runId, input, origin, grant) => {
     let chat = null;
     let project = null;
     let newProject = null;
@@ -520,6 +559,7 @@ export function createHub({
     try {
       return await startRunIn(runId, input, origin, {
         chat,
+        grant,
         // A known Project's own defaults apply, even while it is rewritten.
         known: project ?? (prepared.existed ? newProject : null),
         newProject,
@@ -537,10 +577,11 @@ export function createHub({
     runId,
     input,
     origin,
-    { chat, known, newProject, progress, project },
+    { chat, grant, known, newProject, progress, project },
   ) => {
     const settled = await runConfig.resolve({
       ...modelOverrides(input),
+      ...ceilingOf(grant),
       ...(chat ? { chatId: chat.id } : {}),
       ...(known ? { projectId: known.id } : {}),
     });
@@ -594,6 +635,7 @@ export function createHub({
     await catalog.startRun(
       {
         chat: newChat,
+        ownerTokenId: grant?.tokenId ?? null,
         project: newProject,
         run: { chatId, id: runId, request },
       },
@@ -607,10 +649,56 @@ export function createHub({
 
   return {
     /** Who this Host is and what the caller may do. */
-    describe: ({ scopes = [] } = {}) => ({
+    describe: ({ grant = grantOf(null) } = {}) => ({
       ...describeHost(),
-      grant: { scopes: [...scopes] },
+      grant: {
+        ceiling: grant.ceiling,
+        reach: grant.reach,
+        scopes: [...grant.scopes],
+      },
     }),
+
+    /**
+     * Throws not found unless what an Operation names (by its `reach`,
+     * api/hub/operations.js) is in `grant`'s reach. A name that is not
+     * found at all is left to the Operation to answer.
+     * @param {string} kind
+     * @param {Record<string, any>} input
+     * @param {ReturnType<typeof grantOf>} grant
+     */
+    async assertReach(kind, input, grant) {
+      if (reachesAll(grant)) return;
+      if (kind === "every") {
+        throw new RouteError(
+          "This token reaches only some Projects: this needs one that reaches every Project.",
+          403,
+        );
+      }
+      const check = (projectId, what) => {
+        if (projectId && !reaches(grant, projectId)) throw notFound(what);
+      };
+      if (kind === "project" || (kind === "start" && input.projectId)) {
+        check(input.projectId, "Project");
+      }
+      if (kind === "chat" || (kind === "start" && input.chatId)) {
+        check((await catalog.getChat(input.chatId))?.projectId, "Chat");
+      }
+      if (kind === "run") {
+        check((await catalog.getRun(input.runId))?.projectId, "Run");
+      }
+      if (kind === "approval") {
+        const pending = approvals
+          .list({})
+          .find((approval) => approval.id === input.approvalId);
+        const chat = pending?.chatId
+          ? await catalog.getChat(pending.chatId)
+          : null;
+        // An approval with no chat is no Project's: only a Grant that
+        // reaches all answers it.
+        if (pending && !chat) throw notFound("Approval");
+        check(chat?.projectId, "Approval");
+      }
+    },
 
     /** Each Provider: whether it is enabled and ready, and its models. */
     async listModels() {
@@ -635,15 +723,15 @@ export function createHub({
       };
     },
 
-    async listProjects({ kinds } = {}) {
+    async listProjects({ kinds } = {}, { grant } = {}) {
       const { projects } = await catalog.list();
       const shown = kinds?.length ? new Set(kinds) : null;
       return {
-        projects: shown
-          ? projects.filter((project) =>
-              shown.has(projectKindOf(project.standalone)),
-            )
-          : projects,
+        projects: projects.filter(
+          (project) =>
+            (!shown || shown.has(projectKindOf(project.standalone))) &&
+            reaches(grant, project.id),
+        ),
       };
     },
 
@@ -655,14 +743,18 @@ export function createHub({
      * A Project at a folder, or in a new Managed folder of a kind. One
      * already at that folder is answered as it is (`created: false`).
      */
-    async createProject(spec, { origin = null } = {}) {
+    async createProject(spec, { grant, origin = null } = {}) {
       if (spec.path === undefined && spec.kind === undefined) {
         throw new RouteError("Name a path or a kind.", 400);
       }
+      assertMayCreate(grant, spec);
       const prepared = await prepareProject(spec);
       if (!prepared.isNew) return { created: false, project: prepared.project };
       const result = await catalog
-        .applyChanges({ projects: [prepared.project] }, { origin })
+        .applyChanges(
+          { projects: [prepared.project] },
+          { origin, ownerTokenId: grant?.tokenId ?? null },
+        )
         .catch(async (error) => {
           await discardMadeFolder(prepared);
           throw error;
@@ -699,13 +791,14 @@ export function createHub({
       };
     },
 
-    async listChats({ projectId, archived = false } = {}) {
+    async listChats({ projectId, archived = false } = {}, { grant } = {}) {
       const { chats } = await catalog.list();
       return {
         chats: chats.filter(
           (chat) =>
             (!projectId || chat.projectId === projectId) &&
-            (archived || !chat.deletedAt),
+            (archived || !chat.deletedAt) &&
+            reaches(grant, chat.projectId),
         ),
       };
     },
@@ -722,10 +815,14 @@ export function createHub({
     },
 
     /** A chat in a Project, on the model the run configuration settles. */
-    async createChat({ projectId, title, ...input }, { origin = null } = {}) {
+    async createChat(
+      { projectId, title, ...input },
+      { grant, origin = null } = {},
+    ) {
       const project = await projectOrThrow(projectId);
       const settled = await runConfig.resolve({
         ...modelOverrides(input),
+        ...ceilingOf(grant),
         projectId,
       });
       const chat = createChatConfig(project, {
@@ -773,22 +870,36 @@ export function createHub({
      * path): what is new is created with the run, in one write. The same
      * `requestId` again answers the run it started.
      */
-    async startRun(input, { origin = null } = {}) {
+    async startRun(input, { grant, origin = null } = {}) {
+      if (!input.chatId && !input.projectId) {
+        assertMayCreate(grant, input.project ?? {});
+      }
       const runId = input.requestId ?? randomUUID();
+      /** Refuses a run this request may not answer with. */
+      const assertSame = (started) => {
+        if (
+          (input.chatId && input.chatId !== started.chatId) ||
+          (input.projectId && input.projectId !== started.projectId) ||
+          !reaches(grant, started.projectId)
+        ) {
+          throw new RouteError(
+            "That requestId already started a run somewhere else.",
+            409,
+          );
+        }
+      };
       const pending = starting.get(runId);
-      if (pending) return pending;
+      if (pending) {
+        // Another caller's, still starting: answered once it has, and
+        // only if it is one this caller may name.
+        const receipt = await pending;
+        assertSame(receipt);
+        return receipt;
+      }
       const work = (async () => {
         const existing = await catalog.getRun(runId);
         if (existing) {
-          if (
-            (input.chatId && input.chatId !== existing.chatId) ||
-            (input.projectId && input.projectId !== existing.projectId)
-          ) {
-            throw new RouteError(
-              "That requestId already started a run somewhere else.",
-              409,
-            );
-          }
+          assertSame(existing);
           return {
             chatId: existing.chatId,
             projectId: existing.projectId,
@@ -796,7 +907,7 @@ export function createHub({
             status: RUN_STATUS[existing.status] ?? existing.status,
           };
         }
-        return startNewRun(runId, input, origin);
+        return startNewRun(runId, input, origin, grant);
       })();
       starting.set(runId, work);
       try {
@@ -862,10 +973,17 @@ export function createHub({
       });
     },
 
-    listApprovals({ chatId } = {}) {
-      return {
-        approvals: approvals.list(chatId ? { chatIds: [chatId] } : {}),
-      };
+    async listApprovals({ chatId } = {}, { grant } = {}) {
+      const pending = approvals.list(chatId ? { chatIds: [chatId] } : {});
+      if (!grant || reachesAll(grant)) return { approvals: pending };
+      const reached = [];
+      for (const approval of pending) {
+        const chat = approval.chatId
+          ? await catalog.getChat(approval.chatId)
+          : null;
+        if (chat && reaches(grant, chat.projectId)) reached.push(approval);
+      }
+      return { approvals: reached };
     },
 
     async answerApproval({ approvalId, approved, reason, scope }) {
@@ -886,8 +1004,12 @@ export function createHub({
      */
     async createWorktree(
       { projectId, branchName, baseRef },
-      { origin = null } = {},
+      { grant, origin = null } = {},
     ) {
+      // A worktree is a new Project: only for a Grant that may make one.
+      // A worktree of a token's own Project is that token's too.
+      assertMayCreate(grant, {});
+      const ownerTokenId = grant?.tokenId ?? null;
       const parent = await projectOrThrow(projectId);
       const created = await git.create(parent.path, {
         baseRef: baseRef ?? "",
@@ -918,11 +1040,26 @@ export function createHub({
       };
       let result = await catalog.applyChanges(
         { projects: [project] },
-        { origin },
+        { origin, ownerTokenId },
       );
       // A Project left at that folder by a worktree removed outside Dream
-      // becomes this one.
+      // becomes this one; not for a Grant that reaches only some Projects,
+      // which that one may not be among.
       const stale = result.conflicts?.[0]?.existingId;
+      if (stale && grant && !reachesAll(grant)) {
+        await git
+          .forget(created.mainWorktreePath, {
+            branch: created.branch,
+            deleteBranch: false,
+            force: true,
+            worktreePath: created.path,
+          })
+          .catch(() => undefined);
+        throw new RouteError(
+          `Another project already uses ${created.path}.`,
+          409,
+        );
+      }
       if (stale) {
         project.id = stale;
         result = await catalog.applyChanges(
@@ -951,11 +1088,19 @@ export function createHub({
         force = false,
         confirmedBranchHead = null,
       },
-      { origin = null } = {},
+      { grant, origin = null } = {},
     ) {
       const project = await projectOrThrow(projectId);
       if (!project.worktree) {
         throw new RouteError("That project is not a worktree.", 400);
+      }
+      // Merging and removing change its main checkout too: that is its
+      // parent Project's, which must be in reach.
+      if (!reaches(grant, project.worktree.parentProjectId ?? undefined)) {
+        throw new RouteError(
+          "This token does not reach the worktree's parent Project.",
+          403,
+        );
       }
       let merged = null;
       if (merge) {

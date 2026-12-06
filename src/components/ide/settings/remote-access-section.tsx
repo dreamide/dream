@@ -70,13 +70,13 @@ const isValidPort = (value: string) => {
   return Number.isInteger(port) && port >= 1 && port <= 65_535;
 };
 
-type ScopeChoice = "view" | "operate" | "manage";
+export type ScopeChoice = "view" | "operate" | "manage";
 
 /**
  * The access levels a pairing can grant, lowest first. A pairing names only
  * its level; the host adds the levels below it (host/auth/scopes.js).
  */
-const SCOPE_CHOICES = [
+export const SCOPE_CHOICES = [
   { value: "view", label: "scopeView", hint: "scopeViewHint" },
   { value: "operate", label: "scopeOperate", hint: "scopeOperateHint" },
   { value: "manage", label: "scopeManage", hint: "scopeManageHint" },
@@ -137,7 +137,7 @@ const copyText = async (text: string) => {
 };
 
 /** A read-only value with a copy button, for the pairing dialog. */
-const CopyField = ({
+export const CopyField = ({
   copyLabel,
   label,
   large = false,

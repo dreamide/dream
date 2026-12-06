@@ -12,15 +12,21 @@
 // which every change the catalog makes is announced as. Each event is
 // stamped with the facts of the ids it names before it is applied, and
 // replayed events are filtered with those.
+//
+// A credential's Grant narrows a view further (grantView): a Grant that
+// reaches only some Projects sees only those, by each Project's id and the
+// App token that created it, which the index keeps beside its kind.
+
 import {
   BOT_KIND,
   clientKindsOf,
   DEFAULT_CLIENT_KINDS,
   projectKindOf,
 } from "../shared/project-kinds.js";
+import { grantReaches, reachesAll } from "./auth/grants.js";
 
 /**
- * @typedef {{ kind: string }} ProjectFacts
+ * @typedef {{ kind: string, id?: string, owner?: string | null }} ProjectFacts
  * @typedef {{
  *   projects: Map<string, ProjectFacts>,
  *   chats: Map<string, string>,
@@ -76,6 +82,19 @@ export const kindsView = (kinds) => {
 export const DEFAULT_CATALOG_VIEW = kindsView(undefined);
 
 /**
+ * `view` narrowed to what `grant` reaches (host/auth/grants.js). A Grant
+ * that reaches every Project leaves it as it is, so its clients still share
+ * each event's text.
+ * @param {CatalogView} view
+ * @param {{ reach: any, tokenId: string | null }} grant
+ * @returns {CatalogView}
+ */
+export const grantView = (view, grant) =>
+  reachesAll(grant)
+    ? view
+    : { sees: (facts) => view.sees(facts) && grantReaches(grant, facts) };
+
+/**
  * The catalog index: each Project's facts and each chat's Project. A
  * removed Project or chat keeps its entry: an event about it can still
  * follow (a turn ending, an approval settling), and it must go to the same
@@ -86,6 +105,12 @@ export function createCatalogIndex() {
   const projects = new Map();
   /** @type {Map<string, string>} */
   const chats = new Map();
+  /** The App token that created each Project it names. */
+  /** @type {Map<string, string>} */
+  const owners = new Map();
+  /** A Project's facts with its id and creator. */
+  const known = (id, facts) =>
+    facts ? { ...facts, id, owner: owners.get(id) ?? null } : undefined;
   // The ids events wrote before the snapshot was loaded: what they said is
   // newer than it. A removal needs no such care, since entries are kept;
   // the snapshot fills in a Project removed before it loaded. Null once it
@@ -97,10 +122,12 @@ export function createCatalogIndex() {
     /**
      * Fills the index from the database (the `catalog-index` read). What an
      * event has already written is kept.
-     * @param {{ projects?: { id: string, kind: string }[], chats?: { id: string, projectId: string }[] }} snapshot
+     * @param {{ projects?: { id: string, kind: string, owner?: string | null }[], chats?: { id: string, projectId: string }[] }} snapshot
      */
     load(snapshot) {
       for (const project of snapshot.projects ?? []) {
+        if (project.owner && !owners.has(project.id))
+          owners.set(project.id, project.owner);
         if (!written?.projects.has(project.id))
           projects.set(project.id, { kind: project.kind });
       }
@@ -122,8 +149,8 @@ export function createCatalogIndex() {
       const facts = { chats: new Map(), projects: new Map() };
       const addProject = (id) => {
         if (facts.projects.has(id)) return;
-        const known = projects.get(id);
-        if (known) facts.projects.set(id, known);
+        const found = known(id, projects.get(id));
+        if (found) facts.projects.set(id, found);
       };
       const addChat = (id) => {
         if (facts.chats.has(id)) return;
@@ -137,7 +164,10 @@ export function createCatalogIndex() {
           ? event.projects
           : []) {
           if (isRecord(project) && typeof project.id === "string")
-            facts.projects.set(project.id, factsOfProject(project));
+            facts.projects.set(
+              project.id,
+              known(project.id, factsOfProject(project)),
+            );
         }
         for (const chat of Array.isArray(event.chats) ? event.chats : []) {
           if (
@@ -156,6 +186,33 @@ export function createCatalogIndex() {
       if (typeof event.chatId === "string") addChat(event.chatId);
       for (const id of strings(event.chatIds)) addChat(id);
       return facts;
+    },
+
+    /**
+     * Records that the App token `tokenId` created Project `projectId`,
+     * before the event announcing it is stamped.
+     * @param {string} projectId
+     * @param {string} tokenId
+     */
+    own(projectId, tokenId) {
+      owners.set(projectId, tokenId);
+    },
+
+    /**
+     * The facts of one Project as the index knows them, or undefined.
+     * @param {string} projectId
+     * @returns {ProjectFacts | undefined}
+     */
+    project(projectId) {
+      return known(projectId, projects.get(projectId));
+    },
+
+    /**
+     * The Project of one chat as the index knows it, or undefined.
+     * @param {string} chatId
+     */
+    projectOfChat(chatId) {
+      return chats.get(chatId);
     },
 
     /**
@@ -263,10 +320,16 @@ export function filterCatalogEvent(event, facts, view) {
  * chats with a turn running or waiting on an approval among them.
  * @param {{ projects: any[], chats: any[], bots?: any[], runningChatIds?: string[], awaitingApprovalChatIds?: string[] }} listing
  * @param {CatalogView} view
+ * @param {{ ownerOf?: (projectId: string) => string | null }} [options]
+ *   `ownerOf`: the App token that created a Project, for a Grant's view.
  */
-export function filterCatalogListing(listing, view) {
+export function filterCatalogListing(listing, view, { ownerOf } = {}) {
   const projects = listing.projects.filter((project) =>
-    view.sees(factsOfProject(project)),
+    view.sees({
+      ...factsOfProject(project),
+      id: project.id,
+      owner: ownerOf?.(project.id) ?? null,
+    }),
   );
   const projectIds = new Set(projects.map((project) => project.id));
   const chats = listing.chats.filter((chat) => projectIds.has(chat.projectId));

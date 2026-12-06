@@ -13,7 +13,9 @@ import {
 } from "../host/auth/route-policy.js";
 import { HOST_ROUTES, routePath } from "../shared/host-routes.js";
 import { registerHostRoutes } from "./app.js";
+import { HUB_OPERATIONS } from "./hub/operations.js";
 import { createRemoteApiApp } from "./remote-app.js";
+import { grantRefusal } from "./shared/grant-guard.js";
 
 // Every optional service present, so every conditional route is registered.
 const services = {
@@ -159,5 +161,87 @@ describe("the remote route policy", () => {
     expect(() => assertRoutePolicy(localOnly, { middlewarePaths: [] })).toThrow(
       "GET /api/host-info",
     );
+  });
+});
+
+describe("an App token's Grant", () => {
+  /** An App token with every scope, reaching `reach`. */
+  const token = (reach) => ({
+    ceiling: null,
+    kind: "app",
+    origins: [],
+    reach,
+    scopes: ["view", "operate", "manage"],
+    tokenId: "t",
+  });
+
+  /** A request for `route`, its parameters filled in, as the guard reads it. */
+  const requestFor = (route) => {
+    const path = route.path.replace(/:[A-Za-z]+/g, "p");
+    return {
+      req: {
+        header: () => undefined,
+        json: async () => ({}),
+        method: route.method,
+        path,
+      },
+      text: (body, status) => ({ body, status }),
+    };
+  };
+
+  test("lets a partial reach use the Hub API's routes and no other", async () => {
+    for (const reach of [
+      { mode: "own" },
+      { mode: "projects", projectIds: ["a"] },
+    ]) {
+      for (const route of rows) {
+        const refusal = await grantRefusal(requestFor(route), token(reach));
+        const key = keyOf(route);
+        if (route.remote === "local" || route.remote === "public") {
+          // Not a route a token may use: it does not exist to one.
+          expect(refusal?.status, key).toBe(404);
+        } else if (route.hub) {
+          expect(refusal, key).toBeNull();
+        } else {
+          expect(refusal?.status, key).toBe(403);
+        }
+      }
+    }
+  });
+
+  test("lets a reach of every Project use every route its scopes allow", async () => {
+    for (const route of rows) {
+      const refusal = await grantRefusal(
+        requestFor(route),
+        token({ mode: "all" }),
+      );
+      expect(refusal?.status ?? null, keyOf(route)).toBe(
+        route.remote === "local" || route.remote === "public" ? 404 : null,
+      );
+    }
+  });
+
+  test("names, for each Hub API operation, what it reaches", () => {
+    const known = [
+      "host",
+      "every",
+      "list",
+      "create",
+      "start",
+      "project",
+      "chat",
+      "run",
+      "approval",
+    ];
+    for (const operation of HUB_OPERATIONS) {
+      expect(known, operation.name).toContain(operation.reach);
+      expect(HOST_ROUTES[operation.route]?.hub, operation.name).toBe(true);
+    }
+    // And every Hub API route is an operation's.
+    const routed = new Set(HUB_OPERATIONS.map((operation) => operation.route));
+    const unrouted = Object.entries(HOST_ROUTES)
+      .filter(([name, route]) => route.hub && !routed.has(name))
+      .map(([name]) => name);
+    expect(unrouted).toEqual([]);
   });
 });

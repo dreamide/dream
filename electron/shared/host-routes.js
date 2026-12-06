@@ -743,6 +743,21 @@ export const HOST_ROUTES = Object.freeze(
       path: "/api/remote/sessions/revoke",
       remote: "manage",
     },
+    appTokens: {
+      method: "POST",
+      path: "/api/remote/app-tokens",
+      remote: "manage",
+    },
+    appTokenCreate: {
+      method: "POST",
+      path: "/api/remote/app-tokens/create",
+      remote: "manage",
+    },
+    appTokenRevoke: {
+      method: "POST",
+      path: "/api/remote/app-tokens/revoke",
+      remote: "manage",
+    },
 
     // Remote access: a device with `manage` may read it; changing it is this
     // machine's own business, for its local operator.

@@ -9,9 +9,10 @@
 // cursor, each sent with its cursor as the event id.
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
+import { grantOf, reachesAll } from "../../host/auth/grants.js";
 import { LOCAL_PRINCIPAL } from "../../host/auth/host-auth.js";
 import { hasScope } from "../../host/auth/scopes.js";
-import { kindsView } from "../../host/catalog-view.js";
+import { grantView, kindsView } from "../../host/catalog-view.js";
 import { HOST_ROUTES } from "../../shared/host-routes.js";
 import { CLIENT_ID_HEADER } from "../catalog-routes.js";
 import { CATALOG_CHANNEL } from "../host-socket/catalog-events.js";
@@ -62,9 +63,9 @@ const readBody = async (c) => {
  * every so often keeps an idle stream open through proxies.
  * @param {import("hono").Context} c
  * @param {ReturnType<typeof import("../host-socket/host-socket.js").createHostSocket>} socket
- * @param {{ cursor: string | null, kinds: string[] | null }} options
+ * @param {{ cursor: string | null, kinds: string[] | null, grant: ReturnType<typeof grantOf> }} options
  */
-const streamCatalogEvents = (c, socket, { cursor, kinds }) =>
+const streamCatalogEvents = (c, socket, { cursor, kinds, grant }) =>
   streamSSE(c, async (stream) => {
     /** @type {any[]} */
     const pending = [];
@@ -85,7 +86,7 @@ const streamCatalogEvents = (c, socket, { cursor, kinds }) =>
       },
       {
         allows: (channel) => channel === CATALOG_CHANNEL,
-        view: kinds?.length ? kindsView(kinds) : EVERY_KIND,
+        view: grantView(kinds?.length ? kindsView(kinds) : EVERY_KIND, grant),
       },
     );
     stream.onAbort(() => {
@@ -159,12 +160,19 @@ export const registerHubRoutes = (app, { hub, hostSocket = null }) => {
           ...c.req.param(),
         }))
         .pipe(operation.input);
+      const grant = grantOf(principal);
       return handleJsonRoute(
         c,
         input,
         async (data) => {
+          // What the Operation names must be in the caller's reach.
+          await hub.assertReach(operation.reach, data, grant);
           const result = await operation.run(hub, data, {
-            mayManage: hasScope(principal.scopes ?? [], "manage"),
+            grant,
+            // Host secrets reach every Project's runs: only a Grant that
+            // reaches every Project reads them.
+            mayManage:
+              hasScope(principal.scopes ?? [], "manage") && reachesAll(grant),
             origin: c.req.header(CLIENT_ID_HEADER) ?? null,
             principal,
             signal: c.req.raw.signal,
@@ -173,7 +181,7 @@ export const registerHubRoutes = (app, { hub, hostSocket = null }) => {
                   streamCatalogEvents(
                     c,
                     /** @type {any} */ (hostSocket.socket),
-                    options,
+                    { ...options, grant },
                   )
               : undefined,
           });

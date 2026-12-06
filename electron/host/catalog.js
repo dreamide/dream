@@ -273,7 +273,11 @@ export function createHostCatalog({
         runningChatIds: getRunningChatIds(),
         awaitingApprovalChatIds: getAwaitingApprovalChatIds(),
       };
-      return view ? filterCatalogListing(listing, view) : listing;
+      return view
+        ? filterCatalogListing(listing, view, {
+            ownerOf: (id) => events.index?.project(id)?.owner ?? null,
+          })
+        : listing;
     },
 
     /**
@@ -320,10 +324,10 @@ export function createHostCatalog({
      * @param {{ origin?: string | null }} [options]
      */
     async startRun(payload, { origin = null } = {}) {
-      const { chats, projects, queue } = await getWriter().write(
-        "hub-run",
-        payload,
-      );
+      const { chats, ownedProjectIds, projects, queue } =
+        await getWriter().write("hub-run", payload);
+      for (const id of ownedProjectIds ?? [])
+        events.index?.own(id, payload.ownerTokenId);
       if (chats.length > 0 || projects.length > 0) {
         events.publish({
           chats,
@@ -372,6 +376,14 @@ export function createHostCatalog({
      */
     subscribe: (listener) => events.subscribe?.(listener) ?? (() => {}),
 
+    /**
+     * What the catalog index knows of a Project (catalog-view.js): its
+     * kind, id and the App token that created it; undefined for one it
+     * does not know.
+     * @param {string} projectId
+     */
+    projectFacts: (projectId) => events.index?.project(projectId),
+
     /** The Host settings and MCP server definitions (host-settings-store.js). */
     hostSettings: () => read("host-settings"),
 
@@ -396,18 +408,25 @@ export function createHostCatalog({
 
     /**
      * Applies a change set and tells every client what was applied.
+     * `ownerTokenId`: the App token making it, whose new Projects they are.
      * @param {import("./catalog-store.js").CatalogChanges} changes
-     * @param {{ origin?: string | null }} [options]
+     * @param {{ origin?: string | null, ownerTokenId?: string | null }} [options]
      */
-    async applyChanges(changes, { origin = null } = {}) {
+    async applyChanges(changes, { origin = null, ownerTokenId = null } = {}) {
       const {
         chats,
         projects,
+        ownedProjectIds = [],
         removedChatCheckpoints = [],
         removedChatFolders = [],
         removedKindFolders = [],
         ...result
-      } = await getWriter().write("catalog-changes", changes);
+      } = await getWriter().write(
+        "catalog-changes",
+        ownerTokenId ? { ...changes, ownerTokenId } : changes,
+      );
+      // Known as the token's before the event about them is filtered.
+      for (const id of ownedProjectIds) events.index?.own(id, ownerTokenId);
       if (
         projects.length > 0 ||
         chats.length > 0 ||

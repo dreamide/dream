@@ -12,6 +12,7 @@ import { useEffect, useState } from "react";
 import { hostFetch } from "@/lib/connections/host-endpoint";
 import { LOCAL_HOST_ID } from "@/lib/host-routing";
 import { HOST_ROUTES } from "../../../../electron/shared/host-routes.js";
+import { AppTokensSection } from "./app-tokens-section";
 import { RemoteAccessSection } from "./remote-access-section";
 
 /** -1, 0 or 1 as version `a` is older, the same as or newer than `b`. */
@@ -69,6 +70,7 @@ export function SharingAccessSection({ appVersion }: { appVersion: string }) {
         </p>
       )}
       <RemoteAccessSection />
+      <AppTokensSection />
     </div>
   );
 }

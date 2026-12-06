@@ -20,6 +20,14 @@
 //              immediate: its sockets and streams close, and nothing renews.
 //   Tickets    A socket ticket is bound to the principal that asked for it,
 //              and redeeming it checks again that the session is live.
+//   App token  `dapp.<id>.<secret>`, an operator's credential for an app or
+//              workflow, sent as a bearer token on either listener. It
+//              carries a Grant (grants.js): scopes, a Project reach and a
+//              permission ceiling, and optionally the browser origins it may
+//              be used from. The host keeps only sha256(secret); it has no
+//              idle expiry unless one was set, and revoking it closes its
+//              streams and sockets at once. A pairing may carry a Grant
+//              instead of making a device: its code redeems for a token.
 //
 // Pairings live in memory only (they last minutes; a restart
 // forgets them). Sessions are kept in the host database through the save
@@ -29,6 +37,13 @@ import {
   randomBytes as cryptoRandomBytes,
   timingSafeEqual,
 } from "node:crypto";
+import {
+  DEFAULT_APP_GRANT,
+  lowerCeiling,
+  PERMISSION_MODES,
+  parseCeiling,
+  parseReach,
+} from "./grants.js";
 import { hasScope, normalizeScopes } from "./scopes.js";
 
 export const PAIRING_TTL_MS = 10 * 60_000;
@@ -40,11 +55,13 @@ const RETAIN_ENDED_MS = 30 * 24 * 60 * 60_000;
 const CODE_ATTEMPTS_PER_MINUTE = 10;
 const CODE_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"; // Crockford base32
 const MAX_DEVICE_NAME = 80;
+const MAX_ORIGINS = 20;
 
-/** Who is asking: this host's local operator, or a paired device. */
+/** Who is asking: this host's local operator, a paired device, or an app. */
 /**
  * @typedef {{ kind: "local", scopes: string[] }
- *   | { kind: "session", sessionId: string, scopes: string[], deviceName: string }} Principal
+ *   | { kind: "session", sessionId: string, scopes: string[], deviceName: string }
+ *   | { kind: "app", tokenId: string, name: string, scopes: string[], reach: any, ceiling: string, origins: string[] }} Principal
  */
 
 export const LOCAL_PRINCIPAL = Object.freeze({
@@ -70,6 +87,9 @@ const sameDigest = (expectedHex, value) => {
   return expected.length === actual.length && timingSafeEqual(expected, actual);
 };
 
+/** What an unknown App token's secret is compared with. */
+const UNKNOWN_VERIFIER = "0".repeat(64);
+
 /** A cap of `limit` events per `windowMs`, host-wide. */
 const createRateLimiter = ({ limit, windowMs, now }) => {
   let times = [];
@@ -85,10 +105,10 @@ const createRateLimiter = ({ limit, windowMs, now }) => {
   };
 };
 
-const normalizeDeviceName = (value) => {
+const normalizeDeviceName = (value, fallback = "Unnamed device") => {
   const name =
     typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "";
-  return name.slice(0, MAX_DEVICE_NAME) || "Unnamed device";
+  return name.slice(0, MAX_DEVICE_NAME) || fallback;
 };
 
 /** Codes are read aloud and typed: case, dashes and look-alikes forgiven. */
@@ -100,6 +120,62 @@ export const normalizePairingCode = (value) =>
         .replace(/O/g, "0")
         .replace(/[IL]/g, "1")
     : "";
+
+/**
+ * Browser origins an App token may be used from: `scheme://host[:port]`,
+ * cleaned; null when one is not an origin.
+ * @param {unknown} value
+ * @returns {string[] | null}
+ */
+export const parseOrigins = (value) => {
+  const list =
+    value === undefined || value === null
+      ? []
+      : Array.isArray(value)
+        ? value
+        : String(value).split(",");
+  const origins = [];
+  for (const item of list) {
+    const text = typeof item === "string" ? item.trim() : "";
+    if (!text) continue;
+    let url;
+    try {
+      url = new URL(text);
+    } catch {
+      return null;
+    }
+    if (
+      !["http:", "https:"].includes(url.protocol) ||
+      url.origin !== text.replace(/\/$/, "")
+    )
+      return null;
+    if (!origins.includes(url.origin)) origins.push(url.origin);
+  }
+  return origins.length <= MAX_ORIGINS ? origins : null;
+};
+
+/** What an App token looks like outside the host's own memory. */
+const publicAppToken = (token) => ({
+  ceiling: token.ceiling,
+  createdAt: token.createdAt,
+  expiresAt: token.expiresAt,
+  grantedBy: token.grantedBy,
+  id: token.id,
+  lastUsedAt: token.lastUsedAt,
+  name: token.name,
+  origins: token.origins,
+  reach: token.reach,
+  revokedAt: token.revokedAt,
+  scopes: token.scopes,
+});
+
+/** The principal's id among things it holds open: a session's or a token's. */
+const holderOf = (principal) =>
+  principal.kind === "session"
+    ? principal.sessionId
+    : principal.kind === "app"
+      ? `app:${principal.tokenId}`
+      : null;
 
 /** What a session looks like outside the host's own memory. */
 const publicSession = (session) => ({
@@ -130,6 +206,8 @@ export function createHostAuth({
 }) {
   /** @type {Map<string, import("./session-store.js").DeviceSessionRecord>} */
   const sessions = new Map();
+  /** @type {Map<string, import("./app-token-store.js").AppTokenRecord>} */
+  const appTokens = new Map();
   /** Last timestamp (ms) written to SQLite per session, to throttle touches. */
   /** @type {Map<string, number>} */
   const persistedTouchAt = new Map();
@@ -148,6 +226,7 @@ export function createHostAuth({
   const iso = (time) => new Date(time).toISOString();
   const token = (bytes) => randomBytes(bytes).toString("base64url");
   const write = (operation) => getWriter().write("device-session", operation);
+  const writeToken = (operation) => getWriter().write("app-token", operation);
 
   const prune = () => {
     const time = now();
@@ -202,13 +281,170 @@ export function createHostAuth({
     session.revokedAt === null &&
     Date.parse(session.expiresAt) > now();
 
+  const isLiveToken = (token) =>
+    Boolean(token) &&
+    token.revokedAt === null &&
+    (token.expiresAt === null || Date.parse(token.expiresAt) > now());
+
+  /** Closes everything `holder` keeps open. */
+  const closeHeld = (holder) => {
+    for (const close of live.get(holder) ?? []) {
+      try {
+        close();
+      } catch {
+        // Already closing.
+      }
+    }
+    live.delete(holder);
+  };
+
+  /**
+   * The Grant an App token made by `principal` gets from `request`: what
+   * it asks for, never more than `principal` holds. Throws on a bad one.
+   */
+  const appGrant = (principal, request = {}) => {
+    const scopes = normalizeScopes(
+      request.scopes ?? DEFAULT_APP_GRANT.scopes,
+    ).filter((scope) => principal.scopes.includes(scope));
+    if (scopes.length === 0) {
+      throw new AuthError("A token needs at least one scope.", 400);
+    }
+    const reach =
+      request.reach === undefined
+        ? DEFAULT_APP_GRANT.reach
+        : parseReach(request.reach);
+    if (!reach) {
+      throw new AuthError(
+        "Reach must be all, own, or a list of Project ids.",
+        400,
+      );
+    }
+    const ceiling =
+      request.ceiling === undefined
+        ? DEFAULT_APP_GRANT.ceiling
+        : parseCeiling(request.ceiling);
+    if (!ceiling) {
+      throw new AuthError(
+        `The ceiling must be one of ${PERMISSION_MODES.join(", ")}.`,
+        400,
+      );
+    }
+    const origins = parseOrigins(request.origins);
+    if (!origins) {
+      throw new AuthError(
+        "Origins must be web origins such as https://app.example.com.",
+        400,
+      );
+    }
+    // A token made by another token reaches no further than it does.
+    if (principal.kind === "app") {
+      const own = parseReach(principal.reach);
+      const narrower =
+        own?.mode === "all" ||
+        (own?.mode === "own" && reach.mode === "own") ||
+        (own?.mode === "projects" &&
+          reach.mode === "projects" &&
+          reach.projectIds.every((id) => own.projectIds.includes(id)));
+      if (!narrower) {
+        throw new AuthError(
+          "A token cannot reach further than its maker.",
+          403,
+        );
+      }
+    }
+    let expiresAt = null;
+    if (request.expiresAt !== undefined && request.expiresAt !== null) {
+      const time = Date.parse(String(request.expiresAt));
+      if (!Number.isFinite(time) || time <= now()) {
+        throw new AuthError("A token must expire in the future.", 400);
+      }
+      expiresAt = iso(time);
+    }
+    // Nor outlives it.
+    const makerExpires =
+      principal.kind === "app"
+        ? appTokens.get(principal.tokenId)?.expiresAt
+        : null;
+    if (
+      makerExpires &&
+      (!expiresAt || Date.parse(expiresAt) > Date.parse(makerExpires))
+    ) {
+      expiresAt = makerExpires;
+    }
+    return {
+      // Nor lets its runs do more.
+      ceiling:
+        principal.kind === "app"
+          ? lowerCeiling(ceiling, principal.ceiling)
+          : ceiling,
+      expiresAt,
+      origins,
+      reach,
+      scopes,
+    };
+  };
+
+  /** Makes an App token; resolves with it and its credential. */
+  const startAppToken = async ({ name, grant, grantedBy }) => {
+    const id = randomBytes(12).toString("hex");
+    const secret = token(32);
+    const record = {
+      ...grant,
+      createdAt: iso(now()),
+      grantedBy,
+      id,
+      lastUsedAt: null,
+      name: normalizeDeviceName(name, "Unnamed app"),
+      revokedAt: null,
+      verifier: sha256(secret).toString("hex"),
+    };
+    // Written before it is handed out, as a session is.
+    await writeToken({ token: record, type: "save" });
+    appTokens.set(id, record);
+    return { appToken: publicAppToken(record), token: `dapp.${id}.${secret}` };
+  };
+
+  const authenticateAppToken = (id, secret) => {
+    const record = appTokens.get(id);
+    // Compared whether or not the id is known, so the time taken does not
+    // tell.
+    const matches = sameDigest(record?.verifier ?? UNKNOWN_VERIFIER, secret);
+    if (!isLiveToken(record) || !matches) return null;
+    const time = now();
+    const lastPersisted =
+      persistedTouchAt.get(`app:${id}`) ??
+      (record.lastUsedAt ? Date.parse(record.lastUsedAt) : 0);
+    record.lastUsedAt = iso(time);
+    if (time - lastPersisted >= TOUCH_WRITE_MS) {
+      persistedTouchAt.set(`app:${id}`, time);
+      void writeToken({
+        id,
+        lastUsedAt: record.lastUsedAt,
+        type: "touch",
+      }).catch(() => undefined);
+    }
+    return {
+      ceiling: record.ceiling,
+      kind: "app",
+      name: record.name,
+      origins: record.origins,
+      reach: record.reach,
+      scopes: record.scopes,
+      tokenId: id,
+    };
+  };
+
   /** Reads the stored sessions; every check waits for it. */
   const load = () => {
     loaded ??= (async () => {
       for (const session of await getReader().read("device-sessions")) {
         sessions.set(session.id, session);
       }
+      for (const record of await getReader().read("app-tokens")) {
+        appTokens.set(record.id, record);
+      }
       await write({ before: iso(now() - RETAIN_ENDED_MS), type: "prune" });
+      await writeToken({ before: iso(now() - RETAIN_ENDED_MS), type: "prune" });
     })().catch((error) => {
       loaded = null;
       throw error;
@@ -225,10 +461,25 @@ export function createHostAuth({
      * @param {Principal} principal
      * @param {{ scopes?: unknown, deviceName?: unknown }} request
      */
-    createPairing(principal, { scopes, deviceName } = {}) {
+    createPairing(principal, { scopes, deviceName, app } = {}) {
       if (!hasScope(principal.scopes, "manage")) {
         throw new AuthError("Only a manager can pair devices.", 403);
       }
+      // A device's session has no Grant to narrow, so a token, bound by
+      // its own, pairs only apps.
+      if (principal.kind === "app" && !app) {
+        throw new AuthError("An App token can pair only apps.", 403);
+      }
+      // A pairing for an app: its code redeems for an App token.
+      const appPairing = app
+        ? {
+            grant: appGrant(principal, {
+              ...app,
+              scopes: scopes ?? app.scopes,
+            }),
+            name: app.name,
+          }
+        : null;
       const granted = normalizeScopes(scopes ?? "operate").filter((scope) =>
         principal.scopes.includes(scope),
       );
@@ -240,21 +491,26 @@ export function createHostAuth({
       const expiresAt = now() + PAIRING_TTL_MS;
       const code = createCode();
       pairings.set(id, {
+        app: appPairing,
         code,
-        createdBy: principal.kind === "local" ? "local" : principal.sessionId,
+        createdBy:
+          principal.kind === "local"
+            ? "local"
+            : (principal.sessionId ?? `app:${principal.tokenId}`),
         deviceName:
           typeof deviceName === "string" && deviceName.trim()
             ? normalizeDeviceName(deviceName)
             : null,
         expiresAt,
         id,
-        scopes: granted,
+        scopes: appPairing ? appPairing.grant.scopes : granted,
       });
       return {
+        ...(appPairing ? { app: true } : {}),
         code: `${code.slice(0, 4)}-${code.slice(4)}`,
         expiresAt: iso(expiresAt),
         pairingId: id,
-        scopes: granted,
+        scopes: appPairing ? appPairing.grant.scopes : granted,
       };
     },
 
@@ -282,6 +538,16 @@ export function createHostAuth({
         );
       }
       pairings.delete(pairing.id);
+      if (pairing.app) {
+        return {
+          ...(await startAppToken({
+            grant: pairing.app.grant,
+            grantedBy: `pairing:${pairing.createdBy}`,
+            name: pairing.app.name ?? deviceName,
+          })),
+          kind: "app",
+        };
+      }
       return startSession({
         clientKind,
         deviceName: deviceName ?? pairing.deviceName,
@@ -299,7 +565,12 @@ export function createHostAuth({
     async authenticate(credential) {
       if (typeof credential !== "string") return null;
       const [prefix, id, secret, ...rest] = credential.split(".");
-      if (prefix !== "dsess" || !id || !secret || rest.length > 0) return null;
+      if (!id || !secret || rest.length > 0) return null;
+      if (prefix === "dapp") {
+        await load();
+        return authenticateAppToken(id, secret);
+      }
+      if (prefix !== "dsess") return null;
       await load();
       const session = sessions.get(id);
       if (!isLive(session) || !sameDigest(session.verifier, secret))
@@ -328,7 +599,10 @@ export function createHostAuth({
 
     /** Whether a principal may still act (its session not revoked or expired). */
     isActive: (/** @type {Principal} */ principal) =>
-      principal.kind === "local" || isLive(sessions.get(principal.sessionId)),
+      principal.kind === "local" ||
+      (principal.kind === "app"
+        ? isLiveToken(appTokens.get(principal.tokenId))
+        : isLive(sessions.get(principal.sessionId))),
 
     /**
      * Extends a live session from now. The credential stays the same.
@@ -359,9 +633,83 @@ export function createHostAuth({
 
     /** One session, as its device may see it. */
     describe(/** @type {Principal} */ principal) {
+      if (principal.kind === "app") {
+        return {
+          kind: "app",
+          ...publicAppToken(appTokens.get(principal.tokenId)),
+        };
+      }
       return principal.kind === "session"
         ? publicSession(sessions.get(principal.sessionId))
         : { kind: "local", scopes: principal.scopes };
+    },
+
+    /**
+     * Makes an App token with the Grant `request` asks for, never more than
+     * `principal` holds. Only the local operator or a manager may.
+     * @param {Principal} principal
+     * @param {{ name?: unknown, scopes?: unknown, reach?: unknown, ceiling?: unknown, origins?: unknown, expiresAt?: unknown }} request
+     */
+    async createAppToken(principal, request = {}) {
+      if (!hasScope(principal.scopes, "manage")) {
+        throw new AuthError("Only a manager can make App tokens.", 403);
+      }
+      await load();
+      return startAppToken({
+        grant: appGrant(principal, request),
+        grantedBy:
+          principal.kind === "local"
+            ? "local"
+            : (principal.sessionId ?? `app:${principal.tokenId}`),
+        name: request.name,
+      });
+    },
+
+    /** Every App token, live or recently ended, for a manager. */
+    async listAppTokens(/** @type {Principal} */ principal) {
+      if (!hasScope(principal.scopes, "manage")) {
+        throw new AuthError("Only a manager can list App tokens.", 403);
+      }
+      await load();
+      return [...appTokens.values()].map(publicAppToken);
+    },
+
+    /**
+     * Ends an App token at once: its streams and sockets close. A token may
+     * end itself; only a manager may end another.
+     * @param {Principal} principal
+     * @param {string} tokenId
+     */
+    async revokeAppToken(principal, tokenId) {
+      const own = principal.kind === "app" && principal.tokenId === tokenId;
+      if (!own && !hasScope(principal.scopes, "manage")) {
+        throw new AuthError("Only a manager can revoke App tokens.", 403);
+      }
+      await load();
+      const record = appTokens.get(tokenId);
+      if (!record) throw new AuthError("No such App token.", 404);
+      if (record.revokedAt !== null) return publicAppToken(record);
+      record.revokedAt = iso(now());
+      closeHeld(`app:${tokenId}`);
+      persistedTouchAt.delete(`app:${tokenId}`);
+      await writeToken({
+        id: tokenId,
+        revokedAt: record.revokedAt,
+        type: "revoke",
+      });
+      return publicAppToken(record);
+    },
+
+    /**
+     * Whether a live App token names `origin`: a browser preflight, which
+     * carries no credential, is answered for those.
+     * @param {string} origin
+     */
+    async allowsOrigin(origin) {
+      await load();
+      return [...appTokens.values()].some(
+        (record) => isLiveToken(record) && record.origins.includes(origin),
+      );
     },
 
     /** Every session, live or recently ended, for a manager. */
@@ -391,14 +739,7 @@ export function createHostAuth({
       if (!session) throw new AuthError("No such device session.", 404);
       if (session.revokedAt !== null) return publicSession(session);
       session.revokedAt = iso(now());
-      for (const close of live.get(sessionId) ?? []) {
-        try {
-          close();
-        } catch {
-          // Already closing.
-        }
-      }
-      live.delete(sessionId);
+      closeHeld(sessionId);
       persistedTouchAt.delete(sessionId);
       await write({
         id: sessionId,
@@ -415,17 +756,18 @@ export function createHostAuth({
      * @param {() => void} close
      */
     track(principal, close) {
-      if (principal.kind !== "session") return () => {};
-      let set = live.get(principal.sessionId);
+      const holder = holderOf(principal);
+      if (!holder) return () => {};
+      let set = live.get(holder);
       if (!set) {
         set = new Set();
-        live.set(principal.sessionId, set);
+        live.set(holder, set);
       }
       set.add(close);
       return () => {
         set.delete(close);
-        if (set.size === 0 && live.get(principal.sessionId) === set) {
-          live.delete(principal.sessionId);
+        if (set.size === 0 && live.get(holder) === set) {
+          live.delete(holder);
         }
       };
     },

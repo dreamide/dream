@@ -210,3 +210,23 @@ test("a Bot's disabled MCP servers are not given to its runs", () => {
     ),
   ).toBe(hostServers);
 });
+
+test("a Grant's ceiling caps the permission mode, whatever asked for it", () => {
+  const run = (request, chat) =>
+    resolveRunRequest(request, { chat, settings }).permissionMode;
+  expect(
+    run({ grantCeiling: "auto-accept-edits", permissionMode: "full-access" }),
+  ).toBe("auto-accept-edits");
+  expect(
+    run({ grantCeiling: "auto-accept-edits", permissionMode: "ask" }),
+  ).toBe("ask");
+  // Nothing asked: the chat's, then the Host's, still under the ceiling.
+  expect(run({ grantCeiling: "ask" }, { permissionMode: "full-access" })).toBe(
+    "ask",
+  );
+  // An unknown mode counts as the most.
+  expect(run({ grantCeiling: "ask", permissionMode: "everything" })).toBe(
+    "ask",
+  );
+  expect(run({ permissionMode: "full-access" })).toBe("full-access");
+});

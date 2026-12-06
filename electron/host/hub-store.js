@@ -20,15 +20,21 @@ export { UNTITLED_CHAT };
  *   project?: Record<string, unknown> | null,
  *   chat?: Record<string, unknown> | null,
  *   run: { id: string, chatId: string, request: Record<string, unknown> },
+ *   ownerTokenId?: string | null,
  * }} payload
+ *   `ownerTokenId`: the App token starting it, whose new Project it is.
  */
-export function startHubRun(database, { project = null, chat = null, run }) {
+export function startHubRun(
+  database,
+  { project = null, chat = null, run, ownerTokenId = null },
+) {
   let applied = null;
   if (project || chat) {
     applied = applyCatalogChanges(
       database,
       { chats: chat ? [chat] : [], projects: project ? [project] : [] },
       new Date().toISOString(),
+      { ownerTokenId },
     );
     if (project && !applied.projectIds.includes(String(project.id))) {
       throw new Error(
@@ -49,6 +55,7 @@ export function startHubRun(database, { project = null, chat = null, run }) {
   });
   return {
     chats: applied?.chats ?? [],
+    ownedProjectIds: applied?.ownedProjectIds ?? [],
     projects: applied?.projects ?? [],
     queue,
   };

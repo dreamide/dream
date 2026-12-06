@@ -7,6 +7,7 @@
 // (`runStateWrite`), so the store functions it calls never open one. A
 // write the queue may merge with the same write queued just before it says
 // how (`coalesce`); every other write is a delta and runs as sent.
+import { writeAppToken } from "./host/auth/app-token-store.js";
 import { writeDeviceSession } from "./host/auth/session-store.js";
 import { writeBotNotifications } from "./host/bot-notification-store.js";
 import { writeBotRuns, writeBotSchedules } from "./host/bot-schedule-store.js";
@@ -106,12 +107,14 @@ const saveTranscript = (
 export const stateWrites = {
   /** A host catalog change set: projects and chats, as rows. */
   "catalog-changes": {
-    run: (database, changes) =>
-      applyCatalogChanges(
-        database,
-        isRecord(changes) ? changes : {},
-        new Date().toISOString(),
-      ),
+    run: (database, changes) => {
+      // An App token's change, from the Hub (host/hub.js): its new
+      // Projects are recorded as that token's.
+      const { ownerTokenId = null, ...rest } = isRecord(changes) ? changes : {};
+      return applyCatalogChanges(database, rest, new Date().toISOString(), {
+        ownerTokenId: typeof ownerTokenId === "string" ? ownerTokenId : null,
+      });
+    },
   },
   /** A chat's transcript; adjacent saves of one chat are merged. */
   transcript: { coalesce: mergeTranscriptSaves, run: saveTranscript },
@@ -134,6 +137,8 @@ export const stateWrites = {
   "provider-session": { run: saveProviderSession },
   /** A paired device's session (host/auth/session-store.js). */
   "device-session": { run: writeDeviceSession },
+  /** An App token (host/auth/app-token-store.js). */
+  "app-token": { run: writeAppToken },
   /** What changed in a client's workspace (persisted-state.js). */
   "workspace-changes": { run: saveWorkspaceChanges },
   /** One config value, `{ key, value }`: the theme, the install id. */

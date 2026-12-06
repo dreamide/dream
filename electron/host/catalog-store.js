@@ -22,6 +22,7 @@ import {
   isProjectKind,
   projectKindOf,
 } from "../shared/project-kinds.js";
+import { readAppTokens } from "./auth/app-token-store.js";
 import { readDeviceSessions } from "./auth/session-store.js";
 import {
   readBotNotificationSummary,
@@ -200,12 +201,15 @@ export function loadCatalogIndex(database) {
       })),
     projects: database
       .prepare(
-        "SELECT id, json_extract(metadata, '$.standalone') AS standalone FROM projects",
+        `SELECT projects.id, json_extract(projects.metadata, '$.standalone') AS standalone,
+          project_owners.app_token_id AS owner
+        FROM projects LEFT JOIN project_owners ON project_owners.project_id = projects.id`,
       )
       .all()
       .map((row) => ({
         id: String(row.id),
         kind: projectKindOf(parseJson(row.standalone, null)),
+        owner: row.owner ? String(row.owner) : null,
       })),
   };
 }
@@ -299,9 +303,12 @@ const purgedManagedFolders = (database, changes) => {
  * @param {import("node:sqlite").DatabaseSync} database
  * @param {CatalogChanges} changes
  * @param {string} now
- * @param {{ bots?: boolean }} [options]
+ * @param {{ bots?: boolean, ownerTokenId?: string | null }} [options]
+ *   `ownerTokenId`: the App token making this change; the Projects it
+ *   creates are recorded as that token's (`ownedProjectIds`).
  * @returns {{
  *   projectIds: string[],
+ *   ownedProjectIds: string[],
  *   chatIds: string[],
  *   chats: ReturnType<typeof chatFromRow>[],
  *   removedProjectIds: string[],
@@ -330,7 +337,7 @@ export function applyCatalogChanges(
   database,
   changes,
   now,
-  { bots: ownBotWrite = false } = {},
+  { bots: ownBotWrite = false, ownerTokenId = null } = {},
 ) {
   const result = {
     appDataRefused: [],
@@ -340,6 +347,7 @@ export function applyCatalogChanges(
     conflicts: [],
     projectIds: [],
     projects: [],
+    ownedProjectIds: [],
     removedChatCheckpoints: [],
     removedChatFolders: [],
     removedChatIds: [],
@@ -357,6 +365,9 @@ export function applyCatalogChanges(
   // or restored meanwhile keeps its folder.
   const purgedFolders = purgedManagedFolders(database, changes);
 
+  const recordOwner = database.prepare(
+    "INSERT OR IGNORE INTO project_owners (project_id, app_token_id, created_at) VALUES (?, ?, ?)",
+  );
   const findByPath = database.prepare(
     "SELECT id FROM projects WHERE normalized_path = ? LIMIT 1",
   );
@@ -441,6 +452,11 @@ export function applyCatalogChanges(
       now,
       now,
     );
+    // A Project an App token made is that token's (host/auth/grants.js).
+    if (!stored && ownerTokenId) {
+      recordOwner.run(row.id, ownerTokenId, now);
+      result.ownedProjectIds.push(row.id);
+    }
     result.projects.push(catalogProject(saved));
     result.projectIds.push(row.id);
   }
@@ -978,6 +994,7 @@ export const catalogReads = {
     readBotNotificationSummary(database),
   "chat-ids": (database) => loadChatIds(database),
   "device-sessions": (database) => readDeviceSessions(database),
+  "app-tokens": (database) => readAppTokens(database),
   "project-paths": (database) => loadProjectPaths(database),
   "transcript-page": readTranscriptPage,
   "transcript-page-json": readTranscriptPageJson,

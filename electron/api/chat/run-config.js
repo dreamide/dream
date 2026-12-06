@@ -16,6 +16,7 @@
 // the parent's. MCP servers are settled when it runs, so their secrets
 // are never stored with the queued run.
 
+import { capByCeiling } from "../../host/auth/grants.js";
 import {
   DEFAULT_HOST_SETTINGS,
   PERMISSION_MODES,
@@ -191,7 +192,12 @@ export const resolveRunRequest = (
       typeof request.checkpointsEnabled === "boolean"
         ? request.checkpointsEnabled
         : settings.changeCheckpoints !== false,
-    permissionMode: permissionMode ?? "full-access",
+    // A run an App token started never asks for more than its Grant's
+    // ceiling (host/auth/grants.js); its delegated tasks carry it too.
+    permissionMode: capByCeiling(
+      permissionMode ?? "full-access",
+      request.grantCeiling,
+    ),
   };
 };
 

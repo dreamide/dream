@@ -115,3 +115,112 @@ it("renew updates in-memory expiry immediately while throttling database touch w
   await auth.renew(principal);
   expect(touchWrites()).toHaveLength(1);
 });
+
+it("an App token is kept as a verifier, acts under its Grant and ends when revoked", async () => {
+  const { auth, writes, advance } = setup();
+  const { appToken, token } = await auth.createAppToken(LOCAL_PRINCIPAL, {
+    name: "Notes",
+  });
+  // The defaults: operate, its own Projects, edits accepted.
+  expect(appToken).toMatchObject({
+    ceiling: "auto-accept-edits",
+    name: "Notes",
+    reach: { mode: "own" },
+    scopes: ["view", "operate"],
+  });
+  const secret = token.split(".")[2];
+  const saved = writes.find(
+    (entry) => entry.type === "app-token" && entry.payload.type === "save",
+  );
+  expect(JSON.stringify(saved)).not.toContain(secret);
+  expect(saved.payload.token.verifier).toMatch(/^[0-9a-f]{64}$/);
+
+  const principal = await auth.authenticate(token);
+  expect(principal).toMatchObject({
+    ceiling: "auto-accept-edits",
+    kind: "app",
+    tokenId: appToken.id,
+  });
+  expect(await auth.authenticate(`dapp.${appToken.id}.wrong`)).toBeNull();
+
+  let closed = 0;
+  auth.track(principal, () => {
+    closed += 1;
+  });
+  await auth.revokeAppToken(LOCAL_PRINCIPAL, appToken.id);
+  expect(closed).toBe(1);
+  expect(auth.isActive(principal)).toBe(false);
+  expect(await auth.authenticate(token)).toBeNull();
+
+  const expiring = await auth.createAppToken(LOCAL_PRINCIPAL, {
+    expiresAt: "2026-10-30T13:00:00Z",
+  });
+  advance(60 * 60_000);
+  expect(await auth.authenticate(expiring.token)).toBeNull();
+});
+
+it("an App token is never granted more than its maker holds", async () => {
+  const { auth } = setup();
+  const maker = await auth.authenticate(
+    (
+      await auth.createAppToken(LOCAL_PRINCIPAL, {
+        ceiling: "ask",
+        reach: "all",
+        scopes: ["manage"],
+      })
+    ).token,
+  );
+  const made = await auth.createAppToken(maker, {
+    ceiling: "full-access",
+    reach: "own",
+  });
+  expect(made.appToken.ceiling).toBe("ask");
+  const own = await auth.authenticate(
+    (await auth.createAppToken(LOCAL_PRINCIPAL, { scopes: ["manage"] })).token,
+  );
+  await expect(
+    auth.createAppToken(own, { reach: "all" }),
+  ).rejects.toMatchObject({ status: 403 });
+  const viewer = await auth.authenticate(
+    (await auth.createAppToken(LOCAL_PRINCIPAL, { scopes: ["view"] })).token,
+  );
+  await expect(auth.createAppToken(viewer, {})).rejects.toMatchObject({
+    status: 403,
+  });
+  for (const bad of [
+    { reach: ["not an id!"] },
+    { ceiling: "everything" },
+    { origins: ["not an origin"] },
+    { expiresAt: "2020-01-01T00:00:00Z" },
+  ]) {
+    await expect(
+      auth.createAppToken(LOCAL_PRINCIPAL, bad),
+    ).rejects.toMatchObject({ status: 400 });
+  }
+});
+
+it("an App token pairs only apps, and what it makes expires with it", async () => {
+  const { auth } = setup();
+  const maker = await auth.authenticate(
+    (
+      await auth.createAppToken(LOCAL_PRINCIPAL, {
+        expiresAt: "2026-10-30T13:00:00Z",
+        reach: "all",
+        scopes: ["manage"],
+      })
+    ).token,
+  );
+  expect(() => auth.createPairing(maker, { scopes: ["view"] })).toThrow(
+    /pair only apps/,
+  );
+  expect(
+    auth.createPairing(maker, { app: { reach: "own" }, scopes: ["view"] }).app,
+  ).toBe(true);
+  const forever = await auth.createAppToken(maker, { reach: "own" });
+  expect(forever.appToken.expiresAt).toBe("2026-10-30T13:00:00.000Z");
+  const later = await auth.createAppToken(maker, {
+    expiresAt: "2026-12-01T00:00:00Z",
+    reach: "own",
+  });
+  expect(later.appToken.expiresAt).toBe("2026-10-30T13:00:00.000Z");
+});

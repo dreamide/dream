@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, test } from "vitest";
 import { createHostCatalog } from "../../host/catalog.js";
+import { DEFAULT_HOST_SETTINGS } from "../../shared/host-settings.js";
 import { createStateReadPool } from "../../state-read-pool.js";
 import { createStateSaveQueue } from "../../state-save-queue.js";
 import {
@@ -12,6 +13,7 @@ import {
 } from "../tool-approvals.js";
 import { streamAgentTurn } from "./agent-turn.js";
 import { createDelegationService } from "./delegation.js";
+import { resolveRunRequest } from "./run-config.js";
 import {
   APPROVAL_EXPIRED,
   BOT_RUN_APPROVAL_TIMEOUT_MS,
@@ -597,6 +599,66 @@ test("delegated tasks deduplicate, retain results across service restart, and en
     (await call("delegate_task", { ...input, key: "late" })).isError,
     true,
   );
+});
+
+test("a delegated task carries its parent's Grant ceiling and is capped by it", async () => {
+  const { catalog } = await setup();
+  let parentScope;
+  const executed = [];
+  const { scheduler } = schedulerFor(
+    catalog,
+    async (data, { signal, orchestration }) => {
+      executed.push(data);
+      if (data.chatId === "c") {
+        parentScope = orchestration;
+        return new Response(
+          new ReadableStream({
+            start(controller) {
+              signal.addEventListener("abort", () => controller.close(), {
+                once: true,
+              });
+            },
+          }),
+        );
+      }
+      return new Response("data: [DONE]\n\n");
+    },
+  );
+  const providers = {
+    get: (id) => ({ checkReady: async () => null, id, mcp: true }),
+    list: () => [],
+  };
+  const service = createDelegationService({ catalog, providers, scheduler });
+  service.setEndpoint("http://localhost");
+  scheduler.setDelegation(service);
+  // What an App token's run asks for: as much as it likes, under a ceiling.
+  await scheduler.submit({
+    ...request("parent"),
+    grantCeiling: "ask",
+    permissionMode: "full-access",
+    provider: "anthropic",
+  });
+  await until(() => Promise.resolve(parentScope), Boolean);
+  const response = await parentScope.tools.delegate_task.handler({
+    key: "child",
+    model: "worker",
+    prompt: "Do the work",
+    provider: "openai",
+  });
+  const child = JSON.parse(response.content[0].text);
+  assert.equal(Boolean(response.isError), false);
+  await until(
+    () => scheduler.list(child.childChatId),
+    (queue) => queue.runs[0]?.status === "completed",
+  );
+  const delegated = executed.find((data) => data.chatId === child.childChatId);
+  assert.equal(delegated.grantCeiling, "ask");
+  assert.equal(
+    resolveRunRequest(delegated, { settings: DEFAULT_HOST_SETTINGS })
+      .permissionMode,
+    "ask",
+  );
+  await scheduler.control({ action: "stop", chatId: "c" });
 });
 
 test("an unknown Antigravity model cannot leave behind a failed delegated task", async () => {

@@ -32,6 +32,13 @@ import {
   clearSessionCookie,
   readSessionCredential,
 } from "./remote-access-routes.js";
+import { closableOnRevoke } from "./shared/closable-on-revoke.js";
+import {
+  allowOrigin,
+  answerPreflight,
+  bearerAppToken,
+  grantRefusal,
+} from "./shared/grant-guard.js";
 import { trackRequestActivity } from "./shared/request-activity.js";
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
@@ -48,54 +55,7 @@ const toOrigin = (value) => {
   }
 };
 
-/**
- * Wraps `response` so its body ends when `principal`'s session is revoked.
- * The host work behind it (a running turn) carries on: only this client's
- * view of it closes.
- */
-export const closableOnRevoke = (response, principal, auth) => {
-  if (!response.body) return response;
-  const reader = response.body.getReader();
-  let controller = null;
-  let untrack = () => {};
-  const finish = () => {
-    untrack();
-    untrack = () => {};
-  };
-  const stream = new ReadableStream({
-    start(streamController) {
-      controller = streamController;
-      untrack = auth.track(principal, () => {
-        finish();
-        controller.error(new Error("The session was revoked."));
-        reader.cancel("revoked").catch(() => undefined);
-      });
-    },
-    async pull(streamController) {
-      try {
-        const { done, value } = await reader.read();
-        if (done) {
-          finish();
-          streamController.close();
-        } else {
-          streamController.enqueue(value);
-        }
-      } catch (error) {
-        finish();
-        streamController.error(error);
-      }
-    },
-    cancel(reason) {
-      finish();
-      return reader.cancel(reason);
-    },
-  });
-  return new Response(stream, {
-    headers: response.headers,
-    status: response.status,
-    statusText: response.statusText,
-  });
-};
+export { closableOnRevoke };
 
 /**
  * @param {object} deps the host services, as startApiServer takes them, with
@@ -135,13 +95,23 @@ export function createRemoteApiApp(
       return c.text("Unknown host.", 421);
     }
     const origin = c.req.header("origin");
-    if (
+    const crossOrigin =
       (origin !== undefined && !allowed.includes(origin)) ||
-      c.req.header("sec-fetch-site") === "cross-site"
-    ) {
-      return c.text("Cross-origin requests are not allowed.", 403);
+      c.req.header("sec-fetch-site") === "cross-site";
+    if (crossOrigin) {
+      // A browser app's: its App token names the origin, checked once the
+      // token is known. Never a cookie.
+      const preflight = await answerPreflight(c, auth);
+      if (preflight) return preflight;
+      if (origin === undefined || !bearerAppToken(c)) {
+        return c.text("Cross-origin requests are not allowed.", 403);
+      }
+      c.set("crossOrigin", origin);
     }
     await next();
+    // Only an answer to a token its Grant let through: never a public
+    // route's, a refusal's or one for a token that is not live.
+    if (crossOrigin && c.get("originAllowed")) allowOrigin(c, origin);
     c.header("X-Content-Type-Options", "nosniff");
     c.header("Referrer-Policy", "no-referrer");
     if (c.req.path.startsWith("/api/")) c.header("Cache-Control", "no-store");
@@ -160,11 +130,14 @@ export function createRemoteApiApp(
       return;
     }
 
-    const carried = readSessionCredential(c);
+    const carried = c.get("crossOrigin")
+      ? { credential: bearerAppToken(c), via: "bearer" }
+      : readSessionCredential(c);
     const principal = carried
       ? await auth.authenticate(carried.credential)
       : null;
-    if (!principal) {
+    // An App token is a bearer token, never a cookie.
+    if (!principal || (principal.kind === "app" && carried.via === "cookie")) {
       if (carried?.via === "cookie") clearSessionCookie(c);
       return c.text("Pair this device with the host first.", 401);
     }
@@ -184,6 +157,11 @@ export function createRemoteApiApp(
         403,
       );
     }
+    const refusal = await grantRefusal(c, principal, {
+      ownOrigins: origins(),
+    });
+    if (refusal) return refusal;
+    c.set("originAllowed", true);
 
     c.set("principal", principal);
     await next();

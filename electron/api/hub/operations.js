@@ -18,11 +18,13 @@ import { hostSettingsWriteSchema } from "../host-settings-routes.js";
 /**
  * @typedef {{
  *   principal: { scopes: readonly string[] },
+ *   grant: ReturnType<typeof import("../../host/auth/grants.js").grantOf>,
  *   origin: string | null,
  *   signal?: AbortSignal,
  *   mayManage: boolean,
  *   streamEvents?: (options: { cursor: string | null, kinds: string[] | null }) => Response,
  * }} OperationContext
+ *   `grant`: what the caller's credential allows (host/auth/grants.js).
  *   `origin`: the client that asked, named in the catalog events its
  *   writes make. `mayManage`: whether the caller may manage the Host.
  *   `streamEvents`: the catalog channel as server-sent events (HTTP only).
@@ -34,6 +36,7 @@ import { hostSettingsWriteSchema } from "../host-settings-routes.js";
  *   route: import("../../shared/host-routes.js").HostRouteName,
  *   scope: string,
  *   mcp: boolean,
+ *   reach: "host" | "every" | "list" | "create" | "start" | "project" | "chat" | "run" | "approval",
  *   description: string,
  *   status?: number,
  *   input: z.ZodType,
@@ -41,7 +44,13 @@ import { hostSettingsWriteSchema } from "../host-settings-routes.js";
  *   run: (hub: ReturnType<typeof import("../../host/hub.js").createHub>, input: any, context: OperationContext) => unknown,
  * }} HubOperation
  *   `status`: the HTTP status of a success (200 when omitted). `output`:
- *   null for an Operation that answers with a stream.
+ *   null for an Operation that answers with a stream. `reach`: how the
+ *   caller's Project reach applies, checked before it runs
+ *   (api/hub/hub-routes.js): `project`, `chat`, `run` and `approval` name
+ *   one by its id, which must be in reach; `list` answers only what is in
+ *   reach; `create` and `start` may make a Project, which is the caller's;
+ *   `host` is about the Host, not any Project; `every` changes what every
+ *   Project's runs get, so only a Grant that reaches every Project may.
  */
 
 const id = z.string().trim().min(1).max(200);
@@ -144,6 +153,7 @@ export const HUB_OPERATIONS = Object.freeze([
   operation({
     name: "host.describe",
     route: "hubDescribe",
+    reach: "host",
     mcp: true,
     description:
       "Who this Host is (its id, protocol version and capabilities) and what the caller may do on it.",
@@ -151,12 +161,12 @@ export const HUB_OPERATIONS = Object.freeze([
     output: z
       .object({ grant: z.object({ scopes: z.array(z.string()) }) })
       .passthrough(),
-    run: (hub, _input, { principal }) =>
-      hub.describe({ scopes: principal.scopes }),
+    run: (hub, _input, { grant }) => hub.describe({ grant }),
   }),
   operation({
     name: "models.list",
     route: "hubModels",
+    reach: "host",
     mcp: true,
     description:
       "Each AI Provider on this Host: whether it is enabled and ready to run, and the models it offers.",
@@ -177,16 +187,18 @@ export const HUB_OPERATIONS = Object.freeze([
   operation({
     name: "projects.list",
     route: "hubProjects",
+    reach: "list",
     mcp: true,
     description:
       "The Projects on this Host. `kinds` keeps only those of the named kinds (`folder` for a folder the user picked).",
     input: z.object({ kinds: list.optional() }),
     output: z.object({ projects: z.array(project) }),
-    run: (hub, input) => hub.listProjects(input),
+    run: (hub, input, { grant }) => hub.listProjects(input, { grant }),
   }),
   operation({
     name: "projects.get",
     route: "hubProject",
+    reach: "project",
     mcp: true,
     description: "One Project by its id.",
     input: z.object({ projectId: id }),
@@ -196,16 +208,19 @@ export const HUB_OPERATIONS = Object.freeze([
   operation({
     name: "projects.create",
     route: "hubCreateProject",
+    reach: "create",
     mcp: true,
     description:
       "Creates a Project: at an existing folder (`path`, absolute on the Host; the Project already there is returned), or in a new folder the Host makes for a `kind`, with optional seed `files`. The Host makes its id.",
     input: hubProjectCreateSchema,
     output: z.object({ created: z.boolean(), project }),
-    run: (hub, input, { origin }) => hub.createProject(input, { origin }),
+    run: (hub, input, { grant, origin }) =>
+      hub.createProject(input, { grant, origin }),
   }),
   operation({
     name: "projects.update",
     route: "hubUpdateProject",
+    reach: "project",
     mcp: true,
     description:
       "Renames a Project, or changes the model its new chats start on, or its app data.",
@@ -224,6 +239,7 @@ export const HUB_OPERATIONS = Object.freeze([
   operation({
     name: "projects.remove",
     route: "hubRemoveProject",
+    reach: "project",
     mcp: false,
     description:
       "Removes a Project and its chats. A folder the Host made for it goes too; a folder the user picked stays.",
@@ -234,16 +250,18 @@ export const HUB_OPERATIONS = Object.freeze([
   operation({
     name: "chats.list",
     route: "hubChats",
+    reach: "list",
     mcp: true,
     description:
       "The chats on this Host, or in one Project. Archived chats only with `archived`.",
     input: z.object({ projectId: id.optional(), archived: flag.optional() }),
     output: z.object({ chats: z.array(chat) }),
-    run: (hub, input) => hub.listChats(input),
+    run: (hub, input, { grant }) => hub.listChats(input, { grant }),
   }),
   operation({
     name: "chats.get",
     route: "hubChat",
+    reach: "chat",
     mcp: true,
     description:
       "A chat and a page of its transcript (newest last). `before` (a message id) pages back.",
@@ -261,16 +279,19 @@ export const HUB_OPERATIONS = Object.freeze([
   operation({
     name: "chats.create",
     route: "hubCreateChat",
+    reach: "project",
     mcp: true,
     description:
       "Creates a chat in a Project, on the model and permissions the Host settles unless named.",
     input: z.object({ projectId: id, title: text.optional(), ...modelChoice }),
     output: z.object({ chat }),
-    run: (hub, input, { origin }) => hub.createChat(input, { origin }),
+    run: (hub, input, { grant, origin }) =>
+      hub.createChat(input, { grant, origin }),
   }),
   operation({
     name: "chats.remove",
     route: "hubRemoveChat",
+    reach: "chat",
     mcp: false,
     description:
       "Removes a chat, its transcript and its checkpoints. A standalone chat's folder goes with its last chat.",
@@ -281,6 +302,7 @@ export const HUB_OPERATIONS = Object.freeze([
   operation({
     name: "runs.start",
     route: "hubStartRun",
+    reach: "start",
     mcp: true,
     status: 202,
     description:
@@ -322,11 +344,13 @@ export const HUB_OPERATIONS = Object.freeze([
         { message: "Name one of chatId, projectId or project." },
       ),
     output: runReceipt,
-    run: (hub, input, { origin }) => hub.startRun(input, { origin }),
+    run: (hub, input, { grant, origin }) =>
+      hub.startRun(input, { grant, origin }),
   }),
   operation({
     name: "runs.get",
     route: "hubRun",
+    reach: "run",
     mcp: true,
     description:
       "A run: its status (queued, running, waiting on an approval, finished, failed, stopped or interrupted), the text of its reply, and the approvals it waits on. With `wait` (seconds, up to 60) the answer comes once the run ends or waits, or when the time is up.",
@@ -340,6 +364,7 @@ export const HUB_OPERATIONS = Object.freeze([
   operation({
     name: "runs.stop",
     route: "hubStopRun",
+    reach: "run",
     mcp: true,
     description: "Stops a run: a queued one never starts, a running one ends.",
     input: z.object({ runId: id }),
@@ -349,6 +374,7 @@ export const HUB_OPERATIONS = Object.freeze([
   operation({
     name: "runs.events",
     route: "hubRunEvents",
+    reach: "run",
     mcp: false,
     description:
       "A running run's events as they happen: the AI SDK UI message stream over server-sent events. Each response names its turn in `x-dream-turn-id`; send it back as `turnId` with `from`, the bytes already read, to resume that turn. 204 when its turn is not running.",
@@ -364,16 +390,18 @@ export const HUB_OPERATIONS = Object.freeze([
   operation({
     name: "approvals.list",
     route: "hubApprovals",
+    reach: "list",
     mcp: true,
     description:
       "Tool approvals waiting for an answer, each with its id, chat, tool and input; one chat's with `chatId`.",
     input: z.object({ chatId: id.optional() }),
     output: z.object({ approvals: z.array(approval) }),
-    run: (hub, input) => hub.listApprovals(input),
+    run: (hub, input, { grant }) => hub.listApprovals(input, { grant }),
   }),
   operation({
     name: "approvals.answer",
     route: "hubAnswerApproval",
+    reach: "approval",
     mcp: true,
     description:
       "Answers a tool approval by its id: `approved`, with an optional `reason`; `scope` session approves the tool for the rest of the session.",
@@ -389,6 +417,7 @@ export const HUB_OPERATIONS = Object.freeze([
   operation({
     name: "worktrees.create",
     route: "hubCreateWorktree",
+    reach: "project",
     mcp: true,
     description:
       "Creates a git worktree of a Project's repository on a new branch, from `baseRef` (the current branch by default), and its Project.",
@@ -399,11 +428,13 @@ export const HUB_OPERATIONS = Object.freeze([
         .object({ branch: z.string(), path: z.string() })
         .passthrough(),
     }),
-    run: (hub, input, { origin }) => hub.createWorktree(input, { origin }),
+    run: (hub, input, { grant, origin }) =>
+      hub.createWorktree(input, { grant, origin }),
   }),
   operation({
     name: "worktrees.finish",
     route: "hubFinishWorktree",
+    reach: "project",
     mcp: true,
     description:
       "Finishes a worktree Project: merges its branch into its base (`merge`), removes the worktree and its Project (`remove`), or both; removal follows only a merge that went through.",
@@ -421,11 +452,13 @@ export const HUB_OPERATIONS = Object.freeze([
       removal: z.unknown(),
       removed: z.boolean(),
     }),
-    run: (hub, input, { origin }) => hub.finishWorktree(input, { origin }),
+    run: (hub, input, { grant, origin }) =>
+      hub.finishWorktree(input, { grant, origin }),
   }),
   operation({
     name: "files.list",
     route: "hubFiles",
+    reach: "project",
     mcp: true,
     description:
       "Files in a Project, by path relative to it; under `directory` when named.",
@@ -440,6 +473,7 @@ export const HUB_OPERATIONS = Object.freeze([
   operation({
     name: "files.read",
     route: "hubReadFile",
+    reach: "project",
     mcp: true,
     description:
       "A text file in a Project, by its path relative to it; lines `startLine` to `endLine` when named.",
@@ -455,6 +489,7 @@ export const HUB_OPERATIONS = Object.freeze([
   operation({
     name: "files.write",
     route: "hubWriteFile",
+    reach: "project",
     mcp: true,
     description:
       "Writes a text file in a Project, by its path relative to it, creating it and its folders when new. With `expectedContent`, only when the file on disk is that.",
@@ -474,6 +509,7 @@ export const HUB_OPERATIONS = Object.freeze([
   operation({
     name: "events.subscribe",
     route: "hubEvents",
+    reach: "list",
     mcp: false,
     description:
       "Changes on this Host as server-sent events: Projects and chats changed, turns starting and ending, approvals asked. Resumes after `cursor` (or Last-Event-ID); a `reset` event means re-read what you show. `kinds` keeps only Projects of those kinds.",
@@ -483,6 +519,7 @@ export const HUB_OPERATIONS = Object.freeze([
     }),
     output: null,
     run: (_hub, input, { streamEvents }) => {
+      // The stream is narrowed to the caller's reach (hub-routes.js).
       if (!streamEvents) throw new Error("Events are served over HTTP.");
       return streamEvents({
         cursor: input.cursor ?? null,
@@ -493,6 +530,7 @@ export const HUB_OPERATIONS = Object.freeze([
   operation({
     name: "settings.get",
     route: "hubSettings",
+    reach: "host",
     mcp: true,
     description:
       "The Host's settings: run defaults, enabled models and MCP servers. Secret values only for a caller that may manage the Host.",
@@ -504,6 +542,8 @@ export const HUB_OPERATIONS = Object.freeze([
   operation({
     name: "settings.update",
     route: "hubUpdateSettings",
+    // Host settings, MCP servers included, apply to every Project's runs.
+    reach: "every",
     mcp: false,
     description:
       "Changes the Host's settings named, and replaces its MCP servers when they are sent.",

@@ -461,7 +461,10 @@ Commands:
   version     The runtime's version and update contract
   remote      Remote access: status, on [--tailscale | --cloudflare --origin url], off, check
   pair        A pairing code [--scopes view,operate,manage] [--name name]
+              (--app and the token flags: a code an app exchanges for a token)
   devices     Paired devices; revoke <id> ends one
+  token       App tokens: create [--name n] [--scopes ...] [--reach all|own|ids]
+              [--ceiling mode] [--origins ...] [--expires date], list, revoke <id>
   help        This text
 
 Options (each also an environment variable; a flag wins):
@@ -505,6 +508,12 @@ export async function runDaemonCli(
         ...hostParseArgsOptions(),
         help: { type: "boolean" },
         pair: { type: "boolean" },
+        // App tokens and app pairings (remote-cli.js).
+        app: { type: "boolean" },
+        ceiling: { type: "string" },
+        expires: { type: "string" },
+        origins: { type: "string" },
+        reach: { type: "string" },
         // Remote access commands (remote-cli.js).
         "https-port": { type: "string" },
         json: { type: "boolean" },

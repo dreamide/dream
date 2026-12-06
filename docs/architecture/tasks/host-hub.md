@@ -713,7 +713,7 @@ Remaining/deferred:
 
 ## HUB-04: App tokens and Grants
 
-Status: proposed
+Status: implemented (2026-12-05).
 
 Problem and trigger: an app has no credential of its own, every credential
 reaches every Project, and nothing bounds the agent an app starts.
@@ -748,6 +748,63 @@ HUB-03.
 Open choices: the token table's shape; how a Project records its creator;
 the command's flags; how a pairing code carries a Grant.
 
+Answers (2026-12-05):
+
+- **Tables** (migration `0019_app_tokens`): `app_tokens` (id, name, scopes,
+  reach, permission ceiling, origins, verifier, granted by, created, last
+  used, expires, revoked; JSON checks on scopes, reach and origins) and
+  `project_owners` (Project id, cascading with its Project, and the token
+  id). Both are new tables: an older Host ignores them, and an older Host
+  never sees an App token.
+- **The creator** is recorded when a token's write creates a Project: by
+  kind, with a run, or as a worktree it makes of a Project it reaches. The
+  catalog index keeps the owners, so lists, ids and events are checked
+  without a query. Delegated chats are in their parent's Project, so `own`
+  follows them with no record of their own. A Project the operator makes
+  from a token's worktree is not the token's.
+- **Where the Grant is checked.** `grantRefusal`
+  (`electron/api/shared/grant-guard.js`) on both listeners, for App tokens
+  only: the origin, the route's scope, and, for a reach that is not `all`,
+  that the route is a Hub API row. The Hub then checks each Operation's
+  `reach` (`host`, `every`, `list`, `create`, `start`, `project`, `chat`,
+  `run`, `approval`) before it runs, and filters lists by the Grant.
+  `every` is `settings.update`: Host settings, MCP servers included, reach
+  every Project's runs, so only a Grant that reaches every Project may
+  change them, or read their secrets. A worktree is a new Project, made
+  only under a Grant that may make one; finishing one changes its main
+  checkout, so its parent Project must be in reach. A request id another
+  caller is still starting a run with answers only a caller that reaches
+  that run. The Hub event
+  stream uses `grantView`. Rows with no remote scope (`local`, `public`)
+  are not found for a token.
+- **The Host socket** is refused to a token whose reach is not `all` (its
+  ticket route is not a Hub row): such an app follows changes with
+  `GET /api/v1/events`. An all-reach token's socket view is the identity.
+- **The ceiling** travels on the run's request as `grantCeiling`, set by
+  the Hub and by the chat routes from the caller's Grant (a client cannot
+  send it: the route schema strips it), and is applied when the run is
+  resolved, so a queued run, a run after a restart and a delegated task
+  (which copies its parent's request) are all capped. A token made by
+  another token takes the lower ceiling, no wider reach and no later expiry,
+  and a token pairs only apps: a device's session has no Grant to bound
+  it.
+- **Flags**: `--name`, `--scopes`, `--reach all|own|<ids>`, `--ceiling`,
+  `--origins`, `--expires`, on `dream-host token create` and
+  `dream-host pair --app`; `token list` and `token revoke <id>`.
+- **A pairing code carries a Grant** as `app` on the pairing request. The
+  code redeems on the Remote listener's pairing route to
+  `{ appToken, token }`, never a cookie.
+- **Origins**: a cross-origin request on the Remote listener is let past
+  the Host's own origin check only with a bearer App token, then refused
+  unless that token names the origin; a preflight is answered for an
+  origin some live token names. The local listener does the same for App
+  tokens. Only an answer to a token its Grant let through allows the
+  origin, never a public route's or an unknown token's, and an App token
+  sent as a cookie is refused.
+- **Revocation** closes a token's streams through `auth.track`, and a read
+  that was waiting when its token was revoked (`runs.get` with `wait`) is
+  answered 401, not with the run.
+
 Excluded: OAuth; operating-system sandboxing of agents; teams or users.
 
 Completion criteria:
@@ -767,9 +824,69 @@ Completion criteria:
 - `docs/host-service.md` documents tokens, Grants and what reach does not
   protect.
 
-Validation: not started.
+Validation: `electron/api/hub/app-token-api.test.js` runs a real Host
+with its Remote listener on a loopback port (`--remote-port`) and a fake
+Provider that answers with the permission mode it was given, and checks
+each case on both listeners: an `operate`/`own`/`auto-accept-edits` token
+makes a Project by kind with its run, which runs at `auto-accept-edits`
+when it asked for `full-access` and at `ask` when it asked for that; it
+lists only its own Projects and chats; another Project, its files, chat,
+run and run events are 404 and its secret is never in an answer; starting
+a run in, writing to, removing from, stopping in or making a worktree of
+another's work is 404, reusing another run's request id 409, a Project by
+path 403, and a `manage` token of the same reach may read the Host
+settings without their MCP secrets but not change them; the catalog route and the socket ticket are 403 and
+`/api/host-info` 404. Its event stream carries its own Project and never
+another's, live and replayed from a cursor. Another's waiting approval is
+neither listed nor answered by it. A named reach lists its Project and cannot make one, or a worktree of it. An
+all-reach `view` token reads everything and may take a socket ticket but
+not start a run. Revoking a token ends its run stream and event stream
+and leaves its waiting run to the operator. A browser token is answered
+from its origin with that origin allowed, refused from another, and a
+token naming no origin is refused from one; preflights follow the same
+rule; a real device's cookie works same-origin and is refused
+cross-origin; a token sent as a cookie is refused; a public route and an
+unknown token are never answered with the origin allowed. A paired device (native, bearer) and the launch token reach every
+Project, the catalog and the socket as before, and an all-reach `manage`
+token may not pair a device. Tokens, their Grants and the Projects they
+own survive a Host restart, with the ceiling still applied. The same file
+covers expiry, a missing or unknown token (401 on both listeners), listing without the
+secret, an app pairing redeemed to a token with no cookie, the command
+line's `token create | list | revoke` and `pair --app`, and a worktree an
+own-reach token makes being its own. `electron/api/host-routes.test.js`
+checks every Route table row against a partial and a full reach: a Hub row
+passes, any other is 403, a local or public row 404; and every Hub API
+row is an Operation with a known `reach`. `electron/host/auth/host-auth.test.js`
+covers the verifier at rest, revocation closing what the token holds,
+expiry, the defaults, refused Grants, a token never exceeding its maker's
+scope, reach, ceiling or expiry, and a token pairing only apps. `electron/api/chat/run-config.test.js` and
+`run-scheduler.test.js` show the ceiling capping a run and a delegated
+task carrying it. Device sessions and the launch token pass their existing
+tests unchanged. Settings > Connections has the token list, create and
+revoke (`app-tokens-section.tsx`); it was not exercised in a running app.
+`pnpm check` passes.
 
-Remaining/deferred: none yet.
+Remaining/deferred:
+
+- A token whose reach is `all` may use every route its scopes allow,
+  terminals and Bots included, which its ceiling does not bound: a Bot it
+  makes runs under the Bot's own permission limit. Documented in
+  `docs/host-service.md`. Bounding those would mean classifying routes and
+  socket channels by what they can run.
+- An app pairing redeems only on the Remote listener, where pairing codes
+  are entered; on this machine an app is given a token directly.
+- A token with reach `own` cannot make a Project from a folder path
+  (refused), so an app wanting an existing folder needs `all` or that
+  Project named.
+- App tokens have no idle expiry; an expiry is set at creation only.
+- A `runs.get` that waits is answered 401 once its token is revoked, but
+  only when the wait ends (up to 60 seconds); it is not cut short.
+- Not shown end to end: an all-reach token's WebSocket on the Host socket
+  (its view is the identity, and the socket's own tests cover the rest),
+  and an own-reach token following a delegated chat (it is in the same
+  Project, which the Hub checks).
+- The launch token is compared with `===` on the local listener, as
+  before this change.
 
 ## HUB-05: The MCP binding
 
@@ -1085,11 +1202,11 @@ Not candidates. Each needs its own specification.
 ## Recovery
 
 Task: docs/architecture/tasks/host-hub.md
-Status: HUB-01 to HUB-03 implemented; decisions D1 to D9 confirmed
-2026-12-05; next candidate HUB-04
-Remaining: every criterion of HUB-04 to HUB-12; HUB-02's deferred remote
-host settings; HUB-03's deferred items
-Validation: HUB-01 to HUB-03 as recorded under them; `pnpm check` passed
+Status: HUB-01 to HUB-04 implemented; decisions D1 to D9 confirmed
+2026-12-05; next candidate HUB-05
+Remaining: every criterion of HUB-05 to HUB-12; the deferred items under
+HUB-02, HUB-03 and HUB-04
+Validation: HUB-01 to HUB-04 as recorded under them; `pnpm check` passed
 Constraints: the Host handles all complexity of models, skills, worktrees,
 MCP and remote access; a new app or workflow points at the Host and writes
 none of it; the communication and auth model must be concrete

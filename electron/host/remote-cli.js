@@ -15,8 +15,18 @@
 //                                    a pairing code: entered with this
 //                                    host's address on the other computer,
 //                                    it pairs it at once
+//   pair --app [grant flags]         a pairing code an app exchanges for
+//                                    an App token with that Grant
 //   devices                          paired devices
 //   revoke <sessionId>               end a device's access
+//   token create [grant flags]       an App token, printed once
+//   token list                       App tokens
+//   token revoke <tokenId>           end an App token, closing its streams
+//
+// Grant flags (host/auth/grants.js): --name, --scopes view,operate,
+// --reach all|own|<projectId,...>, --ceiling ask|auto-accept-edits|
+// full-access, --origins https://app.example.com,..., --expires <ISO date>.
+// Left out, a token gets operate, its own Projects and auto-accept-edits.
 //
 // `--json` prints the host's answer as one JSON line instead.
 
@@ -25,6 +35,52 @@ import { HOST_ROUTES } from "../shared/host-routes.js";
 import { readRemoteAccess } from "../shared/remote-access-view.js";
 
 const SCOPES = new Set(["view", "operate", "manage"]);
+
+/** The scopes a flag names, or null when it names one that is not. */
+const scopesOf = (value, fallback) => {
+  const scopes = String(value ?? fallback)
+    .split(",")
+    .map((scope) => scope.trim())
+    .filter(Boolean);
+  return scopes.length > 0 && scopes.every((scope) => SCOPES.has(scope))
+    ? scopes
+    : null;
+};
+
+/** An App token's Grant, from the Grant flags; only what was given. */
+const grantFlags = (values) => ({
+  ...(values.name ? { name: values.name } : {}),
+  ...(values.ceiling ? { ceiling: values.ceiling } : {}),
+  ...(values.expires ? { expiresAt: values.expires } : {}),
+  ...(values.origins
+    ? {
+        origins: String(values.origins)
+          .split(",")
+          .map((origin) => origin.trim())
+          .filter(Boolean),
+      }
+    : {}),
+  ...(values.reach
+    ? {
+        reach:
+          values.reach === "all" || values.reach === "own"
+            ? values.reach
+            : String(values.reach)
+                .split(",")
+                .map((id) => id.trim())
+                .filter(Boolean),
+      }
+    : {}),
+});
+
+/** One line about an App token. */
+const describeToken = (token) => {
+  const reach =
+    token.reach.mode === "projects"
+      ? token.reach.projectIds.join(",")
+      : token.reach.mode;
+  return `${token.id}  “${token.name}”  ${token.scopes.join(",")}  reach ${reach}  ceiling ${token.ceiling}${token.origins.length ? `  origins ${token.origins.join(",")}` : ""}  last used ${token.lastUsedAt ?? "never"}${token.expiresAt ? `  expires ${token.expiresAt}` : ""}`;
+};
 
 /** The running daemon's local API, as a caller. */
 const connect =
@@ -184,17 +240,18 @@ export async function runRemoteCommand({
     }
 
     case "pair": {
-      const scopes = String(values.scopes ?? "view,operate")
-        .split(",")
-        .map((scope) => scope.trim())
-        .filter(Boolean);
-      if (scopes.length === 0 || scopes.some((scope) => !SCOPES.has(scope))) {
+      const scopes = scopesOf(values.scopes, "view,operate");
+      if (!scopes) {
         print("--scopes takes view, operate and manage, comma separated.");
         return 2;
       }
       const access = await call(HOST_ROUTES.remoteAccess);
+      const { name: appName, ...appGrant } = grantFlags(values);
       const pairing = await call(HOST_ROUTES.remotePairingCreate, {
-        ...(values.name ? { deviceName: values.name } : {}),
+        ...(values.name && !values.app ? { deviceName: values.name } : {}),
+        ...(values.app
+          ? { app: { ...appGrant, ...(appName ? { name: appName } : {}) } }
+          : {}),
         scopes,
       });
       // Only a verified public address is offered as where to pair.
@@ -209,6 +266,51 @@ export async function runRemoteCommand({
       );
       show({ ...pairing, address }, lines);
       return 0;
+    }
+
+    case "token": {
+      const action = args[0] ?? "list";
+      if (action === "create") {
+        const scopes = values.scopes ? scopesOf(values.scopes) : undefined;
+        if (scopes === null) {
+          print("--scopes takes view, operate and manage, comma separated.");
+          return 2;
+        }
+        const created = await call(HOST_ROUTES.appTokenCreate, {
+          ...grantFlags(values),
+          ...(scopes ? { scopes } : {}),
+        });
+        show(created, [
+          `App token: ${created.token}`,
+          describeToken(created.appToken),
+          "It is shown once: keep it where the app reads it.",
+        ]);
+        return 0;
+      }
+      if (action === "list") {
+        const { tokens } = await call(HOST_ROUTES.appTokens);
+        const live = tokens.filter(
+          (token) =>
+            !token.revokedAt &&
+            !(token.expiresAt && Date.parse(token.expiresAt) <= Date.now()),
+        );
+        show(
+          tokens,
+          live.length === 0 ? ["No App token."] : live.map(describeToken),
+        );
+        return 0;
+      }
+      if (action === "revoke" && args[1]) {
+        const { appToken } = await call(HOST_ROUTES.appTokenRevoke, {
+          tokenId: args[1],
+        });
+        show(appToken, [`Revoked “${appToken.name}”.`]);
+        return 0;
+      }
+      print(
+        "Usage: dream-host token create [--name n] [--scopes ...] [--reach all|own|ids] [--ceiling mode] [--origins ...] [--expires date] | list | revoke <tokenId>",
+      );
+      return 2;
     }
 
     case "devices": {
@@ -249,4 +351,5 @@ export const REMOTE_COMMANDS = Object.freeze([
   "pair",
   "devices",
   "revoke",
+  "token",
 ]);

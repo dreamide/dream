@@ -143,6 +143,8 @@ import type {
   providerUsageLimitsRequestSchema,
 } from "../../electron/api/providers/schemas.js";
 import type {
+  appTokenCreateRequestSchema,
+  appTokenRevokeRequestSchema,
   remoteAccessEnableSchema,
   remotePairingCreateRequestSchema,
   remoteSessionRevokeRequestSchema,
@@ -270,6 +272,27 @@ export interface RemoteDeviceSession {
   createdAt: string;
   lastUsedAt: string;
   expiresAt: string;
+  revokedAt: string | null;
+}
+
+/** How far an App token reaches: every Project, its own, or named ones. */
+export type AppTokenReach =
+  | { mode: "all" }
+  | { mode: "own" }
+  | { mode: "projects"; projectIds: string[] };
+
+/** An App token as its host describes it (never its secret). */
+export interface AppTokenRecord {
+  id: string;
+  name: string;
+  scopes: string[];
+  reach: AppTokenReach;
+  ceiling: "ask" | "auto-accept-edits" | "full-access";
+  origins: string[];
+  grantedBy: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+  expiresAt: string | null;
   revokedAt: string | null;
 }
 
@@ -990,6 +1013,17 @@ export const API_ROUTES = {
     Input<typeof remoteSessionRevokeRequestSchema>,
     { session: RemoteDeviceSession }
   >("remoteSessionRevoke"),
+  appTokens: route<Record<string, never>, { tokens: AppTokenRecord[] }>(
+    "appTokens",
+  ),
+  appTokenCreate: route<
+    Input<typeof appTokenCreateRequestSchema>,
+    { appToken: AppTokenRecord; token: string }
+  >("appTokenCreate"),
+  appTokenRevoke: route<
+    Input<typeof appTokenRevokeRequestSchema>,
+    { appToken: AppTokenRecord }
+  >("appTokenRevoke"),
 
   // The host socket (live traffic: terminals, catalog events)
   hostSocketTicket: route<

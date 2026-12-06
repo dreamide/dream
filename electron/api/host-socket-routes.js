@@ -14,9 +14,10 @@
 // those (host/catalog-view.js). A client that names none gets the kinds
 // every client released before kinds expects.
 import { z } from "zod";
+import { grantOf } from "../host/auth/grants.js";
 import { LOCAL_PRINCIPAL } from "../host/auth/host-auth.js";
 import { allowsSocketMessage } from "../host/auth/route-policy.js";
-import { kindsView } from "../host/catalog-view.js";
+import { grantView, kindsView } from "../host/catalog-view.js";
 import { HOST_ROUTES } from "../shared/host-routes.js";
 import { isClientKind } from "../shared/project-kinds.js";
 import { handleJsonRoute } from "./shared/json-route.js";
@@ -76,7 +77,11 @@ export function registerHostSocketRoutes(
         return c.text("Unauthorized", 401);
       }
       c.set("socketPrincipal", principal);
-      c.set("socketView", kindsView(redeemed.kinds));
+      // An App token's socket carries only what its Grant reaches.
+      c.set(
+        "socketView",
+        grantView(kindsView(redeemed.kinds), grantOf(principal)),
+      );
       return next();
     },
     upgradeWebSocket((c) => {

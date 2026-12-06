@@ -179,8 +179,9 @@ up to 60 seconds for it to end (`runs.get`), and answers with its status
 **Events** (`events.subscribe`) are the catalog channel as server-sent
 events, each with its `epoch:seq` cursor as its id, resumed from a cursor or
 `Last-Event-ID`. The local listener takes the launch token in its own
-header or as a bearer token. A Host that has them says `hub-api` among its
-capabilities.
+header or as a bearer token, and both listeners an App token, under its
+Grant: each Operation names what it reaches (`reach`), checked before it
+runs. A Host that has them says `hub-api` among its capabilities.
 
 **Chat housekeeping** (`electron/host/chat-housekeeping.js`) is the chat
 work the Host finishes itself, whichever client started the run: a new
@@ -788,13 +789,48 @@ the save queue. A session expires after 30 days unused. Renewing it never
 changes the credential. Revoking it closes its sockets and streams at once.
 Socket tickets are bound to the principal that asked for them.
 
+## App token
+
+An app's own credential on one host (`electron/host/auth/host-auth.js`,
+stored by `app-token-store.js`): `dapp.<id>.<secret>`, sent as a bearer
+token to either listener. Made by the local operator or a `manage` caller,
+with `dream-host token create`, in Settings > Connections, or by an
+**app pairing**: a pairing code made with a Grant, which the app exchanges
+for its token instead of a session. The host keeps only a verifier, records
+its last use, and ends it on revocation or at its optional expiry, closing
+its streams and sockets at once. A token made by another token gets no
+more scope, reach or ceiling than its maker and does not outlive it; a
+token may pair apps, never a device.
+
+## Grant
+
+What a principal may do (`electron/host/auth/grants.js`): its **scopes**,
+its **Project reach** and its **permission ceiling**. The launch token and
+a Device session reach every Project with no ceiling; an App token carries
+its own. **Project reach** is `all`, `own` (the Projects its token created,
+recorded in `project_owners`, and the worktrees it makes of them; their
+chats, delegated tasks included, are inside them) or named Projects.
+Outside its reach a Project does not exist to the caller: the Hub refuses
+it as not found and leaves it out of lists, and the catalog channel's view
+(`grantView`, `electron/host/catalog-view.js`) drops its events. A token
+whose reach is not `all` may call only the Hub API; every other route takes
+folders by path, and the routes for this machine alone are not found
+(`electron/api/shared/grant-guard.js`, the one check both listeners run). The
+**permission ceiling** is the most a run it starts may do: a request carries
+it as `grantCeiling`, and resolving the run (`electron/api/chat/run-config.js`)
+caps its permission mode to it, delegated tasks included, as a Bot's
+permission limit caps a Bot's. Reach is not a sandbox: an agent runs as the
+host's user, and the ceiling is what bounds it. An App token may also name
+**origins**: browser pages there may use it, bearer only.
+
 ## Remote listener
 
 The host's second HTTP listener, for paired devices (`electron/api/remote-app.js`).
 It calls the same host services as the local listener. It checks the Host
 header and the Origin, authenticates the session, and enforces the route
 policy (`electron/host/auth/route-policy.js`), which gives every served
-route the scope its route table row names. It refuses to start while any
+route the scope its route table row names, and an App token's Grant. A
+cross-origin request is accepted only with an App token naming its origin. It refuses to start while any
 registered route lacks a scope or a public row.
 Host-info, the agents' MCP endpoints, the window's browser tools and the
 desktop's SSH proxy are never registered on it. It binds to loopback by

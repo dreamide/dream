@@ -49,6 +49,13 @@ import { registerMcpServerRoutes } from "./mcp-server-routes.js";
 import { registerProjectGitRoutes } from "./project-git-routes.js";
 import { registerProviderRoutes } from "./provider-routes.js";
 import { registerRemoteAccessRoutes } from "./remote-access-routes.js";
+import { closableOnRevoke } from "./shared/closable-on-revoke.js";
+import {
+  allowOrigin,
+  answerPreflight,
+  bearerAppToken,
+  grantRefusal,
+} from "./shared/grant-guard.js";
 import { registerRoute } from "./shared/register-route.js";
 import { trackRequestActivity } from "./shared/request-activity.js";
 import { API_SESSION_TOKEN_HEADER } from "./shared/session-token.js";
@@ -201,7 +208,7 @@ export function serveApp(app, { hostname, port, onListening }) {
 // ---------------------------------------------------------------------------
 
 function createApiApp(deps) {
-  const { activity, apiToken, delegation } = deps;
+  const { activity, apiToken, auth, delegation } = deps;
   if (!apiToken) {
     throw new Error("API session token is required to start the API server.");
   }
@@ -221,17 +228,35 @@ function createApiApp(deps) {
     }
 
     // The launch token, in its own header or as a bearer token (what an
-    // app or `curl` sends).
+    // app or `curl` sends), is this machine's own operator: every scope.
     if (
-      c.req.header(API_SESSION_TOKEN_HEADER) !== apiToken &&
-      c.req.header("authorization") !== `Bearer ${apiToken}`
+      c.req.header(API_SESSION_TOKEN_HEADER) === apiToken ||
+      c.req.header("authorization") === `Bearer ${apiToken}`
     ) {
-      return c.text("Unauthorized", 401);
+      c.set("principal", LOCAL_PRINCIPAL);
+      await next();
+      return;
     }
 
-    // The launch token is this machine's own operator: every scope.
-    c.set("principal", LOCAL_PRINCIPAL);
-    await next();
+    // An App token acts under its Grant (shared/grant-guard.js), and a
+    // browser app's preflight is answered for the origins tokens name.
+    if (auth) {
+      const preflight = await answerPreflight(c, auth);
+      if (preflight) return preflight;
+      const credential = bearerAppToken(c);
+      const principal = credential ? await auth.authenticate(credential) : null;
+      if (principal) {
+        const refusal = await grantRefusal(c, principal);
+        if (refusal) return refusal;
+        c.set("principal", principal);
+        await next();
+        const origin = c.req.header("origin");
+        if (origin !== undefined) allowOrigin(c, origin);
+        c.res = closableOnRevoke(c.res, principal, auth);
+        return;
+      }
+    }
+    return c.text("Unauthorized", 401);
   });
 
   if (activity) {

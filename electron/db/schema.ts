@@ -382,6 +382,42 @@ export const deviceSessions = sqliteTable(
   ],
 );
 
+// An App token on this host (electron/host/auth/): a credential an operator
+// gives an app or workflow, with the Grant it carries. Only a verifier of
+// its secret is stored; the bearer secret never is.
+export const appTokens = sqliteTable(
+  "app_tokens",
+  {
+    id: text("id").primaryKey(),
+    name: text("name").notNull(),
+    scopes: text("scopes").notNull(),
+    reach: text("reach").notNull(),
+    permissionCeiling: text("permission_ceiling").notNull(),
+    origins: text("origins").default("[]").notNull(),
+    verifier: text("verifier").notNull(),
+    grantedBy: text("granted_by").notNull(),
+    createdAt: text("created_at").notNull(),
+    lastUsedAt: text("last_used_at"),
+    expiresAt: text("expires_at"),
+    revokedAt: text("revoked_at"),
+  },
+  (table) => [
+    check("app_tokens_scopes_json", sql`json_valid(${table.scopes})`),
+    check("app_tokens_reach_json", sql`json_valid(${table.reach})`),
+    check("app_tokens_origins_json", sql`json_valid(${table.origins})`),
+  ],
+);
+
+// The App token that created a Project, for a Grant whose reach is its own
+// Projects. Kept apart from the Project's row, which every client reads.
+export const projectOwners = sqliteTable("project_owners", {
+  projectId: text("project_id")
+    .primaryKey()
+    .references(() => projects.id, { onDelete: "cascade" }),
+  appTokenId: text("app_token_id").notNull(),
+  createdAt: text("created_at").notNull(),
+});
+
 // The Host's own settings: run defaults every client shares. One row per
 // setting, its value as JSON (host/host-settings-store.js).
 export const hostSettings = sqliteTable(

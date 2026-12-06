@@ -92,6 +92,24 @@ export const requiredScope = async (c) => {
   return typeof entry.policy === "function" ? entry.policy(c) : entry.policy;
 };
 
+const hubRoutes = rows
+  .filter((route) => route.hub)
+  .map((route) => ({ matches: compile(route.path), method: route.method }));
+
+/**
+ * Whether a request is to a Hub API row (`hub: true`): the only routes a
+ * Grant that reaches some Projects may call, since each checks what it
+ * names against the reach. Every other route reaches any Project, or the
+ * Host's whole filesystem, by path.
+ * @param {import("hono").Context} c
+ */
+export const isHubRequest = (c) => {
+  const method = c.req.method === "HEAD" ? "GET" : c.req.method;
+  return hubRoutes.some(
+    (route) => route.method === method && route.matches.test(c.req.path),
+  );
+};
+
 /**
  * Throws unless every route `app` serves (besides its middleware) has a
  * policy or is public: no route reaches remote clients by default.

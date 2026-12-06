@@ -137,8 +137,55 @@ curl -s -H "Authorization: Bearer $TOKEN" \
 
 A run's `requestId`, when you send one, makes a repeated call start it once.
 `GET /api/v1/events` streams changes as server-sent events. The operations
-and their inputs are in `electron/api/hub/operations.js`. This token is the
-host's own and can do everything; tokens for apps come later.
+and their inputs are in `electron/api/hub/operations.js`. That token is the
+host's own and can do everything. Give an app an App token instead.
+
+### App tokens
+
+An App token is an app's own credential. Make one while the host runs, or
+in Settings > Connections:
+
+```sh
+dream-host token create --name "Notes app"   # printed once: dapp.<id>.<secret>
+dream-host token list
+dream-host token revoke <tokenId>             # at once; its open streams close
+dream-host pair --app --name "Notes app"      # a code the app exchanges for one
+```
+
+The app sends it as `Authorization: Bearer dapp.…` to the local port, or,
+with remote access on, to the host's address. The host keeps only a
+verifier of it. Each token carries a Grant, set by these flags:
+
+- `--scopes view,operate,manage`: what it may do, as a paired device's
+  access. Default `view,operate`.
+- `--reach own|all|<projectId,...>`: which Projects exist to it. `own`, the
+  default, is the Projects it creates (by kind: `{"project":{"kind":…}}`)
+  and the worktrees it makes of them; their chats, delegated tasks
+  included, are in them. Every other Project is not listed, not found and
+  sends it no events. A token that names Projects reaches those and cannot
+  make one.
+- `--ceiling ask|auto-accept-edits|full-access`: the most a run it starts
+  may do, whatever the run asks for, delegated tasks included. Default
+  `auto-accept-edits`.
+- `--origins https://app.example.com,...`: web pages at these origins may
+  use it from a browser, with the bearer token only (never a cookie). None
+  by default.
+- `--expires <ISO date>`: when it stops working. None by default.
+
+A token that reaches only some Projects may call only the Hub API
+(`/api/v1/`). The rest of the API takes any folder by path, so it needs
+`--reach all`; the routes for this machine alone (such as `/api/host-info`)
+answer no token. Live updates come from `GET /api/v1/events`, not the host
+socket.
+
+What reach does not protect: it limits what the API does for a token. It is
+not a sandbox. The agent a run starts still runs as the host's user and can
+read and write what that user can; the ceiling is what bounds it. A token
+with `full-access` can therefore reach anything on the machine through its
+agent, whatever its reach. Give an app the lowest ceiling it can work with.
+A token with `--reach all` can also use the rest of the API, terminals and
+Bots included, which no ceiling bounds: give it only to an app you would
+trust with full access.
 
 ## Always-on bots
 

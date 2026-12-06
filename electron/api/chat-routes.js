@@ -1,5 +1,6 @@
 import { promises as fs } from "node:fs";
 import { z } from "zod";
+import { grantOf } from "../host/auth/grants.js";
 import { readBotContext } from "../host/bot-context.js";
 import { capBotPermission } from "../host/bots.js";
 import { restoreChatFolder } from "../host/chat-folders.js";
@@ -82,6 +83,18 @@ const validateProjectPath = async (projectPath) => {
 };
 
 /**
+ * `request` with the permission ceiling of the caller's Grant
+ * (host/auth/grants.js), which run configuration caps its mode by. The
+ * schemas drop a `grantCeiling` a client sent.
+ * @param {import("hono").Context} c
+ * @param {Record<string, any>} request
+ */
+const withCeiling = (c, request) => {
+  const { ceiling } = grantOf(c.get("principal") ?? null);
+  return ceiling ? { ...request, grantCeiling: ceiling } : request;
+};
+
+/**
  * @param {import("hono").Hono} app
  * @param {{
  *   catalog?: ReturnType<typeof import("../host/catalog.js").createHostCatalog>,
@@ -105,7 +118,7 @@ export const registerChatRoutes = (
   if (scheduler) {
     registerRoute(app, HOST_ROUTES.submitChat, (c) =>
       handleJsonRoute(c, chatSubmitRequestSchema, (data) =>
-        scheduler.submit(data),
+        scheduler.submit(withCeiling(c, data)),
       ),
     );
     registerRoute(app, HOST_ROUTES.chatQueue, (c) =>
@@ -195,8 +208,9 @@ export const registerChatRoutes = (
       })
     )
       return c.text("A bot's chats are sent through its run queue.", 409);
+    const request = withCeiling(c, parsed.data);
     const run = (signal) =>
-      executeChatRequest(parsed.data, { catalog, runConfig, signal });
+      executeChatRequest(request, { catalog, runConfig, signal });
     if (!resolvedChatId) return run(c.req.raw.signal);
     try {
       return await turns.start({ chatId: resolvedChatId, run });

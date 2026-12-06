@@ -35,7 +35,32 @@ export const remotePairCodeRequestSchema = z.object({
   ...deviceFields,
   code: z.string().min(1).max(32),
 });
+/**
+ * The Grant an App token is made with (host/auth/grants.js); anything left
+ * out takes the default: `operate`, its own Projects, `auto-accept-edits`.
+ */
+const appGrantFields = {
+  ceiling: z.enum(["ask", "auto-accept-edits", "full-access"]).optional(),
+  expiresAt: z.string().max(64).nullable().optional(),
+  name: z.string().max(200).optional(),
+  origins: z.array(z.string().max(500)).max(20).optional(),
+  reach: z
+    .union([
+      z.enum(["all", "own"]),
+      z.array(z.string().min(1).max(200)).min(1).max(100),
+    ])
+    .optional(),
+};
+export const appTokenCreateRequestSchema = z.object({
+  ...appGrantFields,
+  scopes: z.array(z.enum(SCOPES)).min(1).optional(),
+});
+export const appTokenRevokeRequestSchema = z.object({
+  tokenId: z.string().min(1).max(100),
+});
 export const remotePairingCreateRequestSchema = z.object({
+  /** A pairing for an app: its code redeems for an App token. */
+  app: z.object(appGrantFields).optional(),
   deviceName: z.string().max(200).optional(),
   scopes: z.array(z.enum(SCOPES)).min(1).default(["view", "operate"]),
 });
@@ -72,7 +97,12 @@ const clearSessionCookie = (c) =>
  * What a client is told about its new session: a web client gets the
  * cookie and only the session's description; a native one its token.
  */
-const deliverSession = (c, clientKind, { session, token }) => {
+const deliverSession = (c, clientKind, redeemed) => {
+  // An app's pairing: its token goes to the caller, never into a cookie.
+  if (redeemed.kind === "app") {
+    return { appToken: redeemed.appToken, token: redeemed.token };
+  }
+  const { session, token } = redeemed;
   if (clientKind === "native") return { session, token };
   setSessionCookie(c, token);
   return { session };
@@ -222,6 +252,31 @@ export function registerRemoteAccessRoutes(
           sessions: await auth.listSessions(principalOf(c)),
         })),
       { missingBody: {} },
+    ),
+  );
+
+  // App tokens: made, listed and revoked by a manager.
+  registerRoute(app, HOST_ROUTES.appTokens, (c) =>
+    handleJsonRoute(
+      c,
+      emptyRequestSchema,
+      () =>
+        authorized(async () => ({
+          tokens: await auth.listAppTokens(principalOf(c)),
+        })),
+      { missingBody: {} },
+    ),
+  );
+  registerRoute(app, HOST_ROUTES.appTokenCreate, (c) =>
+    handleJsonRoute(c, appTokenCreateRequestSchema, (data) =>
+      authorized(() => auth.createAppToken(principalOf(c), data)),
+    ),
+  );
+  registerRoute(app, HOST_ROUTES.appTokenRevoke, (c) =>
+    handleJsonRoute(c, appTokenRevokeRequestSchema, ({ tokenId }) =>
+      authorized(async () => ({
+        appToken: await auth.revokeAppToken(principalOf(c), tokenId),
+      })),
     ),
   );
 
