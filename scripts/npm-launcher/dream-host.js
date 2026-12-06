@@ -1,6 +1,6 @@
 // `npx dream-host <command>`: the npm package `dream-host`, a launcher with
 // no dependencies. It installs the host runtime of its own version for this
-// machine (scripts/build-host-runtime.mjs builds it; each GitHub release
+// machine (packages/host/scripts/build-runtime.mjs builds it; each GitHub release
 // carries one per platform and their SHA256SUMS), then runs it with the
 // arguments given:
 //
@@ -124,7 +124,7 @@ const download = async (fetchImpl, url) => {
  */
 export async function installRuntime({
   version,
-  baseUrl = `${RELEASES_URL}/v${version}`,
+  baseUrl = `${RELEASES_URL}/host-v${version}`,
   root = runtimeRoot(),
   platform = process.platform,
   arch = process.arch,

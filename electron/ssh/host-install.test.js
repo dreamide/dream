@@ -16,9 +16,9 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { runDaemonCli } from "@dream/host";
 import getPort from "get-port";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { runDaemonCli } from "../host/daemon.js";
 import { buildInstallScript, INSTALL_EXIT } from "./host-install.js";
 import { createSshHostConnection } from "./ssh-host-connection.js";
 

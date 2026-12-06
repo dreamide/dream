@@ -1,4 +1,4 @@
-// Installing the host runtime on an SSH host (scripts/build-host-runtime.mjs
+// Installing the host runtime on an SSH host (packages/host/scripts/build-runtime.mjs
 // builds it; the release workflow publishes it with SHA256SUMS). Installed
 // per version under ~/.dream/host/versions/<version>/, so a new version
 // installs beside the one a running daemon uses:
@@ -20,6 +20,14 @@ import { quoteShellWord } from "./ssh-args.js";
 
 export const RUNTIME_RELEASES_URL =
   "https://github.com/dreamide/dream/releases/download";
+
+/**
+ * Where a Host version's runtimes, SHA256SUMS and installers are: its own
+ * release, `host-v<version>`, published once whichever desktop releases
+ * ship it.
+ */
+export const runtimeReleaseUrl = (version) =>
+  `${RUNTIME_RELEASES_URL}/host-v${version}`;
 
 /**
  * The runtime version a development build of Dream uses: nothing is
@@ -85,7 +93,7 @@ export const parsePlatform = (output) => {
  */
 export const buildInstallScript = ({
   version,
-  baseUrl = `${RUNTIME_RELEASES_URL}/v${version}`,
+  baseUrl = runtimeReleaseUrl(version),
   uploaded = null,
 }) => `set -eu
 version=${quoteShellWord(version)}
@@ -169,7 +177,7 @@ export async function downloadRuntimeArchive({
   os,
   arch,
   cacheDirectory,
-  baseUrl = `${RUNTIME_RELEASES_URL}/v${version}`,
+  baseUrl = runtimeReleaseUrl(version),
   fetchImpl = (...args) => fetch(...args),
 }) {
   if (version === DEV_RUNTIME_VERSION) {

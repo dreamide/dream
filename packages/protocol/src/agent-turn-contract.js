@@ -63,7 +63,7 @@ export const readAgentTurnEnding = (value) => {
  * @property {string} [orchestrationToolSet] Which ones, by name (`orchestrationToolSet`).
  * @property {{ strategy: "resumed" | "delta" | "native-fork" | "reconstructed", afterMessageId?: string, sourceMessageId?: string, reason?: string }} [contextTransfer]
  *   How the turn started on its provider's side, as the adapter reported it
- *   (electron/api/chat/provider-session.js). Absent on a chat's first turn.
+ *   (packages/host/src/api/chat/provider-session.js). Absent on a chat's first turn.
  * @property {ProjectReference[]} [projectReferences]
  * @property {string} [reasoningEffort]
  * @property {string} [reasoningLabel]

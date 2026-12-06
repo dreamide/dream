@@ -3,7 +3,7 @@
  *
  * Every API request goes to the local API. A request for a project on an
  * SSH host goes to `/api/hosts/<hostId>/...`, which the local API forwards
- * over that host's connection (electron/api/host-proxy-routes.js). Callers
+ * over that host's connection (packages/host/src/api/host-proxy-routes.js). Callers
  * do not name the host: the request already names its project (by id, by
  * a chat of it, or by path), and the resolver the store registers maps that
  * to the project's host. A caller that does know (the catalog, per host)

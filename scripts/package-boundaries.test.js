@@ -4,10 +4,11 @@
 //   unchanged: no Node built-in, no DOM or Node global, no React, nothing
 //   from the repository outside itself, and no package it does not declare.
 // - The renderer (src/) reaches a Host only through the Protocol: nothing it
-//   ships imports from electron/. Tests that start a Host may.
-// - The Host loads no client's or desktop's code: nothing in its import
-//   graph is the desktop's shared code, the renderer, or the desktop's own
-//   modules, except the one edge named in HOST_ALLOWED_EDGES.
+//   ships imports from electron/ or the Host package. Tests that start a
+//   Host may, through the Host's public entries.
+// - The Host (packages/host) loads nothing but itself, the Protocol and the
+//   packages it declares, none of them a renderer's or Electron's; the
+//   desktop and the renderer reach it only through its public entries.
 import fs from "node:fs";
 import { builtinModules } from "node:module";
 import path from "node:path";
@@ -19,6 +20,7 @@ const rel = (file) => path.relative(root, file).split(path.sep).join("/");
 
 const PACKAGE_DIRS = {
   "@dream/desktop-shared": path.join(root, "packages/desktop-shared/src"),
+  "@dream/host": path.join(root, "packages/host/src"),
   "@dream/protocol": path.join(root, "packages/protocol/src"),
 };
 
@@ -232,14 +234,18 @@ describe("the desktop's shared code", () => {
 });
 
 describe("the renderer", () => {
-  test("imports nothing from electron/ outside a test", () => {
+  test("imports nothing from electron/ or the Host outside a test", () => {
     const electron = path.join(root, "electron");
+    const host = path.join(root, "packages", "host");
     const problems = [];
     for (const file of sourceFiles(path.join(root, "src"))) {
       const { runtime, types } = importsOf(file);
       for (const specifier of [...runtime, ...types]) {
         const target = resolveImport(file, specifier);
-        if (target?.startsWith(`${electron}${path.sep}`))
+        if (
+          target?.startsWith(`${electron}${path.sep}`) ||
+          target?.startsWith(`${host}${path.sep}`)
+        )
           problems.push(`${rel(file)}: ${specifier}`);
       }
     }
@@ -247,55 +253,39 @@ describe("the renderer", () => {
   });
 });
 
-/**
- * Edges into code that is not the Host's that the Host still has, each
- * with the reason. The shared database module holds the desktop's
- * workspace rows beside the Host's catalog, and opening a database imports
- * a legacy app-state blob through the workspace codec; it goes when the
- * storage engine knows no tables.
- */
-const HOST_ALLOWED_EDGES = [
-  [
-    "electron/persisted-state.js",
-    "packages/desktop-shared/src/persisted-state-codec.js",
-  ],
-];
-
 /** The Host's entry points: its process, in-process start, and workers. */
 const HOST_ENTRIES = [
-  "electron/host/dream-host.js",
-  "electron/host/index.js",
-  "electron/persisted-state-worker.js",
-  "electron/persisted-state-read-worker.js",
+  "packages/host/src/host/dream-host.js",
+  "packages/host/src/index.js",
+  "packages/host/src/state.js",
+  "packages/host/src/storage/index.js",
+  "packages/host/src/host/catalog-save-worker.js",
+  "packages/host/src/host/catalog-read-worker.js",
 ];
 
-/**
- * The modules at the top of electron/ the Host uses; the others there are
- * the desktop's. One the Host comes to need is added here on purpose.
- */
-const HOST_TOP_LEVEL = new Set(
-  [
-    "persisted-state.js",
-    "persisted-state-read-worker.js",
-    "persisted-state-worker.js",
-    "process-sessions.js",
-    "process-tree.js",
-    "state-read-pool.js",
-    "state-save-queue.js",
-    "state-writes.js",
-    "terminal-output.js",
-    "terminal-shells.js",
-  ].map((name) => `electron/${name}`),
-);
-
-/** Code that is not the Host's: a client's, or the desktop's own. */
-const isNotHost = (file) =>
-  /^(src|packages\/desktop-shared)\//.test(file) ||
-  /^electron\/(connections|ssh)\//.test(file) ||
-  (/^electron\/[^/]+$/.test(file) && !HOST_TOP_LEVEL.has(file));
+/** The public entries of @dream/host, as its `exports` map has them. */
+const HOST_PUBLIC = new Set([
+  "@dream/host",
+  "@dream/host/state",
+  "@dream/host/storage",
+]);
 
 describe("the Host", () => {
-  test("loads no client's or desktop's code", () => {
+  const dir = PACKAGE_DIRS["@dream/host"];
+  const protocol = PACKAGE_DIRS["@dream/protocol"];
+  const manifest = JSON.parse(
+    fs.readFileSync(path.join(dir, "..", "package.json"), "utf8"),
+  );
+  const declared = new Set(Object.keys(manifest.dependencies ?? {}));
+  const protocolDeclared = new Set(
+    Object.keys(
+      JSON.parse(
+        fs.readFileSync(path.join(protocol, "..", "package.json"), "utf8"),
+      ).dependencies ?? {},
+    ),
+  );
+
+  test("loads nothing but itself, the Protocol and the packages it declares", () => {
     const seen = new Set();
     const problems = [];
     const stack = HOST_ENTRIES.map((entry) => path.join(root, entry));
@@ -304,28 +294,70 @@ describe("the Host", () => {
       if (seen.has(file)) continue;
       seen.add(file);
       for (const specifier of importsOf(file).runtime) {
-        if (specifier === "electron") {
-          problems.push(`${rel(file)} -> electron`);
+        if (NODE_BUILTINS.has(specifier) || specifier.startsWith("node:"))
+          continue;
+        const target = resolveImport(file, specifier);
+        if (!target) {
+          const name = specifier.startsWith("@")
+            ? specifier.split("/").slice(0, 2).join("/")
+            : specifier.split("/")[0];
+          const owner = file.startsWith(`${protocol}${path.sep}`)
+            ? protocolDeclared
+            : declared;
+          if (!owner.has(name))
+            problems.push(`${rel(file)} -> ${name} (not a dependency)`);
           continue;
         }
-        const target = resolveImport(file, specifier);
-        if (!target) continue;
         if (!fs.existsSync(target)) {
           problems.push(`${rel(file)} -> ${specifier} (not found)`);
           continue;
         }
-        const edge = [rel(file), rel(target)];
         if (
-          HOST_ALLOWED_EDGES.some(
-            ([from, to]) => from === edge[0] && to === edge[1],
-          )
-        )
+          !target.startsWith(`${dir}${path.sep}`) &&
+          !target.startsWith(`${protocol}${path.sep}`)
+        ) {
+          problems.push(`${rel(file)} -> ${rel(target)}`);
           continue;
-        if (isNotHost(edge[1])) problems.push(`${edge[0]} -> ${edge[1]}`);
+        }
         stack.push(target);
       }
     }
-    expect(seen.size).toBeGreaterThan(100);
+    expect(seen.size).toBeGreaterThan(200);
+    expect(problems).toEqual([]);
+  });
+
+  test("lists no renderer or Electron dependency", () => {
+    const client =
+      /^(electron|electron-.*|react|react-dom|next-intl|sonner|@base-ui\/.*|@xterm\/.*|@codemirror\/.*|@dream\/desktop-shared)$/;
+    expect(
+      Object.keys({
+        ...manifest.dependencies,
+        ...manifest.devDependencies,
+      }).filter((name) => client.test(name)),
+    ).toEqual([]);
+  });
+
+  test("the desktop and the renderer reach it only through its public entries", () => {
+    const problems = [];
+    for (const area of ["electron", "src", "scripts"]) {
+      const files = [
+        ...sourceFiles(path.join(root, area)),
+        ...sourceFiles(path.join(root, area), { tests: true }),
+      ];
+      for (const file of files) {
+        const { runtime, types } = importsOf(file);
+        for (const specifier of [...runtime, ...types]) {
+          if (specifier.startsWith("@dream/host")) {
+            if (!HOST_PUBLIC.has(specifier))
+              problems.push(`${rel(file)}: ${specifier}`);
+            continue;
+          }
+          const target = resolveImport(file, specifier);
+          if (target?.startsWith(`${dir}${path.sep}`))
+            problems.push(`${rel(file)}: ${specifier}`);
+        }
+      }
+    }
     expect(problems).toEqual([]);
   });
 });

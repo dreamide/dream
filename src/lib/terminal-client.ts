@@ -4,7 +4,7 @@
  * Starting, stopping and listing go through the route client's JSON routes.
  * Everything that streams (output and status from the host; input, resizes
  * and acknowledgments to it) is the host socket's terminal channel
- * (host-socket.ts; electron/api/terminals/terminal-stream.js). Its resume
+ * (host-socket.ts; packages/host/src/api/terminals/terminal-stream.js). Its resume
  * cursor is where each live session's output stopped, so a reconnect
  * resends only what was missed; a batch received twice (live, then again in
  * the replay) is delivered once.

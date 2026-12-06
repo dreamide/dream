@@ -4,7 +4,7 @@
 // Projects, workspace rows and request routing still name a host by the
 // client's connection id: `local` for the host inside this app, an SSH
 // host's id from Settings otherwise. A saved connection maps that id to the
-// host's persistent identity (electron/host/identity.js) instead of every
+// host's persistent identity (packages/host/src/host/identity.js) instead of every
 // row being rewritten. A connection is saved the first time one of its
 // routes is verified, by the descriptor listed with the host's catalog;
 // until then (an SSH host that has not connected since this was added) it

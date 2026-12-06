@@ -38,7 +38,7 @@ cd "$src"
 # A command over ssh gets neither an interactive nor a login shell, so Node
 # from a version manager (nvm, fnm, volta, asdf: set up in ~/.bashrc or
 # ~/.zshrc) is not on PATH here. Take PATH from an interactive login shell,
-# as Dream's host does for agent CLIs (electron/api/shared/cli.js).
+# as Dream's host does for agent CLIs (packages/host/src/api/shared/cli.js).
 node_ok() {
   command -v node >/dev/null 2>&1 &&
     node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 22 ? 0 : 1)'
@@ -112,7 +112,7 @@ ELECTRON_SKIP_BINARY_DOWNLOAD=1 $pnpm install --frozen-lockfile
 echo "Building the browser client on the host..."
 $pnpm run vite:build
 stage="$root/.stage-${DEV_RUNTIME_VERSION}"
-node scripts/build-host-runtime.mjs --out "$stage"
+node packages/host/scripts/build-runtime.mjs --client dist --out "$stage"
 "$stage/bin/dream-host" version >/dev/null
 
 # The running daemon (whichever build) stops; the next connection starts

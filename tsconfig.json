@@ -25,5 +25,5 @@
     "src/vite-env.d.ts",
     "packages/*/src/**/*.js"
   ],
-  "exclude": ["node_modules", "dist", "electron"]
+  "exclude": ["node_modules", "dist", "electron", "packages/host"]
 }

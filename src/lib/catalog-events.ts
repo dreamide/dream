@@ -1,6 +1,6 @@
 /**
  * Host catalog changes, client side: the host socket's catalog channel
- * (electron/api/host-socket/catalog-events.js).
+ * (packages/host/src/api/host-socket/catalog-events.js).
  *
  * Events arrive in order, stamped {epoch, seq}. The client keeps the last
  * cursor it saw and resumes from it. When the host cannot replay from there

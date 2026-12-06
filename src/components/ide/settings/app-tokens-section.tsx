@@ -1,7 +1,7 @@
 /**
  * This computer's App tokens, on Settings > Connections beside its paired
  * devices: credentials for apps and scripts that call the host's Hub API.
- * Each carries a Grant (electron/host/auth/grants.js): an access level,
+ * Each carries a Grant (packages/host/src/host/auth/grants.js): an access level,
  * which Projects it reaches and the most a run it starts may do. A new
  * token is shown once; revoking one ends its access and open streams.
  */

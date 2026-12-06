@@ -2,10 +2,9 @@ import { spawn as spawnProcess } from "node:child_process";
 import http from "node:http";
 import path from "node:path";
 import { pipeline } from "node:stream";
+import { stopChildProcess } from "@dream/host";
 import sirv from "sirv";
-
 import { createApiSessionToken } from "./api-server.js";
-import { stopChildProcess } from "./process-tree.js";
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 

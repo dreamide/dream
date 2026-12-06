@@ -1,5 +1,5 @@
 import "./load-env.js";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import { readdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -8,6 +8,14 @@ import {
   DESKTOP_SYNC_CHANNELS,
   desktopChannel,
 } from "@dream/desktop-shared/desktop-channels.js";
+import {
+  configureHostDataDirectory,
+  createHost,
+  HOST_VERSION,
+  resolveStateDatabasePath,
+  setBrowserBridge,
+} from "@dream/host";
+import { acquireStateLock } from "@dream/host/storage";
 import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
 import {
   app,
@@ -27,7 +35,6 @@ import {
   WebContentsView,
 } from "electron";
 import getPort from "get-port";
-import { setBrowserBridge } from "./api/browser-bridge.js";
 import {
   configureApplicationMenu,
   toggleWebContentsDevToolsDetached,
@@ -55,17 +62,6 @@ import { createTrayMode, homeHostKeepsSchedules } from "./desktop-tray.js";
 import { createDevLogger, publishDevSession } from "./dev-inspection.js";
 import { detectAvailableEditors, openProjectInEditor } from "./editors.js";
 import { getHelloUrl, isHelloDisabled } from "./hello.js";
-import { configureHostDataDirectory } from "./host/host-paths.js";
-import { createHost } from "./host/index.js";
-import { acquireStateLock } from "./host/state-lock.js";
-import {
-  closePersistedStateDatabase,
-  installIdConfigValue,
-  loadPersistedThemePreference,
-  readOrCreatePersistedInstallId,
-  resolveStateDatabasePath,
-  themePreferenceConfigValue,
-} from "./persisted-state.js";
 import { createRendererServerManager } from "./renderer-server.js";
 import {
   createRendererUnloadGuard,
@@ -74,10 +70,18 @@ import {
 import { DEV_RUNTIME_VERSION } from "./ssh/host-install.js";
 import { createSshPromptBroker } from "./ssh/prompt-broker.js";
 import { readSshConfigHosts } from "./ssh/ssh-config-hosts.js";
-import { createStateSaveQueue } from "./state-save-queue.js";
 import { createThemeStore } from "./theme-store.js";
 import { initializeAutoUpdater } from "./updater.js";
 import { prepareWorkspaceDatabase } from "./workspace-database.js";
+import {
+  closeWorkspaceDatabase,
+  createWorkspaceSaveQueue,
+  importLegacyStateDatabase,
+  installIdConfigValue,
+  loadPersistedThemePreference,
+  readOrCreatePersistedInstallId,
+  themePreferenceConfigValue,
+} from "./workspace-state.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -99,20 +103,6 @@ if (
   app.commandLine.appendSwitch("remote-debugging-address", "127.0.0.1");
   app.commandLine.appendSwitch("remote-debugging-port", String(devToolsPort));
 }
-
-// Dream's version. Unpackaged, `app.getVersion()` can answer Electron's own
-// version, which names no Dream release (and so no host runtime to install).
-const readDreamVersion = () => {
-  if (app.isPackaged) return app.getVersion();
-  try {
-    return JSON.parse(
-      readFileSync(path.join(__dirname, "..", "package.json"), "utf8"),
-    ).version;
-  } catch {
-    return app.getVersion();
-  }
-};
-const dreamVersion = readDreamVersion();
 
 // Diagnostic only: opt-in via env var to test whether software rendering is
 // caused by Chromium's GPU blocklist (do NOT enable in production builds —
@@ -200,16 +190,17 @@ const launch = createDesktopLaunch({
   },
   persistence: {
     acquireStateLock,
-    closePersistedStateDatabase,
+    closeWorkspaceDatabase,
     configureHostDataDirectory,
-    createStateSaveQueue,
+    createWorkspaceSaveQueue,
+    importLegacyStateDatabase,
     installIdConfigValue,
     prepareWorkspaceDatabase,
     readOrCreatePersistedInstallId,
     resolveStateDatabasePath,
   },
   renderer: { createRendererServerManager, getPort },
-  version: dreamVersion,
+  version: HOST_VERSION,
 });
 // A workspace another desktop holds has ended the launch here (exit 1).
 const {
@@ -255,7 +246,7 @@ const browserSessionManager = createBrowserSessionManager({
   sendToRenderer,
 });
 
-// Lets agent tools (electron/api/chat/browser-tools.js) drive the renderer's
+// Lets agent tools (packages/host/src/api/chat/browser-tools.js) drive the renderer's
 // browser tabs. The API layer reads it through the browser-bridge holder.
 const browserAgentBridge = createBrowserAgentBridge({ sendToRenderer });
 setBrowserBridge(browserAgentBridge);
@@ -292,10 +283,10 @@ const desktopConnections = createDesktopHostConnections({
     });
   },
   stateDirectory: path.join(os.homedir(), ".dream", "ssh"),
-  // Every SSH host gets this version's host runtime installed. A
+  // Every SSH host gets the Host version this desktop ships installed. A
   // development build has nothing published: its runtime is built on the
   // host from the working tree (pnpm host:install-dev <target>).
-  runtimeVersion: app.isPackaged ? dreamVersion : DEV_RUNTIME_VERSION,
+  runtimeVersion: app.isPackaged ? HOST_VERSION : DEV_RUNTIME_VERSION,
 });
 
 function isDevToolsShortcut(input) {
@@ -658,7 +649,7 @@ const desktop = createDesktopHandlers({
   sshHosts: desktopConnections,
   sshPrompts,
   state: {
-    loadWorkspace: () => stateSaveQueue.loadWorkspace(),
+    loadWorkspace: () => stateSaveQueue.read("workspace"),
     saveWorkspaceChanges: (changes) =>
       stateSaveQueue.write("workspace-changes", changes),
   },

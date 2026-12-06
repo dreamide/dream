@@ -5,7 +5,7 @@ import type { AiProvider } from "../provider-capabilities.js";
 import type { McpServerConfig } from "./mcp-servers.js";
 
 /**
- * What a Bot told its user (electron/host/bot-notification-store.js): a
+ * What a Bot told its user (packages/host/src/host/bot-notification-store.js): a
  * message it sent, or a run of its that failed or waits on an approval.
  */
 export interface BotNotification {
@@ -65,7 +65,7 @@ export interface BotRun {
   finishedAt: string | null;
 }
 
-/** When a Bot works on its own (electron/host/bot-scheduler.js). */
+/** When a Bot works on its own (packages/host/src/host/bot-scheduler.js). */
 export interface BotSchedule {
   id: string;
   botId: string;

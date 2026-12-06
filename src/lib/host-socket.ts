@@ -1,6 +1,6 @@
 /**
  * The host socket, client side: one WebSocket to the host carrying every
- * kind of live traffic (electron/api/host-socket/host-socket.js). Each
+ * kind of live traffic (packages/host/src/api/host-socket/host-socket.js). Each
  * message names its `channel`; channels register here (the terminal client,
  * the catalog events client) and this module owns the connection they share.
  *

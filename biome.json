@@ -46,5 +46,27 @@
         "organizeImports": "on"
       }
     }
-  }
+  },
+  "overrides": [
+    {
+      "includes": [
+        "electron/**/*.js",
+        "packages/**/*.js",
+        "packages/**/*.mjs",
+        "scripts/**/*.js",
+        "scripts/**/*.mjs",
+        "scripts/**/*.cjs"
+      ],
+      "javascript": {
+        "globals": ["__DREAM_HOST_VERSION__"]
+      },
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noUndeclaredVariables": "error"
+          }
+        }
+      }
+    }
+  ]
 }

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createTurnRegistry } from "@dream/host";
 import { afterEach, test, vi } from "vitest";
 import {
   createChatConfig,
@@ -6,7 +7,6 @@ import {
   DEFAULT_SETTINGS,
 } from "@/lib/ide-defaults";
 import type { ChatConfig, ProjectConfig } from "@/types/ide";
-import { createTurnRegistry } from "../../../../electron/api/chat/turn-registry.js";
 import { clearGeneratedGitText } from "../git-generated-text";
 import { useIdeStore } from "../ide-store";
 import {

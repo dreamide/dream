@@ -459,7 +459,7 @@ jobs:
             release/*.blockmap
             release/latest.yml
 
-  # The host runtime an SSH host runs (scripts/build-host-runtime.mjs), built
+  # The host runtime an SSH host runs (packages/host/scripts/build-runtime.mjs), built
   # on each target platform's own runner: its Node and node-pty are native.
   # Linux builds use Ubuntu 20.04 so node-pty also runs with glibc 2.31;
   # building on the runner's Ubuntu 24.04 links it to a newer glibc.
@@ -524,7 +524,7 @@ jobs:
         run: pnpm vite:build
 
       - name: Build host runtime
-        run: node scripts/build-host-runtime.mjs --out release/host --archive
+        run: node packages/host/scripts/build-runtime.mjs --client dist --out release/host --archive
 
       # The runtime starts, opens its database (migrations and the save
       # worker) and stops, using only what is in the folder.
@@ -627,11 +627,63 @@ jobs:
           node-version: 22
           registry-url: https://registry.npmjs.org
 
+      # The Host version this release ships (packages/host/package.json).
+      - name: Read host version
+        id: host
+        shell: bash
+        run: echo "version=$(node -p "require('./packages/host/package.json').version")" >> "$GITHUB_OUTPUT"
+
       # One-command installs of the host runtime (scripts/build-host-installers.mjs):
       # install-host.sh and install-host.ps1 as release assets, and the npm
       # launcher package `dream-host`. They need no dependencies installed.
       - name: Build host installers
-        run: node scripts/build-host-installers.mjs --out release-assets --version "${GITHUB_REF_NAME#v}"
+        run: node scripts/build-host-installers.mjs --out release-assets --version "${{ steps.host.outputs.version }}"
+
+      # A Host version is published once, to its own release host-v<version>:
+      # a desktop release that ships a Host version already published leaves
+      # its runtimes, checksums and installers as they are. The release is
+      # filled as a draft and published only once every asset is on it, so a
+      # failed run can be re-run.
+      - name: Publish host release
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          version="${{ steps.host.outputs.version }}"
+          tag="host-v${version}"
+          # Only "not found" means missing: any other failure stops here
+          # rather than create a second release for the tag.
+          if out="$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>&1)"; then
+            draft="$out"
+          elif [[ "$out" == *"release not found"* ]]; then
+            draft=missing
+          else
+            echo "$out" >&2
+            exit 1
+          fi
+          if [[ "$draft" == "false" ]]; then
+            echo "Host release $tag exists; leaving it as published."
+            exit 0
+          fi
+          mapfile -t assets < <(
+            find release-assets -type f \( \
+              -name 'dream-host-*.tar.gz' -o \
+              -name 'install-host.sh' -o \
+              -name 'install-host.ps1' -o \
+              -name 'SHA256SUMS' \
+            \) -print | sort
+          )
+          release_flags=(--latest=false)
+          if [[ "$version" == *-* ]]; then
+            release_flags+=(--prerelease)
+          fi
+          if [[ "$draft" == "missing" ]]; then
+            gh release create "$tag" --draft --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Dream Host ${version}" --notes "The Dream Host runtime ${version}, first shipped by ${GITHUB_REF_NAME}." "${release_flags[@]}"
+          fi
+          gh release upload "$tag" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft=false "${release_flags[@]}"
+        env:
+          GH_TOKEN: ${{ github.token }}
 
       - name: Publish release assets
         shell: bash
@@ -648,11 +700,7 @@ jobs:
               -name '*.exe' -o \
               -name '*.rpm' -o \
               -name '*.yml' -o \
-              -name '*.zip' -o \
-              -name 'dream-host-*.tar.gz' -o \
-              -name 'install-host.sh' -o \
-              -name 'install-host.ps1' -o \
-              -name 'SHA256SUMS' \
+              -name '*.zip' \
             \) -print | sort
           )
 
@@ -677,16 +725,22 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
-      # `npx dream-host`: published once the release's runtimes it downloads
-      # exist. Skipped without an NPM_TOKEN secret; prereleases go to `next`.
+      # `npx dream-host`: published with the Host release whose runtimes it
+      # downloads, once per Host version: skipped when npm already has that
+      # version, and without an NPM_TOKEN secret; prereleases go to `next`.
       - name: Publish npm launcher
         if: env.NPM_TOKEN != ''
         shell: bash
         run: |
           set -euo pipefail
-          tag="${GITHUB_REF_NAME}"
+          version="${{ steps.host.outputs.version }}"
+          # `npm view` of a version npm lacks prints nothing and still succeeds.
+          if [[ "$(npm view "dream-host@${version}" version 2>/dev/null || true)" == "$version" ]]; then
+            echo "dream-host@${version} is on npm; leaving it as published."
+            exit 0
+          fi
           dist_tag=latest
-          if [[ "$tag" == *-* ]]; then dist_tag=next; fi
+          if [[ "$version" == *-* ]]; then dist_tag=next; fi
           npm publish release-assets/npm/dream-host --access public --tag "$dist_tag"
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

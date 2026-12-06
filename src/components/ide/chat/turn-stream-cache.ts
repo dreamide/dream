@@ -1,6 +1,6 @@
 /**
  * The bytes of each running turn this client has read, so a reconnect asks
- * the host for only what follows them (electron/api/chat/turn-registry.js).
+ * the host for only what follows them (packages/host/src/api/chat/turn-registry.js).
  *
  * The host names each turn (`x-dream-turn-id`) and says where its answer
  * starts (`x-dream-turn-offset`). When the host answers from the offset this

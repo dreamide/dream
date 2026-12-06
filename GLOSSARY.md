@@ -74,14 +74,14 @@ A project that is a git worktree of another project's repository.
 `ProjectConfig.worktree` (`ProjectWorktreeInfo`) is non-null; the parent
 project is `parentProjectId`. Its lifecycle is one module on each side of
 the route seam. The main process's **worktree lifecycle**
-(`electron/api/project-git/worktree-lifecycle.js`) lists, creates,
+(`packages/host/src/api/project-git/worktree-lifecycle.js`) lists, creates,
 compares, merges and forgets worktrees over the one git runner. The store's
 **worktree actions** (`src/components/ide/store/worktree-actions.ts`)
 create, attach, complete, forget and purge worktree projects. The
 **worktree record** is the Host's: it makes the checkout and its Project
 with the record in one Hub API Operation (`worktrees.create`), and records a
 folder git lists as a linked worktree when a Project is created at it
-(`projects.create`), keeping a record made at creation (`electron/host/hub.js`).
+(`projects.create`), keeping a record made at creation (`packages/host/src/host/hub.js`).
 To **forget** a worktree is to remove its
 checkout, its branch once merged, and what Dream kept for the directory
 (checkpoints); to **purge** it is to drop the app's own record of it, chats
@@ -109,7 +109,7 @@ Project is made: the Host ignores a catalog change that would give it
 another, except a standalone chat converted into a Project.
 A client names the kinds it shows when it lists the catalog and opens the
 host socket, and is sent only those Projects, their chats and the events
-about them (**catalog view**, `electron/host/catalog-view.js`). A client
+about them (**catalog view**, `packages/host/src/host/catalog-view.js`). A client
 that names none gets `chat`, `bot` and `folder`, which Dream names too.
 The **catalog index** keeps each Project's kind and each chat's Project in
 the host's memory, so an event is filtered by what its ids were when it
@@ -120,13 +120,13 @@ under its own key. The Host stores and returns each entry untouched, writes
 it a key at a time (a key a writer omits stays, `null` removes it) and
 refuses a write that would grow it past 64 KiB. A catalog write keeps every
 `metadata` key the writer does not send, so a client never erases what it
-does not know (`mergeMetadata`, `electron/host/catalog-store.js`). Dream's
+does not know (`mergeMetadata`, `packages/host/src/host/catalog-store.js`). Dream's
 own views keep no App data.
 
 ## Managed folder
 
 A Project folder the Host makes and removes with the Project
-(`electron/host/managed-folders.js`): a Standalone chat's chat folder, a
+(`packages/host/src/host/managed-folders.js`): a Standalone chat's chat folder, a
 Bot's bot home, and the folder of a Project of a client's kind,
 `~/.dream/projects/<kind>/<slug>-<id8>-<owner>`, optionally seeded with
 files (`POST /api/project-folders`). Each name ends with the Host's owner
@@ -142,16 +142,16 @@ reasoning effort, the enabled models per Provider, the default permission
 mode, change checkpoints and the model for generated titles and git text,
 named as the desktop's own settings are. With them the Host keeps the **MCP
 servers** its runs are given. Both are rows in the state database
-(`host_settings`, `host_mcp_servers`, `electron/host/host-settings-store.js`);
+(`host_settings`, `host_mcp_servers`, `packages/host/src/host/host-settings-store.js`);
 the servers' secret values are not, but are in the owner-only **secrets
 file** beside the host identity (`host-secrets.json`,
-`electron/host/host-secrets.js`). A definition whose secret is missing reads
+`packages/host/src/host/host-secrets.js`). A definition whose secret is missing reads
 as not set and is left out of runs. Only a caller that may manage the Host
 reads secret values or changes the settings; every client hears of a change
 as a `hostSettings` catalog event and reads them again.
 
 A run's **run configuration** is what its request leaves out, filled in
-(`electron/api/chat/run-config.js`): the request's value, else its chat's,
+(`packages/host/src/api/chat/run-config.js`): the request's value, else its chat's,
 else its Project's, else its Bot's, else the Host settings'. A model from
 the chat, the Project or the Host settings is narrowed to the Host's
 enabled models as Dream's renderer narrows one. The model and permissions
@@ -167,8 +167,8 @@ Dream needs: Projects, Chats, runs, approvals, worktrees, files, settings
 and events, each a row of the **Operation table**
 (`packages/protocol/src/hub-operations.js`, the Protocol's): a name, a zod
 input and output, the scope it needs, its reach, and whether it is offered
-over MCP. What each runs on the **Hub** (`electron/host/hub.js`) is the
-Host's, by name (`electron/api/hub/operations.js`). The HTTP binding (`electron/api/hub/hub-routes.js`)
+over MCP. What each runs on the **Hub** (`packages/host/src/host/hub.js`) is the
+Host's, by name (`packages/host/src/api/hub/operations.js`). The HTTP binding (`packages/host/src/api/hub/hub-routes.js`)
 serves each at its Route table row under `/api/v1/`, marked `hub: true`
 (`packages/protocol/src/host-routes.js`); its input is the path parameters, the
 query and the JSON body as one object. The Host makes every id, path, model
@@ -182,15 +182,15 @@ events, each with its `epoch:seq` cursor as its id, resumed from a cursor or
 `Last-Event-ID`. The local listener takes the launch token in its own
 header or as a bearer token, and both listeners an App token, under its
 Grant: each Operation names what it reaches (`reach`), checked before it
-runs. The **MCP binding** (`electron/api/hub/hub-mcp.js`) offers each
+runs. The **MCP binding** (`packages/host/src/api/hub/hub-mcp.js`) offers each
 Operation marked for MCP as a tool at `/api/v1/mcp`, named for it with `_`
 for `.` (`runs_start`), listing only what the caller's Grant could use;
-both bindings call `invokeOperation` (`electron/api/hub/invoke.js`), so an
+both bindings call `invokeOperation` (`packages/host/src/api/hub/invoke.js`), so an
 input answers the same either way. A **turn's Operations**
 (`TURN_OPERATIONS`: `orchestration_capabilities`, `delegate_task`,
 `task_status`, `task_cancel`) are the same table's rows for an agent in a
 Chat run, offered only in that turn's own scope
-(`electron/api/chat/delegation.js`) and reaching its Chat and the tasks it
+(`packages/host/src/api/chat/delegation.js`) and reaching its Chat and the tasks it
 delegated. A Host that has them says `hub-api` among its capabilities.
 
 The Hub API holds still within `/api/v1`: an Operation may accept more (a
@@ -200,7 +200,7 @@ and nothing else; it is not removed, renamed, moved or narrowed. The
 **Protocol lock** refuses anything more, so a change an app could not
 survive is a new Operation instead.
 
-**Chat housekeeping** (`electron/host/chat-housekeeping.js`) is the chat
+**Chat housekeeping** (`packages/host/src/host/chat-housekeeping.js`) is the chat
 work the Host finishes itself, whichever client started the run: a new
 chat's title, written from its first message with the run's Provider and
 model and saved only while the chat is still untitled; its `updatedAt` at
@@ -217,7 +217,7 @@ A Chat not tied to a folder the user picked. Its Project is a **standalone
 project** of kind `chat` (`ProjectConfig.standalone.kind`; a Bot's Project is
 the other kind, `src/components/ide/project-kind.ts`) whose folder is a **chat
 folder** Dream made on the chat's Host, `~/.dream/chats/<date>-<id8>-<owner>`
-(`electron/host/chat-folders.js`). The folder is created with the Project and
+(`packages/host/src/host/chat-folders.js`). The folder is created with the Project and
 refused when the root is inside a git checkout; otherwise it is an ordinary
 Project folder, so agents, terminals and checkpoints work in it unchanged.
 The Chats view shows the **shown** standalone chat: the active Project
@@ -252,10 +252,10 @@ folder, with the selected Chat focused in the same navigation visit.
 
 A named, persistent agent on one Host: its instructions, its model and
 permission limit, its memory and a home chat. Its record is a row in the
-Host's `bots` table (`electron/host/bot-store.js`, served by
-`electron/host/bots.js`). Its Project is a **bot project**, a standalone
+Host's `bots` table (`packages/host/src/host/bot-store.js`, served by
+`packages/host/src/host/bots.js`). Its Project is a **bot project**, a standalone
 project of kind `bot`, whose folder is its **bot home**,
-`~/.dream/bots/<slug>-<id8>-<owner>` (`electron/host/bot-homes.js`): an
+`~/.dream/bots/<slug>-<id8>-<owner>` (`packages/host/src/host/bot-homes.js`): an
 `AGENTS.md` holding its instructions, `memory/` and `workspace/`. The bot
 project, home chat and record are written together and removed together; the
 Host keeps the home chat live and in its Project whatever a client sends, and
@@ -288,18 +288,18 @@ the Bot first, on the view asked for. Menus hold actions only. The renderer's Bo
 per Host, are in `src/components/ide/bots/bot-catalog.ts`.
 
 **Bot memory** is the Markdown under the bot home's `memory/`
-(`electron/host/bot-memory.js`): an index, `MEMORY.md`, and topic files the
+(`packages/host/src/host/bot-memory.js`): an index, `MEMORY.md`, and topic files the
 Bot maintains through its memory tools (`memory_list`, `memory_read`,
 `memory_write`, `memory_delete`), which keep `MEMORY.md` updated automatically.
 Its Memory tab (`bots/bot-memory-panel.tsx`) reads them as the Project's
 files and edits one in place; a save is refused when the Bot changed the
 file since it was opened. The
-**Bot context** (`electron/host/bot-context.js`) is its instructions, the
+**Bot context** (`packages/host/src/host/bot-context.js`) is its instructions, the
 index (at most 8 KiB) and the rules for keeping memory, put in front of a
 turn whose Provider session may not have it; the session keeps the
 fingerprint of what it was given.
 
-A **Bot schedule** (`electron/host/bot-scheduler.js`, times in
+A **Bot schedule** (`packages/host/src/host/bot-scheduler.js`, times in
 `packages/protocol/src/bot-schedule-times.js`) is when a Bot works on its own: a
 cron expression in a timezone, an interval or one time, with what to do and
 what happens to a time missed while the Host was down. Each time it fires
@@ -310,8 +310,8 @@ run, or a record of why it did not start (skipped or missed). A Bot's
 
 A Bot run is **unattended** (`botRun` on its Chat run request, a task it
 delegated included). Every turn in a bot project runs at no more than the
-Bot's **permission limit** (`electron/host/bot-permissions.js`). The run
-scheduler (`electron/api/chat/run-scheduler.js`) gives each approval an
+Bot's **permission limit** (`packages/host/src/host/bot-permissions.js`). The run
+scheduler (`packages/host/src/api/chat/run-scheduler.js`) gives each approval an
 unattended Chat run asks for 30 minutes; one left unanswered ends that turn
 and fails that Chat run with "Approval expired." (a delegated task's parent
 run learns of it as of any failed task). Ordinary chats get no such
@@ -320,7 +320,7 @@ schedule will run, the window is put away in the **tray** (hidden; minimized
 on Linux) if a tray icon can be made, so the home Host it started keeps
 running (`electron/desktop-tray.js`).
 
-**Bot tools** (`electron/api/chat/bot-tools.js`) are what a turn in a bot
+**Bot tools** (`packages/host/src/api/chat/bot-tools.js`) are what a turn in a bot
 project gets besides the delegation tools, in the same orchestration scope:
 its memory (`memory_list`, `memory_read`, `memory_write`, `memory_delete`,
 auto-allowed across providers because they stay inside the Bot's `memory/`),
@@ -332,7 +332,7 @@ native session is stamped with the **tool set** it started with, by name
 (`orchestrationToolSet`).
 
 A **Bot notification** (`bot_notifications`,
-`electron/host/bot-notification-store.js`) is what a Bot told its user: a
+`packages/host/src/host/bot-notification-store.js`) is what a Bot told its user: a
 message it sent with `notify_user`, or a Bot run of its that failed or waits
 on an approval. Nothing else makes one; a run that ends well is silent.
 Each Bot's **inbox** lists them; read state is the Host's, shared by every
@@ -341,7 +341,7 @@ notification) by the one client that claims it first.
 
 ## Branch deletion
 
-Deleting a local branch (`electron/api/project-git/branches.js`). A branch is
+Deleting a local branch (`packages/host/src/api/project-git/branches.js`). A branch is
 **merged** when every commit is in the repository's base branch, locally or on
 its remote. A merged branch can simply be deleted; an unmerged one (a
 squash-merged pull request's branch looks like one) only against a **confirmed
@@ -377,7 +377,7 @@ Older code calls this a _thread_; the chat runtime calls a running one a
 _session_; _remote conversation_ is the provider's id for it (see Provider
 session). All of them mean chat.
 
-**Chat attachment files** (`electron/host/chat-attachments.js`) are a chat's
+**Chat attachment files** (`packages/host/src/host/chat-attachments.js`) are a chat's
 non-image attachments saved beside the state database for agents to open. The
 transcript holds the bytes, so the files are a cache: each turn rewrites what
 is missing, and they are removed once the chat's row is gone. Claude uses them;
@@ -519,7 +519,7 @@ across model changes. A **native fork** creates an independent provider
 session at the source assistant message's recorded native boundary;
 unverified or unsupported boundaries reconstruct from canonical history.
 
-Each Agent turn's Provider session (`electron/api/chat/provider-session.js`)
+Each Agent turn's Provider session (`packages/host/src/api/chat/provider-session.js`)
 decides what the turn starts from. It tells the adapter which native session
 to resume and what the provider missed (the **handoff**), then keeps the
 session the turn reported. A turn starts in one of four ways: **resumed**;
@@ -530,7 +530,7 @@ session, the message records the reconstruction that actually happened. The
 chat row's copy of the session is a mirror for "Continue in terminal";
 nothing reads it to decide a resume.
 
-The **Turn prompt** (`electron/api/chat/turn-prompt.js`) decides what a turn
+The **Turn prompt** (`packages/host/src/api/chat/turn-prompt.js`) decides what a turn
 sends once the adapter knows whether it resumed: the latest user message
 with the references, the handoff and the current turn's attachments, or else
 the history reconstructed as a bounded transcript without the handoff, plus
@@ -575,8 +575,7 @@ The **desktop's shared code** (`packages/desktop-shared`,
 share and no Host needs: the IPC channels, theme preferences, saved host
 connections, how a route to a Host is dialled and supervised, locales, and
 the client's saved workspace (`persisted-state-codec.js`). The Host loads
-none of it, except the workspace codec through the shared database module
-(`electron/persisted-state.js`), which the boundary test names.
+none of it; the boundary test holds its whole import graph to that.
 
 ## Host
 
@@ -586,6 +585,17 @@ another machine Dream reaches over SSH; a **paired host** is one reached
 over HTTPS with a device session. Not to be
 confused with a provider session, which lives on the provider's side
 whatever the host.
+
+The **Host package** (`packages/host`, `@dream/host`) is the Host's code,
+version and dependencies, apart from any client's: `src/host` (the Host's
+own modules), `src/api` (its routes), the storage engine and the migrations.
+A desktop uses it only through its public entries: `@dream/host`
+(`src/index.js`), `@dream/host/state` and `@dream/host/storage`. The **Host
+version** is its package's: a runtime has it built in, and a desktop ships
+and installs over SSH the Host version it pins (`HOST_VERSION`). A Host
+version's runtimes and installers are published once, to the release
+`host-v<version>`. The Protocol it imports is provided by what ships it (the
+desktop declares it, the runtime bundles it), as for desktop shared code.
 
 **Host reach** (`src/components/ide/store/host-reach.ts`; the app's owner is
 `hostReach`) answers whether a host is **ready**: connected with its catalog
@@ -609,7 +619,7 @@ replacing or disconnecting the attempt makes its late answers ineligible.
 
 ## Host identity
 
-Who a host is, however it is reached (`electron/host/identity.js`): a
+Who a host is, however it is reached (`packages/host/src/host/identity.js`): a
 **persistent host ID** and an Ed25519 key pair, created once per host data
 directory and kept across restarts, runtime upgrades and address changes.
 The **host descriptor** (ID, key fingerprint and public key, protocol,
@@ -673,7 +683,7 @@ before forwarding requests. In a browser it is the
 paired host serving the page (route `origin`), pinned like any address.
 Projects without a `hostId` live on the home host. A desktop always has one.
 
-The **home host interface** (`HomeHost`, `electron/host/home-host.js`) is
+The **home host interface** (`HomeHost`, `packages/host/src/host/home-host.js`) is
 what the desktop launch holds as its home host: `mode` (`detached` or
 `in-process`), `processSessions` (the processes in the desktop's own
 process; none for a detached host), `listen`, `startRemoteAccess` and
@@ -712,7 +722,7 @@ point in Electron's lifecycle and keeps the windows.
 
 ## Host options
 
-Every option a host starts with (`electron/host/options.js`): a flag and an
+Every option a host starts with (`packages/host/src/host/options.js`): a flag and an
 environment variable each, resolved flag, then variable, then a setting the
 host saved (remote access), then the default, with the source of each value
 kept. `dream-host help` and the table in `docs/host-service.md` come from it.
@@ -765,7 +775,7 @@ after the fresh catalog is accepted. Recovery never resubmits a write.
 ## Browser client
 
 Dream's renderer in a plain browser, served by a paired host's remote
-listener (`electron/api/client-assets.js`). Its home host is that origin;
+listener (`packages/host/src/api/client-assets.js`). Its home host is that origin;
 its workspace is in IndexedDB; it pairs on the pairing screen
 (`src/components/remote/`) and signs out from Settings. It has no SSH hosts
 and no webview browser. It is for a computer's browser: Dream has no phone
@@ -778,17 +788,30 @@ The desktop's own SQLite file (`<name>.workspace.db`,
 and workspace rows. It sits beside the host's state database, which holds
 the catalog. Each file has one writer: the desktop's save queue for the
 workspace, the host's for the catalog. Every write to either file is a named
-**state write** (`electron/state-writes.js`), the write side of the
-catalog's named reads. The save queue takes it by name, in order with the
-rest, and its worker runs it in a transaction of its own. A desktop that
-shares its database with its in-process host lends the host that same
-queue. One host runs per state database,
-held by its **state lock** (`electron/host/state-lock.js`): an exclusive
+**state write**, the Host's in its **write set**
+(`packages/host/src/host/state-writes.js`), the write side of the catalog's
+named reads, and the desktop's in its own (`electron/workspace-state.js`).
+The save queue takes a write by name, in order with the rest, and its worker
+runs it in a transaction of its own. A desktop that shares its database
+with its in-process host takes both sets on that one queue and lends the
+host the queue. One host runs per state database,
+held by its **state lock** (`packages/host/src/storage/state-lock.js`): an exclusive
 SQLite transaction on `<state db>.host-owner` that the operating system
 releases however the host ends, described by `<state db>.host-lock` (who
 holds it). One desktop runs per workspace database, by the same lock on that
 file. An existing workspace moved out of the
 state database once, from a backed-up copy, leaving the original untouched.
+
+The **storage engine** (`packages/host/src/storage/`, `@dream/host/storage`)
+is what both files are stored through, and it names no table: opening a
+file and migrating it from the migration folder its opener gives (one set,
+the Host's, for both files), the save queue and its worker, read pools and
+their workers, and the state lock. A queue is created with the write sets
+it accepts and the owner's worker entry that serves them
+(`host/catalog-save-worker.js`, `electron/workspace-save-worker.js`), so a
+bundled runtime loads no module by path. A state database from before the
+relational schema is split into catalog and workspace by the desktop at
+startup (`importLegacyStateDatabase`), while no Host holds it.
 
 ## Edge listener
 
@@ -805,7 +828,7 @@ services.
 
 ## Remote access
 
-Whether a host serves paired devices, and how (`electron/host/remote-access/`).
+Whether a host serves paired devices, and how (`packages/host/src/host/remote-access/`).
 It is the host's setting, saved beside its state database: on or off; through
 **Tailscale Serve** (HTTPS on the tailnet) or **Cloudflare Tunnel**; and a
 stable loopback port for the remote listener.
@@ -832,7 +855,7 @@ the operator's edits and do not follow background refreshes.
 
 ## Device session
 
-A paired device's credential on one host (`electron/host/auth/`). A
+A paired device's credential on one host (`packages/host/src/host/auth/`). A
 **pairing** is minted by the host's local operator (holding the launch token)
 or by a device with `manage`. It is a short code (8 characters) that works
 once and expires after ten minutes; attempts are rate limited host-wide.
@@ -847,7 +870,7 @@ Socket tickets are bound to the principal that asked for them.
 
 ## App token
 
-An app's own credential on one host (`electron/host/auth/host-auth.js`,
+An app's own credential on one host (`packages/host/src/host/auth/host-auth.js`,
 stored by `app-token-store.js`): `dapp.<id>.<secret>`, sent as a bearer
 token to either listener. Made by the local operator or a `manage` caller,
 with `dream-host token create`, in Settings > Connections, or by an
@@ -860,7 +883,7 @@ token may pair apps, never a device.
 
 ## Grant
 
-What a principal may do (`electron/host/auth/grants.js`): its **scopes**,
+What a principal may do (`packages/host/src/host/auth/grants.js`): its **scopes**,
 its **Project reach** and its **permission ceiling**. The launch token and
 a Device session reach every Project with no ceiling; an App token carries
 its own. **Project reach** is `all`, `own` (the Projects its token created,
@@ -868,12 +891,12 @@ recorded in `project_owners`, and the worktrees it makes of them; their
 chats, delegated tasks included, are inside them) or named Projects.
 Outside its reach a Project does not exist to the caller: the Hub refuses
 it as not found and leaves it out of lists, and the catalog channel's view
-(`grantView`, `electron/host/catalog-view.js`) drops its events. A token
+(`grantView`, `packages/host/src/host/catalog-view.js`) drops its events. A token
 whose reach is not `all` may call only the Hub API; every other route takes
 folders by path, and the routes for this machine alone are not found
-(`electron/api/shared/grant-guard.js`, the one check both listeners run). The
+(`packages/host/src/api/shared/grant-guard.js`, the one check both listeners run). The
 **permission ceiling** is the most a run it starts may do: a request carries
-it as `grantCeiling`, and resolving the run (`electron/api/chat/run-config.js`)
+it as `grantCeiling`, and resolving the run (`packages/host/src/api/chat/run-config.js`)
 caps its permission mode to it, delegated tasks included, as a Bot's
 permission limit caps a Bot's. Reach is not a sandbox: an agent runs as the
 host's user, and the ceiling is what bounds it. An App token may also name
@@ -881,10 +904,10 @@ host's user, and the ceiling is what bounds it. An App token may also name
 
 ## Remote listener
 
-The host's second HTTP listener, for paired devices (`electron/api/remote-app.js`).
+The host's second HTTP listener, for paired devices (`packages/host/src/api/remote-app.js`).
 It calls the same host services as the local listener. It checks the Host
 header and the Origin, authenticates the session, and enforces the route
-policy (`electron/host/auth/route-policy.js`), which gives every served
+policy (`packages/host/src/host/auth/route-policy.js`), which gives every served
 route the scope its route table row names, and an App token's Grant. A
 cross-origin request is accepted only with an App token naming its origin. It refuses to start while any
 registered route lacks a scope or a public row.
@@ -934,21 +957,21 @@ What exists on one host, owned by that host and the same for every client
 that connects to it: its projects (directories on that machine, identified
 by the host), their chats and chat metadata, transcripts, provider sessions
 and checkpoints. Listed with it are the chats with a turn running and those
-waiting on a tool approval (`electron/api/tool-approvals.js`, announced as
+waiting on a tool approval (`packages/host/src/api/tool-approvals.js`, announced as
 `approval` events on the catalog channel). A turn is written into the host
 catalog as it runs, whether or not any client is watching: the request's messages once, then only the
 assistant message being written. A transcript save replaces the chat's
 transcript from an index on and writes only the rows that differ from what
-is stored (`saveChatMessages` in `electron/host/catalog-store.js`), so
+is stored (`saveChatMessages` in `packages/host/src/host/catalog-store.js`), so
 saving a transcript again costs what changed in it. While a turn runs, the
-host follows its **turn message** (`electron/api/chat/turn-message.js`): the
+host follows its **turn message** (`packages/host/src/api/chat/turn-message.js`): the
 assistant message assembled by the AI SDK's own chat, as the client's is,
 whichever Provider wrote it, copied only when it is saved. It is saved at
 most once a second while it changes, never over a save still under way; its
 end at once. Search reads each
 message's prose from `chat_message_text`, written beside the message.
 
-The host reads its catalog through a **read pool** (`electron/state-read-pool.js`):
+The host reads its catalog through a **read pool** (`packages/host/src/storage/read-pool.js`):
 a few reader threads, each with a connection that only reads, opened once
 the one writer (the save queue's worker) has created and migrated the
 file. The host's own thread runs no catalog SQL; a transcript crosses as
@@ -958,7 +981,7 @@ one client's view of it.
 ## Repository context
 
 What a host knows about the Git repositories its projects are in, and the
-one way it runs git (`electron/api/project-git/repository-context.js`).
+one way it runs git (`packages/host/src/api/project-git/repository-context.js`).
 **Stable facts** (a project's repository root, the remote, the default
 branch, a branch's base) are read once and remembered for a while.
 **A branch's base** (`baseOf`) is the branch its work goes into, the
@@ -1022,7 +1045,7 @@ a path.
 ## GitHub pull requests
 
 What Dream asks GitHub about a project's pull requests, on its host
-(`electron/api/project-git/pull-requests.js`, behind two ports: the `gh` CLI
+(`packages/host/src/api/project-git/pull-requests.js`, behind two ports: the `gh` CLI
 through `runGhCommand`, the one way the main process runs it, and git).
 **A branch's pull request** is the one whose head is that branch on the
 repository it pushes to: an open one first; a closed or merged one only
@@ -1064,7 +1087,7 @@ may not run (an agent is still writing).
 ## Generated git text
 
 Commit messages and pull request details a model writes. The host writes
-them (`electron/api/project-git/generated-text.js`, `generatedGitText`):
+them (`packages/host/src/api/project-git/generated-text.js`, `generatedGitText`):
 the prompts, the cleanup of the model's answer, the title and description
 written without a model, and the pull request's git reads, over a
 `generateText` port (the Provider registry). It remembers commit messages
@@ -1134,7 +1157,7 @@ one is that row, its type, and its setter.
 
 A **chat run** is the durable submission around a turn: its request ID,
 queue position, captured input/model/permissions, and lifecycle state.
-`electron/host/run-store.js` owns its rows; `electron/api/chat/run-scheduler.js`
+`packages/host/src/host/run-store.js` owns its rows; `packages/host/src/api/chat/run-scheduler.js`
 dispatches one run per chat, after the preceding transcript has settled.
 Stop ends the live turn as cancelled and holds queued work; Pause holds queued
 work and lets the live turn finish. A failure or a host restart marks the run
@@ -1161,7 +1184,7 @@ parent's queue.
 
 A **delegated task** is a child chat/run linked to its parent in
 `delegated_tasks`. The host creates the child and queued request atomically.
-`electron/api/chat/delegation.js` exposes launch, status/results and cancel
+`packages/host/src/api/chat/delegation.js` exposes launch, status/results and cancel
 tools through run-scoped MCP tokens, or Codex thread-scoped dynamic tools.
 Task keys deduplicate within a parent run, permissions are capped by the
 parent, and parent Stop reaches descendants. Child results stay in the
@@ -1175,7 +1198,7 @@ can run. An ordinary Chat Stop holds its unstarted work for Resume.
 One request to an agent provider and everything it streams back for a
 single assistant message: prose, reasoning, tool calls, approvals, plan
 updates, context compaction, the provider session id and usage. Written by
-the **agent-turn writer** (`electron/api/chat/agent-turn.js`), whose small
+the **agent-turn writer** (`packages/host/src/api/chat/agent-turn.js`), whose small
 interface every provider adapter translates its native events into. The
 writer owns the chunk shapes the client receives; adapters own only the
 translation.
@@ -1190,7 +1213,7 @@ The **Agent turn ending** is the result the Host reports after settlement.
 It records success, a failure with its reason, or an interruption caused by
 Stop or Host shutdown. The Chat run queue and observing windows use it.
 
-A **turn lifetime** (`electron/api/chat/turn-lifetime.js`) is how a
+A **turn lifetime** (`packages/host/src/api/chat/turn-lifetime.js`) is how a
 Provider adapter ends its turn exactly once. `streamAgentTurn` makes one
 per turn and calls `execute(turn, life, attachments)`: `life.onAbort(fn)`
 hears Stop once (at once if it already happened, never after the end),
@@ -1203,7 +1226,7 @@ also ends when the promise `execute` returns settles.
 
 A **change checkpoint** is a turn's `before` and `after` snapshots of its
 project's files, kept as trees in a per-project shadow repository under the
-host's data directory (`electron/api/checkpoints/service.js`). The service
+host's data directory (`packages/host/src/api/checkpoints/service.js`). The service
 runs its own git: its writes are to the shadow repository, so they are not
 Repository context's. `captureTurnCheckpoint` is what a turn waits on before
 its provider starts: the `before` snapshot only, at most 20 s, never past
@@ -1211,14 +1234,14 @@ Stop. A shadow repository's first capture packs the files and trees before
 git adds them, since git would write each as its own file.
 
 Behind the writer, every turn's output passes one **output stage**
-(`electron/api/chat/turn-output.js`): consecutive deltas of one part are
+(`packages/host/src/api/chat/turn-output.js`): consecutive deltas of one part are
 joined, waiting at most 50 ms, so how often the client and the host's
 turn observer hear from a turn does not depend on how chatty the provider
 is or how its adapter names parts.
 
 ## Turn stream
 
-A running turn's response as the host keeps it (`electron/api/chat/turn-registry.js`):
+A running turn's response as the host keeps it (`packages/host/src/api/chat/turn-registry.js`):
 every byte from the first, under a **turn id** (`x-dream-turn-id`). A client
 that reconnects with the bytes it read asks for the rest (`?turn=<id>&from=<n>`,
 answered from `x-dream-turn-offset`); the renderer's **turn stream cache**
@@ -1276,7 +1299,7 @@ One of the agent CLIs Dream can run a chat through: `openai` (Codex),
 (Google Antigravity). `AiProvider`. Cursor, which became Grok Build, was
 removed; what was saved on it loads on Grok.
 Each has a record in the **provider registry**
-(`electron/api/providers/registry.js`: readiness, stream, one-shot text,
+(`packages/host/src/api/providers/registry.js`: readiness, stream, one-shot text,
 title model, model and usage fetchers, native fork) built on its row in the
 shared **provider capabilities** (`packages/protocol/src/provider-capabilities.js`:
 MCP, skill dispatch style, usage limits, how a turn gets browser tools, whether a
@@ -1293,7 +1316,7 @@ A record's two reads each follow one sequence, so a provider supplies only
 its own steps:
 
 - **Models** (`readProviderModels` in
-  `electron/api/providers/provider-models.js`): is its CLI installed, which
+  `packages/host/src/api/providers/provider-models.js`): is its CLI installed, which
   version, then the list. No models, or a failed read, is an error the model
   picker shows.
 - **Usage limits** (`readUsageLimits` in `usage-limits.js`): a live read,
@@ -1336,12 +1359,12 @@ preload and the renderer.
 The translator from one provider's native events to agent-turn calls
 (`*-stream.js`). ACP providers share one translator with a smaller
 per-provider adapter behind it (`acp-stream.js` with `grok-stream.js`). OpenCode's runs over an **OpenCode server** for its
-turn (`electron/api/providers/opencode-server.js`). That module is the only
+turn (`packages/host/src/api/providers/opencode-server.js`). That module is the only
 place Dream starts one, for one-shot prompts and usage reads too, and the
 one rule for whether a saved OpenCode session may be resumed.
 
 An **agent CLI run** (`runAgentCli` in
-`electron/api/providers/agent-cli-run.js`) is one agent CLI process run to
+`packages/host/src/api/providers/agent-cli-run.js`) is one agent CLI process run to
 completion: it spawns a provider's resolved launch, writes its stdin, hands
 each JSON line of stdout to the caller, keeps the last 64,000 characters of
 stderr, words a spawn failure through the provider's message and a non-zero
@@ -1358,7 +1381,7 @@ through its turn lifetime (see Agent turn).
 
 What a host knows about the agent CLIs installed on it: whether each
 command is there, where, and which version
-(`electron/api/shared/cli-catalog.js`, the host's instance `cliCatalog` in
+(`packages/host/src/api/shared/cli-catalog.js`, the host's instance `cliCatalog` in
 `cli.js`). One policy for all of it: a CLI that was found is remembered for
 5 minutes, one that was not for 30 seconds (so an install shows up soon),
 a lookup under way is shared, and `force` looks again. A CLI's upgrade, or
@@ -1400,7 +1423,7 @@ the active blank tab; the panel's Add tab always adds one.
 ## Browser tools for an Agent turn
 
 How a turn's agent reaches the project's Browser tabs, attached once per
-turn by `attachBrowser` (`electron/api/chat/browser-attach.js`) in
+turn by `attachBrowser` (`packages/host/src/api/chat/browser-attach.js`) in
 `chat-routes.js` and ended when the turn settles. The Provider's
 `browserTools` capability names the mechanism: **in-process** (an MCP server
 object handed to the adapter; Claude Code), **project-url** (the browser MCP
@@ -1455,11 +1478,11 @@ and cached briefly by provider, Host and path (`provider-skills.ts`). Not to be 
 _mention_, which is text in a draft. Claude Code's catalog also lists
 `.agents/skills` skills it cannot load, marked `readByPath`: a mention points
 Claude at the SKILL.md instead. Opting in to _skill links_
-(`electron/api/skills/claude-links.js`) links personal `~/.agents/skills`
+(`packages/host/src/api/skills/claude-links.js`) links personal `~/.agents/skills`
 into `~/.claude/skills` so Claude loads them natively. Claude's catalog also
 holds its installed plugins' skills (`plugin:name`, read from each plugin's
 folder) and the skills only its CLI knows (its bundled ones), from the **agent
-catalog** (`electron/api/commands/catalog.js`): one cached read of what a
+catalog** (`packages/host/src/api/commands/catalog.js`): one cached read of what a
 CLI lists, shared with the command catalog. Grok's Skill catalog is the
 skills its CLI lists, and a mention reaches Grok as a `/name` prefix. The
 composer's `$` menu offers skills only; a command file Claude's catalog lists
@@ -1477,7 +1500,7 @@ command), sent as a message whose first token is `/name` with the rest as its
 arguments. Not a skill mention: a mention is `$name` anywhere in the text and
 is loaded by the model. A message carries at most one Agent command and is
 then not read for skills. The **command catalog**
-(`electron/api/commands/index.js`) is the list a provider offers for a project
+(`packages/host/src/api/commands/index.js`) is the list a provider offers for a project
 on a Host, read from its CLI (Claude's `supportedCommands()`, Grok's
 `available_commands_update`, OpenCode's command list; Codex's are the ones
 Dream maps to app-server requests), without skills (Claude and Grok list
@@ -1485,7 +1508,7 @@ theirs beside their commands; they are offered as `$` mentions) and without
 commands that change what Dream owns (the model, effort, speed,
 access, or the chat's title and history) or that only work in the provider's
 terminal app.
-**Command dispatch** (`electron/api/chat/command-dispatch.js`) decides on the
+**Command dispatch** (`packages/host/src/api/chat/command-dispatch.js`) decides on the
 host, at turn time, whether the latest user message is one: only a name or
 alias in the catalog counts, so `/etc is read-only` stays prose; a skill
 Claude or Grok runs when typed as `/name` counts too, though the menu leaves
@@ -1509,7 +1532,7 @@ call). A route's method and path are written there only. The host registers
 its handlers by the rows (`registerRoute`), the route policy reads `remote`,
 and the route client builds its methods from the rows it calls; other
 callers (pairing, the daemon's stop, host verification) read their row too.
-`electron/api/host-routes.test.js` holds the table against both listeners'
+`packages/host/src/api/host-routes.test.js` holds the table against both listeners'
 registrations. Not routes in it: the remote listener's client files, each
 listener's middleware, and the desktop edge's forwarding of every other
 `/api/*` path to its host.
@@ -1520,7 +1543,7 @@ The renderer's one way to call the main process's JSON routes
 (`src/lib/api-client.ts`): one method per route, named in `API_ROUTES`
 after its row in the route table, which gives its method and path.
 Request types are inferred from the zod schemas the routes validate with,
-so the contract lives in the schema files (`electron/api/**/schemas.js`).
+so the contract lives in the schema files (`packages/host/src/api/**/schemas.js`).
 A failed call throws `ApiError` with the server's plain-text reason.
 Behind it sit two transports: HTTP to the local API server, and an in-memory
 fake (`createFakeApiClient`) that store tests inject through the action
@@ -1528,7 +1551,7 @@ creators' `api` dependency.
 
 ## Route handler
 
-The server side of the same seam (`electron/api/shared/json-route.js`):
+The server side of the same seam (`packages/host/src/api/shared/json-route.js`):
 parse the JSON body, validate it, run the route, answer with JSON or a
 plain-text error whose status comes from a `RouteError` (or the route's
 default).

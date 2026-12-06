@@ -28,9 +28,9 @@ import { existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import {
-  closePersistedStateDatabase,
-  getPersistedStateDatabase,
-} from "./persisted-state.js";
+  closeWorkspaceDatabase,
+  openWorkspaceDatabase,
+} from "./workspace-state.js";
 
 /** The tables that are the client's workspace, not the host's catalog. */
 export const WORKSPACE_TABLES = Object.freeze([
@@ -108,13 +108,11 @@ export function prepareWorkspaceDatabase({
   // (Migrating the copy leaves the original as it was.)
   // One self-contained file: no WAL sidecar to lose when it is copied, and
   // none a read-only reader would need.
-  getPersistedStateDatabase({ databasePath: backupPath }).exec(
-    "PRAGMA journal_mode = DELETE",
-  );
-  closePersistedStateDatabase();
+  openWorkspaceDatabase(backupPath).exec("PRAGMA journal_mode = DELETE");
+  closeWorkspaceDatabase();
 
   // 2. The workspace tables, from the copy into a partial file.
-  const workspace = getPersistedStateDatabase({ databasePath: partialPath });
+  const workspace = openWorkspaceDatabase(partialPath);
   try {
     workspace.exec(`ATTACH DATABASE ${quote(backupPath)} AS source`);
     workspace.exec("BEGIN");
@@ -148,7 +146,7 @@ export function prepareWorkspaceDatabase({
     workspace.exec("PRAGMA wal_checkpoint(TRUNCATE)");
     workspace.exec("PRAGMA journal_mode = DELETE");
   } finally {
-    closePersistedStateDatabase();
+    closeWorkspaceDatabase();
   }
 
   // 3. In place: from here on, the move is done.

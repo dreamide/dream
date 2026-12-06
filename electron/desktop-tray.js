@@ -10,7 +10,7 @@
 //
 // The renderer gives the tray its words in the user's language
 // (`setTrayLabels`).
-import { API_SESSION_TOKEN_HEADER } from "./api/shared/session-token.js";
+import { API_SESSION_TOKEN_HEADER } from "@dream/host";
 
 /**
  * @typedef {{ open: string, quit: string, tooltip: string }} TrayLabels

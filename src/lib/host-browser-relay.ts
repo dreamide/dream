@@ -1,6 +1,6 @@
 /**
  * This window's side of an SSH host's browser channel
- * (electron/api/host-socket/browser-relay.js). Agents on the host use the
+ * (packages/host/src/api/host-socket/browser-relay.js). Agents on the host use the
  * browser tools; their browser is this window's. The window tells the host
  * which of its projects it has open (in its resume cursor, and again on
  * every change), runs each call the host sends on its own browser (through

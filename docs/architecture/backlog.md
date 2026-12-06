@@ -262,10 +262,10 @@ written. The originals are in git history:
   (was ARC17-11, review-20261117.md)
 - The `alreadyStreaming` message is unused in `chat-runtime.ts` and the
   locales. (was ARC17-02, review-20261117.md)
-- The temporary attachment list in `electron/host/chat-attachments.js` says
+- The temporary attachment list in `packages/host/src/host/chat-attachments.js` says
   "[also passed via --image]" for images, which no adapter does.
   (was ARC14-07, review-20261114.md)
-- `// @ts-check` on `electron/host/index.js` and `electron/desktop-host.js`, so
+- `// @ts-check` on `packages/host/src/host/index.js` and `electron/desktop-host.js`, so
   tsc holds them to `HomeHost`, needs their existing implicit-any and
   parameter-type errors fixed first. (was ARC17-12, review-20261117.md)
 
@@ -293,7 +293,7 @@ written. The originals are in git history:
 - Flaky tests recorded and not investigated: the `run-scheduler.test.js`
   timing test, "bad port" in `host-proxy-routes.test.js` and
   `catalog-two-clients.host.test.ts`, `desktop-host.test.js` under load, and
-  git timeouts in `electron/api/checkpoints/service.test.js`. (was PGW-01,
+  git timeouts in `packages/host/src/api/checkpoints/service.test.js`. (was PGW-01,
   project-git-writes.md; CONN-01 and CONN-06, remote-connections.md; ARC14-01
   and ARC14-04, review-20261114.md; ARC17-05, review-20261117.md; PERF11-06,
   review-20261111-performance.md)

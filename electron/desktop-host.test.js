@@ -1,26 +1,31 @@
 // The desktop's home host end to end: real detached hosts on a temporary
 // desktop data directory, attached through the edge listener.
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import {
+  API_SESSION_TOKEN_HEADER,
+  ensureDaemon,
+  getRunDirectory,
+  HOST_VERSION,
+  hostOptionFlags,
+  probeDaemon,
+  stopRunningDaemon,
+} from "@dream/host";
+import {
+  acquireStateLock,
+  isStateLockHeld,
+  readStateLockRecord,
+  stateLockPaths,
+} from "@dream/host/storage";
 import { HOST_PROTOCOL_VERSION } from "@dream/protocol/host-protocol.js";
 import { afterAll, afterEach, expect, test } from "vitest";
-import { API_SESSION_TOKEN_HEADER } from "./api/shared/session-token.js";
 import {
   childHostHome,
   createHomeHostAttachment,
   findRunningHost,
   withInProcessFallback,
 } from "./desktop-host.js";
-import { ensureDaemon, probeDaemon, stopRunningDaemon } from "./host/daemon.js";
-import { hostOptionFlags } from "./host/options.js";
-import { getRunDirectory } from "./host/run-directory.js";
-import {
-  acquireStateLock,
-  isStateLockHeld,
-  readStateLockRecord,
-  stateLockPaths,
-} from "./host/state-lock.js";
 
 const dataDirectory = mkdtempSync(path.join(os.tmpdir(), "dream-home-host-"));
 const stateDatabasePath = path.join(dataDirectory, "dream.db");
@@ -32,9 +37,7 @@ const desktopRun = getRunDirectory(
   HOST_PROTOCOL_VERSION,
 );
 const userRun = getRunDirectory(userHome, HOST_PROTOCOL_VERSION);
-const version = JSON.parse(
-  readFileSync(new URL("../package.json", import.meta.url), "utf8"),
-).version;
+const version = HOST_VERSION;
 
 const attach = ({ appVersion = version, replaceDesktopHost = false } = {}) =>
   createHomeHostAttachment({

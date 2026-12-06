@@ -10,12 +10,11 @@ import {
   encodePersistedState,
   mergeWorkspaceAndCatalog,
 } from "@dream/desktop-shared/persisted-state-codec.js";
+import { createHost, getKindFolderRoot } from "@dream/host";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { createApiClient, createHttpTransport } from "@/lib/api-client";
 import { SHOWN_PROJECT_KINDS } from "@/lib/host-socket";
 import { createProjectConfig, DEFAULT_SETTINGS } from "@/lib/ide-defaults";
-import { createHost } from "../../../../electron/host/index.js";
-import { getKindFolderRoot } from "../../../../electron/host/managed-folders.js";
 import { createCatalogSync } from "./catalog-sync";
 
 const TOKEN = "test-token";

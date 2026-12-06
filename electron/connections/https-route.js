@@ -3,12 +3,12 @@
 // Host issued as this device's credential.
 
 import { routeRefusal } from "@dream/desktop-shared/route-supervisor.js";
+import { createVerifiedHttps, httpsOrigin } from "@dream/host";
 import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
 import {
   matchesPinnedIdentity,
   refused,
 } from "@dream/protocol/host-verification.js";
-import { createVerifiedHttps, httpsOrigin } from "../host/verified-https.js";
 
 const fatal = (message) => Object.assign(new Error(message), { fatal: true });
 

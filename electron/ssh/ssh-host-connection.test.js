@@ -8,9 +8,9 @@ import os from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 import { fileURLToPath } from "node:url";
+import { runDaemonCli } from "@dream/host";
 import getPort from "get-port";
 import { afterAll, expect, test } from "vitest";
-import { runDaemonCli } from "../host/daemon.js";
 import { createSshHostConnection } from "./ssh-host-connection.js";
 
 const FAKE_SSH = fileURLToPath(

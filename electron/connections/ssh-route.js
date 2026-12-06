@@ -2,7 +2,7 @@
 // for the route supervisor. SSH launching, installation and prompts stay in
 // ssh/; readiness, retry and pinning are the supervisor's. Closing a link
 // ends its session and forwards, never the host service or its work.
-import { API_SESSION_TOKEN_HEADER } from "../api/shared/session-token.js";
+import { API_SESSION_TOKEN_HEADER } from "@dream/host";
 import { createSshHostManager } from "../ssh/ssh-hosts.js";
 
 /**

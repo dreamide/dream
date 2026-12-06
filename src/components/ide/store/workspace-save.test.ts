@@ -15,10 +15,10 @@ import type {
   ProjectConfig,
 } from "@/types/ide";
 import {
-  closePersistedStateDatabase,
+  closeWorkspaceDatabase as closePersistedStateDatabase,
   loadPersistedState,
-} from "../../../../electron/persisted-state.js";
-import { writeState } from "../../../../electron/state-writes.js";
+  writeWorkspace as writeState,
+} from "../../../../electron/workspace-state.js";
 import {
   copyWorkspaceRecord,
   recordLoadedWorkspace,

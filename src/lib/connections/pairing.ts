@@ -1,6 +1,6 @@
 /**
  * Pairing a browser client with the host that serves its page
- * (electron/host/auth/host-auth.js has the contract): a short code created
+ * (packages/host/src/host/auth/host-auth.js has the contract): a short code created
  * on the host is redeemed at once for a session, an HttpOnly cookie this
  * page never sees. Once it is set, the page starts over with it.
  */

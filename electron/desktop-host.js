@@ -13,6 +13,27 @@
 
 import { existsSync, watch } from "node:fs";
 import path from "node:path";
+import {
+  API_SESSION_TOKEN_HEADER,
+  ensureDaemon,
+  getHostHome,
+  getRunDirectory,
+  HOST_IDENTITY_FILE,
+  HOST_SOCKET_PATH,
+  hostOptionFlags,
+  isProxiedHostSocketPath,
+  loadHostIdentity,
+  NO_PROCESS_SESSIONS,
+  probeDaemon,
+  readHostRecord,
+  registerBrowserToolCallRoutes,
+  registerEndpointProxyRoutes,
+  registerHostProxyRoutes,
+  registerRoute,
+  serveApp,
+  stopRunningDaemon,
+} from "@dream/host";
+import { isStateLockHeld, readStateLockRecord } from "@dream/host/storage";
 import { HOST_PROTOCOL_VERSION } from "@dream/protocol/host-protocol.js";
 import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
 import {
@@ -22,26 +43,6 @@ import {
 } from "@dream/protocol/host-verification.js";
 import { upgradeWebSocket } from "@hono/node-server";
 import { Hono } from "hono";
-import { serveApp } from "./api/app.js";
-import { registerBrowserToolCallRoutes } from "./api/browser-tool-call-routes.js";
-import {
-  isProxiedHostSocketPath,
-  registerEndpointProxyRoutes,
-  registerHostProxyRoutes,
-} from "./api/host-proxy-routes.js";
-import { HOST_SOCKET_PATH } from "./api/host-socket-routes.js";
-import { registerRoute } from "./api/shared/register-route.js";
-import { API_SESSION_TOKEN_HEADER } from "./api/shared/session-token.js";
-import { ensureDaemon, probeDaemon, stopRunningDaemon } from "./host/daemon.js";
-import { NO_PROCESS_SESSIONS } from "./host/home-host.js";
-import { HOST_IDENTITY_FILE, loadHostIdentity } from "./host/identity.js";
-import { hostOptionFlags } from "./host/options.js";
-import {
-  getHostHome,
-  getRunDirectory,
-  readHostRecord,
-} from "./host/run-directory.js";
-import { isStateLockHeld, readStateLockRecord } from "./host/state-lock.js";
 
 /**
  * The desktop edge's forwarding of every `/api/*` path its own routes do
@@ -164,7 +165,7 @@ export async function findRunningHost(
  *   `getRunDirectory`: where the host's run record is now (it can change
  *   when `start` finds another host). `start`: brings the host up, or
  *   finds it, before the edge listens. `stop`: run when the edge closes.
- * @returns {import("./host/home-host.js").HomeHost}
+ * @returns {import("@dream/host").HomeHost}
  */
 function createHostAttachment({
   dataDirectory,
@@ -352,7 +353,7 @@ function createHostAttachment({
  *   `replaceDesktopHost`: replace a leftover desktop-owned host even when its
  *   version matches (used in development, where code edits do not bump the
  *   version).
- * @returns {import("./host/home-host.js").HomeHost}
+ * @returns {import("@dream/host").HomeHost}
  */
 export function createHomeHostAttachment({
   dataDirectory,
@@ -420,7 +421,7 @@ export function createHomeHostAttachment({
       if (replaceDesktopHost || differentVersion) {
         log(
           differentVersion
-            ? `Replacing the host left by Dream ${found.record.version ?? "(unknown)"}.`
+            ? `Replacing the desktop's host of version ${found.record.version ?? "(unknown)"}.`
             : `Replacing this desktop's leftover host ${found.record.pid}.`,
         );
         await stopDaemon(found.runDirectory);
@@ -465,8 +466,8 @@ export function createHomeHostAttachment({
  * when it cannot start and nothing else holds the data. `mode` says which
  * serves now: `detached`, then `in-process` after a fallback.
  * @param {{
- *   attached: import("./host/home-host.js").HomeHost,
- *   createInProcess: () => import("./host/home-host.js").HomeHost,
+ *   attached: import("@dream/host").HomeHost,
+ *   createInProcess: () => import("@dream/host").HomeHost,
  *   fallBack: boolean,
  *   stateDatabasePath: string,
  *   isHeld?: (stateDatabasePath: string) => boolean,
@@ -474,7 +475,7 @@ export function createHomeHostAttachment({
  * }} options
  *   `fallBack`: false when the mode was asked for explicitly; a failure is
  *   then the launch's failure.
- * @returns {import("./host/home-host.js").HomeHost}
+ * @returns {import("@dream/host").HomeHost}
  */
 export function withInProcessFallback({
   attached,

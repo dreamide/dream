@@ -22,11 +22,11 @@
 import { spawn as spawnChildProcess } from "node:child_process";
 import { createReadStream } from "node:fs";
 import net from "node:net";
+import { API_SESSION_TOKEN_HEADER } from "@dream/host";
 import {
   hostProtocolProblem,
   requestHostInfo,
 } from "@dream/protocol/host-verification.js";
-import { API_SESSION_TOKEN_HEADER } from "../api/shared/session-token.js";
 import {
   buildInstallScript,
   buildPlatformScript,

@@ -54,7 +54,7 @@ export interface ProviderCommandsResponse {
 
 /**
  * A command the provider's agent runs itself, sent as a message whose first
- * token is `/name` (electron/api/commands/index.js). `source` is "builtin"
+ * token is `/name` (packages/host/src/api/commands/index.js). `source` is "builtin"
  * only where the provider marks its own.
  */
 export interface AgentCommand {

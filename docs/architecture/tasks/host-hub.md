@@ -1429,24 +1429,98 @@ Remaining/deferred:
 
 ## HUB-08: The Host package
 
-Status: proposed
+Status: implemented 2026-12-06 (detailed the same day; the choices are the
+recommended ones, as the user agreed on 2026-12-06). CI and the macOS and
+Linux packaged runs were not run.
 
 Problem and trigger: the Host is `electron/host` and `electron/api` inside
 the desktop's package, with its version, its dependency list and its
 storage code shared.
 
-Scope: move the Host to `packages/host` with its own `package.json`,
-version and `dream-host` bin; move the desktop to `apps/desktop`. Depends on
-HUB-06.
+Background (verified 2026-12-06):
 
-- The desktop pins the Host version it ships and installs over SSH
-  (`runtimeVersion` in `electron/main.js`, `electron/ssh/host-install.js`).
-- The save queue, read pool, workers and State lock become an engine that
-  knows no tables. The Host registers the catalog's State writes, the
-  desktop the workspace's. Both databases keep their migration history.
-- The desktop reaches the Host through its public entry only.
-- Runtime archives, installers and the npm launcher are named by the Host
-  version.
+- The Host's import graph (from `electron/host/index.js` and
+  `dream-host.js`) is 224 files. Outside `electron/host` and
+  `electron/api` it reaches eight modules at the top of `electron/`
+  (`persisted-state.js`, `process-sessions.js`, `process-tree.js`,
+  `state-read-pool.js`, `state-save-queue.js`, `state-writes.js`,
+  `terminal-output.js`, `terminal-shells.js`), the two worker files by URL,
+  `electron/drizzle/`, the Protocol, and the desktop's codec
+  (`persisted-state.js` → `@dream/desktop-shared/persisted-state-codec.js`,
+  the one edge `scripts/package-boundaries.test.js` allows), through which
+  `host-connections.js`, `locales.js` and `routes-to-dial.js` too.
+- That edge exists for one thing: `persisted-state.js` imports a
+  pre-relational state blob (`app_state`) the first time it opens a file
+  holding one, splitting it into catalog and workspace with the codec.
+- There are already two database files: the Host's `dream.db` (its
+  catalog) and the desktop's `dream.workspace.db` (`workspace-database.js`),
+  one schema and one migration set for both, each file with one writer.
+  When the workspace could not be moved out, the desktop's save queue
+  writes both into `dream.db` and an in-process Host shares it.
+- `state-writes.js` names every write, the Host's thirteen and the
+  desktop's two (`workspace-changes`, `config`); the save worker runs any
+  of them and also answers `load-workspace`. The read worker serves
+  `catalogReads` (`host/catalog-store.js`).
+- The desktop imports from `electron/host` and `electron/api` in nine
+  modules (`main.js`, `desktop-host.js`, `desktop-launch.js`,
+  `desktop-tray.js`, `api-server.js`, `persisted-state.js`,
+  `state-writes.js`, the read worker, and the SSH and connection code for
+  `session-token.js` and `verified-https.js`), 30 names in all. Two Host
+  tests import the desktop (`api/host-routes.test.js` and
+  `host/home-host.test.js`, both `desktop-host.js`).
+- The version is the root `package.json`'s, for the desktop and the Host
+  alike: the runtime has it built in as `__DREAM_HOST_VERSION__`, a
+  checkout reads `../../package.json`. Over SSH the desktop installs
+  `runtimeVersion`, its own version, from the release `v<version>`
+  (`ssh/host-install.js`), as do `install-host.sh`, `install-host.ps1` and
+  the npm launcher (`scripts/build-host-installers.mjs`). A desktop
+  replaces a leftover desktop-owned Host whose version differs from its
+  own (`desktop-host.js`).
+- `scripts/build-host-runtime.mjs` bundles the Host and its two workers,
+  copies `electron/drizzle/`, the browser client from `dist/` and node-pty.
+  The release workflow builds and smoke-tests it on four targets and
+  publishes everything to the one release of the tag.
+- `tsconfig.json` type-checks `packages/*/src/**/*.js` but excludes
+  `electron/`; the Host's JavaScript has never been type-checked.
+
+Scope: `packages/host`, the storage modules, the desktop's imports of the
+Host, the runtime build, the installers and the release workflow.
+
+- **The package.** `packages/host` (`@dream/host`): `package.json` with its
+  own version, the `dream-host` bin, and the dependencies its code imports
+  and nothing else. `electron/host` and `electron/api` move to
+  `packages/host/src/host` and `src/api`, the Host modules at the top of
+  `electron/` to `src/` (the storage ones into the engine), the migrations
+  and their schema to
+  `src/drizzle` and `src/db`. Their tests move with them.
+- **The storage engine** (`packages/host/src/storage/`): opening a
+  database and migrating it from a migration folder it is given, the save
+  queue and its worker, the read pool and its workers, and the State lock.
+  It names no table. A queue or pool is created with the modules whose
+  writes or reads it runs (by URL, since its workers load them); the Host
+  registers the catalog's (`host/state-writes.js`, `catalogReads`), the
+  desktop the workspace's (`electron/workspace-state.js`), and the desktop
+  registers both on the one queue while its workspace shares `dream.db`.
+  Both database files keep their migration history.
+- **The legacy import** moves to the desktop: at startup, before any
+  writer opens `dream.db` and while nothing holds its State lock, the
+  desktop imports a pre-relational blob it finds there, the catalog half
+  through the Host's own writes. The Host no longer reads the codec.
+- **The public entry.** The package's `exports` are `.` (`src/index.js`),
+  `./storage` and `./package.json`: what the desktop uses of the Host is
+  named there, and Node refuses any other path into the package.
+- **The Host's version.** The Host reports its package's version; the
+  runtime build, the archives (`dream-host-<hostVersion>-<os>-<arch>`),
+  the installers and the npm launcher take it. The desktop pins the Host
+  version it ships (`@dream/host/package.json`) as `runtimeVersion`, and
+  replaces a leftover desktop-owned Host whose version is not that one.
+- **Where a Host version is published.** A Host version's runtimes,
+  `SHA256SUMS`, installers and launcher are published once, to the release
+  `host-v<hostVersion>`; the desktop, the installers and the launcher
+  download from there. The release workflow publishes a Host version only
+  if that release does not exist yet, so a desktop release that ships the
+  same Host version leaves the published runtimes untouched. Releases
+  published before this keep their place.
 
 Known hazards: electron-builder's `files` and `asarUnpack` globs; starting
 `dream-host.js` with `ELECTRON_RUN_AS_NODE` from the packaged app; the path
@@ -1454,21 +1528,158 @@ switch on `__DREAM_HOST_VERSION__`; `tsconfig.json` excluding `electron`;
 vitest's include globs; the smoke test in
 `.github/workflows/package-installers.yml`.
 
-Excluded: splitting the shared migration set; retiring in-process Host mode.
+Choices made (recommended, agreed):
+
+1. The desktop stays where it is; `apps/desktop` comes with HUB-11, which
+   moves the shell there anyway. Moving `src/`, `electron/`, the Vite and
+   builder config twice would be churn with no behaviour behind it.
+2. `packages/host/src` keeps `electron/`'s shape (`host/`, `api/`, the
+   modules beside them), so the 224 files' relative imports between them
+   do not change; only the State lock moves, into the engine.
+3. The Host's code stays out of `tsc`, as `electron/` was: type-checking
+   it is its own piece of work (backlog).
+4. A Host version is released under its own tag, `host-v<hostVersion>`,
+   rather than inside each desktop release, so a Host-only change needs
+   no desktop release and two desktop releases share one runtime.
+5. The browser client stays inside the runtime; the runtime build is given
+   it (`--client <dir>`) rather than reading `dist/` itself.
+
+Excluded: splitting the shared migration set; retiring in-process Host
+mode; moving the desktop to `apps/desktop` (HUB-11); type-checking the
+Host's JavaScript (backlog); `ssh/host-install.js` and the installers
+moving into the Host package.
 
 Completion criteria:
 
 - `packages/host` builds, tests and produces its runtime with no file from
-  `apps/desktop` or `src/`, and lists no renderer or Electron dependency.
+  `electron/` or `src/`, and lists no renderer or Electron dependency; the
+  boundary test holds its whole import graph to that.
 - A desktop built at this commit works with a Host runtime built before a
   Host-only version bump.
 - Packaged desktop on Windows: first start, detached Host, reuse, stop at
   quit. macOS and Linux recorded as run or not run.
 - The CI smoke test passes for each runtime target.
 
-Validation: not started.
+As built:
 
-Remaining/deferred: none yet.
+- **The package.** `packages/host` (`@dream/host`, version 0.38.0, the
+  version the Host had) with the `dream-host` bin. Moved:
+  `electron/host` to `src/host`, `electron/api` to `src/api`,
+  `process-sessions.js`, `process-tree.js`, `terminal-output.js` and
+  `terminal-shells.js` to `src/`, `electron/drizzle` and `electron/db` to
+  `src/drizzle` and `src/db`, and the runtime build to
+  `packages/host/scripts/build-runtime.mjs`, which requires `--client
+  <dir>`. The root `package.json` declares `@dream/host` and keeps
+  `pnpm host`.
+- **The storage engine** (`src/storage/`): `database.js` opens a file,
+  migrates it from the folder its opener gives and writes only the
+  migration bookkeeping; `save-queue.js` and `save-worker.js`,
+  `read-pool.js` and `read-worker.js`; `state-writes.js` (a write set is
+  `{ writes, reads? }`; combining sets refuses a name two of them use);
+  `state-lock.js`. A queue is `createStateSaveQueue({ databasePath,
+  migrationsFolder, worker, writeSets })`, and its `read(name)` replaced
+  `loadWorkspace`.
+- **The Host's side.** `persisted-state.js` is the Host's file and
+  `STATE_MIGRATIONS_FOLDER`; `host/state-writes.js` holds the thirteen
+  catalog writes as `catalogWriteSet`; `host/catalog-save-worker.js` and
+  `host/catalog-read-worker.js` are its worker entries;
+  `host/catalog-storage.js` creates its queue and pool.
+- **A third public entry, `@dream/host/state`** (`src/state.js`): the
+  database path, the migrations folder, `CATALOG_READS` and
+  `CATALOG_WRITE_SET`. The desktop's save worker registers the catalog's
+  writes while its workspace shares `dream.db`, and importing `@dream/host`
+  there would load the whole Host into the worker.
+- **The desktop's side.** `electron/workspace-state.js` (the workspace and
+  config writes as `workspaceWriteSet`, `createWorkspaceSaveQueue({
+  withCatalog })`, the config helpers and `importLegacyStateDatabase`) and
+  `electron/workspace-save-worker.js`. `desktop-launch.js` imports a
+  legacy blob before `prepareWorkspaceDatabase`: decided on a read-only
+  look, then done holding the file's State lock, and skipped when a Host
+  holds it; a file with nothing to import is not opened to write. The two Host tests that started the desktop's edge moved to
+  `electron/desktop-edge.test.js` and `electron/home-host.test.js`.
+- **The version.** `HOST_VERSION` (`src/index.js`) is the runtime's
+  built-in version or the package's. The desktop passes it to its home host
+  attachment (a leftover desktop-owned Host of another version is replaced:
+  "Replacing the desktop's host of version …") and, packaged, as the
+  `runtimeVersion` it installs over SSH; the desktop's own version is no
+  longer read for either.
+- **Releases.** `runtimeReleaseUrl(version)` (`ssh/host-install.js`), the
+  installers, `install-host.ps1` and the npm launcher download from
+  `host-v<version>`. The workflow reads the Host's version, builds the
+  installers with it, and publishes `host-v<version>` (runtimes,
+  `SHA256SUMS`, installers, tagged at the commit that built them; a
+  prerelease when the version has a `-`, never "latest") unless it is
+  already published: it is filled as a draft and published once every
+  asset is on it, so a failed run can be re-run. The npm launcher is
+  published unless npm has that version. A desktop release no longer
+  carries the runtimes.
+- **Boundaries.** `scripts/package-boundaries.test.js` has "the Host": its
+  whole graph from `dream-host.js`, its three public entries and its two
+  worker entries loads only itself, the Protocol and its declared
+  dependencies; it declares no renderer or Electron package; `electron/`,
+  `src/` and `scripts/` use only its public entries. `tsconfig.json`
+  excludes `packages/host`.
+- **The Host does not declare `@dream/protocol`**, which differs from the
+  scope's "the dependencies its code imports". electron-builder 26.15.3's
+  pnpm collector drops a workspace package that another workspace package
+  declares as well: pnpm 12 lists the app's reference as a deduplicated
+  `link:packages/protocol` and the collector, having recorded the Host's
+  as `link:../protocol`, cannot resolve it. The first packaged build
+  shipped without the Protocol and its main process could not load. The
+  Host now imports the Protocol that what ships it provides, as
+  `@dream/desktop-shared` does: the desktop declares it, the runtime build
+  bundles it. The afterPack hook (`scripts/prune-packaged-app.cjs`) fails a
+  build whose asar lacks a workspace package the app declares.
+- **Undeclared names are lint errors** in `electron/`, `packages/` and
+  `scripts/` JavaScript (`biome.json`, `__DREAM_HOST_VERSION__` declared),
+  since neither is type-checked: splitting the state module had lost
+  `randomUUID`'s import, which only the packaged run showed (a test now
+  creates an install id). The packaged app leaves out
+  `packages/host/scripts`.
+
+Validation:
+
+- `pnpm check` passed: 284 files, 2,240 tests (one run failed
+  `renderer-server.test.js` on a port `fetch` refuses; it passed three
+  reruns, see Remaining).
+- The runtime built from the package (`build-runtime.mjs --client dist
+  --archive`, win32-x64) passed the release workflow's smoke steps on a
+  temporary home: `version` (20 migrations), `ensure`, `catalog/changes`,
+  `catalog`, `terminal-start` (pty), and a clean `stop`.
+- Host-only bump: with `packages/host` at 0.38.1 (not committed), the
+  checkout's `createHomeHostAttachment` (pinning 0.38.1) attached to a
+  0.38.0 runtime the user had started on its data, served `catalog`
+  through its edge and left that Host running at close; it replaced a
+  desktop-owned 0.38.0 leftover with its own Host and stopped that one at
+  close.
+- Packaged desktop on Windows (`electron-builder --dir` into a temporary
+  folder, its own `DREAM_DB_PATH`, the data directory as in HUB-06): the
+  asar carries `@dream/host` (258 files, no test, 20 migrations),
+  `@dream/protocol` and `@dream/desktop-shared`. First start started its
+  detached Host from the asar with Electron as Node, which answered
+  `GET /api/v1/host` (0.38.0, owner `desktop`), a catalog write and a pty
+  terminal; closing the window stopped it. Reuse: a desktop-owned Host of
+  the same version left on its data was attached to and stopped at quit;
+  a Host started with `dream-host ensure` was attached to and still ran
+  after quit. macOS and Linux: not run.
+- The CI smoke test: not run (it runs on a pushed tag).
+
+Remaining/deferred:
+
+- The CI smoke test on the four runtime targets and the macOS and Linux
+  packaged runs. Until the first `host-v0.38.0` release is published, a
+  packaged desktop of this commit has no runtime to install over SSH; the
+  release workflow publishes it with the next release.
+- Choice 4's "a Host-only change needs no desktop release" is half done:
+  a Host version has its own release, but the workflow runs on desktop
+  tags (`v*`) only, so a new Host version is published by the next desktop
+  release. A `host-v*` trigger that builds and publishes only the Host is
+  deferred (backlog).
+- Type-checking the Host's JavaScript (backlog).
+- Declaring `@dream/protocol` in `@dream/host` once electron-builder
+  resolves a deduplicated workspace link (backlog).
+- `electron/renderer-server.test.js` takes a random port from `get-port`,
+  which can be one `fetch` refuses ("bad port") (backlog).
 
 ## HUB-09: View and panel registries
 
@@ -1613,14 +1824,15 @@ Not candidates. Each needs its own specification.
 ## Recovery
 
 Task: docs/architecture/tasks/host-hub.md
-Status: HUB-01 to HUB-07 implemented. On 2026-12-06 the user agreed
+Status: HUB-01 to HUB-08 implemented. On 2026-12-06 the user agreed
 HUB-06's proposals and asked to finish the remaining candidates on the
 recommended choices: each later candidate is still detailed here before it
 starts, with its choices recorded, and work stops only where a criterion
 cannot be met as written or a stored format an older peer reads would change
-Remaining: every criterion of HUB-08 to HUB-12; HUB-05's real agent CLI
-run over MCP; the deferred items under HUB-02 to HUB-07
-Validation: HUB-01 to HUB-07 as recorded under them; `pnpm check` passed
+Remaining: every criterion of HUB-09 to HUB-12; HUB-05's real agent CLI
+run over MCP; HUB-08's CI and macOS and Linux runs; the deferred items
+under HUB-02 to HUB-08
+Validation: HUB-01 to HUB-08 as recorded under them; `pnpm check` passed
 Constraints: the Host handles all complexity of models, skills, worktrees,
 MCP and remote access; a new app or workflow points at the Host and writes
 none of it; the communication and auth model must be concrete

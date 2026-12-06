@@ -22,7 +22,7 @@
  *
  * An Agent command is `/name` as the draft's first token: plain text, sent
  * as typed, which the host recognizes against the provider's command
- * catalog (electron/api/chat/command-dispatch.js). The draft only offers the
+ * catalog (packages/host/src/api/chat/command-dispatch.js). The draft only offers the
  * names and highlights a known one.
  *
  * Everything here is pure, so each rule can be tested without a DOM.
@@ -44,7 +44,7 @@ export const SKILL_RESULT_LIMIT = 50;
 /**
  * `$name` mentions. Leaves currency amounts (`$50`, `$1.2k`) as prose: the
  * name must contain a letter and may not start with a digit. The server
- * (electron/api/chat/skill-dispatch.js) matches the same pattern.
+ * (packages/host/src/api/chat/skill-dispatch.js) matches the same pattern.
  */
 export const SKILL_MENTION_PATTERN =
   /(^|[\s([{])\$(?![0-9])([a-zA-Z0-9][a-zA-Z0-9:_-]*[a-zA-Z0-9]|[a-zA-Z])(?=$|[\s),.;:!?\]}])/g;

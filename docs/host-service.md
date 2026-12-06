@@ -11,22 +11,25 @@ available to the same OS user.
 
 ## Install
 
-Any of these installs the runtime of a release into
-`~/.dream/host/versions/<version>/`, after checking it against the release's
-`SHA256SUMS`. A machine Dream reaches over SSH needs none of this: Dream
-installs its own version there, in the same place, when it connects.
+Any of these installs the runtime of a Host version into
+`~/.dream/host/versions/<version>/`, after checking it against its release's
+`SHA256SUMS`. The Host has its own version, apart from Dream's: each Host
+version is released once, as `host-v<version>`, and a Dream release names
+the Host version it ships. A machine Dream reaches over SSH needs none of
+this: Dream installs the Host version it ships there, in the same place,
+when it connects.
 
 ```sh
 # With Node 20.11 or later: installs on first use, then runs it.
 npx dream-host@<version> serve
 
 # macOS and Linux: links dream-host into ~/.local/bin.
-curl -fsSL https://github.com/dreamide/dream/releases/download/v<version>/install-host.sh | sh
+curl -fsSL https://github.com/dreamide/dream/releases/download/host-v<version>/install-host.sh | sh
 ```
 
 ```powershell
 # Windows: puts dream-host in %USERPROFILE%\.dream\bin and on your user PATH.
-irm https://github.com/dreamide/dream/releases/download/v<version>/install-host.ps1 | iex
+irm https://github.com/dreamide/dream/releases/download/host-v<version>/install-host.ps1 | iex
 ```
 
 Runtimes are built for macOS on Apple silicon, Linux x64 and arm64, and
@@ -54,7 +57,7 @@ DREAM_HOST_IDLE_TIMEOUT=0 dream-host serve
 ## Options
 
 The table is generated from the host's own option list
-(`electron/host/options.js`); `dream-host help` prints the same.
+(`packages/host/src/host/options.js`); `dream-host help` prints the same.
 
 | Flag | Environment variable | Default | What it is |
 | --- | --- | --- | --- |
@@ -137,7 +140,7 @@ curl -s -H "Authorization: Bearer $TOKEN" \
 
 A run's `requestId`, when you send one, makes a repeated call start it once.
 `GET /api/v1/events` streams changes as server-sent events. The operations
-and their inputs are in `electron/api/hub/operations.js`. That token is the
+and their inputs are in `packages/host/src/api/hub/operations.js`. That token is the
 host's own and can do everything. Give an app an App token instead.
 
 ### Over MCP

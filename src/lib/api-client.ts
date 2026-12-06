@@ -1,6 +1,6 @@
 /**
  * The route client: the renderer's one way to call the main process's JSON
- * routes (electron/api/*-routes.js).
+ * routes (packages/host/src/api/*-routes.js).
  *
  * One method per route. Its method and path are its row in the route table
  * (@dream/protocol/host-routes.js), which the host registers its handlers by.

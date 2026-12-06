@@ -40,7 +40,7 @@ const FileCodeEditor = lazy(() => import("../file-code-editor"));
 
 const MEMORY_DIRECTORY = "memory";
 export const MEMORY_INDEX = "memory/MEMORY.md";
-/** How much of the index a turn is given (electron/host/bot-context.js). */
+/** How much of the index a turn is given (packages/host/src/host/bot-context.js). */
 export const MEMORY_INDEX_MAX_BYTES = 8 * 1024;
 /** How many memory files are listed. */
 const LISTED_FILES = 500;

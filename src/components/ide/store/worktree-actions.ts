@@ -7,7 +7,7 @@
 // (git-actions/worktree-finish.ts), which purges only after a removal went
 // through. The worktree's Project and its record are the Host's: it makes
 // them when it creates the worktree, or when a worktree git lists is
-// opened (electron/host/hub.js); this window takes the Project it answers.
+// opened (packages/host/src/host/hub.js); this window takes the Project it answers.
 
 import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import type { HubProject } from "@dream/protocol/types/hub.js";

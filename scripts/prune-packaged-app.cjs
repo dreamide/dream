@@ -177,12 +177,45 @@ function getResourcesDirectory(context) {
   return path.join(context.appOutDir, "resources");
 }
 
+// The workspace packages the app declares (@dream/protocol, @dream/host,
+// @dream/desktop-shared) must each be in its asar. electron-builder's pnpm
+// collector can leave one out without a word: a workspace package that
+// another one also depends on is listed by `pnpm list` as a deduplicated
+// reference it then fails to resolve. Stop the build rather than ship an app
+// whose main process cannot load.
+function assertWorkspacePackagesPacked(resourcesDir) {
+  const { dependencies = {} } = require("../package.json");
+  const workspacePackages = Object.entries(dependencies)
+    .filter(([, specifier]) => String(specifier).startsWith("workspace:"))
+    .map(([name]) => name);
+  const appBuilder = require.resolve("app-builder-lib/package.json", {
+    paths: [require.resolve("electron-builder")],
+  });
+  const asar = require(
+    require.resolve("@electron/asar", { paths: [appBuilder] }),
+  );
+  const packed = new Set(
+    asar
+      .listPackage(path.join(resourcesDir, "app.asar"))
+      .map((file) => normalizePath(file)),
+  );
+  const missing = workspacePackages.filter(
+    (name) => !packed.has(`/node_modules/${name}/package.json`),
+  );
+  if (missing.length > 0) {
+    throw new Error(
+      `The packaged app is missing ${missing.join(", ")}. A workspace package the app declares must not be declared by another workspace package as well (electron-builder then drops it).`,
+    );
+  }
+}
+
 exports.default = async function prunePackagedApp(context) {
   const platform = context.electronPlatformName;
   const arch = getTargetArch(context);
   const resourcesDir = getResourcesDirectory(context);
 
   await ensureAppUpdateConfig(resourcesDir);
+  assertWorkspacePackagesPacked(resourcesDir);
 
   if (platform === "darwin" && isUniversalTempBuild(context)) {
     console.log(

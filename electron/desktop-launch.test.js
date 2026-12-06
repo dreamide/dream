@@ -1,9 +1,10 @@
 // The desktop's launch and quit with fake Electron parts, databases and
 // hosts: a held workspace ends the launch, a failed workspace move shares
 // the writer, host options are built once, and quit tears down in order.
+
+import { StateLockedError } from "@dream/host/storage";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createDesktopLaunch } from "./desktop-launch.js";
-import { StateLockedError } from "./host/state-lock.js";
 
 const STATE_DB = "/data/dream.db";
 const WORKSPACE_DB = "/data/dream.workspace.db";
@@ -68,18 +69,23 @@ const createFakes = ({
         }
         return () => steps.push("lock.release");
       },
-      closePersistedStateDatabase: () => steps.push("database.close"),
+      closeWorkspaceDatabase: () => steps.push("database.close"),
       configureHostDataDirectory: (directory) =>
         steps.push(["dataDirectory", directory]),
-      createStateSaveQueue: ({ databasePath }) => {
+      createWorkspaceSaveQueue: ({ databasePath, withCatalog }) => {
         const queue = {
           databasePath,
+          withCatalog,
           flushAndClose: async () => steps.push("queue.flushAndClose"),
           write: async (name, payload) =>
             steps.push(["queue.write", name, payload]),
         };
         created.queues.push(queue);
         return queue;
+      },
+      importLegacyStateDatabase: (databasePath) => {
+        steps.push(["importLegacy", databasePath]);
+        return false;
       },
       installIdConfigValue: (installId) => ({ key: "installId", installId }),
       prepareWorkspaceDatabase: ({ stateDatabasePath }) => {
@@ -141,6 +147,7 @@ describe("createDesktopLaunch", () => {
 
     expect(steps).toEqual([
       ["dataDirectory", "/data"],
+      ["importLegacy", STATE_DB],
       ["prepareWorkspace", STATE_DB],
       ["lock", WORKSPACE_DB, { kind: "desktop" }],
     ]);
@@ -164,9 +171,13 @@ describe("createDesktopLaunch", () => {
     // No workspace lock: the in-process host takes the state lock.
     expect(steps.some((step) => step[0] === "lock")).toBe(false);
     expect(prepared.workspaceDatabasePath).toBe(STATE_DB);
-    expect(created.queues.map((queue) => queue.databasePath)).toEqual([
-      STATE_DB,
-    ]);
+    // One queue for the one file, taking the Host's writes too.
+    expect(
+      created.queues.map(({ databasePath, withCatalog }) => [
+        databasePath,
+        withCatalog,
+      ]),
+    ).toEqual([[STATE_DB, true]]);
     expect(created.attachments).toEqual([]);
     expect(created.hosts).toHaveLength(1);
     expect(created.hosts[0].kind).toBe("desktop");
@@ -179,9 +190,12 @@ describe("createDesktopLaunch", () => {
 
     const prepared = launch.prepare();
 
-    expect(created.queues.map((queue) => queue.databasePath)).toEqual([
-      WORKSPACE_DB,
-    ]);
+    expect(
+      created.queues.map(({ databasePath, withCatalog }) => [
+        databasePath,
+        withCatalog,
+      ]),
+    ).toEqual([[WORKSPACE_DB, false]]);
     const [attachment] = created.attachments;
     expect(attachment).toEqual({
       clientDirectory: "/app/dist",

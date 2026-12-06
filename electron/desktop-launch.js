@@ -17,10 +17,11 @@
 //
 // Electron's parts and every factory with an effect are passed in, so the
 // order runs under test without Electron (desktop-launch.test.js).
-import { resolveDesktopHostMode } from "./desktop-host-mode.js";
-import { StateLockedError } from "./host/state-lock.js";
 
-/** @typedef {import("./host/home-host.js").HomeHost} HomeHost */
+import { StateLockedError } from "@dream/host/storage";
+import { resolveDesktopHostMode } from "./desktop-host-mode.js";
+
+/** @typedef {import("@dream/host").HomeHost} HomeHost */
 
 const parsePort = (value) => {
   const port = Number(value);
@@ -40,12 +41,13 @@ const parsePort = (value) => {
  *   persistence: {
  *     configureHostDataDirectory: (dataDirectory: string) => void,
  *     resolveStateDatabasePath: () => string,
+ *     importLegacyStateDatabase: (databasePath: string) => boolean,
  *     prepareWorkspaceDatabase: (options: { stateDatabasePath: string }) => { workspaceDatabasePath: string, migrated: boolean, backupPath: string | null },
  *     acquireStateLock: (databasePath: string, options: { kind: string }) => () => void,
- *     createStateSaveQueue: (options: { databasePath: string }) => any,
+ *     createWorkspaceSaveQueue: (options: { databasePath: string, withCatalog: boolean }) => any,
  *     readOrCreatePersistedInstallId: (options: { databasePath: string }) => { installId: string, created: boolean },
  *     installIdConfigValue: (installId: string) => unknown,
- *     closePersistedStateDatabase: () => void,
+ *     closeWorkspaceDatabase: () => void,
  *   },
  *   hosts: {
  *     createHost: (options: object) => HomeHost,
@@ -57,6 +59,9 @@ const parsePort = (value) => {
  *     createRendererServerManager: (options: object) => any,
  *   },
  * }} deps
+ *   `version`: the version of the Host this desktop ships (@dream/host):
+ *   its home Host reports it, and a leftover desktop-owned Host of another
+ *   version is replaced.
  *   `env`: DREAM_HOST_MODE, ELECTRON_API_PORT, ELECTRON_INTERNAL_PORT,
  *   ELECTRON_RENDERER_URL and VITE_READY_TIMEOUT_MS are read from it.
  *   `getConnections`: the desktop's host connections, created after the
@@ -99,6 +104,16 @@ export function createDesktopLaunch({
     // backed-up copy.
     persistence.configureHostDataDirectory(paths.dataDirectory);
     const stateDatabasePath = persistence.resolveStateDatabasePath();
+    // A state database from before the relational schema is split into
+    // the Host's catalog and the workspace first; one a Host holds is left
+    // to it.
+    try {
+      if (persistence.importLegacyStateDatabase(stateDatabasePath)) {
+        console.log(`Imported the saved state in ${stateDatabasePath}.`);
+      }
+    } catch (error) {
+      console.error("Could not import the saved state:", error);
+    }
     let workspaceDatabasePath = stateDatabasePath;
     let workspaceSeparate = false;
     try {
@@ -142,8 +157,11 @@ export function createDesktopLaunch({
     // workspace load a reloaded window makes. Created here, once the file
     // and its lock are settled and before the host that may share it; its
     // worker starts at the first read or write.
-    const saveQueue = persistence.createStateSaveQueue({
+    const saveQueue = persistence.createWorkspaceSaveQueue({
       databasePath: workspaceDatabasePath,
+      // The workspace still in the state database: the Host's writes share
+      // this queue, one writer for the one file.
+      withCatalog: !workspaceSeparate,
     });
 
     // The home host: the host running on this desktop's database (whoever
@@ -309,7 +327,7 @@ export function createDesktopLaunch({
     await getConnections().disconnectAll();
     await rendererServer?.stop();
     await saveQueue.flushAndClose();
-    persistence.closePersistedStateDatabase();
+    persistence.closeWorkspaceDatabase();
     releaseWorkspaceLock();
   };
 

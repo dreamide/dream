@@ -4,6 +4,7 @@
 import { mkdtempSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { createHost } from "@dream/host";
 import { HOST_CAPABILITIES } from "@dream/protocol/host-protocol.js";
 import type { HostSettingsResponse } from "@dream/protocol/types/host-settings.js";
 import { afterAll, beforeAll, expect, test } from "vitest";
@@ -13,7 +14,6 @@ import type { CatalogEvent, CatalogEventsClient } from "@/lib/catalog-events";
 import { LOCAL_HOST_ID } from "@/lib/host-routing";
 import { DEFAULT_SETTINGS } from "@/lib/ide-defaults";
 import type { AppSettings, McpServerConfig } from "@/types/ide";
-import { createHost } from "../../../../electron/host/index.js";
 import { hostKeepsSettings, startHostSettingsSync } from "./host-settings-sync";
 
 const TOKEN = "test-token";

@@ -2,7 +2,7 @@
 // The route table: every route a host serves over HTTP, by name, with its
 // method, its path and who may call it from another device. A route's
 // method and path are written here only. The host registers its handlers
-// by these rows (electron/api/*-routes.js, through registerRoute), the
+// by these rows (packages/host/src/api/*-routes.js, through registerRoute), the
 // remote listener's route policy reads each row's `remote`
 // (host/auth/route-policy.js), and the renderer's route client builds its
 // methods from the rows it calls (src/lib/api-client.ts). Handlers stay
@@ -11,7 +11,7 @@
 // (protocol-lock.json) holds all of them.
 //
 // A new route is a row here, its registration, and (when the renderer calls
-// it as JSON) a route client row. electron/api/host-routes.test.js fails
+// it as JSON) a route client row. packages/host/src/api/host-routes.test.js fails
 // while the host registers a route this table does not list, or the table
 // lists a route no listener registers.
 //

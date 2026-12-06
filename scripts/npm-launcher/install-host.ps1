@@ -1,6 +1,6 @@
 # Installs the Dream host runtime (dream-host) for this Windows machine.
 #
-#   irm https://github.com/dreamide/dream/releases/download/v__DREAM_HOST_VERSION__/install-host.ps1 | iex
+#   irm https://github.com/dreamide/dream/releases/download/host-v__DREAM_HOST_VERSION__/install-host.ps1 | iex
 #
 # It goes in %USERPROFILE%\.dream\host\versions\<version>\ (checked against
 # the release's SHA256SUMS), and a dream-host command is put in
@@ -20,7 +20,7 @@ if ($arch -ne "x64") {
   throw "No Dream host runtime is built for windows-$arch. Supported on Windows: windows-x64."
 }
 $name = "dream-host-$version-windows-$arch.tar.gz"
-$baseUrl = if ($env:DREAM_HOST_RELEASES_URL) { $env:DREAM_HOST_RELEASES_URL } else { "https://github.com/dreamide/dream/releases/download/v$version" }
+$baseUrl = if ($env:DREAM_HOST_RELEASES_URL) { $env:DREAM_HOST_RELEASES_URL } else { "https://github.com/dreamide/dream/releases/download/host-v$version" }
 
 $root = Join-Path $HOME ".dream\host\versions"
 $dir = Join-Path $root $version

@@ -15,11 +15,7 @@ import { spawn } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import net from "node:net";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-
-const DREAM_HOST = fileURLToPath(
-  new URL("../../host/dream-host.js", import.meta.url),
-);
+import { DREAM_HOST_CLI as DREAM_HOST } from "@dream/host";
 
 const args = process.argv.slice(2);
 let forward = null;
