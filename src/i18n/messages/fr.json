@@ -794,6 +794,7 @@
     "enterDescription": "Saisissez une description",
     "enterTitle": "Saisissez un titre",
     "generatingCommitMessage": "Génération du message de validation...",
+    "waitingForAgentCommitMessage": "Le message sera généré lorsque l’agent aura terminé. Désactivez la génération automatique pour en écrire un maintenant.",
     "generatingDescription": "Génération de la description...",
     "generatingTitle": "Génération du titre...",
     "includeUnstaged": "Inclure les fichiers non préparés",

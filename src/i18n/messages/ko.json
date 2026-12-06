@@ -794,6 +794,7 @@
     "enterDescription": "설명을 입력하세요",
     "enterTitle": "제목을 입력하세요",
     "generatingCommitMessage": "커밋 메시지 생성 중...",
+    "waitingForAgentCommitMessage": "에이전트가 완료되면 메시지를 생성합니다. 지금 작성하려면 자동 생성을 끄세요.",
     "generatingDescription": "설명 생성 중...",
     "generatingTitle": "제목 생성 중...",
     "includeUnstaged": "스테이징되지 않은 변경 사항 포함",

@@ -794,6 +794,7 @@
     "enterDescription": "説明を入力してください",
     "enterTitle": "タイトルを入力してください",
     "generatingCommitMessage": "コミット メッセージを生成しています...",
+    "waitingForAgentCommitMessage": "エージェントの完了後にメッセージを生成します。今すぐ入力するには自動生成をオフにしてください。",
     "generatingDescription": "説明を生成しています...",
     "generatingTitle": "タイトルを生成しています...",
     "includeUnstaged": "ステージングされていないものを含む",

@@ -794,6 +794,7 @@
     "enterDescription": "Inserisci una descrizione",
     "enterTitle": "Inserisci un titolo",
     "generatingCommitMessage": "Generazione del messaggio di commit...",
+    "waitingForAgentCommitMessage": "Il messaggio verrà generato quando l’agente avrà finito. Disattiva la generazione automatica per scriverne uno ora.",
     "generatingDescription": "Generazione descrizione...",
     "generatingTitle": "Generazione titolo...",
     "includeUnstaged": "Includi le modifiche non aggiunte all’indice",

@@ -794,6 +794,7 @@
     "enterDescription": "Enter a description",
     "enterTitle": "Enter a title",
     "generatingCommitMessage": "Generating commit message...",
+    "waitingForAgentCommitMessage": "Waiting for the agent to finish before generating a message. Turn off auto generate to write one now.",
     "generatingDescription": "Generating description...",
     "generatingTitle": "Generating title...",
     "includeUnstaged": "Include unstaged",

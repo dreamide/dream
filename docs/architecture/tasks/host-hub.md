@@ -1000,48 +1000,123 @@ Remaining/deferred:
 
 ## HUB-06: The Protocol package
 
-Status: proposed
+Status: proposed; detailed 2026-12-05, waiting for the user's agreement
+before any file moves.
 
 Problem and trigger: a client can only be built by importing the Host's
 source by relative path, and one codec owns the client's saved state, the
 wire shapes and the database rows together.
 
-Scope: create `packages/protocol` and make it the only code `src/` and the
-Host both import. Turn the repository into a pnpm workspace as far as this
-package needs.
+Background (verified 2026-12-05, by import, tests excluded):
 
-Classify every file in `electron/shared/` and every schema
-`src/lib/api-client.ts` imports by one test: do a Host and a client both
-need it to interoperate? Record the table here before moving anything.
-Starting classification, to verify:
+- `src/` imports 38 modules from `electron/`: 18 of the 23 in
+  `electron/shared/` (the persisted-state codec among them) and 20
+  request-schema modules under `electron/api/` (all from
+  `src/lib/api-client.ts`, type imports of zod schemas). It names
+  `host/protocol.js`, `host/auth/scopes.js` and `route-supervisor.js` only
+  in comments.
+- `electron/shared/persisted-state-codec.js` (1,905 lines, 34 exports)
+  imports `api/chat/mcp-servers.js`, `locales.js`, `sparkles-palettes.js`
+  and `host-connections.js`. Twelve Host modules (eleven under
+  `electron/host/`, plus `api/chat-folder-routes.js`) import it for
+  `normalizeProjectPathKey`, `projectToCatalogRow`, `projectFromRow`,
+  `chatToRow`, `chatFromRow` and `createChatConfig`, so the Host's import
+  graph includes client-only modules (locales, palettes, saved host
+  connections) today. Only `electron/persisted-state.js` (the
+  workspace database, the desktop's) uses its workspace codec.
+- The renderer and the desktop's main process share `desktop-channels.js`
+  and `theme-preferences.js` (IPC contracts) and `routes-to-dial.js`; only
+  the renderer imports `host-connections.js`, `locales.js` and
+  `sparkles-palettes.js`; only the desktop's connection code imports
+  `route-supervisor.js`. None of these is the Host's own.
+  `host-verification.js` is imported by the desktop's connections,
+  `host-connections.js` and `electron/host/daemon.js`.
+- The packaged desktop runs `electron/**` unbundled from its asar
+  (`build.files` in `package.json`); the Host runtime is one esbuild
+  bundle (`scripts/build-host-runtime.mjs`); the renderer is Vite's build
+  of `src/`. `pnpm-workspace.yaml` exists but lists no packages.
+- `electron/host/remote-access/remote-access.js` imports
+  `createVerifiedHttps` from `electron/connections/https-route.js` (the
+  desktop's connection code) to check that its own address reaches it.
 
-- Protocol: the Operation table's schemas, `host-routes.js`,
-  `electron/host/protocol.js`, `electron/host/auth/scopes.js`,
-  `agent-turn-contract.js`, `tool-call.js`, `chat-permissions.js`,
-  `git-changes.js`, `attachment-content.js`, `bot-schedule-times.js`,
-  `host-verification.js`, `host-proof.js`, `provider-capabilities.js`,
-  `remote-access-view.js`, and every route's request schema.
-- Client or desktop: `desktop-channels.js`, `theme-preferences.js`,
-  `locales.js`, `sparkles-palettes.js`, `host-connections.js`,
-  `routes-to-dial.js`, `route-supervisor.js`, `model-selection.js`,
-  `model-options.js`.
-- Split by owner: `persisted-state-codec.js`. Catalog entries as they cross
-  the wire go to the Protocol, rows to the Host, the persisted workspace
-  and client settings stay with the client.
+Scope: create `packages/protocol`, the Protocol, and make it the only code
+`src/` and the Host both import; split the codec by owner. Turn the
+repository into a pnpm workspace as far as these packages need. Change no
+shape, route or behaviour.
 
-Excluded: any change to a shape, route or behaviour.
+Classification, by one test: do a Host and a client both need it to
+interoperate? Verified against the importers above; this corrects the
+outline where noted.
+
+| Module (today) | Goes to | Why |
+| --- | --- | --- |
+| `shared/host-routes.js` | Protocol | the Route table; both sides |
+| `host/protocol.js` | Protocol | protocol version, capabilities |
+| `host/auth/scopes.js` | Protocol | scopes a client asks for |
+| `shared/agent-turn-contract.js`, `tool-call.js` | Protocol | the turn stream both read |
+| `shared/git-changes.js`, `bot-schedule-times.js` | Protocol | shapes both read |
+| `shared/provider-capabilities.js`, `project-kinds.js` | Protocol | ids and kinds both name |
+| `shared/model-selection.js`, `model-options.js` | Protocol | the Host resolves model choices with them (5 and 7 Host importers); the outline had them client-only |
+| `shared/host-settings.js` | Protocol | the Host settings' shape |
+| `shared/remote-access-view.js` | Protocol | how a client reads a Host's remote access status |
+| `shared/host-proof.js` | Protocol | the Host signs, a client verifies |
+| `shared/chat-permissions.js` | Protocol | permission modes both name |
+| `api/**` request and response schemas `api-client.ts` imports, and the Operation table's schemas | Protocol | every route's request schema; handlers keep their code and import the schema |
+| codec: `normalizeProjectPathKey`, `projectToCatalogRow`, `decodeCatalogEntries`, `createChatConfig` and the catalog entry normalizers | Protocol | catalog entries as they cross the wire |
+| codec: `projectFromRow`, `chatToRow`, `chatFromRow` | Host (`electron/host/catalog-rows.js`) | database rows |
+| codec: the persisted workspace (`encode`/`decodePersistedState`, `stateTo`/`FromConfig`, `workspaceRowsOf`, defaults, UI state) | the desktop's shared code (below) | the client's saved state |
+| `shared/attachment-content.js` | Host | no client importer; the outline had it Protocol |
+| `shared/host-verification.js` | Protocol | how a client checks that a Host is the one it expects and speaks a protocol it supports; pure (takes its fetch), imports only the Route table and `host/protocol.js`; the desktop's connections, saved host connections (renderer) and the Host's daemon use it |
+| `shared/desktop-channels.js`, `theme-preferences.js`, `routes-to-dial.js` | the desktop's shared code | the renderer and the desktop's main process |
+| `shared/locales.js`, `sparkles-palettes.js`, `host-connections.js` | the desktop's shared code | renderer only today; the workspace codec, which goes with them, also runs in the desktop's process |
+| `shared/route-supervisor.js` | the desktop's shared code | the desktop's connection code only |
+
+The desktop's shared code is what the renderer and the desktop's own
+process share and no Host needs. Where it goes is open choice 1.
+
+- `packages/protocol`: plain ES modules with JSDoc, as the Host is
+  written; `zod` its only dependency. A boundary test fails on a Node
+  built-in, a DOM global, React, or an import from outside the package.
+- `remote-access.js` keeps checking its own address, through an HTTPS
+  probe of the Host's own (`electron/host/remote-access/`), so the Host's
+  import graph holds no desktop module.
+- A test walks the Host's import graph from `electron/host/dream-host.js`
+  and `electron/host/index.js` and fails on a module of the desktop's
+  shared code or `src/`.
+
+Open choices, with a proposal for each:
+
+1. **Where the desktop's shared code goes.** (a) `packages/desktop-shared`,
+   a second package the renderer and the desktop's process import;
+   HUB-08 moves it into `apps/desktop`. (b) Leave it in `electron/shared/`
+   and let `src/` import those modules only, relaxing the first criterion
+   to "nothing but the desktop's shared code". Proposed: (a).
+2. **How packages resolve.** (a) Workspace dependencies
+   (`"@dream/protocol": "workspace:*"`), so the renderer, the desktop and
+   the Host import `@dream/protocol/<module>`; the packaged desktop must
+   then carry the linked package, which needs a packaged build to prove.
+   (b) Relative imports from `electron/` and a Vite and TypeScript alias
+   for `src/`, with `packages/**` added to `build.files`. Proposed: (a),
+   falling back to (b) if electron-builder cannot carry the link.
+3. **Package names**: `@dream/protocol` (and `@dream/desktop-shared`),
+   private, version `0.0.0` until HUB-07 gives the Protocol a version.
+
+Excluded: any change to a shape, route or behaviour; the Host package
+(HUB-08); the Protocol lock (HUB-07).
 
 Completion criteria:
 
 - No file under `src/` imports from `electron/` except tests that start a
-  Host, and nothing in the Host's import graph imports a client-only module.
+  Host, and nothing in the Host's import graph imports a client-only or
+  desktop module, each enforced by a test.
 - `packages/protocol` imports no Node built-in, no DOM global, no React and
   nothing from the repository outside itself, enforced by a boundary test.
 - `electron/host/remote-access/remote-access.js` importing
   `electron/connections/https-route.js` is accounted for.
-- `pnpm check` passes, the packaged desktop starts, and
-  `scripts/build-host-runtime.mjs` produces a runtime whose `dream-host
-  version` reports its migrations.
+- `pnpm check` passes, the packaged desktop starts (`pnpm package:dir`,
+  then the app opens a Project and runs a chat), and
+  `scripts/build-host-runtime.mjs` produces a runtime whose
+  `dream-host version` reports its migrations.
 
 Validation: not started.
 

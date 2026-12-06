@@ -794,6 +794,7 @@
     "enterDescription": "输入说明",
     "enterTitle": "输入标题",
     "generatingCommitMessage": "正在生成提交消息...",
+    "waitingForAgentCommitMessage": "将在智能体完成后生成消息。关闭自动生成即可立即手动输入。",
     "generatingDescription": "正在生成描述...",
     "generatingTitle": "正在生成标题...",
     "includeUnstaged": "包括未暂存的",

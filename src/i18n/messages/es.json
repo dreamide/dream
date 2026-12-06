@@ -794,6 +794,7 @@
     "enterDescription": "Ingresa una descripción",
     "enterTitle": "Introduce un título",
     "generatingCommitMessage": "Generando mensaje de confirmación...",
+    "waitingForAgentCommitMessage": "Esperando a que el agente termine para generar el mensaje. Desactiva la generación automática para escribir uno ahora.",
     "generatingDescription": "Generando descripción...",
     "generatingTitle": "Generando título...",
     "includeUnstaged": "Incluir no preparado",

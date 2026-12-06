@@ -75,6 +75,14 @@ const GitCommitBoxImpl = ({
   } = snapshot;
   const error = useCommitDraftErrorText(snapshot.error);
   const hasChanges = changes.length > 0;
+  // Generation is held until the agent's turns end, so without a kept
+  // message the composer is empty, read-only and can't commit: say why.
+  const waitingForAgent =
+    isProjectRunning &&
+    autoGenerate &&
+    hasChanges &&
+    !generating &&
+    message.length === 0;
 
   const focusMessage = useCallback(() => {
     const textarea = textareaRef.current;
@@ -150,7 +158,13 @@ const GitCommitBoxImpl = ({
           id={`commit-message-${projectId}`}
           onChange={(event) => draft.setMessage(event.target.value)}
           onKeyDown={handleKeyDown}
-          placeholder={generating ? "" : gitT("enterCommitMessage")}
+          placeholder={
+            generating
+              ? ""
+              : waitingForAgent
+                ? gitT("waitingForAgentCommitMessage")
+                : gitT("enterCommitMessage")
+          }
           readOnly={autoGenerate}
           ref={textareaRef}
           value={message}

@@ -794,6 +794,7 @@
     "enterDescription": "輸入說明",
     "enterTitle": "輸入標題",
     "generatingCommitMessage": "正在產生提交訊息...",
+    "waitingForAgentCommitMessage": "將在代理完成後產生訊息。關閉自動產生即可立即手動輸入。",
     "generatingDescription": "正在產生描述...",
     "generatingTitle": "正在產生標題...",
     "includeUnstaged": "包括未暫存的",

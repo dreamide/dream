@@ -794,6 +794,7 @@
     "enterDescription": "Nhập mô tả",
     "enterTitle": "Nhập tiêu đề",
     "generatingCommitMessage": "Đang tạo thông điệp commit...",
+    "waitingForAgentCommitMessage": "Đang chờ agent hoàn tất để tạo thông điệp. Tắt tự động tạo để viết ngay bây giờ.",
     "generatingDescription": "Đang tạo mô tả...",
     "generatingTitle": "Đang tạo tiêu đề...",
     "includeUnstaged": "Bao gồm thay đổi chưa được stage",

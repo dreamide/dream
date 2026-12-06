@@ -794,6 +794,7 @@
     "enterDescription": "Geben Sie eine Beschreibung ein",
     "enterTitle": "Geben Sie einen Titel ein",
     "generatingCommitMessage": "Commit-Nachricht wird generiert...",
+    "waitingForAgentCommitMessage": "Die Nachricht wird generiert, sobald der Agent fertig ist. Deaktiviere die automatische Generierung, um jetzt eine zu schreiben.",
     "generatingDescription": "Beschreibung wird erstellt...",
     "generatingTitle": "Titel wird generiert...",
     "includeUnstaged": "Unstaged einschließen",
