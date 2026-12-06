@@ -242,6 +242,7 @@ describe("an App token's Grant", () => {
     const unrouted = Object.entries(HOST_ROUTES)
       .filter(([name, route]) => route.hub && !routed.has(name))
       .map(([name]) => name);
-    expect(unrouted).toEqual([]);
+    // But the MCP binding's, which serves every Operation offered over MCP.
+    expect(unrouted).toEqual(["hubMcp", "hubMcpStream"]);
   });
 });

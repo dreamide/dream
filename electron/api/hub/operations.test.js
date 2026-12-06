@@ -4,11 +4,16 @@
 // MCP binding to offer.
 import { expect, test } from "vitest";
 import { HOST_ROUTES } from "../../shared/host-routes.js";
-import { HUB_OPERATIONS } from "./operations.js";
+import { HUB_OPERATIONS, TURN_OPERATIONS } from "./operations.js";
+
+/** The MCP binding's rows: it serves the Operations, and is none. */
+const MCP_ROWS = ["hubMcp", "hubMcpStream"];
 
 test("each Hub row is the binding of exactly one Operation", () => {
   const hubRows = Object.entries(HOST_ROUTES)
-    .filter(([, row]) => "hub" in row && row.hub)
+    .filter(
+      ([name, row]) => "hub" in row && row.hub && !MCP_ROWS.includes(name),
+    )
     .map(([name]) => name)
     .sort();
   expect(HUB_OPERATIONS.map((operation) => operation.route).sort()).toEqual(
@@ -47,4 +52,21 @@ test("a run needs only a prompt, and names one place at most", () => {
     start?.input.safeParse({ project: { kind: "x", path: "/y" }, prompt: "Hi" })
       .success,
   ).toBe(false);
+});
+
+test("a turn's Operations keep the tool names agents know, and have no route", () => {
+  expect(TURN_OPERATIONS.map((operation) => operation.tool)).toEqual([
+    "orchestration_capabilities",
+    "delegate_task",
+    "task_status",
+    "task_cancel",
+  ]);
+  const names = new Set(HUB_OPERATIONS.map((operation) => operation.name));
+  for (const operation of TURN_OPERATIONS) {
+    expect(operation.name).toMatch(/^[a-z]+\.[a-z]+$/);
+    expect(names.has(operation.name)).toBe(false);
+    names.add(operation.name);
+    expect("route" in operation).toBe(false);
+    expect(operation.description.length).toBeGreaterThan(10);
+  }
 });

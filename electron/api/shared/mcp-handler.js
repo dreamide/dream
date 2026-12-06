@@ -1,6 +1,44 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 
+/** A tool's answer: `value` as JSON text. */
+export const toolResult = (value) => ({
+  content: [{ type: "text", text: JSON.stringify(value) }],
+});
+
+/**
+ * A tool that answers with what `invoke` resolves to, given its input
+ * checked against `inputSchema`; a refusal or failure is `{ error }` with
+ * `isError`. `before` runs first (a turn's tools check the turn is live).
+ * @param {string} description
+ * @param {import("zod").ZodObject<any>} inputSchema
+ * @param {(input: any) => unknown} invoke
+ * @param {{ before?: () => void, annotations?: Record<string, unknown> }} [options]
+ */
+export const defineTool = (
+  description,
+  inputSchema,
+  invoke,
+  { before, annotations } = {},
+) => ({
+  ...(annotations ? { annotations } : {}),
+  description,
+  inputSchema,
+  handler: async (args) => {
+    try {
+      before?.();
+      return toolResult(await invoke(inputSchema.parse(args ?? {})));
+    } catch (error) {
+      return {
+        ...toolResult({
+          error: error instanceof Error ? error.message : String(error),
+        }),
+        isError: true,
+      };
+    }
+  },
+});
+
 /** One stateless JSON MCP request. Authentication belongs to the caller. */
 export const createMcpRequestHandler = ({ name, tools }) => {
   const server = new McpServer({ name, version: "1.0.0" });

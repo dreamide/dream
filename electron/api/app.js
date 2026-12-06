@@ -44,6 +44,7 @@ import {
   HOST_SOCKET_PATH,
   registerHostSocketRoutes,
 } from "./host-socket-routes.js";
+import { registerHubMcp } from "./hub/hub-mcp.js";
 import { registerHubRoutes } from "./hub/hub-routes.js";
 import { registerMcpServerRoutes } from "./mcp-server-routes.js";
 import { registerProjectGitRoutes } from "./project-git-routes.js";
@@ -158,7 +159,10 @@ export function registerHostRoutes(
     });
   }
   registerHostSocketRoutes(app, { ...hostSocket, auth, upgradeWebSocket });
-  if (hub) registerHubRoutes(app, { hostSocket, hub });
+  if (hub) {
+    registerHubRoutes(app, { hostSocket, hub });
+    registerHubMcp(app, { hub });
+  }
 }
 
 /**

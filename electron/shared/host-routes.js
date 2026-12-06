@@ -299,6 +299,21 @@ export const HOST_ROUTES = Object.freeze(
       remote: "view",
       hub: true,
     },
+    // The Hub API's MCP binding (api/hub/hub-mcp.js): every Operation
+    // offered over MCP, as tools, for the caller's Grant. Stateless: a GET,
+    // which would open a stream, is answered 405.
+    hubMcp: {
+      method: "POST",
+      path: "/api/v1/mcp",
+      remote: "view",
+      hub: true,
+    },
+    hubMcpStream: {
+      method: "GET",
+      path: "/api/v1/mcp",
+      remote: "view",
+      hub: true,
+    },
     hubSettings: {
       method: "GET",
       path: "/api/v1/settings",

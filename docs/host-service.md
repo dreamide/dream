@@ -140,6 +140,33 @@ A run's `requestId`, when you send one, makes a repeated call start it once.
 and their inputs are in `electron/api/hub/operations.js`. That token is the
 host's own and can do everything. Give an app an App token instead.
 
+### Over MCP
+
+The same operations are MCP tools at `/api/v1/mcp` (Streamable HTTP, JSON
+answers), for an agent or workflow tool that speaks MCP. Configure the
+endpoint and an `Authorization: Bearer` header; for example, in an MCP
+client's configuration:
+
+```json
+{
+  "mcpServers": {
+    "dream": {
+      "type": "http",
+      "url": "http://127.0.0.1:PORT/api/v1/mcp",
+      "headers": { "Authorization": "Bearer dapp.…" }
+    }
+  }
+}
+```
+
+A tool is named for its operation (`runs_start`, `runs_get`, `files_read`,
+…) and takes the same input. `runs_start` answers at once with the run's
+id; `runs_get` with `wait` (up to 60 seconds) answers once the run ends or
+waits on an approval, so a client without streaming can follow a run. The
+list is the caller's: a token without `operate` is not offered the tools
+that change anything. Streams (`events`, a run's events) and removals stay
+HTTP's.
+
 ### App tokens
 
 An App token is an app's own credential. Make one while the host runs, or

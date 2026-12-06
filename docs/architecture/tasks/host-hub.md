@@ -890,7 +890,7 @@ Remaining/deferred:
 
 ## HUB-05: The MCP binding
 
-Status: proposed
+Status: implemented (2026-12-05), but for a real agent CLI run (below).
 
 Problem and trigger: a workflow tool or an agent outside Dream can only
 drive a Host by writing an HTTP client. The Host already serves tools of
@@ -913,6 +913,40 @@ Scope: one endpoint on both listeners, built on
 
 Excluded: MCP resources and prompts; OAuth discovery.
 
+Choices made (2026-12-05):
+
+- **The endpoint** is `/api/v1/mcp`, not `/mcp`, for the reason HUB-03's
+  paths are under `/api/v1/`: every guard, proxy and scope covers
+  `/api/*`. It is a Hub row (`hub: true`, scope `view`), so every
+  credential and Grant HTTP takes applies, and a token of partial reach
+  may call it. Stateless, JSON answers (the SDK transport
+  `mcp-handler.js` already used); a GET, which would open a stream, is
+  answered 405, as the protocol allows.
+- **Tools** are named for their Operation with `_` for `.` (`runs_start`):
+  dots are not valid in every client's tool names. The input schema is the
+  Operation's; an answer is its JSON as text, a refusal `{ error }` with
+  `isError`, as the turn's tools already answered. View-scope tools say
+  they only read (`readOnlyHint`).
+- **One call path.** HTTP and MCP both call `invokeOperation`
+  (`electron/api/hub/invoke.js`): the reach check, the Grant's context and
+  the Operation. A tool is offered when `offersOperation` allows it: the
+  caller's scope, `every` only to a Grant that reaches every Project, and
+  `create`, or an Operation that `makesProject` (a worktree), only to one
+  that may make Projects. The request goes to the SDK transport unread, so
+  its own body limit holds. A browser app's preflight allows the MCP
+  headers (`mcp-protocol-version`, `mcp-session-id`).
+- **Waiting** is `runs_get`'s `wait` (up to 60 seconds), as over HTTP; no
+  separate default for MCP, so both bindings answer the same input alike.
+- **The turn's tools** are `TURN_OPERATIONS` in the same table
+  (`electron/api/hub/operations.js`): `agents.capabilities`,
+  `tasks.delegate`, `tasks.status`, `tasks.cancel`, with their tool names
+  (`orchestration_capabilities`, `delegate_task`, `task_status`,
+  `task_cancel`), schemas and descriptions unchanged. They have no HTTP
+  row. The turn's token, scope and endpoint (`/api/mcp/orchestration`,
+  and Codex's thread tools) are as before; its "Grant" is the turn: its
+  Chat and the tasks it delegated, which is what the Operations check. A
+  Bot's tools stay in the same scope, defined by `bot-tools.js`.
+
 Completion criteria:
 
 - An MCP client configured with only the endpoint and a token lists the
@@ -925,9 +959,44 @@ Completion criteria:
 - Delegation's existing tests pass with the tools served from the table,
   for each Provider that has MCP and for Codex's thread-scoped tools.
 
-Validation: not started.
+Validation: `electron/api/hub/hub-mcp.test.js` connects the MCP SDK's
+own client (`@modelcontextprotocol/sdk`, Streamable HTTP) to a real Host
+with only the endpoint and an App token: it lists the tools, starts a run
+in a new Managed folder with `runs_start`, waits for it with `runs_get`,
+reads its answer and the file the (fake) agent wrote with `files_read`,
+lists only its own Project and is refused another's, and reads a refusal
+as an error. A `view` token is offered no tool that changes anything, an
+`own` token the run, file and Project tools, a token naming Projects no
+`projects_create` or `worktrees_create`, and the launch token every tool
+marked for MCP; a GET is 405 on both listeners. A tool not offered cannot
+be called; a token's ceiling caps a run it starts over MCP on the Remote
+listener; a manager of only some Projects reads the settings without
+their MCP secrets, the launch token with them; an unknown token is 401 on
+both listeners. One test over the table gives every MCP Operation a
+sample input, query-coerced fields included (a new Operation without one
+fails it), and, against a Hub that answers with what it was asked and its
+context, shows HTTP and MCP making the same reach check and the same call
+and answering alike, for the launch token and for an own-reach App
+token. `operations.test.js` holds the turn's Operations to
+their tool names, with no route. Delegation's tests
+(`run-scheduler.test.js`: dedup, restart, scope and permissions, the
+ceiling carried to a task; `codex-replay.test.js` and
+`provider-session.test.js` for Codex's thread tools) pass with the tools
+served from the table. `pnpm check` passes.
 
-Remaining/deferred: none yet.
+Remaining/deferred:
+
+- **Not shown with a real agent CLI as the client.** That needs a live
+  Host outside the tests and real model calls (and a Managed folder under
+  the user's home), which this work did not run. The SDK's own client
+  stands in. To show it: with a Host running, add the configuration in
+  `docs/host-service.md` ("Over MCP") to an agent CLI and ask it to start a
+  run and read the answer; record the result here.
+- A Bot's tools are not Operations: they are a Bot turn's own, defined in
+  `bot-tools.js`, and served beside the turn's Operations.
+- The tools answer text JSON, without `structuredContent` or output
+  schemas. An argument of the wrong type is refused by the MCP SDK before
+  the Operation, as its own plain-text error, not `{ error }`.
 
 ## HUB-06: The Protocol package
 
@@ -1202,11 +1271,12 @@ Not candidates. Each needs its own specification.
 ## Recovery
 
 Task: docs/architecture/tasks/host-hub.md
-Status: HUB-01 to HUB-04 implemented; decisions D1 to D9 confirmed
-2026-12-05; next candidate HUB-05
-Remaining: every criterion of HUB-05 to HUB-12; the deferred items under
-HUB-02, HUB-03 and HUB-04
-Validation: HUB-01 to HUB-04 as recorded under them; `pnpm check` passed
+Status: HUB-01 to HUB-05 implemented (stage 1, the Hub API); decisions D1
+to D9 confirmed 2026-12-05; next candidate HUB-06, whose scope must be
+brought to HUB-01's detail and agreed with the user before it starts
+Remaining: every criterion of HUB-06 to HUB-12; HUB-05's real agent CLI
+run; the deferred items under HUB-02 to HUB-05
+Validation: HUB-01 to HUB-05 as recorded under them; `pnpm check` passed
 Constraints: the Host handles all complexity of models, skills, worktrees,
 MCP and remote access; a new app or workflow points at the Host and writes
 none of it; the communication and auth model must be concrete

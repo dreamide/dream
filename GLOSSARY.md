@@ -181,7 +181,16 @@ events, each with its `epoch:seq` cursor as its id, resumed from a cursor or
 `Last-Event-ID`. The local listener takes the launch token in its own
 header or as a bearer token, and both listeners an App token, under its
 Grant: each Operation names what it reaches (`reach`), checked before it
-runs. A Host that has them says `hub-api` among its capabilities.
+runs. The **MCP binding** (`electron/api/hub/hub-mcp.js`) offers each
+Operation marked for MCP as a tool at `/api/v1/mcp`, named for it with `_`
+for `.` (`runs_start`), listing only what the caller's Grant could use;
+both bindings call `invokeOperation` (`electron/api/hub/invoke.js`), so an
+input answers the same either way. A **turn's Operations**
+(`TURN_OPERATIONS`: `orchestration_capabilities`, `delegate_task`,
+`task_status`, `task_cancel`) are the same table's rows for an agent in a
+Chat run, offered only in that turn's own scope
+(`electron/api/chat/delegation.js`) and reaching its Chat and the tasks it
+delegated. A Host that has them says `hub-api` among its capabilities.
 
 **Chat housekeeping** (`electron/host/chat-housekeeping.js`) is the chat
 work the Host finishes itself, whichever client started the run: a new

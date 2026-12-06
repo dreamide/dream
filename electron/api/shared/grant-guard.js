@@ -14,7 +14,7 @@ import { hasScope } from "../../host/auth/scopes.js";
 
 /** Headers a browser app may send and read. */
 const ALLOWED_HEADERS =
-  "authorization, content-type, last-event-id, x-dream-client-id";
+  "authorization, content-type, last-event-id, mcp-protocol-version, mcp-session-id, x-dream-client-id";
 const EXPOSED_HEADERS = "x-dream-turn-id";
 
 /**
