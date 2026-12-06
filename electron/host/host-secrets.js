@@ -16,6 +16,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
+import { isRecord } from "../shared/is-record.js";
 
 const SECRETS_FORMAT = 1;
 
@@ -24,9 +25,6 @@ export const hostSecretsFileFor = (databasePath) =>
   path.basename(databasePath) === "dream.db"
     ? path.join(path.dirname(databasePath), "host-secrets.json")
     : `${databasePath}.host-secrets.json`;
-
-const isRecord = (value) =>
-  value !== null && typeof value === "object" && !Array.isArray(value);
 
 const stringRecord = (value) =>
   isRecord(value)

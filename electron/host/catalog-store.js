@@ -9,6 +9,7 @@
 // path: an upsert whose path already belongs to another project is refused
 // and reported as a conflict.
 
+import { isRecord } from "../shared/is-record.js";
 import {
   chatFromRow,
   chatToRow,
@@ -52,9 +53,6 @@ import {
   readTranscriptPage,
   readTranscriptPageJson,
 } from "./transcript-page.js";
-
-const isRecord = (value) =>
-  value !== null && typeof value === "object" && !Array.isArray(value);
 
 const toJson = (value) => JSON.stringify(value === undefined ? null : value);
 
