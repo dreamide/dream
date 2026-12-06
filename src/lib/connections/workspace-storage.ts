@@ -17,6 +17,7 @@ import type {
   SavedPrompt,
   WorkspaceChanges,
 } from "@/types/ide";
+import { isRecord } from "../../../electron/shared/is-record.js";
 import { stateFromConfig } from "../../../electron/shared/persisted-state-codec.js";
 
 export interface WorkspaceStorage {
@@ -40,9 +41,6 @@ export const emptyStoredWorkspace = (): StoredWorkspace => ({
   rows: [],
   savedPrompts: [],
 });
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  value !== null && typeof value === "object" && !Array.isArray(value);
 
 const isRow = (row: unknown): row is PersistedWorkspaceProject =>
   isRecord(row) &&
