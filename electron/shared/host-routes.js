@@ -236,6 +236,15 @@ export const HOST_ROUTES = Object.freeze(
       path: "/api/chat-folders/convert",
       remote: "operate",
     },
+    /**
+     * The Managed folder of a new Project of a client's kind, created on its
+     * host under that kind's root, with optional seed files.
+     */
+    createKindFolder: {
+      method: "POST",
+      path: "/api/project-folders",
+      remote: "operate",
+    },
     projectDirectory: {
       method: "POST",
       path: "/api/project-directory",

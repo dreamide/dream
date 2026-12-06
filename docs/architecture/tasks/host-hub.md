@@ -5,7 +5,7 @@ pointed at a Host with a token and writes none of the code for models,
 skills, worktrees, MCP servers or remote access. Dream's own views become
 the Host's first client.
 
-Status of the whole document: agreed, not started.
+Status of the whole document: agreed; HUB-01 implemented.
 
 Direction (user, 2026-12-05): the Host handles every complexity of dealing
 with models, including skills, worktrees, MCP and remote access. A new app
@@ -320,7 +320,7 @@ tree, land it alone, and change no behaviour in it.
 
 ## HUB-01: Open Project kinds
 
-Status: proposed
+Status: implemented
 
 Problem and trigger: a Host accepts three kinds of Project and erases what a
 client does not know. A new app's Projects therefore need a Host change, and
@@ -368,6 +368,24 @@ Open choices: the request field that names kinds, and how a Project with no
 kind is named in it; the App data size limit; the folder name within a
 kind's root.
 
+Choices made (2026-12-05):
+
+- `kinds: string[]` on `POST /api/catalog` and on the host socket ticket
+  request (`POST /api/host-socket-ticket`), so a socket's view is fixed
+  before its first event. A Project with no kind is named `folder`, which
+  is therefore never a Project's own kind.
+- App data limit 64 KiB of JSON per Project or chat. A write over it keeps
+  the stored App data, applies the rest of the row, and is reported in the
+  change result's `appDataRefused`.
+- A kind's folder: `~/.dream/projects/<kind>/<slug of name>-<id8>-<owner>`,
+  created by `POST /api/project-folders` (`projectId`, `kind`, optional
+  `name` and seed `files`).
+- Kind-fixing allows exactly one change: a standalone chat becoming a
+  folder (conversion). Every other change keeps the stored record.
+- The catalog index fails open for an id it does not know only for a client
+  that shows every built-in kind (as every client did before), and closed
+  for any other.
+
 Excluded: creating Projects by Operation (HUB-03); any view.
 
 Completion criteria:
@@ -387,9 +405,29 @@ Completion criteria:
   `example.notes`, shows nothing of it and leaves it intact.
 - Standalone chats and Bots behave as before, shown by their existing tests.
 
-Validation: not started.
+Status: implemented (2026-12-05).
 
-Remaining/deferred: none yet.
+Validation: `src/components/ide/store/catalog-kinds.host.test.ts` (a real
+host): two clients' App data on one Project survive each one's rename and
+`null` removes one key; clients naming no kinds or only `chat` neither list
+nor receive anything of an `example.notes` Project or its chat, on the
+catalog request and on a resumed socket, while a client naming it gets
+both; changing an existing Project's kind leaves it; Dream's load, decode
+and catalog sync against such a host show none of it and leave it and an
+ordinary Project's App data intact; removing a kind's Project removes its
+Managed folder and leaves an untagged folder under the same root.
+`electron/host/managed-folders.test.js` covers seeds outside the folder,
+duplicate or clashing seed paths, the git refusal, removal by tag and id,
+a tagged link never removed through, and the sweep;
+`catalog-events.test.js` the per-view broadcast and replay, a removed
+Project's late events reaching the same clients (removed entries are kept
+in the index), a queue event naming chats of two kinds, and a Project
+removed before the index loads; `catalog-store.test.js` App data per key
+and its limit, unknown metadata keys kept, and invalid kinds refused;
+`persisted-state-codec.test.js` Dream's decode leaving out other kinds.
+`pnpm check` passes.
+
+Remaining/deferred: none.
 
 ## HUB-02: Host settings
 
@@ -902,11 +940,10 @@ Not candidates. Each needs its own specification.
 ## Recovery
 
 Task: docs/architecture/tasks/host-hub.md
-Status: agreed, not started; decisions D1 to D9 confirmed 2026-12-05; next
-candidate HUB-01
-Remaining: every criterion of HUB-01 to HUB-12
-Validation: none; the Background section's facts were read from the working
-tree on 2026-12-05
+Status: HUB-01 implemented; decisions D1 to D9 confirmed 2026-12-05; next
+candidate HUB-02
+Remaining: every criterion of HUB-02 to HUB-12
+Validation: HUB-01 as recorded under it; `pnpm check` passed
 Constraints: the Host handles all complexity of models, skills, worktrees,
 MCP and remote access; a new app or workflow points at the Host and writes
 none of it; the communication and auth model must be concrete

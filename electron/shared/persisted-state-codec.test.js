@@ -1097,3 +1097,24 @@ test("a project saved before standalone chats is not standalone", () => {
   assert.equal(project.standalone, null);
   assert.equal(projectToCatalogRow(project).metadata.standalone, null);
 });
+
+test("a Project of a kind Dream does not show is left out of its state", () => {
+  const decoded = decodePersistedState({
+    projects: [
+      createRawProject(),
+      createRawProject({
+        id: "notes-project",
+        path: "/home/user/.dream/projects/example.notes/notes-1a2b3c4d-0wner0wn",
+        standalone: {
+          createdAt: "2026-12-02T12:00:00.000Z",
+          kind: "example.notes",
+        },
+      }),
+    ],
+    settings: { openAiSelectedModels: ["gpt-5"] },
+  });
+  assert.deepEqual(
+    decoded.projects.map((project) => project.id),
+    ["project-one"],
+  );
+});

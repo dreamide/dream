@@ -11,50 +11,80 @@
 // carries on from there. Applying an event the refetch already reflected
 // must be harmless.
 //
+// Each client is sent only what its view shows (host/catalog-view.js): the
+// Projects of the kinds it named, their chats and the events about them. An
+// event about nothing it sees is not sent to it at all; its seq is skipped.
+//
 // Messages, all with `channel: "catalog"`:
 //   host -> client   event {epoch, seq, event}
 //                    reset {epoch, seq}
 // Its resume cursor: {epoch, seq} or null.
 import { randomUUID } from "node:crypto";
+import {
+  createCatalogIndex,
+  DEFAULT_CATALOG_VIEW,
+  filterCatalogEvent,
+} from "../../host/catalog-view.js";
 
 export const CATALOG_CHANNEL = "catalog";
 export const CATALOG_EVENTS_RETAINED = 1000;
 
 /**
+ * @typedef {import("../../host/catalog-view.js").CatalogView} CatalogView
+ */
+
+/**
  * @param {{
- *   broadcast: (message: object) => void,
+ *   broadcast: (messageFor: (view: CatalogView) => object | null) => void,
+ *   viewOf?: (client: unknown) => CatalogView,
+ *   index?: ReturnType<typeof createCatalogIndex>,
  *   retain?: number,
  *   epoch?: string,
  * }} options
+ *   `broadcast`: sends each client the message `messageFor` makes for its
+ *   view, when there is one. `viewOf`: a resuming client's view.
+ *   `index`: the catalog index the events are filtered with.
  */
 export function createCatalogEvents({
   broadcast,
+  viewOf = () => DEFAULT_CATALOG_VIEW,
+  index = createCatalogIndex(),
   retain = CATALOG_EVENTS_RETAINED,
   epoch = randomUUID(),
 }) {
-  /** @type {{ seq: number, event: object }[]} */
+  /** @type {{ seq: number, event: Record<string, unknown>, facts: import("../../host/catalog-view.js").EventFacts }[]} */
   const retained = [];
   let seq = 0;
 
-  const eventMessage = (entry) => ({
-    channel: CATALOG_CHANNEL,
-    type: "event",
-    epoch,
-    seq: entry.seq,
-    event: entry.event,
-  });
+  /** The message `view` is sent for `entry`, or null when it sees none of it. */
+  const eventMessage = (entry, view) => {
+    const event = filterCatalogEvent(entry.event, entry.facts, view);
+    return event
+      ? {
+          channel: CATALOG_CHANNEL,
+          type: "event",
+          epoch,
+          seq: entry.seq,
+          event,
+        }
+      : null;
+  };
 
   return {
+    /** The index events are filtered with; the host loads it once. */
+    index,
+
     /**
-     * Records a change and tells every client.
+     * Records a change and tells every client that sees it.
      * @param {{ kind: string } & Record<string, unknown>} event
      */
     publish(event) {
       seq += 1;
-      const entry = { seq, event };
+      const entry = { event, facts: index.factsOf(event), seq };
+      index.observe(event);
       retained.push(entry);
       if (retained.length > retain) retained.shift();
-      broadcast(eventMessage(entry));
+      broadcast((view) => eventMessage(entry, view));
     },
 
     /** Where the log is now. */
@@ -64,8 +94,9 @@ export function createCatalogEvents({
      * Sends a reconnecting client the events after its cursor, or `reset`.
      * @param {(message: object) => void} send to that client only
      * @param {unknown} cursor the channel's resume cursor
+     * @param {unknown} [client] the client, whose view filters what it is sent
      */
-    resume(send, cursor) {
+    resume(send, cursor, client) {
       const oldest = retained[0]?.seq ?? seq + 1;
       const usable =
         cursor &&
@@ -78,8 +109,11 @@ export function createCatalogEvents({
         send({ channel: CATALOG_CHANNEL, type: "reset", epoch, seq });
         return;
       }
+      const view = viewOf(client);
       for (const entry of retained) {
-        if (entry.seq > cursor.seq) send(eventMessage(entry));
+        if (entry.seq <= cursor.seq) continue;
+        const message = eventMessage(entry, view);
+        if (message) send(message);
       }
     },
 

@@ -15,7 +15,10 @@
 //
 // A client may be limited in what it sends (a paired device's scopes,
 // host/auth/route-policy.js): a message, or a channel's resume, it may not
-// send is dropped. What is broadcast reaches every client.
+// send is dropped. What is broadcast reaches every client, except catalog
+// events, which reach each client as its view shows them
+// (host/catalog-view.js).
+import { DEFAULT_CATALOG_VIEW } from "../../host/catalog-view.js";
 import { createTerminalStream } from "../terminals/terminal-stream.js";
 import { BROWSER_CHANNEL, createBrowserRelay } from "./browser-relay.js";
 import { CATALOG_CHANNEL, createCatalogEvents } from "./catalog-events.js";
@@ -29,6 +32,9 @@ export function createHostSocket({
 } = {}) {
   /** @type {Set<{ send: (text: string) => void }>} */
   const clients = new Set();
+  /** Each client's catalog view. */
+  const views = new Map();
+  const viewOf = (client) => views.get(client) ?? DEFAULT_CATALOG_VIEW;
 
   const sendRaw = (client, text) => {
     try {
@@ -52,7 +58,26 @@ export function createHostSocket({
     broadcast,
     replayBudget: terminalReplayBudget,
   });
-  const catalog = createCatalogEvents({ broadcast, retain: catalogRetain });
+  // One text per distinct message: clients with the same view share it.
+  const broadcastEach = (messageFor) => {
+    if (clients.size === 0) return;
+    const texts = new Map();
+    for (const client of clients) {
+      const view = viewOf(client);
+      if (!texts.has(view)) {
+        const message = messageFor(view);
+        texts.set(view, message ? JSON.stringify(message) : null);
+      }
+      const text = texts.get(view);
+      if (text !== null) sendRaw(client, text);
+    }
+  };
+
+  const catalog = createCatalogEvents({
+    broadcast: broadcastEach,
+    retain: catalogRetain,
+    viewOf,
+  });
   const browser = createBrowserRelay({ timeoutMs: browserCallTimeoutMs });
   const channels = {
     [BROWSER_CHANNEL]: browser,
@@ -106,16 +131,22 @@ export function createHostSocket({
      * Attaches a client. Returns its handlers: `receive` for each text
      * message it sends, `close` when its socket goes away. `allows` says
      * whether it may send a message on a channel (a resume is checked per
-     * channel); everything by default.
+     * channel); everything by default. `view`: what of the catalog it is
+     * sent (host/catalog-view.js); the default kinds when omitted.
      * @param {{ send: (text: string) => void }} client
-     * @param {{ allows?: (channel: string, message: { type?: unknown }) => boolean }} [options]
+     * @param {{
+     *   allows?: (channel: string, message: { type?: unknown }) => boolean,
+     *   view?: import("../../host/catalog-view.js").CatalogView,
+     * }} [options]
      */
-    connect(client, { allows = () => true } = {}) {
+    connect(client, { allows = () => true, view } = {}) {
       clients.add(client);
+      if (view) views.set(client, view);
       return {
         receive: (text) => receive(client, allows, text),
         close: () => {
           clients.delete(client);
+          views.delete(client);
           for (const channel of Object.values(channels)) {
             channel.close?.(client);
           }

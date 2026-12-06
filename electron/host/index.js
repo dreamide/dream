@@ -39,6 +39,7 @@ import { sweepChatAttachments } from "./chat-attachments.js";
 import { removeChatFolders, sweepChatFolders } from "./chat-folders.js";
 import { configureHostDataDirectory } from "./host-paths.js";
 import { createHostProofSigner, loadHostIdentity } from "./identity.js";
+import { removeKindFolders, sweepKindFolders } from "./managed-folders.js";
 import { HOST_CAPABILITIES, HOST_PROTOCOL_VERSION } from "./protocol.js";
 import { createRemoteAccess } from "./remote-access/remote-access.js";
 import { createTailscale } from "./remote-access/tailscale.js";
@@ -180,13 +181,19 @@ export function createHost({
     getReader,
     getRunningChatIds: turns.streamingChatIds,
     getWriter,
-    onChatsRemoved: ({ chatFolders = [] } = {}) => {
+    onChatsRemoved: ({ chatFolders = [], kindFolders = [] } = {}) => {
       void sweepChatAttachments(catalog);
       // A purged standalone chat takes its folder with it; the sweep then
       // clears any other empty chat folder no Project owns.
       void removeChatFolders(chatFolders, {
         claimed: () => catalog.listProjectPaths(),
       }).then(() => sweepChatFolders(catalog));
+      // So does a removed Project of a client's kind.
+      if (kindFolders.length > 0) {
+        void removeKindFolders(kindFolders, {
+          claimed: () => catalog.listProjectPaths(),
+        });
+      }
     },
   });
   // A chat waiting on its user is news to every client, open or not.
@@ -332,6 +339,9 @@ export function createHost({
      */
     async listen({ apiToken, port }) {
       if (server) throw new Error("Host is already listening.");
+      // Before any event: the catalog channel filters each client's events
+      // with it.
+      await catalog.loadIndex();
       await scheduler.initialize();
       // Bot schedules run from here on, and their runs queued before a stop
       // go on.
@@ -342,6 +352,7 @@ export function createHost({
       void sweepChatAttachments(catalog);
       void sweepChatFolders(catalog);
       void sweepBotHomes(catalog);
+      void sweepKindFolders(catalog);
       // Paired devices' sessions; local work never waits on them. A failed
       // load is tried again by the next remote request, which fails closed.
       await auth.load().catch((error) => {

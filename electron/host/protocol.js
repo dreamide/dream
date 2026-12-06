@@ -13,11 +13,15 @@ export const HOST_PROTOCOL_VERSION = 1;
  * `host-identity`: host-info and the catalog name the host's persistent
  * identity (`hostId`, `fingerprint`); older hosts do not.
  * `terminal-discovery`: a fresh client can discover surviving terminals.
+ * `project-kinds`: Project kinds are open (shared/project-kinds.js); the
+ * catalog and the host socket's ticket take the kinds a client shows,
+ * Projects and chats keep App data, and a kind is fixed at creation.
  */
 export const HOST_CAPABILITIES = Object.freeze([
   "host-socket",
   "host-identity",
   "terminal-discovery",
+  "project-kinds",
 ]);
 
 /** The host protocol versions this app can talk to, as a client. */

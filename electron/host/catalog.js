@@ -15,6 +15,7 @@ import {
   projectToCatalogRow,
 } from "../shared/persisted-state-codec.js";
 import { catalogReads } from "./catalog-store.js";
+import { filterCatalogListing } from "./catalog-view.js";
 
 /**
  * Reads on this thread's own connection: for a catalog given no reader
@@ -34,13 +35,13 @@ const catalogProject = (project) =>
 
 /**
  * @param {{
- *   events: { publish: (event: object) => void },
+ *   events: { publish: (event: object) => void, index?: ReturnType<typeof import("./catalog-view.js").createCatalogIndex> },
  *   getWriter: () => import("../state-save-queue.js").StateWriter,
  *   getReader?: () => { read: (type: string, payload?: object) => Promise<any> },
  *   getRunningChatIds?: () => string[],
  *   getBusyChatIds?: () => string[],
  *   getAwaitingApprovalChatIds?: () => string[],
- *   onChatsRemoved?: (removed?: { chatFolders: string[] }) => void,
+ *   onChatsRemoved?: (removed?: { chatFolders?: string[], kindFolders?: { id: string, kind: string, path: string }[] }) => void,
  * }} options
  *   `getReader`: where reads run (state-read-pool.js); this thread when
  *   omitted. `getRunningChatIds`: the chats with a turn running now,
@@ -50,7 +51,8 @@ const catalogProject = (project) =>
  *   `getAwaitingApprovalChatIds`: the chats whose turn waits on a tool
  *   approval now, listed so a client shows them before any event.
  *   `onChatsRemoved`: after a change removes chats or projects, with the
- *   folders of the standalone chat Projects a client's change removed.
+ *   folders of the standalone chat Projects a client's change removed and
+ *   those of the Projects of a client's kind (`kindFolders`).
  */
 export function createHostCatalog({
   events,
@@ -259,15 +261,27 @@ export function createHostCatalog({
     /**
      * Every project, chat and Bot, raw, and the chats with a turn running.
      * Read after the writes queued before it (a reloaded window's last
-     * changes).
+     * changes). With a `view`, only what that view shows
+     * (catalog-view.js).
+     * @param {{ view?: import("./catalog-view.js").CatalogView }} [options]
      */
-    list: async () => {
+    list: async ({ view } = {}) => {
       await getWriter().settled();
-      return {
+      const listing = {
         ...(await read("catalog")),
         runningChatIds: getRunningChatIds(),
         awaitingApprovalChatIds: getAwaitingApprovalChatIds(),
       };
+      return view ? filterCatalogListing(listing, view) : listing;
+    },
+
+    /**
+     * Fills the catalog channel's index (catalog-view.js) from the
+     * database; once, before clients are served.
+     */
+    async loadIndex() {
+      await getWriter().settled();
+      events.index?.load(await read("catalog-index"));
     },
 
     listChatIds: async () => {
@@ -303,13 +317,11 @@ export function createHostCatalog({
     async applyChanges(changes, { origin = null } = {}) {
       const {
         chats,
+        projects,
         removedChatFolders = [],
+        removedKindFolders = [],
         ...result
       } = await getWriter().write("catalog-changes", changes);
-      const projectIds = new Set(result.projectIds);
-      const projects = (Array.isArray(changes.projects) ? changes.projects : [])
-        .filter((project) => projectIds.has(project?.id))
-        .map(catalogProject);
       if (
         projects.length > 0 ||
         chats.length > 0 ||
@@ -329,7 +341,10 @@ export function createHostCatalog({
         result.removedProjectIds.length > 0 ||
         result.removedChatIds.length > 0
       ) {
-        onChatsRemoved({ chatFolders: removedChatFolders });
+        onChatsRemoved({
+          chatFolders: removedChatFolders,
+          kindFolders: removedKindFolders,
+        });
       }
       return result;
     },

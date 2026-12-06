@@ -1,4 +1,5 @@
-// Bot homes: the folders of Bots (GLOSSARY.md, Bot). Each Bot's Project gets
+// Bot homes: the folders of Bots (GLOSSARY.md, Bot), Managed folders made
+// through managed-folders.js. Each Bot's Project gets
 // one folder of its own under `~/.dream/bots` on its Host, created with the
 // Bot. Its agent works there, keeps its memory under `memory/`, and reads
 // its instructions from `AGENTS.md`.
@@ -9,7 +10,6 @@
 import { randomUUID } from "node:crypto";
 import {
   lstat,
-  mkdir,
   open,
   readdir,
   realpath,
@@ -20,9 +20,12 @@ import {
 } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { runGitCommand } from "../api/project-git/core.js";
 import { normalizeProjectPathKey } from "../shared/persisted-state-codec.js";
-import { getChatFolderOwner } from "./chat-folders.js";
+import {
+  createManagedFolder,
+  defaultFindGitTopLevel,
+  defaultManagedFolderOwner as defaultOwner,
+} from "./managed-folders.js";
 
 /** How many characters of the Bot id name its home. */
 const BOT_ID_PREFIX_LENGTH = 8;
@@ -36,16 +39,6 @@ export const BOT_INSTRUCTIONS_MAX_CHARS = 20_000;
 /** The folder that holds every bot home on this host. */
 export const getBotHomesRoot = (home = os.homedir()) =>
   path.join(home, ".dream", "bots");
-
-/** This host's owner tag, or null when no host is configured. */
-const defaultOwner = async () => {
-  try {
-    const { resolveStateDatabasePath } = await import("../persisted-state.js");
-    return getChatFolderOwner(resolveStateDatabasePath());
-  } catch {
-    return null;
-  }
-};
 
 /** A Bot's name as the start of a folder name: `research-bot`, or `bot`. */
 export const slugOfBotName = (name) =>
@@ -67,7 +60,8 @@ export const getBotHomeName = (botId, name, owner) =>
 /** Why a bot home cannot be created or changed; shown to the user. */
 export class BotHomeError extends Error {
   /**
-   * @param {"inside-git" | "exists" | "not-a-bot-home" | "too-long"} code
+   * @param {string} code `inside-git`, `exists`, `not-a-bot-home` or
+   *   `too-long`
    * @param {string} message
    */
   constructor(code, message) {
@@ -84,24 +78,6 @@ const exists = async (target) => {
   } catch {
     return false;
   }
-};
-
-const nearestExistingFolder = async (folder) => {
-  let current = folder;
-  while (!(await exists(current))) {
-    const parent = path.dirname(current);
-    if (parent === current) return null;
-    current = parent;
-  }
-  return current;
-};
-
-const defaultFindGitTopLevel = async (folder) => {
-  const result = await runGitCommand(folder, ["rev-parse", "--show-toplevel"], {
-    allowFailure: true,
-  });
-  const topLevel = result.ok ? result.stdout.trim() : "";
-  return topLevel || null;
 };
 
 /** The text of a Bot's `AGENTS.md`: its name as the title, then its instructions. */
@@ -154,36 +130,15 @@ export async function createBotHome({
   assertInstructions(instructions);
   const tag = owner ?? (await defaultOwner());
   if (!tag) throw new Error("No host is configured to own a bot home.");
-  const root = getBotHomesRoot(home);
-  const existing = await nearestExistingFolder(root);
-  const topLevel = existing ? await findGitTopLevel(existing) : null;
-  if (topLevel) {
-    throw new BotHomeError(
-      "inside-git",
-      `Bots are unavailable because ${root} is inside the Git repository at ${path.normalize(topLevel)}.`,
-    );
-  }
-  await mkdir(root, { recursive: true });
-  const folder = path.join(root, getBotHomeName(botId, name, tag));
-  try {
-    await mkdir(folder);
-  } catch (error) {
-    if (error?.code === "EEXIST") {
-      throw new BotHomeError("exists", `${folder} already exists.`);
-    }
-    throw error;
-  }
-  try {
-    await mkdir(path.join(folder, "memory"));
-    await mkdir(path.join(folder, "workspace"));
-    for (const [file, text] of Object.entries(seedFiles(name, instructions))) {
-      await writeFile(path.join(folder, file), text, { flag: "wx" });
-    }
-  } catch (error) {
-    await rm(folder, { force: true, recursive: true }).catch(() => {});
-    throw error;
-  }
-  return { path: folder };
+  return createManagedFolder({
+    ErrorClass: BotHomeError,
+    files: seedFiles(name, instructions),
+    findGitTopLevel,
+    folders: ["memory", "workspace"],
+    name: getBotHomeName(botId, name, tag),
+    root: getBotHomesRoot(home),
+    unavailable: "Bots",
+  });
 }
 
 /** The name a home of `botId` made by `owner` has: `<slug>-<id8>-<owner>`. */

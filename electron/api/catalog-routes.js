@@ -4,7 +4,9 @@
 // a change names itself in the client id header, so its own echo can be
 // told apart.
 import { z } from "zod";
+import { kindsView } from "../host/catalog-view.js";
 import { HOST_ROUTES } from "../shared/host-routes.js";
+import { clientKindsSchema } from "./host-socket-routes.js";
 import { handleJsonRoute } from "./shared/json-route.js";
 import { registerRoute } from "./shared/register-route.js";
 
@@ -19,7 +21,14 @@ const plainObject = z.custom(
 /** @type {z.ZodArray<z.ZodType<object>>} */
 const objects = z.array(/** @type {z.ZodType<object>} */ (plainObject));
 
-export const catalogListRequestSchema = z.object({}).passthrough();
+/**
+ * `kinds`: the Project kinds the client shows (shared/project-kinds.js);
+ * only those Projects, their chats and Bots are listed. The kinds every
+ * client released before kinds expects when omitted.
+ */
+export const catalogListRequestSchema = z
+  .object({ kinds: clientKindsSchema.optional() })
+  .passthrough();
 
 export const catalogChangesRequestSchema = z.object({
   chats: objects.optional(),
@@ -72,8 +81,8 @@ export function registerCatalogRoutes(app, catalog, { describeHost } = {}) {
     handleJsonRoute(
       c,
       catalogListRequestSchema,
-      async () => ({
-        ...(await catalog.list()),
+      async ({ kinds }) => ({
+        ...(await catalog.list({ view: kindsView(kinds) })),
         ...(describeHost ? { host: describeHost() } : {}),
       }),
       { missingBody: {} },

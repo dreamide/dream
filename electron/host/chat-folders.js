@@ -1,5 +1,5 @@
 // Chat folders: the folders of standalone chats (GLOSSARY.md, Standalone
-// chat). Each standalone chat's Project gets one folder of its own under
+// chat), Managed folders made through managed-folders.js. Each standalone chat's Project gets one folder of its own under
 // `~/.dream/chats` on its Host, created with the Project, so agents, terminals
 // and checkpoints work in it like any Project folder.
 //
@@ -15,7 +15,6 @@
 // The root must not be inside a git checkout: agents would read that
 // repository's instructions and git would report its status, so creating a
 // chat folder there is refused.
-import { createHash } from "node:crypto";
 import {
   cp,
   lstat,
@@ -29,34 +28,20 @@ import {
 import os from "node:os";
 import path from "node:path";
 import { resolveHostDirectory } from "../api/host-directory-routes.js";
-import { runGitCommand } from "../api/project-git/core.js";
 import { normalizeProjectPathKey } from "../shared/persisted-state-codec.js";
+import {
+  createManagedFolder,
+  defaultFindGitTopLevel,
+  defaultManagedFolderOwner as defaultOwner,
+  getManagedFolderOwner,
+  verifyManagedFolder,
+} from "./managed-folders.js";
 
 /** How many characters of the Project id name its chat folder. */
 const PROJECT_ID_PREFIX_LENGTH = 8;
 
-/** How many hex characters of the database path's hash tag a folder. */
-const OWNER_TAG_LENGTH = 8;
-
-/**
- * The tag naming which state database made a chat folder.
- * @param {string} databasePath
- */
-export const getChatFolderOwner = (databasePath) =>
-  createHash("sha256")
-    .update(normalizeProjectPathKey(path.resolve(databasePath)))
-    .digest("hex")
-    .slice(0, OWNER_TAG_LENGTH);
-
-/** This host's owner tag, or null when no host is configured. */
-const defaultOwner = async () => {
-  try {
-    const { resolveStateDatabasePath } = await import("../persisted-state.js");
-    return getChatFolderOwner(resolveStateDatabasePath());
-  } catch {
-    return null;
-  }
-};
+/** The tag naming which state database made a chat folder. */
+export const getChatFolderOwner = getManagedFolderOwner;
 
 /** The folder that holds every chat folder on this host. */
 export const getChatFoldersRoot = (home = os.homedir()) =>
@@ -77,7 +62,8 @@ export const getChatFolderName = (projectId, date, owner) =>
 /** Why a chat folder cannot be created or moved; the message is shown. */
 export class ChatFolderError extends Error {
   /**
-   * @param {"inside-git" | "exists" | "not-chat-folder" | "inside-chats" | "no-parent" | "in-use"} code
+   * @param {string} code `inside-git`, `exists`, `not-chat-folder`,
+   *   `inside-chats`, `no-parent` or `in-use`
    * @param {string} message
    */
   constructor(code, message) {
@@ -93,47 +79,6 @@ const exists = async (folder) => {
     return true;
   } catch {
     return false;
-  }
-};
-
-/** The closest folder at or above `folder` that exists. */
-const nearestExistingFolder = async (folder) => {
-  let current = folder;
-  while (!(await exists(current))) {
-    const parent = path.dirname(current);
-    if (parent === current) return null;
-    current = parent;
-  }
-  return current;
-};
-
-/**
- * The top level of the git work tree `folder` is inside, or null. A missing
- * git counts as no work tree.
- * @param {string} folder
- */
-const defaultFindGitTopLevel = async (folder) => {
-  const result = await runGitCommand(folder, ["rev-parse", "--show-toplevel"], {
-    allowFailure: true,
-  });
-  const topLevel = result.ok ? result.stdout.trim() : "";
-  return topLevel || null;
-};
-
-/**
- * Refuses when the chat folder root is inside a git work tree.
- * @param {string} root
- * @param {(folder: string) => Promise<string | null>} findGitTopLevel
- */
-const assertOutsideGit = async (root, findGitTopLevel) => {
-  const existing = await nearestExistingFolder(root);
-  if (!existing) return;
-  const topLevel = await findGitTopLevel(existing);
-  if (topLevel) {
-    throw new ChatFolderError(
-      "inside-git",
-      `Chats are unavailable because ${root} is inside the Git repository at ${path.normalize(topLevel)}.`,
-    );
   }
 };
 
@@ -159,19 +104,13 @@ export async function createChatFolder({
 }) {
   const tag = owner ?? (await defaultOwner());
   if (!tag) throw new Error("No host is configured to own a chat folder.");
-  const root = getChatFoldersRoot(home);
-  await assertOutsideGit(root, findGitTopLevel);
-  await mkdir(root, { recursive: true });
-  const folder = path.join(root, getChatFolderName(projectId, now, tag));
-  try {
-    await mkdir(folder);
-  } catch (error) {
-    if (error?.code === "EEXIST") {
-      throw new ChatFolderError("exists", `${folder} already exists.`);
-    }
-    throw error;
-  }
-  return { path: folder };
+  return createManagedFolder({
+    ErrorClass: ChatFolderError,
+    findGitTopLevel,
+    name: getChatFolderName(projectId, now, tag),
+    root: getChatFoldersRoot(home),
+    unavailable: "Chats",
+  });
 }
 
 /**
@@ -207,12 +146,6 @@ export async function restoreChatFolder(
   return true;
 }
 
-/** The same path, compared as the filesystem compares it. */
-const samePath = (left, right) =>
-  process.platform === "win32" || process.platform === "darwin"
-    ? left.toLowerCase() === right.toLowerCase()
-    : left === right;
-
 /**
  * Whether `folder` is one of this host's chat folders: a real folder (not a
  * symlink or junction) directly inside the root's real location, named as
@@ -222,30 +155,18 @@ const samePath = (left, right) =>
  * @param {string} owner
  * @param {string} root
  */
-const isOwnedChatFolder = async (folder, owner, root) => {
-  // The id part allows what a Project id may start with
-  // (chat-folder-routes.js).
-  const name = path.basename(folder);
-  if (!/^\d{4}-\d{2}-\d{2}-[A-Za-z0-9-]{1,8}-[0-9a-f]+$/.test(name)) {
-    return false;
-  }
-  if (!name.endsWith(`-${owner}`)) return false;
-  if (!samePath(path.dirname(folder), root)) return false;
-  const stats = await lstat(folder).catch(() => null);
-  if (!stats?.isDirectory()) return false;
-  // A linked `.dream` or `chats` may point anywhere: compare where the
-  // folder really is with where the root really is.
-  const [realFolder, realRoot] = await Promise.all([
-    realpath(folder).catch(() => null),
-    realpath(root).catch(() => null),
-  ]);
-  return Boolean(
-    realFolder &&
-      realRoot &&
-      samePath(path.dirname(realFolder), realRoot) &&
-      samePath(path.basename(realFolder), name),
+const isOwnedChatFolder = async (folder, owner, root) =>
+  Boolean(
+    await verifyManagedFolder(
+      folder,
+      root,
+      // The id part allows what a Project id may start with
+      // (chat-folder-routes.js).
+      (name) =>
+        /^\d{4}-\d{2}-\d{2}-[A-Za-z0-9-]{1,8}-[0-9a-f]+$/.test(name) &&
+        name.endsWith(`-${owner}`),
+    ),
   );
-};
 
 /**
  * Removes the chat folders of purged standalone chats, with everything in

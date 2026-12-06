@@ -50,7 +50,12 @@ test("ensure starts a daemon once, then reuses it until stopped", {
     { headers: { [API_SESSION_TOKEN_HEADER]: first.result.token } },
   );
   expect(await info.json()).toMatchObject({
-    capabilities: ["host-socket", "host-identity", "terminal-discovery"],
+    capabilities: [
+      "host-socket",
+      "host-identity",
+      "terminal-discovery",
+      "project-kinds",
+    ],
     hostProtocolVersion: 1,
     pid: first.result.pid,
   });

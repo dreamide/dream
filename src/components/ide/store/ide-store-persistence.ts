@@ -3,6 +3,7 @@ import { apiClient, type CatalogResponse } from "@/lib/api-client";
 import { getClientPlatform } from "@/lib/connections/platform";
 import { connectionSupervisor } from "@/lib/connections/runtime";
 import { LOCAL_HOST_ID } from "@/lib/host-routing";
+import { SHOWN_PROJECT_KINDS } from "@/lib/host-socket";
 import type { PersistedIdeState, PersistedWorkspace } from "@/types/ide";
 import {
   acceptHostDescriptor,
@@ -87,7 +88,7 @@ export const loadCatalog = (
   signal?: AbortSignal,
 ): Promise<CatalogResponse> =>
   withTimeout(
-    apiClient.catalog({}, { hostId, signal }),
+    apiClient.catalog({ kinds: SHOWN_PROJECT_KINDS }, { hostId, signal }),
     timeoutMs,
     `Timed out loading the catalog of host ${hostId}.`,
   );

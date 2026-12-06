@@ -93,6 +93,43 @@ delete preview) and when it may merge. It purges a worktree only after git
 has removed it. The dialogs differ only in when they purge: on closing, or at
 once.
 
+## Project kind
+
+What a Project is for: its `standalone.kind`, an open string of lower-case
+dotted segments (`electron/shared/project-kinds.js`). A Project with no
+`standalone` record is a folder the user picked; a client names those
+`folder`. `chat` (Standalone chat) and `bot` (Bot) are the kinds the Host
+has rules for; any other kind, such as `example.notes`, is a client's, and
+the Host stores it without interpreting it. A kind is fixed when the
+Project is made: the Host ignores a catalog change that would give it
+another, except a standalone chat converted into a Project.
+A client names the kinds it shows when it lists the catalog and opens the
+host socket, and is sent only those Projects, their chats and the events
+about them (**catalog view**, `electron/host/catalog-view.js`). A client
+that names none gets `chat`, `bot` and `folder`, which Dream names too.
+The **catalog index** keeps each Project's kind and each chat's Project in
+the host's memory, so an event is filtered by what its ids were when it
+happened, a removed Project included.
+
+**App data** is JSON a client keeps on a Project or Chat (`metadata.app`)
+under its own key. The Host stores and returns each entry untouched, writes
+it a key at a time (a key a writer omits stays, `null` removes it) and
+refuses a write that would grow it past 64 KiB. A catalog write keeps every
+`metadata` key the writer does not send, so a client never erases what it
+does not know (`mergeMetadata`, `electron/host/catalog-store.js`). Dream's
+own views keep no App data.
+
+## Managed folder
+
+A Project folder the Host makes and removes with the Project
+(`electron/host/managed-folders.js`): a Standalone chat's chat folder, a
+Bot's bot home, and the folder of a Project of a client's kind,
+`~/.dream/projects/<kind>/<slug>-<id8>-<owner>`, optionally seeded with
+files (`POST /api/project-folders`). Each name ends with the Host's owner
+tag, a hash of its state database path; a Host refuses to make one when its
+root is inside a git checkout and removes only a real folder directly under
+that root that carries its own tag.
+
 ## Standalone chat
 
 A Chat not tied to a folder the user picked. Its Project is a **standalone

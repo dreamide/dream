@@ -15,6 +15,13 @@ import {
   projectFromRow,
   projectToCatalogRow,
 } from "../shared/persisted-state-codec.js";
+import {
+  CHAT_KIND,
+  FOLDER_KIND,
+  isBuiltInKind,
+  isProjectKind,
+  projectKindOf,
+} from "../shared/project-kinds.js";
 import { readDeviceSessions } from "./auth/session-store.js";
 import {
   readBotNotificationSummary,
@@ -65,11 +72,85 @@ const idList = (value) =>
 
 const placeholders = (values) => values.map(() => "?").join(", ");
 
+/** The most App data one Project or chat may hold, as JSON text in bytes. */
+export const APP_DATA_MAX_BYTES = 64 * 1024;
+
+/**
+ * Stored App data with a writer's applied a key at a time: a key the
+ * writer sends replaces that key, `null` removes it, and a key it omits is
+ * left as it was. Null when the result would be larger than
+ * APP_DATA_MAX_BYTES.
+ * @param {unknown} stored
+ * @param {unknown} written
+ * @returns {Record<string, unknown> | null}
+ */
+const mergeAppData = (stored, written) => {
+  const merged = { ...(isRecord(stored) ? stored : {}) };
+  if (!isRecord(written)) return merged;
+  for (const [key, value] of Object.entries(written)) {
+    if (value === null) delete merged[key];
+    else merged[key] = value;
+  }
+  return Buffer.byteLength(JSON.stringify(merged)) > APP_DATA_MAX_BYTES
+    ? null
+    : merged;
+};
+
+/**
+ * A row's metadata as a writer leaves it: every key the writer sends
+ * replaces the stored one, every key it does not know stays (a newer
+ * client's, or another client's), and App data is merged a key at a time
+ * (mergeAppData). `appRefused` when the App data would grow past its limit;
+ * the stored App data is kept then.
+ * @param {unknown} stored
+ * @param {Record<string, unknown>} written
+ */
+const mergeMetadata = (stored, written) => {
+  const before = isRecord(stored) ? stored : {};
+  const { app: writtenApp, ...rest } = written;
+  const app = mergeAppData(before.app, writtenApp);
+  const { app: _storedApp, ...kept } = before;
+  const nextApp = app ?? (isRecord(before.app) ? before.app : {});
+  return {
+    appRefused: app === null,
+    metadata: {
+      ...kept,
+      ...rest,
+      ...(Object.keys(nextApp).length > 0 ? { app: nextApp } : {}),
+    },
+  };
+};
+
+/**
+ * The `standalone` record a write leaves on an existing Project: a kind is
+ * fixed when the Project is made, so a write that would give it another
+ * keeps the stored record. Only a standalone chat may become a folder the
+ * user picked (turning a chat into a Project).
+ * @param {unknown} stored the stored record
+ * @param {unknown} written the writer's record
+ */
+const keptStandalone = (stored, written) => {
+  const before = projectKindOf(stored);
+  const after = projectKindOf(written);
+  if (before === after) return written;
+  if (before === CHAT_KIND && after === FOLDER_KIND) return written;
+  return isRecord(stored) ? stored : null;
+};
+
+/** Whether a Project of `kind` may have a Managed folder of its kind's own. */
+const hasKindFolder = (kind) => !isBuiltInKind(kind);
+
 // Read the Host-owned parent for snapshots and events, including edits by older clients.
 const parentChatColumn =
   "(SELECT parent_chat_id FROM delegated_tasks WHERE child_chat_id = chats.id) AS parent_chat_id";
 const catalogChat = (row) =>
   chatFromRow({ ...row, metadata: parseJson(row.metadata, {}) });
+/** A project row as the catalog shares it: no workspace fields. */
+const catalogProject = (row) =>
+  projectFromRow(
+    { ...row, metadata: parseJson(row.metadata, {}) },
+    { lastUsedAt: null, ui: undefined },
+  );
 
 /**
  * Every project and chat, raw (decodePersistedState repairs them). Chats
@@ -80,13 +161,7 @@ export function loadCatalog(database) {
   const projects = database
     .prepare("SELECT * FROM projects ORDER BY created_at, id")
     .all()
-    .map((row) =>
-      projectFromRow(
-        { ...row, metadata: parseJson(row.metadata, {}) },
-        // Catalog rows carry no workspace fields.
-        { lastUsedAt: null, ui: undefined },
-      ),
-    );
+    .map(catalogProject);
   const chats = database
     .prepare(
       `
@@ -102,6 +177,33 @@ export function loadCatalog(database) {
   // Read with the projects and chats, so a Bot never arrives without its
   // Project or after it is gone.
   return { bots: readBots(database), chats, projects };
+}
+
+/**
+ * Each Project's kind and each chat's Project, for the catalog channel's
+ * index (catalog-view.js), without reading transcripts.
+ * @param {import("node:sqlite").DatabaseSync} database
+ * @returns {{ projects: { id: string, kind: string }[], chats: { id: string, projectId: string }[] }}
+ */
+export function loadCatalogIndex(database) {
+  return {
+    chats: database
+      .prepare("SELECT id, project_id FROM chats")
+      .all()
+      .map((row) => ({
+        id: String(row.id),
+        projectId: String(row.project_id),
+      })),
+    projects: database
+      .prepare(
+        "SELECT id, json_extract(metadata, '$.standalone') AS standalone FROM projects",
+      )
+      .all()
+      .map((row) => ({
+        id: String(row.id),
+        kind: projectKindOf(parseJson(row.standalone, null)),
+      })),
+  };
 }
 
 /**
@@ -126,14 +228,19 @@ export function loadChat(database, chatId) {
  */
 
 /**
- * The standalone chat Projects a change set removes together with every chat
- * they have, with their current paths. Rows saved before Bots have a
- * `standalone` record with no kind: they are standalone chats too.
+ * The Managed folders a change set removes with their Projects, with their
+ * current paths: a standalone chat Project's when the change removes it
+ * together with every chat it has, and the Project of a kind of a client's
+ * own whenever it removes it. Rows saved before Bots have a `standalone`
+ * record with no kind: they are standalone chats too. Whether a path really
+ * is a folder this Host made is the remover's check (chat-folders.js,
+ * managed-folders.js); a Project at a folder the user picked is listed
+ * here and left there.
  * @param {import("node:sqlite").DatabaseSync} database
  * @param {CatalogChanges} changes
- * @returns {{ id: string, path: string }[]}
+ * @returns {{ id: string, path: string, kind: string }[]}
  */
-const purgedStandaloneChatFolders = (database, changes) => {
+const purgedManagedFolders = (database, changes) => {
   const projectIds = idList(changes.removedProjectIds);
   if (projectIds.length === 0) return [];
   const removedChatIds = new Set(idList(changes.removedChatIds));
@@ -143,15 +250,18 @@ const purgedStandaloneChatFolders = (database, changes) => {
       `SELECT id, path, metadata FROM projects WHERE id IN (${placeholders(projectIds)})`,
     )
     .all(...projectIds)
-    .filter((row) => {
-      const standalone = parseJson(row.metadata, {}).standalone;
-      return (
-        isRecord(standalone) &&
-        (standalone.kind === "chat" || standalone.kind === undefined) &&
-        chatsOf.all(row.id).every((chat) => removedChatIds.has(String(chat.id)))
-      );
-    })
-    .map((row) => ({ id: String(row.id), path: String(row.path) }));
+    .flatMap((row) => {
+      const kind = projectKindOf(parseJson(row.metadata, {}).standalone);
+      const purged =
+        (kind === CHAT_KIND &&
+          chatsOf
+            .all(row.id)
+            .every((chat) => removedChatIds.has(String(chat.id)))) ||
+        hasKindFolder(kind);
+      return purged
+        ? [{ id: String(row.id), kind, path: String(row.path) }]
+        : [];
+    });
 };
 
 /**
@@ -171,12 +281,21 @@ const purgedStandaloneChatFolders = (database, changes) => {
  *   chats: ReturnType<typeof chatFromRow>[],
  *   removedProjectIds: string[],
  *   removedChatIds: string[],
+ *   projects: ReturnType<typeof projectFromRow>[],
  *   removedChatFolders: string[],
+ *   removedKindFolders: { id: string, kind: string, path: string }[],
  *   conflicts: { id: string, existingId: string, path: string }[],
+ *   appDataRefused: string[],
+ *   invalidKinds: string[],
  * }} what was applied, and the projects refused for a taken path;
+ *   `projects` and `chats` as stored, once merged with what was there;
  *   `removedChatFolders` are the folders of the standalone chat Projects it
  *   purged: removed together with every chat they had, at the paths they
- *   had before this change
+ *   had before this change; `removedKindFolders` the folders of removed
+ *   Projects of a client's kind; `appDataRefused` the Projects and chats
+ *   whose App data write was refused for its size (the rest of their
+ *   write applied); `invalidKinds` the Projects refused for a
+ *   `standalone.kind` that is not a kind
  */
 export function applyCatalogChanges(
   database,
@@ -185,12 +304,16 @@ export function applyCatalogChanges(
   { bots: ownBotWrite = false } = {},
 ) {
   const result = {
+    appDataRefused: [],
+    invalidKinds: [],
     chatIds: [],
     chats: [],
     conflicts: [],
     projectIds: [],
+    projects: [],
     removedChatFolders: [],
     removedChatIds: [],
+    removedKindFolders: [],
     removedProjectIds: [],
   };
 
@@ -202,7 +325,7 @@ export function applyCatalogChanges(
   // writes anything, so the folder is the one the Project had, and only
   // when the change removes every chat it has: a chat another client added
   // or restored meanwhile keeps its folder.
-  const purgedChatFolders = purgedStandaloneChatFolders(database, changes);
+  const purgedFolders = purgedManagedFolders(database, changes);
 
   const findByPath = database.prepare(
     "SELECT id FROM projects WHERE normalized_path = ? LIMIT 1",
@@ -212,6 +335,9 @@ export function applyCatalogChanges(
   );
   const botHomeChat = database.prepare(
     "SELECT project_id FROM bots WHERE home_chat_id = ?",
+  );
+  const storedProject = database.prepare(
+    "SELECT metadata FROM projects WHERE id = ?",
   );
   const upsertProject = database.prepare(
     `
@@ -225,6 +351,7 @@ export function applyCatalogChanges(
         name = excluded.name,
         metadata = excluded.metadata,
         updated_at = excluded.updated_at
+      RETURNING *
     `,
   );
   for (const project of Array.isArray(changes.projects)
@@ -242,6 +369,15 @@ export function applyCatalogChanges(
         : project,
     );
     if (!row.id.trim() || !row.path) continue;
+    // A kind is a kind (shared/project-kinds.js); a record with none is a
+    // standalone chat's, as rows saved before Bots are.
+    const writtenKind = isRecord(row.metadata.standalone)
+      ? row.metadata.standalone.kind
+      : undefined;
+    if (writtenKind !== undefined && !isProjectKind(writtenKind)) {
+      result.invalidKinds.push(row.id);
+      continue;
+    }
     const owner = findByPath.get(row.normalizedPath);
     if (owner && owner.id !== row.id) {
       result.conflicts.push({
@@ -251,20 +387,39 @@ export function applyCatalogChanges(
       });
       continue;
     }
-    upsertProject.run(
+    const stored = storedProject.get(row.id);
+    const before = stored ? parseJson(stored.metadata, {}) : {};
+    const merged = mergeMetadata(
+      before,
+      stored
+        ? {
+            ...row.metadata,
+            standalone: keptStandalone(
+              before.standalone,
+              row.metadata.standalone,
+            ),
+          }
+        : row.metadata,
+    );
+    if (merged.appRefused) result.appDataRefused.push(row.id);
+    const saved = upsertProject.get(
       row.id,
       row.path,
       row.normalizedPath,
       row.name,
-      toJson(row.metadata),
+      toJson(merged.metadata),
       now,
       now,
     );
+    result.projects.push(catalogProject(saved));
     result.projectIds.push(row.id);
   }
 
   const projectExists = database.prepare(
     "SELECT 1 FROM projects WHERE id = ? LIMIT 1",
+  );
+  const storedChat = database.prepare(
+    "SELECT metadata FROM chats WHERE id = ?",
   );
   const upsertChat = database.prepare(
     `
@@ -298,11 +453,16 @@ export function applyCatalogChanges(
       continue;
     }
     const createdAt = row.createdAt ?? now;
+    const merged = mergeMetadata(
+      parseJson(storedChat.get(row.id)?.metadata, {}),
+      row.metadata,
+    );
+    if (merged.appRefused) result.appDataRefused.push(row.id);
     const stored = upsertChat.get(
       row.id,
       row.projectId,
       row.title,
-      toJson(row.metadata),
+      toJson(merged.metadata),
       createdAt,
       row.updatedAt ?? createdAt,
       row.deletedAt,
@@ -339,9 +499,11 @@ export function applyCatalogChanges(
       .run(...removedProjectIds);
     result.removedProjectIds = removedProjectIds;
     const removed = new Set(removedProjectIds);
-    result.removedChatFolders = purgedChatFolders
-      .filter((row) => removed.has(row.id))
+    const purged = purgedFolders.filter((row) => removed.has(row.id));
+    result.removedChatFolders = purged
+      .filter((row) => row.kind === CHAT_KIND)
       .map((row) => row.path);
+    result.removedKindFolders = purged.filter((row) => row.kind !== CHAT_KIND);
   }
 
   return result;
@@ -773,6 +935,7 @@ export const catalogReads = {
       .all(chatId)
       .map((row) => row.child_chat_id),
   catalog: (database) => loadCatalog(database),
+  "catalog-index": (database) => loadCatalogIndex(database),
   chat: (database, { chatId }) => loadChat(database, chatId),
   "project-path": (database, ids) => resolveProjectPath(database, ids),
   search: (database, { limit, query }) =>

@@ -549,3 +549,80 @@ test("FTS5 trigram search handles operators, quotes, Unicode, short queries, and
     database.close();
   }
 });
+
+test("App data is written a key at a time, on projects and chats, within its limit", async () => {
+  const db = await open();
+  db.apply({
+    chats: [{ ...chat("c1", "a"), app: { one: { n: 1 } } }],
+    projects: [{ ...project("a"), app: { one: { n: 1 } } }],
+  });
+  db.apply({
+    chats: [{ ...chat("c1", "a"), app: { two: 2 } }],
+    projects: [{ ...project("a"), app: { two: 2 } }],
+  });
+  // A writer that knows no App data leaves it.
+  db.apply({ chats: [chat("c1", "a", "Renamed")], projects: [project("a")] });
+  let catalog = db.catalog();
+  assert.deepEqual(catalog.projects[0].app, { one: { n: 1 }, two: 2 });
+  assert.deepEqual(catalog.chats[0].app, { one: { n: 1 }, two: 2 });
+  assert.equal(catalog.chats[0].title, "Renamed");
+
+  // Past the limit, the App data write is refused and the rest applies.
+  const tooBig = { big: "x".repeat(65 * 1024) };
+  const result = db.apply({
+    chats: [{ ...chat("c1", "a", "Again"), app: tooBig }],
+    projects: [{ ...project("a"), app: tooBig, name: "Bigger" }],
+  });
+  assert.deepEqual(result.appDataRefused.sort(), ["a", "c1"]);
+  catalog = db.catalog();
+  assert.equal(catalog.projects[0].name, "Bigger");
+  assert.equal(catalog.chats[0].title, "Again");
+  assert.deepEqual(catalog.projects[0].app, { one: { n: 1 }, two: 2 });
+  assert.deepEqual(catalog.chats[0].app, { one: { n: 1 }, two: 2 });
+});
+
+test("a metadata key the writer does not send is kept", async () => {
+  const db = await open();
+  db.apply({ projects: [project("a")] });
+  const database = new DatabaseSync(db.databasePath);
+  database
+    .prepare(
+      "UPDATE projects SET metadata = json_set(metadata, '$.newerClient', json('{\"keep\":true}')) WHERE id = 'a'",
+    )
+    .run();
+  database.close();
+
+  db.apply({ projects: [{ ...project("a"), name: "Renamed" }] });
+
+  const check = new DatabaseSync(db.databasePath);
+  const row = check
+    .prepare("SELECT name, metadata FROM projects WHERE id = 'a'")
+    .get();
+  check.close();
+  assert.equal(row.name, "Renamed");
+  assert.deepEqual(JSON.parse(String(row.metadata)).newerClient, {
+    keep: true,
+  });
+});
+
+test("a Project whose kind is not a kind is refused", async () => {
+  const db = await open();
+  const result = db.apply({
+    projects: [
+      { ...project("folder"), standalone: { kind: "folder" } },
+      { ...project("upper"), standalone: { kind: "Notes" } },
+      { ...project("dots"), standalone: { kind: "../notes" } },
+      { ...project("legacy"), standalone: { createdAt: "2026-01-01" } },
+      { ...project("notes"), standalone: { kind: "example.notes" } },
+    ],
+  });
+  assert.deepEqual(result.invalidKinds.sort(), ["dots", "folder", "upper"]);
+  assert.deepEqual(result.projectIds.sort(), ["legacy", "notes"]);
+
+  // Nor may an existing Project take one.
+  db.apply({ projects: [{ ...project("legacy"), standalone: { kind: "X" } }] });
+  assert.deepEqual(
+    db.catalog().projects.find((item) => item.id === "legacy").standalone,
+    { createdAt: "2026-01-01" },
+  );
+});

@@ -494,6 +494,14 @@ export interface CatalogChangesResponse {
   removedChatIds: string[];
   /** Projects refused because another project already has that path. */
   conflicts: { id: string; existingId: string; path: string }[];
+  /**
+   * Projects and chats whose App data (`metadata.app`) was refused for
+   * exceeding its limit; the rest of each row was applied. Absent from hosts
+   * without the `project-kinds` capability.
+   */
+  appDataRefused?: string[];
+  /** Projects refused for a kind that is not a Project kind. */
+  invalidKinds?: string[];
 }
 
 /** One line of a file that matched a project search. */

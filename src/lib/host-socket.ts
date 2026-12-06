@@ -21,6 +21,11 @@
  */
 
 import { HOST_ROUTES } from "../../electron/shared/host-routes.js";
+import {
+  BOT_KIND,
+  CHAT_KIND,
+  FOLDER_KIND,
+} from "../../electron/shared/project-kinds.js";
 import { type ApiClient, apiClient } from "./api-client";
 import { hostWebSocketUrl } from "./connections/host-endpoint";
 import type { ConnectionRecovery } from "./connections/recovery";
@@ -89,6 +94,12 @@ export interface HostSocketClient {
 export interface HostSocketClientOptions {
   /** The host this socket is to; the local host when absent. */
   hostId?: string;
+  /**
+   * The Project kinds this client shows: the catalog channel carries only
+   * those. The host's defaults (standalone chats, Bots and folders) when
+   * absent.
+   */
+  kinds?: string[];
   recovery?: Pick<ConnectionRecovery, "canConnect" | "registerSocket">;
   api?: Pick<ApiClient, "hostSocketTicket">;
   /** Opens the socket for a ticket; the browser's WebSocket by default. */
@@ -107,6 +118,7 @@ const openSocketTo =
 
 export const createHostSocketClient = ({
   hostId = LOCAL_HOST_ID,
+  kinds,
   api = apiClient,
   recovery = connectionRecovery,
   openSocket = openSocketTo(hostId),
@@ -152,7 +164,7 @@ export const createHostSocketClient = ({
   const open = async (attempt: number) => {
     let next: HostSocketTransport;
     try {
-      const { ticket } = await api.hostSocketTicket({}, { hostId });
+      const { ticket } = await api.hostSocketTicket({ kinds }, { hostId });
       if (attempt !== generation || disposed) return;
       if (!allowed()) {
         connecting = false;
@@ -287,6 +299,13 @@ export const createHostSocketClient = ({
   };
 };
 
+/**
+ * The Project kinds Dream's views show, named whenever it lists a host's
+ * catalog or opens its socket: a host sends no Project of any other kind,
+ * so another client's Projects stay out of these views and intact.
+ */
+export const SHOWN_PROJECT_KINDS = [CHAT_KIND, BOT_KIND, FOLDER_KIND];
+
 const hostSocketClients = new Map<string, HostSocketClient>();
 
 /**
@@ -302,7 +321,7 @@ export const forgetHostSocketClient = (hostId: string) => {
 export const getHostSocketClient = (hostId: string = LOCAL_HOST_ID) => {
   let client = hostSocketClients.get(hostId);
   if (!client) {
-    client = createHostSocketClient({ hostId });
+    client = createHostSocketClient({ hostId, kinds: SHOWN_PROJECT_KINDS });
     hostSocketClients.set(hostId, client);
   }
   return client;

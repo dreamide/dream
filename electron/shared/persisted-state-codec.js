@@ -34,6 +34,7 @@ import {
   normalizeProvider,
   normalizeReasoningEffort,
 } from "./model-selection.js";
+import { isBuiltInKind, projectKindOf } from "./project-kinds.js";
 import {
   DEFAULT_SPARKLES_PALETTE,
   normalizeSparklesPaletteName,
@@ -693,6 +694,13 @@ const normalizeProject = (value, settings) => {
 
   const id = typeof value.id === "string" ? value.id.trim() : "";
   if (!id) {
+    return null;
+  }
+  // Dream's views show standalone chats, Bots and folders. A Project of a
+  // client's own kind is left out rather than read as a standalone chat: a
+  // host that does not filter by kind (one released before kinds) still
+  // lists it, and a view that showed it would write it back as a chat.
+  if (!isBuiltInKind(projectKindOf(value.standalone))) {
     return null;
   }
   const hostId = getProjectHostId(value);
@@ -1463,6 +1471,18 @@ export const encodePersistedState = (state) => {
 // blob. The row mappers are deliberately dumb: they move fields between the
 // two shapes and tolerate junk, and leave repair to decodePersistedState.
 
+/**
+ * A Project's or chat's App data, `{ app }`, when it carries any: JSON each
+ * client keeps under its own key, which the Host stores and returns as it
+ * is. Absent otherwise, so a writer that never sends it leaves what is
+ * stored (host/catalog-store.js merges it a key at a time). Decoding drops
+ * it: Dream's own views keep none, and so never write another client's.
+ * @param {unknown} source
+ * @returns {{ app?: UnknownRecord }}
+ */
+const appDataOf = (source) =>
+  isRecord(source) && isRecord(source.app) ? { app: source.app } : {};
+
 /** The host id of the machine Dream's window runs on. */
 export const LOCAL_HOST_ID = "local";
 
@@ -1531,6 +1551,7 @@ export const projectToCatalogRow = (project) => {
       runCommand: asString(project.runCommand, "pnpm dev"),
       worktree: isRecord(project.worktree) ? project.worktree : null,
       standalone: isRecord(project.standalone) ? project.standalone : null,
+      ...appDataOf(project),
     },
   };
 };
@@ -1624,6 +1645,7 @@ export const projectFromRow = (row, workspace = null) => {
     ui: workspace ? workspace.ui : metadata.ui,
     worktree: metadata.worktree,
     standalone: metadata.standalone,
+    ...appDataOf(metadata),
   };
 };
 
@@ -1784,6 +1806,7 @@ export const chatToRow = (chat) => {
         projectPath: asNullableString(chat.remoteConversationProjectPath),
       },
       sparklesPalette: normalizeSparklesPaletteName(chat.sparklesPalette),
+      ...appDataOf(chat),
     },
   };
 };
@@ -1827,6 +1850,7 @@ export const chatFromRow = (row) => {
     sparklesPalette: metadata.sparklesPalette,
     title: row.title,
     updatedAt: row.updated_at,
+    ...appDataOf(metadata),
   };
 };
 

@@ -2,6 +2,8 @@
 // project on this host (host/chat-folders.js).
 // `POST /api/chat-folders/convert`: turns a standalone chat's Project into an
 // ordinary one in a folder the user names, moving its chat folder there.
+// `POST /api/project-folders`: creates the Managed folder of a new Project of
+// a client's kind (host/managed-folders.js).
 import path from "node:path";
 import { z } from "zod";
 import {
@@ -9,8 +11,13 @@ import {
   createChatFolder,
   moveChatFolder,
 } from "../host/chat-folders.js";
+import {
+  createKindFolder,
+  ManagedFolderError,
+} from "../host/managed-folders.js";
 import { HOST_ROUTES } from "../shared/host-routes.js";
 import { normalizeProjectPathKey } from "../shared/persisted-state-codec.js";
+import { isBuiltInKind, isProjectKind } from "../shared/project-kinds.js";
 import { moveCheckpointStore } from "./checkpoints/service.js";
 import { handleJsonRoute, RouteError } from "./shared/json-route.js";
 import { registerRoute } from "./shared/register-route.js";
@@ -20,6 +27,24 @@ export const chatFolderCreateRequestSchema = z.object({
   projectId: z
     .string()
     .regex(/^[A-Za-z0-9-]{8,}$/, "projectId must be a Project id."),
+});
+
+export const kindFolderCreateRequestSchema = z.object({
+  /** The new Project's id; its start names the folder. */
+  projectId: z
+    .string()
+    .regex(/^[A-Za-z0-9-]{8,}$/, "projectId must be a Project id."),
+  /** A client's kind; `chat` and `bot` have folders of their own. */
+  kind: z
+    .string()
+    .refine(
+      (kind) => isProjectKind(kind) && !isBuiltInKind(kind),
+      "Expected a Project kind of a client's own.",
+    ),
+  /** The Project's name, whose slug starts the folder's name. */
+  name: z.string().max(200).optional(),
+  /** Seed files: a relative path inside the folder, and its text. */
+  files: z.record(z.string(), z.string()).optional(),
 });
 
 export const chatFolderConvertRequestSchema = z.object({
@@ -162,6 +187,34 @@ export function registerChatFolderRoutes(app, options = {}) {
         }
       },
       { errorMessage: "Unable to create a chat folder." },
+    ),
+  );
+
+  registerRoute(app, HOST_ROUTES.createKindFolder, (c) =>
+    handleJsonRoute(
+      c,
+      kindFolderCreateRequestSchema,
+      async (request) => {
+        try {
+          return await createKindFolder({
+            ...request,
+            findGitTopLevel: options.findGitTopLevel,
+            home: options.home,
+            owner: options.owner,
+          });
+        } catch (error) {
+          if (error instanceof ManagedFolderError) {
+            throw new RouteError(
+              error.message,
+              error.code === "exists" || error.code === "inside-git"
+                ? 409
+                : 400,
+            );
+          }
+          throw error;
+        }
+      },
+      { errorMessage: "Unable to create the project's folder." },
     ),
   );
 

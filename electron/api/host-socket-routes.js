@@ -8,22 +8,36 @@
 // set by the listener's guard): a paired device's socket may send only what
 // its scopes allow, is refused if its session ended before the ticket was
 // redeemed, and closes when the session is revoked.
+//
+// The ticket request names the Project kinds the client shows
+// (shared/project-kinds.js); its socket's catalog channel carries only
+// those (host/catalog-view.js). A client that names none gets the kinds
+// every client released before kinds expects.
 import { z } from "zod";
 import { LOCAL_PRINCIPAL } from "../host/auth/host-auth.js";
 import { allowsSocketMessage } from "../host/auth/route-policy.js";
+import { kindsView } from "../host/catalog-view.js";
 import { HOST_ROUTES } from "../shared/host-routes.js";
+import { isClientKind } from "../shared/project-kinds.js";
 import { handleJsonRoute } from "./shared/json-route.js";
 import { registerRoute } from "./shared/register-route.js";
 
 export const HOST_SOCKET_PATH = HOST_ROUTES.hostSocket.path;
 
-export const hostSocketTicketRequestSchema = z.object({}).passthrough();
+/** The Project kinds a client shows: kinds, and `folder` for none. */
+export const clientKindsSchema = z
+  .array(z.string().refine(isClientKind, "Expected a Project kind."))
+  .max(100);
+
+export const hostSocketTicketRequestSchema = z
+  .object({ kinds: clientKindsSchema.optional() })
+  .passthrough();
 
 /**
  * @param {import("hono").Hono} app
  * @param {{
- *   socket: { connect: (client: { send: (text: string) => void }, options?: { allows?: (channel: string, message: object) => boolean }) => { receive: (text: string) => void, close: () => void } },
- *   tickets: { issue: (principal: object) => string, redeem: (ticket: unknown) => any },
+ *   socket: { connect: (client: { send: (text: string) => void }, options?: { allows?: (channel: string, message: object) => boolean, view?: import("../host/catalog-view.js").CatalogView }) => { receive: (text: string) => void, close: () => void } },
+ *   tickets: { issue: (holder: object) => string, redeem: (ticket: unknown) => any },
  *   auth?: { isActive: (principal: any) => boolean, track: (principal: any, close: () => void) => () => void } | null,
  *   upgradeWebSocket?: Function,
  * }} options
@@ -40,7 +54,12 @@ export function registerHostSocketRoutes(
     handleJsonRoute(
       c,
       hostSocketTicketRequestSchema,
-      () => ({ ticket: tickets.issue(c.get("principal") ?? LOCAL_PRINCIPAL) }),
+      ({ kinds }) => ({
+        ticket: tickets.issue({
+          kinds,
+          principal: c.get("principal") ?? LOCAL_PRINCIPAL,
+        }),
+      }),
       { missingBody: {} },
     ),
   );
@@ -51,15 +70,18 @@ export function registerHostSocketRoutes(
     app,
     HOST_ROUTES.hostSocket,
     (c, next) => {
-      const principal = tickets.redeem(c.req.query("ticket"));
+      const redeemed = tickets.redeem(c.req.query("ticket"));
+      const principal = redeemed?.principal;
       if (!principal || (auth && !auth.isActive(principal))) {
         return c.text("Unauthorized", 401);
       }
       c.set("socketPrincipal", principal);
+      c.set("socketView", kindsView(redeemed.kinds));
       return next();
     },
     upgradeWebSocket((c) => {
       const principal = c.get("socketPrincipal");
+      const view = c.get("socketView");
       let connection = null;
       let untrack = () => {};
       const close = () => {
@@ -72,10 +94,11 @@ export function registerHostSocketRoutes(
           connection = socket.connect(
             { send: (text) => ws.send(text) },
             principal.kind === "local"
-              ? {}
+              ? { view }
               : {
                   allows: (channel, message) =>
                     allowsSocketMessage(principal.scopes, channel, message),
+                  view,
                 },
           );
           // Revoking the session closes the socket (4401: unauthorized).
