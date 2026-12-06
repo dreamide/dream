@@ -1,7 +1,7 @@
+export { isRecord } from "../../../../electron/shared/is-record.js";
 export {
   getNumberFromPaths,
   getStringFromPaths,
-  isRecord,
 } from "../../../../electron/shared/tool-call.js";
 
 export const isString = (value: unknown): value is string =>

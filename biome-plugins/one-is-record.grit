@@ -1,0 +1,9 @@
+language js
+
+or {
+  `const isRecord = $_`,
+  `function isRecord($args) { $body }`
+} as $definition where {
+  $filename <: not r".*electron/shared/is-record\.js",
+  register_diagnostic(span=$definition, message="Import isRecord from electron/shared/is-record.js instead of defining another copy.", severity="error")
+}

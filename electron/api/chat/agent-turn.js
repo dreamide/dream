@@ -31,6 +31,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { createUIMessageStream, createUIMessageStreamResponse } from "ai";
 import { withTemporaryChatAttachments } from "../../host/chat-attachments.js";
 import { formatApprovalId } from "../../shared/agent-turn-contract.js";
+import { isRecord } from "../../shared/is-record.js";
 import { getToolKindForName, isToolKind } from "../../shared/tool-call.js";
 import { waitForToolApproval } from "../tool-approvals.js";
 import { formatStreamError } from "./errors.js";
@@ -39,9 +40,6 @@ import { followTurnMessage } from "./turn-message.js";
 import { createDeltaJoiner, createTurnStopBoundary } from "./turn-output.js";
 
 export const DEFAULT_MAX_TEXT_CHARS = 250_000;
-
-const isRecord = (value) =>
-  value !== null && typeof value === "object" && !Array.isArray(value);
 
 const toFiniteNumber = (value) =>
   typeof value === "number" && Number.isFinite(value) ? value : undefined;

@@ -3,6 +3,7 @@
 // `adapter` seam (Grok today). ACP session updates become calls
 // on the agent turn.
 import path from "node:path";
+import { isRecord } from "../../shared/is-record.js";
 import { getModelContextWindow } from "../../shared/model-options.js";
 import {
   getOrchestrationToolName,
@@ -12,9 +13,6 @@ import { streamAgentTurn } from "./agent-turn.js";
 import { commandSessionError, formatAgentCommand } from "./command-dispatch.js";
 import { toAcpMcpServers } from "./mcp-servers.js";
 import { boundForContextWindow, buildTurnPrompt } from "./turn-prompt.js";
-
-const isRecord = (value) =>
-  value !== null && typeof value === "object" && !Array.isArray(value);
 
 const getFirstString = (...values) => {
   for (const value of values) {

@@ -22,6 +22,7 @@
 import { normalizeMcpServerList } from "../api/chat/mcp-servers.js";
 import { normalizeChatPermissionMode } from "./chat-permissions.js";
 import { normalizeHostConnections } from "./host-connections.js";
+import { isRecord } from "./is-record.js";
 import { normalizeLocalePreference } from "./locales.js";
 import {
   ALL_PROVIDERS,
@@ -152,13 +153,6 @@ export const createEmptyPersistedState = () => ({
 });
 
 // ── Small readers over unknown input ──────────────────────────────────
-
-/**
- * @param {unknown} value
- * @returns {value is UnknownRecord}
- */
-const isRecord = (value) =>
-  value !== null && typeof value === "object" && !Array.isArray(value);
 
 /**
  * @param {unknown} value

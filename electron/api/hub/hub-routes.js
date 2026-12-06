@@ -12,6 +12,7 @@ import { z } from "zod";
 import { LOCAL_PRINCIPAL } from "../../host/auth/host-auth.js";
 import { grantView, kindsView } from "../../host/catalog-view.js";
 import { HOST_ROUTES } from "../../shared/host-routes.js";
+import { isRecord } from "../../shared/is-record.js";
 import { CLIENT_ID_HEADER } from "../catalog-routes.js";
 import { CATALOG_CHANNEL } from "../host-socket/catalog-events.js";
 import { HOST_CHANNEL } from "../host-socket/host-socket.js";
@@ -25,9 +26,6 @@ const KEEPALIVE_MS = 15_000;
 
 /** A view of every Project, whatever its kind. */
 const EVERY_KIND = Object.freeze({ sees: () => true });
-
-const isRecord = (value) =>
-  value !== null && typeof value === "object" && !Array.isArray(value);
 
 /** `epoch:seq` as the catalog channel's cursor, or null. */
 const parseCursor = (value) => {

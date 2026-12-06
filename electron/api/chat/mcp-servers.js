@@ -1,8 +1,11 @@
+import { isRecord } from "../../shared/is-record.js";
+
 const MCP_SERVER_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
 const MCP_TRANSPORTS = new Set(["stdio", "http", "sse"]);
 
-const isRecord = (value) =>
-  Boolean(value) && typeof value === "object" && !Array.isArray(value);
+/** @returns {value is "stdio" | "http" | "sse"} */
+const isMcpTransport = (/** @type {unknown} */ value) =>
+  typeof value === "string" && MCP_TRANSPORTS.has(value);
 
 const normalizeStringRecord = (raw) => {
   if (!isRecord(raw)) {
@@ -30,7 +33,7 @@ export const normalizeMcpServer = (raw) => {
   if (
     !id ||
     !MCP_SERVER_NAME_PATTERN.test(name) ||
-    !MCP_TRANSPORTS.has(transport)
+    !isMcpTransport(transport)
   ) {
     return null;
   }

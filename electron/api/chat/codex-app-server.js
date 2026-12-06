@@ -6,6 +6,7 @@ import {
   ORCHESTRATION_TOOLS_VERSION,
   orchestrationToolSet,
 } from "../../shared/agent-turn-contract.js";
+import { isRecord } from "../../shared/is-record.js";
 import { getModelContextWindow } from "../../shared/model-options.js";
 import {
   getProjectGitDiff,
@@ -38,9 +39,6 @@ const CODEX_PROMPT_FORM = {
   runtimeDescription:
     "You are running through the real Codex CLI with native shell and git access.",
 };
-
-const isRecord = (value) =>
-  value !== null && typeof value === "object" && !Array.isArray(value);
 
 const getString = (value) => (typeof value === "string" ? value : null);
 

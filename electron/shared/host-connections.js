@@ -31,6 +31,7 @@ import {
   hostProtocolProblem,
   matchesPinnedIdentity,
 } from "./host-verification.js";
+import { isRecord } from "./is-record.js";
 import { sshHostOf, sshRouteFor } from "./routes-to-dial.js";
 
 /** @typedef {import("../../src/types/ide").SavedHostConnection} SavedHostConnection */
@@ -41,10 +42,6 @@ export const HOST_CONNECTION_RECORD_VERSION = 1;
 
 /** The connection id of the host inside this app. */
 const LOCAL_CONNECTION_ID = "local";
-
-/** @param {unknown} value */
-const isRecord = (value) =>
-  value !== null && typeof value === "object" && !Array.isArray(value);
 
 /**
  * Saved connections as given, or none (a state that predates them).

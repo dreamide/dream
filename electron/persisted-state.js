@@ -31,6 +31,7 @@ import {
   searchChatMessages,
 } from "./host/catalog-store.js";
 import { requireHostDataDirectory } from "./host/host-paths.js";
+import { isRecord } from "./shared/is-record.js";
 import {
   decodePersistedState,
   encodePersistedState,
@@ -55,10 +56,6 @@ const INSTALL_ID_CONFIG_KEY = "installId";
 const THEME_PREFERENCES_CONFIG_KEY = "themePreferences";
 let stateDatabase = null;
 let stateDatabasePath = null;
-
-function isRecord(value) {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
 
 function toJson(value) {
   return JSON.stringify(value === undefined ? null : value);

@@ -60,6 +60,7 @@ import path from "node:path";
 import getPort from "get-port";
 import { createVerifiedHttps } from "../../connections/https-route.js";
 import { HOST_ROUTES } from "../../shared/host-routes.js";
+import { isRecord } from "../../shared/is-record.js";
 import { TailscaleProblem } from "./tailscale.js";
 
 const SETTINGS_FILE = "remote-access.json";
@@ -76,9 +77,6 @@ const DEFAULTS = Object.freeze({
   servedBy: null,
   version: 1,
 });
-
-const isRecord = (value) =>
-  value !== null && typeof value === "object" && !Array.isArray(value);
 
 const validPort = (value) =>
   Number.isInteger(value) && value > 0 && value < 65_536 ? value : null;

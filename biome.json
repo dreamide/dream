@@ -17,6 +17,7 @@
       "src/components/ai-elements/streamdown-*.tsx"
     ]
   },
+  "plugins": ["./biome-plugins/one-is-record.grit"],
   "formatter": {
     "enabled": true,
     "indentStyle": "space",

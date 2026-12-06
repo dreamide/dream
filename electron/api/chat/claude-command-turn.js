@@ -7,9 +7,7 @@
 // working through its Stop hook inside the one query.
 
 import { query } from "@anthropic-ai/claude-agent-sdk";
-
-const isRecord = (value) =>
-  Boolean(value) && typeof value === "object" && !Array.isArray(value);
+import { isRecord } from "../../shared/is-record.js";
 
 const toolResultOutput = (content) => {
   if (typeof content === "string") return content;

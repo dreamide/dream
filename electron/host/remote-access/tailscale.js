@@ -17,6 +17,7 @@
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
+import { isRecord } from "../../shared/is-record.js";
 
 /** Where the CLI lives when it is not on PATH. */
 const KNOWN_LOCATIONS = {
@@ -155,9 +156,6 @@ const parseJson = (text) => {
     return null;
   }
 };
-
-const isRecord = (value) =>
-  value !== null && typeof value === "object" && !Array.isArray(value);
 
 /**
  * @param {{ run?: (args: string[]) => Promise<{ code: number | null, stdout: string, stderr: string }> }} [options]
