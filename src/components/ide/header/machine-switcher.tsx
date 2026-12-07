@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
@@ -234,58 +235,60 @@ export const MachineSwitcher = () => {
         <ChevronDown className="size-3 shrink-0 text-muted-foreground" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-60">
-        <DropdownMenuLabel>{t("hosts")}</DropdownMenuLabel>
-        {machines.map((machine) => {
-          const Icon = machine.isLocal ? Laptop : Server;
-          const selected = machine.id === activeMachine.id;
-          return (
-            <DropdownMenuItem
-              className="flex items-center gap-2.5 py-2"
-              key={machine.id}
-              onClick={() => {
-                if (platform.kind === "web" && relay.phase === "signed_in") {
-                  if (machine.id !== relay.selectedMachineId) {
-                    webRelay.selectMachine(machine.id);
-                    window.location.assign(
-                      `/m/${encodeURIComponent(machine.id)}`,
-                    );
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>{t("hosts")}</DropdownMenuLabel>
+          {machines.map((machine) => {
+            const Icon = machine.isLocal ? Laptop : Server;
+            const selected = machine.id === activeMachine.id;
+            return (
+              <DropdownMenuItem
+                className="flex items-center gap-2.5 py-2"
+                key={machine.id}
+                onClick={() => {
+                  if (platform.kind === "web" && relay.phase === "signed_in") {
+                    if (machine.id !== relay.selectedMachineId) {
+                      webRelay.selectMachine(machine.id);
+                      window.location.assign(
+                        `/m/${encodeURIComponent(machine.id)}`,
+                      );
+                    }
+                    return;
                   }
-                  return;
-                }
-                setActiveHostId(machine.id);
-              }}
-            >
-              <span className="relative flex shrink-0 items-center">
-                <Icon className="size-4 text-muted-foreground" />
-                <StatusDot
-                  className="-right-0.5 -bottom-0.5 absolute size-1.5"
-                  color={machine.dotColor}
-                  pulse={machine.dotPulse}
-                />
-              </span>
-              <span className="flex min-w-0 flex-1 flex-col">
-                <span className="truncate font-medium text-sm">
-                  {machine.label}
+                  setActiveHostId(machine.id);
+                }}
+              >
+                <span className="relative flex shrink-0 items-center">
+                  <Icon className="size-4 text-muted-foreground" />
+                  <StatusDot
+                    className="-right-0.5 -bottom-0.5 absolute size-1.5"
+                    color={machine.dotColor}
+                    pulse={machine.dotPulse}
+                  />
                 </span>
-                <span className="truncate text-muted-foreground text-xs">
-                  {machine.statusText}
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="truncate font-medium text-sm">
+                    {machine.label}
+                  </span>
+                  <span className="truncate text-muted-foreground text-xs">
+                    {machine.statusText}
+                  </span>
                 </span>
-              </span>
-              {machine.activity && !selected ? (
-                <StatusDot
-                  className="size-2 shrink-0"
-                  color={ACTIVITY_COLOR[machine.activity]}
+                {machine.activity && !selected ? (
+                  <StatusDot
+                    className="size-2 shrink-0"
+                    color={ACTIVITY_COLOR[machine.activity]}
+                  />
+                ) : null}
+                <Check
+                  className={cn(
+                    "size-3.5 shrink-0",
+                    selected ? "opacity-100" : "opacity-0",
+                  )}
                 />
-              ) : null}
-              <Check
-                className={cn(
-                  "size-3.5 shrink-0",
-                  selected ? "opacity-100" : "opacity-0",
-                )}
-              />
-            </DropdownMenuItem>
-          );
-        })}
+              </DropdownMenuItem>
+            );
+          })}
+        </DropdownMenuGroup>
         {platform.kind === "desktop" ? (
           <>
             <DropdownMenuSeparator />
