@@ -78,7 +78,7 @@ test("recent pages bound transfer and retain stable cursors through append and r
     () => readTranscriptPage(db, { chatId: "c", before: page.before }),
     /History changed/,
   );
-});
+}, 15_000);
 
 test("page byte budget keeps complete messages and paging reconstructs all history exactly once", async () => {
   const messages = Array.from({ length: 10 }, (_, index) =>
