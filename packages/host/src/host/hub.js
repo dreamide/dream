@@ -487,6 +487,14 @@ export function createHub({
     updatedAt: run.updatedAt,
   });
 
+  /** Whether `run` has settled for a waiting caller (ended, or still awaiting an open approval). */
+  const isSettledRun = (run) =>
+    !UNSETTLED.has(run.status) &&
+    !(
+      run.status === "waiting" &&
+      approvals.list({ chatIds: [run.chatId] }).length === 0
+    );
+
   /**
    * `run` once it settles (ends, or waits on its user; with `until`, once
    * that holds of its status), or as it is at `deadline`, or when `signal`
@@ -496,7 +504,7 @@ export function createHub({
     run,
     deadline,
     signal,
-    until = (status) => !UNSETTLED.has(status),
+    until = (_status, candidate) => isSettledRun(candidate),
   ) =>
     new Promise((resolve) => {
       let latest = run;
@@ -521,7 +529,7 @@ export function createHub({
           do {
             again = false;
             latest = (await catalog.getRun(run.id)) ?? latest;
-            if (until(latest.status)) finish();
+            if (until(latest.status, latest)) finish();
           } while (again && !done);
         } catch (error) {
           console.warn("[hub] Unable to read a run.", error);
@@ -929,7 +937,7 @@ export function createHub({
     async getRun({ runId, wait = 0 }, { signal } = {}) {
       let run = await runOrThrow(runId);
       const seconds = Math.min(Math.max(0, wait), RUN_WAIT_MAX_SECONDS);
-      if (seconds > 0 && UNSETTLED.has(run.status)) {
+      if (seconds > 0 && !isSettledRun(run)) {
         run = await waitForRun(run, Date.now() + seconds * 1000, signal);
       }
       return describeRun(run);
