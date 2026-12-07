@@ -9,6 +9,7 @@
 import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { normalizeProjectPathKey } from "@dream/protocol/catalog-entries.js";
 import { getHostDataDirectory } from "../../host/host-paths.js";
 import {
   forgetProjectDirectory,
@@ -56,10 +57,13 @@ export class WorktreeNotFoundError extends RouteError {
 // Listing
 // ---------------------------------------------------------------------------
 
+const canonicalPathKey = (value) =>
+  normalizeProjectPathKey(canonicalProjectRoot(value));
+
 const isPathInsideDirectory = (targetPath, directoryPath) => {
   const relativePath = path.relative(
-    path.resolve(directoryPath),
-    path.resolve(targetPath),
+    canonicalProjectRoot(directoryPath),
+    canonicalProjectRoot(targetPath),
   );
   return (
     relativePath === "" ||
@@ -93,7 +97,9 @@ const isAppManagedWorktreePath = (worktreePath) => {
  * it (another worktree, stray files) keeps it in place.
  */
 export const removeEmptyAppWorktreeParent = async (worktreePath) => {
-  const parentPath = path.dirname(path.resolve(worktreePath));
+  const parentPath = canonicalProjectRoot(
+    path.dirname(path.resolve(worktreePath)),
+  );
   // Only a direct child of a worktrees root. `path.relative` compares
   // case-insensitively on Windows, where git and Electron disagree on case.
   const isRepoFolder = [
@@ -102,7 +108,10 @@ export const removeEmptyAppWorktreeParent = async (worktreePath) => {
   ]
     .filter((root) => root !== null)
     .some((root) => {
-      const relativePath = path.relative(path.resolve(root), parentPath);
+      const relativePath = path.relative(
+        canonicalProjectRoot(root),
+        parentPath,
+      );
       return (
         relativePath !== "" &&
         !relativePath.startsWith("..") &&
@@ -287,16 +296,21 @@ const resolveWorktreeContext = async (projectPath) => {
     throw new Error("Cannot complete a detached worktree.");
   }
 
-  const worktreePath = path.resolve(projectPath);
+  const worktreePath = canonicalProjectRoot(projectPath);
+  const worktreeKey = canonicalPathKey(worktreePath);
   const worktreesInfo = await listProjectGitWorktrees(projectPath);
   const entry = worktreesInfo.worktrees.find(
-    (worktree) => path.resolve(worktree.path) === worktreePath,
+    (worktree) => canonicalPathKey(worktree.path) === worktreeKey,
   );
   const mainWorktreePath = worktreesInfo.mainWorktreePath
-    ? path.resolve(worktreesInfo.mainWorktreePath)
+    ? canonicalProjectRoot(worktreesInfo.mainWorktreePath)
     : null;
 
-  if (!entry || !mainWorktreePath || mainWorktreePath === worktreePath) {
+  if (
+    !entry ||
+    !mainWorktreePath ||
+    canonicalPathKey(mainWorktreePath) === worktreeKey
+  ) {
     throw new Error("Project is not a linked worktree.");
   }
 
@@ -703,16 +717,17 @@ export const forgetProjectGitWorktree = async (
     throw new Error("Project is not a Git repository.");
   }
 
-  const targetPath = path.resolve(worktreePath);
+  const targetPath = canonicalProjectRoot(worktreePath);
+  const targetKey = canonicalPathKey(targetPath);
   const worktreesInfo = await listProjectGitWorktrees(projectPath);
   const commandCwd = worktreesInfo.mainWorktreePath ?? repoInfo.repoRoot;
-  if (path.resolve(commandCwd) === targetPath) {
+  if (canonicalPathKey(commandCwd) === targetKey) {
     throw new Error("Cannot remove the main worktree.");
   }
 
   const entry =
     worktreesInfo.worktrees.find(
-      (worktree) => path.resolve(worktree.path) === targetPath,
+      (worktree) => canonicalPathKey(worktree.path) === targetKey,
     ) ?? null;
   if (!entry && !knownBranch) {
     // Still gone as far as the app is concerned: drop what Dream kept for it.

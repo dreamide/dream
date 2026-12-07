@@ -30,6 +30,7 @@ import {
 import { PROVIDER_IDS } from "@dream/protocol/provider-capabilities.js";
 import { resolveModelChoice } from "../api/chat/run-config.js";
 import {
+  canonicalProjectRoot,
   listProjectFiles,
   resolveProjectPath as resolveInProject,
 } from "../api/project-git/files.js";
@@ -262,18 +263,19 @@ export function createHub({
   const worktreeRecordAt = async (folder, projects) => {
     const listing = await git.list(folder).catch(() => null);
     if (!listing?.isRepo || !listing.mainWorktreePath) return null;
-    const key = normalizeProjectPathKey(path.resolve(folder));
+    const key = normalizeProjectPathKey(canonicalProjectRoot(folder));
     const mainKey = normalizeProjectPathKey(
-      path.resolve(listing.mainWorktreePath),
+      canonicalProjectRoot(listing.mainWorktreePath),
     );
     const entry = listing.worktrees.find(
       (worktree) =>
-        normalizeProjectPathKey(path.resolve(worktree.path)) === key,
+        normalizeProjectPathKey(canonicalProjectRoot(worktree.path)) === key,
     );
     if (!entry?.branch || mainKey === key) return null;
     const parent = projects.find(
       (project) =>
-        !project.worktree && normalizeProjectPathKey(project.path) === mainKey,
+        !project.worktree &&
+        normalizeProjectPathKey(canonicalProjectRoot(project.path)) === mainKey,
     );
     return {
       baseRef: null,
