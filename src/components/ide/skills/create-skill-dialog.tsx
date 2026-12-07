@@ -18,6 +18,7 @@ import {
   isValidSkillName,
   SKILL_TARGETS,
   type SkillTarget,
+  sanitizeSkillNameInput,
   toSkillName,
 } from "./skills-api";
 
@@ -61,8 +62,9 @@ export const CreateSkillDialog = ({
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const normalizedName = toSkillName(name);
   const canSubmit =
-    isValidSkillName(name) &&
+    isValidSkillName(normalizedName) &&
     description.trim().length > 0 &&
     targets.length > 0 &&
     !isSubmitting;
@@ -88,7 +90,7 @@ export const CreateSkillDialog = ({
         {
           body,
           description: description.trim(),
-          name,
+          name: normalizedName,
           projectPath: projectPath ?? undefined,
           targets,
           userInvocationOnly,
@@ -139,7 +141,10 @@ export const CreateSkillDialog = ({
             <Input
               autoFocus
               id="create-skill-name"
-              onChange={(event) => setName(toSkillName(event.target.value))}
+              onBlur={() => setName((current) => toSkillName(current))}
+              onChange={(event) =>
+                setName(sanitizeSkillNameInput(event.target.value))
+              }
               placeholder={t("namePlaceholder")}
               value={name}
             />

@@ -89,6 +89,16 @@ export const readSkillFileRequest = (
     "Reading the skill failed.",
   );
 
+/**
+ * Normalizes a skill name as the user types while keeping leading and trailing
+ * hyphens intact so hyphenated names can be typed or edited in place.
+ */
+export const sanitizeSkillNameInput = (value: string) =>
+  value
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .slice(0, 64);
+
 export const toSkillName = (value: string) =>
   value
     .trim()
