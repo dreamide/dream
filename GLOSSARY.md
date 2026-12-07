@@ -637,6 +637,27 @@ saved host connections ask it, each with its own wording and timing. It also
 owns the protocol check, the host-info probe and the check that a route's
 catalog names the host just verified.
 
+## Machine switcher
+
+The header control (`src/components/ide/header/machine-switcher.tsx`) that sets
+`activeHostId` and scopes the Code tabs, Chats sidebar, Bots sidebar and Open
+Project dialog to that machine, remembering the last active project per host
+(`lastActiveProjectIdByHost`) and showing live status and background activity
+dots for every other machine.
+
+## Dream Relay
+
+The zero-knowledge end-to-end encrypted relay package (`packages/relay`,
+`@dream/relay`) and shared WebCrypto tunnel protocol
+(`packages/protocol/src/relay-crypto.js`, `packages/protocol/src/relay-mux.js`).
+A Host with remote access enabled (`packages/host/src/host/relay-client.js`)
+opens one persistent outbound WebSocket to the relay and dispatches decrypted
+HTTP/SSE and host-socket traffic directly into Hono and `hostSocket`, authenticated
+by X25519 ECDH + the Host's Ed25519 identity key. Desktop connects to other
+machines through `electron/connections/relay-route.js` and
+`electron/connections/relay-account.js`; the browser client connects through
+`src/lib/connections/relay-web.ts` and `src/components/remote/relay-login-screen.tsx`.
+
 ## Saved host connection
 
 One client's record that a **client connection ID** reaches a persistent

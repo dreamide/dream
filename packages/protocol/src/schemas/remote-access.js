@@ -47,10 +47,14 @@ export const remoteSessionRevokeRequestSchema = z.object({
 
 export const remoteAccessEnableSchema = z.object({
   httpsPort: z.number().int().min(1).max(65_535).optional(),
-  mode: z.enum(["tailscale", "cloudflare"]).optional(),
-  // Ignored: the user runs cloudflared. A desktop sends false so a host
-  // older than 2026-10-28 uses that connector instead of asking for a token.
+  mode: z.enum(["relay", "tailscale", "cloudflare"]).optional(),
+  // Ignored: legacy fields kept optional for wire compatibility.
   cloudflareManaged: z.boolean().optional(),
   origin: z.string().max(500).optional(),
   port: z.number().int().min(1).max(65_535).nullable().optional(),
+  // Outbound E2EE relay configuration.
+  relayUrl: z.string().max(500).optional(),
+  machineToken: z.string().max(500).optional(),
+  machineName: z.string().max(80).optional(),
+  userEmail: z.string().max(200).optional(),
 });

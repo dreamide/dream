@@ -14,6 +14,7 @@ export function createDesktopHostConnections({
   fetchImpl,
   supervisorOptions = {},
   httpsRoutes = null,
+  relayRoutes = null,
   ...sshOptions
 }) {
   const hosts = new Map();
@@ -27,6 +28,13 @@ export function createDesktopHostConnections({
 
   /** @type {(hostId: string) => import("@dream/desktop-shared/route-supervisor.js").RouteAdapter} */
   const adapterFor = (hostId) => (route, options) => {
+    if (route.kind === "relay") {
+      if (!relayRoutes)
+        throw Object.assign(new Error("Dream Relay is unavailable."), {
+          fatal: true,
+        });
+      return relayRoutes.open(route, options);
+    }
     if (route.kind !== "https") return ssh.open(hostId, route, options);
     if (!httpsRoutes)
       throw Object.assign(new Error("HTTPS pairing is unavailable."), {

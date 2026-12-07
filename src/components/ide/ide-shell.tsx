@@ -88,6 +88,7 @@ export const IdeShell = () => {
   useTrayLabels();
   const projects = useIdeStore((s) => s.projects);
   const activeProjectId = useIdeStore((s) => s.activeProjectId);
+  const activeHostId = useIdeStore((s) => s.activeHostId);
   const deferredActiveProjectId = useDeferredValue(activeProjectId);
   const renderedActiveProjectId =
     activeProjectId !== null &&
@@ -140,11 +141,16 @@ export const IdeShell = () => {
   const chatsProject = shownStandaloneChatProject(
     projects,
     renderedActiveProjectId,
+    activeHostId,
   );
   const chatsViewShown =
     chatsProject !== null && chatsProject.id === renderedActiveProjectId;
   // The Bots view, the same way: the shown Bot beside the Bots sidebar.
-  const botsProject = shownBotProject(projects, renderedActiveProjectId);
+  const botsProject = shownBotProject(
+    projects,
+    renderedActiveProjectId,
+    activeHostId,
+  );
   const botsViewShown =
     botsProject !== null && botsProject.id === renderedActiveProjectId;
   const settingsOpen = useIdeStore((s) => s.settingsOpen);

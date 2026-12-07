@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { BotHeader } from "./bots/bot-header";
 import { useChatSearchStore } from "./chat-search";
 import { HistoryNavButtons } from "./header/history-nav-buttons";
+import { MachineSwitcher } from "./header/machine-switcher";
 import { ProjectTabs } from "./header/project-tabs";
 import { HeaderUpdateButton } from "./header/update-button";
 import { ViewSwitcher } from "./header/view-switcher";
@@ -87,6 +88,8 @@ export const IdeHeader = ({
         )}
 
         <HeaderUpdateButton />
+
+        <MachineSwitcher />
 
         <Button
           aria-label={workspaceT("searchChats")}

@@ -18,14 +18,15 @@ export const useOpenBots = () => {
   const t = useTranslations("bots");
   return useCallback(async () => {
     const state = useIdeStore.getState();
-    const open = shownBotProject(state.projects, state.activeProjectId);
+    const hostId = state.activeHostId;
+    const open = shownBotProject(state.projects, state.activeProjectId, hostId);
     if (open) {
       state.setActiveProjectId(open.id);
       return;
     }
     const first = botCatalog
       .all()
-      .find((bot) => isHostReady(state, bot.hostId));
+      .find((bot) => bot.hostId === hostId && isHostReady(state, bot.hostId));
     if (!first) {
       showCreateBotDialog();
       return;

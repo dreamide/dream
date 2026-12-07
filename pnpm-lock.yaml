@@ -373,6 +373,27 @@ importers:
         specifier: ^4.6.5
         version: 4.6.5
 
+  packages/relay:
+    dependencies:
+      '@dream/protocol':
+        specifier: workspace:*
+        version: link:../protocol
+      '@hono/node-server':
+        specifier: ^2.1.4
+        version: 2.1.4(hono@4.13.13)
+      hono:
+        specifier: ^4.13.13
+        version: 4.13.13
+      sirv:
+        specifier: ^3.0.2
+        version: 3.0.2
+      ws:
+        specifier: ^8.22.0
+        version: 8.22.0
+      zod:
+        specifier: ^4.6.5
+        version: 4.6.5
+
 packages:
 
   '@ai-sdk/gateway@4.0.110':

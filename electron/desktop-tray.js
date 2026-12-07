@@ -31,6 +31,36 @@ const DEFAULT_LABELS = Object.freeze({
 });
 
 /**
+ * Whether the home host has remote access turned on, so closing the desktop
+ * window should keep the host reachable from the tray.
+ * @param {{ url: string, token: string, fetch?: typeof fetch,
+ *   timeoutMs?: number }} options
+ */
+export async function homeHostKeepsRemoteAccess({
+  url,
+  token,
+  fetch: request = fetch,
+  timeoutMs = 3000,
+}) {
+  try {
+    const response = await request(url, {
+      body: "{}",
+      headers: {
+        "content-type": "application/json",
+        [API_SESSION_TOKEN_HEADER]: token,
+      },
+      method: "POST",
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!response.ok) return false;
+    const status = await response.json();
+    return status?.enabled === true;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Whether the home host has a schedule that will run, from its summary
  * route; false when it cannot be asked or does not answer in time.
  * @param {{ url: string, token: string, fetch?: typeof fetch,

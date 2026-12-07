@@ -2,30 +2,44 @@ import { NextIntlClientProvider } from "next-intl";
 import { useEffect, useState } from "react";
 import { loadLocaleFonts, loadWebFonts } from "@/app/fonts";
 import { IdeShell } from "@/components/ide/ide-shell";
-import { PairingScreen } from "@/components/remote/pairing-screen";
+import { RelayLoginScreen } from "@/components/remote/relay-login-screen";
 import { ThemeProvider } from "@/components/theme-provider";
 import { type AppLocale, DEFAULT_LOCALE } from "@/i18n/config";
 import { loadMessages, type Messages } from "@/i18n/messages";
 import { getClientPlatform } from "@/lib/connections/platform";
-import { useConnectionState } from "@/lib/connections/use-connection-state";
-import { LOCAL_HOST_ID } from "@/lib/host-routing";
+import { useWebRelay, webRelay } from "@/lib/connections/relay-web";
 import { useUiStore } from "@/lib/ui-store";
 import { useIdeStore } from "./components/ide/ide-store";
 
 /**
- * A browser client pairs before it shows the IDE, whenever its home host
- * refuses it (never paired, or its session revoked or expired). The
- * desktop never pairs.
+ * In a browser, show the Relay sign-in / device-approval / machine-picker
+ * screen until signed in with an online machine selected. Desktop never gates.
  */
-const useNeedsPairing = () => {
+const useNeedsWebRelayGate = () => {
   const platform = getClientPlatform();
-  const home = useConnectionState(LOCAL_HOST_ID);
-  return platform.kind === "web" && home.status === "unauthorized";
+  const relay = useWebRelay();
+  useEffect(() => {
+    if (platform.kind === "web") {
+      void webRelay.bootstrap();
+    }
+  }, [platform.kind]);
+  if (platform.kind !== "web") return false;
+  if (
+    typeof window !== "undefined" &&
+    window.location.pathname.startsWith("/device")
+  ) {
+    return true;
+  }
+  if (relay.phase !== "signed_in") return true;
+  const selected = relay.machines.find(
+    (m) => m.id === relay.selectedMachineId && m.online,
+  );
+  return !selected;
 };
 
 export const App = () => {
   const locale = useIdeStore((s) => s.settings.locale);
-  const needsPairing = useNeedsPairing();
+  const needsRelayGate = useNeedsWebRelayGate();
   const [loadedMessages, setLoadedMessages] = useState<{
     locale: AppLocale;
     messages: Messages;
@@ -38,12 +52,12 @@ export const App = () => {
   // Overlap persisted workspace hydration with locale message loading so the
   // IDE does not wait for messages before reading the home host catalog.
   useEffect(() => {
-    if (needsPairing) {
+    if (needsRelayGate) {
       return;
     }
     void useIdeStore.getState().hydrate();
     useUiStore.getState().hydrateUi();
-  }, [needsPairing]);
+  }, [needsRelayGate]);
 
   useEffect(() => {
     loadLocaleFonts(locale);
@@ -92,11 +106,7 @@ export const App = () => {
         enableSystem
         storageKey="dream-theme"
       >
-        {needsPairing ? (
-          <PairingScreen host={getClientPlatform().homeLabel} />
-        ) : (
-          <IdeShell />
-        )}
+        {needsRelayGate ? <RelayLoginScreen /> : <IdeShell />}
       </ThemeProvider>
     </NextIntlClientProvider>
   );

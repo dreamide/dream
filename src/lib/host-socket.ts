@@ -35,6 +35,7 @@ import type {
 import { type ApiClient, apiClient } from "./api-client";
 import { hostWebSocketUrl } from "./connections/host-endpoint";
 import type { ConnectionRecovery } from "./connections/recovery";
+import { isWebRelayMode, webRelayOpenSocket } from "./connections/relay-web";
 import { connectionRecovery } from "./connections/runtime";
 import { LOCAL_HOST_ID } from "./host-routing";
 
@@ -119,9 +120,11 @@ export interface HostSocketClientOptions {
 const openSocketTo =
   (hostId: string) =>
   (ticket: string): HostSocketTransport =>
-    new WebSocket(
-      hostWebSocketUrl(hostId, HOST_ROUTES.hostSocket.path, { ticket }),
-    ) as unknown as HostSocketTransport;
+    isWebRelayMode()
+      ? webRelayOpenSocket(hostId, HOST_ROUTES.hostSocket.path)
+      : (new WebSocket(
+          hostWebSocketUrl(hostId, HOST_ROUTES.hostSocket.path, { ticket }),
+        ) as unknown as HostSocketTransport);
 
 export const createHostSocketClient = ({
   hostId = LOCAL_HOST_ID,

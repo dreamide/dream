@@ -133,6 +133,37 @@ export const DESKTOP_METHODS =
       kind: "invoke",
       params: [],
     },
+    relayGetAccount: {
+      channel: "relay:get-account",
+      kind: "invoke",
+      params: [],
+    },
+    relayLogin: { channel: "relay:login", kind: "invoke" },
+    relayLogout: { channel: "relay:logout", kind: "invoke", params: [] },
+    relayListMachines: {
+      channel: "relay:list-machines",
+      kind: "invoke",
+      params: [],
+    },
+    relayEnableThisMachine: {
+      channel: "relay:enable-this-machine",
+      kind: "invoke",
+    },
+    relayDisableThisMachine: {
+      channel: "relay:disable-this-machine",
+      kind: "invoke",
+      params: [],
+    },
+    relayRenameMachine: {
+      channel: "relay:rename-machine",
+      kind: "invoke",
+      params: ["machineId", "name"],
+    },
+    relayDeleteMachine: {
+      channel: "relay:delete-machine",
+      kind: "invoke",
+      params: ["machineId"],
+    },
     onHostStatus: { channel: "hosts:status", kind: "subscribe" },
     onHostPrompt: { channel: "hosts:prompt", kind: "subscribe" },
     answerHostPrompt: {

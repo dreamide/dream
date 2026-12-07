@@ -48,6 +48,8 @@ import { createBrowserSessionManager } from "./browser-sessions.js";
 import { createDesktopHostConnections } from "./connections/desktop-connections.js";
 import { createDeviceCredentials } from "./connections/device-credentials.js";
 import { createHttpsRoutes } from "./connections/https-route.js";
+import { createRelayAccount } from "./connections/relay-account.js";
+import { createRelayRoutes } from "./connections/relay-route.js";
 import {
   createDesktopHandlers,
   isHttpUrl,
@@ -58,7 +60,11 @@ import {
   withInProcessFallback,
 } from "./desktop-host.js";
 import { createDesktopLaunch } from "./desktop-launch.js";
-import { createTrayMode, homeHostKeepsSchedules } from "./desktop-tray.js";
+import {
+  createTrayMode,
+  homeHostKeepsRemoteAccess,
+  homeHostKeepsSchedules,
+} from "./desktop-tray.js";
 import { createDevLogger, publishDevSession } from "./dev-inspection.js";
 import { detectAvailableEditors, openProjectInEditor } from "./editors.js";
 import { getHelloUrl, isHelloDisabled } from "./hello.js";
@@ -260,12 +266,20 @@ const sshPrompts = createSshPromptBroker({
   send: (prompt) => sendToRenderer(desktopChannel("onHostPrompt"), prompt),
 });
 
+const relayAccount = createRelayAccount({
+  file: `${WORKSPACE_DATABASE_PATH}.relay-account.json`,
+  safeStorage,
+});
+
 const desktopConnections = createDesktopHostConnections({
   httpsRoutes: createHttpsRoutes({
     credentials: createDeviceCredentials({
       file: `${WORKSPACE_DATABASE_PATH}.device-credentials`,
       safeStorage,
     }),
+  }),
+  relayRoutes: createRelayRoutes({
+    getCredentials: () => relayAccount.getCredentials(),
   }),
   onPrompt: (prompt) => sshPrompts.ask(prompt),
   onStatus: (status) => {
@@ -609,10 +623,19 @@ const trayMode = createTrayMode({
   keepsSchedules: async () => {
     const server = launch.rendererServer();
     if (!server) return false;
-    return homeHostKeepsSchedules({
-      token: server.getApiSessionToken(),
-      url: `http://127.0.0.1:${server.getApiServerPort()}${HOST_ROUTES.botScheduleSummary.path}`,
-    });
+    const token = server.getApiSessionToken();
+    const base = `http://127.0.0.1:${server.getApiServerPort()}`;
+    const [keepsBots, keepsRemote] = await Promise.all([
+      homeHostKeepsSchedules({
+        token,
+        url: `${base}${HOST_ROUTES.botScheduleSummary.path}`,
+      }),
+      homeHostKeepsRemoteAccess({
+        token,
+        url: `${base}${HOST_ROUTES.remoteAccess.path}`,
+      }),
+    ]);
+    return keepsBots || keepsRemote;
   },
   // A Linux desktop may show no tray icon at all: the window stays in the
   // taskbar there.
@@ -644,6 +667,91 @@ const desktop = createDesktopHandlers({
   getPath: (name) => app.getPath(name),
   getWindow: getAliveMainWindow,
   hostname: () => os.hostname(),
+  relay: {
+    getAccount: () => relayAccount.getAccount(),
+    login: (payload) => relayAccount.login(payload),
+    logout: async () => {
+      const server = launch.rendererServer();
+      if (server) {
+        await fetch(
+          `http://127.0.0.1:${server.getApiServerPort()}${HOST_ROUTES.remoteAccessDisable.path}`,
+          {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              "x-dream-api-token": server.getApiSessionToken(),
+            },
+            body: "{}",
+          },
+        ).catch(() => {});
+      }
+      return relayAccount.logout();
+    },
+    listMachines: () => relayAccount.listMachines(),
+    renameMachine: (machineId, name) =>
+      relayAccount.renameMachine(machineId, name),
+    deleteMachine: (machineId) => relayAccount.deleteMachine(machineId),
+    enableThisMachine: async ({ name }) => {
+      const server = launch.rendererServer();
+      if (!server) throw new Error("Local host is not running yet.");
+      const base = `http://127.0.0.1:${server.getApiServerPort()}`;
+      const headers = {
+        "content-type": "application/json",
+        "x-dream-api-token": server.getApiSessionToken(),
+      };
+      const infoRes = await fetch(`${base}${HOST_ROUTES.hostInfo.path}`, {
+        headers,
+      });
+      if (!infoRes.ok) throw new Error("Could not read local host identity.");
+      const info = await infoRes.json();
+      const registered = await relayAccount.registerMachine({
+        machineId: info.hostId,
+        name,
+        platform: info.platform ?? process.platform,
+        publicKey: info.publicKey,
+        fingerprint: info.fingerprint,
+        version: info.version ?? null,
+      });
+      const enableRes = await fetch(
+        `${base}${HOST_ROUTES.remoteAccessEnable.path}`,
+        {
+          method: "POST",
+          headers,
+          body: JSON.stringify({
+            mode: "relay",
+            relayUrl: registered.relayUrl,
+            machineToken: registered.machineToken,
+            machineName: name,
+            userEmail: registered.userEmail,
+          }),
+        },
+      );
+      if (!enableRes.ok) {
+        throw new Error(
+          (await enableRes.text().catch(() => "")) ||
+            "Could not enable remote access.",
+        );
+      }
+      return enableRes.json();
+    },
+    disableThisMachine: async () => {
+      const server = launch.rendererServer();
+      if (!server) throw new Error("Local host is not running yet.");
+      const res = await fetch(
+        `http://127.0.0.1:${server.getApiServerPort()}${HOST_ROUTES.remoteAccessDisable.path}`,
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-dream-api-token": server.getApiSessionToken(),
+          },
+          body: "{}",
+        },
+      );
+      if (!res.ok) throw new Error("Could not disable remote access.");
+      return res.json();
+    },
+  },
   sendToRenderer,
   sshConfigHosts: () => readSshConfigHosts(),
   sshHosts: desktopConnections,

@@ -3,14 +3,15 @@
     "typescript": "6.0.3",
     "zod": "4.6.5"
   },
-  "version": 1,
+  "version": 2,
   "capabilities": [
     "host-socket",
     "host-identity",
     "terminal-discovery",
     "project-kinds",
     "host-settings",
-    "hub-api"
+    "hub-api",
+    "remote-relay"
   ],
   "routes": {
     "POST /api/host/shutdown": {
@@ -5064,6 +5065,7 @@
         "mode": {
           "type": "string",
           "enum": [
+            "relay",
             "tailscale",
             "cloudflare"
           ]
@@ -5086,6 +5088,22 @@
               "type": "null"
             }
           ]
+        },
+        "relayUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "machineToken": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "machineName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "userEmail": {
+          "type": "string",
+          "maxLength": 200
         }
       }
     },
@@ -5606,7 +5624,7 @@
     "types/providers.ts#ProviderSkillScope": "export type ProviderSkillScope = \"project\" | \"user\" | \"system\" | \"plugin\" | \"admin\";",
     "types/remote-access.ts#RemoteAccessProblemCode": "export type RemoteAccessProblemCode = \"not-installed\" | \"not-running\" | \"needs-login\" | \"needs-approval\" | \"https-disabled\" | \"port-taken\" | \"permission\" | \"needs-origin\" | \"quick-tunnel\" | \"port-in-use\" | \"unreachable\" | \"failed\";",
     "types/remote-access.ts#RemoteAccessProblem": "export interface RemoteAccessProblem { code: RemoteAccessProblemCode | (string & {}); message: string; url: string | null; params?: { detail?: string; origin?: string; port?: number; }; refused?: boolean; }",
-    "types/remote-access.ts#RemoteAccessStatus": "export interface RemoteAccessStatus { enabled: boolean; mode: \"tailscale\" | \"cloudflare\" | \"proxy\"; override?: { sources: Record<string, string>; }; cloudflare?: { defaultPort: number; origin?: string | null; }; port: number | null; httpsPort: number; listening: boolean; origin: string | null; ready: boolean; requestedOrigin: string | null; configured?: boolean; problem: RemoteAccessProblem | null; checkedAt: string | null; phase?: \"off\" | \"checking\" | \"ready\" | \"notReady\"; address?: string | null; lockedBy?: string[] | null; }",
+    "types/remote-access.ts#RemoteAccessStatus": "export interface RemoteAccessStatus { enabled: boolean; mode: \"relay\" | \"tailscale\" | \"cloudflare\" | \"proxy\"; relayUrl?: string | null; machineName?: string | null; userEmail?: string | null; webUrl?: string | null; machineId?: string | null; override?: { sources: Record<string, string>; }; cloudflare?: { defaultPort: number; origin?: string | null; }; port: number | null; httpsPort: number; listening: boolean; origin: string | null; ready: boolean; requestedOrigin: string | null; configured?: boolean; problem: RemoteAccessProblem | null; checkedAt: string | null; phase?: \"off\" | \"checking\" | \"ready\" | \"notReady\"; address?: string | null; lockedBy?: string[] | null; }",
     "types/remote-access.ts#RemotePairing": "export interface RemotePairing { pairingId: string; code: string; expiresAt: string; scopes: string[]; }",
     "types/remote-access.ts#RemoteDeviceSession": "export interface RemoteDeviceSession { id: string; deviceName: string; clientKind: \"web\" | \"native\"; scopes: string[]; grantedBy: string; createdAt: string; lastUsedAt: string; expiresAt: string; revokedAt: string | null; }",
     "types/remote-access.ts#AppTokenReach": "export type AppTokenReach = { mode: \"all\"; } | { mode: \"own\"; } | { mode: \"projects\"; projectIds: string[]; };",

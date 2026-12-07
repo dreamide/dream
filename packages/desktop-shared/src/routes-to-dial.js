@@ -84,6 +84,17 @@ export const connectionOfSshHost = (connections, sshHostId) =>
 export const routesToDial = ({ connectionId, saved, sshHosts }) => ({
   hostId: connectionId,
   routes: connectionRoutes(saved, connectionId).flatMap((route) => {
+    if (route.kind === "relay")
+      return [
+        {
+          id: route.id,
+          kind: /** @type {const} */ ("relay"),
+          relayUrl: route.relayUrl,
+          machineId: route.machineId,
+          ...(route.publicKey ? { publicKey: route.publicKey } : {}),
+          ...(route.fingerprint ? { fingerprint: route.fingerprint } : {}),
+        },
+      ];
     if (route.kind === "https")
       return [
         {
@@ -135,11 +146,29 @@ const readRoute = (value) => {
   if (!id) throw new Error("A route needs an id.");
   const target = nonEmpty(route.target);
   if (route.kind === "ssh" && target) return { id, kind: "ssh", target };
+  const relayUrl = nonEmpty(route.relayUrl);
+  const machineId = nonEmpty(route.machineId);
+  if (route.kind === "relay" && relayUrl && machineId) {
+    return {
+      id,
+      kind: "relay",
+      relayUrl,
+      machineId,
+      ...(nonEmpty(route.publicKey)
+        ? { publicKey: nonEmpty(route.publicKey) }
+        : {}),
+      ...(nonEmpty(route.fingerprint)
+        ? { fingerprint: nonEmpty(route.fingerprint) }
+        : {}),
+    };
+  }
   const origin = nonEmpty(route.origin);
   const credentialId = nonEmpty(route.credentialId);
   if (route.kind === "https" && origin && credentialId)
     return { id, kind: "https", origin, credentialId };
-  throw new Error("Each route needs an SSH target or paired HTTPS origin.");
+  throw new Error(
+    "Each route needs an SSH target, relay machine, or paired HTTPS origin.",
+  );
 };
 
 /**

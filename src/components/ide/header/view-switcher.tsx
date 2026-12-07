@@ -13,6 +13,7 @@ import { useIdeStore } from "../ide-store";
 import {
   isBotProject,
   isOrdinaryProject,
+  isProjectOnHost,
   isStandaloneChatProject,
   lastUsedOrdinaryProject,
   type ShellView,
@@ -57,6 +58,7 @@ export const ViewSwitcher = () => {
   const projects = useIdeStore((s) => s.projects);
   const closedProjects = useIdeStore((s) => s.closedProjects);
   const activeProjectId = useIdeStore((s) => s.activeProjectId);
+  const activeHostId = useIdeStore((s) => s.activeHostId);
   const setActiveProjectId = useIdeStore((s) => s.setActiveProjectId);
   const openChatsView = useOpenChatsView();
   const openBots = useOpenBots();
@@ -67,7 +69,13 @@ export const ViewSwitcher = () => {
   );
 
   const options = useMemo<ViewOption[]>(() => {
-    const everyProject = [...projects, ...closedProjects];
+    const hostProjects = projects.filter((p) =>
+      isProjectOnHost(p, activeHostId),
+    );
+    const everyProject = [
+      ...hostProjects,
+      ...closedProjects.filter((p) => isProjectOnHost(p, activeHostId)),
+    ];
     const idsOf = (list: typeof projects) => list.map((project) => project.id);
     return [
       {
@@ -95,7 +103,7 @@ export const ViewSwitcher = () => {
         // Only the open ones: a closed Project's chats do not run.
         activity: summarizeActivity(
           activity,
-          idsOf(projects.filter(isOrdinaryProject)),
+          idsOf(hostProjects.filter(isOrdinaryProject)),
           activeProjectId,
         ),
         icon: Code2,
@@ -104,6 +112,7 @@ export const ViewSwitcher = () => {
       },
     ];
   }, [
+    activeHostId,
     activeProjectId,
     activity,
     botsT,
@@ -123,9 +132,10 @@ export const ViewSwitcher = () => {
       void openBots();
       return;
     }
-    // Back to the Project used last, else the page that opens one.
+    // Back to the Project used last on this machine, else the page that opens one.
+    const state = useIdeStore.getState();
     setActiveProjectId(
-      lastUsedOrdinaryProject(useIdeStore.getState().projects)?.id ?? null,
+      lastUsedOrdinaryProject(state.projects, state.activeHostId)?.id ?? null,
     );
   };
 

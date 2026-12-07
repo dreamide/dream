@@ -70,7 +70,10 @@ const OpenProjectForm = ({ onClose }: { onClose: () => void }) => {
   const addSshHost = useAddSshHost();
   const homeState = useConnectionState(LOCAL_HOST_ID);
 
-  const [hostId, setHostId] = useState(LOCAL_HOST_ID);
+  const activeHostId = useIdeStore((state) => state.activeHostId);
+  const [hostId, setHostId] = useState(() =>
+    desktop ? activeHostId || LOCAL_HOST_ID : activeHostId || LOCAL_HOST_ID,
+  );
   const [path, setPath] = useState(HOME_FOLDER_INPUT);
   const [opening, setOpening] = useState(false);
   const [error, setError] = useState<string | null>(null);

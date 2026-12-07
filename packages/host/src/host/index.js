@@ -9,7 +9,8 @@ import {
   HOST_CAPABILITIES,
   HOST_PROTOCOL_VERSION,
 } from "@dream/protocol/host-protocol.js";
-import { startApiServer } from "../api/app.js";
+import { Hono } from "hono";
+import { registerHostRoutes, startApiServer } from "../api/app.js";
 import {
   getBrowserToolRelay,
   setBrowserToolRelay,
@@ -35,7 +36,7 @@ import { resolveStateDatabasePath } from "../persisted-state.js";
 import { createProcessSessionManager } from "../process-sessions.js";
 import { acquireStateLock } from "../storage/state-lock.js";
 import { detectAvailableTerminalShells } from "../terminal-shells.js";
-import { createHostAuth } from "./auth/host-auth.js";
+import { createHostAuth, LOCAL_PRINCIPAL } from "./auth/host-auth.js";
 import { sweepBotHomes } from "./bot-homes.js";
 import { createBotScheduler } from "./bot-scheduler.js";
 import { createBotService } from "./bots.js";
@@ -51,8 +52,13 @@ import { configureHostDataDirectory } from "./host-paths.js";
 import { createHostSecrets, hostSecretsFileFor } from "./host-secrets.js";
 import { createHostSettings } from "./host-settings.js";
 import { createHub } from "./hub.js";
-import { createHostProofSigner, loadHostIdentity } from "./identity.js";
+import {
+  createHostProofSigner,
+  loadHostIdentity,
+  readHostPrivateKeyPem,
+} from "./identity.js";
 import { removeKindFolders, sweepKindFolders } from "./managed-folders.js";
+import { createRelayRemoteAccess } from "./relay-client.js";
 import { createRemoteAccess } from "./remote-access/remote-access.js";
 import { createTailscale } from "./remote-access/tailscale.js";
 
@@ -141,6 +147,7 @@ export function createHost({
   });
   // Before anything else: a host that cannot say who it is serves nobody.
   const identity = loadHostIdentity(dataDirectory);
+  const privateKeyPem = readHostPrivateKeyPem(dataDirectory);
   const signHostProof = createHostProofSigner(dataDirectory);
 
   let ownWriter = null;
@@ -305,37 +312,64 @@ export function createHost({
 
   let server = null;
   let remoteServer = null;
-
-  // Whether and how paired devices reach this host; the listener it starts
-  // is this host's remote listener (below).
-  const remoteAccess = createRemoteAccess({
-    close: async () => {
-      const closing = remoteServer;
-      remoteServer = null;
-      await closing?.close();
-    },
-    dataDirectory,
-    // Keep existing default-host settings; custom databases (such as dev.db)
-    // save their own ports and Serve ownership instead of sharing that file.
-    settingsFile:
-      path.basename(databasePath) === "dream.db"
-        ? path.join(path.dirname(databasePath), "remote-access.json")
-        : `${databasePath}.remote-access.json`,
-    hostId: () => identity.hostId,
-    hostIdentity: getHostDescriptor,
-    override: remoteOverride,
-    listen: async (options) => {
-      if (!server) throw new Error("Start the host's local listener first.");
-      if (remoteServer) await remoteServer.close();
-      remoteServer = null;
-      remoteServer = await startRemoteApiServer(services(), {
-        clientDirectory,
-        ...options,
+  /** Lazily built Hono app for E2EE relay-tunneled HTTP/SSE requests. */
+  let relayApp = null;
+  const getRelayApp = () => {
+    if (!relayApp) {
+      relayApp = new Hono();
+      relayApp.use("*", async (c, next) => {
+        c.set("principal", LOCAL_PRINCIPAL);
+        await next();
       });
-      return { origins: remoteServer.origins, port: remoteServer.port };
-    },
-    tailscale,
-  });
+      registerHostRoutes(relayApp, services(), {
+        remote: true,
+        publicOrigins: () => [],
+      });
+    }
+    return relayApp;
+  };
+
+  // Outbound E2EE relay access is the default; `--remote-port` override stays
+  // available for Hub API / reverse-proxy deployments.
+  const remoteAccess = remoteOverride
+    ? createRemoteAccess({
+        close: async () => {
+          const closing = remoteServer;
+          remoteServer = null;
+          await closing?.close();
+        },
+        dataDirectory,
+        settingsFile:
+          path.basename(databasePath) === "dream.db"
+            ? path.join(path.dirname(databasePath), "remote-access.json")
+            : `${databasePath}.remote-access.json`,
+        hostId: () => identity.hostId,
+        hostIdentity: getHostDescriptor,
+        override: remoteOverride,
+        listen: async (options) => {
+          if (!server)
+            throw new Error("Start the host's local listener first.");
+          if (remoteServer) await remoteServer.close();
+          remoteServer = null;
+          remoteServer = await startRemoteApiServer(services(), {
+            clientDirectory,
+            ...options,
+          });
+          return { origins: remoteServer.origins, port: remoteServer.port };
+        },
+        tailscale,
+      })
+    : createRelayRemoteAccess({
+        settingsFile:
+          path.basename(databasePath) === "dream.db"
+            ? path.join(path.dirname(databasePath), "relay-access.json")
+            : `${databasePath}.relay-access.json`,
+        identity,
+        privateKeyPem,
+        getDescriptor: getHostDescriptor,
+        handleHttp: (request) => Promise.resolve(getRelayApp().fetch(request)),
+        handleSocket: (_socketPath, client) => hostSocket.connect(client),
+      });
 
   /** What both listeners serve, besides their own guards. */
   const services = () => ({

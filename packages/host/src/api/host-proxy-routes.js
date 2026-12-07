@@ -115,6 +115,27 @@ export function registerEndpointProxyRoutes(
         let pendingBytes = 0;
         return {
           onOpen: (_event, ws) => {
+            if (typeof endpoint.openSocket === "function") {
+              const tunneled = endpoint.openSocket(HOST_ROUTES.hostSocket.path);
+              remote = tunneled;
+              tunneled.onopen = () => {
+                pendingBytes = 0;
+                for (const text of pending.splice(0)) tunneled.send(text);
+              };
+              tunneled.onmessage = (ev) => {
+                try {
+                  ws.send(String(ev.data));
+                } catch {
+                  // Socket already closing.
+                }
+              };
+              tunneled.onclose = () => ws.close();
+              tunneled.onerror = () => {
+                onEndpointError?.();
+                ws.close();
+              };
+              return;
+            }
             remote = new WebSocket(remoteUrl, endpoint.socketOptions);
             remote.on("open", () => {
               pendingBytes = 0;

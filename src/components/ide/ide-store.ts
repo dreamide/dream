@@ -145,6 +145,8 @@ export const useIdeStore = create<IdeState>((set, get) => ({
   hostRunningChatIds: {},
   hostAwaitingApprovalChatIds: {},
   hosts: {},
+  activeHostId: LOCAL_HOST_ID,
+  lastActiveProjectIdByHost: {},
   awaitingAnswerChatIds: {},
   titleGeneratingChatIds: {},
   draftChatIdByProject: {},

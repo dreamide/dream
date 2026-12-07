@@ -1,0 +1,30 @@
+{
+  "name": "@dream/relay",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Zero-knowledge end-to-end encrypted relay server, account directory, and web app host for Dream.",
+  "type": "module",
+  "bin": {
+    "dream-relay": "./src/cli.js"
+  },
+  "exports": {
+    ".": "./src/server.js",
+    "./store": "./src/store.js",
+    "./hub": "./src/hub.js"
+  },
+  "scripts": {
+    "start": "node src/cli.js",
+    "dev": "node src/cli.js",
+    "dev:web": "vite --config vite.config.ts",
+    "build:web": "vite build --config vite.config.ts",
+    "test": "vitest run --root ../.. packages/relay"
+  },
+  "dependencies": {
+    "@dream/protocol": "workspace:*",
+    "@hono/node-server": "^2.1.4",
+    "hono": "^4.13.13",
+    "sirv": "^3.0.2",
+    "ws": "^8.22.0",
+    "zod": "^4.6.5"
+  }
+}

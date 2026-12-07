@@ -3,6 +3,10 @@
 import { mkdtempSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import {
+  HOST_CAPABILITIES,
+  HOST_PROTOCOL_VERSION,
+} from "@dream/protocol/host-protocol.js";
 import { afterAll, expect, test } from "vitest";
 import { API_SESSION_TOKEN_HEADER } from "../api/shared/session-token.js";
 import { EXIT_NOT_RUNNING, runDaemonCli } from "./daemon.js";
@@ -35,7 +39,10 @@ test("ensure starts a daemon once, then reuses it until stopped", {
 
   const first = await run("ensure", "--idle-timeout", "0");
   expect(first.code).toBe(0);
-  expect(first.result).toMatchObject({ hostProtocolVersion: 1, reused: false });
+  expect(first.result).toMatchObject({
+    hostProtocolVersion: HOST_PROTOCOL_VERSION,
+    reused: false,
+  });
   expect(first.result.token).toMatch(/^[0-9a-f]{64}$/);
 
   const second = await run("ensure");
@@ -50,15 +57,8 @@ test("ensure starts a daemon once, then reuses it until stopped", {
     { headers: { [API_SESSION_TOKEN_HEADER]: first.result.token } },
   );
   expect(await info.json()).toMatchObject({
-    capabilities: [
-      "host-socket",
-      "host-identity",
-      "terminal-discovery",
-      "project-kinds",
-      "host-settings",
-      "hub-api",
-    ],
-    hostProtocolVersion: 1,
+    capabilities: [...HOST_CAPABILITIES],
+    hostProtocolVersion: HOST_PROTOCOL_VERSION,
     pid: first.result.pid,
   });
 

@@ -1,32 +1,30 @@
 /**
- * This computer's remote access, on Settings > Connections: whether
- * paired devices can reach it and how (Tailscale Serve or a Cloudflare
- * Tunnel), then its paired devices and pairing a device with a
- * one-time code. The host owns all of it (host/remote-access/, host/auth/).
- *
- * Remote access the host was started with (`--remote-port`, `mode:
- * "proxy"`) is shown read-only with the reason. How to reach the host is
- * edited in a setup dialog, whose drafts are discarded when it closes.
+ * Settings > Connections > Remote access:
+ *   1. Account sign-in (or account status + sign-out)
+ *   2. One switch for this computer's outbound E2EE Dream Relay connection,
+ *      with a 1-click "Open on Web" button
+ *   3. Your other machines registered on the relay (auto-discovered, 1-click
+ *      connect into the Machine Switcher)
  */
 
 import { readRemoteAccess } from "@dream/protocol/remote-access-view.js";
-import type {
-  RemoteAccessProblem,
-  RemoteAccessProblemCode,
-  RemoteAccessStatus,
-  RemoteDeviceSession,
-} from "@dream/protocol/types/remote-access.js";
+import type { RemoteAccessStatus } from "@dream/protocol/types/remote-access.js";
 import {
   Check,
   Copy,
   ExternalLink,
-  KeyRound,
   Laptop,
+  LogIn,
+  LogOut,
+  Monitor,
+  Plug,
+  PlugZap,
   RefreshCw,
+  ShieldCheck,
   Trash2,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { type FormEvent, useCallback, useEffect, useState } from "react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -49,33 +47,29 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Spinner } from "@/components/ui/spinner";
 import { StatusDot } from "@/components/ui/status-dot";
 import { Switch } from "@/components/ui/switch";
-import { type ApiRequestOf, getApiErrorMessage } from "@/lib/api-client";
-import { getDesktopApi } from "@/lib/electron";
-import { cn } from "@/lib/utils";
+import { apiClient } from "@/lib/api-client";
+import { desktopErrorMessage, getDesktopApi } from "@/lib/electron";
+import type {
+  RelayAccountState,
+  RelayMachineInfo,
+  SavedHostConnection,
+} from "@/types/ide";
 import { useIdeStore } from "../ide-store";
-import { createRemoteAccessState } from "./remote-access-state";
 import { SettingsGroup } from "./settings-shared";
 
-type Mode = RemoteAccessStatus["mode"];
-/** What the setup dialog sets up; `proxy` is set only when a host starts. */
-type SetupMode = Exclude<Mode, "proxy">;
-const MODES: SetupMode[] = ["tailscale", "cloudflare"];
-
-const isValidPort = (value: string) => {
-  const port = Number(value);
-  return Number.isInteger(port) && port >= 1 && port <= 65_535;
+const copyText = async (text: string) => {
+  const desktop = getDesktopApi();
+  if (desktop) return desktop.writeClipboardText(text);
+  await navigator.clipboard.writeText(text);
+  return true;
 };
 
 export type ScopeChoice = "view" | "operate" | "manage";
 
-/**
- * The access levels a pairing can grant, lowest first. A pairing names only
- * its level; the host adds the levels below it (@dream/protocol/scopes.js).
- */
+/** Access levels for Hub API App Tokens (app-tokens-section.tsx). */
 export const SCOPE_CHOICES = [
   { value: "view", label: "scopeView", hint: "scopeViewHint" },
   { value: "operate", label: "scopeOperate", hint: "scopeOperateHint" },
@@ -86,57 +80,7 @@ export const SCOPE_CHOICES = [
   hint: string;
 }[];
 
-/** The words for an unreachable address, by the way in that was tried. */
-const UNREACHABLE_KEYS = {
-  tailscale: "unreachableTailscale",
-  cloudflare: "unreachableCloudflare",
-  proxy: "unreachableProxy",
-} as const satisfies Record<Mode, string>;
-
-/** The words for each problem code the host reports; others use its text. */
-const PROBLEM_KEYS = {
-  "not-installed": "notInstalled",
-  "not-running": "notRunning",
-  "needs-login": "needsLogin",
-  "needs-approval": "needsApproval",
-  "https-disabled": "httpsDisabled",
-  "port-taken": "portTaken",
-  permission: "permission",
-  "needs-origin": "needsOrigin",
-  "quick-tunnel": "quickTunnel",
-  "port-in-use": "portInUse",
-} as const satisfies Partial<Record<RemoteAccessProblemCode, string>>;
-
-/** A problem in the user's language, from its code and values. */
-const useProblemText = () => {
-  const t = useTranslations("remote.problems");
-  return (problem: RemoteAccessProblem, mode: Mode) => {
-    const { origin, port } = problem.params ?? {};
-    // A host older than these words sends no values: use its own text.
-    if (problem.code === "unreachable")
-      return origin && port
-        ? t(UNREACHABLE_KEYS[mode], { origin, port: String(port) })
-        : problem.message;
-    if (
-      (problem.code === "port-taken" || problem.code === "port-in-use") &&
-      !port
-    )
-      return problem.message;
-    const key = PROBLEM_KEYS[problem.code as keyof typeof PROBLEM_KEYS];
-    return key
-      ? t(key, { origin: origin ?? "", port: String(port) })
-      : problem.message;
-  };
-};
-
-const copyText = async (text: string) => {
-  const desktop = getDesktopApi();
-  if (desktop) return desktop.writeClipboardText(text);
-  await navigator.clipboard.writeText(text);
-  return true;
-};
-
-/** A read-only value with a copy button, for the pairing dialog. */
+/** A read-only value with a copy button (shared with app-tokens-section.tsx). */
 export const CopyField = ({
   copyLabel,
   label,
@@ -187,158 +131,178 @@ export const CopyField = ({
   );
 };
 
-const useModeText = () => {
-  const t = useTranslations("remote");
-  return {
-    label: (mode: Mode) =>
-      mode === "tailscale"
-        ? t("modeTailscale")
-        : mode === "proxy"
-          ? t("modeProxy")
-          : t("modeCloudflare"),
-    hint: (mode: Mode) =>
-      mode === "tailscale" ? t("modeTailscaleHint") : t("modeCloudflareHint"),
-  };
-};
-
 export const RemoteAccessSection = () => {
   const t = useTranslations("remote");
-  const modeText = useModeText();
-  const openExternalUrl = useIdeStore((state) => state.openExternalUrl);
-  const remote = useMemo(() => createRemoteAccessState(), []);
-  const {
-    status,
-    busy,
-    error: failure,
-    devices,
-    pairing,
-  } = useSyncExternalStore(
-    remote.subscribe,
-    remote.getSnapshot,
-    remote.getSnapshot,
+  const sshT = useTranslations("sshHosts");
+  const openExternalUrl = useIdeStore((s) => s.openExternalUrl);
+  const hosts = useIdeStore((s) => s.hosts);
+  const connectHost = useIdeStore((s) => s.connectHost);
+  const disconnectHost = useIdeStore((s) => s.disconnectHost);
+  const setActiveHostId = useIdeStore((s) => s.setActiveHostId);
+  const setSettingsOpen = useIdeStore((s) => s.setSettingsOpen);
+
+  const [account, setAccount] = useState<RelayAccountState | null>(null);
+  const [status, setStatus] = useState<RemoteAccessStatus | null>(null);
+  const [machines, setMachines] = useState<RelayMachineInfo[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [loginOpen, setLoginOpen] = useState(false);
+  const [copiedUrl, setCopiedUrl] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<RelayMachineInfo | null>(
+    null,
   );
+
+  const refreshAll = useCallback(async () => {
+    const desktop = getDesktopApi();
+    try {
+      const [acct, remoteStatus] = await Promise.all([
+        desktop?.relayGetAccount?.() ??
+          Promise.resolve({ signedIn: false, relayUrl: "", user: null }),
+        apiClient.remoteAccess({}).catch(() => null),
+      ]);
+      setAccount(acct);
+      setStatus(remoteStatus);
+      if (acct.signedIn && desktop?.relayListMachines) {
+        const listed = await desktop.relayListMachines().catch(() => null);
+        if (listed) setMachines(listed.machines);
+      } else {
+        setMachines([]);
+      }
+    } catch (reason) {
+      setError(desktopErrorMessage(reason));
+    }
+  }, []);
+
   useEffect(() => {
-    remote.start();
-    return remote.stop;
-  }, [remote]);
-  const error = failure
-    ? getApiErrorMessage(
-        failure.cause,
-        t(
-          failure.kind === "load"
-            ? "loadFailed"
-            : failure.kind === "pair"
-              ? "pairFailed"
-              : "changeFailed",
-        ),
-      )
-    : null;
-  const [setupOpen, setSetupOpen] = useState(false);
-  const [pairOpen, setPairOpen] = useState(false);
-  const changePairOpen = (open: boolean) => {
-    setPairOpen(open);
-    if (!open) remote.clearPairing();
+    void refreshAll();
+    const timer = window.setInterval(() => void refreshAll(), 10_000);
+    return () => window.clearInterval(timer);
+  }, [refreshAll]);
+
+  const run = async (work: () => Promise<void>) => {
+    setError(null);
+    setBusy(true);
+    try {
+      await work();
+    } catch (reason) {
+      setError(desktopErrorMessage(reason));
+    } finally {
+      setBusy(false);
+    }
   };
-  const [scope, setScope] = useState<ScopeChoice>("operate");
-  const [pendingRevoke, setPendingRevoke] =
-    useState<RemoteDeviceSession | null>(null);
-  const [pendingRevokeAll, setPendingRevokeAll] = useState(false);
-  // What the host says to show (derived here only for an older host).
+
   const view = status ? readRemoteAccess(status) : null;
   const phase = view?.phase ?? null;
-  const address = view?.address ?? null;
-  const configured = view?.configured ?? false;
   const on = phase !== null && phase !== "off";
   const ready = phase === "ready";
-  // Set when the host started (`--remote-port`): not Settings' to change.
-  const locked = Boolean(view?.lockedBy);
-  const lockReason = view?.lockedBy
-    ? t("setByOptions", { sources: view.lockedBy.join(", ") })
-    : null;
-  const problemText = useProblemText();
-  // A refused save is the setup dialog's to show; it changed nothing here.
-  // Any other problem shows, also once off (a Serve entry left behind).
-  const problem = status?.problem?.refused ? null : (status?.problem ?? null);
-  const save = async (options: ApiRequestOf<"remoteAccessEnable">) => {
-    const changed = await remote.enable(options);
-    if (changed && !remote.getSnapshot().status?.problem?.refused)
-      setSetupOpen(false);
+  const webUrl = status?.webUrl ?? view?.address ?? null;
+  const localMachineId = status?.machineId ?? null;
+
+  const otherMachines = machines.filter((m) => m.id !== localMachineId);
+
+  const connectRelayMachine = async (machine: RelayMachineInfo) => {
+    if (!account?.relayUrl) return;
+    const relayUrl = account.relayUrl;
+    const state = useIdeStore.getState();
+    const existing = state.hostConnections.find(
+      (c) => c.hostId === machine.id || c.id === machine.id,
+    );
+    const relayRoute = {
+      id: `relay:${machine.id}`,
+      kind: "relay" as const,
+      relayUrl,
+      machineId: machine.id,
+      publicKey: machine.publicKey,
+      fingerprint: machine.fingerprint,
+    };
+    const nextConnection: SavedHostConnection = existing
+      ? {
+          ...existing,
+          label: machine.name,
+          fingerprint: existing.fingerprint ?? machine.fingerprint,
+          routes: existing.routes.some((r) => r.id === relayRoute.id)
+            ? existing.routes.map((r) =>
+                r.id === relayRoute.id ? relayRoute : r,
+              )
+            : [...existing.routes, relayRoute],
+        }
+      : {
+          version: 1,
+          id: machine.id,
+          hostId: machine.id,
+          fingerprint: machine.fingerprint,
+          label: machine.name,
+          routes: [relayRoute],
+          verifiedAt: new Date().toISOString(),
+        };
+    useIdeStore.setState((current) => ({
+      hostConnections: [
+        ...current.hostConnections.filter((c) => c.id !== nextConnection.id),
+        nextConnection,
+      ],
+    }));
+    const ok = await connectHost(nextConnection.id);
+    if (ok) {
+      setActiveHostId(nextConnection.id);
+      setSettingsOpen(false);
+    }
   };
-  const scopeLabel = (scopes: string[]) =>
-    scopes.includes("manage")
-      ? t("scopeManage")
-      : scopes.includes("operate")
-        ? t("scopeOperate")
-        : t("scopeView");
+
+  if (!account) {
+    return (
+      <div className="flex items-center gap-2 py-4 text-muted-foreground text-sm">
+        <Spinner className="size-4" />
+        <span>{t("statusChecking")}</span>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
-      <SettingsGroup>
-        <div className="flex items-center gap-3 px-4 py-3">
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-            <div className="font-medium text-sm">{t("accessToggle")}</div>
-            <div className="flex items-center gap-1.5 text-muted-foreground text-xs">
-              {phase === null ? (
-                <Spinner className="size-3" />
-              ) : phase === "off" ? (
-                t("statusOff")
-              ) : phase === "ready" ? (
-                <Badge className="gap-1.5" variant="outline">
-                  <StatusDot color="green" pulse={false} />
-                  {t("statusReady")}
-                </Badge>
-              ) : phase === "checking" ? (
-                <Badge className="gap-1.5" variant="outline">
-                  <StatusDot color="amber" pulse />
-                  {t("statusChecking")}
-                </Badge>
-              ) : (
-                <Badge className="gap-1.5" variant="outline">
-                  <StatusDot color="red" pulse={false} />
-                  {t("statusNotReady")}
-                </Badge>
-              )}
-            </div>
-          </div>
-          <Switch
-            aria-label={t("accessToggle")}
-            checked={on}
-            disabled={busy || status === null || locked}
-            onCheckedChange={(checked) => {
-              if (!checked) void remote.disable();
-              else if (configured) void remote.enable({});
-              else setSetupOpen(true);
-            }}
-          />
-        </div>
-
-        <div className="grid gap-2 px-4 py-3">
-          <div className="flex items-center gap-3">
-            <div className="min-w-0 flex-1">
-              <div className="font-medium text-sm">{t("connectionLabel")}</div>
-              <div className="mt-0.5 text-muted-foreground text-xs">
-                {status === null ? null : configured ? (
-                  <>
-                    {modeText.label(status.mode)}
-                    {address ? (
-                      <>
-                        {" · "}
-                        <span className="select-text break-all font-mono">
-                          {address}
-                        </span>
-                      </>
-                    ) : null}
-                  </>
-                ) : (
-                  t("notSetUp")
-                )}
+      {!account.signedIn ? (
+        <SettingsGroup>
+          <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-4">
+            <div className="flex min-w-0 flex-1 items-start gap-3">
+              <div className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted">
+                <ShieldCheck className="size-4 text-foreground" />
+              </div>
+              <div className="min-w-0 space-y-1">
+                <div className="font-medium text-sm">
+                  {t("relayConnectTitle")}
+                </div>
+                <p className="text-muted-foreground text-xs">
+                  {t("relayE2eeHint")}
+                </p>
               </div>
             </div>
-            {on && !locked ? (
+            <Button
+              disabled={busy}
+              onClick={() => setLoginOpen(true)}
+              size="sm"
+              type="button"
+            >
+              <LogIn className="size-4" />
+              {t("signIn")}
+            </Button>
+          </div>
+        </SettingsGroup>
+      ) : (
+        <>
+          <SettingsGroup>
+            <div className="flex items-center gap-3 px-4 py-3">
+              <div className="min-w-0 flex-1">
+                <div className="truncate font-medium text-sm">
+                  {account.user?.name || account.user?.email}
+                </div>
+                <div className="truncate text-muted-foreground text-xs">
+                  {account.user?.email} ·{" "}
+                  <span className="font-mono">{account.relayUrl}</span>
+                </div>
+              </div>
               <Button
                 aria-label={t("checkAgain")}
                 disabled={busy}
-                onClick={() => void remote.check()}
+                onClick={() => void run(refreshAll)}
                 size="icon-sm"
                 title={t("checkAgain")}
                 type="button"
@@ -346,272 +310,252 @@ export const RemoteAccessSection = () => {
               >
                 <RefreshCw className="size-3.5" />
               </Button>
-            ) : null}
-            <Button
-              disabled={busy || status === null || locked}
-              onClick={() => setSetupOpen(true)}
-              size="sm"
-              type="button"
-              variant="outline"
-            >
-              {configured ? t("change") : t("setUp")}
-            </Button>
-          </div>
-          {lockReason ? (
-            <p className="text-muted-foreground text-xs">{lockReason}</p>
-          ) : null}
-          {status && problem ? (
-            <div className="grid gap-2 rounded-md border border-destructive-border bg-destructive-surface px-3 py-2 text-destructive text-sm">
-              <span className="select-text break-words">
-                {problemText(problem, status.mode)}
-              </span>
-              {problem.params?.detail ? (
-                <span className="select-text break-words text-xs opacity-80">
-                  {problem.params.detail}
+              <Button
+                disabled={busy}
+                onClick={() =>
+                  void run(async () => {
+                    await getDesktopApi()?.relayLogout?.();
+                    await refreshAll();
+                  })
+                }
+                size="sm"
+                type="button"
+                variant="outline"
+              >
+                <LogOut className="size-3.5" />
+                {t("signOut")}
+              </Button>
+            </div>
+
+            <div className="flex items-center gap-3 px-4 py-3">
+              <Laptop className="size-4 shrink-0 text-muted-foreground" />
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-medium text-sm">
+                    {t("accessToggle")}
+                  </span>
+                  {phase === null ? (
+                    <Spinner className="size-3" />
+                  ) : phase === "off" ? (
+                    <span className="text-muted-foreground text-xs">
+                      {t("statusOff")}
+                    </span>
+                  ) : phase === "ready" ? (
+                    <Badge className="gap-1.5" variant="outline">
+                      <StatusDot color="green" pulse={false} />
+                      {t("statusReady")}
+                    </Badge>
+                  ) : phase === "checking" ? (
+                    <Badge className="gap-1.5" variant="outline">
+                      <StatusDot color="amber" pulse />
+                      {t("statusChecking")}
+                    </Badge>
+                  ) : (
+                    <Badge className="gap-1.5" variant="outline">
+                      <StatusDot color="red" pulse={false} />
+                      {t("statusNotReady")}
+                    </Badge>
+                  )}
+                </div>
+                <p className="mt-0.5 text-muted-foreground text-xs">
+                  {t("relayThisComputerHint")}
+                </p>
+              </div>
+              <Switch
+                aria-label={t("accessToggle")}
+                checked={on}
+                disabled={busy}
+                onCheckedChange={(checked) => {
+                  void run(async () => {
+                    const desktop = getDesktopApi();
+                    if (checked) {
+                      const next = await desktop?.relayEnableThisMachine?.({});
+                      if (next) setStatus(next);
+                    } else {
+                      const next = await desktop?.relayDisableThisMachine?.();
+                      if (next) setStatus(next);
+                    }
+                    await refreshAll();
+                  });
+                }}
+              />
+            </div>
+
+            {ready && webUrl ? (
+              <div className="flex flex-wrap items-center gap-2 px-4 py-3">
+                <span className="min-w-0 flex-1 select-text truncate font-mono text-muted-foreground text-xs">
+                  {webUrl}
                 </span>
-              ) : null}
-              {problem.url ? (
                 <Button
-                  className="w-fit"
-                  onClick={() => openExternalUrl(problem.url ?? "")}
+                  aria-label={t("copyAddress")}
+                  onClick={() => {
+                    void copyText(webUrl).then(() => {
+                      setCopiedUrl(true);
+                      window.setTimeout(() => setCopiedUrl(false), 1500);
+                    });
+                  }}
+                  size="icon-sm"
+                  title={t("copyAddress")}
+                  type="button"
+                  variant="ghost"
+                >
+                  {copiedUrl ? (
+                    <Check className="size-3.5" />
+                  ) : (
+                    <Copy className="size-3.5" />
+                  )}
+                </Button>
+                <Button
+                  onClick={() => openExternalUrl(webUrl)}
                   size="sm"
                   type="button"
                   variant="outline"
                 >
                   <ExternalLink className="size-3.5" />
-                  {t("openSetupPage")}
+                  {t("openOnWeb")}
                 </Button>
-              ) : null}
-            </div>
-          ) : null}
-          {error && !setupOpen ? (
-            <p className="select-text text-destructive text-sm" role="alert">
-              {error}
-            </p>
-          ) : null}
-        </div>
-      </SettingsGroup>
+              </div>
+            ) : null}
 
-      {setupOpen && status ? (
-        <RemoteAccessSetupDialog
-          busy={busy}
-          error={error}
-          initial={status}
-          onCancel={() => setSetupOpen(false)}
-          onSave={save}
-          status={status}
+            {status?.problem ? (
+              <div className="px-4 py-3">
+                <p
+                  className="select-text break-words text-destructive text-sm"
+                  role="alert"
+                >
+                  {status.problem.message}
+                </p>
+              </div>
+            ) : null}
+          </SettingsGroup>
+
+          <div className="space-y-3">
+            <div className="space-y-1">
+              <h4 className="font-medium text-sm">{t("yourMachines")}</h4>
+              <p className="text-muted-foreground text-xs">
+                {t("yourMachinesHint")}
+              </p>
+            </div>
+            <SettingsGroup>
+              {otherMachines.length === 0 ? (
+                <p className="px-4 py-6 text-center text-muted-foreground text-sm">
+                  {t("noOtherMachines")}
+                </p>
+              ) : (
+                otherMachines.map((machine) => {
+                  const runtime = hosts[machine.id];
+                  const state = runtime?.state ?? "idle";
+                  const live =
+                    state === "connected" || state === "reconnecting";
+                  const connecting = state === "connecting";
+                  return (
+                    <div
+                      className="flex items-center gap-3 px-4 py-3"
+                      key={machine.id}
+                    >
+                      <span className="relative flex shrink-0 items-center">
+                        <Monitor className="size-4 text-muted-foreground" />
+                        <StatusDot
+                          className="-right-0.5 -bottom-0.5 absolute size-1.5"
+                          color={machine.online ? "green" : "neutral"}
+                          pulse={false}
+                        />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate font-medium text-sm">
+                          {machine.name}
+                        </div>
+                        <div className="text-muted-foreground text-xs">
+                          {machine.online
+                            ? t("machineOnline")
+                            : t("machineOffline")}{" "}
+                          · {machine.platform}
+                        </div>
+                      </div>
+                      <Button
+                        disabled={
+                          busy || connecting || (!live && !machine.online)
+                        }
+                        onClick={() =>
+                          void run(() =>
+                            live
+                              ? disconnectHost(machine.id)
+                              : connectRelayMachine(machine),
+                          )
+                        }
+                        size="sm"
+                        type="button"
+                        variant="outline"
+                      >
+                        {connecting ? (
+                          <Spinner className="size-3.5" />
+                        ) : live ? (
+                          <Plug className="size-3.5" />
+                        ) : (
+                          <PlugZap className="size-3.5" />
+                        )}
+                        {connecting
+                          ? sshT("stateConnecting")
+                          : live
+                            ? sshT("disconnect")
+                            : sshT("connect")}
+                      </Button>
+                      <Button
+                        aria-label={sshT("remove")}
+                        disabled={busy}
+                        onClick={() => setPendingDelete(machine)}
+                        size="icon-sm"
+                        title={sshT("remove")}
+                        type="button"
+                        variant="ghost"
+                      >
+                        <Trash2 className="size-3.5" />
+                      </Button>
+                    </div>
+                  );
+                })
+              )}
+            </SettingsGroup>
+          </div>
+        </>
+      )}
+
+      {error ? (
+        <p
+          className="select-text break-words text-destructive text-sm"
+          role="alert"
+        >
+          {error}
+        </p>
+      ) : null}
+
+      {loginOpen ? (
+        <RelayLoginDialog
+          defaultRelayUrl={account.relayUrl}
+          onClose={() => setLoginOpen(false)}
+          onSignedIn={async () => {
+            setLoginOpen(false);
+            await run(async () => {
+              await getDesktopApi()?.relayEnableThisMachine?.({});
+              await refreshAll();
+            });
+          }}
         />
       ) : null}
 
-      <div className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="space-y-1">
-            <h3 className="font-medium text-base">
-              {t("devicesTitle")}
-              <span className="ml-2 font-normal text-muted-foreground text-xs">
-                {t("devicesCount", { count: devices.length })}
-              </span>
-            </h3>
-            {ready ? null : (
-              <p className="text-muted-foreground text-sm">
-                {t("pairNeedsAccess")}
-              </p>
-            )}
-          </div>
-          <div className="flex items-center gap-2">
-            {devices.length > 0 ? (
-              <Button
-                disabled={busy}
-                onClick={() => setPendingRevokeAll(true)}
-                size="sm"
-                type="button"
-                variant="outline"
-              >
-                {t("revokeAll")}
-              </Button>
-            ) : null}
-            <Button
-              disabled={busy || !ready}
-              onClick={() => {
-                remote.clearPairing();
-                setPairOpen(true);
-              }}
-              size="sm"
-              type="button"
-            >
-              <KeyRound className="size-4" />
-              {t("pairDevice")}
-            </Button>
-          </div>
-        </div>
-
-        <SettingsGroup>
-          {devices.length === 0 ? (
-            <p className="px-4 py-8 text-center text-muted-foreground text-sm">
-              {t("noDevices")}
-            </p>
-          ) : null}
-          {devices.map((device) => (
-            <div className="flex items-center gap-3 px-4 py-3" key={device.id}>
-              <Laptop className="size-4 shrink-0 text-muted-foreground" />
-              <div className="min-w-0 flex-1">
-                <div className="truncate font-medium text-sm">
-                  {device.deviceName}
-                </div>
-                <div className="text-muted-foreground text-xs">
-                  {scopeLabel(device.scopes)} ·{" "}
-                  {t("lastUsed", {
-                    time: new Date(device.lastUsedAt).toLocaleString(),
-                  })}
-                </div>
-              </div>
-              <Button
-                aria-label={t("revokeTitle", { device: device.deviceName })}
-                disabled={busy}
-                onClick={() => setPendingRevoke(device)}
-                size="icon-sm"
-                title={t("revoke")}
-                type="button"
-                variant="ghost"
-              >
-                <Trash2 className="size-3.5" />
-              </Button>
-            </div>
-          ))}
-        </SettingsGroup>
-      </div>
-
-      <Dialog onOpenChange={changePairOpen} open={pairOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>{t("pairDevice")}</DialogTitle>
-            <DialogDescription>{t("pairDialogDescription")}</DialogDescription>
-          </DialogHeader>
-          {pairing ? (
-            <div className="grid gap-3">
-              <CopyField
-                copyLabel={t("copyCode")}
-                label={t("pairingCode")}
-                large
-                value={pairing.code}
-              />
-              {ready && address ? (
-                <CopyField
-                  copyLabel={t("copyAddress")}
-                  label={t("hostAddress")}
-                  value={address}
-                />
-              ) : null}
-              <p className="text-muted-foreground text-sm">
-                {t("pairingCodeHint")}
-              </p>
-            </div>
-          ) : (
-            <div className="grid gap-1.5">
-              <Label id="remote-access-scope">{t("accessLevel")}</Label>
-              <RadioGroup
-                aria-labelledby="remote-access-scope"
-                className="gap-2"
-                onValueChange={(value) => {
-                  if (
-                    value === "view" ||
-                    value === "operate" ||
-                    value === "manage"
-                  )
-                    setScope(value);
-                }}
-                value={scope}
-              >
-                {SCOPE_CHOICES.map(({ value, label, hint }) => (
-                  <Label
-                    className={cn(
-                      "flex cursor-pointer items-start gap-3 rounded-md border px-3 py-2.5 font-normal",
-                      value === scope && "border-primary",
-                    )}
-                    key={value}
-                  >
-                    <RadioGroupItem className="mt-0.5" value={value} />
-                    <span className="grid gap-0.5">
-                      <span className="font-medium text-sm">{t(label)}</span>
-                      <span className="text-muted-foreground text-xs">
-                        {t(hint)}
-                      </span>
-                    </span>
-                  </Label>
-                ))}
-              </RadioGroup>
-            </div>
-          )}
-          <DialogFooter>
-            {pairing ? (
-              <Button onClick={() => changePairOpen(false)} type="button">
-                {t("done")}
-              </Button>
-            ) : (
-              <>
-                <Button
-                  onClick={() => changePairOpen(false)}
-                  type="button"
-                  variant="ghost"
-                >
-                  {t("cancel")}
-                </Button>
-                <Button
-                  disabled={busy}
-                  onClick={() => void remote.createPairing([scope])}
-                  type="button"
-                >
-                  {t("createPairing")}
-                </Button>
-              </>
-            )}
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <AlertDialog onOpenChange={setPendingRevokeAll} open={pendingRevokeAll}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {t("revokeAllTitle", { count: devices.length })}
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              {t("revokeDescription")}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t("cancel")}</AlertDialogCancel>
-            <AlertDialogAction
-              disabled={busy}
-              onClick={() => {
-                setPendingRevokeAll(false);
-                void (async () => {
-                  for (const device of devices) {
-                    await remote.revoke(device.id);
-                  }
-                })();
-              }}
-              variant="destructive"
-            >
-              {t("revokeAll")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-
       <AlertDialog
         onOpenChange={(open) => {
-          if (!open) setPendingRevoke(null);
+          if (!open) setPendingDelete(null);
         }}
-        open={pendingRevoke !== null}
+        open={pendingDelete !== null}
       >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              {t("revokeTitle", { device: pendingRevoke?.deviceName ?? "" })}
+              {sshT("removeTitle", { name: pendingDelete?.name ?? "" })}
             </AlertDialogTitle>
             <AlertDialogDescription>
-              {t("revokeDescription")}
+              {t("removeMachineDescription")}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -619,12 +563,18 @@ export const RemoteAccessSection = () => {
             <AlertDialogAction
               disabled={busy}
               onClick={() => {
-                if (pendingRevoke) void remote.revoke(pendingRevoke.id);
-                setPendingRevoke(null);
+                const target = pendingDelete;
+                setPendingDelete(null);
+                if (!target) return;
+                void run(async () => {
+                  await getDesktopApi()?.relayDeleteMachine?.(target.id);
+                  await disconnectHost(target.id);
+                  await refreshAll();
+                });
               }}
               variant="destructive"
             >
-              {t("revoke")}
+              {sshT("remove")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -633,198 +583,167 @@ export const RemoteAccessSection = () => {
   );
 };
 
-/**
- * How paired devices reach this computer. Drafts start from `initial` (the
- * status when it opened), so later polls never overwrite an edit; `status`
- * is the live one, for a refused save. Saving turns access on with these
- * settings. A Cloudflare route goes through the user's own cloudflared.
- */
-const RemoteAccessSetupDialog = ({
-  busy,
-  error,
-  initial,
-  onCancel,
-  onSave,
-  status,
+const RelayLoginDialog = ({
+  defaultRelayUrl,
+  onClose,
+  onSignedIn,
 }: {
-  busy: boolean;
-  error: string | null;
-  initial: RemoteAccessStatus;
-  onCancel: () => void;
-  onSave: (options: ApiRequestOf<"remoteAccessEnable">) => Promise<void>;
-  status: RemoteAccessStatus;
+  defaultRelayUrl: string;
+  onClose: () => void;
+  onSignedIn: () => Promise<void>;
 }) => {
   const t = useTranslations("remote");
-  const modeText = useModeText();
-  const [mode, setMode] = useState<SetupMode>(
-    initial.mode === "proxy" ? "tailscale" : initial.mode,
-  );
-  const [origin, setOrigin] = useState(
-    initial.cloudflare?.origin ?? initial.requestedOrigin ?? "",
-  );
-  const [httpsPort, setHttpsPort] = useState(String(initial.httpsPort));
-  const [localPort, setLocalPort] = useState(
-    initial.port == null ? "" : String(initial.port),
-  );
-  const portsValid =
-    (localPort === "" || isValidPort(localPort)) &&
-    (mode !== "tailscale" || isValidPort(httpsPort));
-  const needsOrigin = mode === "cloudflare" && !origin.trim();
-  const blocker = !portsValid
-    ? t("portRange")
-    : needsOrigin
-      ? t("needsOrigin")
-      : null;
-  const port = localPort === "" ? null : Number(localPort);
-  const problemText = useProblemText();
-  // Only a save made in this dialog can have been refused here.
-  const [attempted, setAttempted] = useState(false);
-  const refused =
-    attempted && status.problem?.refused
-      ? problemText(status.problem, mode)
-      : null;
+  const [mode, setMode] = useState<"login" | "register">("login");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [name, setName] = useState("");
+  const [relayUrl, setRelayUrl] = useState(defaultRelayUrl);
+  const [showServer, setShowServer] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!email.trim() || !password || busy) return;
+    setError(null);
+    setBusy(true);
+    try {
+      await getDesktopApi()?.relayLogin?.({
+        relayUrl: relayUrl.trim() || undefined,
+        email: email.trim(),
+        password,
+        mode,
+        name: mode === "register" ? name.trim() || undefined : undefined,
+      });
+      await onSignedIn();
+    } catch (reason) {
+      setError(desktopErrorMessage(reason));
+      setBusy(false);
+    }
+  };
 
   return (
     <Dialog
-      open
       onOpenChange={(open) => {
-        if (!open && !busy) onCancel();
+        if (!open && !busy) onClose();
       }}
+      open
     >
-      <DialogContent className="sm:max-w-lg">
-        <form
-          className="grid gap-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (blocker) return;
-            setAttempted(true);
-            void onSave(
-              mode === "tailscale"
-                ? { httpsPort: Number(httpsPort), mode, port }
-                : {
-                    // An older host would otherwise run a connector itself.
-                    cloudflareManaged: false,
-                    mode,
-                    origin: origin.trim(),
-                    port,
-                  },
-            );
-          }}
-        >
+      <DialogContent className="sm:max-w-md">
+        <form className="grid gap-4" onSubmit={submit}>
           <DialogHeader>
-            <DialogTitle className="text-base leading-6">
-              {t("setupTitle")}
+            <DialogTitle>
+              {mode === "login" ? t("signInTitle") : t("createAccountTitle")}
             </DialogTitle>
-            <DialogDescription>{t("modeLabel")}</DialogDescription>
+            <DialogDescription>{t("relayE2eeHint")}</DialogDescription>
           </DialogHeader>
 
-          <RadioGroup
-            aria-label={t("modeLabel")}
-            className="gap-2"
-            onValueChange={(value) => {
-              if (MODES.includes(value as SetupMode))
-                setMode(value as SetupMode);
-            }}
-            value={mode}
-          >
-            {MODES.map((item) => (
-              <Label
-                className={cn(
-                  "flex cursor-pointer items-start gap-3 rounded-md border px-3 py-2.5 font-normal",
-                  item === mode && "border-primary",
-                )}
-                key={item}
-              >
-                <RadioGroupItem className="mt-0.5" value={item} />
-                <span className="grid gap-0.5">
-                  <span className="font-medium text-sm">
-                    {modeText.label(item)}
-                  </span>
-                  <span className="text-muted-foreground text-xs">
-                    {modeText.hint(item)}
-                  </span>
-                </span>
-              </Label>
-            ))}
-          </RadioGroup>
-
-          {mode === "cloudflare" ? (
+          {mode === "register" ? (
             <div className="grid gap-1.5">
-              <Label htmlFor="remote-access-origin">{t("originLabel")}</Label>
+              <Label htmlFor="desktop-relay-name">{t("nameLabel")}</Label>
               <Input
-                className="font-mono"
-                id="remote-access-origin"
-                onChange={(event) => setOrigin(event.target.value)}
-                placeholder="https://dream.example.com"
+                disabled={busy}
+                id="desktop-relay-name"
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Alex"
+                value={name}
+              />
+            </div>
+          ) : null}
+
+          <div className="grid gap-1.5">
+            <Label htmlFor="desktop-relay-email">{t("emailLabel")}</Label>
+            <Input
+              autoFocus
+              disabled={busy}
+              id="desktop-relay-email"
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="you@example.com"
+              type="email"
+              value={email}
+            />
+          </div>
+
+          <div className="grid gap-1.5">
+            <Label htmlFor="desktop-relay-password">{t("passwordLabel")}</Label>
+            <Input
+              disabled={busy}
+              id="desktop-relay-password"
+              onChange={(e) => setPassword(e.target.value)}
+              type="password"
+              value={password}
+            />
+          </div>
+
+          {showServer ? (
+            <div className="grid gap-1.5">
+              <Label htmlFor="desktop-relay-url">{t("relayServerLabel")}</Label>
+              <Input
+                className="font-mono text-xs"
+                disabled={busy}
+                id="desktop-relay-url"
+                onChange={(e) => setRelayUrl(e.target.value)}
+                placeholder="https://app.dreamide.dev"
                 spellCheck={false}
-                value={origin}
+                value={relayUrl}
               />
             </div>
           ) : (
-            <div className="grid gap-1.5">
-              <Label htmlFor="remote-access-https-port">
-                {t("httpsPortLabel")}
-              </Label>
-              <Input
-                aria-invalid={!isValidPort(httpsPort)}
-                className="w-28 font-mono"
-                id="remote-access-https-port"
-                inputMode="numeric"
-                onChange={(event) =>
-                  setHttpsPort(event.target.value.replace(/\D/g, ""))
-                }
-                value={httpsPort}
-              />
-            </div>
+            <button
+              className="w-fit text-muted-foreground text-xs hover:text-foreground"
+              onClick={() => setShowServer(true)}
+              type="button"
+            >
+              {t("customRelayServer")}
+            </button>
           )}
 
-          <div className="grid gap-1.5">
-            <Label htmlFor="remote-access-local-port">
-              {t("localPortLabel")}
-            </Label>
-            <Input
-              aria-invalid={localPort !== "" && !isValidPort(localPort)}
-              className="w-28 font-mono"
-              id="remote-access-local-port"
-              inputMode="numeric"
-              onChange={(event) =>
-                setLocalPort(event.target.value.replace(/\D/g, ""))
-              }
-              placeholder={t("portAutomatic")}
-              value={localPort}
-            />
-            <span className="text-muted-foreground text-xs">
-              {t("localPortHint")}
-            </span>
-          </div>
-
-          {refused || error ? (
+          {error ? (
             <p
               className="select-text break-words text-destructive text-sm"
               role="alert"
             >
-              {refused ?? error}
+              {error}
             </p>
           ) : null}
 
-          <DialogFooter className="items-center">
-            {blocker ? (
-              <span className="mr-auto text-muted-foreground text-xs">
-                {blocker}
-              </span>
-            ) : null}
-            <Button
+          <DialogFooter className="sm:justify-between">
+            <button
+              className="text-muted-foreground text-xs hover:text-foreground"
               disabled={busy}
-              onClick={onCancel}
+              onClick={() => {
+                setError(null);
+                setMode(mode === "login" ? "register" : "login");
+              }}
               type="button"
-              variant="outline"
             >
-              {t("cancel")}
-            </Button>
-            <Button disabled={busy || Boolean(blocker)} type="submit">
-              {busy ? <Spinner className="size-3.5" /> : null}
-              {status.enabled ? t("save") : t("turnOn")}
-            </Button>
+              {mode === "login" ? t("switchToRegister") : t("switchToLogin")}
+            </button>
+            <div className="flex gap-2">
+              <Button
+                disabled={busy}
+                onClick={onClose}
+                type="button"
+                variant="ghost"
+              >
+                {t("cancel")}
+              </Button>
+              <Button
+                disabled={busy || !email.trim() || !password}
+                type="submit"
+              >
+                {busy ? (
+                  <>
+                    <Spinner className="size-3.5" />
+                    {t("signingIn")}
+                  </>
+                ) : mode === "login" ? (
+                  t("signIn")
+                ) : (
+                  t("createAccount")
+                )}
+              </Button>
+            </div>
           </DialogFooter>
         </form>
       </DialogContent>

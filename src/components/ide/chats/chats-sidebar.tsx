@@ -41,7 +41,6 @@ import { ChatStatusIndicator } from "../chat-status-indicator";
 import { useChatTurnOutcomes } from "../chat-turn-outcome";
 import { byPinnedThenRecent } from "../ide-state";
 import { useIdeStore } from "../ide-store";
-import { useHostChoices } from "../ssh/use-host-choices";
 import {
   standaloneProjectsById,
   useStartStandaloneChat,
@@ -74,7 +73,7 @@ const ChatsSidebarImpl = ({ project, shown }: ChatsSidebarProps) => {
   const allChats = useIdeStore((s) => s.chats);
   const openProjects = useIdeStore((s) => s.projects);
   const closedProjects = useIdeStore((s) => s.closedProjects);
-  const hosts = useIdeStore((s) => s.hosts);
+  const activeHostId = useIdeStore((s) => s.activeHostId);
   const setActiveChatId = useIdeStore((s) => s.setActiveChatId);
   const revealChat = useIdeStore((s) => s.revealChat);
   const deleteChat = useIdeStore((s) => s.deleteChat);
@@ -83,7 +82,6 @@ const ChatsSidebarImpl = ({ project, shown }: ChatsSidebarProps) => {
   const titleGeneratingChatIds = useIdeStore((s) => s.titleGeneratingChatIds);
   const activity = useIdeStore(useShallow(selectChatActivity));
   const unreadChatIds = useChatTurnOutcomes((s) => s.unread);
-  const hostChoices = useHostChoices();
   const startStandaloneChat = useStartStandaloneChat();
 
   const [searchQuery, setSearchQuery] = useState("");
@@ -105,17 +103,10 @@ const ChatsSidebarImpl = ({ project, shown }: ChatsSidebarProps) => {
   }, [shown]);
 
   const activeChatId = project.ui.activeChatId;
-  // New chat starts beside the shown chat, on its Host, unless that Host is
-  // not connected: then on this machine.
-  const shownHostId = getProjectHostId(project);
-  const newChatHostId =
-    shownHostId === LOCAL_HOST_ID || hosts[shownHostId]?.state === "connected"
-      ? shownHostId
-      : undefined;
 
   const standaloneProjects = useMemo(
-    () => standaloneProjectsById(openProjects, closedProjects),
-    [closedProjects, openProjects],
+    () => standaloneProjectsById(openProjects, closedProjects, activeHostId),
+    [activeHostId, closedProjects, openProjects],
   );
   const chats = useMemo(
     () =>
@@ -126,10 +117,6 @@ const ChatsSidebarImpl = ({ project, shown }: ChatsSidebarProps) => {
         )
         .sort(byPinnedThenRecent),
     [allChats, standaloneProjects],
-  );
-  const hostLabels = useMemo(
-    () => new Map(hostChoices.map((host) => [host.id, host.label])),
-    [hostChoices],
   );
 
   const groupOf = useCallback(
@@ -175,7 +162,7 @@ const ChatsSidebarImpl = ({ project, shown }: ChatsSidebarProps) => {
         <div className="flex items-center gap-1">
           <Button
             className="min-w-0 flex-1 justify-start gap-2 px-2"
-            onClick={() => void startStandaloneChat(newChatHostId)}
+            onClick={() => void startStandaloneChat(activeHostId)}
             type="button"
             variant="ghost"
           >
@@ -246,11 +233,6 @@ const ChatsSidebarImpl = ({ project, shown }: ChatsSidebarProps) => {
                       <span className="block truncate text-sm leading-5">
                         {chat.title}
                       </span>
-                      {chatHostId && chatHostId !== LOCAL_HOST_ID ? (
-                        <span className="block truncate text-muted-foreground text-xs">
-                          {hostLabels.get(chatHostId) ?? chatHostId}
-                        </span>
-                      ) : null}
                     </span>
                   </button>
                   <div

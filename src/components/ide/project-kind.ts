@@ -1,6 +1,7 @@
 // Which kind of Project a Project is, for the places that treat them apart:
 // a standalone chat's Project lives in the Chats view, a Bot's in the Bots
 // view, and every other Project is a tab of its own in the Code view.
+import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import type {
   BotPanelView,
   ProjectConfig,
@@ -9,6 +10,17 @@ import type {
 } from "@/types/ide";
 
 type WithStandalone = Pick<ProjectConfig, "standalone">;
+type WithHost = Pick<ProjectConfig, "hostId">;
+
+/** Whether `project` belongs to `hostId` (or any host when `hostId` is omitted). */
+export const isProjectOnHost = (
+  project: WithHost | null | undefined,
+  hostId?: string,
+): boolean => {
+  if (!project) return false;
+  if (!hostId) return true;
+  return getProjectHostId(project) === hostId;
+};
 
 type OfKind<T, K extends ProjectStandaloneInfo["kind"]> = T & {
   standalone: Extract<ProjectStandaloneInfo, { kind: K }>;
@@ -60,17 +72,21 @@ export const rightPanelViewFor = (
  * stay open unshown, so more than one of a kind can be open.
  */
 export const shownStandaloneProject = <
-  T extends WithStandalone & Pick<ProjectConfig, "id" | "lastUsedAt">,
+  T extends WithStandalone &
+    Pick<ProjectConfig, "id" | "lastUsedAt"> &
+    Partial<WithHost>,
   K extends ProjectStandaloneInfo["kind"],
 >(
   projects: readonly T[],
   activeProjectId: string | null,
   kind: K,
+  hostId?: string,
 ): OfKind<T, K> | null => {
   let shown: OfKind<T, K> | null = null;
   let shownAt = Number.NEGATIVE_INFINITY;
   for (const project of projects) {
     if (project.standalone?.kind !== kind) continue;
+    if (hostId && !isProjectOnHost(project as WithHost, hostId)) continue;
     const ofKind = project as OfKind<T, K>;
     if (project.id === activeProjectId) return ofKind;
     // Saved times may carry offsets: compare instants. On a tie, or with no
@@ -87,19 +103,25 @@ export const shownStandaloneProject = <
 
 /** The open standalone chat project the Chats view shows. */
 export const shownStandaloneChatProject = <
-  T extends WithStandalone & Pick<ProjectConfig, "id" | "lastUsedAt">,
+  T extends WithStandalone &
+    Pick<ProjectConfig, "id" | "lastUsedAt"> &
+    Partial<WithHost>,
 >(
   projects: readonly T[],
   activeProjectId: string | null,
-) => shownStandaloneProject(projects, activeProjectId, "chat");
+  hostId?: string,
+) => shownStandaloneProject(projects, activeProjectId, "chat", hostId);
 
 /** The open Bot's Project the Bots view shows. */
 export const shownBotProject = <
-  T extends WithStandalone & Pick<ProjectConfig, "id" | "lastUsedAt">,
+  T extends WithStandalone &
+    Pick<ProjectConfig, "id" | "lastUsedAt"> &
+    Partial<WithHost>,
 >(
   projects: readonly T[],
   activeProjectId: string | null,
-) => shownStandaloneProject(projects, activeProjectId, "bot");
+  hostId?: string,
+) => shownStandaloneProject(projects, activeProjectId, "bot", hostId);
 
 /** The views the header switches between, one per kind of Project. */
 export type ShellView = "chats" | "bots" | "code";
@@ -125,14 +147,18 @@ export const shellViewOf = (
  * list wins, as for the shown standalone project.
  */
 export const lastUsedOrdinaryProject = <
-  T extends WithStandalone & Pick<ProjectConfig, "id" | "lastUsedAt">,
+  T extends WithStandalone &
+    Pick<ProjectConfig, "id" | "lastUsedAt"> &
+    Partial<WithHost>,
 >(
   projects: readonly T[],
+  hostId?: string,
 ): T | null => {
   let last: T | null = null;
   let lastAt = Number.NEGATIVE_INFINITY;
   for (const project of projects) {
     if (!isOrdinaryProject(project)) continue;
+    if (hostId && !isProjectOnHost(project as WithHost, hostId)) continue;
     const usedAt = Date.parse(project.lastUsedAt ?? "");
     const at = Number.isFinite(usedAt) ? usedAt : Number.NEGATIVE_INFINITY;
     if (!last || at >= lastAt) {

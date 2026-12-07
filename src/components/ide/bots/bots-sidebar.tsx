@@ -22,13 +22,11 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { SearchInput } from "@/components/ui/search-input";
-import { LOCAL_HOST_ID } from "@/lib/host-routing";
 import { cn } from "@/lib/utils";
 import type { ChatConfig, ProjectConfig } from "@/types/ide";
 import { formatLastActiveTime } from "../activity-time";
 import { useProjectActivity } from "../header/use-project-activity";
 import { useIdeStore } from "../ide-store";
-import { useHostChoices } from "../ssh/use-host-choices";
 import { SIDEBAR_COLUMN_CLASS_NAME } from "../workspace/constants";
 import { type HostBot, useBots } from "./bot-catalog";
 import { BotDeleteDialog } from "./bot-delete-dialog";
@@ -157,7 +155,12 @@ const BotsSidebarImpl = ({ project, shown }: BotsSidebarProps) => {
       new Intl.RelativeTimeFormat(locale, { numeric: "auto", style: "narrow" }),
     [locale],
   );
-  const bots = useBots();
+  const allBots = useBots();
+  const activeHostId = useIdeStore((s) => s.activeHostId);
+  const bots = useMemo(
+    () => allBots.filter((bot) => bot.hostId === activeHostId),
+    [activeHostId, allBots],
+  );
   const statuses = useBotStatuses(bots);
   const statusLabel = useBotStatusLabel();
   const unread = useBotInbox((state) => state.unread);
@@ -165,7 +168,6 @@ const BotsSidebarImpl = ({ project, shown }: BotsSidebarProps) => {
   // switcher's Bots dot counts them.
   const { completed: finishedProjectIds } = useProjectActivity();
   const chats = useIdeStore((state) => state.chats);
-  const hostChoices = useHostChoices();
   const showBot = useShowBot();
   const now = useMinuteClock();
 
@@ -178,10 +180,6 @@ const BotsSidebarImpl = ({ project, shown }: BotsSidebarProps) => {
   }, [shown]);
 
   const latestChats = useMemo(() => latestChatByProject(chats), [chats]);
-  const hostLabels = useMemo(
-    () => new Map(hostChoices.map((host) => [host.id, host.label])),
-    [hostChoices],
-  );
   const query = searchQuery.trim().toLocaleLowerCase();
   const listed = query
     ? bots.filter((bot) => bot.name.toLocaleLowerCase().includes(query))
@@ -233,10 +231,6 @@ const BotsSidebarImpl = ({ project, shown }: BotsSidebarProps) => {
               !selected &&
               status === "idle" &&
               finishedProjectIds.has(bot.projectId);
-            const host =
-              bot.hostId === LOCAL_HOST_ID
-                ? null
-                : (hostLabels.get(bot.hostId) ?? bot.hostId);
             // What it is doing, else what it last worked on.
             const detail =
               status === "idle"
@@ -274,12 +268,6 @@ const BotsSidebarImpl = ({ project, shown }: BotsSidebarProps) => {
                     <span className="flex min-w-0 items-baseline gap-2">
                       <span className="min-w-0 flex-1 truncate font-medium text-sm leading-5">
                         {bot.name}
-                        {host ? (
-                          <span className="font-normal text-muted-foreground">
-                            {" "}
-                            · {host}
-                          </span>
-                        ) : null}
                       </span>
                       <span
                         className={cn(

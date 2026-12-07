@@ -123,6 +123,7 @@ export const createDesktopHandlers = ({
   getWindow,
   hostname,
   sendToRenderer,
+  relay = null,
   sshConfigHosts,
   sshHosts,
   sshPrompts,
@@ -411,6 +412,60 @@ export const createDesktopHandlers = ({
       };
     },
     listSshConfigHosts: () => sshConfigHosts(),
+    relayGetAccount: () =>
+      relay
+        ? relay.getAccount()
+        : { signedIn: false, relayUrl: "", user: null },
+    relayLogin: (/** @type {unknown} */ payload) => {
+      if (!relay) throw new Error("Dream Relay is unavailable.");
+      const data = fields(payload);
+      return relay.login({
+        relayUrl: typeof data.relayUrl === "string" ? data.relayUrl : undefined,
+        email: String(data.email ?? ""),
+        password: String(data.password ?? ""),
+        mode: data.mode === "register" ? "register" : "login",
+        name: typeof data.name === "string" ? data.name : undefined,
+        label: desktopDeviceName(hostname()),
+      });
+    },
+    relayLogout: () => {
+      if (!relay) throw new Error("Dream Relay is unavailable.");
+      return relay.logout();
+    },
+    relayListMachines: () => {
+      if (!relay) throw new Error("Dream Relay is unavailable.");
+      return relay.listMachines();
+    },
+    relayEnableThisMachine: (/** @type {unknown} */ payload) => {
+      if (!relay) throw new Error("Dream Relay is unavailable.");
+      const data = fields(payload);
+      return relay.enableThisMachine({
+        name:
+          typeof data.name === "string" && data.name.trim()
+            ? data.name.trim()
+            : desktopDeviceName(hostname()),
+      });
+    },
+    relayDisableThisMachine: () => {
+      if (!relay) throw new Error("Dream Relay is unavailable.");
+      return relay.disableThisMachine();
+    },
+    relayRenameMachine: (/** @type {unknown} */ payload) => {
+      if (!relay) throw new Error("Dream Relay is unavailable.");
+      const { machineId, name } = fields(payload);
+      if (typeof machineId !== "string" || typeof name !== "string") {
+        throw new Error("A machine id and name are required.");
+      }
+      return relay.renameMachine(machineId, name);
+    },
+    relayDeleteMachine: (/** @type {unknown} */ payload) => {
+      if (!relay) throw new Error("Dream Relay is unavailable.");
+      const { machineId } = fields(payload);
+      if (typeof machineId !== "string") {
+        throw new Error("A machine id is required.");
+      }
+      return relay.deleteMachine(machineId);
+    },
     disconnectHost: (/** @type {unknown} */ payload) => {
       const { hostId } = fields(payload);
       if (typeof hostId === "string") sshHosts.disconnect(hostId);

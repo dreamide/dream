@@ -17,6 +17,7 @@ import { API_SESSION_TOKEN_HEADER } from "../api-session";
 import { CLIENT_ID, CLIENT_ID_HEADER } from "../client-id";
 import { hostApiPath, LOCAL_HOST_ID } from "../host-routing";
 import { getClientPlatform } from "./platform";
+import { isWebRelayMode, webRelayFetch } from "./relay-web";
 import { connectionSupervisor } from "./runtime";
 
 /** A host this client cannot reach on any route it has. */
@@ -47,6 +48,9 @@ export const resolveHostEndpoint = (hostId: string): HostEndpoint => {
       headers,
       url: (path) => hostApiPath(hostId, path),
     };
+  }
+  if (isWebRelayMode()) {
+    return { credentials: "same-origin", headers, url: (path) => path };
   }
   if (hostId !== LOCAL_HOST_ID) throw new HostUnreachableError(hostId);
   return { credentials: "same-origin", headers, url: (path) => path };
@@ -107,7 +111,17 @@ export const fetchFromHost = async (
 ): Promise<Response> => {
   let response: Response;
   try {
-    response = await fetchImpl(input, { ...init, redirect: "error" });
+    if (isWebRelayMode()) {
+      const path =
+        typeof input === "string"
+          ? input
+          : input instanceof URL
+            ? `${input.pathname}${input.search}`
+            : input.url;
+      response = await webRelayFetch(hostId, path, init);
+    } else {
+      response = await fetchImpl(input, { ...init, redirect: "error" });
+    }
   } catch (error) {
     if (!isAbort(error)) {
       connectionSupervisor.report(

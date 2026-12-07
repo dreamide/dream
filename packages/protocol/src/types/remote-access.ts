@@ -39,10 +39,20 @@ export interface RemoteAccessProblem {
 export interface RemoteAccessStatus {
   enabled: boolean;
   /**
-   * `proxy`: set when the host started (`--remote-port` and its variables),
-   * for the user's own reverse proxy; Settings cannot change it.
+   * `relay`: outbound E2EE connection to a Dream Relay server.
+   * `proxy`, `tailscale`, `cloudflare`: legacy modes kept in type union for compatibility.
    */
-  mode: "tailscale" | "cloudflare" | "proxy";
+  mode: "relay" | "tailscale" | "cloudflare" | "proxy";
+  /** Outbound relay server origin (e.g. `https://app.dreamide.dev`). */
+  relayUrl?: string | null;
+  /** Registered machine name shown in the Machine Switcher. */
+  machineName?: string | null;
+  /** Account email that owns this machine's relay registration. */
+  userEmail?: string | null;
+  /** Direct web URL to open this machine (`<relayUrl>/m/<hostId>`). */
+  webUrl?: string | null;
+  /** Host persistent identity id. */
+  machineId?: string | null;
   /** With `proxy`: the flag or variable that set each part. */
   override?: { sources: Record<string, string> };
   cloudflare?: {

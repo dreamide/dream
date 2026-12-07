@@ -8,6 +8,11 @@ written. The originals are in git history:
 
 ## Connections & remote hosts
 
+- Dream Relay production OAuth providers (GitHub/Google) and deployment
+  manifests are environment-configured; live end-to-end manual verification
+  across two physical machines, a browser tab, sleep/wake reconnect, and
+  headless `dream-host login` remains to be run. (was REL-02..REL-06,
+  remote-relay.md)
 - Paired devices act as the host's OS user with no project isolation: a view
   session can read any file by path, including a daemon's `host.json`. Team
   tenancy and per-project grants were never built. (was CONN-02,

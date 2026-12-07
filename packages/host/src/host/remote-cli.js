@@ -30,9 +30,13 @@
 //
 // `--json` prints the host's answer as one JSON line instead.
 
+import os from "node:os";
 import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
 import { readRemoteAccess } from "@dream/protocol/remote-access-view.js";
 import { API_SESSION_TOKEN_HEADER } from "../api/shared/session-token.js";
+
+const DEFAULT_RELAY_URL =
+  process.env.DREAM_RELAY_URL || "https://app.dreamide.dev";
 
 const SCOPES = new Set(["view", "operate", "manage"]);
 
@@ -106,39 +110,39 @@ const connect =
   };
 
 const describeAccess = (status) => {
-  // What the host says to show (derived only for an older host).
   const { phase, address, lockedBy } = readRemoteAccess(status);
   const lines = [];
+  if (status.mode === "relay") {
+    if (phase === "off") {
+      lines.push("Remote access is off.");
+      if (status.userEmail) lines.push(`Signed in as ${status.userEmail}.`);
+    } else {
+      lines.push(
+        phase === "ready"
+          ? `Remote access is on (connected to ${status.relayUrl}).`
+          : phase === "checking"
+            ? `Connecting to ${status.relayUrl ?? "Dream Relay"}…`
+            : `Remote access is on, not connected to ${status.relayUrl ?? "Dream Relay"}.`,
+      );
+      if (status.userEmail) lines.push(`Account: ${status.userEmail}`);
+      if (status.webUrl) lines.push(`Open on Web: ${status.webUrl}`);
+    }
+    if (status.problem) {
+      const label = status.problem.refused ? "Not changed" : "Problem";
+      lines.push(`${label}: ${status.problem.message}`);
+    }
+    return lines;
+  }
   if (phase === "off") {
     lines.push("Remote access is off.");
-    if (status.mode === "cloudflare")
-      lines.push(
-        "Dream does not run cloudflared; stop your connector separately when needed.",
-      );
   } else {
     const via = lockedBy
       ? `your reverse proxy (set by ${lockedBy.join(", ")} when the host started)`
-      : status.mode === "cloudflare"
-        ? "Cloudflare Tunnel (your cloudflared)"
-        : `Tailscale Serve (HTTPS port ${status.httpsPort})`;
+      : status.mode;
     lines.push(`Remote access is on, through ${via}.`);
-    lines.push(
-      status.listening
-        ? `Listening on 127.0.0.1:${status.port} (loopback only).`
-        : "Not listening.",
-    );
     if (phase === "ready") lines.push(`Ready at ${address}`);
     else if (phase === "checking")
       lines.push(`Checking${address ? ` ${address}` : ""}.`);
-    else if (!address && !status.problem)
-      lines.push("Not ready: there is no public address to check.");
-    if (status.mode === "cloudflare") {
-      lines.push(
-        `Cloudflare hostname: ${status.requestedOrigin ?? "not configured"}.`,
-      );
-      if (status.port)
-        lines.push(`Cloudflare service URL: http://127.0.0.1:${status.port}`);
-    }
   }
   if (status.problem) {
     const label = status.problem.refused
@@ -186,6 +190,92 @@ export async function runRemoteCommand({
   };
 
   switch (name) {
+    case "login": {
+      const relayUrl = String(values.relay || DEFAULT_RELAY_URL).replace(
+        /\/+$/,
+        "",
+      );
+      const machineName = String(values.name || os.hostname()).trim();
+      const hostInfoRes = await fetch(
+        `http://127.0.0.1:${record.port}${HOST_ROUTES.hostInfo.path}`,
+        { headers: { [API_SESSION_TOKEN_HEADER]: record.token } },
+      );
+      if (!hostInfoRes.ok) {
+        print("Could not read host identity from the running daemon.");
+        return 1;
+      }
+      const hostInfo = await hostInfoRes.json();
+      const started = await fetch(`${relayUrl}/relay/auth/device/start`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ label: machineName }),
+      });
+      if (!started.ok) {
+        print(
+          `Could not start relay login at ${relayUrl} (${started.status}).`,
+        );
+        return 1;
+      }
+      const device = await started.json();
+      print(`Open ${device.verificationUrl}`);
+      print(`Confirm code: ${device.userCode}`);
+      print("Waiting for browser sign-in…");
+      const deadline = Date.parse(device.expiresAt);
+      const intervalMs = Number(device.intervalMs) || 1500;
+      let approved = null;
+      while (Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, intervalMs));
+        const pollRes = await fetch(`${relayUrl}/relay/auth/device/poll`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ deviceCode: device.deviceCode }),
+        });
+        if (pollRes.status === 410) {
+          print("Login code expired. Run `dream-host login` again.");
+          return 1;
+        }
+        const poll = await pollRes.json();
+        if (poll.status === "approved") {
+          approved = poll;
+          break;
+        }
+      }
+      if (!approved) {
+        print("Login timed out.");
+        return 1;
+      }
+      const regRes = await fetch(`${relayUrl}/relay/machines/register`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${approved.token}`,
+        },
+        body: JSON.stringify({
+          machineId: hostInfo.hostId,
+          name: machineName,
+          platform: hostInfo.platform ?? process.platform,
+          publicKey: hostInfo.publicKey,
+          fingerprint: hostInfo.fingerprint,
+          version: hostInfo.version ?? null,
+        }),
+      });
+      if (!regRes.ok) {
+        const msg = await regRes.text().catch(() => "");
+        print(`Could not register machine: ${msg || regRes.status}`);
+        return 1;
+      }
+      const registered = await regRes.json();
+      const status = await call(HOST_ROUTES.remoteAccessEnable, {
+        mode: "relay",
+        relayUrl,
+        machineToken: registered.machineToken,
+        machineName,
+        userEmail: approved.user.email,
+      });
+      show(status, describeAccess(status));
+      return readRemoteAccess(status).phase === "ready" ? 0 : 1;
+    }
+
     case "remote": {
       const action = args[0] ?? "status";
       let status;
@@ -195,43 +285,16 @@ export async function runRemoteCommand({
       else if (action === "off")
         status = await call(HOST_ROUTES.remoteAccessDisable);
       else if (action === "on") {
-        if (
-          (values.cloudflare && values.tailscale) ||
-          (values.origin && !values.cloudflare)
-        ) {
-          print(
-            "Choose --cloudflare or --tailscale; --origin applies only to --cloudflare.",
-          );
-          return 2;
-        }
-        const httpsPort =
-          values["https-port"] === undefined
-            ? undefined
-            : Number(values["https-port"]);
-        const port =
-          values.port === undefined ? undefined : Number(values.port);
         status = await call(HOST_ROUTES.remoteAccessEnable, {
-          ...(values.cloudflare
-            ? {
-                mode: "cloudflare",
-                ...(values.origin ? { origin: values.origin } : {}),
-                // An older host would otherwise run a connector of its own.
-                cloudflareManaged: false,
-              }
-            : {}),
-          ...(values.tailscale ? { mode: "tailscale" } : {}),
-          ...(Number.isInteger(httpsPort) ? { httpsPort } : {}),
-          ...(Number.isInteger(port) ? { port } : {}),
+          mode: "relay",
+          ...(values.relay ? { relayUrl: String(values.relay) } : {}),
+          ...(values.name ? { machineName: String(values.name) } : {}),
         });
       } else {
-        print(
-          "Usage: dream-host remote [status|on|off|check] [--cloudflare --origin https://...] [--tailscale [--https-port n]] [--port n]",
-        );
+        print("Usage: dream-host remote [status|on|off|check]");
         return 2;
       }
       show(status, describeAccess(status));
-      // `on` that is not ready, and `off` that was refused or left
-      // something behind, did not do what was asked.
       const { phase } = readRemoteAccess(status);
       if (action === "on")
         return phase !== "ready" || status.problem?.refused ? 1 : 0;
@@ -347,6 +410,7 @@ export async function runRemoteCommand({
 }
 
 export const REMOTE_COMMANDS = Object.freeze([
+  "login",
   "remote",
   "pair",
   "devices",

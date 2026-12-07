@@ -142,8 +142,16 @@ export interface IdeStateFields {
    * window follows the turn or not (host catalog `approval` events).
    */
   hostAwaitingApprovalChatIds: Record<string, string>;
-  /** SSH hosts' connection state (the local host is always there). */
+  /** SSH and relay hosts' connection state (the local host is always there). */
   hosts: Record<string, HostRuntimeState>;
+  /**
+   * The machine currently scoped by the Machine Switcher (`local` on desktop
+   * by default). Code tabs, Chats sidebar, Bots sidebar and Open Project
+   * filter to this host.
+   */
+  activeHostId: string;
+  /** The project last shown on each host, restored when switching back. */
+  lastActiveProjectIdByHost: Record<string, string | null>;
   awaitingAnswerChatIds: Record<string, boolean>;
   titleGeneratingChatIds: Record<string, boolean>;
   draftChatIdByProject: Record<string, string | null>;

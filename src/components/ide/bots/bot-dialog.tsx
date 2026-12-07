@@ -105,6 +105,7 @@ const CreateBotForm = ({
 }) => {
   const t = useTranslations("bots");
   const settings = useIdeStore((state) => state.settings);
+  const activeHostId = useIdeStore((state) => state.activeHostId);
   const groups = useModelGroups();
   const hostOptions = useHostOptions();
   const [template, setTemplate] = useState<BotTemplateId>("blank");
@@ -115,7 +116,7 @@ const CreateBotForm = ({
       : (enabled[0]?.id ?? "");
     return {
       avatar: {},
-      hostId: LOCAL_HOST_ID,
+      hostId: activeHostId || LOCAL_HOST_ID,
       instructions: "",
       model,
       modelSpeed: settings.defaultModelSpeed,

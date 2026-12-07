@@ -1,6 +1,7 @@
 // The Chats view's side of standalone chats (GLOSSARY.md, Standalone chat):
 // which chats it lists, what switching to it shows, and starting one from
 // any entry point. The store's standalone chat actions do the work.
+import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import { useTranslations } from "next-intl";
 import { useCallback } from "react";
 import { toast } from "sonner";
@@ -13,14 +14,19 @@ import {
   shownStandaloneChatProject,
 } from "./project-kind";
 
-/** Every standalone project, open or closed, by id. */
+/** Every standalone project (optionally scoped to `hostId`), open or closed, by id. */
 export const standaloneProjectsById = (
   projects: ProjectConfig[],
   closedProjects: ProjectConfig[],
+  hostId?: string,
 ) =>
   new Map(
     [...projects, ...closedProjects]
-      .filter(isStandaloneChatProject)
+      .filter(
+        (project) =>
+          isStandaloneChatProject(project) &&
+          (!hostId || getProjectHostId(project) === hostId),
+      )
       .map((project) => [project.id, project]),
   );
 
@@ -60,16 +66,18 @@ export const useStartStandaloneChat = () => {
 };
 
 /**
- * What switching to the Chats view shows: the shown standalone chat, else
- * the most recent standalone chat, else a new one on the local Host.
+ * What switching to the Chats view shows: the shown standalone chat on the
+ * active machine, else its most recent standalone chat, else a new one on it.
  */
 export const useOpenChatsView = () => {
   const startChat = useStartStandaloneChat();
   return useCallback(async () => {
     const state = useIdeStore.getState();
+    const hostId = state.activeHostId;
     const open = shownStandaloneChatProject(
       state.projects,
       state.activeProjectId,
+      hostId,
     );
     if (open) {
       state.setActiveProjectId(open.id);
@@ -77,9 +85,9 @@ export const useOpenChatsView = () => {
     }
     const [latest] = listStandaloneChats(
       state.chats,
-      standaloneProjectsById(state.projects, state.closedProjects),
+      standaloneProjectsById(state.projects, state.closedProjects, hostId),
     );
     if (latest && (await state.revealChat(latest.id, "standalone"))) return;
-    await startChat();
+    await startChat(hostId);
   }, [startChat]);
 };

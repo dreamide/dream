@@ -83,6 +83,35 @@ const normalizeRoute = (value) => {
     return null;
   }
   if (value.kind === "origin" && origin) return { id, kind: "origin", origin };
+  const relayUrl = nonEmpty(value.relayUrl);
+  const machineId = nonEmpty(value.machineId);
+  if (value.kind === "relay" && relayUrl && machineId) {
+    try {
+      const url = new URL(relayUrl);
+      if (
+        (url.protocol === "https:" || url.protocol === "http:") &&
+        !url.username &&
+        !url.password &&
+        url.origin === relayUrl
+      ) {
+        return {
+          id,
+          kind: "relay",
+          relayUrl,
+          machineId,
+          ...(nonEmpty(value.publicKey)
+            ? { publicKey: nonEmpty(value.publicKey) }
+            : {}),
+          ...(nonEmpty(value.fingerprint)
+            ? { fingerprint: nonEmpty(value.fingerprint) }
+            : {}),
+        };
+      }
+    } catch {
+      /* Invalid relay origin. */
+    }
+    return null;
+  }
   const sshHostId = nonEmpty(value.sshHostId);
   if (value.kind === "ssh" && sshHostId) return { id, kind: "ssh", sshHostId };
   return null;
@@ -316,9 +345,15 @@ export const listHostChoices = (connections, sshHosts) => {
           .map((route) => sshHostOf(route, sshHosts))
           .find(Boolean);
         const direct = host.routes.find((route) => route.kind === "https");
+        const relay = host.routes.find((route) => route.kind === "relay");
         return {
           id: host.id,
-          label: host.label ?? ssh?.label ?? direct?.origin ?? host.id,
+          label:
+            host.label ??
+            ssh?.label ??
+            direct?.origin ??
+            relay?.machineId ??
+            host.id,
           target: ssh?.target ?? "",
         };
       }),

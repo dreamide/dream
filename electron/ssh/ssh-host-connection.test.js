@@ -9,6 +9,7 @@ import path from "node:path";
 import { PassThrough } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { runDaemonCli } from "@dream/host";
+import { HOST_PROTOCOL_VERSION } from "@dream/protocol/host-protocol.js";
 import getPort from "get-port";
 import { afterAll, expect, test } from "vitest";
 import { createSshHostConnection } from "./ssh-host-connection.js";
@@ -68,7 +69,10 @@ test("connects; a dropped link ends it without dialing again, and the daemon kee
 
   const endpoint = await connection.connect();
   const info = await hostInfo(endpoint);
-  expect(info).toMatchObject({ hostProtocolVersion: 1, pid: endpoint.pid });
+  expect(info).toMatchObject({
+    hostProtocolVersion: HOST_PROTOCOL_VERSION,
+    pid: endpoint.pid,
+  });
 
   // Drop the link: kill the process holding the forward.
   const [forward] = readdirSync(pidDirectory);

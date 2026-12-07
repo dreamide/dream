@@ -14,8 +14,11 @@ import { useUiStore } from "@/lib/ui-store";
 import { cn } from "@/lib/utils";
 import type { ProjectIconInfo } from "@/types/ide";
 import { useIdeStore } from "../ide-store";
-import { isOrdinaryProject, shellViewOf } from "../project-kind";
-import { useHostChoices } from "../ssh/use-host-choices";
+import {
+  isOrdinaryProject,
+  isProjectOnHost,
+  shellViewOf,
+} from "../project-kind";
 import {
   moveTabItem,
   type StandardTabItem,
@@ -133,11 +136,16 @@ export const ProjectTabs = () => {
   const appReady = useIdeStore((s) => s.appReady);
   const isMacOs = useIdeStore((s) => s.isMacOs);
   const openProjects = useIdeStore((s) => s.projects);
+  const activeHostId = useIdeStore((s) => s.activeHostId);
   // Standalone chats and Bots have views of their own; every other open
-  // project is a tab here.
+  // project on the active machine is a tab here.
   const projects = useMemo(
-    () => openProjects.filter(isOrdinaryProject),
-    [openProjects],
+    () =>
+      openProjects.filter(
+        (project) =>
+          isOrdinaryProject(project) && isProjectOnHost(project, activeHostId),
+      ),
+    [activeHostId, openProjects],
   );
   const activeProjectId = useIdeStore((s) => s.activeProjectId);
   // The strip belongs to the Code view; the Chats and Bots views have
@@ -153,11 +161,6 @@ export const ProjectTabs = () => {
   const updateProject = useIdeStore((s) => s.updateProject);
   const chats = useIdeStore((s) => s.chats);
   const hosts = useIdeStore((s) => s.hosts);
-  const sshHosts = useHostChoices();
-  const hostLabels = useMemo(
-    () => new Map(sshHosts.map((host) => [host.id, host.label])),
-    [sshHosts],
-  );
   const {
     awaitingAnswer: awaitingAnswerProjectIds,
     completed: completedProjectIds,
@@ -291,10 +294,7 @@ export const ProjectTabs = () => {
           completed,
           hostId: project.hostId,
           id: project.id,
-          // A project on an SSH host says which.
-          label: project.hostId
-            ? `${project.name} · ${hostLabels.get(project.hostId) ?? project.hostId}`
-            : project.name,
+          label: project.name,
           leading,
           path: project.path,
           sparklesPalette:
@@ -315,7 +315,6 @@ export const ProjectTabs = () => {
       projects,
       runningProjectIds,
       hosts,
-      hostLabels,
     ],
   );
 

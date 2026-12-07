@@ -99,6 +99,26 @@ const SENT = [
   ["windowClose", [], ["invoke", "window:close"]],
   ["pickProjectDirectory", [], ["invoke", "projects:pick-directory"]],
   ["loadState", [], ["invoke", "state:load"]],
+  ["relayGetAccount", [], ["invoke", "relay:get-account"]],
+  ["relayLogin", [payload], ["invoke", "relay:login", payload]],
+  ["relayLogout", [], ["invoke", "relay:logout"]],
+  ["relayListMachines", [], ["invoke", "relay:list-machines"]],
+  [
+    "relayEnableThisMachine",
+    [payload],
+    ["invoke", "relay:enable-this-machine", payload],
+  ],
+  ["relayDisableThisMachine", [], ["invoke", "relay:disable-this-machine"]],
+  [
+    "relayRenameMachine",
+    ["m1", "Box"],
+    ["invoke", "relay:rename-machine", { machineId: "m1", name: "Box" }],
+  ],
+  [
+    "relayDeleteMachine",
+    ["m1"],
+    ["invoke", "relay:delete-machine", { machineId: "m1" }],
+  ],
   ["pairHostWithCode", [payload], ["invoke", "hosts:pair-with-code", payload]],
   [
     "cancelHostPairing",

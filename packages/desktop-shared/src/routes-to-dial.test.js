@@ -146,12 +146,12 @@ test.each([
   [
     "an SSH route with no target",
     { hostId: "h", routes: [{ id: "a", kind: "ssh", target: " " }] },
-    "Each route needs an SSH target or paired HTTPS origin.",
+    "Each route needs an SSH target, relay machine, or paired HTTPS origin.",
   ],
   [
     "an SSH route named by its Settings id",
     { hostId: "h", routes: [{ id: "a", kind: "ssh", sshHostId: "a" }] },
-    "Each route needs an SSH target or paired HTTPS origin.",
+    "Each route needs an SSH target, relay machine, or paired HTTPS origin.",
   ],
   [
     "an HTTPS route with no credential",
@@ -159,7 +159,7 @@ test.each([
       hostId: "h",
       routes: [{ id: "a", kind: "https", origin: "https://x.example" }],
     },
-    "Each route needs an SSH target or paired HTTPS origin.",
+    "Each route needs an SSH target, relay machine, or paired HTTPS origin.",
   ],
   [
     "repeated route ids",

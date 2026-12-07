@@ -461,7 +461,8 @@ Commands:
   status      Whether a host is running (exit 3 if not)
   stop        Stop the running host
   version     The runtime's version and update contract
-  remote      Remote access: status, on [--tailscale | --cloudflare --origin url], off, check
+  login       Sign in and connect this host to Dream Relay [--relay url] [--name name]
+  remote      Remote access: status, on, off, check
   pair        A pairing code [--scopes view,operate,manage] [--name name]
               (--app and the token flags: a code an app exchanges for a token)
   devices     Paired devices; revoke <id> ends one
@@ -517,6 +518,7 @@ export async function runDaemonCli(
         origins: { type: "string" },
         reach: { type: "string" },
         // Remote access commands (remote-cli.js).
+        relay: { type: "string" },
         "https-port": { type: "string" },
         json: { type: "boolean" },
         name: { type: "string" },

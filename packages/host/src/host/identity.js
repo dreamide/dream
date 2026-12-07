@@ -197,6 +197,15 @@ export function loadHostIdentity(dataDirectory) {
   return readPublished(file);
 }
 
+/** Returns the host's validated Ed25519 private key PEM; never leaves the host process. */
+export function readHostPrivateKeyPem(dataDirectory) {
+  const file = path.join(path.resolve(dataDirectory), HOST_IDENTITY_FILE);
+  const text = readFileSync(file, "utf8");
+  parseIdentity(file, text);
+  const { privateKey } = JSON.parse(text);
+  return String(privateKey);
+}
+
 /** Capture the validated private key once; it never leaves the host process. */
 export function createHostProofSigner(dataDirectory) {
   const file = path.join(path.resolve(dataDirectory), HOST_IDENTITY_FILE);

@@ -64,6 +64,7 @@ import type {
   ProviderSkillScope,
   ProviderSkillsResponse,
 } from "@dream/protocol/types/providers.js";
+import type { RemoteAccessStatus } from "@dream/protocol/types/remote-access.js";
 import type {
   TerminalDataEvent,
   TerminalOutputAcknowledgment,
@@ -402,6 +403,15 @@ export type HostRoute =
   | { id: string; kind: "local" }
   /** An SSH host from Settings, by its id there. */
   | { id: string; kind: "ssh"; sshHostId: string }
+  /** Outbound E2EE Dream Relay route. */
+  | {
+      id: string;
+      kind: "relay";
+      relayUrl: string;
+      machineId: string;
+      publicKey?: string | null;
+      fingerprint?: string | null;
+    }
   /** Native desktop route; its opaque credential reference contains no secret. */
   | { id: string; kind: "https"; origin: string; credentialId: string }
   /**
@@ -418,7 +428,40 @@ export type HostRoute =
  */
 export type DialRoute =
   | { id: string; kind: "ssh"; target: string }
+  | {
+      id: string;
+      kind: "relay";
+      relayUrl: string;
+      machineId: string;
+      publicKey?: string | null;
+      fingerprint?: string | null;
+    }
   | { id: string; kind: "https"; origin: string; credentialId: string };
+
+export interface RelayUserInfo {
+  id: string;
+  email: string;
+  name: string;
+}
+
+export interface RelayAccountState {
+  signedIn: boolean;
+  relayUrl: string;
+  user: RelayUserInfo | null;
+}
+
+export interface RelayMachineInfo {
+  id: string;
+  userId: string;
+  name: string;
+  platform: string;
+  publicKey: string;
+  fingerprint: string;
+  version: string | null;
+  lastSeenAt: string;
+  createdAt: string;
+  online: boolean;
+}
 
 /** Connecting one connection id: its routes to dial and its pinned host. */
 export interface HostConnectRequest {
@@ -799,6 +842,28 @@ export interface DesktopApi {
   getHostState: (hostId: string) => Promise<HostConnectionState>;
   /** Forwards an SSH host's port here; resolves with the local port. */
   forwardHostPort: (hostId: string, port: number) => Promise<number>;
+  relayGetAccount?: () => Promise<RelayAccountState>;
+  relayLogin?: (payload: {
+    relayUrl?: string;
+    email: string;
+    password: string;
+    mode?: "login" | "register";
+    name?: string;
+  }) => Promise<RelayAccountState>;
+  relayLogout?: () => Promise<RelayAccountState>;
+  relayListMachines?: () => Promise<{
+    relayUrl: string;
+    machines: RelayMachineInfo[];
+  }>;
+  relayEnableThisMachine?: (payload?: {
+    name?: string;
+  }) => Promise<RemoteAccessStatus>;
+  relayDisableThisMachine?: () => Promise<RemoteAccessStatus>;
+  relayRenameMachine?: (
+    machineId: string,
+    name: string,
+  ) => Promise<RelayMachineInfo>;
+  relayDeleteMachine?: (machineId: string) => Promise<boolean>;
   onHostStatus: (listener: (event: HostStatusEvent) => void) => () => void;
   /** ssh asks something (a password, a 2FA code, an unknown host key). */
   onHostPrompt: (listener: (event: HostPromptEvent) => void) => () => void;

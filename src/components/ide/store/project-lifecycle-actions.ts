@@ -2,6 +2,11 @@ import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import { LOCAL_HOST_ID } from "@/lib/host-routing";
 import type { ProjectConfig, ProjectWorktreeInfo } from "@/types/ide";
 import { chatTurnOutcomes } from "../chat-turn-outcome";
+import {
+  lastUsedOrdinaryProject,
+  shownBotProject,
+  shownStandaloneChatProject,
+} from "../project-kind";
 import { createHostReach, type HostReach } from "./host-reach";
 import type { IdeStoreGet, IdeStoreSet } from "./ide-store-types";
 import { commitWorkspaceRemoval } from "./project-runtime-state";
@@ -16,6 +21,8 @@ import * as workspace from "./workspace-document";
 export interface ProjectLifecycleActions {
   setProjects: (projects: ProjectConfig[]) => void;
   setActiveProjectId: (id: string | null) => void;
+  /** Switches the Machine Switcher to `hostId` and restores its last project. */
+  setActiveHostId: (hostId: string) => void;
   revealChat: (
     chatId: string,
     intent: workspace.ChatReveal,
@@ -79,7 +86,23 @@ export const createProjectLifecycleActions = (
   setActiveProjectId: (id: string | null) => {
     set((state) => {
       const next = workspace.activateProject(state, id);
-      return next.activeProjectId === state.activeProjectId ? state : next;
+      const activeProject = next.activeProjectId
+        ? next.projects.find((item) => item.id === next.activeProjectId)
+        : null;
+      const nextHostId = activeProject
+        ? getProjectHostId(activeProject)
+        : state.activeHostId;
+      const hostChanged = nextHostId !== state.activeHostId;
+      const projectChanged = next.activeProjectId !== state.activeProjectId;
+      if (!projectChanged && !hostChanged) return state;
+      return {
+        ...next,
+        activeHostId: nextHostId,
+        lastActiveProjectIdByHost: {
+          ...state.lastActiveProjectIdByHost,
+          [nextHostId]: next.activeProjectId,
+        },
+      };
     });
     // Chats that finished while the user was elsewhere lose their mark
     // once their project is in front.
@@ -90,6 +113,50 @@ export const createProjectLifecycleActions = (
           .filter((chat) => chat.projectId === activeProjectId)
           .map((chat) => chat.id),
       );
+  },
+
+  setActiveHostId: (hostId: string) => {
+    const nextHostId = hostId || LOCAL_HOST_ID;
+    set((state) => {
+      if (state.activeHostId === nextHostId) return state;
+      const rememberedByHost = {
+        ...state.lastActiveProjectIdByHost,
+        [state.activeHostId]: state.activeProjectId,
+      };
+      const rememberedId = rememberedByHost[nextHostId] ?? null;
+      const remembered =
+        rememberedId !== null
+          ? state.projects.find(
+              (project) =>
+                project.id === rememberedId &&
+                getProjectHostId(project) === nextHostId,
+            )
+          : null;
+      const restored =
+        remembered ??
+        lastUsedOrdinaryProject(state.projects, nextHostId) ??
+        shownStandaloneChatProject(state.projects, null, nextHostId) ??
+        shownBotProject(state.projects, null, nextHostId) ??
+        null;
+      const next = workspace.activateProject(state, restored?.id ?? null);
+      return {
+        ...next,
+        activeHostId: nextHostId,
+        lastActiveProjectIdByHost: {
+          ...rememberedByHost,
+          [nextHostId]: next.activeProjectId,
+        },
+      };
+    });
+    if (nextHostId !== LOCAL_HOST_ID) {
+      const runtime = get().hosts[nextHostId];
+      if (
+        !runtime ||
+        (runtime.state !== "connected" && runtime.state !== "connecting")
+      ) {
+        void get().connectHost(nextHostId);
+      }
+    }
   },
 
   revealChat: async (chatId, intent) => {
@@ -109,6 +176,13 @@ export const createProjectLifecycleActions = (
       busyStandaloneProjectIds(state),
     );
     void commitWorkspaceRemoval(set, terminals, removal);
+    set((current) => ({
+      activeHostId: hostId,
+      lastActiveProjectIdByHost: {
+        ...current.lastActiveProjectIdByHost,
+        [hostId]: target.project.id,
+      },
+    }));
     if (
       intent === "standalone" ||
       (intent === "search" && target.project.standalone)
