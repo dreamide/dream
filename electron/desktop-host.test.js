@@ -1,6 +1,8 @@
 // The desktop's home host end to end: real detached hosts on a temporary
 // desktop data directory, attached through the edge listener.
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import {
@@ -9,6 +11,7 @@ import {
   getRunDirectory,
   HOST_VERSION,
   hostOptionFlags,
+  loadHostIdentity,
   probeDaemon,
   stopRunningDaemon,
 } from "@dream/host";
@@ -18,7 +21,10 @@ import {
   readStateLockRecord,
   stateLockPaths,
 } from "@dream/host/storage";
-import { HOST_PROTOCOL_VERSION } from "@dream/protocol/host-protocol.js";
+import {
+  HOST_PROTOCOL_VERSION,
+  SUPPORTED_HOST_PROTOCOLS,
+} from "@dream/protocol/host-protocol.js";
 import { afterAll, afterEach, expect, test } from "vitest";
 import {
   childHostHome,
@@ -230,4 +236,190 @@ test("a host that cannot start falls back to a host in this process", async () =
     "no host",
   );
   expect(strict.mode).toBe("detached");
+});
+
+test("a leftover desktop host on an older protocol is found and replaced", {
+  timeout: 120_000,
+}, async () => {
+  const olderProtocol = HOST_PROTOCOL_VERSION - 1;
+  const olderRun = getRunDirectory(
+    childHostHome(stateDatabasePath),
+    olderProtocol,
+  );
+  mkdirSync(olderRun, { recursive: true });
+  const token = "older-protocol-token";
+  // Run the older-protocol host in a child process so stopRunningDaemon
+  // exercises its real shutdown request and process-exit wait.
+  const script = `
+    import { writeFileSync } from "node:fs";
+    import http from "node:http";
+    import path from "node:path";
+    import { acquireStateLock } from "@dream/host/storage";
+    const [dbPath, runDir, token, protocolStr, appVersion] = process.argv.slice(1);
+    const protocol = Number(protocolStr);
+    const release = acquireStateLock(dbPath, {
+      kind: "desktop",
+      details: { owner: "desktop", runDirectory: runDir },
+    });
+    const server = http.createServer((req, res) => {
+      if (req.headers["x-dream-api-token"] !== token) {
+        res.writeHead(401);
+        res.end();
+        return;
+      }
+      if (req.method === "GET" && req.url === "/api/host-info") {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify({
+          hostProtocolVersion: protocol,
+          pid: process.pid,
+          version: appVersion,
+        }));
+        return;
+      }
+      if (req.method === "POST" && req.url === "/api/host/shutdown") {
+        res.writeHead(200);
+        res.end();
+        server.close(() => {
+          release();
+          process.exit(0);
+        });
+        return;
+      }
+      res.writeHead(404);
+      res.end();
+    });
+    server.listen(0, "127.0.0.1", () => {
+      const { port } = server.address();
+      writeFileSync(
+        path.join(runDir, "host.json"),
+        JSON.stringify({
+          hostProtocolVersion: protocol,
+          owner: "desktop",
+          pid: process.pid,
+          port,
+          token,
+          version: appVersion,
+        }),
+      );
+      process.stdout.write("ready\\n");
+    });
+  `;
+  const child = spawn(
+    process.execPath,
+    [
+      "--input-type=module",
+      "-e",
+      script,
+      stateDatabasePath,
+      olderRun,
+      token,
+      String(olderProtocol),
+      version,
+    ],
+    { cwd: process.cwd(), stdio: ["ignore", "pipe", "pipe"] },
+  );
+  const exited = new Promise((resolve) => child.once("exit", resolve));
+  try {
+    await new Promise((resolve, reject) => {
+      let err = "";
+      child.stderr.on("data", (chunk) => {
+        err += chunk.toString();
+      });
+      child.stdout.on("data", (chunk) => {
+        if (chunk.toString().includes("ready")) resolve();
+      });
+      child.once("exit", (code) =>
+        reject(new Error(`older host exited early (${code}): ${err}`)),
+      );
+    });
+
+    // Default probeDaemon still requires the current protocol; protocolVersion: null finds it.
+    expect(await probeDaemon(olderRun)).toBeNull();
+    expect((await probeDaemon(olderRun, { protocolVersion: null }))?.pid).toBe(
+      child.pid,
+    );
+    expect(await running()).toMatchObject({
+      owner: "desktop",
+      record: { hostProtocolVersion: olderProtocol, pid: child.pid },
+      runDirectory: olderRun,
+    });
+
+    // Even with matching appVersion and replaceDesktopHost: false, a desktop
+    // host on an older protocol is stopped and replaced.
+    const edge = attach({ appVersion: version, replaceDesktopHost: false });
+    const info = await listen(edge);
+    expect(info.pid).not.toBe(child.pid);
+    expect(info.hostProtocolVersion).toBe(HOST_PROTOCOL_VERSION);
+    expect(await exited).toBe(0);
+
+    await edge.close();
+  } finally {
+    if (child.exitCode === null) child.kill();
+    rmSync(olderRun, { force: true, recursive: true });
+  }
+});
+
+test("a user host on a supported older protocol is attached to and left running", async () => {
+  const olderProtocol = SUPPORTED_HOST_PROTOCOLS.min;
+  const olderUserRun = getRunDirectory(userHome, olderProtocol);
+  mkdirSync(olderUserRun, { recursive: true });
+  const identity = loadHostIdentity(dataDirectory);
+  const token = "user-older-protocol-token";
+  const server = http.createServer((req, res) => {
+    if (req.headers[API_SESSION_TOKEN_HEADER] !== token) {
+      res.writeHead(401);
+      res.end();
+      return;
+    }
+    if (req.method === "GET" && req.url === "/api/host-info") {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(
+        JSON.stringify({
+          capabilities: ["terminal-discovery"],
+          fingerprint: identity.fingerprint,
+          hostId: identity.hostId,
+          hostProtocolVersion: olderProtocol,
+          pid: process.pid,
+          publicKey: identity.publicKey,
+          version: "0.38.0",
+        }),
+      );
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address();
+  const release = acquireStateLock(stateDatabasePath, {
+    details: { owner: "user", runDirectory: olderUserRun },
+    kind: "daemon",
+  });
+  writeFileSync(
+    path.join(olderUserRun, "host.json"),
+    JSON.stringify({
+      fingerprint: identity.fingerprint,
+      hostId: identity.hostId,
+      hostProtocolVersion: olderProtocol,
+      owner: "user",
+      pid: process.pid,
+      port,
+      token,
+      version: "0.38.0",
+    }),
+  );
+  try {
+    const edge = attach({ appVersion: "999.0.0", replaceDesktopHost: true });
+    const info = await listen(edge);
+    expect(info.pid).toBe(process.pid);
+    expect(info.hostProtocolVersion).toBe(olderProtocol);
+    await edge.close();
+    expect(
+      (await probeDaemon(olderUserRun, { protocolVersion: null }))?.pid,
+    ).toBe(process.pid);
+  } finally {
+    release();
+    await new Promise((resolve) => server.close(resolve));
+    rmSync(olderUserRun, { force: true, recursive: true });
+  }
 });

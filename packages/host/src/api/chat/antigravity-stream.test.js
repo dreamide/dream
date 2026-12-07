@@ -1,5 +1,6 @@
 import { EventEmitter } from "node:events";
 import { promises as fs } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -804,6 +805,561 @@ describe("streamAntigravityResponse", () => {
         projectPath: "D:/project",
       }),
     ).rejects.toThrow(/Unsupported model/);
+  });
+
+  it("streams subsequent updates from transcript_full.jsonl while a schedule step blocks stream-json and deduplicates replay", async () => {
+    const tempCliDir = await fs.mkdtemp(
+      path.join(os.tmpdir(), "dream-agy-transcript-"),
+    );
+    const previousCliDir = process.env.ANTIGRAVITY_CLI_DIR;
+    process.env.ANTIGRAVITY_CLI_DIR = tempCliDir;
+
+    try {
+      const conversationId = "conv-schedule-blocked";
+      const logsDir = path.join(
+        tempCliDir,
+        "brain",
+        conversationId,
+        ".system_generated",
+        "logs",
+      );
+      await fs.mkdir(logsDir, { recursive: true });
+      const transcriptPath = path.join(logsDir, "transcript_full.jsonl");
+
+      // Prior turn history plus the active schedule step.
+      const initialEntries = [
+        {
+          content: "old user prompt",
+          step_index: 0,
+          status: "DONE",
+          type: "USER_INPUT",
+        },
+        {
+          content: "old assistant reply that must not replay",
+          step_index: 1,
+          status: "DONE",
+          type: "PLANNER_RESPONSE",
+        },
+        {
+          step_index: 77,
+          status: "DONE",
+          tool_calls: [
+            {
+              args: { CronExpression: "*/5 * * * *", Prompt: "Check status" },
+              name: "schedule",
+            },
+          ],
+          type: "PLANNER_RESPONSE",
+        },
+        {
+          content:
+            "Created At: 2026-12-07T14:55:16-08:00\nTool is running as a background task",
+          step_index: 78,
+          status: "RUNNING",
+          type: "GENERIC",
+        },
+      ];
+      await fs.writeFile(
+        transcriptPath,
+        `${initialEntries.map((entry) => JSON.stringify(entry)).join("\n")}\n`,
+        "utf8",
+      );
+
+      const { streamAntigravityResponse } = await import(
+        "./antigravity-stream.js"
+      );
+
+      const response = await streamAntigravityResponse({
+        messages: [
+          {
+            id: "u1",
+            parts: [{ text: "Monitor progress", type: "text" }],
+            role: "user",
+          },
+        ],
+        model: "gemini-4-neon-high",
+        permissionMode: "full-access",
+        projectPath: "D:/project",
+        resumeSessionId: conversationId,
+        transcriptPollIntervalMs: 15,
+      });
+
+      // Read SSE chunks live while the child process stays open.
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      const received = [];
+      let sseBuffer = "";
+      const pump = (async () => {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          sseBuffer += decoder.decode(value, { stream: true });
+          const lines = sseBuffer.split("\n");
+          sseBuffer = lines.pop() ?? "";
+          for (const line of lines) {
+            if (line.startsWith("data: ") && line !== "data: [DONE]") {
+              received.push(JSON.parse(line.slice(6)));
+            }
+          }
+        }
+      })();
+
+      const waitForChunk = async (predicate, timeoutMs = 2000) => {
+        const deadline = Date.now() + timeoutMs;
+        while (Date.now() < deadline) {
+          if (received.some(predicate)) return;
+          await new Promise((resolve) => setTimeout(resolve, 15));
+        }
+        throw new Error("Timed out waiting for streamed chunk");
+      };
+
+      await new Promise((resolve) => setTimeout(resolve, 10));
+
+      // stream-json emits init and blocks at step 78 (ACTIVE schedule).
+      fakeChild.stdout.write(
+        `${JSON.stringify({ conversation_id: conversationId, event: "init" })}\n`,
+      );
+      fakeChild.stdout.write(
+        `${JSON.stringify({
+          event: "step_update",
+          step_update: {
+            conversation_id: conversationId,
+            state: "ACTIVE",
+            step_index: 78,
+            step_type: "tool",
+            tool_info: {
+              parameters: {
+                CronExpression: "*/5 * * * *",
+                Prompt: "Check status",
+              },
+              tool_name: "schedule",
+            },
+            tool_name: "schedule",
+          },
+        })}\n`,
+      );
+
+      // Append step 79 and a cron iteration (steps 80-84) to the on-disk transcript
+      // while stream-json stays completely silent on step 78.
+      const liveEntries = [
+        {
+          content: "Monitoring started.",
+          step_index: 79,
+          status: "DONE",
+          type: "PLANNER_RESPONSE",
+        },
+        {
+          content: "<SYSTEM_MESSAGE>cron tick 1</SYSTEM_MESSAGE>",
+          step_index: 80,
+          status: "DONE",
+          type: "SYSTEM_MESSAGE",
+        },
+        {
+          step_index: 81,
+          status: "DONE",
+          tool_calls: [
+            { args: { CommandLine: "nvidia-smi" }, name: "run_command" },
+            { args: { Path: "d:\\jav\\state.json" }, name: "read_file" },
+          ],
+          type: "PLANNER_RESPONSE",
+        },
+        {
+          content:
+            "Created At: 2026-12-07T14:58:04-08:00\nCompleted At: 2026-12-07T14:58:05-08:00\nGPU 42%",
+          step_index: 82,
+          status: "DONE",
+          type: "GENERIC",
+        },
+        {
+          content:
+            'Created At: 2026-12-07T14:58:04-08:00\nCompleted At: 2026-12-07T14:58:05-08:00\n{"status":"processing"}',
+          step_index: 83,
+          status: "DONE",
+          type: "GENERIC",
+        },
+        {
+          content: "Status Update: 50% complete.",
+          step_index: 84,
+          status: "DONE",
+          type: "PLANNER_RESPONSE",
+        },
+      ];
+      await fs.appendFile(
+        transcriptPath,
+        `${liveEntries.map((entry) => JSON.stringify(entry)).join("\n")}\n`,
+        "utf8",
+      );
+
+      // Verify updates arrive LIVE before step 78 completes.
+      await waitForChunk(
+        (chunk) =>
+          chunk.type === "text-delta" &&
+          chunk.delta.includes("Status Update: 50% complete."),
+      );
+
+      // Now stream-json finally unblocks and replays steps 78..84.
+      for (const replay of [
+        {
+          event: "step_update",
+          step_update: {
+            conversation_id: conversationId,
+            state: "DONE",
+            step_index: 78,
+            step_type: "tool",
+            tool_info: { output: "Schedule completed", tool_name: "schedule" },
+            tool_name: "schedule",
+          },
+        },
+        {
+          event: "step_update",
+          step_update: {
+            conversation_id: conversationId,
+            state: "DONE",
+            step_index: 79,
+            step_type: "agent_response",
+            text_delta: "Monitoring started.",
+          },
+        },
+        {
+          event: "step_update",
+          step_update: {
+            conversation_id: conversationId,
+            state: "ACTIVE",
+            step_index: 82,
+            step_type: "tool",
+            tool_info: {
+              parameters: { CommandLine: "nvidia-smi" },
+              tool_name: "run_command",
+            },
+            tool_name: "run_command",
+          },
+        },
+        {
+          event: "step_update",
+          step_update: {
+            conversation_id: conversationId,
+            state: "DONE",
+            step_index: 82,
+            step_type: "tool",
+            tool_info: { output: "GPU 42%", tool_name: "run_command" },
+            tool_name: "run_command",
+          },
+        },
+        {
+          event: "step_update",
+          step_update: {
+            conversation_id: conversationId,
+            state: "DONE",
+            step_index: 84,
+            step_type: "agent_response",
+            text_delta: "Status Update: 50% complete.",
+          },
+        },
+        {
+          event: "result",
+          result: {
+            conversation_id: conversationId,
+            response: "Monitoring started.\nStatus Update: 50% complete.",
+            status: "SUCCESS",
+            usage: {
+              cache_read_tokens: 100,
+              input_tokens: 200,
+              output_tokens: 50,
+            },
+          },
+        },
+      ]) {
+        fakeChild.stdout.write(`${JSON.stringify(replay)}\n`);
+      }
+
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      fakeChild.emit("close", 0);
+      await pump;
+
+      const textCombined = received
+        .filter((chunk) => chunk.type === "text-delta")
+        .map((chunk) => chunk.delta)
+        .join("");
+      expect(textCombined).not.toContain("old assistant reply");
+      expect(textCombined.match(/Monitoring started\./g)).toHaveLength(1);
+      expect(textCombined.match(/Status Update: 50% complete\./g)).toHaveLength(
+        1,
+      );
+
+      const step82Outputs = received.filter(
+        (chunk) =>
+          chunk.type === "tool-output-available" &&
+          chunk.toolCallId === "antigravity-step-82",
+      );
+      expect(step82Outputs).toHaveLength(1);
+      expect(step82Outputs[0].output).toBe("GPU 42%");
+
+      const step83Inputs = received.filter(
+        (chunk) =>
+          chunk.type === "tool-input-available" &&
+          chunk.toolCallId === "antigravity-step-83",
+      );
+      expect(step83Inputs).toHaveLength(1);
+      expect(step83Inputs[0].input).toMatchObject({
+        filePath: "d:\\jav\\state.json",
+        path: "d:\\jav\\state.json",
+      });
+
+      const step78Output = received.find(
+        (chunk) =>
+          chunk.type === "tool-output-available" &&
+          chunk.toolCallId === "antigravity-step-78",
+      );
+      expect(step78Output?.output).toBe("Schedule completed");
+    } finally {
+      if (previousCliDir === undefined) {
+        delete process.env.ANTIGRAVITY_CLI_DIR;
+      } else {
+        process.env.ANTIGRAVITY_CLI_DIR = previousCliDir;
+      }
+      await fs.rm(tempCliDir, { force: true, recursive: true });
+    }
+  });
+
+  it("falls back to compact transcript.jsonl, parses JSON-encoded args, reports tool errors, and completes nested running tasks", async () => {
+    const tempCliDir = await fs.mkdtemp(
+      path.join(os.tmpdir(), "dream-agy-compact-"),
+    );
+    const previousCliDir = process.env.ANTIGRAVITY_CLI_DIR;
+    process.env.ANTIGRAVITY_CLI_DIR = tempCliDir;
+
+    try {
+      const conversationId = "conv-compact-nested";
+      const logsDir = path.join(
+        tempCliDir,
+        "brain",
+        conversationId,
+        ".system_generated",
+        "logs",
+      );
+      await fs.mkdir(logsDir, { recursive: true });
+      const compactPath = path.join(logsDir, "transcript.jsonl");
+
+      const entries = [
+        {
+          step_index: 1,
+          status: "DONE",
+          tool_calls: [
+            { args: { CommandLine: '"sleep 10"' }, name: "run_command" },
+          ],
+          type: "PLANNER_RESPONSE",
+        },
+        {
+          content: "Created At: 2026-12-07T15:00:00-08:00\nRunning in bg",
+          step_index: 2,
+          status: "RUNNING",
+          type: "GENERIC",
+        },
+        {
+          content: "Checking helper and launching nested task.",
+          step_index: 3,
+          status: "DONE",
+          thinking: "Need to inspect missing file and spawn nested bg job.",
+          tool_calls: [
+            { args: { Path: '"missing.txt"' }, name: "read_file" },
+            { args: { CommandLine: '"echo nested"' }, name: "run_command" },
+          ],
+          type: "PLANNER_RESPONSE",
+        },
+        {
+          content:
+            "Created At: 2026-12-07T15:00:01-08:00\nCompleted At: 2026-12-07T15:00:01-08:00\nEncountered error in step execution: file does not exist",
+          error: "file does not exist",
+          step_index: 4,
+          status: "ERROR",
+          type: "GENERIC",
+        },
+        {
+          content:
+            "Created At: 2026-12-07T15:00:01-08:00\nTool is running as a background task",
+          step_index: 5,
+          status: "RUNNING",
+          type: "GENERIC",
+        },
+      ];
+      await fs.writeFile(
+        compactPath,
+        `${entries.map((entry) => JSON.stringify(entry)).join("\n")}\n`,
+        "utf8",
+      );
+
+      const { streamAntigravityResponse } = await import(
+        "./antigravity-stream.js"
+      );
+
+      const response = await streamAntigravityResponse({
+        messages: [
+          {
+            id: "u1",
+            parts: [{ text: "Run background job", type: "text" }],
+            role: "user",
+          },
+        ],
+        model: "gemini-4-carbon-low",
+        permissionMode: "full-access",
+        projectPath: "D:/project",
+        transcriptPollIntervalMs: 15,
+      });
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      const received = [];
+      let sseBuffer = "";
+      const pump = (async () => {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          sseBuffer += decoder.decode(value, { stream: true });
+          const lines = sseBuffer.split("\n");
+          sseBuffer = lines.pop() ?? "";
+          for (const line of lines) {
+            if (line.startsWith("data: ") && line !== "data: [DONE]") {
+              received.push(JSON.parse(line.slice(6)));
+            }
+          }
+        }
+      })();
+
+      const waitForChunk = async (predicate, timeoutMs = 2000) => {
+        const deadline = Date.now() + timeoutMs;
+        while (Date.now() < deadline) {
+          if (received.some(predicate)) return;
+          await new Promise((resolve) => setTimeout(resolve, 15));
+        }
+        throw new Error("Timed out waiting for streamed chunk");
+      };
+
+      await new Promise((resolve) => setTimeout(resolve, 10));
+
+      fakeChild.stdout.write(
+        `${JSON.stringify({ conversation_id: conversationId, event: "init" })}\n`,
+      );
+      fakeChild.stdout.write(
+        `${JSON.stringify({
+          event: "step_update",
+          step_update: {
+            conversation_id: conversationId,
+            state: "ACTIVE",
+            step_index: 2,
+            step_type: "tool",
+            tool_info: {
+              parameters: { CommandLine: "sleep 10" },
+              tool_name: "run_command",
+            },
+            tool_name: "run_command",
+          },
+        })}\n`,
+      );
+
+      // Wait until step 4 error and step 5 start are streamed from compact transcript.
+      await waitForChunk(
+        (chunk) =>
+          chunk.type === "tool-output-error" &&
+          chunk.toolCallId === "antigravity-step-4",
+      );
+      await waitForChunk(
+        (chunk) =>
+          chunk.type === "tool-input-available" &&
+          chunk.toolCallId === "antigravity-step-5",
+      );
+
+      // Now stream-json finishes step 2 and later completes nested step 5.
+      for (const replay of [
+        {
+          event: "step_update",
+          step_update: {
+            conversation_id: conversationId,
+            state: "DONE",
+            step_index: 2,
+            step_type: "tool",
+            tool_info: { output: "slept", tool_name: "run_command" },
+            tool_name: "run_command",
+          },
+        },
+        {
+          event: "step_update",
+          step_update: {
+            conversation_id: conversationId,
+            state: "DONE",
+            step_index: 5,
+            step_type: "tool",
+            tool_info: { output: "nested", tool_name: "run_command" },
+            tool_name: "run_command",
+          },
+        },
+        {
+          event: "result",
+          result: { conversation_id: conversationId, status: "SUCCESS" },
+        },
+      ]) {
+        fakeChild.stdout.write(`${JSON.stringify(replay)}\n`);
+      }
+
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      fakeChild.emit("close", 0);
+      await pump;
+
+      const reasoning = received
+        .filter((chunk) => chunk.type === "reasoning-delta")
+        .map((chunk) => chunk.delta)
+        .join("");
+      expect(reasoning).toContain("Need to inspect missing file");
+
+      const step4Input = received.find(
+        (chunk) =>
+          chunk.type === "tool-input-available" &&
+          chunk.toolCallId === "antigravity-step-4",
+      );
+      expect(step4Input?.input).toMatchObject({
+        filePath: "missing.txt",
+        path: "missing.txt",
+      });
+
+      const step4Error = received.find(
+        (chunk) =>
+          chunk.type === "tool-output-error" &&
+          chunk.toolCallId === "antigravity-step-4",
+      );
+      expect(step4Error?.errorText).toBe("file does not exist");
+
+      const step5Input = received.find(
+        (chunk) =>
+          chunk.type === "tool-input-available" &&
+          chunk.toolCallId === "antigravity-step-5",
+      );
+      expect(step5Input?.input).toMatchObject({ command: "echo nested" });
+
+      const step5Output = received.find(
+        (chunk) =>
+          chunk.type === "tool-output-available" &&
+          chunk.toolCallId === "antigravity-step-5",
+      );
+      expect(step5Output?.output).toBe("nested");
+    } finally {
+      if (previousCliDir === undefined) {
+        delete process.env.ANTIGRAVITY_CLI_DIR;
+      } else {
+        process.env.ANTIGRAVITY_CLI_DIR = previousCliDir;
+      }
+      await fs.rm(tempCliDir, { force: true, recursive: true });
+    }
+  });
+});
+
+describe("resolveAntigravityTranscriptPaths", () => {
+  it("rejects path traversal conversation IDs", async () => {
+    const { resolveAntigravityTranscriptPaths } = await import(
+      "./antigravity-transcript.js"
+    );
+    expect(resolveAntigravityTranscriptPaths("../escape")).toBeNull();
+    expect(resolveAntigravityTranscriptPaths("a/b")).toBeNull();
+    expect(resolveAntigravityTranscriptPaths("a\\b")).toBeNull();
+    expect(resolveAntigravityTranscriptPaths("")).toBeNull();
   });
 });
 

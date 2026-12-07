@@ -89,10 +89,18 @@ const readAppVersion = () => {
 };
 
 /**
- * The running daemon for this protocol version, verified by asking it, or
- * null. A record whose process is gone or that does not answer is ignored.
+ * The running daemon at `runDirectory`, verified by asking it, or null. A
+ * record whose process is gone or that does not answer is ignored. By default
+ * requires this runtime's own protocol version; pass `{ protocolVersion: null }`
+ * to accept a daemon speaking another protocol (still verified against its
+ * record's PID and protocol version).
+ * @param {string} runDirectory
+ * @param {{ protocolVersion?: number | null }} [options]
  */
-export async function probeDaemon(runDirectory) {
+export async function probeDaemon(
+  runDirectory,
+  { protocolVersion = HOST_PROTOCOL_VERSION } = {},
+) {
   const record = readHostRecord(runDirectory);
   if (!record || !isProcessAlive(record.pid)) return null;
   try {
@@ -102,11 +110,16 @@ export async function probeDaemon(runDirectory) {
     });
     if (!response.ok) return null;
     const info = await response.json();
-    // This runtime's own protocol, not hostProtocolProblem's supported
-    // range: `ensure` reuses only a daemon that speaks what it would start.
+    if (info?.pid !== record.pid) return null;
+    // This runtime's own protocol by default, not hostProtocolProblem's
+    // supported range: `ensure` reuses only a daemon that speaks what it
+    // would start. Callers inspecting or stopping a daemon from another
+    // protocol pass `protocolVersion: null`.
+    const expectedProtocol =
+      protocolVersion === null ? record.hostProtocolVersion : protocolVersion;
     if (
-      info?.hostProtocolVersion !== HOST_PROTOCOL_VERSION ||
-      info?.pid !== record.pid
+      expectedProtocol != null &&
+      info?.hostProtocolVersion !== expectedProtocol
     ) {
       return null;
     }
@@ -394,8 +407,11 @@ async function serve({ runDirectory, values, log, resolved }) {
  * only one that does not exit in time is signalled, which on Windows ends
  * it at once.
  */
-export const stopRunningDaemon = async (runDirectory) => {
-  const running = await probeDaemon(runDirectory);
+export const stopRunningDaemon = async (
+  runDirectory,
+  { protocolVersion = null } = {},
+) => {
+  const running = await probeDaemon(runDirectory, { protocolVersion });
   if (!running) return { running: false, stopped: false };
   const waitForExit = async (ms) => {
     const deadline = Date.now() + ms;

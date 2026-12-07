@@ -34,7 +34,10 @@ import {
   stopRunningDaemon,
 } from "@dream/host";
 import { isStateLockHeld, readStateLockRecord } from "@dream/host/storage";
-import { HOST_PROTOCOL_VERSION } from "@dream/protocol/host-protocol.js";
+import {
+  HOST_PROTOCOL_VERSION,
+  SUPPORTED_HOST_PROTOCOLS,
+} from "@dream/protocol/host-protocol.js";
 import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
 import {
   hostProtocolProblem,
@@ -111,6 +114,21 @@ export const registerEdgeRoutes = (
 /** The host home of the desktop's own host, beside its database. */
 export const childHostHome = (stateDatabasePath) => `${stateDatabasePath}.host`;
 
+const probeAnyProtocol = (runDirectory) =>
+  probeDaemon(runDirectory, { protocolVersion: null });
+
+const fallbackRunDirectories = (home) => {
+  const directories = [getRunDirectory(home, HOST_PROTOCOL_VERSION)];
+  for (
+    let protocol = SUPPORTED_HOST_PROTOCOLS.max;
+    protocol >= SUPPORTED_HOST_PROTOCOLS.min;
+    protocol -= 1
+  ) {
+    directories.push(getRunDirectory(home, protocol));
+  }
+  return directories;
+};
+
 /**
  * The host running on `stateDatabasePath`, found from the database alone:
  * its state lock's record names its run directory (`dream-host serve`
@@ -122,18 +140,18 @@ export const childHostHome = (stateDatabasePath) => `${stateDatabasePath}.host`;
  * (the host inside another desktop's process); otherwise with where it runs
  * and who started it.
  * @param {string} stateDatabasePath
- * @param {{ env?: NodeJS.ProcessEnv, probe?: typeof probeDaemon }} [options]
+ * @param {{ env?: NodeJS.ProcessEnv, probe?: (runDirectory: string) => Promise<any> }} [options]
  */
 export async function findRunningHost(
   stateDatabasePath,
-  { env = process.env, probe = probeDaemon } = {},
+  { env = process.env, probe = probeAnyProtocol } = {},
 ) {
   if (!isStateLockHeld(stateDatabasePath)) return null;
   const holder = readStateLockRecord(stateDatabasePath);
   const candidates = [
     holder?.runDirectory,
-    getRunDirectory(childHostHome(stateDatabasePath), HOST_PROTOCOL_VERSION),
-    getRunDirectory(path.resolve(getHostHome(env)), HOST_PROTOCOL_VERSION),
+    ...fallbackRunDirectories(childHostHome(stateDatabasePath)),
+    ...fallbackRunDirectories(path.resolve(getHostHome(env))),
   ].filter(
     (candidate, index, all) => candidate && all.indexOf(candidate) === index,
   );
@@ -233,7 +251,7 @@ function createHostAttachment({
     }
     if (checking?.key === key) return checking.promise;
     const promise = (async () => {
-      const running = await probeDaemon(runDirectory);
+      const running = await probeAnyProtocol(runDirectory);
       if (!running || JSON.stringify(running) !== key) {
         throw new Error(unavailableMessage);
       }
@@ -414,15 +432,19 @@ export function createHomeHostAttachment({
     if (found?.owner === "desktop") {
       // A desktop's own host, left by one that did not stop it (a crash, or
       // an interrupted dev run): still the desktop's to manage, and it must
-      // run this desktop's code.
+      // run this desktop's code and protocol.
       const differentVersion = Boolean(
         version && found.record.version !== version,
       );
-      if (replaceDesktopHost || differentVersion) {
+      const differentProtocol =
+        found.record.hostProtocolVersion !== HOST_PROTOCOL_VERSION;
+      if (replaceDesktopHost || differentVersion || differentProtocol) {
         log(
-          differentVersion
-            ? `Replacing the desktop's host of version ${found.record.version ?? "(unknown)"}.`
-            : `Replacing this desktop's leftover host ${found.record.pid}.`,
+          differentProtocol
+            ? `Replacing the desktop's host of protocol ${found.record.hostProtocolVersion ?? "(unknown)"}.`
+            : differentVersion
+              ? `Replacing the desktop's host of version ${found.record.version ?? "(unknown)"}.`
+              : `Replacing this desktop's leftover host ${found.record.pid}.`,
         );
         await stopDaemon(found.runDirectory);
         await startOwn();
