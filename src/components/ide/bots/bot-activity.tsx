@@ -10,11 +10,12 @@
 // stays marked as new until it leaves.
 import { CircleAlert, Pin, ShieldQuestion } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { StatusDot } from "@/components/ui/status-dot";
+import { useRefreshingRead } from "@/hooks/use-refreshing-read";
 import { apiClient, getApiErrorMessage } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import type { BotNotification, BotRun } from "@/types/ide";
@@ -156,7 +157,6 @@ const useNotifications = (bot: HostBot, active: boolean) => {
   const [error, setError] = useState<string | null>(null);
   // What was unread while this was on screen: still shown as new once read.
   const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set());
-  const latest = useRef(0);
 
   // Off screen it is neither read nor marked read: what arrives meanwhile
   // is still unread when it comes back, and new then.
@@ -164,39 +164,31 @@ const useNotifications = (bot: HostBot, active: boolean) => {
     if (!active) setFresh(new Set());
   }, [active]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `version` asks for a fresh list.
-  useEffect(() => {
-    if (!active) return;
-    const mine = ++latest.current;
-    apiClient
-      .listBotNotifications({ botId }, { hostId })
-      .then(({ notifications: list }) => {
-        if (mine !== latest.current) return;
-        setNotifications(list);
-        setError(null);
-        const unread = list.filter((item) => item.readAt === null);
-        if (unread.length === 0) return;
-        setFresh((current) => {
-          const next = new Set(current);
-          for (const item of unread) next.add(item.id);
-          return next;
-        });
-        // Seen: read for every client of the Host.
-        void markBotNotificationsRead(
-          hostId,
-          botId,
-          unread.map((item) => item.id),
-        ).catch((caught: unknown) => {
-          console.warn("[bots] Unable to mark notifications read.", caught);
-        });
-      })
-      .catch((caught) => {
-        if (mine === latest.current) setError(getApiErrorMessage(caught, ""));
+  useRefreshingRead({
+    active,
+    onError: (caught) => setError(getApiErrorMessage(caught, "")),
+    onResult: ({ notifications: list }) => {
+      setNotifications(list);
+      setError(null);
+      const unread = list.filter((item) => item.readAt === null);
+      if (unread.length === 0) return;
+      setFresh((current) => {
+        const next = new Set(current);
+        for (const item of unread) next.add(item.id);
+        return next;
       });
-    return () => {
-      latest.current += 1;
-    };
-  }, [active, botId, hostId, version]);
+      // Seen: read for every client of the Host.
+      void markBotNotificationsRead(
+        hostId,
+        botId,
+        unread.map((item) => item.id),
+      ).catch((caught: unknown) => {
+        console.warn("[bots] Unable to mark notifications read.", caught);
+      });
+    },
+    read: () => apiClient.listBotNotifications({ botId }, { hostId }),
+    refreshOn: [botId, hostId, version],
+  });
 
   return { error, fresh, notifications };
 };
@@ -210,38 +202,28 @@ const useRuns = (bot: HostBot, active: boolean) => {
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
   const [busyId, setBusyId] = useState<string | null>(null);
-  // Each read and each change takes a number; an answer older than the
-  // latest change is dropped, so a slow read never undoes a pin.
-  const latest = useRef(0);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `version` and `reload` ask for a fresh list.
+  const { invalidate } = useRefreshingRead({
+    active,
+    onError: (caught) => setError(getApiErrorMessage(caught, "")),
+    onResult: ({ runs: list }) => {
+      setRuns(list);
+      setError(null);
+    },
+    read: () => apiClient.listBotRuns({ botId }, { hostId }),
+    refreshOn: [botId, hostId, version, reload],
+  });
+
+  // A run ending sends no Bot event: while one is going, look again once
+  // the last read is done.
   useEffect(() => {
-    if (!active) return;
-    const mine = ++latest.current;
-    let timer: number | undefined;
-    apiClient
-      .listBotRuns({ botId }, { hostId })
-      .then(({ runs: list }) => {
-        if (mine !== latest.current) return;
-        setRuns(list);
-        setError(null);
-        // A run ending sends no Bot event: while one is going, look again
-        // once this read is done.
-        if (list.some((run) => LIVE.has(run.status))) {
-          timer = window.setTimeout(
-            () => setReload((value) => value + 1),
-            LIVE_REFRESH_MS,
-          );
-        }
-      })
-      .catch((caught) => {
-        if (mine === latest.current) setError(getApiErrorMessage(caught, ""));
-      });
-    return () => {
-      latest.current += 1;
-      window.clearTimeout(timer);
-    };
-  }, [active, botId, hostId, version, reload]);
+    if (!active || !runs?.some((run) => LIVE.has(run.status))) return;
+    const timer = window.setTimeout(
+      () => setReload((value) => value + 1),
+      LIVE_REFRESH_MS,
+    );
+    return () => window.clearTimeout(timer);
+  }, [active, runs]);
 
   const pin = async (run: BotRun) => {
     setBusyId(run.id);
@@ -250,7 +232,7 @@ const useRuns = (bot: HostBot, active: boolean) => {
         { id: run.id, pinned: !run.pinned },
         { hostId },
       );
-      latest.current += 1;
+      invalidate();
       setRuns(
         (current) =>
           current?.map((item) => (item.id === changed.id ? changed : item)) ??
