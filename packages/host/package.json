@@ -1,6 +1,6 @@
 {
   "name": "@dream/host",
-  "version": "0.38.0",
+  "version": "0.39.0",
   "private": true,
   "description": "The Dream Host: the process that keeps Projects, chats and runs, runs the agent CLIs, and serves the Route table, the Hub API and the host socket to its clients. A desktop runs it or attaches to it through its public entry. It imports @dream/protocol, which what ships it provides: the desktop declares it (so a packaged app carries the Protocol once), and the runtime build bundles it.",
   "type": "module",
