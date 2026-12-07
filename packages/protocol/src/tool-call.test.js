@@ -7,6 +7,7 @@ import {
   describeAgent,
   describeCommand,
   describeList,
+  describeManageTask,
   describeMcp,
   describeOrchestration,
   describeRead,
@@ -31,7 +32,7 @@ const KIND_BY_PROVIDER_TOOL_NAME = {
   // Antigravity (agy) tools, as its stream-json names them.
   antigravity: {
     edit_file: "write",
-    manage_task: null,
+    manage_task: "manageTask",
     read_file: "read",
     run_command: "command",
     search_web: "webFetch",
@@ -490,6 +491,29 @@ const cases = [
     expect: { outputText: null, taskId: "t-2" },
     name: "a task id from the output",
     part: { input: {}, output: { taskId: "t-2" } },
+  },
+  {
+    describe: describeManageTask,
+    expect: {
+      action: "status",
+      status: "RUNNING",
+      taskId: "task-157",
+    },
+    name: "Antigravity manage_task status",
+    part: {
+      input: {
+        Action: "status",
+        TaskId: "3066cc39-7d83-4bf8-86b7-4503f0e64ad6/task-157",
+      },
+      output:
+        "Task: 3066cc39-7d83-4bf8-86b7-4503f0e64ad6/task-157\nStatus: RUNNING\nLog: file:///C:/log",
+    },
+  },
+  {
+    describe: describeManageTask,
+    expect: { action: "kill", status: null, taskId: "task-5" },
+    name: "Antigravity manage_task kill",
+    part: { input: { Action: "kill", TaskId: "task-5" }, output: "" },
   },
 ];
 

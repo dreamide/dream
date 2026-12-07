@@ -11,7 +11,6 @@ import {
   getAttachmentExtensionFromMediaType,
   getAttachmentLabel,
   getMessageFileParts,
-  isImageAttachment,
   isImageFilePart,
   parseAttachmentDataUrl,
   sanitizeAttachmentFilename,
@@ -149,6 +148,7 @@ export const withTemporaryChatAttachments = async (
   try {
     signal?.throwIfAborted();
     const promptLines = ["Current turn attachments:"];
+    let wroteAny = false;
     for (const [index, part] of fileParts.entries()) {
       signal?.throwIfAborted();
       const label = getAttachmentLabel(part);
@@ -167,13 +167,16 @@ export const withTemporaryChatAttachments = async (
       const filename = sanitizeAttachmentFilename(part.filename, fallback);
       const filePath = path.join(directory, `${index + 1}-${filename}`);
       await fs.writeFile(filePath, parsed.buffer, { mode: 0o600, signal });
-      const isImage = isImageAttachment(mediaType, filePath);
+      wroteAny = true;
       promptLines.push(
-        `- ${label}${mediaType ? ` (${mediaType})` : ""}: ${filePath}${isImage ? " [also passed via --image]" : ""}`,
+        `- ${label}${mediaType ? ` (${mediaType})` : ""}: ${filePath}`,
       );
     }
     signal?.throwIfAborted();
-    return await run({ promptText: promptLines.join("\n") });
+    return await run({
+      directory: wroteAny ? directory : null,
+      promptText: promptLines.join("\n"),
+    });
   } finally {
     await fs
       .rm(directory, { force: true, recursive: true, maxRetries: 3 })

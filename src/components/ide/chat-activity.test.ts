@@ -6,6 +6,7 @@ import {
   type ChatActivityState,
   chatAcceptsMessage,
   chatIdsWaitingOnUser,
+  chatsActivityOf,
   isChatRunning,
   isChatWaitingOnUser,
   isProjectRunning,
@@ -93,4 +94,16 @@ test("the chats waiting on their user are this window's and the host's together"
     }),
     { a: true, b: true },
   );
+});
+
+test("chats' activity is the most urgent of theirs", () => {
+  const state: ChatActivityState = {
+    ...none,
+    awaitingAnswerChatIds: { w: true },
+    hostRunningChatIds: { r: "local" },
+  };
+  assert.equal(chatsActivityOf(state, []), null);
+  assert.equal(chatsActivityOf(state, ["idle"]), null);
+  assert.equal(chatsActivityOf(state, ["idle", "r"]), "running");
+  assert.equal(chatsActivityOf(state, ["r", "w"]), "waiting");
 });

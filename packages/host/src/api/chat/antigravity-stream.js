@@ -4,6 +4,7 @@ import {
   getAntigravityCliSpawnErrorMessage,
   getAntigravityPromptInput,
   getAntigravityResultError,
+  isSafeAntigravityArg,
   resolveAntigravityCliLaunch,
   resolveAntigravityEffort,
 } from "../providers/antigravity-cli.js";
@@ -22,8 +23,9 @@ export const ANTIGRAVITY_RECONSTRUCTED_PROMPT_BOUND = Object.freeze({
 
 // The CLI takes the user's own words, so the latest message goes unlabelled
 // and a first turn is sent as that message. The prompt is text only (`-p` or
-// one stream-json user event), so attachments reach it as their shared
-// descriptions; no attachment files are written for it.
+// one stream-json user event), so current-turn attachments are written to a
+// temporary directory (exposed via `--add-dir` when safe for the launch) and
+// listed in the prompt so the agent can inspect them with its file tool.
 const ANTIGRAVITY_PROMPT_FORM = {
   bound: ANTIGRAVITY_RECONSTRUCTED_PROMPT_BOUND,
   label: "Antigravity",
@@ -108,55 +110,36 @@ export const streamAntigravityResponse = async (options) => {
   // Antigravity resumes by conversation ID, with no probe beforehand.
   const targetSessionId = resumeSessionId;
 
-  const finalPrompt = buildTurnPrompt({
-    form: {
-      ...ANTIGRAVITY_PROMPT_FORM,
-      bound: boundForContextWindow(
-        resolveAntigravityContextWindow(model),
-        ANTIGRAVITY_RECONSTRUCTED_PROMPT_BOUND,
-      ),
-    },
-    messages,
-    projectPath,
-    projectReferencesPrompt,
-    resumed: Boolean(targetSessionId),
-    sessionContext,
-    sessionHandoff,
-    skillSlashCommand,
-  });
-
-  const cliArgs = ["--output-format", "stream-json"];
+  const baseCliArgs = ["--output-format", "stream-json"];
 
   if (permissionMode === "full-access") {
-    cliArgs.push("--dangerously-skip-permissions");
+    baseCliArgs.push("--dangerously-skip-permissions");
   } else if (permissionMode === "auto-accept-edits") {
-    cliArgs.push("--mode", "accept-edits");
+    baseCliArgs.push("--mode", "accept-edits");
   } else {
-    cliArgs.push("--mode", "plan");
+    baseCliArgs.push("--mode", "plan");
   }
 
   if (!skillSlashCommand) {
-    cliArgs.push("--disable-slash-commands");
+    baseCliArgs.push("--disable-slash-commands");
   }
 
   if (targetSessionId) {
-    cliArgs.push("--conversation", targetSessionId);
+    baseCliArgs.push("--conversation", targetSessionId);
   }
 
   if (typeof model === "string" && model.trim()) {
-    cliArgs.push("--model", model.trim());
+    baseCliArgs.push("--model", model.trim());
   }
 
   const effectiveEffort = resolveAntigravityEffort(model, reasoningEffort);
   if (effectiveEffort) {
-    cliArgs.push("--effort", effectiveEffort);
+    baseCliArgs.push("--effort", effectiveEffort);
   }
 
   const launch = await resolveAntigravityCliLaunch();
   assertSafeAntigravityArg(launch, model, "model");
   assertSafeAntigravityArg(launch, targetSessionId, "conversation ID");
-  const promptInput = getAntigravityPromptInput(launch, finalPrompt);
-  cliArgs.push(...promptInput.args);
 
   return streamAgentTurn({
     abortSignal,
@@ -167,11 +150,47 @@ export const streamAntigravityResponse = async (options) => {
     projectPath,
     provider: "antigravity",
     responseMessageMetadata,
-    execute: async (turn) => {
+    prepareAttachments: true,
+    execute: async (turn, _life, preparedAttachments) => {
       turn.session(targetSessionId, {
         emit: false,
         resumed: Boolean(targetSessionId),
       });
+
+      const finalPrompt = buildTurnPrompt({
+        currentTurnAttachments: preparedAttachments?.promptText ?? null,
+        form: {
+          ...ANTIGRAVITY_PROMPT_FORM,
+          bound: boundForContextWindow(
+            resolveAntigravityContextWindow(model),
+            ANTIGRAVITY_RECONSTRUCTED_PROMPT_BOUND,
+          ),
+        },
+        messages,
+        projectPath,
+        projectReferencesPrompt,
+        resumed: Boolean(targetSessionId),
+        sessionContext,
+        sessionHandoff,
+        skillSlashCommand,
+      });
+
+      const cliArgs = [...baseCliArgs];
+      if (preparedAttachments?.directory) {
+        if (!launch.shell) {
+          cliArgs.push("--add-dir", preparedAttachments.directory);
+        } else {
+          const normalizedDir = preparedAttachments.directory.replace(
+            /\\/g,
+            "/",
+          );
+          if (isSafeAntigravityArg(normalizedDir)) {
+            cliArgs.push("--add-dir", normalizedDir);
+          }
+        }
+      }
+      const promptInput = getAntigravityPromptInput(launch, finalPrompt);
+      cliArgs.push(...promptInput.args);
 
       let hasStreamedText = false;
 

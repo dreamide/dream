@@ -21,6 +21,7 @@ export {
   describeAgent,
   describeCommand,
   describeList,
+  describeManageTask,
   describeMcp,
   describeOrchestration,
   describeRead,

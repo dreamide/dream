@@ -90,3 +90,18 @@ export const chatIdsWaitingOnUser = (
     if (state.hostAwaitingApprovalChatIds[chatId]) waiting[chatId] = true;
   return waiting;
 };
+
+/** The most urgent activity among chats: waiting on their user, then running. */
+export type ChatsActivity = "waiting" | "running" | null;
+
+export const chatsActivityOf = (
+  state: ChatActivityState,
+  chatIds: Iterable<string>,
+): ChatsActivity => {
+  let running = false;
+  for (const chatId of chatIds) {
+    if (isChatWaitingOnUser(state, chatId)) return "waiting";
+    running ||= isChatRunning(state, chatId);
+  }
+  return running ? "running" : null;
+};

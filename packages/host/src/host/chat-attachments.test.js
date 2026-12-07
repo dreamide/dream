@@ -8,6 +8,7 @@ import { createHostCatalog } from "./catalog.js";
 import {
   saveChatAttachments,
   sweepChatAttachments,
+  withTemporaryChatAttachments,
 } from "./chat-attachments.js";
 import { configureHostDataDirectory } from "./host-paths.js";
 import { createInThreadStateWriter } from "./state-writes.js";
@@ -196,4 +197,28 @@ test("removing a chat or its project removes its files; soft delete keeps them",
   await swept;
   await assert.rejects(fs.stat(saved.cascaded), { code: "ENOENT" });
   assert.ok(await fs.stat(saved.kept));
+});
+
+test("temporary turn attachments write image bytes to disk and clean up after the turn", async () => {
+  const image = filePart("shot.png", "png-bytes", "image/png");
+  let tempDir = null;
+  let tempFile = null;
+
+  await withTemporaryChatAttachments(
+    { messages: [userMessage(image)] },
+    async (prepared) => {
+      assert.ok(prepared?.directory);
+      tempDir = prepared.directory;
+      tempFile = path.join(tempDir, "1-shot.png");
+      assert.equal(await fs.readFile(tempFile, "utf8"), "png-bytes");
+      assert.equal(
+        prepared.promptText,
+        `Current turn attachments:\n- shot.png (image/png): ${tempFile}`,
+      );
+      assert.equal(prepared.promptText.includes("--image"), false);
+    },
+  );
+
+  assert.ok(tempDir);
+  await assert.rejects(fs.stat(tempDir), { code: "ENOENT" });
 });

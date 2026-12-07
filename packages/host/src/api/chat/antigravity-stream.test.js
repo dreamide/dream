@@ -1,4 +1,6 @@
 import { EventEmitter } from "node:events";
+import { promises as fs } from "node:fs";
+import path from "node:path";
 import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -387,9 +389,12 @@ describe("streamAntigravityResponse", () => {
       resumeSessionId: "conv-existing-456",
     });
 
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    while (spawnCalls.length === 0) {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
     fakeChild.emit("close", 0);
-    await responsePromise;
+    const response = await responsePromise;
+    await readChunks(response);
 
     const { args } = spawnCalls[0];
     const prompt = args[args.indexOf("-p") + 1];
@@ -397,7 +402,58 @@ describe("streamAntigravityResponse", () => {
       "Read this\n\n[Attached file: notes.txt (text/plain)]",
     );
     expect(prompt).toContain("hello notes");
+    expect(prompt).toContain("Current turn attachments:");
     expect(prompt).not.toContain("[File notes.txt]");
+  });
+
+  it("writes image attachments to a temporary directory, exposes it via --add-dir, and cleans up after exit", async () => {
+    const { streamAntigravityResponse } = await import(
+      "./antigravity-stream.js"
+    );
+
+    const pngBytes = Buffer.from("fake-png-payload");
+    const responsePromise = streamAntigravityResponse({
+      messages: [
+        {
+          id: "u1",
+          parts: [
+            { text: "Look at this screenshot", type: "text" },
+            {
+              filename: "image.png",
+              mediaType: "image/png",
+              type: "file",
+              url: `data:image/png;base64,${pngBytes.toString("base64")}`,
+            },
+          ],
+          role: "user",
+        },
+      ],
+      model: "gemini-4-neon-high",
+      permissionMode: "ask",
+      projectPath: "D:/project",
+    });
+
+    while (spawnCalls.length === 0) {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+
+    const { args } = spawnCalls[0];
+    const addDirIndex = args.indexOf("--add-dir");
+    expect(addDirIndex).toBeGreaterThan(-1);
+    const attachmentDir = args[addDirIndex + 1];
+    const attachmentFile = path.join(attachmentDir, "1-image.png");
+    expect(await fs.readFile(attachmentFile)).toEqual(pngBytes);
+
+    const prompt = args[args.indexOf("-p") + 1];
+    expect(prompt).toContain("[Attached image: image.png (image/png)]");
+    expect(prompt).toContain("Current turn attachments:");
+    expect(prompt).toContain(`- image.png (image/png): ${attachmentFile}`);
+
+    fakeChild.emit("close", 0);
+    const response = await responsePromise;
+    await readChunks(response);
+
+    await expect(fs.stat(attachmentDir)).rejects.toThrow();
   });
 
   it("omits --effort flag when model has built-in effort or does not support effort", async () => {
@@ -414,9 +470,12 @@ describe("streamAntigravityResponse", () => {
       reasoningEffort: "medium",
     });
 
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    while (spawnCalls.length === 0) {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
     fakeChild.emit("close", 0);
-    await responsePromise;
+    const response = await responsePromise;
+    await readChunks(response);
 
     expect(spawnCalls.length).toBe(1);
     const { args } = spawnCalls[0];
@@ -449,9 +508,12 @@ describe("streamAntigravityResponse", () => {
       projectPath: "D:/project",
     });
 
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    while (spawnCalls.length === 0) {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
     fakeChild.emit("close", 0);
-    await responsePromise;
+    const response = await responsePromise;
+    await readChunks(response);
 
     expect(spawnCalls.length).toBe(1);
     const { args, options } = spawnCalls[0];
@@ -516,9 +578,12 @@ describe("streamAntigravityResponse", () => {
       projectPath: "D:/project",
     });
 
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    while (spawnCalls.length === 0) {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
     fakeChild.emit("close", 0);
-    await responsePromise;
+    const response = await responsePromise;
+    await readChunks(response);
 
     const parsed = JSON.parse(writtenStdin.trim());
     const content = parsed.message.content;
@@ -547,9 +612,12 @@ describe("streamAntigravityResponse", () => {
       projectPath: "D:/project",
     });
 
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    while (spawnCalls.length === 0) {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
     fakeChild.emit("close", 0);
-    await responsePromise;
+    const response = await responsePromise;
+    await readChunks(response);
 
     expect(spawnCalls.length).toBe(1);
     const { args } = spawnCalls[0];

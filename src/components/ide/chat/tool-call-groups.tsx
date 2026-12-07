@@ -7,6 +7,7 @@ import {
   FileTextIcon,
   FolderIcon,
   GlobeIcon,
+  ListChecksIcon,
   type LucideIcon,
   NetworkIcon,
   PenLineIcon,
@@ -22,6 +23,7 @@ import { cn } from "@/lib/utils";
 import {
   AgentChip,
   ListFilesChip,
+  ManageTaskChip,
   McpToolChip,
   OrchestrationChip,
   ReadFileChip,
@@ -108,6 +110,11 @@ const TOOL_GROUP_META: Record<
     Icon: FolderIcon,
     labelKey: "list",
     tone: "blue",
+  },
+  manageTask: {
+    Icon: ListChecksIcon,
+    labelKey: "manageTask",
+    tone: "amber",
   },
   mcp: {
     Icon: NetworkIcon,
@@ -239,6 +246,11 @@ const ToolChip = memo(
     if (chipToolKind === "taskOutput") {
       return (
         <TaskOutputChip defaultExpanded={expandToolCalls} part={chipPart} />
+      );
+    }
+    if (chipToolKind === "manageTask") {
+      return (
+        <ManageTaskChip defaultExpanded={expandToolCalls} part={chipPart} />
       );
     }
     if (chipToolKind === "toolSearch") {

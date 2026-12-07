@@ -18,6 +18,7 @@ import { StatusDot } from "@/components/ui/status-dot";
 import { apiClient, getApiErrorMessage } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import type { BotNotification, BotRun } from "@/types/ide";
+import { useChatTurnOutcomes } from "../chat-turn-outcome";
 import { AppShellPlaceholder } from "../ide-helpers";
 import type { HostBot } from "./bot-catalog";
 import {
@@ -350,13 +351,20 @@ export const BotActivityTab = ({
   );
 };
 
-/** Status indicator matching Dream's dots-and-spinners convention. */
+/**
+ * Status indicator matching Dream's dots-and-spinners convention. A green
+ * dot means finished and not yet seen, as on a chat's row: a completed run
+ * shows one only until its chat is viewed.
+ */
 const RunStatusIndicator = ({
   label,
   status,
+  unseen,
 }: {
   label: string;
   status: RunStatus | null;
+  /** Its chat has an outcome its user has not seen. */
+  unseen: boolean;
 }) => {
   if (status === "running" || status === "queued") {
     return (
@@ -367,6 +375,10 @@ const RunStatusIndicator = ({
         <Spinner aria-label={label} className="size-3 text-muted-foreground" />
       </span>
     );
+  }
+  if (status === "completed" && !unseen) {
+    // Keeps the titles in line with the rows that have a dot.
+    return <span aria-hidden className="h-5 w-4 shrink-0" />;
   }
   const dot =
     status === "waiting"
@@ -409,6 +421,9 @@ const RunEntry = ({
   const statusLabel = status ? statusText(status) : run.status;
   const describedBy = `bot-run-${run.id}`;
   const chatId = run.chatId;
+  const unseen = useChatTurnOutcomes((state) =>
+    Boolean(chatId && state.unread[chatId]),
+  );
   const isNew = notifications.some((item) => fresh.has(item.id));
   const title = run.title ?? t("scheduledRun");
   const showStatusWord =
@@ -430,7 +445,7 @@ const RunEntry = ({
         isNew && "bg-primary/5",
       )}
     >
-      <RunStatusIndicator label={statusLabel} status={status} />
+      <RunStatusIndicator label={statusLabel} status={status} unseen={unseen} />
       <div className="min-w-0 flex-1 space-y-0.5">
         {chatId ? (
           <button

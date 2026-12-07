@@ -4,6 +4,7 @@ import { useShallow } from "zustand/react/shallow";
 import type { BrowserTabState, GitPanelTab, ProjectConfig } from "@/types/ide";
 import { useBotOfProject } from "../bots/bot-catalog";
 import { useBotUnread } from "../bots/bot-inbox";
+import { chatsActivityOf, selectChatActivity } from "../chat-activity";
 import { useChatTurnOutcomes } from "../chat-turn-outcome";
 import { areProjectsEqualExceptLastUsedAt } from "../ide-state";
 import { useIdeStore } from "../ide-store";
@@ -105,6 +106,18 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
   );
   const historyHasUnseenChats = useChatTurnOutcomes((s) =>
     chats.some((chat) => chat.deletedAt === null && Boolean(s.unread[chat.id])),
+  );
+  // A chat off screen, such as a Bot's scheduled run, shows its own spinner
+  // only in the history; the history's button says one is going.
+  const historyActivity = useIdeStore((s) =>
+    chatsActivityOf(
+      selectChatActivity(s),
+      chats
+        .filter(
+          (chat) => chat.deletedAt === null && !openChatIds.includes(chat.id),
+        )
+        .map((chat) => chat.id),
+    ),
   );
   const projectTerminalSessionIds = useIdeStore(
     (s) => s.projectTerminalSessionIds[projectId] ?? EMPTY_TERMINAL_SESSION_IDS,
@@ -694,6 +707,7 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
       {ownSidebar ? (
         <>
           <WorkspaceSideNav
+            historyActivity={historyActivity}
             historyButtonRef={historyButtonRef}
             historyHasUnseenChats={historyHasUnseenChats}
             historyOpen={historyOpen}

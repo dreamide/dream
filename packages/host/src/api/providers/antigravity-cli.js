@@ -136,8 +136,11 @@ export const resolveAntigravityCliLaunch = async () => {
 
 const SAFE_SHELL_ARG = /^[A-Za-z0-9][A-Za-z0-9._:/-]*$/;
 
+export const isSafeAntigravityArg = (value) =>
+  typeof value === "string" && SAFE_SHELL_ARG.test(value);
+
 export const assertSafeAntigravityArg = (launch, value, label) => {
-  if (launch?.shell && value && !SAFE_SHELL_ARG.test(value)) {
+  if (launch?.shell && value && !isSafeAntigravityArg(value)) {
     throw new Error(`Unsupported ${label} for Antigravity CLI launch.`);
   }
 };

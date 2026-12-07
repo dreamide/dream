@@ -18,16 +18,17 @@
 // Adding a tool spelling means adding it here, and nowhere else.
 
 /**
- * @typedef {"agent" | "command" | "list" | "mcp" | "orchestration" | "planMode" | "question"
- *   | "read" | "search" | "taskCreate" | "taskOutput" | "taskUpdate" | "todo"
+ * @typedef {"agent" | "command" | "list" | "manageTask" | "mcp" | "orchestration"
+ *   | "planMode" | "question" | "read" | "search" | "taskCreate" | "taskOutput"
+ *   | "taskUpdate" | "todo"
  *   | "toolSearch" | "webFetch" | "write"} ToolKind
  */
 
 /**
  * The kinds a tool chip renders; every other tool (and every tool of an
  * unknown kind) renders as a generic tool call.
- * @typedef {"agent" | "command" | "list" | "mcp" | "orchestration" | "read" | "search"
- *   | "taskOutput" | "toolSearch" | "webFetch" | "write"} ChipToolKind
+ * @typedef {"agent" | "command" | "list" | "manageTask" | "mcp" | "orchestration"
+ *   | "read" | "search" | "taskOutput" | "toolSearch" | "webFetch" | "write"} ChipToolKind
  */
 
 /**
@@ -99,6 +100,8 @@ export const TOOL_NAMES_BY_KIND = {
     "shellcommand",
   ],
   list: ["listfiles"],
+  // Antigravity's manage_task: checks on or stops a background command.
+  manageTask: ["managetask"],
   planMode: ["enterplanmode", "exitplanmode"],
   question: ["askuserquestion"],
   read: ["read", "readfile"],
@@ -151,6 +154,7 @@ const CHIP_TOOL_KINDS = new Set([
   "agent",
   "command",
   "list",
+  "manageTask",
   "mcp",
   "orchestration",
   "read",
@@ -961,6 +965,37 @@ export const describeTaskOutput = ({ input, output }) => {
     outputText: isString(output) && output.length > 0 ? output : null,
     taskId:
       getStringFromPaths(input, idKeys) ?? getStringFromPaths(output, idKeys),
+  };
+};
+
+/**
+ * @typedef {object} ManageTaskToolCall
+ * @property {string | null} action  What was asked of the task: Antigravity
+ *   sends "status" or "kill".
+ * @property {string | null} taskId  The task's own id, without the
+ *   conversation id Antigravity prefixes it with.
+ * @property {string | null} status  The task's status as the result reports
+ *   it ("RUNNING", "DONE"...).
+ * @property {string | null} outputText
+ */
+
+/** @param {ToolCallSource} part @returns {ManageTaskToolCall} */
+export const describeManageTask = ({ input, output }) => {
+  const action = getStringFromPaths(input, [["Action"], ["action"]]);
+  const fullTaskId = getStringFromPaths(input, [
+    ["TaskId"],
+    ["taskId"],
+    ["task_id"],
+  ]);
+  const outputText = isString(output) && output.length > 0 ? output : null;
+  const status = outputText
+    ? (/^\s*Status:\s*(\S+)/im.exec(outputText)?.[1] ?? null)
+    : null;
+  return {
+    action: action ? action.toLowerCase() : null,
+    outputText,
+    status,
+    taskId: fullTaskId ? (fullTaskId.split("/").pop() ?? fullTaskId) : null,
   };
 };
 
