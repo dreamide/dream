@@ -1,7 +1,7 @@
 // Editing an existing Bot's settings in the Bot modal: its name, model,
 // speed, effort, permission limit and instructions, saved together.
 import { useTranslations } from "next-intl";
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   DialogFooter,
@@ -9,6 +9,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Spinner } from "@/components/ui/spinner";
+import { useRefreshingRead } from "@/hooks/use-refreshing-read";
 import { getApiErrorMessage } from "@/lib/api-client";
 import type { AiProvider } from "@/types/ide";
 import { botActions } from "./bot-actions";
@@ -75,34 +76,26 @@ export const EditBotForm = ({
 
   // The form starts from the Bot as it is, with its instructions read from
   // its home once.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: read once per Bot; later changes to it are its own.
-  useEffect(() => {
-    let cancelled = false;
-    botActions.instructions(hostId, botId).then(
-      (instructions) => {
-        if (cancelled) return;
-        const opened: BotFormState = {
-          avatar: { ...bot.avatar },
-          hostId,
-          instructions,
-          model: bot.model,
-          modelSpeed: bot.modelSpeed ?? "standard",
-          name: bot.name,
-          permissionLimit: bot.permissionLimit,
-          reasoningEffort: bot.reasoningEffort,
-        };
-        setInitial(opened);
-        setForm(opened);
-      },
-      (caught: unknown) => {
-        if (!cancelled)
-          setLoadError(getApiErrorMessage(caught, t("unableToLoad")));
-      },
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [botId, hostId, t]);
+  useRefreshingRead({
+    onError: (caught) =>
+      setLoadError(getApiErrorMessage(caught, t("unableToLoad"))),
+    onResult: (instructions) => {
+      const opened: BotFormState = {
+        avatar: { ...bot.avatar },
+        hostId,
+        instructions,
+        model: bot.model,
+        modelSpeed: bot.modelSpeed ?? "standard",
+        name: bot.name,
+        permissionLimit: bot.permissionLimit,
+        reasoningEffort: bot.reasoningEffort,
+      };
+      setInitial(opened);
+      setForm(opened);
+    },
+    read: () => botActions.instructions(hostId, botId),
+    refreshOn: [botId, hostId],
+  });
 
   const changes =
     form && initial

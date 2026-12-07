@@ -9,7 +9,7 @@ import {
 } from "@dream/protocol/bot-schedule-times.js";
 import { Ellipsis, Pencil, Play, Plus, Trash2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import { type FormEvent, useEffect, useMemo, useState } from "react";
+import { type FormEvent, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -48,6 +48,7 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import { useRefreshingRead } from "@/hooks/use-refreshing-read";
 import { apiClient, getApiErrorMessage } from "@/lib/api-client";
 import type { BotSchedule } from "@/types/ide";
 import { AppShellPlaceholder } from "../ide-helpers";
@@ -247,24 +248,16 @@ const SchedulesView = ({
   const failureText = useFailureText();
 
   // Read while on screen; off screen, again when it comes back.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `version` asks for a fresh list.
-  useEffect(() => {
-    if (!active) return;
-    let current = true;
-    apiClient
-      .listBotSchedules({ botId }, { hostId })
-      .then(({ schedules: list }) => {
-        if (!current) return;
-        setSchedules(list);
-        setLoadError(null);
-      })
-      .catch((error) => {
-        if (current) setLoadError(getApiErrorMessage(error, ""));
-      });
-    return () => {
-      current = false;
-    };
-  }, [active, botId, hostId, version]);
+  useRefreshingRead({
+    active,
+    onError: (error) => setLoadError(getApiErrorMessage(error, "")),
+    onResult: ({ schedules: list }) => {
+      setSchedules(list);
+      setLoadError(null);
+    },
+    read: () => apiClient.listBotSchedules({ botId }, { hostId }),
+    refreshOn: [botId, hostId, version],
+  });
 
   // This window's own changes come back as echoes it skips: it says so
   // itself, for this list and for whatever else follows the Bot's schedules.
