@@ -124,7 +124,7 @@ const download = async (fetchImpl, url) => {
  */
 export async function installRuntime({
   version,
-  baseUrl = `${RELEASES_URL}/host-v${version}`,
+  baseUrl = `${RELEASES_URL}/v${version}`,
   root = runtimeRoot(),
   platform = process.platform,
   arch = process.arch,

@@ -639,52 +639,6 @@ jobs:
       - name: Build host installers
         run: node scripts/build-host-installers.mjs --out release-assets --version "${{ steps.host.outputs.version }}"
 
-      # A Host version is published once, to its own release host-v<version>:
-      # a desktop release that ships a Host version already published leaves
-      # its runtimes, checksums and installers as they are. The release is
-      # filled as a draft and published only once every asset is on it, so a
-      # failed run can be re-run.
-      - name: Publish host release
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          version="${{ steps.host.outputs.version }}"
-          tag="host-v${version}"
-          # Only "not found" means missing: any other failure stops here
-          # rather than create a second release for the tag.
-          if out="$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>&1)"; then
-            draft="$out"
-          elif [[ "$out" == *"release not found"* ]]; then
-            draft=missing
-          else
-            echo "$out" >&2
-            exit 1
-          fi
-          if [[ "$draft" == "false" ]]; then
-            echo "Host release $tag exists; leaving it as published."
-            exit 0
-          fi
-          mapfile -t assets < <(
-            find release-assets -type f \( \
-              -name 'dream-host-*.tar.gz' -o \
-              -name 'install-host.sh' -o \
-              -name 'install-host.ps1' -o \
-              -name 'SHA256SUMS' \
-            \) -print | sort
-          )
-          release_flags=(--latest=false)
-          if [[ "$version" == *-* ]]; then
-            release_flags+=(--prerelease)
-          fi
-          if [[ "$draft" == "missing" ]]; then
-            gh release create "$tag" --draft --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Dream Host ${version}" --notes "The Dream Host runtime ${version}, first shipped by ${GITHUB_REF_NAME}." "${release_flags[@]}"
-          fi
-          gh release upload "$tag" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --clobber
-          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft=false "${release_flags[@]}"
-        env:
-          GH_TOKEN: ${{ github.token }}
-
       - name: Publish release assets
         shell: bash
         run: |
@@ -700,7 +654,11 @@ jobs:
               -name '*.exe' -o \
               -name '*.rpm' -o \
               -name '*.yml' -o \
-              -name '*.zip' \
+              -name '*.zip' -o \
+              -name 'dream-host-*.tar.gz' -o \
+              -name 'install-host.sh' -o \
+              -name 'install-host.ps1' -o \
+              -name 'SHA256SUMS' \
             \) -print | sort
           )
 

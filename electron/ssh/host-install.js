@@ -22,12 +22,11 @@ export const RUNTIME_RELEASES_URL =
   "https://github.com/dreamide/dream/releases/download";
 
 /**
- * Where a Host version's runtimes, SHA256SUMS and installers are: its own
- * release, `host-v<version>`, published once whichever desktop releases
- * ship it.
+ * Where a Host version's runtimes, SHA256SUMS and installers are: the Dream
+ * release `v<version>`.
  */
 export const runtimeReleaseUrl = (version) =>
-  `${RUNTIME_RELEASES_URL}/host-v${version}`;
+  `${RUNTIME_RELEASES_URL}/v${version}`;
 
 /**
  * The runtime version a development build of Dream uses: nothing is

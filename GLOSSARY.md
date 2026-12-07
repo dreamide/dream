@@ -592,9 +592,8 @@ own modules), `src/api` (its routes), the storage engine and the migrations.
 A desktop uses it only through its public entries: `@dream/host`
 (`src/index.js`), `@dream/host/state` and `@dream/host/storage`. The **Host
 version** is its package's: a runtime has it built in, and a desktop ships
-and installs over SSH the Host version it pins (`HOST_VERSION`). A Host
-version's runtimes and installers are published once, to the release
-`host-v<version>`. The Protocol it imports is provided by what ships it (the
+and installs over SSH the Host version it pins (`HOST_VERSION`). Its
+runtimes and installers are published with the `v<version>` release. The Protocol it imports is provided by what ships it (the
 desktop declares it, the runtime bundles it), as for desktop shared code.
 
 **Host reach** (`src/components/ide/store/host-reach.ts`; the app's owner is

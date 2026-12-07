@@ -13,9 +13,8 @@ available to the same OS user.
 
 Any of these installs the runtime of a Host version into
 `~/.dream/host/versions/<version>/`, after checking it against its release's
-`SHA256SUMS`. The Host has its own version, apart from Dream's: each Host
-version is released once, as `host-v<version>`, and a Dream release names
-the Host version it ships. A machine Dream reaches over SSH needs none of
+`SHA256SUMS`. The Host runtimes and installers are published alongside Dream
+on the `v<version>` release. A machine Dream reaches over SSH needs none of
 this: Dream installs the Host version it ships there, in the same place,
 when it connects.
 
@@ -24,12 +23,12 @@ when it connects.
 npx dream-host@<version> serve
 
 # macOS and Linux: links dream-host into ~/.local/bin.
-curl -fsSL https://github.com/dreamide/dream/releases/download/host-v<version>/install-host.sh | sh
+curl -fsSL https://github.com/dreamide/dream/releases/download/v<version>/install-host.sh | sh
 ```
 
 ```powershell
 # Windows: puts dream-host in %USERPROFILE%\.dream\bin and on your user PATH.
-irm https://github.com/dreamide/dream/releases/download/host-v<version>/install-host.ps1 | iex
+irm https://github.com/dreamide/dream/releases/download/v<version>/install-host.ps1 | iex
 ```
 
 Runtimes are built for macOS on Apple silicon, Linux x64 and arm64, and
