@@ -628,7 +628,10 @@
     "linksFailed": "スキルのリンクを更新できませんでした。",
     "readByPath": "メンション時に読み込み",
     "readByPathHelp": "Claude Code は .agents のスキルを自分では読み込みません。このスキルをメンションすると、Claude が SKILL.md を読みます。",
-    "linksConflictsTitle": "~/.claude/skills で使用済みの名前: {names}"
+    "linksConflictsTitle": "~/.claude/skills で使用済みの名前: {names}",
+    "searchPlaceholder": "スキルを検索",
+    "clearSearch": "検索をクリア",
+    "noResults": "検索に一致するスキルはありません。"
   },
   "savedPrompts": {
     "title": "プロンプト",

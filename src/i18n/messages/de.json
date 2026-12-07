@@ -628,7 +628,10 @@
     "linksFailed": "Die Skill-Links konnten nicht aktualisiert werden.",
     "readByPath": "Bei Erwähnung gelesen",
     "readByPathHelp": "Claude Code lädt .agents-Skills nicht selbst. Wenn du diesen Skill erwähnst, liest Claude seine SKILL.md.",
-    "linksConflictsTitle": "Name bereits in ~/.claude/skills vergeben: {names}"
+    "linksConflictsTitle": "Name bereits in ~/.claude/skills vergeben: {names}",
+    "searchPlaceholder": "Skills durchsuchen",
+    "clearSearch": "Suche löschen",
+    "noResults": "Keine Skills passen zu deiner Suche."
   },
   "savedPrompts": {
     "title": "Prompts",

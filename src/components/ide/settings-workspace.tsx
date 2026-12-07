@@ -613,17 +613,27 @@ export const SettingsWorkspace = () => {
           </div>
         </nav>
 
-        <div className="relative min-w-0 flex-1">
+        <div className="relative min-h-0 min-w-0 flex-1">
           {/* Same top fade as the chat transcript, so content scrolling
               under the header dissolves instead of cutting off. The right
-              inset keeps the scrollbar uncovered. */}
-          <div
-            aria-hidden
-            className="pointer-events-none absolute top-0 right-3 left-0 z-10"
-            style={SETTINGS_CONTENT_TOP_FADE_STYLE}
-          />
+              inset keeps the scrollbar uncovered. Viewport-fitted sections
+              scroll inside their own panes, so they do not need the fade. */}
+          {settingsSection === "skills" ? null : (
+            <div
+              aria-hidden
+              className="pointer-events-none absolute top-0 right-3 left-0 z-10"
+              style={SETTINGS_CONTENT_TOP_FADE_STYLE}
+            />
+          )}
           <div className="h-full overflow-y-auto">
-            <div className="mx-auto w-full max-w-5xl space-y-4 p-3 pt-6 pb-12">
+            <div
+              className={cn(
+                "mx-auto w-full max-w-5xl p-3 pt-6",
+                settingsSection === "skills"
+                  ? "flex h-full min-h-[32rem] flex-col pb-4"
+                  : "space-y-4 pb-12",
+              )}
+            >
               {settingsSection === "appearance" ? (
                 <div className="space-y-8">
                   <SettingsGroup label={settingsT("models")}>

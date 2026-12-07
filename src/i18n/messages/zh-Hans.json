@@ -628,7 +628,10 @@
     "linksFailed": "无法更新技能链接。",
     "readByPath": "提及时读取",
     "readByPathHelp": "Claude Code 不会自行加载 .agents 技能。提及此技能时，Claude 会读取它的 SKILL.md。",
-    "linksConflictsTitle": "~/.claude/skills 中已有同名项：{names}"
+    "linksConflictsTitle": "~/.claude/skills 中已有同名项：{names}",
+    "searchPlaceholder": "搜索技能",
+    "clearSearch": "清除搜索",
+    "noResults": "没有与搜索匹配的技能。"
   },
   "savedPrompts": {
     "title": "提示词",

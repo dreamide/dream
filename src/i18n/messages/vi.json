@@ -628,7 +628,10 @@
     "linksFailed": "Không thể cập nhật liên kết skill.",
     "readByPath": "Đọc khi được nhắc tới",
     "readByPathHelp": "Claude Code không tự tải skill trong .agents. Khi bạn nhắc tới skill này, Claude sẽ đọc SKILL.md của nó.",
-    "linksConflictsTitle": "Tên đã dùng trong ~/.claude/skills: {names}"
+    "linksConflictsTitle": "Tên đã dùng trong ~/.claude/skills: {names}",
+    "searchPlaceholder": "Tìm kỹ năng",
+    "clearSearch": "Xóa tìm kiếm",
+    "noResults": "Không có kỹ năng nào khớp với tìm kiếm."
   },
   "savedPrompts": {
     "title": "Prompt",

@@ -628,7 +628,10 @@
     "linksFailed": "스킬 링크를 업데이트하지 못했습니다.",
     "readByPath": "언급 시 읽음",
     "readByPathHelp": "Claude Code는 .agents 스킬을 직접 불러오지 않습니다. 이 스킬을 언급하면 Claude가 SKILL.md를 읽습니다.",
-    "linksConflictsTitle": "~/.claude/skills에서 이미 사용 중인 이름: {names}"
+    "linksConflictsTitle": "~/.claude/skills에서 이미 사용 중인 이름: {names}",
+    "searchPlaceholder": "스킬 검색",
+    "clearSearch": "검색 지우기",
+    "noResults": "검색과 일치하는 스킬이 없습니다."
   },
   "savedPrompts": {
     "title": "프롬프트",

@@ -628,7 +628,10 @@
     "linksFailed": "Les liens des skills n’ont pas pu être mis à jour.",
     "readByPath": "Lue lorsqu’elle est mentionnée",
     "readByPathHelp": "Claude Code ne charge pas lui-même les skills de .agents. Quand vous mentionnez cette skill, Claude lit son SKILL.md.",
-    "linksConflictsTitle": "Nom déjà utilisé dans ~/.claude/skills : {names}"
+    "linksConflictsTitle": "Nom déjà utilisé dans ~/.claude/skills : {names}",
+    "searchPlaceholder": "Rechercher des skills",
+    "clearSearch": "Effacer la recherche",
+    "noResults": "Aucun skill ne correspond à votre recherche."
   },
   "savedPrompts": {
     "title": "Prompts",
