@@ -1,9 +1,9 @@
 /**
  * Settings > Connections > Remote access:
- *   1. Account sign-in (or account status + sign-out)
- *   2. One switch for this computer's outbound E2EE Dream Relay connection,
- *      with a 1-click "Open on Web" button
- *   3. Your other machines registered on the relay (auto-discovered, 1-click
+ *   1. Optional self-hosted relay connection (Relay URL + API key)
+ *   2. One switch for this computer's outbound E2EE relay connection, with
+ *      a copyable URL and 1-click "Open on web" button
+ *   3. Other hosts connected to the same relay (auto-discovered, 1-click
  *      connect into the Machine Switcher)
  */
 
@@ -14,14 +14,14 @@ import {
   Copy,
   ExternalLink,
   Laptop,
-  LogIn,
-  LogOut,
   Monitor,
-  Plug,
+  Pencil,
   PlugZap,
   RefreshCw,
+  Server,
   ShieldCheck,
   Trash2,
+  Unplug,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
@@ -145,7 +145,8 @@ export const RemoteAccessSection = () => {
   const [status, setStatus] = useState<RemoteAccessStatus | null>(null);
   const [machines, setMachines] = useState<RelayMachineInfo[]>([]);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [refreshError, setRefreshError] = useState<string | null>(null);
   const [connectOpen, setConnectOpen] = useState(false);
   const [copiedUrl, setCopiedUrl] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<RelayMachineInfo | null>(
@@ -163,13 +164,15 @@ export const RemoteAccessSection = () => {
       setConfig(cfg);
       setStatus(remoteStatus);
       if (cfg.configured && desktop?.relayListMachines) {
-        const listed = await desktop.relayListMachines().catch(() => null);
-        if (listed) setMachines(listed.machines);
+        const listed = await desktop.relayListMachines();
+        setMachines(listed.machines);
       } else {
         setMachines([]);
       }
+      setRefreshError(null);
     } catch (reason) {
-      setError(desktopErrorMessage(reason));
+      setMachines([]);
+      setRefreshError(desktopErrorMessage(reason));
     }
   }, []);
 
@@ -180,12 +183,12 @@ export const RemoteAccessSection = () => {
   }, [refreshAll]);
 
   const run = async (work: () => Promise<void>) => {
-    setError(null);
+    setActionError(null);
     setBusy(true);
     try {
       await work();
     } catch (reason) {
-      setError(desktopErrorMessage(reason));
+      setActionError(desktopErrorMessage(reason));
     } finally {
       setBusy(false);
     }
@@ -197,6 +200,7 @@ export const RemoteAccessSection = () => {
   const ready = phase === "ready";
   const webUrl = status?.webUrl ?? view?.address ?? null;
   const localMachineId = status?.machineId ?? null;
+  const displayedError = actionError ?? refreshError;
 
   const otherMachines = machines.filter((m) => m.id !== localMachineId);
 
@@ -281,46 +285,62 @@ export const RemoteAccessSection = () => {
               size="sm"
               type="button"
             >
-              <LogIn className="size-4" />
-              {t("signIn")}
+              <PlugZap className="size-3.5" />
+              {t("relayConnectAction")}
             </Button>
           </div>
         </SettingsGroup>
       ) : (
         <>
           <SettingsGroup>
-            <div className="flex items-center gap-3 px-4 py-3">
-              <div className="min-w-0 flex-1">
-                <div className="truncate font-medium font-mono text-sm">
+            <div className="flex flex-wrap items-center gap-3 px-4 py-3">
+              <Server className="size-4 shrink-0 text-muted-foreground" />
+              <div className="min-w-0 flex-1 basis-48">
+                <div className="font-medium text-sm">
+                  {t("relayServerTitle")}
+                </div>
+                <div className="truncate font-mono text-muted-foreground text-xs">
                   {config.relayUrl}
                 </div>
               </div>
-              <Button
-                aria-label={t("checkAgain")}
-                disabled={busy}
-                onClick={() => void run(refreshAll)}
-                size="icon-sm"
-                title={t("checkAgain")}
-                type="button"
-                variant="ghost"
-              >
-                <RefreshCw className="size-3.5" />
-              </Button>
-              <Button
-                disabled={busy}
-                onClick={() =>
-                  void run(async () => {
-                    await getDesktopApi()?.relayDisconnect?.();
-                    await refreshAll();
-                  })
-                }
-                size="sm"
-                type="button"
-                variant="outline"
-              >
-                <LogOut className="size-3.5" />
-                {t("signOut")}
-              </Button>
+              <div className="flex items-center gap-2">
+                <Button
+                  aria-label={t("checkAgain")}
+                  disabled={busy}
+                  onClick={() => void run(refreshAll)}
+                  size="icon-sm"
+                  title={t("checkAgain")}
+                  type="button"
+                  variant="ghost"
+                >
+                  <RefreshCw className="size-3.5" />
+                </Button>
+                <Button
+                  disabled={busy}
+                  onClick={() => setConnectOpen(true)}
+                  size="sm"
+                  type="button"
+                  variant="outline"
+                >
+                  <Pencil className="size-3.5" />
+                  {t("change")}
+                </Button>
+                <Button
+                  disabled={busy}
+                  onClick={() =>
+                    void run(async () => {
+                      await getDesktopApi()?.relayDisconnect?.();
+                      await refreshAll();
+                    })
+                  }
+                  size="sm"
+                  type="button"
+                  variant="outline"
+                >
+                  <Unplug className="size-3.5" />
+                  {t("disconnectRelay")}
+                </Button>
+              </div>
             </div>
 
             <div className="flex items-center gap-3 px-4 py-3">
@@ -328,7 +348,7 @@ export const RemoteAccessSection = () => {
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-medium text-sm">
-                    {t("accessToggle")}
+                    {t("shareThisComputer")}
                   </span>
                   {phase === null ? (
                     <Spinner className="size-3" />
@@ -358,7 +378,7 @@ export const RemoteAccessSection = () => {
                 </p>
               </div>
               <Switch
-                aria-label={t("accessToggle")}
+                aria-label={t("shareThisComputer")}
                 checked={on}
                 disabled={busy}
                 onCheckedChange={(checked) => {
@@ -379,7 +399,7 @@ export const RemoteAccessSection = () => {
 
             {ready && webUrl ? (
               <div className="flex flex-wrap items-center gap-2 px-4 py-3">
-                <span className="min-w-0 flex-1 select-text truncate font-mono text-muted-foreground text-xs">
+                <span className="min-w-0 flex-1 basis-48 select-text truncate font-mono text-muted-foreground text-xs">
                   {webUrl}
                 </span>
                 <Button
@@ -486,7 +506,7 @@ export const RemoteAccessSection = () => {
                         {connecting ? (
                           <Spinner className="size-3.5" />
                         ) : live ? (
-                          <Plug className="size-3.5" />
+                          <Unplug className="size-3.5" />
                         ) : (
                           <PlugZap className="size-3.5" />
                         )}
@@ -516,23 +536,34 @@ export const RemoteAccessSection = () => {
         </>
       )}
 
-      {error ? (
+      {displayedError ? (
         <p
           className="select-text break-words text-destructive text-sm"
           role="alert"
         >
-          {error}
+          {displayedError}
         </p>
       ) : null}
 
       {connectOpen ? (
         <RelayConnectDialog
           defaultRelayUrl={config.relayUrl}
+          isChange={config.configured}
           onClose={() => setConnectOpen(false)}
           onConnected={async () => {
+            const wasConfigured = config.configured;
             setConnectOpen(false);
             await run(async () => {
-              await getDesktopApi()?.relayEnableThisMachine?.({});
+              const freshStatus = await apiClient
+                .remoteAccess({})
+                .catch(() => null);
+              const freshPhase = freshStatus
+                ? readRemoteAccess(freshStatus).phase
+                : null;
+              const currentlyOn = freshPhase !== null && freshPhase !== "off";
+              if (!wasConfigured || currentlyOn) {
+                await getDesktopApi()?.relayEnableThisMachine?.({});
+              }
               await refreshAll();
             });
           }}
@@ -581,10 +612,12 @@ export const RemoteAccessSection = () => {
 
 const RelayConnectDialog = ({
   defaultRelayUrl,
+  isChange,
   onClose,
   onConnected,
 }: {
   defaultRelayUrl: string;
+  isChange: boolean;
   onClose: () => void;
   onConnected: () => Promise<void>;
 }) => {
@@ -621,8 +654,14 @@ const RelayConnectDialog = ({
       <DialogContent className="sm:max-w-md">
         <form className="grid gap-4" onSubmit={submit}>
           <DialogHeader>
-            <DialogTitle>{t("relayConnectTitle")}</DialogTitle>
-            <DialogDescription>{t("relayE2eeHint")}</DialogDescription>
+            <DialogTitle>
+              {isChange ? t("relayChangeTitle") : t("relayConnectTitle")}
+            </DialogTitle>
+            <DialogDescription>
+              {isChange
+                ? t("relayChangeDescription")
+                : t("relayConnectDescription")}
+            </DialogDescription>
           </DialogHeader>
 
           <div className="grid gap-1.5">
@@ -640,11 +679,15 @@ const RelayConnectDialog = ({
           </div>
 
           <div className="grid gap-1.5">
-            <Label htmlFor="desktop-relay-key">{t("passwordLabel")}</Label>
+            <Label htmlFor="desktop-relay-key">{t("relayKeyLabel")}</Label>
             <Input
+              autoComplete="new-password"
+              className="font-mono text-xs"
               disabled={busy}
               id="desktop-relay-key"
               onChange={(e) => setApiKey(e.target.value)}
+              placeholder={t("relayKeyPlaceholder")}
+              spellCheck={false}
               type="password"
               value={apiKey}
             />
@@ -672,7 +715,16 @@ const RelayConnectDialog = ({
               disabled={busy || !relayUrl.trim() || !apiKey.trim()}
               type="submit"
             >
-              {busy ? <Spinner className="size-3.5" /> : t("signIn")}
+              {busy ? (
+                <>
+                  <Spinner className="size-3.5" />
+                  {t("relayConnecting")}
+                </>
+              ) : isChange ? (
+                t("relaySaveAction")
+              ) : (
+                t("relayConnectAction")
+              )}
             </Button>
           </DialogFooter>
         </form>

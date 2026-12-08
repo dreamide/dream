@@ -106,7 +106,7 @@ Recovery: `docs/architecture/tasks/personal-relay.md`, `PRLY-02`, status `propos
 
 ## PRLY-03: Redesign Desktop Settings > Connections > Remote access UI
 
-Status: proposed
+Status: done
 
 Problem and trigger: `src/components/ide/settings/remote-access-section.tsx` currently shows a SaaS "Sign in / Create account" workflow, hides the relay server URL behind a "Custom relay server" link, and displays email/password fields.
 
