@@ -15,9 +15,15 @@ afterEach(async () => {
   }
 });
 
+const TEST_RELAY_KEY = "drk_test_host_relay_client_secret_0123456789";
+
 describe("host outbound E2EE relay client", () => {
   it("connects outbound to @dream/relay and serves E2EE catalog & host-socket requests", async () => {
-    const relay = await startRelayServer({ port: 0, dbPath: ":memory:" });
+    const relay = await startRelayServer({
+      relayKey: TEST_RELAY_KEY,
+      port: 0,
+      dbPath: ":memory:",
+    });
     cleanups.push(() => relay.close());
 
     const tempDir = mkdtempSync(path.join(os.tmpdir(), "dream-relay-host-"));
@@ -32,24 +38,13 @@ describe("host outbound E2EE relay client", () => {
     const localPort = await host.listen({ apiToken: "local-secret", port: 0 });
     const descriptor = host.getHostDescriptor();
 
-    // Sign up user and register this machine with the relay.
-    const { token } = await (
-      await fetch(`${relay.origin}/relay/auth/register`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          email: "owner@example.com",
-          password: "password123",
-        }),
-      })
-    ).json();
-
+    // Register this machine with the relay using the relay API key.
     const { machineToken } = await (
       await fetch(`${relay.origin}/relay/machines/register`, {
         method: "POST",
         headers: {
           "content-type": "application/json",
-          authorization: `Bearer ${token}`,
+          authorization: `Bearer ${TEST_RELAY_KEY}`,
         },
         body: JSON.stringify({
           machineId: descriptor.hostId,
@@ -92,7 +87,7 @@ describe("host outbound E2EE relay client", () => {
     // Connect a remote client over the relay using E2EE.
     const clientWs = new WebSocket(
       `${relay.wsOrigin}/relay/ws/client/${encodeURIComponent(descriptor.hostId)}`,
-      { headers: { authorization: `Bearer ${token}` } },
+      { headers: { authorization: `Bearer ${TEST_RELAY_KEY}` } },
     );
     cleanups.push(async () => {
       clientWs.close();

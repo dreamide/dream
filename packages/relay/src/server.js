@@ -1,12 +1,14 @@
-// Dream Relay HTTP + WebSocket server.
+// Dream Relay HTTP + WebSocket server (single-owner, API-key authenticated).
 //
 // Provides:
-//   - Account auth (email/password + device-code login for desktop & CLI)
-//   - Machine directory with live online status
+//   - Single-owner API key auth (Bearer token for desktop/CLI/bespoke clients,
+//     plus /relay/auth/unlock & /relay/auth/lock HttpOnly cookie exchange for browsers)
+//   - Machine directory with live online status and per-machine revocation tokens
 //   - Zero-knowledge E2EE WebSocket relay (/relay/ws/host, /relay/ws/client/:id)
 //   - Real-time presence stream (/relay/ws/events)
 //   - Optional static hosting of Dream's built web client (dist/)
 
+import { timingSafeEqual } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { serve } from "@hono/node-server";
@@ -15,33 +17,16 @@ import sirv from "sirv";
 import { WebSocketServer } from "ws";
 import { z } from "zod";
 import { createRelayHub } from "./hub.js";
-import { createRelayStore } from "./store.js";
+import { createRelayStore, sha256Hex } from "./store.js";
 
 const SESSION_COOKIE = "dream_relay_session";
+export const MIN_RELAY_KEY_LENGTH = 24;
+const DEFAULT_RATE_LIMIT_MAX_FAILURES = 10;
+const DEFAULT_RATE_LIMIT_WINDOW_MS = 60_000;
+const MAX_RATE_LIMIT_BUCKETS = 10_000;
 
-const registerSchema = z.object({
-  email: z.string().email(),
-  password: z.string().min(8).max(200),
-  name: z.string().max(80).optional(),
-  label: z.string().max(80).optional(),
-});
-
-const loginSchema = z.object({
-  email: z.string().email(),
-  password: z.string().min(1).max(200),
-  label: z.string().max(80).optional(),
-});
-
-const deviceStartSchema = z.object({
-  label: z.string().max(80).optional(),
-});
-
-const deviceApproveSchema = z.object({
-  userCode: z.string().min(1).max(32),
-});
-
-const devicePollSchema = z.object({
-  deviceCode: z.string().min(1).max(200),
+const unlockSchema = z.object({
+  key: z.string().min(1).max(500),
 });
 
 const registerMachineSchema = z.object({
@@ -56,6 +41,31 @@ const registerMachineSchema = z.object({
 const renameMachineSchema = z.object({
   name: z.string().min(1).max(80),
 });
+
+/**
+ * Validates and normalizes `DREAM_RELAY_KEY`. Throws if missing, too short, or
+ * containing control/whitespace characters.
+ * @param {unknown} rawKey
+ */
+export function validateRelayKey(rawKey) {
+  if (typeof rawKey !== "string") {
+    throw new Error(
+      `DREAM_RELAY_KEY is required (at least ${MIN_RELAY_KEY_LENGTH} characters).`,
+    );
+  }
+  const key = rawKey.trim();
+  if (key.length < MIN_RELAY_KEY_LENGTH) {
+    throw new Error(
+      `DREAM_RELAY_KEY must be at least ${MIN_RELAY_KEY_LENGTH} characters.`,
+    );
+  }
+  if (/[\s\p{Cc}]/u.test(key)) {
+    throw new Error(
+      "DREAM_RELAY_KEY must not contain whitespace or control characters.",
+    );
+  }
+  return key;
+}
 
 /** @param {string | undefined} cookieHeader @param {string} name */
 const readCookie = (cookieHeader, name) => {
@@ -75,25 +85,14 @@ const readCookie = (cookieHeader, name) => {
   return null;
 };
 
-/** @param {import("node:http").IncomingHttpHeaders} headers */
-const readAuthTokenFromHeaders = (headers) => {
-  const auth = headers.authorization;
-  if (typeof auth === "string" && auth.startsWith("Bearer ")) {
-    return auth.slice(7).trim() || null;
-  }
-  return readCookie(
-    typeof headers.cookie === "string" ? headers.cookie : undefined,
-    SESSION_COOKIE,
-  );
-};
-
-/** @param {import("hono").Context} c */
-const readAuthToken = (c) => {
-  const auth = c.req.header("authorization");
-  if (auth?.startsWith("Bearer ")) {
-    return auth.slice(7).trim() || null;
-  }
-  return readCookie(c.req.header("cookie"), SESSION_COOKIE);
+/**
+ * Extracts a Bearer token (RFC 7235 case-insensitive scheme).
+ * @param {string | undefined} header
+ */
+const readBearer = (header) => {
+  if (typeof header !== "string") return null;
+  const match = header.match(/^bearer\s+(.+)$/i);
+  return match ? match[1].trim() || null : null;
 };
 
 /** @param {string} token @param {boolean} secure */
@@ -102,7 +101,7 @@ const buildSessionCookie = (token, secure) => {
     `${SESSION_COOKIE}=${encodeURIComponent(token)}`,
     "Path=/",
     "HttpOnly",
-    "SameSite=Lax",
+    "SameSite=Strict",
     `Max-Age=${90 * 24 * 60 * 60}`,
   ];
   if (secure) parts.push("Secure");
@@ -114,45 +113,154 @@ const clearSessionCookie = (/** @type {boolean} */ secure) => {
     `${SESSION_COOKIE}=`,
     "Path=/",
     "HttpOnly",
-    "SameSite=Lax",
+    "SameSite=Strict",
     "Max-Age=0",
   ];
   if (secure) parts.push("Secure");
   return parts.join("; ");
 };
 
-/** @param {import("hono").Context} c */
-const isSecureRequest = (c) => {
-  const proto = c.req.header("x-forwarded-proto");
-  if (proto) return proto.split(",")[0].trim() === "https";
-  return c.req.url.startsWith("https://");
+/** @param {string | undefined} protoHeader @param {string} urlString */
+const isHttpsHeaderOrUrl = (protoHeader, urlString) => {
+  if (protoHeader) {
+    return protoHeader.split(",")[0].trim().toLowerCase() === "https";
+  }
+  return urlString.startsWith("https://");
 };
+
+/** @param {import("hono").Context} c */
+const isSecureRequest = (c) =>
+  isHttpsHeaderOrUrl(c.req.header("x-forwarded-proto"), c.req.url);
+
+/**
+ * Resolves the client IP key for rate limiting. Reads X-Forwarded-For only when
+ * `trustProxy` is enabled; collapses IPv6 addresses to their /64 prefix.
+ * @param {string | undefined} remoteAddress
+ * @param {string | string[] | undefined} forwardedFor
+ * @param {boolean} trustProxy
+ */
+const rateLimitKeyOf = (remoteAddress, forwardedFor, trustProxy) => {
+  let raw = remoteAddress || "unknown";
+  if (trustProxy && forwardedFor) {
+    const header = Array.isArray(forwardedFor) ? forwardedFor[0] : forwardedFor;
+    const first = header?.split(",")[0]?.trim();
+    if (first) raw = first;
+  }
+  const normalized = raw.replace(/^::ffff:/i, "");
+  if (normalized.includes(":")) {
+    const groups = normalized.split(":").slice(0, 4).join(":");
+    return `v6:${groups}`;
+  }
+  return normalized;
+};
+
+/**
+ * Simple bounded in-memory failure rate limiter keyed by client address.
+ * Evicts expired or oldest buckets rather than clearing active lockouts.
+ * @param {{ maxFailures?: number, windowMs?: number }} [options]
+ */
+function createFailureRateLimiter({
+  maxFailures = DEFAULT_RATE_LIMIT_MAX_FAILURES,
+  windowMs = DEFAULT_RATE_LIMIT_WINDOW_MS,
+} = {}) {
+  /** @type {Map<string, { count: number, resetAt: number }>} */
+  const buckets = new Map();
+
+  const pruneIfNeeded = (/** @type {number} */ now) => {
+    if (buckets.size < MAX_RATE_LIMIT_BUCKETS) return;
+    for (const [k, entry] of buckets) {
+      if (entry.resetAt <= now) buckets.delete(k);
+    }
+    while (buckets.size >= MAX_RATE_LIMIT_BUCKETS) {
+      const oldestKey = buckets.keys().next().value;
+      if (oldestKey === undefined) break;
+      buckets.delete(oldestKey);
+    }
+  };
+
+  return {
+    isBlocked(/** @type {string} */ key) {
+      const now = Date.now();
+      const entry = buckets.get(key);
+      if (!entry) return false;
+      if (entry.resetAt <= now) {
+        buckets.delete(key);
+        return false;
+      }
+      return entry.count >= maxFailures;
+    },
+    recordFailure(/** @type {string} */ key) {
+      const now = Date.now();
+      pruneIfNeeded(now);
+      const entry = buckets.get(key);
+      if (!entry || entry.resetAt <= now) {
+        buckets.set(key, { count: 1, resetAt: now + windowMs });
+      } else {
+        entry.count += 1;
+      }
+    },
+  };
+}
 
 /**
  * Starts the Dream Relay server.
  *
  * @param {{
+ *   relayKey: string,
  *   port?: number,
  *   host?: string,
  *   dbPath?: string,
  *   clientDir?: string | null,
  *   publicOrigin?: string | null,
- * }} [options]
+ *   trustProxy?: boolean,
+ *   allowLegacyMerge?: boolean,
+ *   authRateLimit?: { maxFailures?: number, windowMs?: number },
+ * }} options
  */
-export async function startRelayServer({
-  port = 4100,
-  host = "127.0.0.1",
-  dbPath = ":memory:",
-  clientDir = null,
-  publicOrigin = null,
-} = {}) {
-  const store = createRelayStore(dbPath);
+export async function startRelayServer(options) {
+  const {
+    relayKey,
+    port = 4100,
+    host = "127.0.0.1",
+    dbPath = ":memory:",
+    clientDir = null,
+    publicOrigin = null,
+    trustProxy = false,
+    allowLegacyMerge = false,
+    authRateLimit,
+  } = options ?? {};
+
+  const normalizedKey = validateRelayKey(relayKey);
+  const keyHashHex = sha256Hex(normalizedKey);
+  const expectedKeyDigest = Buffer.from(keyHashHex, "hex");
+  const isValidRelayKey = (
+    /** @type {string | null | undefined} */ candidate,
+  ) => {
+    if (typeof candidate !== "string" || !candidate) return false;
+    return timingSafeEqual(
+      Buffer.from(sha256Hex(candidate), "hex"),
+      expectedKeyDigest,
+    );
+  };
+
+  const limiter = createFailureRateLimiter(authRateLimit);
+  const store = createRelayStore(dbPath, {
+    keyHash: keyHashHex,
+    allowLegacyMerge,
+  });
   const hub = createRelayHub({
     onTouchMachine: (machineId) => store.touchMachine(machineId),
-    listMachinesForUser: (userId) => store.listMachines(userId),
+    listMachines: () => store.listMachines(),
   });
 
   const app = new Hono();
+
+  const clientIpOf = (/** @type {import("hono").Context} */ c) =>
+    rateLimitKeyOf(
+      c.env?.incoming?.socket?.remoteAddress,
+      c.req.header("x-forwarded-for"),
+      trustProxy,
+    );
 
   const parseJson = async (
     /** @type {import("hono").Context} */ c,
@@ -176,109 +284,100 @@ export async function startRelayServer({
     return { data: parsed.data };
   };
 
-  const requireUser = (/** @type {import("hono").Context} */ c) => {
-    const token = readAuthToken(c);
-    const verified = store.verifySession(token);
-    if (!verified) return null;
-    return { ...verified, token };
+  /**
+   * Checks Bearer key first (if Authorization header is present, never falls
+   * back to cookie), else verifies the browser unlock cookie.
+   * @param {string | undefined} authHeader
+   * @param {string | undefined} cookieHeader
+   */
+  const verifyClientCredentials = (authHeader, cookieHeader) => {
+    const bearer = readBearer(authHeader);
+    if (authHeader !== undefined) {
+      return {
+        ok: isValidRelayKey(bearer),
+        via: /** @type {const} */ ("bearer"),
+      };
+    }
+    const cookie = readCookie(cookieHeader, SESSION_COOKIE);
+    return {
+      ok: Boolean(store.verifyBrowserSession(cookie)),
+      via: /** @type {const} */ ("cookie"),
+    };
+  };
+
+  /** @param {import("hono").Context} c */
+  const requireAuth = (c) => {
+    const ip = clientIpOf(c);
+    const authHeader = c.req.header("authorization");
+    if (authHeader !== undefined && limiter.isBlocked(ip)) {
+      return c.json(
+        { error: "Too many failed authentication attempts. Try again later." },
+        429,
+      );
+    }
+    const result = verifyClientCredentials(authHeader, c.req.header("cookie"));
+    if (!result.ok) {
+      if (result.via === "bearer") {
+        limiter.recordFailure(ip);
+      }
+      return c.json({ error: "Invalid or missing relay API key." }, 401);
+    }
+    return null;
   };
 
   app.get("/relay/health", (c) => c.json({ ok: true, mode: "relay" }));
 
   // ── Auth ──────────────────────────────────────────────────────────────
-  app.post("/relay/auth/register", async (c) => {
-    const parsed = await parseJson(c, registerSchema);
-    if (parsed.error) return parsed.error;
-    const result = store.registerUser(parsed.data);
-    if ("error" in result) {
+  app.get("/relay/auth/status", (c) => {
+    const ip = clientIpOf(c);
+    const authHeader = c.req.header("authorization");
+    if (authHeader !== undefined && limiter.isBlocked(ip)) {
       return c.json(
-        { error: result.error },
-        /** @type {any} */ (result.status),
+        { error: "Too many failed authentication attempts. Try again later." },
+        429,
       );
     }
-    c.header(
-      "Set-Cookie",
-      buildSessionCookie(result.session.token, isSecureRequest(c)),
-    );
-    return c.json({ user: result.user, token: result.session.token }, 201);
+    const result = verifyClientCredentials(authHeader, c.req.header("cookie"));
+    if (!result.ok && result.via === "bearer") {
+      limiter.recordFailure(ip);
+    }
+    return c.json({ authenticated: result.ok });
   });
 
-  app.post("/relay/auth/login", async (c) => {
-    const parsed = await parseJson(c, loginSchema);
-    if (parsed.error) return parsed.error;
-    const result = store.authenticateUser(parsed.data);
-    if ("error" in result) {
+  app.post("/relay/auth/unlock", async (c) => {
+    const ip = clientIpOf(c);
+    if (limiter.isBlocked(ip)) {
       return c.json(
-        { error: result.error },
-        /** @type {any} */ (result.status),
+        { error: "Too many failed attempts. Try again in a minute." },
+        429,
       );
     }
+    const parsed = await parseJson(c, unlockSchema);
+    if (parsed.error) return parsed.error;
+    if (!isValidRelayKey(parsed.data.key.trim())) {
+      limiter.recordFailure(ip);
+      return c.json({ error: "Invalid relay API key." }, 401);
+    }
+    const session = store.createBrowserSession();
     c.header(
       "Set-Cookie",
-      buildSessionCookie(result.session.token, isSecureRequest(c)),
+      buildSessionCookie(session.token, isSecureRequest(c)),
     );
-    return c.json({ user: result.user, token: result.session.token });
+    return c.json({ ok: true });
   });
 
-  app.post("/relay/auth/logout", (c) => {
-    const token = readAuthToken(c);
-    if (token) store.revokeSession(token);
+  app.post("/relay/auth/lock", (c) => {
+    const cookie = readCookie(c.req.header("cookie"), SESSION_COOKIE);
+    if (cookie) store.revokeBrowserSession(cookie);
     c.header("Set-Cookie", clearSessionCookie(isSecureRequest(c)));
     return c.json({ ok: true });
   });
 
-  app.get("/relay/auth/me", (c) => {
-    const auth = requireUser(c);
-    if (!auth) return c.json({ error: "Not signed in." }, 401);
-    return c.json({ user: auth.user });
-  });
-
-  app.post("/relay/auth/device/start", async (c) => {
-    const parsed = await parseJson(c, deviceStartSchema);
-    if (parsed.error) return parsed.error;
-    const started = store.startDeviceLogin(parsed.data);
-    const origin =
-      publicOrigin ||
-      `${isSecureRequest(c) ? "https" : "http"}://${c.req.header("host") ?? `${host}:${port}`}`;
-    return c.json({
-      deviceCode: started.deviceCode,
-      userCode: started.userCode,
-      verificationUrl: `${origin}/device?code=${encodeURIComponent(started.userCode)}`,
-      expiresAt: started.expiresAt,
-      intervalMs: 1500,
-    });
-  });
-
-  app.post("/relay/auth/device/approve", async (c) => {
-    const auth = requireUser(c);
-    if (!auth) return c.json({ error: "Sign in first." }, 401);
-    const parsed = await parseJson(c, deviceApproveSchema);
-    if (parsed.error) return parsed.error;
-    const result = store.approveDeviceLogin(auth.user.id, parsed.data.userCode);
-    if ("error" in result) {
-      return c.json(
-        { error: result.error },
-        /** @type {any} */ (result.status),
-      );
-    }
-    return c.json(result);
-  });
-
-  app.post("/relay/auth/device/poll", async (c) => {
-    const parsed = await parseJson(c, devicePollSchema);
-    if (parsed.error) return parsed.error;
-    const result = store.pollDeviceLogin(parsed.data.deviceCode);
-    if (result.status === "expired") {
-      return c.json({ status: "expired" }, 410);
-    }
-    return c.json(result);
-  });
-
   // ── Machines ──────────────────────────────────────────────────────────
   app.get("/relay/machines", (c) => {
-    const auth = requireUser(c);
-    if (!auth) return c.json({ error: "Not signed in." }, 401);
-    const machines = store.listMachines(auth.user.id).map((m) => ({
+    const denied = requireAuth(c);
+    if (denied) return denied;
+    const machines = store.listMachines().map((m) => ({
       ...m,
       online: hub.isMachineOnline(m.id),
     }));
@@ -286,21 +385,13 @@ export async function startRelayServer({
   });
 
   app.post("/relay/machines/register", async (c) => {
-    const auth = requireUser(c);
-    if (!auth) return c.json({ error: "Not signed in." }, 401);
+    const denied = requireAuth(c);
+    if (denied) return denied;
     const parsed = await parseJson(c, registerMachineSchema);
     if (parsed.error) return parsed.error;
-    const result = store.registerMachine({
-      userId: auth.user.id,
-      ...parsed.data,
-    });
-    if ("error" in result) {
-      return c.json(
-        { error: result.error },
-        /** @type {any} */ (result.status),
-      );
-    }
-    hub.notifyMachinesChanged(auth.user.id);
+    const result = store.registerMachine(parsed.data);
+    hub.disconnectMachine(result.machine.id);
+    hub.notifyMachinesChanged();
     return c.json({
       machine: {
         ...result.machine,
@@ -311,30 +402,29 @@ export async function startRelayServer({
   });
 
   app.patch("/relay/machines/:machineId", async (c) => {
-    const auth = requireUser(c);
-    if (!auth) return c.json({ error: "Not signed in." }, 401);
+    const denied = requireAuth(c);
+    if (denied) return denied;
     const parsed = await parseJson(c, renameMachineSchema);
     if (parsed.error) return parsed.error;
     const updated = store.renameMachine(
       c.req.param("machineId"),
-      auth.user.id,
       parsed.data.name,
     );
     if (!updated) return c.json({ error: "Machine not found." }, 404);
-    hub.notifyMachinesChanged(auth.user.id);
+    hub.notifyMachinesChanged();
     return c.json({
       machine: { ...updated, online: hub.isMachineOnline(updated.id) },
     });
   });
 
   app.delete("/relay/machines/:machineId", (c) => {
-    const auth = requireUser(c);
-    if (!auth) return c.json({ error: "Not signed in." }, 401);
+    const denied = requireAuth(c);
+    if (denied) return denied;
     const machineId = c.req.param("machineId");
-    const removed = store.deleteMachine(machineId, auth.user.id);
+    const removed = store.deleteMachine(machineId);
     if (!removed) return c.json({ error: "Machine not found." }, 404);
     hub.disconnectMachine(machineId);
-    hub.notifyMachinesChanged(auth.user.id);
+    hub.notifyMachinesChanged();
     return c.json({ ok: true });
   });
 
@@ -398,7 +488,9 @@ export async function startRelayServer({
   const address = server.address();
   const actualPort =
     address && typeof address === "object" ? address.port : port;
-  const origin = publicOrigin || `http://${host}:${actualPort}`;
+  const origin = publicOrigin
+    ? new URL(publicOrigin).origin
+    : `http://${host}:${actualPort}`;
 
   const rejectUpgrade = (
     /** @type {import("node:stream").Duplex} */ socket,
@@ -411,62 +503,125 @@ export async function startRelayServer({
     socket.destroy();
   };
 
-  server.on("upgrade", (req, socket, head) => {
-    const url = new URL(req.url ?? "/", origin);
+  /**
+   * Prevents cross-site WebSocket hijacking when authenticating via browser
+   * cookie: requires Origin to match `publicOrigin` or the request Host.
+   * @param {import("node:http").IncomingMessage} req
+   */
+  const isAllowedCookieWsOrigin = (req) => {
+    const reqOrigin =
+      typeof req.headers.origin === "string" ? req.headers.origin.trim() : "";
+    if (!reqOrigin) return false;
+    let parsedOrigin;
+    try {
+      parsedOrigin = new URL(reqOrigin).origin;
+    } catch {
+      return false;
+    }
+    if (publicOrigin && parsedOrigin === origin) return true;
+    const hostHeader =
+      typeof req.headers.host === "string" ? req.headers.host.trim() : "";
+    if (!hostHeader) return false;
+    const protoHeader =
+      typeof req.headers["x-forwarded-proto"] === "string"
+        ? req.headers["x-forwarded-proto"]
+        : undefined;
+    const expectedScheme = isHttpsHeaderOrUrl(protoHeader, origin)
+      ? "https"
+      : "http";
+    return parsedOrigin === `${expectedScheme}://${hostHeader}`;
+  };
 
+  /**
+   * Authenticates a client WebSocket upgrade (`/relay/ws/events` or
+   * `/relay/ws/client/:machineId`). Returns true if authorized.
+   * @param {import("node:http").IncomingMessage} req
+   * @param {import("node:stream").Duplex} socket
+   */
+  const authorizeClientUpgrade = (req, socket) => {
+    const ip = rateLimitKeyOf(
+      req.socket?.remoteAddress,
+      req.headers["x-forwarded-for"],
+      trustProxy,
+    );
+    const authHeader =
+      typeof req.headers.authorization === "string"
+        ? req.headers.authorization
+        : undefined;
+    if (authHeader !== undefined && limiter.isBlocked(ip)) {
+      rejectUpgrade(socket, 429, "Too Many Requests");
+      return false;
+    }
+    const auth = verifyClientCredentials(
+      authHeader,
+      typeof req.headers.cookie === "string" ? req.headers.cookie : undefined,
+    );
+    if (!auth.ok) {
+      if (auth.via === "bearer") limiter.recordFailure(ip);
+      rejectUpgrade(socket, 401, "Unauthorized");
+      return false;
+    }
+    if (auth.via === "cookie" && !isAllowedCookieWsOrigin(req)) {
+      rejectUpgrade(socket, 403, "Forbidden");
+      return false;
+    }
+    return true;
+  };
+
+  server.on("upgrade", (req, socket, head) => {
+    let url;
+    try {
+      url = new URL(req.url ?? "/", origin);
+    } catch {
+      rejectUpgrade(socket, 400, "Bad Request");
+      return;
+    }
+
+    // Host sockets authenticate with 256-bit per-machine tokens and stay
+    // outside the client-key failure limiter so key brute-force or a revoked
+    // host retrying can never lock out the owner or other hosts.
     if (url.pathname === "/relay/ws/host") {
-      const token =
-        readAuthTokenFromHeaders(req.headers) ?? url.searchParams.get("token");
+      const token = readBearer(
+        typeof req.headers.authorization === "string"
+          ? req.headers.authorization
+          : undefined,
+      );
       const machine = store.verifyMachineToken(token);
       if (!machine) {
         rejectUpgrade(socket, 401, "Unauthorized");
         return;
       }
       wss.handleUpgrade(req, socket, head, (ws) => {
-        hub.attachHost({
-          machineId: machine.id,
-          userId: machine.userId,
-          ws,
-        });
+        hub.attachHost({ machineId: machine.id, ws });
       });
       return;
     }
 
     if (url.pathname === "/relay/ws/events") {
-      const token =
-        readAuthTokenFromHeaders(req.headers) ?? url.searchParams.get("token");
-      const verified = store.verifySession(token);
-      if (!verified) {
-        rejectUpgrade(socket, 401, "Unauthorized");
-        return;
-      }
+      if (!authorizeClientUpgrade(req, socket)) return;
       wss.handleUpgrade(req, socket, head, (ws) => {
-        hub.attachPresence({ userId: verified.user.id, ws });
+        hub.attachPresence({ ws });
       });
       return;
     }
 
     const clientMatch = url.pathname.match(/^\/relay\/ws\/client\/([^/]+)$/);
     if (clientMatch) {
-      const machineId = decodeURIComponent(clientMatch[1]);
-      const token =
-        readAuthTokenFromHeaders(req.headers) ?? url.searchParams.get("token");
-      const verified = store.verifySession(token);
-      if (!verified) {
-        rejectUpgrade(socket, 401, "Unauthorized");
+      if (!authorizeClientUpgrade(req, socket)) return;
+      let machineId;
+      try {
+        machineId = decodeURIComponent(clientMatch[1]);
+      } catch {
+        rejectUpgrade(socket, 400, "Bad Request");
         return;
       }
-      const machine = store.getMachine(machineId, verified.user.id);
+      const machine = store.getMachine(machineId);
       if (!machine) {
         rejectUpgrade(socket, 404, "Machine not found");
         return;
       }
       wss.handleUpgrade(req, socket, head, (ws) => {
-        hub.attachClient({
-          machineId: machine.id,
-          userId: verified.user.id,
-          ws,
-        });
+        hub.attachClient({ machineId: machine.id, ws });
       });
       return;
     }

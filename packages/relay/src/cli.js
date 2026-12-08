@@ -2,7 +2,28 @@
 // @ts-check
 import os from "node:os";
 import path from "node:path";
-import { startRelayServer } from "./server.js";
+import {
+  MIN_RELAY_KEY_LENGTH,
+  startRelayServer,
+  validateRelayKey,
+} from "./server.js";
+
+const rawKey = process.env.DREAM_RELAY_KEY;
+let relayKey;
+try {
+  relayKey = validateRelayKey(rawKey);
+} catch (error) {
+  console.error(
+    error instanceof Error ? error.message : "DREAM_RELAY_KEY is invalid.",
+  );
+  console.error(
+    `Set DREAM_RELAY_KEY to a secret string of at least ${MIN_RELAY_KEY_LENGTH} characters, for example:`,
+  );
+  console.error(
+    `  node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`,
+  );
+  process.exit(1);
+}
 
 const port = Number(process.env.DREAM_RELAY_PORT || 4100);
 const host = process.env.DREAM_RELAY_HOST || "127.0.0.1";
@@ -13,13 +34,22 @@ const clientDir =
   process.env.DREAM_RELAY_CLIENT_DIR ||
   path.resolve(import.meta.dirname, "../../../dist");
 const publicOrigin = process.env.DREAM_RELAY_ORIGIN || null;
+const trustProxy =
+  process.env.DREAM_RELAY_TRUST_PROXY === "1" ||
+  process.env.DREAM_RELAY_TRUST_PROXY === "true";
+const allowLegacyMerge =
+  process.env.DREAM_RELAY_ALLOW_LEGACY_MERGE === "1" ||
+  process.env.DREAM_RELAY_ALLOW_LEGACY_MERGE === "true";
 
 const relay = await startRelayServer({
+  relayKey,
   port,
   host,
   dbPath,
   clientDir,
   publicOrigin,
+  trustProxy,
+  allowLegacyMerge,
 });
 
 console.log(`Dream Relay listening at ${relay.origin}`);

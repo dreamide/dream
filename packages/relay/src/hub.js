@@ -1,7 +1,8 @@
+// @ts-check
 // Live WebSocket routing hub for @dream/relay.
 //
-// Bridges opaque E2EE tunnel frames between a user's authenticated clients
-// (browser or desktop) and their online machines (dream-host outbound WS),
+// Bridges opaque E2EE tunnel frames between authenticated clients (browser,
+// desktop, or bespoke clients) and online machines (dream-host outbound WS),
 // plus pushes real-time machine online/offline presence updates. The hub
 // never inspects or decrypts tunnel payloads.
 
@@ -10,19 +11,19 @@ import { randomUUID } from "node:crypto";
 /**
  * @param {{
  *   onTouchMachine?: (machineId: string) => string,
- *   listMachinesForUser?: (userId: string) => Array<Record<string, unknown>>,
+ *   listMachines?: () => Array<Record<string, unknown>>,
  * }} [options]
  */
 export function createRelayHub({
   onTouchMachine = () => new Date().toISOString(),
-  listMachinesForUser = () => [],
+  listMachines = () => [],
 } = {}) {
-  /** @type {Map<string, { ws: import("ws").WebSocket, userId: string, clientIds: Set<string> }>} */
+  /** @type {Map<string, { ws: import("ws").WebSocket, clientIds: Set<string> }>} */
   const hosts = new Map();
-  /** @type {Map<string, { ws: import("ws").WebSocket, userId: string, machineId: string }>} */
+  /** @type {Map<string, { ws: import("ws").WebSocket, machineId: string }>} */
   const clients = new Map();
-  /** @type {Map<string, Set<import("ws").WebSocket>>} */
-  const presence = new Map();
+  /** @type {Set<import("ws").WebSocket>} */
+  const presence = new Set();
 
   const sendJson = (
     /** @type {import("ws").WebSocket} */ ws,
@@ -33,14 +34,10 @@ export function createRelayHub({
     }
   };
 
-  const broadcastPresence = (
-    /** @type {string} */ userId,
-    /** @type {Record<string, unknown>} */ event,
-  ) => {
-    const subs = presence.get(userId);
-    if (!subs) return;
+  const broadcastPresence = (/** @type {Record<string, unknown>} */ event) => {
+    if (presence.size === 0) return;
     const raw = JSON.stringify(event);
-    for (const ws of subs) {
+    for (const ws of presence) {
       if (ws.readyState === 1) ws.send(raw);
     }
   };
@@ -69,13 +66,13 @@ export function createRelayHub({
   return {
     isMachineOnline,
 
-    /** Notify a user's open clients that their machine list changed. */
-    notifyMachinesChanged(/** @type {string} */ userId) {
-      const machines = listMachinesForUser(userId).map((m) => ({
+    /** Notify open presence clients that the machine list changed. */
+    notifyMachinesChanged() {
+      const machines = listMachines().map((m) => ({
         ...m,
         online: isMachineOnline(String(m.id)),
       }));
-      broadcastPresence(userId, { t: "machines", machines });
+      broadcastPresence({ t: "machines", machines });
     },
 
     /** Force-disconnects a machine (e.g. when deleted/revoked). */
@@ -95,7 +92,7 @@ export function createRelayHub({
         host.ws.close(4401, "Machine revoked.");
       }
       const lastSeenAt = onTouchMachine(machineId);
-      broadcastPresence(host.userId, {
+      broadcastPresence({
         t: "machine_status",
         machineId,
         online: false,
@@ -105,9 +102,9 @@ export function createRelayHub({
 
     /**
      * Attaches an authenticated `dream-host` outbound WebSocket.
-     * @param {{ machineId: string, userId: string, ws: import("ws").WebSocket }} conn
+     * @param {{ machineId: string, ws: import("ws").WebSocket }} conn
      */
-    attachHost({ machineId, userId, ws }) {
+    attachHost({ machineId, ws }) {
       // Replace any stale socket for the same machine cleanly.
       const previous = hosts.get(machineId);
       if (previous && previous.ws !== ws) {
@@ -126,10 +123,10 @@ export function createRelayHub({
         }
       }
 
-      const record = { ws, userId, clientIds: new Set() };
+      const record = { ws, clientIds: new Set() };
       hosts.set(machineId, record);
       const lastSeenAt = onTouchMachine(machineId);
-      broadcastPresence(userId, {
+      broadcastPresence({
         t: "machine_status",
         machineId,
         online: true,
@@ -178,7 +175,7 @@ export function createRelayHub({
         }
         record.clientIds.clear();
         const seen = onTouchMachine(machineId);
-        broadcastPresence(userId, {
+        broadcastPresence({
           t: "machine_status",
           machineId,
           online: false,
@@ -192,16 +189,16 @@ export function createRelayHub({
 
     /**
      * Attaches an authenticated client WebSocket targeting `machineId`.
-     * @param {{ machineId: string, userId: string, ws: import("ws").WebSocket }} conn
+     * @param {{ machineId: string, ws: import("ws").WebSocket }} conn
      */
-    attachClient({ machineId, userId, ws }) {
+    attachClient({ machineId, ws }) {
       const host = hosts.get(machineId);
-      if (!host || host.userId !== userId || host.ws.readyState !== 1) {
+      if (!host || host.ws.readyState !== 1) {
         ws.close(4404, "Machine is offline.");
         return;
       }
       const connId = randomUUID();
-      clients.set(connId, { ws, userId, machineId });
+      clients.set(connId, { ws, machineId });
       host.clientIds.add(connId);
       sendJson(host.ws, { t: "client_open", c: connId });
 
@@ -226,25 +223,19 @@ export function createRelayHub({
     },
 
     /**
-     * Attaches a user presence WebSocket that receives live machine status.
-     * @param {{ userId: string, ws: import("ws").WebSocket }} conn
+     * Attaches a presence WebSocket that receives live machine status.
+     * @param {{ ws: import("ws").WebSocket }} conn
      */
-    attachPresence({ userId, ws }) {
-      let set = presence.get(userId);
-      if (!set) {
-        set = new Set();
-        presence.set(userId, set);
-      }
-      set.add(ws);
-      const machines = listMachinesForUser(userId).map((m) => ({
+    attachPresence({ ws }) {
+      presence.add(ws);
+      const machines = listMachines().map((m) => ({
         ...m,
         online: isMachineOnline(String(m.id)),
       }));
       sendJson(ws, { t: "machines", machines });
 
       const onEnd = () => {
-        set?.delete(ws);
-        if (set && set.size === 0) presence.delete(userId);
+        presence.delete(ws);
       };
       ws.once("close", onEnd);
       ws.once("error", onEnd);
@@ -267,13 +258,11 @@ export function createRelayHub({
         }
       }
       clients.clear();
-      for (const set of presence.values()) {
-        for (const ws of set) {
-          try {
-            ws.close(1001, "Relay shutting down.");
-          } catch {
-            // Ignore.
-          }
+      for (const ws of presence) {
+        try {
+          ws.close(1001, "Relay shutting down.");
+        } catch {
+          // Ignore.
         }
       }
       presence.clear();
