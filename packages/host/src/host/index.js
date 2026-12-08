@@ -15,6 +15,7 @@ import {
   getBrowserToolRelay,
   setBrowserToolRelay,
 } from "../api/browser-bridge.js";
+import { stopAntigravityAcpClient } from "../api/chat/antigravity-acp-client.js";
 import { createBotTools } from "../api/chat/bot-tools.js";
 import { stopCodexAppServer } from "../api/chat/codex-app-server-client.js";
 import { createDelegationService } from "../api/chat/delegation.js";
@@ -471,9 +472,12 @@ export function createHost({
       stopSkillWatchers();
       botSchedules.close();
       await scheduler.close();
-      // Codex turns run through one app server per process: the host's.
+      // Codex and Antigravity turns run through one shared server per host.
       await stopCodexAppServer().catch((error) =>
         console.warn("Could not stop the Codex app server.", error),
+      );
+      await stopAntigravityAcpClient().catch((error) =>
+        console.warn("Could not stop the Antigravity ACP server.", error),
       );
       if (getBrowserToolRelay() === hostSocket.browser) {
         setBrowserToolRelay(null);

@@ -1,6 +1,5 @@
 import { EventEmitter } from "node:events";
 import { promises as fs } from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -11,34 +10,232 @@ const readChunks = async (response) =>
     .filter((line) => line.startsWith("data: ") && line !== "data: [DONE]")
     .map((line) => JSON.parse(line.slice(6)));
 
-describe("streamAntigravityResponse", () => {
-  let fakeChild;
-  let spawnCalls = [];
+const startLiveChunkReader = (response) => {
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  const received = [];
+  let buffer = "";
 
-  beforeEach(async () => {
-    spawnCalls = [];
-    fakeChild = new EventEmitter();
-    fakeChild.stdout = new PassThrough();
-    fakeChild.stderr = new PassThrough();
-    fakeChild.kill = vi.fn();
+  const done = (async () => {
+    while (true) {
+      const { done: eof, value } = await reader.read();
+      if (eof) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split("\n");
+      buffer = lines.pop() ?? "";
+      for (const line of lines) {
+        if (line.startsWith("data: ") && line !== "data: [DONE]") {
+          received.push(JSON.parse(line.slice(6)));
+        }
+      }
+    }
+  })();
 
+  const waitFor = async (predicate, timeoutMs = 2000) => {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      if (received.some(predicate)) return;
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    throw new Error("Timed out waiting for streamed chunk");
+  };
+
+  return { done, received, waitFor };
+};
+
+const createFakeAcpServer = () => {
+  const child = new EventEmitter();
+  child.stdout = new PassThrough();
+  child.stderr = new PassThrough();
+  child.stdin = new PassThrough();
+  child.pid = 51515;
+  child.kill = vi.fn(() => {
+    queueMicrotask(() => child.emit("close", 0));
+  });
+
+  const requests = [];
+  const notifications = [];
+  const responses = [];
+  let stdinBuffer = "";
+  let sessionCounter = 0;
+  let onPrompt = null;
+  let onResume = null;
+  let onCancel = null;
+  let onSetModel = null;
+
+  const send = (payload) => {
+    child.stdout.write(`${JSON.stringify(payload)}\n`);
+  };
+
+  const emitUpdate = (sessionId, update) => {
+    send({
+      jsonrpc: "2.0",
+      method: "session/update",
+      params: { sessionId, update },
+    });
+  };
+
+  const requestPermission = (id, sessionId, toolCall, options) => {
+    send({
+      id,
+      jsonrpc: "2.0",
+      method: "session/request_permission",
+      params: { options, sessionId, toolCall },
+    });
+  };
+
+  const handleMessage = (msg) => {
+    if (msg.id !== undefined && !msg.method) {
+      responses.push(msg);
+      return;
+    }
+    if (msg.id === undefined && msg.method) {
+      notifications.push(msg);
+      if (msg.method === "session/cancel") {
+        onCancel?.(msg.params);
+      }
+      return;
+    }
+
+    requests.push(msg);
+    const { id, method, params } = msg;
+
+    if (method === "initialize") {
+      send({
+        id,
+        jsonrpc: "2.0",
+        result: {
+          agentCapabilities: {
+            loadSession: true,
+            promptCapabilities: { image: true },
+            sessionCapabilities: { additionalDirectories: {}, resume: {} },
+          },
+          protocolVersion: 1,
+        },
+      });
+      return;
+    }
+
+    if (method === "session/new") {
+      sessionCounter += 1;
+      const sessionId = `conv-acp-${sessionCounter}`;
+      send({
+        id,
+        jsonrpc: "2.0",
+        result: {
+          models: { currentModelId: "gemini-4-neon-high" },
+          modes: { currentModeId: "default" },
+          sessionId,
+        },
+      });
+      return;
+    }
+
+    if (method === "session/resume") {
+      if (onResume) {
+        onResume(id, params, send);
+        return;
+      }
+      send({
+        id,
+        jsonrpc: "2.0",
+        result: {
+          models: { currentModelId: "gemini-4-neon-high" },
+          modes: { currentModeId: "default" },
+          sessionId: params.sessionId,
+        },
+      });
+      return;
+    }
+
+    if (
+      method === "session/set_mode" ||
+      method === "session/set_config_option"
+    ) {
+      send({ id, jsonrpc: "2.0", result: {} });
+      return;
+    }
+
+    if (method === "session/set_model") {
+      if (onSetModel) {
+        onSetModel(id, params, send);
+        return;
+      }
+      send({ id, jsonrpc: "2.0", result: {} });
+      return;
+    }
+
+    if (method === "session/prompt") {
+      if (onPrompt) {
+        onPrompt(id, params, { emitUpdate, requestPermission, send });
+        return;
+      }
+      send({
+        id,
+        jsonrpc: "2.0",
+        result: { stopReason: "end_turn" },
+      });
+    }
+  };
+
+  child.stdin.on("data", (chunk) => {
+    stdinBuffer += chunk.toString();
+    const lines = stdinBuffer.split(/\r?\n/);
+    stdinBuffer = lines.pop() ?? "";
+    for (const line of lines) {
+      if (!line.trim()) continue;
+      handleMessage(JSON.parse(line));
+    }
+  });
+
+  return {
+    child,
+    emitUpdate,
+    notifications,
+    requestPermission,
+    requests,
+    responses,
+    send,
+    setOnCancel: (fn) => {
+      onCancel = fn;
+    },
+    setOnPrompt: (fn) => {
+      onPrompt = fn;
+    },
+    setOnResume: (fn) => {
+      onResume = fn;
+    },
+    setOnSetModel: (fn) => {
+      onSetModel = fn;
+    },
+  };
+};
+
+describe("streamAntigravityResponse (ACP)", () => {
+  let servers = [];
+
+  beforeEach(() => {
+    servers = [];
     vi.doMock("node:child_process", async (importOriginal) => {
       const actual = await importOriginal();
       return {
         ...actual,
-        spawn: (command, args, options) => {
-          spawnCalls.push({ args, command, options });
-          return fakeChild;
-        },
+        spawn: vi.fn(() => {
+          const server = createFakeAcpServer();
+          servers.push(server);
+          return server.child;
+        }),
       };
     });
-
+    vi.doMock("../../process-tree.js", () => ({
+      stopChildProcess: vi.fn(async (child) => {
+        child.kill();
+      }),
+    }));
     vi.doMock("../providers/antigravity-cli.js", async (importOriginal) => {
       const actual = await importOriginal();
       return {
         ...actual,
-        getAntigravityCliSpawnErrorMessage: (err) =>
-          err?.message || "spawn error",
         resolveAntigravityCliLaunch: vi.fn(async () => ({
           argsPrefix: [],
           command: "agy",
@@ -48,372 +245,632 @@ describe("streamAntigravityResponse", () => {
     });
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    try {
+      const mod = await import("./antigravity-acp-client.js");
+      await mod.stopAntigravityAcpClient();
+    } catch {
+      // Ignore if not imported.
+    }
     vi.resetModules();
     vi.clearAllMocks();
   });
 
-  it("translates stream-json events to turn chunks", async () => {
+  it("streams interleaved mid-turn text, reasoning, tool calls, and usage live", async () => {
+    const { getAntigravityAcpClient } = await import(
+      "./antigravity-acp-client.js"
+    );
     const { streamAntigravityResponse } = await import(
       "./antigravity-stream.js"
     );
 
-    const responsePromise = streamAntigravityResponse({
+    await getAntigravityAcpClient();
+    const server = servers[0];
+    server.setOnPrompt((id, params, { emitUpdate, send }) => {
+      const sid = params.sessionId;
+      emitUpdate(sid, {
+        content: { text: "Checking project files..." },
+        sessionUpdate: "agent_thought_chunk",
+      });
+      emitUpdate(sid, {
+        content: { text: "Running step 1." },
+        sessionUpdate: "agent_message_chunk",
+      });
+      emitUpdate(sid, {
+        args: { CommandLine: "echo ONE" },
+        kind: "execute",
+        name: "run_command",
+        rawInput: { CommandLine: "echo ONE" },
+        sessionUpdate: "tool_call",
+        status: "in_progress",
+        title: "echo ONE",
+        toolCallId: "call_1",
+      });
+      emitUpdate(sid, {
+        name: "run_command",
+        rawOutput: { exit_code: 0, output: "ONE\n" },
+        sessionUpdate: "tool_call_update",
+        status: "completed",
+        toolCallId: "call_1",
+      });
+      emitUpdate(sid, {
+        content: { text: "Editing index.ts." },
+        sessionUpdate: "agent_message_chunk",
+      });
+      emitUpdate(sid, {
+        args: {
+          Path: "src/index.ts",
+          Replacement: "console.log('fixed');",
+          Target: "console.log('broken');",
+        },
+        kind: "edit",
+        name: "edit_file",
+        sessionUpdate: "tool_call",
+        status: "in_progress",
+        title: "Edit src/index.ts",
+        toolCallId: "call_2",
+      });
+      emitUpdate(sid, {
+        name: "edit_file",
+        rawOutput: "File updated successfully",
+        sessionUpdate: "tool_call_update",
+        status: "completed",
+        toolCallId: "call_2",
+      });
+      emitUpdate(sid, {
+        sessionUpdate: "usage_update",
+        size: 1_048_576,
+        used: 16_000,
+      });
+      send({
+        id,
+        jsonrpc: "2.0",
+        result: {
+          stopReason: "end_turn",
+          usage: {
+            cachedReadTokens: 100,
+            inputTokens: 500,
+            outputTokens: 150,
+            thoughtTokens: 80,
+          },
+        },
+      });
+    });
+
+    const response = await streamAntigravityResponse({
       messages: [
         { id: "u1", parts: [{ text: "Fix bug", type: "text" }], role: "user" },
       ],
-      model: "gemini-3.8-flash",
+      model: "gemini-4-carbon-low",
       permissionMode: "full-access",
       projectPath: "D:/project",
-      reasoningEffort: "high",
     });
 
-    // Feed events after microtask
-    await new Promise((resolve) => setTimeout(resolve, 10));
-
-    // 1. init event
-    fakeChild.stdout.write(
-      `${JSON.stringify({
-        conversation_id: "conv-123",
-        event: "init",
-      })}\n`,
-    );
-
-    // 2. agent_response with reasoning and text
-    fakeChild.stdout.write(
-      `${JSON.stringify({
-        event: "step_update",
-        step_update: {
-          conversation_id: "conv-123",
-          state: "ACTIVE",
-          step_index: 0,
-          step_type: "agent_response",
-          thought_delta: "Thinking about file changes...",
-        },
-      })}\n`,
-    );
-
-    fakeChild.stdout.write(
-      `${JSON.stringify({
-        event: "step_update",
-        step_update: {
-          conversation_id: "conv-123",
-          state: "ACTIVE",
-          step_index: 0,
-          step_type: "agent_response",
-          text_delta: "I will edit the file.",
-        },
-      })}\n`,
-    );
-
-    // 3. tool call
-    fakeChild.stdout.write(
-      `${JSON.stringify({
-        event: "step_update",
-        step_update: {
-          conversation_id: "conv-123",
-          state: "ACTIVE",
-          step_index: 1,
-          step_type: "tool",
-          tool_info: {
-            parameters: {
-              Path: "src/index.ts",
-              Replacement: "console.log('fixed');",
-              Target: "console.log('broken');",
-            },
-            tool_name: "edit_file",
-          },
-        },
-      })}\n`,
-    );
-
-    fakeChild.stdout.write(
-      `${JSON.stringify({
-        event: "step_update",
-        step_update: {
-          conversation_id: "conv-123",
-          state: "DONE",
-          step_index: 1,
-          step_type: "tool",
-          tool_info: {
-            output: "File updated successfully",
-            tool_name: "edit_file",
-          },
-        },
-      })}\n`,
-    );
-
-    // 4. result event with usage
-    fakeChild.stdout.write(
-      `${JSON.stringify({
-        event: "result",
-        result: {
-          conversation_id: "conv-123",
-          status: "SUCCESS",
-          usage: {
-            cache_read_tokens: 100,
-            input_tokens: 500,
-            output_tokens: 150,
-            thinking_tokens: 80,
-          },
-        },
-      })}\n`,
-    );
-
-    fakeChild.emit("close", 0);
-
-    const response = await responsePromise;
     const chunks = await readChunks(response);
 
-    // Assert spawned CLI arguments
-    expect(spawnCalls.length).toBe(1);
-    const { args } = spawnCalls[0];
-    expect(args).toContain("--output-format");
-    expect(args).toContain("stream-json");
-    expect(args).toContain("--dangerously-skip-permissions");
-    expect(args).toContain("--model");
-    expect(args).toContain("gemini-3.8-flash");
-    expect(args).toContain("--effort");
-    expect(args).toContain("high");
-    expect(args).toContain("-p");
-
-    // Assert turn chunks
     const reasoning = chunks.find((c) => c.type === "reasoning-delta");
-    expect(reasoning?.delta).toBe("Thinking about file changes...");
+    expect(reasoning?.delta).toBe("Checking project files...");
 
-    const text = chunks.find((c) => c.type === "text-delta");
-    expect(text?.delta).toBe("I will edit the file.");
+    const textParts = chunks
+      .filter((c) => c.type === "text-delta")
+      .map((c) => c.delta);
+    expect(textParts).toEqual(["Running step 1.", "Editing index.ts."]);
 
-    const toolStart = chunks.find((c) => c.type === "tool-input-available");
-    expect(toolStart).toBeDefined();
-    expect(toolStart.toolName).toBe("edit_file");
-    expect(toolStart.input.filePath).toBe("src/index.ts");
-    expect(toolStart.input.old_string).toBe("console.log('broken');");
-    expect(toolStart.input.new_string).toBe("console.log('fixed');");
+    const cmdStart = chunks.find(
+      (c) => c.type === "tool-input-available" && c.toolCallId === "call_1",
+    );
+    expect(cmdStart?.toolName).toBe("run_command");
+    expect(cmdStart?.input.command).toBe("echo ONE");
+    expect(cmdStart?.toolMetadata).toEqual({ kind: "command" });
 
-    const toolOutput = chunks.find((c) => c.type === "tool-output-available");
-    expect(toolOutput?.output).toBe("File updated successfully");
+    const cmdOut = chunks.find(
+      (c) => c.type === "tool-output-available" && c.toolCallId === "call_1",
+    );
+    expect(cmdOut?.output).toBe("ONE\n");
 
-    const metadataChunk = chunks.find(
+    const editStart = chunks.find(
+      (c) => c.type === "tool-input-available" && c.toolCallId === "call_2",
+    );
+    expect(editStart?.toolName).toBe("edit_file");
+    expect(editStart?.input).toMatchObject({
+      filePath: "src/index.ts",
+      new_string: "console.log('fixed');",
+      old_string: "console.log('broken');",
+    });
+
+    const usageChunk = chunks.find(
       (c) => c.type === "message-metadata" && c.messageMetadata?.usage,
     );
-    expect(metadataChunk).toBeDefined();
-    expect(metadataChunk.messageMetadata.usage.inputTokens).toBe(500);
-    expect(metadataChunk.messageMetadata.usage.outputTokens).toBe(150);
+    expect(usageChunk?.messageMetadata.usage).toMatchObject({
+      cachedInputTokens: 100,
+      inputTokens: 500,
+      outputTokens: 150,
+      reasoningTokens: 80,
+    });
+    expect(usageChunk?.messageMetadata.contextWindow).toBe(1_048_576);
   });
 
-  it("handles tool errors properly", async () => {
+  it("streams live progress while a schedule timer or background command is active and delivers reactive wakeups", async () => {
+    const { getAntigravityAcpClient } = await import(
+      "./antigravity-acp-client.js"
+    );
     const { streamAntigravityResponse } = await import(
       "./antigravity-stream.js"
     );
 
-    const responsePromise = streamAntigravityResponse({
-      messages: [
-        { id: "u1", parts: [{ text: "Run test", type: "text" }], role: "user" },
-      ],
-      permissionMode: "ask",
-      projectPath: "D:/project",
+    await getAntigravityAcpClient();
+    const server = servers[0];
+    let finishPrompt = null;
+
+    server.setOnPrompt((id, params, { emitUpdate, send }) => {
+      const sid = params.sessionId;
+      // 1. Schedule timer starts and stays in_progress
+      emitUpdate(sid, {
+        args: { DurationSeconds: 10, Prompt: "Wake up" },
+        kind: "other",
+        name: "schedule",
+        rawInput: { DurationSeconds: 10, Prompt: "Wake up" },
+        sessionUpdate: "tool_call",
+        status: "in_progress",
+        title: "Run schedule",
+        toolCallId: "call_sched",
+      });
+      // 2. Agent yields its turn with live text BEFORE timer fires
+      emitUpdate(sid, {
+        content: { text: "Scheduled a 10s timer. Waiting..." },
+        sessionUpdate: "agent_message_chunk",
+      });
+
+      finishPrompt = () => {
+        // 3. Timer fires and wakes agent up
+        emitUpdate(sid, {
+          name: "schedule",
+          sessionUpdate: "tool_call_update",
+          status: "completed",
+          toolCallId: "call_sched",
+        });
+        emitUpdate(sid, {
+          args: { CommandLine: "echo WAKEUP" },
+          kind: "execute",
+          name: "run_command",
+          sessionUpdate: "tool_call",
+          status: "in_progress",
+          title: "echo WAKEUP",
+          toolCallId: "call_after_wake",
+        });
+        emitUpdate(sid, {
+          name: "run_command",
+          rawOutput: { exit_code: 0, output: "WAKEUP\n" },
+          sessionUpdate: "tool_call_update",
+          status: "completed",
+          toolCallId: "call_after_wake",
+        });
+        emitUpdate(sid, {
+          content: { text: "Timer fired and wakeup completed!" },
+          sessionUpdate: "agent_message_chunk",
+        });
+        send({
+          id,
+          jsonrpc: "2.0",
+          result: { stopReason: "end_turn" },
+        });
+      };
     });
 
-    await new Promise((resolve) => setTimeout(resolve, 10));
-
-    fakeChild.stdout.write(
-      `${JSON.stringify({
-        event: "step_update",
-        step_update: {
-          state: "ACTIVE",
-          step_index: 1,
-          step_type: "tool",
-          tool_info: {
-            parameters: { command: "invalid_command" },
-            tool_name: "run_command",
-          },
-        },
-      })}\n`,
-    );
-
-    fakeChild.stdout.write(
-      `${JSON.stringify({
-        event: "step_update",
-        step_update: {
-          state: "ERROR",
-          step_index: 1,
-          step_type: "tool",
-          tool_info: {
-            error: "Command not found",
-            tool_name: "run_command",
-          },
-        },
-      })}\n`,
-    );
-
-    fakeChild.emit("close", 0);
-
-    const response = await responsePromise;
-    const chunks = await readChunks(response);
-
-    const toolError = chunks.find((c) => c.type === "tool-output-error");
-    expect(toolError).toBeDefined();
-    expect(toolError.errorText).toBe("Command not found");
-  });
-
-  it("completes a tool that reports no output without inventing one", async () => {
-    const { streamAntigravityResponse } = await import(
-      "./antigravity-stream.js"
-    );
-
-    const responsePromise = streamAntigravityResponse({
+    const response = await streamAntigravityResponse({
       messages: [
-        { id: "u1", parts: [{ text: "Search", type: "text" }], role: "user" },
+        {
+          id: "u1",
+          parts: [{ text: "Schedule 10s timer", type: "text" }],
+          role: "user",
+        },
       ],
+      model: "gemini-4-carbon-low",
       permissionMode: "full-access",
       projectPath: "D:/project",
     });
 
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    const live = startLiveChunkReader(response);
 
-    fakeChild.stdout.write(
-      `${JSON.stringify({
-        event: "step_update",
-        step_update: {
-          state: "DONE",
-          step_index: 1,
-          step_type: "tool",
-          tool_info: {
-            parameters: { query: "vitest config" },
-            tool_name: "search_web",
-          },
-        },
-      })}\n`,
+    // Must arrive LIVE while `schedule` is still in_progress!
+    await live.waitFor(
+      (c) => c.type === "tool-input-available" && c.toolCallId === "call_sched",
+    );
+    await live.waitFor(
+      (c) =>
+        c.type === "text-delta" &&
+        c.delta.includes("Scheduled a 10s timer. Waiting..."),
     );
 
-    fakeChild.emit("close", 0);
+    // Confirm schedule has NOT completed yet while text already arrived live.
+    expect(
+      live.received.some(
+        (c) =>
+          c.type === "tool-output-available" && c.toolCallId === "call_sched",
+      ),
+    ).toBe(false);
 
-    const response = await responsePromise;
-    const chunks = await readChunks(response);
+    // Now fire the timer wakeup and complete the turn.
+    finishPrompt();
+    await live.done;
 
-    const toolOutput = chunks.find((c) => c.type === "tool-output-available");
-    expect(toolOutput).toBeDefined();
-    expect(toolOutput.output).toBeNull();
+    const schedOutput = live.received.find(
+      (c) =>
+        c.type === "tool-output-available" && c.toolCallId === "call_sched",
+    );
+    expect(schedOutput?.output).toBe("Timer fired (10s)");
+
+    const wakeupTool = live.received.find(
+      (c) =>
+        c.type === "tool-output-available" &&
+        c.toolCallId === "call_after_wake",
+    );
+    expect(wakeupTool?.output).toBe("WAKEUP\n");
+
+    expect(
+      live.received.some(
+        (c) =>
+          c.type === "text-delta" &&
+          c.delta.includes("Timer fired and wakeup completed!"),
+      ),
+    ).toBe(true);
   });
 
-  it("handles CLI exit errors cleanly", async () => {
+  it("reuses the persistent ACP server and warm session across consecutive turns without restarting or replaying transcript", async () => {
     const { streamAntigravityResponse } = await import(
       "./antigravity-stream.js"
     );
 
-    const responsePromise = streamAntigravityResponse({
+    // Turn 1: creates a new session on the shared ACP server.
+    const r1 = await streamAntigravityResponse({
       messages: [
-        { id: "u1", parts: [{ text: "Hello", type: "text" }], role: "user" },
+        { id: "u1", parts: [{ text: "Turn 1", type: "text" }], role: "user" },
       ],
+      model: "gemini-4-neon-high",
+      permissionMode: "full-access",
       projectPath: "D:/project",
     });
-
-    await new Promise((resolve) => setTimeout(resolve, 10));
-
-    fakeChild.stderr.write("User authentication required. Run agy login.\n");
-    fakeChild.emit("close", 1);
-
-    const response = await responsePromise;
-    const chunks = await readChunks(response);
-
-    const errorChunk = chunks.find((c) => c.type === "error");
-    expect(errorChunk).toBeDefined();
-    expect(errorChunk.errorText).toContain("User authentication required");
-  });
-
-  it("handles session resumption with --conversation", async () => {
-    const { streamAntigravityResponse } = await import(
-      "./antigravity-stream.js"
+    const chunks1 = await readChunks(r1);
+    const sessionMeta = chunks1.find(
+      (c) =>
+        c.type === "message-metadata" &&
+        c.messageMetadata?.remoteConversationId,
     );
+    const sessionId = sessionMeta?.messageMetadata?.remoteConversationId;
+    expect(sessionId).toBe("conv-acp-1");
+    expect(servers).toHaveLength(1);
 
-    const responsePromise = streamAntigravityResponse({
+    // Turn 2: reuses the exact same ACP process and warm sessionId directly!
+    const r2 = await streamAntigravityResponse({
       messages: [
         { id: "u1", parts: [{ text: "Turn 1", type: "text" }], role: "user" },
         {
           id: "a1",
-          parts: [{ text: "Response 1", type: "text" }],
+          parts: [{ text: "Reply 1", type: "text" }],
           role: "assistant",
         },
         { id: "u2", parts: [{ text: "Turn 2", type: "text" }], role: "user" },
       ],
-      model: "gemini-3.8-flash-low",
+      model: "gemini-4-neon-high",
+      permissionMode: "full-access",
       projectPath: "D:/project",
-      resumeSessionId: "conv-existing-456",
+      resumeSessionId: sessionId,
     });
+    await readChunks(r2);
 
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    fakeChild.emit("close", 0);
+    // Only ONE `agy acp` process was ever spawned across both turns.
+    expect(servers).toHaveLength(1);
+    const methods = servers[0].requests.map((r) => r.method);
+    expect(methods.filter((m) => m === "session/new")).toHaveLength(1);
+    expect(methods.filter((m) => m === "session/resume")).toHaveLength(0);
 
-    await responsePromise;
-
-    expect(spawnCalls.length).toBe(1);
-    const { args } = spawnCalls[0];
-    expect(args).toContain("--conversation");
-    expect(args).toContain("conv-existing-456");
-    // Verify only the latest user message is passed
-    const pIndex = args.indexOf("-p");
-    expect(args[pIndex + 1]).toBe("Turn 2");
-    expect(args[pIndex + 1]).not.toContain("Response 1");
-    expect(args[pIndex + 1]).not.toContain("USER:");
+    const promptReqs = servers[0].requests.filter(
+      (r) => r.method === "session/prompt",
+    );
+    expect(promptReqs).toHaveLength(2);
+    expect(promptReqs[1].params.sessionId).toBe("conv-acp-1");
+    expect(promptReqs[1].params.prompt[0].text).toBe("Turn 2");
+    expect(promptReqs[1].params.prompt[0].text).not.toContain(
+      "Conversation transcript:",
+    );
   });
 
-  it("describes an attachment by the shared rules, with its text contents", async () => {
+  it("resumes an existing session across server restarts via session/resume and falls back to reconstructed prompt only if missing", async () => {
+    const { getAntigravityAcpClient, stopAntigravityAcpClient } = await import(
+      "./antigravity-acp-client.js"
+    );
     const { streamAntigravityResponse } = await import(
       "./antigravity-stream.js"
     );
 
-    const responsePromise = streamAntigravityResponse({
+    // Case A: fresh server resumes saved conversation ID via session/resume
+    const resA = await streamAntigravityResponse({
       messages: [
         { id: "u1", parts: [{ text: "Turn 1", type: "text" }], role: "user" },
         {
           id: "a1",
-          parts: [{ text: "Response 1", type: "text" }],
+          parts: [{ text: "Reply 1", type: "text" }],
           role: "assistant",
         },
-        {
-          id: "u2",
-          parts: [
-            { text: "Read this", type: "text" },
-            {
-              filename: "notes.txt",
-              mediaType: "text/plain",
-              type: "file",
-              url: `data:text/plain;base64,${Buffer.from("hello notes").toString("base64")}`,
-            },
-          ],
-          role: "user",
-        },
+        { id: "u2", parts: [{ text: "Turn 2", type: "text" }], role: "user" },
       ],
-      model: "gemini-3.8-flash-low",
+      model: "gemini-4-neon-high",
+      permissionMode: "full-access",
       projectPath: "D:/project",
-      resumeSessionId: "conv-existing-456",
+      resumeSessionId: "conv-saved-on-disk",
+    });
+    await readChunks(resA);
+
+    expect(
+      servers[0].requests.some(
+        (r) =>
+          r.method === "session/resume" &&
+          r.params.sessionId === "conv-saved-on-disk",
+      ),
+    ).toBe(true);
+    const resumedPrompt = servers[0].requests.find(
+      (r) => r.method === "session/prompt",
+    );
+    expect(resumedPrompt.params.prompt[0].text).toBe("Turn 2");
+
+    // Case B: simulate host restart where saved session no longer exists on disk
+    await stopAntigravityAcpClient();
+    await getAntigravityAcpClient();
+    const server2 = servers[1];
+    server2.setOnResume((id, _params, send) => {
+      send({
+        error: { code: -32603, message: "Failed to read session conv-gone" },
+        id,
+        jsonrpc: "2.0",
+      });
     });
 
-    while (spawnCalls.length === 0) {
-      await new Promise((resolve) => setTimeout(resolve, 5));
-    }
-    fakeChild.emit("close", 0);
-    const response = await responsePromise;
-    await readChunks(response);
-
-    const { args } = spawnCalls[0];
-    const prompt = args[args.indexOf("-p") + 1];
-    expect(prompt).toContain(
-      "Read this\n\n[Attached file: notes.txt (text/plain)]",
+    const { turnObservers } = await import("./agent-turn.js");
+    const sessionStarts = [];
+    const resB = await turnObservers.run(
+      {
+        onMessage: () => {},
+        onSessionStart: (start) => {
+          sessionStarts.push(start);
+          return {};
+        },
+      },
+      () =>
+        streamAntigravityResponse({
+          messages: [
+            {
+              id: "u1",
+              parts: [{ text: "Turn 1", type: "text" }],
+              role: "user",
+            },
+            {
+              id: "a1",
+              parts: [{ text: "Reply 1", type: "text" }],
+              role: "assistant",
+            },
+            {
+              id: "u2",
+              parts: [{ text: "Turn 2", type: "text" }],
+              role: "user",
+            },
+          ],
+          model: "gemini-4-neon-high",
+          permissionMode: "full-access",
+          projectPath: "D:/project",
+          resumeSessionId: "conv-gone",
+        }),
     );
-    expect(prompt).toContain("hello notes");
-    expect(prompt).toContain("Current turn attachments:");
-    expect(prompt).not.toContain("[File notes.txt]");
+    await readChunks(resB);
+
+    expect(sessionStarts).toEqual([
+      {
+        reason: expect.stringContaining("Failed to read session conv-gone"),
+        resumed: false,
+      },
+    ]);
+    const fallbackPrompt = server2.requests.find(
+      (r) => r.method === "session/prompt",
+    );
+    expect(fallbackPrompt.params.prompt[0].text).toContain(
+      "Conversation transcript:",
+    );
+    expect(fallbackPrompt.params.prompt[0].text).toContain("Turn 2");
   });
 
-  it("writes image attachments to a temporary directory, exposes it via --add-dir, and cleans up after exit", async () => {
+  it("cancels cleanly via session/cancel, preserves streamed text & tool calls, and keeps the server alive", async () => {
+    const { getAntigravityAcpClient } = await import(
+      "./antigravity-acp-client.js"
+    );
+    const { streamAntigravityResponse } = await import(
+      "./antigravity-stream.js"
+    );
+
+    const client = await getAntigravityAcpClient();
+    const server = servers[0];
+    let pendingPrompt = null;
+
+    server.setOnPrompt((id, params, { emitUpdate, send }) => {
+      const sid = params.sessionId;
+      emitUpdate(sid, {
+        content: { text: "Partial progress before stop." },
+        sessionUpdate: "agent_message_chunk",
+      });
+      emitUpdate(sid, {
+        args: { DurationSeconds: 60, Prompt: "Long wait" },
+        kind: "other",
+        name: "schedule",
+        sessionUpdate: "tool_call",
+        status: "in_progress",
+        title: "Run schedule",
+        toolCallId: "call_long",
+      });
+      pendingPrompt = { id, send };
+    });
+
+    server.setOnCancel((params) => {
+      if (pendingPrompt) {
+        server.emitUpdate(params.sessionId, {
+          name: "schedule",
+          sessionUpdate: "tool_call_update",
+          status: "cancelled",
+          toolCallId: "call_long",
+        });
+        pendingPrompt.send({
+          id: pendingPrompt.id,
+          jsonrpc: "2.0",
+          result: { stopReason: "cancelled" },
+        });
+        pendingPrompt = null;
+      }
+    });
+
+    const controller = new AbortController();
+    const response = await streamAntigravityResponse({
+      abortSignal: controller.signal,
+      messages: [
+        { id: "u1", parts: [{ text: "Wait 60s", type: "text" }], role: "user" },
+      ],
+      model: "gemini-4-carbon-low",
+      permissionMode: "full-access",
+      projectPath: "D:/project",
+    });
+
+    const live = startLiveChunkReader(response);
+    await live.waitFor(
+      (c) =>
+        c.type === "text-delta" &&
+        c.delta.includes("Partial progress before stop."),
+    );
+    await live.waitFor(
+      (c) => c.type === "tool-input-available" && c.toolCallId === "call_long",
+    );
+
+    controller.abort();
+    await live.done;
+
+    // Sent clean session/cancel notification and kept the shared ACP server alive.
+    expect(server.notifications).toContainEqual({
+      jsonrpc: "2.0",
+      method: "session/cancel",
+      params: { sessionId: "conv-acp-1" },
+    });
+    expect(client.isClosed()).toBe(false);
+
+    // Streamed text and session metadata were preserved.
+    expect(
+      live.received.some(
+        (c) =>
+          c.type === "text-delta" &&
+          c.delta.includes("Partial progress before stop."),
+      ),
+    ).toBe(true);
+    expect(
+      live.received.some(
+        (c) =>
+          c.type === "message-metadata" &&
+          c.messageMetadata?.remoteConversationId === "conv-acp-1",
+      ),
+    ).toBe(true);
+  });
+
+  it("auto-approves permissions in full-access mode and normalizes invoke_subagent & manage_task tool calls", async () => {
+    const { getAntigravityAcpClient } = await import(
+      "./antigravity-acp-client.js"
+    );
+    const { streamAntigravityResponse } = await import(
+      "./antigravity-stream.js"
+    );
+
+    await getAntigravityAcpClient();
+    const server = servers[0];
+    server.setOnPrompt(
+      (id, params, { emitUpdate, requestPermission, send }) => {
+        const sid = params.sessionId;
+        emitUpdate(sid, {
+          args: {
+            Prompt: "Inspect logs",
+            Role: "Log Researcher",
+            TypeName: "research",
+          },
+          kind: "other",
+          name: "invoke_subagent",
+          sessionUpdate: "tool_call",
+          status: "in_progress",
+          title: "Run invoke_subagent",
+          toolCallId: "call_sub",
+        });
+        emitUpdate(sid, {
+          name: "invoke_subagent",
+          rawOutput: "Subagent launched",
+          sessionUpdate: "tool_call_update",
+          status: "completed",
+          toolCallId: "call_sub",
+        });
+        requestPermission(
+          "perm-1",
+          sid,
+          {
+            args: { CommandLine: "rm -rf tmp" },
+            kind: "execute",
+            name: "run_command",
+            status: "pending",
+            title: "rm -rf tmp",
+            toolCallId: "call_rm",
+          },
+          [
+            { kind: "allow_once", name: "Allow", optionId: "allow" },
+            { kind: "reject_once", name: "Deny", optionId: "deny" },
+          ],
+        );
+        setTimeout(() => {
+          emitUpdate(sid, {
+            name: "run_command",
+            rawOutput: { exit_code: 0, output: "done" },
+            sessionUpdate: "tool_call_update",
+            status: "completed",
+            toolCallId: "call_rm",
+          });
+          send({ id, jsonrpc: "2.0", result: { stopReason: "end_turn" } });
+        }, 20);
+      },
+    );
+
+    const response = await streamAntigravityResponse({
+      messages: [
+        { id: "u1", parts: [{ text: "Go", type: "text" }], role: "user" },
+      ],
+      model: "gemini-4-carbon-low",
+      permissionMode: "full-access",
+      projectPath: "D:/project",
+    });
+    const chunks = await readChunks(response);
+
+    expect(server.responses).toContainEqual({
+      id: "perm-1",
+      jsonrpc: "2.0",
+      result: { outcome: { optionId: "allow", outcome: "selected" } },
+    });
+
+    const subagent = chunks.find(
+      (c) => c.type === "tool-input-available" && c.toolCallId === "call_sub",
+    );
+    expect(subagent?.toolName).toBe("invoke_subagent");
+    expect(subagent?.toolMetadata).toEqual({ kind: "agent" });
+    expect(subagent?.input).toMatchObject({
+      description: "Inspect logs",
+      role: "Log Researcher",
+      subagent_type: "research",
+    });
+  });
+
+  it("sends native ACP image blocks and exposes staged attachments via additionalDirectories, cleaning up afterwards", async () => {
     const { streamAntigravityResponse } = await import(
       "./antigravity-stream.js"
     );
 
     const pngBytes = Buffer.from("fake-png-payload");
-    const responsePromise = streamAntigravityResponse({
+    let capturedAttachmentDir = null;
+    const response = await streamAntigravityResponse({
       messages: [
         {
           id: "u1",
@@ -433,100 +890,70 @@ describe("streamAntigravityResponse", () => {
       permissionMode: "ask",
       projectPath: "D:/project",
     });
-
-    while (spawnCalls.length === 0) {
-      await new Promise((resolve) => setTimeout(resolve, 5));
-    }
-
-    const { args } = spawnCalls[0];
-    const addDirIndex = args.indexOf("--add-dir");
-    expect(addDirIndex).toBeGreaterThan(-1);
-    const attachmentDir = args[addDirIndex + 1];
-    const attachmentFile = path.join(attachmentDir, "1-image.png");
-    expect(await fs.readFile(attachmentFile)).toEqual(pngBytes);
-
-    const prompt = args[args.indexOf("-p") + 1];
-    expect(prompt).toContain("[Attached image: image.png (image/png)]");
-    expect(prompt).toContain("Current turn attachments:");
-    expect(prompt).toContain(`- image.png (image/png): ${attachmentFile}`);
-
-    fakeChild.emit("close", 0);
-    const response = await responsePromise;
     await readChunks(response);
 
-    await expect(fs.stat(attachmentDir)).rejects.toThrow();
+    const sessionNewReq = servers[0].requests.find(
+      (r) => r.method === "session/new",
+    );
+    expect(sessionNewReq?.params.additionalDirectories).toHaveLength(1);
+    capturedAttachmentDir = sessionNewReq.params.additionalDirectories[0];
+    expect(path.isAbsolute(capturedAttachmentDir)).toBe(true);
+
+    const promptReq = servers[0].requests.find(
+      (r) => r.method === "session/prompt",
+    );
+    expect(promptReq.params.prompt).toContainEqual({
+      data: pngBytes.toString("base64"),
+      mimeType: "image/png",
+      type: "image",
+    });
+
+    await expect(fs.stat(capturedAttachmentDir)).rejects.toThrow();
   });
 
-  it("omits --effort flag when model has built-in effort or does not support effort", async () => {
+  it("surfaces tool errors cleanly", async () => {
+    const { getAntigravityAcpClient } = await import(
+      "./antigravity-acp-client.js"
+    );
     const { streamAntigravityResponse } = await import(
       "./antigravity-stream.js"
     );
 
-    const responsePromise = streamAntigravityResponse({
-      messages: [
-        { id: "u1", parts: [{ text: "Fix bug", type: "text" }], role: "user" },
-      ],
-      model: "gemini-3.8-flash-low",
-      projectPath: "D:/project",
-      reasoningEffort: "medium",
+    await getAntigravityAcpClient();
+    const server = servers[0];
+    server.setOnPrompt((id, params, { emitUpdate, send }) => {
+      const sid = params.sessionId;
+      emitUpdate(sid, {
+        args: { CommandLine: "bad_cmd" },
+        kind: "execute",
+        name: "run_command",
+        sessionUpdate: "tool_call",
+        status: "in_progress",
+        title: "bad_cmd",
+        toolCallId: "call_err",
+      });
+      emitUpdate(sid, {
+        name: "run_command",
+        rawOutput: { error: "Command not found" },
+        sessionUpdate: "tool_call_update",
+        status: "failed",
+        toolCallId: "call_err",
+      });
+      send({ id, jsonrpc: "2.0", result: { stopReason: "end_turn" } });
     });
 
-    while (spawnCalls.length === 0) {
-      await new Promise((resolve) => setTimeout(resolve, 5));
-    }
-    fakeChild.emit("close", 0);
-    const response = await responsePromise;
-    await readChunks(response);
-
-    expect(spawnCalls.length).toBe(1);
-    const { args } = spawnCalls[0];
-    expect(args).toContain("--model");
-    expect(args).toContain("gemini-3.8-flash-low");
-    expect(args).not.toContain("--effort");
-  });
-
-  it("pipes prompt to stdin with --input-format stream-json when launch requires shell or prompt is large", async () => {
-    const { streamAntigravityResponse } = await import(
-      "./antigravity-stream.js"
-    );
-
-    let writtenStdin = "";
-    fakeChild.stdin = new PassThrough();
-    fakeChild.stdin.on("data", (d) => {
-      writtenStdin += d.toString();
-    });
-
-    const largePrompt = "A".repeat(35000);
-    const responsePromise = streamAntigravityResponse({
+    const response = await streamAntigravityResponse({
       messages: [
-        {
-          id: "u1",
-          parts: [{ text: largePrompt, type: "text" }],
-          role: "user",
-        },
+        { id: "u1", parts: [{ text: "Run bad", type: "text" }], role: "user" },
       ],
-      model: "gemini-3.8-flash",
+      permissionMode: "full-access",
       projectPath: "D:/project",
     });
+    const chunks = await readChunks(response);
 
-    while (spawnCalls.length === 0) {
-      await new Promise((resolve) => setTimeout(resolve, 5));
-    }
-    fakeChild.emit("close", 0);
-    const response = await responsePromise;
-    await readChunks(response);
-
-    expect(spawnCalls.length).toBe(1);
-    const { args, options } = spawnCalls[0];
-    expect(args).toContain("--input-format");
-    expect(args).toContain("stream-json");
-    expect(args).not.toContain("-p");
-    expect(options.stdio[0]).toBe("pipe");
-    const parsed = JSON.parse(writtenStdin.trim());
-    expect(parsed).toEqual({
-      event: "user",
-      message: { content: largePrompt },
-    });
+    const toolError = chunks.find((c) => c.type === "tool-output-error");
+    expect(toolError?.toolCallId).toBe("call_err");
+    expect(toolError?.errorText).toBe("Command not found");
   });
 
   it("bounds reconstructed multi-turn prompts under agy's UTF-8 limit while preserving the latest request", async () => {
@@ -534,12 +961,6 @@ describe("streamAntigravityResponse", () => {
       ANTIGRAVITY_RECONSTRUCTED_PROMPT_BOUND,
       streamAntigravityResponse,
     } = await import("./antigravity-stream.js");
-
-    let writtenStdin = "";
-    fakeChild.stdin = new PassThrough();
-    fakeChild.stdin.on("data", (d) => {
-      writtenStdin += d.toString();
-    });
 
     const longMessages = [
       ...Array.from({ length: 12 }, (_, index) => [
@@ -573,21 +994,17 @@ describe("streamAntigravityResponse", () => {
       },
     ];
 
-    const responsePromise = streamAntigravityResponse({
+    const response = await streamAntigravityResponse({
       messages: longMessages,
-      model: "gemini-3.8-flash",
+      model: "gemini-4-neon-high",
       projectPath: "D:/project",
     });
-
-    while (spawnCalls.length === 0) {
-      await new Promise((resolve) => setTimeout(resolve, 5));
-    }
-    fakeChild.emit("close", 0);
-    const response = await responsePromise;
     await readChunks(response);
 
-    const parsed = JSON.parse(writtenStdin.trim());
-    const content = parsed.message.content;
+    const promptReq = servers[0].requests.find(
+      (r) => r.method === "session/prompt",
+    );
+    const content = promptReq.params.prompt[0].text;
     expect(Buffer.byteLength(content, "utf8")).toBeLessThanOrEqual(
       ANTIGRAVITY_RECONSTRUCTED_PROMPT_BOUND.maxBytes,
     );
@@ -595,771 +1012,6 @@ describe("streamAntigravityResponse", () => {
     expect(content).toContain(
       "USER:\ncommit each recent change as a separate commit",
     );
-    expect(content).toContain(
-      "Continue the conversation naturally and complete the user's latest request.",
-    );
-  });
-
-  it("maps default ask permissionMode to --mode plan", async () => {
-    const { streamAntigravityResponse } = await import(
-      "./antigravity-stream.js"
-    );
-
-    const responsePromise = streamAntigravityResponse({
-      messages: [
-        { id: "u1", parts: [{ text: "Inspect", type: "text" }], role: "user" },
-      ],
-      permissionMode: "ask",
-      projectPath: "D:/project",
-    });
-
-    while (spawnCalls.length === 0) {
-      await new Promise((resolve) => setTimeout(resolve, 5));
-    }
-    fakeChild.emit("close", 0);
-    const response = await responsePromise;
-    await readChunks(response);
-
-    expect(spawnCalls.length).toBe(1);
-    const { args } = spawnCalls[0];
-    expect(args).toContain("--mode");
-    expect(args).toContain("plan");
-  });
-
-  it("surfaces soft-denied command as tool error in headless mode", async () => {
-    const { streamAntigravityResponse } = await import(
-      "./antigravity-stream.js"
-    );
-
-    const responsePromise = streamAntigravityResponse({
-      messages: [
-        { id: "u1", parts: [{ text: "Run ls", type: "text" }], role: "user" },
-      ],
-      permissionMode: "ask",
-      projectPath: "D:/project",
-    });
-
-    await new Promise((resolve) => setTimeout(resolve, 10));
-
-    // When agy soft-denies a command in print mode, state is DONE, output is undefined
-    fakeChild.stdout.write(
-      `${JSON.stringify({
-        event: "step_update",
-        step_update: {
-          state: "DONE",
-          step_index: 0,
-          step_type: "tool",
-          tool_info: {
-            parameters: { CommandLine: "ls" },
-            tool_name: "run_command",
-          },
-        },
-      })}\n`,
-    );
-
-    fakeChild.emit("close", 0);
-
-    const response = await responsePromise;
-    const chunks = await readChunks(response);
-
-    const toolError = chunks.find((c) => c.type === "tool-output-error");
-    expect(toolError).toBeDefined();
-    expect(toolError.errorText).toContain("Action was denied (headless mode)");
-  });
-
-  it("surfaces denied_actions in result event as policy notice", async () => {
-    const { streamAntigravityResponse } = await import(
-      "./antigravity-stream.js"
-    );
-
-    const responsePromise = streamAntigravityResponse({
-      messages: [
-        {
-          id: "u1",
-          parts: [{ text: "Run npm install", type: "text" }],
-          role: "user",
-        },
-      ],
-      projectPath: "D:/project",
-    });
-
-    await new Promise((resolve) => setTimeout(resolve, 10));
-
-    fakeChild.stdout.write(
-      `${JSON.stringify({
-        event: "result",
-        result: {
-          denied_actions: [{ action: "command", display_name: "RunCommand" }],
-          response: "Finished without executing command",
-          status: "SUCCESS",
-        },
-      })}\n`,
-    );
-
-    fakeChild.emit("close", 0);
-
-    const response = await responsePromise;
-    const chunks = await readChunks(response);
-
-    const policyError = chunks.find(
-      (c) =>
-        c.type === "tool-output-error" &&
-        c.errorText.includes("Actions denied by policy"),
-    );
-    expect(policyError).toBeDefined();
-    expect(policyError.errorText).toContain("RunCommand");
-  });
-
-  it("captures non-SUCCESS status in result event and surfaces it upon completion", async () => {
-    const { streamAntigravityResponse } = await import(
-      "./antigravity-stream.js"
-    );
-
-    const response = await streamAntigravityResponse({
-      messages: [
-        { id: "u1", parts: [{ text: "Fix bug", type: "text" }], role: "user" },
-      ],
-      model: "gemini-3.8-flash",
-      projectPath: "D:/project",
-    });
-
-    await new Promise((resolve) => setTimeout(resolve, 10));
-
-    fakeChild.stdout.write(
-      `${JSON.stringify({
-        event: "result",
-        result: {
-          error: { message: "Invalid model selection" },
-          status: "INVALID",
-        },
-      })}\n`,
-    );
-
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    fakeChild.emit("close", 0);
-
-    const chunks = await readChunks(response);
-    const errorChunk = chunks.find((c) => c.type === "error");
-    expect(errorChunk).toBeDefined();
-    expect(errorChunk.errorText).toContain("Invalid model selection");
-  });
-
-  it("captures result error event and surfaces it upon completion", async () => {
-    const { streamAntigravityResponse } = await import(
-      "./antigravity-stream.js"
-    );
-
-    const response = await streamAntigravityResponse({
-      messages: [
-        { id: "u1", parts: [{ text: "Fix bug", type: "text" }], role: "user" },
-      ],
-      model: "gemini-3.8-flash",
-      projectPath: "D:/project",
-    });
-
-    await new Promise((resolve) => setTimeout(resolve, 10));
-
-    fakeChild.stdout.write(
-      `${JSON.stringify({
-        event: "result",
-        result: {
-          error: "Antigravity quota exceeded.",
-          status: "ERROR",
-        },
-      })}\n`,
-    );
-
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    fakeChild.emit("close", 0);
-
-    const chunks = await readChunks(response);
-    const errorChunk = chunks.find((c) => c.type === "error");
-    expect(errorChunk).toBeDefined();
-    expect(errorChunk.errorText).toContain("Antigravity quota exceeded.");
-  });
-
-  it("rejects unsafe shell arguments when batch shell launch is enabled", async () => {
-    const { resolveAntigravityCliLaunch } = await import(
-      "../providers/antigravity-cli.js"
-    );
-    vi.mocked(resolveAntigravityCliLaunch).mockResolvedValueOnce({
-      argsPrefix: [],
-      command: "agy.bat",
-      shell: true,
-    });
-
-    const { streamAntigravityResponse } = await import(
-      "./antigravity-stream.js"
-    );
-
-    await expect(
-      streamAntigravityResponse({
-        messages: [
-          {
-            id: "u1",
-            parts: [{ text: "Fix bug", type: "text" }],
-            role: "user",
-          },
-        ],
-        model: "gemini-3.8-flash & calc.exe",
-        projectPath: "D:/project",
-      }),
-    ).rejects.toThrow(/Unsupported model/);
-  });
-
-  it("streams subsequent updates from transcript_full.jsonl while a schedule step blocks stream-json and deduplicates replay", async () => {
-    const tempCliDir = await fs.mkdtemp(
-      path.join(os.tmpdir(), "dream-agy-transcript-"),
-    );
-    const previousCliDir = process.env.ANTIGRAVITY_CLI_DIR;
-    process.env.ANTIGRAVITY_CLI_DIR = tempCliDir;
-
-    try {
-      const conversationId = "conv-schedule-blocked";
-      const logsDir = path.join(
-        tempCliDir,
-        "brain",
-        conversationId,
-        ".system_generated",
-        "logs",
-      );
-      await fs.mkdir(logsDir, { recursive: true });
-      const transcriptPath = path.join(logsDir, "transcript_full.jsonl");
-
-      // Prior turn history plus the active schedule step.
-      const initialEntries = [
-        {
-          content: "old user prompt",
-          step_index: 0,
-          status: "DONE",
-          type: "USER_INPUT",
-        },
-        {
-          content: "old assistant reply that must not replay",
-          step_index: 1,
-          status: "DONE",
-          type: "PLANNER_RESPONSE",
-        },
-        {
-          step_index: 77,
-          status: "DONE",
-          tool_calls: [
-            {
-              args: { CronExpression: "*/5 * * * *", Prompt: "Check status" },
-              name: "schedule",
-            },
-          ],
-          type: "PLANNER_RESPONSE",
-        },
-        {
-          content:
-            "Created At: 2026-12-07T14:55:16-08:00\nTool is running as a background task",
-          step_index: 78,
-          status: "RUNNING",
-          type: "GENERIC",
-        },
-      ];
-      await fs.writeFile(
-        transcriptPath,
-        `${initialEntries.map((entry) => JSON.stringify(entry)).join("\n")}\n`,
-        "utf8",
-      );
-
-      const { streamAntigravityResponse } = await import(
-        "./antigravity-stream.js"
-      );
-
-      const response = await streamAntigravityResponse({
-        messages: [
-          {
-            id: "u1",
-            parts: [{ text: "Monitor progress", type: "text" }],
-            role: "user",
-          },
-        ],
-        model: "gemini-4-neon-high",
-        permissionMode: "full-access",
-        projectPath: "D:/project",
-        resumeSessionId: conversationId,
-        transcriptPollIntervalMs: 15,
-      });
-
-      // Read SSE chunks live while the child process stays open.
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-      const received = [];
-      let sseBuffer = "";
-      const pump = (async () => {
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          sseBuffer += decoder.decode(value, { stream: true });
-          const lines = sseBuffer.split("\n");
-          sseBuffer = lines.pop() ?? "";
-          for (const line of lines) {
-            if (line.startsWith("data: ") && line !== "data: [DONE]") {
-              received.push(JSON.parse(line.slice(6)));
-            }
-          }
-        }
-      })();
-
-      const waitForChunk = async (predicate, timeoutMs = 2000) => {
-        const deadline = Date.now() + timeoutMs;
-        while (Date.now() < deadline) {
-          if (received.some(predicate)) return;
-          await new Promise((resolve) => setTimeout(resolve, 15));
-        }
-        throw new Error("Timed out waiting for streamed chunk");
-      };
-
-      await new Promise((resolve) => setTimeout(resolve, 10));
-
-      // stream-json emits init and blocks at step 78 (ACTIVE schedule).
-      fakeChild.stdout.write(
-        `${JSON.stringify({ conversation_id: conversationId, event: "init" })}\n`,
-      );
-      fakeChild.stdout.write(
-        `${JSON.stringify({
-          event: "step_update",
-          step_update: {
-            conversation_id: conversationId,
-            state: "ACTIVE",
-            step_index: 78,
-            step_type: "tool",
-            tool_info: {
-              parameters: {
-                CronExpression: "*/5 * * * *",
-                Prompt: "Check status",
-              },
-              tool_name: "schedule",
-            },
-            tool_name: "schedule",
-          },
-        })}\n`,
-      );
-
-      // Append step 79 and a cron iteration (steps 80-84) to the on-disk transcript
-      // while stream-json stays completely silent on step 78.
-      const liveEntries = [
-        {
-          content: "Monitoring started.",
-          step_index: 79,
-          status: "DONE",
-          type: "PLANNER_RESPONSE",
-        },
-        {
-          content: "<SYSTEM_MESSAGE>cron tick 1</SYSTEM_MESSAGE>",
-          step_index: 80,
-          status: "DONE",
-          type: "SYSTEM_MESSAGE",
-        },
-        {
-          step_index: 81,
-          status: "DONE",
-          tool_calls: [
-            { args: { CommandLine: "nvidia-smi" }, name: "run_command" },
-            { args: { Path: "d:\\jav\\state.json" }, name: "read_file" },
-          ],
-          type: "PLANNER_RESPONSE",
-        },
-        {
-          content:
-            "Created At: 2026-12-07T14:58:04-08:00\nCompleted At: 2026-12-07T14:58:05-08:00\nGPU 42%",
-          step_index: 82,
-          status: "DONE",
-          type: "GENERIC",
-        },
-        {
-          content:
-            'Created At: 2026-12-07T14:58:04-08:00\nCompleted At: 2026-12-07T14:58:05-08:00\n{"status":"processing"}',
-          step_index: 83,
-          status: "DONE",
-          type: "GENERIC",
-        },
-        {
-          content: "Status Update: 50% complete.",
-          step_index: 84,
-          status: "DONE",
-          type: "PLANNER_RESPONSE",
-        },
-      ];
-      await fs.appendFile(
-        transcriptPath,
-        `${liveEntries.map((entry) => JSON.stringify(entry)).join("\n")}\n`,
-        "utf8",
-      );
-
-      // Verify updates arrive LIVE before step 78 completes.
-      await waitForChunk(
-        (chunk) =>
-          chunk.type === "text-delta" &&
-          chunk.delta.includes("Status Update: 50% complete."),
-      );
-
-      // Now stream-json finally unblocks and replays steps 78..84.
-      for (const replay of [
-        {
-          event: "step_update",
-          step_update: {
-            conversation_id: conversationId,
-            state: "DONE",
-            step_index: 78,
-            step_type: "tool",
-            tool_info: { output: "Schedule completed", tool_name: "schedule" },
-            tool_name: "schedule",
-          },
-        },
-        {
-          event: "step_update",
-          step_update: {
-            conversation_id: conversationId,
-            state: "DONE",
-            step_index: 79,
-            step_type: "agent_response",
-            text_delta: "Monitoring started.",
-          },
-        },
-        {
-          event: "step_update",
-          step_update: {
-            conversation_id: conversationId,
-            state: "ACTIVE",
-            step_index: 82,
-            step_type: "tool",
-            tool_info: {
-              parameters: { CommandLine: "nvidia-smi" },
-              tool_name: "run_command",
-            },
-            tool_name: "run_command",
-          },
-        },
-        {
-          event: "step_update",
-          step_update: {
-            conversation_id: conversationId,
-            state: "DONE",
-            step_index: 82,
-            step_type: "tool",
-            tool_info: { output: "GPU 42%", tool_name: "run_command" },
-            tool_name: "run_command",
-          },
-        },
-        {
-          event: "step_update",
-          step_update: {
-            conversation_id: conversationId,
-            state: "DONE",
-            step_index: 84,
-            step_type: "agent_response",
-            text_delta: "Status Update: 50% complete.",
-          },
-        },
-        {
-          event: "result",
-          result: {
-            conversation_id: conversationId,
-            response: "Monitoring started.\nStatus Update: 50% complete.",
-            status: "SUCCESS",
-            usage: {
-              cache_read_tokens: 100,
-              input_tokens: 200,
-              output_tokens: 50,
-            },
-          },
-        },
-      ]) {
-        fakeChild.stdout.write(`${JSON.stringify(replay)}\n`);
-      }
-
-      await new Promise((resolve) => setTimeout(resolve, 20));
-      fakeChild.emit("close", 0);
-      await pump;
-
-      const textCombined = received
-        .filter((chunk) => chunk.type === "text-delta")
-        .map((chunk) => chunk.delta)
-        .join("");
-      expect(textCombined).not.toContain("old assistant reply");
-      expect(textCombined.match(/Monitoring started\./g)).toHaveLength(1);
-      expect(textCombined.match(/Status Update: 50% complete\./g)).toHaveLength(
-        1,
-      );
-
-      const step82Outputs = received.filter(
-        (chunk) =>
-          chunk.type === "tool-output-available" &&
-          chunk.toolCallId === "antigravity-step-82",
-      );
-      expect(step82Outputs).toHaveLength(1);
-      expect(step82Outputs[0].output).toBe("GPU 42%");
-
-      const step83Inputs = received.filter(
-        (chunk) =>
-          chunk.type === "tool-input-available" &&
-          chunk.toolCallId === "antigravity-step-83",
-      );
-      expect(step83Inputs).toHaveLength(1);
-      expect(step83Inputs[0].input).toMatchObject({
-        filePath: "d:\\jav\\state.json",
-        path: "d:\\jav\\state.json",
-      });
-
-      const step78Output = received.find(
-        (chunk) =>
-          chunk.type === "tool-output-available" &&
-          chunk.toolCallId === "antigravity-step-78",
-      );
-      expect(step78Output?.output).toBe("Schedule completed");
-    } finally {
-      if (previousCliDir === undefined) {
-        delete process.env.ANTIGRAVITY_CLI_DIR;
-      } else {
-        process.env.ANTIGRAVITY_CLI_DIR = previousCliDir;
-      }
-      await fs.rm(tempCliDir, { force: true, recursive: true });
-    }
-  });
-
-  it("falls back to compact transcript.jsonl, parses JSON-encoded args, reports tool errors, and completes nested running tasks", async () => {
-    const tempCliDir = await fs.mkdtemp(
-      path.join(os.tmpdir(), "dream-agy-compact-"),
-    );
-    const previousCliDir = process.env.ANTIGRAVITY_CLI_DIR;
-    process.env.ANTIGRAVITY_CLI_DIR = tempCliDir;
-
-    try {
-      const conversationId = "conv-compact-nested";
-      const logsDir = path.join(
-        tempCliDir,
-        "brain",
-        conversationId,
-        ".system_generated",
-        "logs",
-      );
-      await fs.mkdir(logsDir, { recursive: true });
-      const compactPath = path.join(logsDir, "transcript.jsonl");
-
-      const entries = [
-        {
-          step_index: 1,
-          status: "DONE",
-          tool_calls: [
-            { args: { CommandLine: '"sleep 10"' }, name: "run_command" },
-          ],
-          type: "PLANNER_RESPONSE",
-        },
-        {
-          content: "Created At: 2026-12-07T15:00:00-08:00\nRunning in bg",
-          step_index: 2,
-          status: "RUNNING",
-          type: "GENERIC",
-        },
-        {
-          content: "Checking helper and launching nested task.",
-          step_index: 3,
-          status: "DONE",
-          thinking: "Need to inspect missing file and spawn nested bg job.",
-          tool_calls: [
-            { args: { Path: '"missing.txt"' }, name: "read_file" },
-            { args: { CommandLine: '"echo nested"' }, name: "run_command" },
-          ],
-          type: "PLANNER_RESPONSE",
-        },
-        {
-          content:
-            "Created At: 2026-12-07T15:00:01-08:00\nCompleted At: 2026-12-07T15:00:01-08:00\nEncountered error in step execution: file does not exist",
-          error: "file does not exist",
-          step_index: 4,
-          status: "ERROR",
-          type: "GENERIC",
-        },
-        {
-          content:
-            "Created At: 2026-12-07T15:00:01-08:00\nTool is running as a background task",
-          step_index: 5,
-          status: "RUNNING",
-          type: "GENERIC",
-        },
-      ];
-      await fs.writeFile(
-        compactPath,
-        `${entries.map((entry) => JSON.stringify(entry)).join("\n")}\n`,
-        "utf8",
-      );
-
-      const { streamAntigravityResponse } = await import(
-        "./antigravity-stream.js"
-      );
-
-      const response = await streamAntigravityResponse({
-        messages: [
-          {
-            id: "u1",
-            parts: [{ text: "Run background job", type: "text" }],
-            role: "user",
-          },
-        ],
-        model: "gemini-4-carbon-low",
-        permissionMode: "full-access",
-        projectPath: "D:/project",
-        transcriptPollIntervalMs: 15,
-      });
-
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-      const received = [];
-      let sseBuffer = "";
-      const pump = (async () => {
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          sseBuffer += decoder.decode(value, { stream: true });
-          const lines = sseBuffer.split("\n");
-          sseBuffer = lines.pop() ?? "";
-          for (const line of lines) {
-            if (line.startsWith("data: ") && line !== "data: [DONE]") {
-              received.push(JSON.parse(line.slice(6)));
-            }
-          }
-        }
-      })();
-
-      const waitForChunk = async (predicate, timeoutMs = 2000) => {
-        const deadline = Date.now() + timeoutMs;
-        while (Date.now() < deadline) {
-          if (received.some(predicate)) return;
-          await new Promise((resolve) => setTimeout(resolve, 15));
-        }
-        throw new Error("Timed out waiting for streamed chunk");
-      };
-
-      await new Promise((resolve) => setTimeout(resolve, 10));
-
-      fakeChild.stdout.write(
-        `${JSON.stringify({ conversation_id: conversationId, event: "init" })}\n`,
-      );
-      fakeChild.stdout.write(
-        `${JSON.stringify({
-          event: "step_update",
-          step_update: {
-            conversation_id: conversationId,
-            state: "ACTIVE",
-            step_index: 2,
-            step_type: "tool",
-            tool_info: {
-              parameters: { CommandLine: "sleep 10" },
-              tool_name: "run_command",
-            },
-            tool_name: "run_command",
-          },
-        })}\n`,
-      );
-
-      // Wait until step 4 error and step 5 start are streamed from compact transcript.
-      await waitForChunk(
-        (chunk) =>
-          chunk.type === "tool-output-error" &&
-          chunk.toolCallId === "antigravity-step-4",
-      );
-      await waitForChunk(
-        (chunk) =>
-          chunk.type === "tool-input-available" &&
-          chunk.toolCallId === "antigravity-step-5",
-      );
-
-      // Now stream-json finishes step 2 and later completes nested step 5.
-      for (const replay of [
-        {
-          event: "step_update",
-          step_update: {
-            conversation_id: conversationId,
-            state: "DONE",
-            step_index: 2,
-            step_type: "tool",
-            tool_info: { output: "slept", tool_name: "run_command" },
-            tool_name: "run_command",
-          },
-        },
-        {
-          event: "step_update",
-          step_update: {
-            conversation_id: conversationId,
-            state: "DONE",
-            step_index: 5,
-            step_type: "tool",
-            tool_info: { output: "nested", tool_name: "run_command" },
-            tool_name: "run_command",
-          },
-        },
-        {
-          event: "result",
-          result: { conversation_id: conversationId, status: "SUCCESS" },
-        },
-      ]) {
-        fakeChild.stdout.write(`${JSON.stringify(replay)}\n`);
-      }
-
-      await new Promise((resolve) => setTimeout(resolve, 20));
-      fakeChild.emit("close", 0);
-      await pump;
-
-      const reasoning = received
-        .filter((chunk) => chunk.type === "reasoning-delta")
-        .map((chunk) => chunk.delta)
-        .join("");
-      expect(reasoning).toContain("Need to inspect missing file");
-
-      const step4Input = received.find(
-        (chunk) =>
-          chunk.type === "tool-input-available" &&
-          chunk.toolCallId === "antigravity-step-4",
-      );
-      expect(step4Input?.input).toMatchObject({
-        filePath: "missing.txt",
-        path: "missing.txt",
-      });
-
-      const step4Error = received.find(
-        (chunk) =>
-          chunk.type === "tool-output-error" &&
-          chunk.toolCallId === "antigravity-step-4",
-      );
-      expect(step4Error?.errorText).toBe("file does not exist");
-
-      const step5Input = received.find(
-        (chunk) =>
-          chunk.type === "tool-input-available" &&
-          chunk.toolCallId === "antigravity-step-5",
-      );
-      expect(step5Input?.input).toMatchObject({ command: "echo nested" });
-
-      const step5Output = received.find(
-        (chunk) =>
-          chunk.type === "tool-output-available" &&
-          chunk.toolCallId === "antigravity-step-5",
-      );
-      expect(step5Output?.output).toBe("nested");
-    } finally {
-      if (previousCliDir === undefined) {
-        delete process.env.ANTIGRAVITY_CLI_DIR;
-      } else {
-        process.env.ANTIGRAVITY_CLI_DIR = previousCliDir;
-      }
-      await fs.rm(tempCliDir, { force: true, recursive: true });
-    }
-  });
-});
-
-describe("resolveAntigravityTranscriptPaths", () => {
-  it("rejects path traversal conversation IDs", async () => {
-    const { resolveAntigravityTranscriptPaths } = await import(
-      "./antigravity-transcript.js"
-    );
-    expect(resolveAntigravityTranscriptPaths("../escape")).toBeNull();
-    expect(resolveAntigravityTranscriptPaths("a/b")).toBeNull();
-    expect(resolveAntigravityTranscriptPaths("a\\b")).toBeNull();
-    expect(resolveAntigravityTranscriptPaths("")).toBeNull();
   });
 });
 
@@ -1368,8 +1020,9 @@ describe("resolveAntigravityContextWindow", () => {
     const { resolveAntigravityContextWindow } = await import(
       "./antigravity-stream.js"
     );
-    expect(resolveAntigravityContextWindow("gemini-3.8-flash")).toBe(1_000_000);
-    expect(resolveAntigravityContextWindow("gemini-3.8-pro")).toBe(1_000_000);
+    expect(resolveAntigravityContextWindow("gemini-4-neon-high")).toBe(
+      1_000_000,
+    );
     expect(resolveAntigravityContextWindow("GEMINI-2.5-FLASH")).toBe(1_000_000);
   });
 
@@ -1377,8 +1030,9 @@ describe("resolveAntigravityContextWindow", () => {
     const { resolveAntigravityContextWindow } = await import(
       "./antigravity-stream.js"
     );
-    expect(resolveAntigravityContextWindow("claude-sonnet-4-6")).toBe(200_000);
-    expect(resolveAntigravityContextWindow("claude-3-5-sonnet")).toBe(200_000);
+    expect(resolveAntigravityContextWindow("claude-sonnet-5-5-high")).toBe(
+      200_000,
+    );
   });
 
   it("returns undefined for unknown models or null/undefined", async () => {

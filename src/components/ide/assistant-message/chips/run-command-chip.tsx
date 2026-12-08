@@ -108,7 +108,18 @@ export const RunCommandChip = ({
                 </span>
               ) : null}
             </>
-          ) : null}
+          ) : (
+            <>
+              {displayLabel ? (
+                <span className="max-w-64 truncate font-medium">
+                  {displayLabel}
+                </span>
+              ) : null}
+              <span className={CHIP_SUBTEXT_CLASSES}>
+                {assistantT("running")}
+              </span>
+            </>
+          )}
         </ChipButton>
         <ApprovalStatusLabel approval={part.approval} state={state} />
       </div>

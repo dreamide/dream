@@ -2,6 +2,7 @@
 // processes that may keep handles inside it, and the checkpoint snapshots
 // kept for it. The worktree lifecycle calls these when a directory is
 // removed, so it never has to know which subsystems those are.
+import { stopIdleAntigravityAcpClient } from "./chat/antigravity-acp-client.js";
 import { stopIdleCodexAppServer } from "./chat/codex-app-server-client.js";
 import { deleteProjectCheckpoints } from "./checkpoints/service.js";
 
@@ -14,6 +15,11 @@ import { deleteProjectCheckpoints } from "./checkpoints/service.js";
 export const releaseProjectDirectory = async () => {
   try {
     await stopIdleCodexAppServer();
+  } catch {
+    // Releasing the agent process is best effort.
+  }
+  try {
+    await stopIdleAntigravityAcpClient();
   } catch {
     // Releasing the agent process is best effort.
   }

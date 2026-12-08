@@ -2,6 +2,7 @@ import { formatApprovalId } from "@dream/protocol/agent-turn-contract.js";
 import {
   CheckIcon,
   CircleQuestionMarkIcon,
+  ClockIcon,
   MapIcon,
   WrenchIcon,
 } from "lucide-react";
@@ -460,12 +461,24 @@ const GenericToolChip = ({
   const toolKind = getToolKind(part);
   const isPlanModeTool = toolKind === "planMode";
   const isAskUserQuestion = toolKind === "question";
+  const isScheduleTool = toolName.toLowerCase() === "schedule";
+  const scheduleSummary =
+    isScheduleTool && isRecord(part.input)
+      ? typeof part.input.DurationSeconds === "number"
+        ? `${part.input.DurationSeconds}s`
+        : typeof part.input.CronExpression === "string" &&
+            part.input.CronExpression.trim()
+          ? part.input.CronExpression.trim()
+          : null
+      : null;
   const ToolIcon = isAskUserQuestion
     ? CircleQuestionMarkIcon
-    : isPlanModeTool
-      ? MapIcon
-      : WrenchIcon;
-  const tone = isAskUserQuestion ? "amber" : "slate";
+    : isScheduleTool
+      ? ClockIcon
+      : isPlanModeTool
+        ? MapIcon
+        : WrenchIcon;
+  const tone = isAskUserQuestion || isScheduleTool ? "amber" : "slate";
   const state = (part.state ?? "input-streaming") as ToolPart["state"];
   const isRunning = state === "input-available" || state === "input-streaming";
   const isCompleted = state === "output-available" || state === "output-error";
@@ -477,7 +490,7 @@ const GenericToolChip = ({
     : null;
   const outputCode = isAskUserQuestion ? null : getGenericToolOutputCode(part);
   const toolStateLabel =
-    isAskUserQuestion && state === "input-available"
+    (isAskUserQuestion || isScheduleTool) && state === "input-available"
       ? assistantT("waiting")
       : assistantT(`toolState.${state}`);
   const hasOutput = !isAskUserQuestion && (part.output != null || hasError);
@@ -557,14 +570,15 @@ const GenericToolChip = ({
           type="button"
         >
           <ToolIcon className="size-3.5 shrink-0" />
-          {!isRunning || isAskUserQuestion ? (
-            <>
-              <span className="max-w-56 truncate font-medium">
-                {formatToolName(toolName)}
-              </span>
-              <span className={CHIP_SUBTEXT_CLASSES}>{toolStateLabel}</span>
-            </>
+          <span className="max-w-56 truncate font-medium">
+            {formatToolName(toolName)}
+          </span>
+          {scheduleSummary ? (
+            <span className={cn("max-w-36 truncate", CHIP_SUBTEXT_CLASSES)}>
+              {scheduleSummary}
+            </span>
           ) : null}
+          <span className={CHIP_SUBTEXT_CLASSES}>{toolStateLabel}</span>
         </ChipButton>
       </div>
 

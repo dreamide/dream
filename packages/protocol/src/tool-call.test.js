@@ -29,15 +29,23 @@ import {
 // ── Kinds ─────────────────────────────────────────────────────────────
 
 const KIND_BY_PROVIDER_TOOL_NAME = {
-  // Antigravity (agy) tools, as its stream-json names them.
+  // Antigravity (agy) tools, as its ACP server names them.
   antigravity: {
     edit_file: "write",
+    find_by_name: "search",
+    grep_search: "search",
+    invoke_subagent: "agent",
+    list_dir: "list",
     manage_task: "manageTask",
+    multi_replace_file_content: "write",
     read_file: "read",
+    replace_file_content: "write",
     run_command: "command",
     search_web: "webFetch",
     update_steps: "todo",
+    view_file: "read",
     write_file: "write",
+    write_to_file: "write",
   },
   // Claude Code names its tools itself; they reach Dream unrenamed.
   claude: {
