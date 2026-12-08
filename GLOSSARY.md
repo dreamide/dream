@@ -251,15 +251,15 @@ folder, with the selected Chat focused in the same navigation visit.
 ## Bot
 
 A named, persistent agent on one Host: its instructions, its model and
-permission limit, its memory and a home chat. Its record is a row in the
+permission limit, and its memory. Its record is a row in the
 Host's `bots` table (`packages/host/src/host/bot-store.js`, served by
 `packages/host/src/host/bots.js`). Its Project is a **bot project**, a standalone
 project of kind `bot`, whose folder is its **bot home**,
 `~/.dream/bots/<slug>-<id8>-<owner>` (`packages/host/src/host/bot-homes.js`): an
 `AGENTS.md` holding its instructions, `memory/` and `workspace/`. The bot
-project, home chat and record are written together and removed together; the
-Host keeps the home chat live and in its Project whatever a client sends, and
-the renderer never archives it. The Bots view shows the **shown** Bot:
+project, initial chat and record are written together and removed together; every
+chat in a bot project is an ordinary chat that can be titled, pinned and archived.
+The Bots view shows the **shown** Bot:
 the active Project when it is a bot project, else the open one used last
 (`shownBotProject`). Showing another closes the other open bot projects
 except busy ones, which keep working unshown, as standalone chats do
@@ -269,8 +269,7 @@ the shell, the roster of every Host's Bots in creation order, each with its
 status on its avatar, last activity, a green dot when one of its chats
 finished a turn not yet seen, and unread count) beside the Bot's
 chat, laid out as the Code view lays out a Project's: the side nav opens
-the Bot's chat history (its home chat first, as its main chat, which is
-never pinned or archived, then its other chats) and starts a new chat, and the right rail holds its
+the Bot's chat history and starts a new chat, and the right rail holds its
 **Bot panels** (`bots/bot-profile-panel.tsx`), the right-panel views only a
 bot project has (`botActivity`, `botSchedules` and `botMemory`;
 `bots/bot-panels.ts`), with the browser
@@ -278,14 +277,15 @@ beside them only while the Bot has a page open there. A Bot's terminal,
 files, Git and stash are not the user's to open, though its files and
 browser still open when something asks (a link to a file, the agent's
 browser). Its **Bot header** (`bots/bot-header.tsx`) names the Bot and its
-status, leads back to its home chat from another, and holds the menu of the
-chat on screen (edit, pin, archive) as every chat header does. The Bot panels
+status and opens its settings when clicked, while each chat keeps its own
+title and menu (edit, pin, archive) in the chat header. The Bot panels
 cover its **activity** (its runs and what it told its user,
 one timeline; `bots/bot-activity.tsx`), schedules and memory; its settings
-open in the Bot modal (`bots/bot-dialog.tsx`) from Edit or double-clicking
-the Bot. Whatever opens a Bot panel (the right rail, a notification) shows
-the Bot first, on the view asked for. Menus hold actions only. The renderer's Bots,
-per Host, are in `src/components/ide/bots/bot-catalog.ts`.
+open in the Bot modal (`bots/bot-dialog.tsx`) from the Bot header, Edit or
+double-clicking the Bot. Whatever opens a Bot panel (the right rail, a
+notification) shows the Bot first, on the view asked for. Menus hold actions
+only. The renderer's Bots, per Host, are in
+`src/components/ide/bots/bot-catalog.ts`.
 
 **Bot memory** is the Markdown under the bot home's `memory/`
 (`packages/host/src/host/bot-memory.js`): an index, `MEMORY.md`, and topic files the

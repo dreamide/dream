@@ -30,7 +30,7 @@ export interface ChatPanelHeaderProps {
   onChatMenuOpenChange: (open: boolean) => void;
   /** Absent when the chat cannot be deleted on its own (task chats). */
   onDeleteChat?: () => void;
-  /** Absent when the chat cannot be renamed (a Bot's home chat). */
+  /** Absent when the chat cannot be renamed. */
   onEditChat?: () => void;
   onContinueInTerminal?: () => void;
   onHeaderPointerDown?: (event: ReactPointerEvent<HTMLDivElement>) => void;

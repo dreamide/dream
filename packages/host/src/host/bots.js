@@ -1,6 +1,6 @@
 // Bots as a host service (GLOSSARY.md, Bot): creating, changing and removing
 // a Bot, which is a record, a Project of kind `bot` whose folder is its bot
-// home, and a home chat. The catalog writes the rows and tells every
+// home, and an initial chat. The catalog writes the rows and tells every
 // client; this module owns the folder beside them.
 import { randomUUID } from "node:crypto";
 import { normalizeModelSpeed } from "@dream/protocol/model-selection.js";
@@ -20,6 +20,7 @@ import {
   capBotPermission,
   DEFAULT_BOT_PERMISSION_LIMIT,
 } from "./bot-permissions.js";
+import { UNTITLED_CHAT } from "./catalog-store.js";
 import { getChatFolderOwner } from "./chat-folders.js";
 
 export {
@@ -133,7 +134,7 @@ export function createBotService({
 
     /**
      * Creates a Bot: its home (with its instructions), then its Project,
-     * home chat and record in one write. A failed write removes the home.
+     * initial chat and record in one write. A failed write removes the home.
      * @param {{ name: string, provider: string, model: string,
      *   modelSpeed?: string, reasoningEffort?: string | null,
      *   permissionLimit?: string, instructions?: string, avatar?: object,
@@ -180,7 +181,7 @@ export function createBotService({
               projectId,
               provider: input.provider,
               reasoningEffort: input.reasoningEffort ?? null,
-              title: name,
+              title: UNTITLED_CHAT,
               updatedAt: createdAt,
             },
             project: {

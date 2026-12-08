@@ -210,7 +210,7 @@ export const describeBotNotification = (
  */
 const shownByTag = new Map<
   string,
-  { hostId: string; botId: string; id: string; chatId: string }
+  { hostId: string; botId: string; id: string; chatId: string | null }
 >();
 /** The latest summary read of each Host; an older answer is dropped. */
 const summaryReads = new Map<string, number>();
@@ -258,7 +258,7 @@ export const startBotInbox = (words: BotInboxWords): (() => void) => {
 
   const remember = (
     tag: string,
-    entry: { hostId: string; botId: string; id: string; chatId: string },
+    entry: { hostId: string; botId: string; id: string; chatId: string | null },
   ) => {
     shownByTag.set(tag, entry);
     const oldest = shownByTag.keys().next().value;
@@ -305,12 +305,12 @@ export const startBotInbox = (words: BotInboxWords): (() => void) => {
           });
           continue;
         }
-        const chatId = notification.chatId ?? bot.homeChatId;
+        const chatId = notification.chatId;
         const tag = `${TAG_PREFIX}${notification.id}`;
         remember(tag, { botId: bot.id, chatId, hostId, id: notification.id });
         void desktopApi?.showNotification({
           body: [headline, body].filter(Boolean).join("\n"),
-          chatId,
+          chatId: chatId ?? "",
           silent: chatNotificationSound,
           tag,
           title: bot.name,
@@ -417,11 +417,15 @@ export const startBotInbox = (words: BotInboxWords): (() => void) => {
         shown.id,
       ]).catch(() => {});
     }
-    const projectId = useIdeStore
-      .getState()
-      .chats.find((chat) => chat.id === chatId)?.projectId;
-    const bot = projectId ? botCatalog.byProject(projectId) : null;
-    if (bot) openBotChat(bot, chatId);
+    const bot = shown
+      ? botOf(shown.hostId, shown.botId)
+      : (() => {
+          const projectId = useIdeStore
+            .getState()
+            .chats.find((chat) => chat.id === chatId)?.projectId;
+          return projectId ? botCatalog.byProject(projectId) : null;
+        })();
+    if (bot) openBotChat(bot, (shown ? shown.chatId : chatId) || null);
   });
   sync();
 

@@ -296,10 +296,9 @@ const purgedManagedFolders = (database, changes) => {
 /**
  * Applies one change set in one transaction. The caller owns the
  * transaction (persisted-state.js runs it).
- * A Bot's Project and home chat are the Bot's (host/bot-store.js): a
- * change set from a client keeps the Project where it is and as the Bot's,
- * keeps the home chat live and in it, and never removes either; only
- * `bots: true` (the Bot's own writes) may.
+ * A Bot's Project is the Bot's (host/bot-store.js): a change set from a
+ * client keeps the Project where it is and as the Bot's, and never removes
+ * it; only `bots: true` (the Bot's own writes) may.
  * @param {import("node:sqlite").DatabaseSync} database
  * @param {CatalogChanges} changes
  * @param {string} now
@@ -373,9 +372,6 @@ export function applyCatalogChanges(
   );
   const botProject = database.prepare(
     "SELECT projects.path, projects.metadata FROM bots JOIN projects ON projects.id = bots.project_id WHERE bots.project_id = ?",
-  );
-  const botHomeChat = database.prepare(
-    "SELECT project_id FROM bots WHERE home_chat_id = ?",
   );
   const storedProject = database.prepare(
     "SELECT metadata FROM projects WHERE id = ?",
@@ -489,12 +485,7 @@ export function applyCatalogChanges(
     if (!isRecord(chat) || typeof chat.id !== "string" || !chat.id.trim()) {
       continue;
     }
-    const homeOf = ownBotWrite ? null : botHomeChat.get(chat.id);
-    const row = chatToRow(
-      homeOf
-        ? { ...chat, deletedAt: null, projectId: homeOf.project_id }
-        : chat,
-    );
+    const row = chatToRow(chat);
     if (
       typeof row.projectId !== "string" ||
       !projectExists.get(row.projectId)
@@ -520,12 +511,7 @@ export function applyCatalogChanges(
     result.chatIds.push(row.id);
   }
 
-  const keptForBots = (ids, statement) =>
-    ownBotWrite ? ids : ids.filter((id) => !statement.get(id));
-  const removedChatIds = keptForBots(
-    idList(changes.removedChatIds),
-    botHomeChat,
-  );
+  const removedChatIds = idList(changes.removedChatIds);
   if (removedChatIds.length > 0) {
     // Each removed chat's checkpoints live with its Project's folder: read
     // where that is before the rows go.
@@ -549,10 +535,9 @@ export function applyCatalogChanges(
   }
 
   // Removing a project removes its chats and transcripts with it.
-  const removedProjectIds = keptForBots(
-    idList(changes.removedProjectIds),
-    botProject,
-  );
+  const removedProjectIds = ownBotWrite
+    ? idList(changes.removedProjectIds)
+    : idList(changes.removedProjectIds).filter((id) => !botProject.get(id));
   if (removedProjectIds.length > 0) {
     // Their chats' checkpoints, as for chats removed by id.
     result.removedChatCheckpoints.push(

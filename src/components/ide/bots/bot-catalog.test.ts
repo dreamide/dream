@@ -6,7 +6,6 @@ import { createBotCatalog } from "./bot-catalog";
 const bot = (id: string, createdAt: string, extra = {}): BotRecord => ({
   avatar: {},
   createdAt,
-  homeChatId: `${id}-chat`,
   id,
   mcpServers: [],
   model: "gpt-5",
@@ -132,7 +131,7 @@ test("an event older than the held Bot is ignored", () => {
   assert.equal(catalog.byProject("a-project")?.name, "New");
 });
 
-test("rows without timestamps are refused, and home chats are known", () => {
+test("rows without timestamps are refused", () => {
   const catalog = createBotCatalog();
   const { createdAt: _createdAt, ...noCreatedAt } = bot(
     "x",
@@ -147,6 +146,4 @@ test("rows without timestamps are refused, and home chats are known", () => {
     catalog.all().map((item) => item.id),
     ["a"],
   );
-  assert.equal(catalog.isHomeChat("a-chat"), true);
-  assert.equal(catalog.isHomeChat("a-project"), false);
 });

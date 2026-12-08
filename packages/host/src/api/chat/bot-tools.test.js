@@ -101,7 +101,7 @@ const setup = async ({ wrapCatalog = (catalog) => catalog } = {}) => {
     scheduler: { cancelTask: async () => {}, dispatch: () => {} },
   });
   delegation.setEndpoint("http://localhost");
-  /** A turn of `botId`'s home chat, with its scope. */
+  /** A turn of a `botId` chat, with its scope. */
   const turn = async (
     botId,
     { permissionMode = "full-access", chatId, botRun } = {},
@@ -543,7 +543,7 @@ test("a Bot's message reaches its own inbox, with the run and chat it came from"
   assert.equal(notification.urgency, "high");
   assert.deepEqual(await catalog.listBotNotifications("b2"), []);
 
-  // From the home chat: no run, the chat it was said in.
+  // From an ordinary user chat: no run, the chat it was said in.
   const home = await turn("b1");
   await home.call("notify_user", { title: "Hello" });
   const [latest] = await catalog.listBotNotifications("b1");

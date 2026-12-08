@@ -58,7 +58,6 @@ const bot = (id: string): BotRecord =>
   ({
     avatar: {},
     createdAt: "2026-12-01T00:00:00.000Z",
-    homeChatId: `${id}-home`,
     id,
     mcpServers: [],
     model: "m",
@@ -269,10 +268,10 @@ test("clicking a desktop notification marks that one read; another about the sam
   stop = startBotInbox(WORDS);
   botCatalog.replaceHost("h1", [bot("b1")]);
   await settle();
-  // One without a chat opens the home chat.
+  // One without a chat carries no chatId (clicking it opens the Bot's activity).
   assert.deepEqual(
     desktop.api?.showNotification.mock.calls.map(([payload]) => payload.chatId),
-    ["c1", "c1", "b1-home"],
+    ["c1", "c1", ""],
   );
   desktop.click?.({ chatId: "c1", tag: "bot-notification:n2" });
   await settle();

@@ -53,11 +53,11 @@ const useMinuteClock = () => {
   return now;
 };
 
-/** Each Bot Project's latest live chat, the one it last worked in. */
+/** Each Bot Project's latest non-empty live chat, the one it last worked in. */
 const latestChatByProject = (chats: ChatConfig[]) => {
   const latest = new Map<string, ChatConfig>();
   for (const chat of chats) {
-    if (chat.deletedAt !== null) continue;
+    if (chat.deletedAt !== null || chat.messageCount === 0) continue;
     const held = latest.get(chat.projectId);
     if (!held || chat.updatedAt > held.updatedAt) {
       latest.set(chat.projectId, chat);
@@ -233,11 +233,7 @@ const BotsSidebarImpl = ({ project, shown }: BotsSidebarProps) => {
               finishedProjectIds.has(bot.projectId);
             // What it is doing, else what it last worked on.
             const detail =
-              status === "idle"
-                ? latest && latest.id !== bot.homeChatId
-                  ? latest.title
-                  : null
-                : statusLabel(status);
+              status === "idle" ? (latest?.title ?? null) : statusLabel(status);
             const activeAt = latest?.updatedAt ?? bot.createdAt;
             return (
               <li

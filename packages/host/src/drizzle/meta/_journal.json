@@ -141,6 +141,13 @@
       "when": 1796523113720,
       "tag": "0019_app_tokens",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1796713422517,
+      "tag": "0020_drop_bot_home_chat",
+      "breakpoints": true
     }
   ]
 }

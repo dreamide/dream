@@ -13,7 +13,6 @@ import type {
   ProjectGitWorktreeInfo,
 } from "@/types/ide";
 import { formatLastActiveTime } from "./activity-time";
-import { useBotOfProject } from "./bots/bot-catalog";
 import {
   isChatRunning,
   isChatWaitingOnUser,
@@ -64,9 +63,7 @@ const useAppManagedWorktrees = (project: ProjectConfig, visible: boolean) => {
 
 /**
  * A Project's chat history, shown over its workspace. Standalone chats have
- * the Chats sidebar instead (chats/chats-sidebar.tsx). A Bot's history
- * starts with its main chat, which is always there and is never pinned or
- * archived, above its other chats.
+ * the Chats sidebar instead (chats/chats-sidebar.tsx).
  */
 export const ProjectSidebar = ({
   className,
@@ -82,7 +79,6 @@ export const ProjectSidebar = ({
 }) => {
   const locale = useLocale();
   const projectsT = useTranslations("projects");
-  const botsT = useTranslations("bots");
   const panelsT = useTranslations("panels");
   const worktreeT = useTranslations("worktrees");
   const relativeTimeFormatter = useMemo(
@@ -112,29 +108,14 @@ export const ProjectSidebar = ({
   const [pendingRemoveWorktree, setPendingRemoveWorktree] =
     useState<ProjectGitWorktreeInfo | null>(null);
 
-  const bot = useBotOfProject(project.id);
-  const homeChatId = bot?.homeChatId ?? null;
-  const projectChats = useMemo<ChatConfig[]>(() => {
+  const activeProjectChats = useMemo<ChatConfig[]>(() => {
     return allChats
       .filter(
         (chat) => chat.deletedAt === null && chat.projectId === project.id,
       )
       .sort(byPinnedThenRecent);
   }, [allChats, project.id]);
-  const homeChat = homeChatId
-    ? (projectChats.find((chat) => chat.id === homeChatId) ?? null)
-    : null;
-  const activeProjectChats = useMemo(
-    () =>
-      homeChatId
-        ? projectChats.filter((chat) => chat.id !== homeChatId)
-        : projectChats,
-    [homeChatId, projectChats],
-  );
   const search = searchQuery.trim().toLowerCase();
-  const homeChatShown =
-    homeChat !== null &&
-    (!search || botsT("mainChat").toLowerCase().includes(search));
 
   const activeChatId = projectUi.activeChatId;
 
@@ -172,8 +153,6 @@ export const ProjectSidebar = ({
       disclosure,
       reserveDisclosureSpace,
     }: { disclosure: ReactNode; reserveDisclosureSpace: boolean },
-    // The Bot's main chat: named for what it is, and kept.
-    main = false,
   ) => {
     const isActiveChat = chat.id === activeChatId;
     const isOpenChat = projectUi.openChatIds.includes(chat.id);
@@ -213,13 +192,8 @@ export const ProjectSidebar = ({
           }}
           type="button"
         >
-          <div
-            className={cn(
-              "flex min-w-0 items-center gap-2",
-              main ? "pr-12" : "pr-16",
-            )}
-          >
-            {chat.pinned && !main ? (
+          <div className="flex min-w-0 items-center gap-2 pr-16">
+            {chat.pinned ? (
               <Pin
                 aria-label={projectsT("pinnedChat")}
                 className="size-3.5 shrink-0 text-muted-foreground"
@@ -232,63 +206,56 @@ export const ProjectSidebar = ({
               titleGenerating={Boolean(titleGeneratingChatIds[chat.id])}
             />
             <p className="min-w-0 flex-1 truncate text-sm leading-5">
-              {main ? botsT("mainChat") : chat.title}
+              {chat.title}
             </p>
           </div>
-          <span
-            className={cn(
-              "-translate-y-1/2 absolute top-1/2 right-3 text-right text-muted-foreground text-xs",
-              !main && "group-hover:opacity-0 group-focus-within:opacity-0",
-            )}
-          >
+          <span className="-translate-y-1/2 absolute top-1/2 right-3 text-right text-muted-foreground text-xs group-hover:opacity-0 group-focus-within:opacity-0">
             {formatLastActiveTime(lastActiveAt, relativeTimeFormatter)}
           </span>
         </button>
-        {main ? null : (
-          <div className="-translate-y-1/2 absolute top-1/2 right-2 flex gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
-            <Button
-              aria-label={projectsT(
-                chat.pinned ? "unpinNamedChat" : "pinNamedChat",
-                { name: chat.title },
-              )}
-              aria-pressed={chat.pinned}
-              className="size-7 rounded-md p-0 text-muted-foreground hover:bg-muted hover:text-foreground"
-              onClick={(event) => {
-                event.stopPropagation();
-                if (event.detail > 0) {
-                  event.currentTarget.blur();
-                }
-                toggleChatPinned(chat.id);
-              }}
-              size="icon-sm"
-              title={projectsT(chat.pinned ? "unpinChat" : "pinChat")}
-              type="button"
-              variant="ghost"
-            >
-              {chat.pinned ? (
-                <PinOff className="size-3.5" />
-              ) : (
-                <Pin className="size-3.5" />
-              )}
-            </Button>
-            <Button
-              aria-label={projectsT("archiveNamedChat", {
-                name: chat.title,
-              })}
-              className="size-7 rounded-md p-0 text-muted-foreground hover:bg-muted hover:text-foreground"
-              onClick={(event) => {
-                event.stopPropagation();
-                deleteChat(chat.id);
-              }}
-              size="icon-sm"
-              title={projectsT("archiveChat")}
-              type="button"
-              variant="ghost"
-            >
-              <Archive className="size-3.5" />
-            </Button>
-          </div>
-        )}
+        <div className="-translate-y-1/2 absolute top-1/2 right-2 flex gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
+          <Button
+            aria-label={projectsT(
+              chat.pinned ? "unpinNamedChat" : "pinNamedChat",
+              { name: chat.title },
+            )}
+            aria-pressed={chat.pinned}
+            className="size-7 rounded-md p-0 text-muted-foreground hover:bg-muted hover:text-foreground"
+            onClick={(event) => {
+              event.stopPropagation();
+              if (event.detail > 0) {
+                event.currentTarget.blur();
+              }
+              toggleChatPinned(chat.id);
+            }}
+            size="icon-sm"
+            title={projectsT(chat.pinned ? "unpinChat" : "pinChat")}
+            type="button"
+            variant="ghost"
+          >
+            {chat.pinned ? (
+              <PinOff className="size-3.5" />
+            ) : (
+              <Pin className="size-3.5" />
+            )}
+          </Button>
+          <Button
+            aria-label={projectsT("archiveNamedChat", {
+              name: chat.title,
+            })}
+            className="size-7 rounded-md p-0 text-muted-foreground hover:bg-muted hover:text-foreground"
+            onClick={(event) => {
+              event.stopPropagation();
+              deleteChat(chat.id);
+            }}
+            size="icon-sm"
+            title={projectsT("archiveChat")}
+            type="button"
+            variant="ghost"
+          >
+            <Archive className="size-3.5" />
+          </Button>
+        </div>
       </div>
     );
   };
@@ -382,22 +349,7 @@ export const ProjectSidebar = ({
             </section>
           ) : null}
 
-          {homeChat && homeChatShown ? (
-            <section aria-label={botsT("mainChat")}>
-              {renderChatRow(
-                homeChat,
-                { disclosure: null, reserveDisclosureSpace: false },
-                true,
-              )}
-            </section>
-          ) : null}
-
-          <section aria-label={homeChat ? botsT("otherChats") : undefined}>
-            {homeChat ? (
-              <h3 className="px-3 pb-1 font-medium text-muted-foreground text-xs">
-                {botsT("otherChats")}
-              </h3>
-            ) : null}
+          <section>
             <ChatHistoryList
               chats={activeProjectChats}
               query={searchQuery}
@@ -405,9 +357,7 @@ export const ProjectSidebar = ({
               emptyLabel={
                 search
                   ? projectsT("noMatchingChats")
-                  : homeChat
-                    ? botsT("noOtherChats")
-                    : projectsT("noChatsForProject")
+                  : projectsT("noChatsForProject")
               }
               renderChat={(chat, options) => renderChatRow(chat, options)}
             />

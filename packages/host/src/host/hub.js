@@ -850,7 +850,7 @@ export function createHub({
 
     /**
      * Removes a chat; a standalone chat's Project goes with its last chat,
-     * as in Dream. A Bot's home chat stays.
+     * as in Dream.
      */
     async removeChat({ chatId }, { origin = null } = {}) {
       const chat = await chatOrThrow(chatId, { archived: true });

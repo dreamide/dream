@@ -229,7 +229,6 @@ export const bots = sqliteTable(
     projectId: text("project_id")
       .notNull()
       .references(() => projects.id, { onDelete: "cascade" }),
-    homeChatId: text("home_chat_id").notNull(),
     name: text("name").notNull(),
     avatar: text("avatar").notNull().default("{}"),
     provider: text("provider").notNull(),

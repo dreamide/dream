@@ -1,0 +1,1 @@
+ALTER TABLE `bots` DROP COLUMN `home_chat_id`;

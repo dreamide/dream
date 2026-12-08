@@ -492,12 +492,10 @@ export const ChatPanel = ({
     [closeEditDialog, editTarget, editValue, updateChat],
   );
 
-  const isBotHomeChat = Boolean(bot && chat.id === bot.homeChatId);
   const showChatHeader = messages.length > 0 || canCloseChat;
   // The reusable draft ID tracks only one chat; any empty chat is a draft.
   // Keep saved chats' actions available while their transcript is loading.
-  const canShowChatMenu =
-    (messages.length > 0 || chat.messageCount > 0) && !isBotHomeChat;
+  const canShowChatMenu = messages.length > 0 || chat.messageCount > 0;
 
   return (
     <>
@@ -519,15 +517,15 @@ export const ChatPanel = ({
             onTogglePinned={() => toggleChatPinned(chat.id)}
             onCloseChat={onCloseChat}
             onChatMenuOpenChange={setChatMenuOpen}
-            onDeleteChat={isBotHomeChat ? undefined : () => deleteChat(chat.id)}
-            onEditChat={isBotHomeChat ? undefined : handleEditChat}
+            onDeleteChat={() => deleteChat(chat.id)}
+            onEditChat={handleEditChat}
             onContinueInTerminal={
               !bot && canContinueInTerminal
                 ? handleContinueInTerminal
                 : undefined
             }
             onHeaderPointerDown={onHeaderPointerDown}
-            title={isBotHomeChat ? botsT("mainChat") : chat.title}
+            title={chat.title}
           />
         ) : null}
 

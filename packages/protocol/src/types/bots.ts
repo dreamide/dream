@@ -32,7 +32,6 @@ export interface BotNotification {
 export interface BotRecord {
   id: string;
   projectId: string;
-  homeChatId: string;
   name: string;
   avatar: { color?: string; emoji?: string; image?: string };
   provider: AiProvider;

@@ -119,12 +119,10 @@ written. The originals are in git history:
   choices come from the home Host when creating on another; Bots on a Host
   that is away at startup are unknown until it connects. (was BOT-02 and
   BOT-04, bots.md)
-- Bots view roster, modeled on Grok Bot: no last-message preview in a Bot's
-  row (chats carry no preview; the row shows its status or the title of the
-  chat it last worked in), no pinned Bots, sections or hidden Bots, no
-  right-click menu, and no Ctrl+1..9 shortcuts for Bots. A Bot's chats other
-  than its home chat cannot be renamed or pinned from the Bot header (it
-  has only an Archive button).
+- Bots view roster: no last-message preview in a Bot's row (chats carry no
+  preview; the row shows its status or the title of the chat it last worked
+  in), no pinned Bots, sections or hidden Bots, no right-click menu, and no
+  Ctrl+1..9 shortcuts for Bots.
 - Bot memory: Providers that read `AGENTS.md` themselves get the
   instructions twice on a fresh turn; delivery of the memory context is
   credited when an adapter fails after starting its session but before

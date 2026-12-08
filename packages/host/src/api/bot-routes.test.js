@@ -27,6 +27,7 @@ import {
 import { createBotScheduler } from "../host/bot-scheduler.js";
 import { capBotPermission, createBotService } from "../host/bots.js";
 import { createHostCatalog } from "../host/catalog.js";
+import { UNTITLED_CHAT } from "../host/catalog-store.js";
 import { configureHostDataDirectory } from "../host/host-paths.js";
 import { createInThreadStateWriter } from "../host/state-writes.js";
 import { closePersistedStateDatabase } from "../persisted-state.js";
@@ -127,7 +128,7 @@ const createInput = {
   provider: "openai",
 };
 
-test("creating a bot makes its record, project, home chat and home together", async () => {
+test("creating a bot makes its record, project, initial chat and home together", async () => {
   const { call, catalog, events, home } = await setup();
 
   const { body, status } = await call("/api/bots", createInput);
@@ -147,9 +148,11 @@ test("creating a bot makes its record, project, home chat and home together", as
     createdAt: project.standalone.createdAt,
     kind: "bot",
   });
-  const chat = listed.chats.find(({ id }) => id === bot.homeChatId);
-  assert.equal(chat.projectId, bot.projectId);
-  assert.equal(chat.title, "Morning Digest");
+  const chat = listed.chats.find(
+    ({ projectId }) => projectId === bot.projectId,
+  );
+  assert.ok(chat);
+  assert.equal(chat.title, UNTITLED_CHAT);
 
   assert.equal(path.dirname(project.path), getBotHomesRoot(home));
   assert.match(
@@ -179,7 +182,7 @@ test("creating a bot makes its record, project, home chat and home together", as
   );
   assert.deepEqual(
     changes.chats.map(({ id }) => id),
-    [bot.homeChatId],
+    [chat.id],
   );
   assert.deepEqual(events.at(-1), {
     bots: [bot],
@@ -279,15 +282,17 @@ test("removing a bot removes its rows first, then stops its turns and removes it
   const folder = await catalog.resolveProjectPath({
     projectId: bot.projectId,
   });
-  running.add(bot.homeChatId);
-  running.add(other.homeChatId);
+  const [botChatId] = await catalog.botChatIds(bot.id);
+  const [otherChatId] = await catalog.botChatIds(other.id);
+  running.add(botChatId);
+  running.add(otherChatId);
 
   const { body } = await call("/api/bots/remove", { id: bot.id });
 
   assert.deepEqual(body, { removed: true });
-  assert.deepEqual(stopped, [bot.homeChatId]);
-  assert.equal(running.has(bot.homeChatId), false);
-  assert.equal(running.has(other.homeChatId), true);
+  assert.deepEqual(stopped, [botChatId]);
+  assert.equal(running.has(botChatId), false);
+  assert.equal(running.has(otherChatId), true);
   assert.deepEqual(forgotten, [folder]);
   const listed = await catalog.list();
   assert.deepEqual(
@@ -295,7 +300,7 @@ test("removing a bot removes its rows first, then stops its turns and removes it
     [other.id],
   );
   assert.equal(
-    listed.chats.some(({ id }) => id === bot.homeChatId),
+    listed.chats.some(({ id }) => id === botChatId),
     false,
   );
   assert.equal(await exists(folder), false);
@@ -398,19 +403,21 @@ test("a bot's MCP credentials stay on the host", async () => {
   assert.deepEqual(withSecrets.mcpServers[0].env, { TOKEN: "secret-env" });
 });
 
-test("a client's catalog changes cannot move, detach or remove a bot", async () => {
+test("a client's catalog changes cannot move, detach or remove a bot, while its chats are ordinary", async () => {
   const { call, catalog } = await setup();
   const { bot } = (await call("/api/bots", createInput)).body;
-  const before = (await catalog.list()).projects.find(
-    ({ id }) => id === bot.projectId,
+  const listed = await catalog.list();
+  const before = listed.projects.find(({ id }) => id === bot.projectId);
+  const initialChat = listed.chats.find(
+    ({ projectId }) => projectId === bot.projectId,
   );
 
   await catalog.applyChanges({
     chats: [
       {
         deletedAt: "2026-12-02T00:00:00.000Z",
-        id: bot.homeChatId,
-        projectId: "elsewhere",
+        id: initialChat.id,
+        projectId: bot.projectId,
         title: "Renamed",
       },
     ],
@@ -419,7 +426,6 @@ test("a client's catalog changes cannot move, detach or remove a bot", async () 
     ],
   });
   await catalog.applyChanges({
-    removedChatIds: [bot.homeChatId],
     removedProjectIds: [bot.projectId],
   });
 
@@ -429,14 +435,16 @@ test("a client's catalog changes cannot move, detach or remove a bot", async () 
   assert.deepEqual(project.standalone, before.standalone);
   // Fields that are not the Bot's own still follow the client.
   assert.equal(project.name, "X");
-  const chat = after.chats.find(({ id }) => id === bot.homeChatId);
-  assert.equal(chat.deletedAt, null);
-  assert.equal(chat.projectId, bot.projectId);
+  const chat = after.chats.find(({ id }) => id === initialChat.id);
+  assert.equal(chat.deletedAt, "2026-12-02T00:00:00.000Z");
   assert.equal(chat.title, "Renamed");
   assert.deepEqual(
     after.bots.map(({ id }) => id),
     [bot.id],
   );
+
+  await catalog.applyChanges({ removedChatIds: [initialChat.id] });
+  assert.equal(await catalog.getChat(initialChat.id), null);
 });
 
 test("a home reached through a link is never written or removed", async () => {
@@ -508,16 +516,7 @@ test("a new model for a bot is its project's model, which new chats start on", a
   assert.equal(project.reasoningEffort, "high");
   const changed = events.filter(({ kind }) => kind === "changes").at(-1);
   assert.equal(changed.projects[0].model, "claude-opus-4-1");
-  // The home chat, the Bot's own conversation, moves to it too.
-  const homeChat = await catalog.getChat(bot.homeChatId);
-  assert.equal(homeChat.provider, "anthropic");
-  assert.equal(homeChat.model, "claude-opus-4-1");
-  assert.equal(homeChat.modelSpeed, "fast");
-  assert.equal(homeChat.reasoningEffort, "high");
-  assert.deepEqual(
-    changed.chats.map(({ id }) => id),
-    [bot.homeChatId],
-  );
+  assert.deepEqual(changed.chats, []);
 
   // A change that leaves the model alone leaves the project alone.
   const before = events.length;

@@ -103,7 +103,7 @@ const savedChoice = (source) =>
 
 /**
  * The model a run uses: the request's, else the first saved one, narrowed.
- * A Bot's model (which its Project and home chat carry) runs as it is. A
+ * A Bot's model (which its Project carries) runs as it is. A
  * request that names a Provider, speed or reasoning effort but no model has
  * those applied to the model it resolves to.
  * @param {Record<string, any>} request

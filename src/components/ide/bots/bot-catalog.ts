@@ -36,7 +36,6 @@ const isBotRecord = (value: unknown): value is BotRecord => {
   return (
     typeof bot.id === "string" &&
     typeof bot.projectId === "string" &&
-    typeof bot.homeChatId === "string" &&
     typeof bot.name === "string" &&
     typeof bot.provider === "string" &&
     typeof bot.model === "string" &&
@@ -153,13 +152,6 @@ export const createBotCatalog = () => {
     /** The Bot whose Project is `projectId`, or null. */
     byProject(projectId: string): HostBot | null {
       return catalog.all().find((bot) => bot.projectId === projectId) ?? null;
-    },
-
-    /** Whether `chatId` is a Bot's home chat, which lasts as long as it. */
-    isHomeChat(chatId: string): boolean {
-      return Object.values(store.getState().botsByHost).some((bots) =>
-        bots.some((bot) => bot.homeChatId === chatId),
-      );
     },
   };
   return catalog;

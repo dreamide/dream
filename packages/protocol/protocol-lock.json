@@ -3,7 +3,7 @@
     "typescript": "6.0.3",
     "zod": "4.6.5"
   },
-  "version": 2,
+  "version": 3,
   "capabilities": [
     "host-socket",
     "host-identity",
@@ -5502,7 +5502,7 @@
   },
   "types": {
     "types/bots.ts#BotNotification": "export interface BotNotification { id: string; botId: string; runId: string | null; chatId: string | null; kind: \"message\" | \"failed\" | \"approval\"; title: string; body: string; urgency: \"low\" | \"normal\" | \"high\"; createdAt: string; readAt: string | null; }",
-    "types/bots.ts#BotRecord": "export interface BotRecord { id: string; projectId: string; homeChatId: string; name: string; avatar: { color?: string; emoji?: string; image?: string; }; provider: AiProvider; model: string; modelSpeed: ModelSpeed; reasoningEffort: ReasoningEffort | null; permissionLimit: BotPermissionLimit; mcpServers: BotMcpServer[]; createdAt: string; updatedAt: string; }",
+    "types/bots.ts#BotRecord": "export interface BotRecord { id: string; projectId: string; name: string; avatar: { color?: string; emoji?: string; image?: string; }; provider: AiProvider; model: string; modelSpeed: ModelSpeed; reasoningEffort: ReasoningEffort | null; permissionLimit: BotPermissionLimit; mcpServers: BotMcpServer[]; createdAt: string; updatedAt: string; }",
     "types/bots.ts#BotRun": "export interface BotRun { id: string; botId: string; scheduleId: string | null; chatId: string | null; runId: string | null; trigger: \"schedule\" | \"manual\"; scheduledFor: string | null; firedAt: string; status: string; reason: string | null; notified: boolean; pinned: boolean; title: string | null; finishedAt: string | null; }",
     "types/bots.ts#BotSchedule": "export interface BotSchedule { id: string; botId: string; kind: BotScheduleKind; spec: string; timezone: string; prompt: string; enabled: boolean; nextRunAt: string | null; lastRunAt: string | null; missedPolicy: \"run-once\" | \"skip\"; createdBy: \"user\" | \"bot\"; createdAt: string; updatedAt: string; }",
     "types/bots.ts#BotPermissionLimit": "export type BotPermissionLimit = \"ask\" | \"auto-accept-edits\" | \"full-access\";",

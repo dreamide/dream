@@ -113,7 +113,7 @@ export const stateWrites = {
   "hub-run": { run: startHubRun },
   /** A chat's generated title, or its last turn's end (hub-store.js). */
   "chat-housekeeping": { run: writeChatHousekeeping },
-  /** A Bot's record, with its Project and home chat (bot-store.js). */
+  /** A Bot's record, with its Project and initial chat (bot-store.js). */
   bots: { run: writeBots },
   /** A Bot schedule, or one firing of it (bot-schedule-store.js). */
   "bot-schedules": { run: writeBotSchedules },

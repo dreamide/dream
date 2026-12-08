@@ -7,7 +7,7 @@
 // A Bot run's chats say nothing here: a run tells its user only what it
 // chose to, or that it failed or waits on them, as a Bot notification
 // (bots/bot-inbox.ts), which also opens a Bot's chats when one is clicked.
-// Other chats in a Bot's project (its home chat, one the user started) do.
+// Other chats in a Bot's project (chats the user started) do.
 import { getDesktopApi } from "@/lib/electron";
 import { botCatalog } from "./bots/bot-catalog";
 import { isBotRunChat } from "./bots/bot-inbox";

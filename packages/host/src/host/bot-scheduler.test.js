@@ -556,7 +556,7 @@ test("removing a Bot removes its schedules in the same write", async () => {
   assert.equal(await catalog.nextBotScheduleTime(), null);
 });
 
-test("a failed run leaves the home chat and the next run alone, and keeps its outcome", async () => {
+test("a failed run leaves other chats and the next run alone, and keeps its outcome", async () => {
   const { botRuns, catalog, clock, settle, start } = await setup();
   const scheduler = await start();
   await scheduler.create(hourly);

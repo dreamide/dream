@@ -4,7 +4,6 @@
 // persistence, checkpoint cleanup).
 import type { UIMessage } from "ai";
 import type { ChatConfig, ChatSortOrder } from "@/types/ide";
-import { botCatalog } from "../bots/bot-catalog";
 import { isChatRunning } from "../chat-activity";
 import {
   createBranchedChatConfig,
@@ -263,7 +262,6 @@ export const createChatActions = (
         if (
           chat.deletedAt !== null ||
           chat.pinned ||
-          botCatalog.isHomeChat(chat.id) ||
           isChatRunning(state, chat.id) ||
           state.titleGeneratingChatIds[chat.id]
         ) {
@@ -287,8 +285,6 @@ export const createChatActions = (
   },
 
   deleteChat: (chatId: string) => {
-    // A Bot's home chat lasts as long as the Bot; its Host keeps it too.
-    if (botCatalog.isHomeChat(chatId)) return;
     const state = get();
     // The Chat turn outcome forgets its mark (chat-turn-outcome.ts).
     void commitWorkspaceRemoval(

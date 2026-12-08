@@ -163,7 +163,7 @@ test("MCP servers: the request's, else the Bot's, else the Host's, for a Provide
   ).toEqual([]);
 });
 
-test("a Bot's model, which its Project and home chat carry, is not narrowed", () => {
+test("a Bot's model, which its Project carries, is not narrowed", () => {
   const bot = {
     model: "grok-model",
     modelSpeed: "fast",

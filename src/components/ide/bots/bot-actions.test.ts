@@ -8,7 +8,6 @@ import { createBotCatalog } from "./bot-catalog";
 const bot: BotRecord = {
   avatar: {},
   createdAt: "2026-12-02T00:00:00.000Z",
-  homeChatId: "chat-1",
   id: "bot-1",
   mcpServers: [],
   model: "gpt-5",
