@@ -2,7 +2,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { useEffect, useState } from "react";
 import { loadLocaleFonts, loadWebFonts } from "@/app/fonts";
 import { IdeShell } from "@/components/ide/ide-shell";
-import { RelayLoginScreen } from "@/components/remote/relay-login-screen";
+import { RelayUnlockScreen } from "@/components/remote/relay-unlock-screen";
 import { ThemeProvider } from "@/components/theme-provider";
 import { type AppLocale, DEFAULT_LOCALE } from "@/i18n/config";
 import { loadMessages, type Messages } from "@/i18n/messages";
@@ -12,8 +12,8 @@ import { useUiStore } from "@/lib/ui-store";
 import { useIdeStore } from "./components/ide/ide-store";
 
 /**
- * In a browser, show the Relay sign-in / device-approval / machine-picker
- * screen until signed in with an online machine selected. Desktop never gates.
+ * In a browser, show the relay unlock / host-picker screen until unlocked
+ * with an online host selected. Desktop never gates.
  */
 const useNeedsWebRelayGate = () => {
   const platform = getClientPlatform();
@@ -24,13 +24,7 @@ const useNeedsWebRelayGate = () => {
     }
   }, [platform.kind]);
   if (platform.kind !== "web") return false;
-  if (
-    typeof window !== "undefined" &&
-    window.location.pathname.startsWith("/device")
-  ) {
-    return true;
-  }
-  if (relay.phase !== "signed_in") return true;
+  if (relay.phase !== "unlocked") return true;
   const selected = relay.machines.find(
     (m) => m.id === relay.selectedMachineId && m.online,
   );
@@ -106,7 +100,7 @@ export const App = () => {
         enableSystem
         storageKey="dream-theme"
       >
-        {needsRelayGate ? <RelayLoginScreen /> : <IdeShell />}
+        {needsRelayGate ? <RelayUnlockScreen /> : <IdeShell />}
       </ThemeProvider>
     </NextIntlClientProvider>
   );

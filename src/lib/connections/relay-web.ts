@@ -1,23 +1,22 @@
 /**
- * Browser-side Dream Relay runtime: manages account auth, real-time machine
- * presence (`/relay/ws/events`), URL machine routing (`/m/:machineId`), and
- * end-to-end encrypted tunnels (`createRelayClientSession`) per machine.
+ * Browser-side personal relay runtime: manages API-key unlock cookies,
+ * real-time host presence (`/relay/ws/events`), URL routing (`/m/:machineId`),
+ * and end-to-end encrypted tunnels (`createRelayClientSession`) per host.
  *
- * When Dream runs in a browser against `@dream/relay`, `hostFetch` and
- * `hostSocket` transparently route through the active machine's E2EE tunnel.
+ * When running in a browser against `@dream/relay`, `hostFetch` and
+ * `hostSocket` transparently route through the active host's E2EE tunnel.
  */
 import { createRelayClientSession } from "@dream/protocol/relay-mux.js";
 import { useSyncExternalStore } from "react";
-import type { RelayMachineInfo, RelayUserInfo } from "@/types/ide";
+import type { RelayMachineInfo } from "@/types/ide";
 import { LOCAL_HOST_ID } from "../host-routing";
 import type { HostSocketTransport } from "../host-socket";
 import { getClientPlatform } from "./platform";
 
-export type WebRelayPhase = "checking" | "signed_out" | "signed_in";
+export type WebRelayPhase = "checking" | "locked" | "unlocked";
 
 export interface WebRelaySnapshot {
   phase: WebRelayPhase;
-  user: RelayUserInfo | null;
   machines: RelayMachineInfo[];
   selectedMachineId: string | null;
   error: string | null;
@@ -29,14 +28,18 @@ interface ActiveTunnel {
   session: ReturnType<typeof createRelayClientSession>;
 }
 
+const PRESENCE_BACKOFF_MS = [3_000, 6_000, 12_000, 24_000, 30_000];
+
 const listeners = new Set<() => void>();
 const tunnels = new Map<string, ActiveTunnel>();
 let presenceWs: WebSocket | null = null;
+let presenceReconnectTimer: number | null = null;
+let presenceAttempt = 0;
 let initialized = false;
+let authEpoch = 0;
 
 let snapshot: WebRelaySnapshot = {
   phase: "checking",
-  user: null,
   machines: [],
   selectedMachineId: null,
   error: null,
@@ -54,12 +57,16 @@ const updateSnapshot = (patch: Partial<WebRelaySnapshot>) => {
 const machineIdFromUrl = (): string | null => {
   if (typeof window === "undefined") return null;
   const match = window.location.pathname.match(/^\/m\/([^/]+)/);
-  return match ? decodeURIComponent(match[1]) : null;
+  if (!match) return null;
+  try {
+    return decodeURIComponent(match[1]);
+  } catch {
+    return null;
+  }
 };
 
 const syncUrlToMachine = (machineId: string | null) => {
   if (typeof window === "undefined") return;
-  if (window.location.pathname.startsWith("/device")) return;
   const target = machineId ? `/m/${encodeURIComponent(machineId)}` : "/";
   if (window.location.pathname !== target) {
     window.history.replaceState(null, "", target);
@@ -77,9 +84,9 @@ const pickDefaultMachine = (
   return online?.id ?? machines[0]?.id ?? null;
 };
 
-const closeAllTunnels = () => {
+const closeAllTunnels = (reason = "Relay locked.") => {
   for (const entry of tunnels.values()) {
-    entry.session.close("Signed out.");
+    entry.session.close(reason);
     try {
       entry.ws.close();
     } catch {
@@ -90,24 +97,50 @@ const closeAllTunnels = () => {
 };
 
 const stopPresence = () => {
+  presenceAttempt = 0;
+  if (presenceReconnectTimer !== null && typeof window !== "undefined") {
+    window.clearTimeout(presenceReconnectTimer);
+    presenceReconnectTimer = null;
+  }
   if (presenceWs) {
+    const ws = presenceWs;
+    presenceWs = null;
     try {
-      presenceWs.close();
+      ws.close();
     } catch {
       // Ignore.
     }
-    presenceWs = null;
   }
+};
+
+const resetToLocked = (error: string | null = null, clearUrl = true) => {
+  authEpoch += 1;
+  stopPresence();
+  closeAllTunnels("Relay locked.");
+  updateSnapshot({
+    phase: "locked",
+    machines: [],
+    selectedMachineId: null,
+    error,
+  });
+  if (clearUrl) syncUrlToMachine(null);
 };
 
 const startPresence = () => {
   if (typeof window === "undefined" || presenceWs) return;
+  const epoch = authEpoch;
   const url = new URL("/relay/ws/events", window.location.origin);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
   const ws = new WebSocket(url.href);
   presenceWs = ws;
 
+  ws.onopen = () => {
+    if (epoch !== authEpoch) return;
+    presenceAttempt = 0;
+  };
+
   ws.onmessage = (event) => {
+    if (epoch !== authEpoch) return;
     try {
       const msg = JSON.parse(String(event.data));
       if (msg?.t === "machines" && Array.isArray(msg.machines)) {
@@ -146,24 +179,61 @@ const startPresence = () => {
 
   ws.onclose = () => {
     if (presenceWs === ws) presenceWs = null;
-    if (snapshot.phase === "signed_in") {
-      window.setTimeout(() => {
-        if (snapshot.phase === "signed_in") startPresence();
-      }, 3000);
-    }
+    if (epoch !== authEpoch || snapshot.phase !== "unlocked") return;
+    const delay =
+      PRESENCE_BACKOFF_MS[
+        Math.min(presenceAttempt, PRESENCE_BACKOFF_MS.length - 1)
+      ];
+    presenceAttempt += 1;
+    presenceReconnectTimer = window.setTimeout(() => {
+      presenceReconnectTimer = null;
+      if (epoch !== authEpoch || snapshot.phase !== "unlocked") return;
+      void fetch("/relay/auth/status", { credentials: "same-origin" })
+        .then(async (res) => {
+          if (epoch !== authEpoch || snapshot.phase !== "unlocked") return;
+          if (res.status === 401 || res.status === 403) {
+            resetToLocked("Relay session expired.", false);
+            return;
+          }
+          if (!res.ok) {
+            startPresence();
+            return;
+          }
+          const data = (await res.json().catch(() => null)) as {
+            authenticated?: boolean;
+          } | null;
+          if (epoch !== authEpoch || snapshot.phase !== "unlocked") return;
+          if (data?.authenticated === false) {
+            resetToLocked("Relay session expired.", false);
+            return;
+          }
+          startPresence();
+        })
+        .catch(() => {
+          if (epoch === authEpoch && snapshot.phase === "unlocked") {
+            startPresence();
+          }
+        });
+    }, delay);
   };
 };
 
 const resolveMachineId = (hostId: string): string => {
+  if (snapshot.phase !== "unlocked") {
+    throw new Error("Relay is locked.");
+  }
   if (hostId !== LOCAL_HOST_ID) return hostId;
   const target = snapshot.selectedMachineId ?? machineIdFromUrl();
   if (!target) {
-    throw new Error("No online machine selected.");
+    throw new Error("No online host selected.");
   }
   return target;
 };
 
 const getOrCreateTunnel = (machineId: string): ActiveTunnel => {
+  if (snapshot.phase !== "unlocked") {
+    throw new Error("Relay is locked.");
+  }
   const existing = tunnels.get(machineId);
   if (existing && existing.ws.readyState <= 1) return existing;
 
@@ -231,9 +301,9 @@ const getOrCreateTunnel = (machineId: string): ActiveTunnel => {
   return entry;
 };
 
-/** Whether this browser page is running against Dream Relay (not desktop). */
+/** Whether this browser page is unlocked against a relay (not desktop). */
 export const isWebRelayMode = (): boolean =>
-  getClientPlatform().kind === "web" && snapshot.phase === "signed_in";
+  getClientPlatform().kind === "web" && snapshot.phase === "unlocked";
 
 /** Executes an E2EE HTTP/SSE request to `hostId` over the browser's relay tunnel. */
 export const webRelayFetch = async (
@@ -256,6 +326,32 @@ export const webRelayOpenSocket = (
   return tunnel.session.openSocket(path) as unknown as HostSocketTransport;
 };
 
+const fetchMachines = async (): Promise<RelayMachineInfo[] | null> => {
+  const res = await fetch("/relay/machines", {
+    credentials: "same-origin",
+  });
+  if (res.status === 401 || res.status === 403) return null;
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(
+      typeof data?.error === "string"
+        ? data.error
+        : `Could not load hosts (${res.status}).`,
+    );
+  }
+  const data = (await res.json().catch(() => ({}))) as {
+    machines?: RelayMachineInfo[];
+  };
+  return Array.isArray(data.machines) ? data.machines : [];
+};
+
+const clearServerCookieBestEffort = () =>
+  fetch("/relay/auth/lock", {
+    method: "POST",
+    credentials: "same-origin",
+    body: "{}",
+  }).catch(() => {});
+
 export const webRelay = {
   subscribe(listener: () => void) {
     listeners.add(listener);
@@ -269,26 +365,58 @@ export const webRelay = {
   async bootstrap() {
     if (getClientPlatform().kind !== "web" || initialized) return;
     initialized = true;
+    const epoch = ++authEpoch;
     updateSnapshot({ phase: "checking", error: null });
     try {
-      const meRes = await fetch("/relay/auth/me", {
+      const statusRes = await fetch("/relay/auth/status", {
         credentials: "same-origin",
       });
-      if (!meRes.ok) {
-        updateSnapshot({ phase: "signed_out", user: null, machines: [] });
+      if (epoch !== authEpoch) return;
+      if (statusRes.status === 401 || statusRes.status === 403) {
+        updateSnapshot({
+          phase: "locked",
+          machines: [],
+          selectedMachineId: null,
+          error: null,
+        });
         return;
       }
-      const { user } = (await meRes.json()) as { user: RelayUserInfo };
-      const machinesRes = await fetch("/relay/machines", {
-        credentials: "same-origin",
-      });
-      const machines: RelayMachineInfo[] = machinesRes.ok
-        ? ((await machinesRes.json()).machines ?? [])
-        : [];
+      if (!statusRes.ok) {
+        updateSnapshot({
+          phase: "locked",
+          machines: [],
+          selectedMachineId: null,
+          error: `Relay unavailable (${statusRes.status}).`,
+        });
+        return;
+      }
+      const statusData = (await statusRes.json().catch(() => ({}))) as {
+        authenticated?: boolean;
+      };
+      if (epoch !== authEpoch) return;
+      if (!statusData.authenticated) {
+        updateSnapshot({
+          phase: "locked",
+          machines: [],
+          selectedMachineId: null,
+          error: null,
+        });
+        return;
+      }
+      const machines = await fetchMachines();
+      if (epoch !== authEpoch) return;
+      if (machines === null) {
+        updateSnapshot({
+          phase: "locked",
+          machines: [],
+          selectedMachineId: null,
+          error: null,
+        });
+        return;
+      }
       const selectedMachineId = pickDefaultMachine(machines, null);
       updateSnapshot({
-        phase: "signed_in",
-        user,
+        phase: "unlocked",
         machines,
         selectedMachineId,
         error: null,
@@ -296,88 +424,88 @@ export const webRelay = {
       syncUrlToMachine(selectedMachineId);
       startPresence();
     } catch (error) {
+      if (epoch !== authEpoch) return;
       updateSnapshot({
-        phase: "signed_out",
+        phase: "locked",
+        machines: [],
+        selectedMachineId: null,
         error:
           error instanceof Error ? error.message : "Could not reach relay.",
       });
     }
   },
 
-  async login(payload: {
-    email: string;
-    password: string;
-    mode: "login" | "register";
-    name?: string;
-  }) {
-    const endpoint =
-      payload.mode === "register"
-        ? "/relay/auth/register"
-        : "/relay/auth/login";
-    const res = await fetch(endpoint, {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      throw new Error(
-        typeof data?.error === "string" ? data.error : "Sign in failed.",
-      );
+  async unlock(key: string) {
+    const trimmed = key.trim();
+    if (!trimmed) {
+      throw new Error("API key is required.");
     }
-    const machinesRes = await fetch("/relay/machines", {
-      credentials: "same-origin",
-    });
-    const machines: RelayMachineInfo[] = machinesRes.ok
-      ? ((await machinesRes.json()).machines ?? [])
-      : [];
-    const selectedMachineId = pickDefaultMachine(machines, null);
-    updateSnapshot({
-      phase: "signed_in",
-      user: data.user,
-      machines,
-      selectedMachineId,
-      error: null,
-    });
-    syncUrlToMachine(selectedMachineId);
-    startPresence();
-    return data.user as RelayUserInfo;
-  },
-
-  async logout() {
-    stopPresence();
-    closeAllTunnels();
-    await fetch("/relay/auth/logout", {
-      method: "POST",
-      credentials: "same-origin",
-      body: "{}",
-    }).catch(() => {});
-    updateSnapshot({
-      phase: "signed_out",
-      user: null,
-      machines: [],
-      selectedMachineId: null,
-    });
-    syncUrlToMachine(null);
-  },
-
-  async approveDeviceCode(userCode: string) {
-    const res = await fetch("/relay/auth/device/approve", {
+    const epoch = ++authEpoch;
+    const res = await fetch("/relay/auth/unlock", {
       method: "POST",
       credentials: "same-origin",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ userCode }),
+      body: JSON.stringify({ key: trimmed }),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       throw new Error(
         typeof data?.error === "string"
           ? data.error
-          : "Could not approve device code.",
+          : "Could not unlock relay.",
       );
     }
-    return data as { ok: true; label: string };
+    if (epoch !== authEpoch) {
+      void clearServerCookieBestEffort();
+      return;
+    }
+    let machines: RelayMachineInfo[] | null;
+    try {
+      machines = await fetchMachines();
+    } catch (error) {
+      void clearServerCookieBestEffort();
+      throw error;
+    }
+    if (epoch !== authEpoch) {
+      void clearServerCookieBestEffort();
+      return;
+    }
+    if (machines === null) {
+      void clearServerCookieBestEffort();
+      throw new Error("Relay session was rejected. Try again.");
+    }
+    const selectedMachineId = pickDefaultMachine(machines, null);
+    updateSnapshot({
+      phase: "unlocked",
+      machines,
+      selectedMachineId,
+      error: null,
+    });
+    syncUrlToMachine(selectedMachineId);
+    startPresence();
+  },
+
+  async lock() {
+    // Transition synchronously first so no new tunnels can open while the
+    // server-side cookie revocation request is in flight.
+    resetToLocked(null, true);
+    let res: Response;
+    try {
+      res = await fetch("/relay/auth/lock", {
+        method: "POST",
+        credentials: "same-origin",
+        body: "{}",
+      });
+    } catch {
+      const message = "Could not clear relay session. Check your connection.";
+      updateSnapshot({ error: message });
+      throw new Error(message);
+    }
+    if (!res.ok) {
+      const message = `Could not clear relay session (${res.status}).`;
+      updateSnapshot({ error: message });
+      throw new Error(message);
+    }
   },
 
   selectMachine(machineId: string) {

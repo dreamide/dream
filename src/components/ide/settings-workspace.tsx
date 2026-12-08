@@ -589,15 +589,19 @@ export const SettingsWorkspace = () => {
                 onClick={() => {
                   setSigningOut(true);
                   const signOut = isWebRelayMode()
-                    ? webRelay.logout()
+                    ? webRelay.lock()
                     : forgetHomeConnection();
-                  void signOut.finally(() => window.location.replace("/"));
+                  void signOut
+                    .then(() => window.location.replace("/"))
+                    .catch(() => setSigningOut(false));
                 }}
                 size="sm"
                 type="button"
                 variant="outline"
               >
-                {remoteT("signOut")}
+                {isWebRelayMode()
+                  ? remoteT("relayLockAction")
+                  : remoteT("signOut")}
               </Button>
             </div>
           ) : null}

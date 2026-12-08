@@ -142,7 +142,7 @@ Recovery: `docs/architecture/tasks/personal-relay.md`, `PRLY-03`, status `propos
 
 ## PRLY-04: Redesign Browser Client unlock screen and `relay-web` runtime
 
-Status: proposed
+Status: done
 
 Problem and trigger: `src/components/remote/relay-login-screen.tsx` and `src/lib/connections/relay-web.ts` render email/password login, account registration, and `/device?code=...` approval flows.
 

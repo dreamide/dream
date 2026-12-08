@@ -3,7 +3,7 @@ import {
   Check,
   ChevronDown,
   Laptop,
-  LogOut,
+  Lock,
   Server,
   Settings2,
 } from "lucide-react";
@@ -87,7 +87,7 @@ export const MachineSwitcher = () => {
         activeProjectId,
       );
 
-    if (platform.kind === "web" && relay.phase === "signed_in") {
+    if (platform.kind === "web" && relay.phase === "unlocked") {
       return relay.machines.map((machine) => ({
         id: machine.id,
         label: machine.name,
@@ -245,7 +245,7 @@ export const MachineSwitcher = () => {
                 className="flex items-center gap-2.5 py-2"
                 key={machine.id}
                 onClick={() => {
-                  if (platform.kind === "web" && relay.phase === "signed_in") {
+                  if (platform.kind === "web" && relay.phase === "unlocked") {
                     if (machine.id !== relay.selectedMachineId) {
                       webRelay.selectMachine(machine.id);
                       window.location.assign(
@@ -302,12 +302,19 @@ export const MachineSwitcher = () => {
               {t("manageMachines")}
             </DropdownMenuItem>
           </>
-        ) : relay.phase === "signed_in" ? (
+        ) : relay.phase === "unlocked" ? (
           <>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={() => void webRelay.logout()}>
-              <LogOut className="size-4" />
-              {remoteT("signOut")}
+            <DropdownMenuItem
+              onClick={() =>
+                void webRelay
+                  .lock()
+                  .then(() => window.location.replace("/"))
+                  .catch(() => {})
+              }
+            >
+              <Lock className="size-4" />
+              {remoteT("relayLockAction")}
             </DropdownMenuItem>
           </>
         ) : null}
