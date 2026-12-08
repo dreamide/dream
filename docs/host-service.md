@@ -103,23 +103,30 @@ of its own.
 
 ## Remote access
 
-Remote access is a saved setting of the host. While a host runs, turn it on
-once, and it is applied every time the host starts:
+Remote access is optional and saved per host. To reach a headless host from a
+browser, Dream Desktop, or bespoke clients without opening ports, connect it to
+your own personal `@dream/relay` instance (see [Personal relay](relay.md)):
 
 ```sh
-dream-host remote on --tailscale          # or: --cloudflare --origin https://dream.example.com
-dream-host pair                           # a one-time pairing code
-dream-host devices                        # paired devices; revoke <id> ends one
+DREAM_RELAY_URL=https://relay.example.com \
+DREAM_RELAY_KEY="<your DREAM_RELAY_KEY>" \
+dream-host remote on --name my-server
 ```
 
-`dream-host serve --pair` prints a pairing code as soon as the host listens.
-Enter it, with the host's address, on the other computer; it works once and
-expires after ten minutes. With your own reverse proxy, `--remote-port` and `--remote-origin`
-set remote access for that run instead of the saved setting; Settings then
-shows it as set by those options and cannot change it.
+Once registered, the host remembers its relay URL and per-machine token, and
+reconnects automatically on startup:
 
-See [Cloudflare Tunnel](cloudflare-tunnel.md) for public HTTPS access without a
-VPN. Pairing always controls device access.
+```sh
+dream-host remote status
+dream-host remote off
+dream-host remote on        # reconnects with the saved machine token
+dream-host remote check
+```
+
+If you prefer exposing a host directly behind your own reverse proxy instead of
+a relay, `--remote-port` and `--remote-origin` set direct remote access for
+that run (`dream-host pair`, `dream-host devices`, and `dream-host revoke`
+manage paired devices for direct listeners).
 
 ## Call it from an app
 

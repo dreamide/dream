@@ -646,16 +646,20 @@ dots for every other machine.
 
 ## Dream Relay
 
-The zero-knowledge end-to-end encrypted relay package (`packages/relay`,
-`@dream/relay`) and shared WebCrypto tunnel protocol
+The optional, self-hosted, single-owner end-to-end encrypted relay package
+(`packages/relay`, `@dream/relay`) and shared WebCrypto tunnel protocol
 (`packages/protocol/src/relay-crypto.js`, `packages/protocol/src/relay-mux.js`).
-A Host with remote access enabled (`packages/host/src/host/relay-client.js`)
-opens one persistent outbound WebSocket to the relay and dispatches decrypted
-HTTP/SSE and host-socket traffic directly into Hono and `hostSocket`, authenticated
-by X25519 ECDH + the Host's Ed25519 identity key. Desktop connects to other
-machines through `electron/connections/relay-route.js` and
-`electron/connections/relay-account.js`; the browser client connects through
-`src/lib/connections/relay-web.ts` and `src/components/remote/relay-login-screen.tsx`.
+Authenticated by a required `DREAM_RELAY_KEY` API key (`Authorization: Bearer`
+for desktop, CLI, and bespoke clients; `POST /relay/auth/unlock` HttpOnly
+cookie for browsers; no user accounts or public registration). A Host with
+remote access enabled (`packages/host/src/host/relay-client.js`) registers for
+a per-machine `machineToken`, opens one persistent outbound WebSocket to the
+relay, and dispatches decrypted HTTP/SSE and host-socket traffic directly into
+Hono and `hostSocket`, authenticated by X25519 ECDH + the Host's Ed25519
+identity key. Desktop connects through `electron/connections/relay-route.js`
+and `electron/connections/relay-config.js` (encrypted `safeStorage`); the
+browser client connects through `src/lib/connections/relay-web.ts` and
+`src/components/remote/relay-unlock-screen.tsx`. See `docs/relay.md`.
 
 ## Saved host connection
 
@@ -752,12 +756,15 @@ with the reason.
 
 ## Connections settings page
 
-Desktop only; a browser client does not have it. **Remote hosts** is the hosts
-this app uses. **Remote access** is this computer's own host: remote access,
-paired devices and pairing a device
-(`src/components/ide/settings/sharing-access-section.tsx`). Dream never changes
-another machine's sharing; that is done on that machine (its own Dream, or
-`dream-host remote` and `dream-host pair`).
+Desktop only; a browser client does not have it. Groups three sections:
+**Remote access** (`src/components/ide/settings/remote-access-section.tsx`,
+optional self-hosted relay URL + API key, this computer's outbound relay
+switch, and other hosts discovered on the same relay), **App tokens**
+(`src/components/ide/settings/app-tokens-section.tsx`, scoped bearer
+credentials for this host's Hub API and MCP endpoint), and **SSH hosts**
+(`src/components/ide/ssh/connections-settings-section.tsx`, direct OpenSSH
+connections to remote servers). Dream never changes another machine's sharing;
+that is done on that machine (its own Dream, or `dream-host remote`).
 
 ## Connection runtime
 
@@ -794,12 +801,15 @@ after the fresh catalog is accepted. Recovery never resubmits a write.
 
 ## Browser client
 
-Dream's renderer in a plain browser, served by a paired host's remote
-listener (`packages/host/src/api/client-assets.js`). Its home host is that origin;
-its workspace is in IndexedDB; it pairs on the pairing screen
-(`src/components/remote/`) and signs out from Settings. It has no SSH hosts
-and no webview browser. It is for a computer's browser: Dream has no phone
-layout (mobile is a separate, future project).
+Dream's renderer in a plain browser, served by a personal `@dream/relay`
+instance (`packages/relay/src/server.js`) or by a direct host remote listener
+(`packages/host/src/api/client-assets.js`). Against a personal relay, it
+unlocks with the relay API key on `src/components/remote/relay-unlock-screen.tsx`
+(exchanged for an HttpOnly cookie), connects to any online host over an E2EE
+tunnel (`src/lib/connections/relay-web.ts`), keeps its workspace in IndexedDB,
+and locks from the Machine Switcher or Settings. It has no SSH hosts and no
+webview browser. It is for a computer's browser: Dream has no phone layout
+(mobile is a separate, future project).
 
 ## Workspace database
 
@@ -848,23 +858,19 @@ services.
 
 ## Remote access
 
-Whether a host serves paired devices, and how (`packages/host/src/host/remote-access/`).
-It is the host's setting, saved beside its state database: on or off; through
-**Tailscale Serve** (HTTPS on the tailnet) or **Cloudflare Tunnel**; and a
-stable loopback port for the remote listener.
-An address is **ready** only once a request through it reached this host;
-Cloudflare also requires proof of the host's installation key. The host
-reports one **phase** (`off`, `checking`, `ready` or `notReady`), the
-address to show and, apart from the phase, the start-up options that lock
-it (`lockedBy`); Settings, `dream-host remote` and the host's log read
-those, through `packages/protocol/src/remote-access-view.js` for an older host.
-Each way in is one adapter inside the module. The user runs
-the tunnel's cloudflared connector; Dream never installs, starts or stops it.
-Dream changes only the Serve entry it created (`servedBy`).
-Configured in Settings > Connections on the host's own computer, or with
-`dream-host remote` on a headless machine. Started with `--remote-port` (and
-its variables), a host serves paired devices through the user's own reverse
-proxy for that run (`mode: "proxy"`), and Settings shows it read-only.
+Whether and how a host is reachable remotely (`packages/host/src/host/relay-client.js`
+and `packages/host/src/host/remote-access/`). By default, remote access uses an
+optional, self-hosted personal relay (`mode: "relay"`): the host stores its
+relay URL and per-machine `machineToken` beside its state database and keeps
+one outbound E2EE WebSocket open to the relay. Configured in Settings >
+Connections on desktop, or with `dream-host remote on --relay <url>` on a
+headless machine (`DREAM_RELAY_URL` / `DREAM_RELAY_KEY`). The host reports one
+**phase** (`off`, `checking`, `ready` or `notReady`), the address to show and
+any start-up options that lock it (`lockedBy`); Settings, `dream-host remote`
+and the host's log read those through `packages/protocol/src/remote-access-view.js`.
+Started with `--remote-port` and `--remote-origin`, a host instead serves
+direct paired devices through the user's own reverse proxy for that run
+(`mode: "proxy"`).
 
 ## Remote access state
 

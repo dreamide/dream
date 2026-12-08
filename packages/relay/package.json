@@ -2,7 +2,7 @@
   "name": "@dream/relay",
   "version": "0.1.0",
   "private": true,
-  "description": "Zero-knowledge end-to-end encrypted relay server, account directory, and web app host for Dream.",
+  "description": "Zero-knowledge end-to-end encrypted personal relay server and web app host for Dream.",
   "type": "module",
   "bin": {
     "dream-relay": "./src/cli.js"
