@@ -71,7 +71,6 @@ describe("host outbound E2EE relay client", () => {
           relayUrl: relay.origin,
           machineToken,
           machineName: "Dev Workstation",
-          userEmail: "owner@example.com",
         }),
       },
     );
@@ -80,6 +79,7 @@ describe("host outbound E2EE relay client", () => {
     expect(status.mode).toBe("relay");
     expect(status.phase).toBe("ready");
     expect(status.ready).toBe(true);
+    expect(status.userEmail).toBeUndefined();
     expect(status.webUrl).toBe(
       `${relay.origin}/m/${encodeURIComponent(descriptor.hostId)}`,
     );

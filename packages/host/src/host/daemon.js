@@ -477,8 +477,7 @@ Commands:
   status      Whether a host is running (exit 3 if not)
   stop        Stop the running host
   version     The runtime's version and update contract
-  login       Sign in and connect this host to Dream Relay [--relay url] [--name name]
-  remote      Remote access: status, on, off, check
+  remote      Remote access: status, on [--relay url] [--key key] [--name name], off, check
   pair        A pairing code [--scopes view,operate,manage] [--name name]
               (--app and the token flags: a code an app exchanges for a token)
   devices     Paired devices; revoke <id> ends one
@@ -499,9 +498,10 @@ const COMMANDS = { ensure, help, serve, status, stop, version };
 /** A remote-access command, against the running daemon (remote-cli.js). */
 const remoteCommand =
   (name) =>
-  async ({ args, runDirectory, values, write, stdout }) =>
+  async ({ args, env, runDirectory, values, write, stdout }) =>
     runRemoteCommand({
       args,
+      env,
       name,
       print: (line) => stdout.write(`${line}\n`),
       record: await probeDaemon(runDirectory),
@@ -535,6 +535,7 @@ export async function runDaemonCli(
         reach: { type: "string" },
         // Remote access commands (remote-cli.js).
         relay: { type: "string" },
+        key: { type: "string" },
         "https-port": { type: "string" },
         json: { type: "boolean" },
         name: { type: "string" },
@@ -560,7 +561,9 @@ export async function runDaemonCli(
     stderr.write(
       name === "service"
         ? "`dream-host service` was removed: run `dream-host serve` under your own service manager (see Run the host in Dream's docs).\n"
-        : COMMAND_SUMMARY.split("\n\nOptions")[0].concat("\n"),
+        : name === "login"
+          ? "`dream-host login` was removed: run `dream-host remote on --relay <url> --key <key>` (or set DREAM_RELAY_URL and DREAM_RELAY_KEY).\n"
+          : COMMAND_SUMMARY.split("\n\nOptions")[0].concat("\n"),
     );
     return 2;
   }

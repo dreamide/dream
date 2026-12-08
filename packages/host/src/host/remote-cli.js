@@ -4,13 +4,14 @@
 // run record (run-directory.js), so only this machine's user can run them.
 //
 //   remote [status]                  is remote access on, and where
-//   remote on [--tailscale] [--https-port n]
-//   remote on --cloudflare --origin https://...
-//                                    reach it through the user's own
-//                                    cloudflared (`--external` is accepted
-//                                    and has no effect)
-//   remote off                       stop serving paired devices
-//   remote check                     check the setup again
+//   remote on [--relay url] [--key key] [--name name]
+//                                    connect this host to your personal relay
+//                                    (DREAM_RELAY_URL and DREAM_RELAY_KEY are
+//                                    read from env when flags are omitted; if
+//                                    already registered, `remote on` alone
+//                                    reconnects with the saved machine token)
+//   remote off                       stop the outbound relay connection
+//   remote check                     retry connecting to the relay
 //   pair [--scopes view,operate] [--name name]
 //                                    a pairing code: entered with this
 //                                    host's address on the other computer,
@@ -34,9 +35,7 @@ import os from "node:os";
 import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
 import { readRemoteAccess } from "@dream/protocol/remote-access-view.js";
 import { API_SESSION_TOKEN_HEADER } from "../api/shared/session-token.js";
-
-const DEFAULT_RELAY_URL =
-  process.env.DREAM_RELAY_URL || "https://app.dreamide.dev";
+import { normalizeRelayUrl } from "./relay-client.js";
 
 const SCOPES = new Set(["view", "operate", "manage"]);
 
@@ -109,23 +108,128 @@ const connect =
     return response.json();
   };
 
+const readLocalHostInfo = async (record) => {
+  const response = await fetch(
+    `http://127.0.0.1:${record.port}${HOST_ROUTES.hostInfo.path}`,
+    {
+      headers: { [API_SESSION_TOKEN_HEADER]: record.token },
+      signal: AbortSignal.timeout(30_000),
+    },
+  );
+  if (!response.ok) {
+    throw new Error(
+      `Could not read host identity from the running daemon (${response.status}).`,
+    );
+  }
+  return response.json();
+};
+
+const isLoopbackHost = (hostname) =>
+  hostname === "localhost" ||
+  hostname === "127.0.0.1" ||
+  hostname === "::1" ||
+  hostname === "[::1]";
+
+const isAllowedRelayOrigin = (origin) => {
+  try {
+    const url = new URL(origin);
+    return url.protocol === "https:" || isLoopbackHost(url.hostname);
+  } catch {
+    return false;
+  }
+};
+
+const sanitizeRelayDetail = (text) =>
+  Array.from(String(text ?? ""), (ch) => {
+    const code = ch.charCodeAt(0);
+    return code < 0x20 || code === 0x7f ? " " : ch;
+  })
+    .join("")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 200);
+
+const registerWithRelay = async ({
+  relayUrl,
+  apiKey,
+  hostInfo,
+  machineName,
+}) => {
+  let response;
+  try {
+    response = await fetch(`${relayUrl}/relay/machines/register`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        machineId: hostInfo.hostId,
+        name: machineName,
+        platform: hostInfo.platform ?? process.platform,
+        publicKey: hostInfo.publicKey,
+        fingerprint: hostInfo.fingerprint,
+        version: hostInfo.version ?? null,
+      }),
+      signal: AbortSignal.timeout(30_000),
+    });
+  } catch (error) {
+    throw new Error(
+      `Could not reach relay at ${relayUrl}: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+  if (response.status === 401 || response.status === 403) {
+    throw new Error(
+      `Relay rejected the API key (${response.status}). Check --key or DREAM_RELAY_KEY.`,
+    );
+  }
+  if (!response.ok) {
+    const raw = (await response.text().catch(() => "")).trim();
+    let detail = raw;
+    try {
+      const parsed = JSON.parse(raw);
+      if (typeof parsed?.error === "string" && parsed.error.trim()) {
+        detail = parsed.error.trim();
+      }
+    } catch {
+      // Plain text error.
+    }
+    const safeDetail = sanitizeRelayDetail(detail);
+    throw new Error(
+      `Could not register host with relay at ${relayUrl}: ${safeDetail || `HTTP ${response.status}`}`,
+    );
+  }
+  let registered;
+  try {
+    registered = await response.json();
+  } catch {
+    throw new Error("Relay returned an invalid response.");
+  }
+  if (
+    !registered ||
+    typeof registered.machineToken !== "string" ||
+    !registered.machineToken.trim()
+  ) {
+    throw new Error("Relay did not return a machine token.");
+  }
+  return registered.machineToken.trim();
+};
+
 const describeAccess = (status) => {
   const { phase, address, lockedBy } = readRemoteAccess(status);
   const lines = [];
   if (status.mode === "relay") {
     if (phase === "off") {
       lines.push("Remote access is off.");
-      if (status.userEmail) lines.push(`Signed in as ${status.userEmail}.`);
     } else {
       lines.push(
         phase === "ready"
           ? `Remote access is on (connected to ${status.relayUrl}).`
           : phase === "checking"
-            ? `Connecting to ${status.relayUrl ?? "Dream Relay"}…`
-            : `Remote access is on, not connected to ${status.relayUrl ?? "Dream Relay"}.`,
+            ? `Connecting to ${status.relayUrl ?? "relay"}…`
+            : `Remote access is on, not connected to ${status.relayUrl ?? "relay"}.`,
       );
-      if (status.userEmail) lines.push(`Account: ${status.userEmail}`);
-      if (status.webUrl) lines.push(`Open on Web: ${status.webUrl}`);
+      if (status.webUrl) lines.push(`Open on web: ${status.webUrl}`);
     }
     if (status.problem) {
       const label = status.problem.refused ? "Not changed" : "Problem";
@@ -162,6 +266,7 @@ const describeAccess = (status) => {
  * @param {{
  *   name: string,
  *   args: string[],
+ *   env?: NodeJS.ProcessEnv,
  *   values: Record<string, any>,
  *   record: { port: number, token: string } | null,
  *   print: (line: string) => void,
@@ -171,6 +276,7 @@ const describeAccess = (status) => {
 export async function runRemoteCommand({
   name,
   args,
+  env = process.env,
   values,
   record,
   print,
@@ -190,92 +296,6 @@ export async function runRemoteCommand({
   };
 
   switch (name) {
-    case "login": {
-      const relayUrl = String(values.relay || DEFAULT_RELAY_URL).replace(
-        /\/+$/,
-        "",
-      );
-      const machineName = String(values.name || os.hostname()).trim();
-      const hostInfoRes = await fetch(
-        `http://127.0.0.1:${record.port}${HOST_ROUTES.hostInfo.path}`,
-        { headers: { [API_SESSION_TOKEN_HEADER]: record.token } },
-      );
-      if (!hostInfoRes.ok) {
-        print("Could not read host identity from the running daemon.");
-        return 1;
-      }
-      const hostInfo = await hostInfoRes.json();
-      const started = await fetch(`${relayUrl}/relay/auth/device/start`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ label: machineName }),
-      });
-      if (!started.ok) {
-        print(
-          `Could not start relay login at ${relayUrl} (${started.status}).`,
-        );
-        return 1;
-      }
-      const device = await started.json();
-      print(`Open ${device.verificationUrl}`);
-      print(`Confirm code: ${device.userCode}`);
-      print("Waiting for browser sign-in…");
-      const deadline = Date.parse(device.expiresAt);
-      const intervalMs = Number(device.intervalMs) || 1500;
-      let approved = null;
-      while (Date.now() < deadline) {
-        await new Promise((r) => setTimeout(r, intervalMs));
-        const pollRes = await fetch(`${relayUrl}/relay/auth/device/poll`, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ deviceCode: device.deviceCode }),
-        });
-        if (pollRes.status === 410) {
-          print("Login code expired. Run `dream-host login` again.");
-          return 1;
-        }
-        const poll = await pollRes.json();
-        if (poll.status === "approved") {
-          approved = poll;
-          break;
-        }
-      }
-      if (!approved) {
-        print("Login timed out.");
-        return 1;
-      }
-      const regRes = await fetch(`${relayUrl}/relay/machines/register`, {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          authorization: `Bearer ${approved.token}`,
-        },
-        body: JSON.stringify({
-          machineId: hostInfo.hostId,
-          name: machineName,
-          platform: hostInfo.platform ?? process.platform,
-          publicKey: hostInfo.publicKey,
-          fingerprint: hostInfo.fingerprint,
-          version: hostInfo.version ?? null,
-        }),
-      });
-      if (!regRes.ok) {
-        const msg = await regRes.text().catch(() => "");
-        print(`Could not register machine: ${msg || regRes.status}`);
-        return 1;
-      }
-      const registered = await regRes.json();
-      const status = await call(HOST_ROUTES.remoteAccessEnable, {
-        mode: "relay",
-        relayUrl,
-        machineToken: registered.machineToken,
-        machineName,
-        userEmail: approved.user.email,
-      });
-      show(status, describeAccess(status));
-      return readRemoteAccess(status).phase === "ready" ? 0 : 1;
-    }
-
     case "remote": {
       const action = args[0] ?? "status";
       let status;
@@ -285,13 +305,97 @@ export async function runRemoteCommand({
       else if (action === "off")
         status = await call(HOST_ROUTES.remoteAccessDisable);
       else if (action === "on") {
-        status = await call(HOST_ROUTES.remoteAccessEnable, {
-          mode: "relay",
-          ...(values.relay ? { relayUrl: String(values.relay) } : {}),
-          ...(values.name ? { machineName: String(values.name) } : {}),
-        });
+        const current = await call(HOST_ROUTES.remoteAccess);
+        const explicitRelay =
+          typeof values.relay === "string" && values.relay.trim()
+            ? values.relay.trim()
+            : "";
+        const explicitKey =
+          typeof values.key === "string" && values.key.trim()
+            ? values.key.trim()
+            : "";
+        const envRelay =
+          typeof env.DREAM_RELAY_URL === "string" && env.DREAM_RELAY_URL.trim()
+            ? env.DREAM_RELAY_URL.trim()
+            : "";
+        const envKey =
+          typeof env.DREAM_RELAY_KEY === "string" && env.DREAM_RELAY_KEY.trim()
+            ? env.DREAM_RELAY_KEY.trim()
+            : "";
+        const machineName =
+          typeof values.name === "string" && values.name.trim()
+            ? values.name.trim()
+            : "";
+
+        const wantsRegister =
+          Boolean(explicitRelay || explicitKey) || !current.configured;
+
+        if (!wantsRegister) {
+          const envOrigin = envRelay ? normalizeRelayUrl(envRelay) : null;
+          if (envOrigin && current.relayUrl && envOrigin !== current.relayUrl) {
+            print(
+              `Using saved relay ${current.relayUrl}; pass --relay to switch relays.`,
+            );
+          }
+          status = await call(HOST_ROUTES.remoteAccessEnable, {
+            mode: "relay",
+            ...(machineName ? { machineName } : {}),
+          });
+        } else {
+          const rawRelayUrl = explicitRelay || envRelay || current.relayUrl;
+          if (!rawRelayUrl) {
+            print(
+              "Relay URL is required. Pass --relay <url> or set DREAM_RELAY_URL (for example, https://relay.example.com).",
+            );
+            return 2;
+          }
+          const relayUrl = normalizeRelayUrl(rawRelayUrl);
+          if (!relayUrl) {
+            print(
+              `Invalid relay URL "${rawRelayUrl}". Use an https:// URL without credentials (http:// is allowed only for localhost/loopback).`,
+            );
+            return 2;
+          }
+          if (!isAllowedRelayOrigin(relayUrl)) {
+            print(
+              `Refusing to send relay API key over plain HTTP to "${relayUrl}". Use https:// (http:// is allowed only for localhost/loopback).`,
+            );
+            return 2;
+          }
+          const apiKey = explicitKey || envKey;
+          if (!apiKey) {
+            print(
+              "Relay API key is required. Pass --key <key> or set DREAM_RELAY_KEY (prefer DREAM_RELAY_KEY so it stays out of shell history).",
+            );
+            return 2;
+          }
+
+          const resolvedName =
+            machineName || current.machineName || os.hostname();
+          let machineToken;
+          try {
+            const hostInfo = await readLocalHostInfo(record);
+            machineToken = await registerWithRelay({
+              relayUrl,
+              apiKey,
+              hostInfo,
+              machineName: resolvedName,
+            });
+          } catch (error) {
+            print(error instanceof Error ? error.message : String(error));
+            return 1;
+          }
+          status = await call(HOST_ROUTES.remoteAccessEnable, {
+            mode: "relay",
+            relayUrl,
+            machineToken,
+            machineName: resolvedName,
+          });
+        }
       } else {
-        print("Usage: dream-host remote [status|on|off|check]");
+        print(
+          "Usage: dream-host remote [status|on [--relay <url>] [--key <key>] [--name <name>]|off|check]",
+        );
         return 2;
       }
       show(status, describeAccess(status));
@@ -410,7 +514,6 @@ export async function runRemoteCommand({
 }
 
 export const REMOTE_COMMANDS = Object.freeze([
-  "login",
   "remote",
   "pair",
   "devices",

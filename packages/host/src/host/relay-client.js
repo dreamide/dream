@@ -21,7 +21,6 @@ const DEFAULTS = Object.freeze({
   relayUrl: null,
   machineToken: null,
   machineName: null,
-  userEmail: null,
   version: 2,
 });
 
@@ -56,10 +55,6 @@ const readSettings = (/** @type {string} */ file) => {
       machineName:
         typeof raw.machineName === "string" && raw.machineName.trim()
           ? raw.machineName.trim()
-          : null,
-      userEmail:
-        typeof raw.userEmail === "string" && raw.userEmail.trim()
-          ? raw.userEmail.trim()
           : null,
       version: 2,
     };
@@ -172,8 +167,13 @@ export function createRelayRemoteAccess({
     ws = null;
     if (current) {
       current.removeAllListeners();
+      current.on("error", () => {});
       try {
-        current.close(1000, "Disconnected");
+        if (current.readyState === WebSocketImpl.CONNECTING) {
+          current.terminate();
+        } else {
+          current.close(1000, "Disconnected");
+        }
       } catch {
         // Already closing.
       }
@@ -220,7 +220,6 @@ export function createRelayRemoteAccess({
       relayUrl: settings.relayUrl,
       requestedOrigin: webUrl,
       address: webUrl,
-      userEmail: settings.userEmail,
       webUrl,
     };
   };
@@ -243,7 +242,8 @@ export function createRelayRemoteAccess({
     if (!settings.relayUrl || !settings.machineToken) {
       problem = {
         code: "needs-login",
-        message: "Sign in to connect this machine to Dream Relay.",
+        message:
+          "Connect this host to a relay first (Settings > Connections, or `dream-host remote on --relay <url> --key <key>`).",
         url: null,
       };
       checkedAt = now();
@@ -343,15 +343,14 @@ export function createRelayRemoteAccess({
           code: "needs-login",
           message:
             reason ||
-            "This machine's relay connection was revoked. Sign in again.",
+            "This host's relay connection was revoked. Re-register with your relay URL and API key.",
           url: null,
         };
         save({ enabled: false, machineToken: null });
       } else if (settings.enabled && !closing) {
         problem = {
           code: "unreachable",
-          message:
-            reason || `Could not reach Dream Relay at ${settings.relayUrl}.`,
+          message: reason || `Could not reach relay at ${settings.relayUrl}.`,
           url: null,
         };
         scheduleRetry();
@@ -395,7 +394,6 @@ export function createRelayRemoteAccess({
      *   relayUrl?: string,
      *   machineToken?: string,
      *   machineName?: string,
-     *   userEmail?: string,
      * }} [options]
      */
     async enable(options = {}) {
@@ -410,7 +408,8 @@ export function createRelayRemoteAccess({
       if (!nextRelayUrl || !nextToken) {
         problem = {
           code: "needs-login",
-          message: "Sign in to enable remote access through Dream Relay.",
+          message:
+            "Relay URL and machine token are required. Run `dream-host remote on --relay <url> --key <key>` or connect in Settings > Connections.",
           url: null,
           refused: true,
         };
@@ -426,10 +425,6 @@ export function createRelayRemoteAccess({
           typeof options.machineName === "string" && options.machineName.trim()
             ? options.machineName.trim()
             : (settings.machineName ?? os.hostname()),
-        userEmail:
-          typeof options.userEmail === "string" && options.userEmail.trim()
-            ? options.userEmail.trim()
-            : settings.userEmail,
       });
       return connectNow();
     },
@@ -443,12 +438,11 @@ export function createRelayRemoteAccess({
       return status();
     },
 
-    /** Clears saved credentials and disables remote access (on sign-out). */
+    /** Clears saved credentials and disables remote access. */
     async logout() {
       save({
         enabled: false,
         machineToken: null,
-        userEmail: null,
       });
       problem = null;
       checkedAt = now();

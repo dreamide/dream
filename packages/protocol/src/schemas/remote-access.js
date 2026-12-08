@@ -56,5 +56,6 @@ export const remoteAccessEnableSchema = z.object({
   relayUrl: z.string().max(500).optional(),
   machineToken: z.string().max(500).optional(),
   machineName: z.string().max(80).optional(),
+  // Ignored: legacy field kept optional for protocol v2 wire compatibility.
   userEmail: z.string().max(200).optional(),
 });

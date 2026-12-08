@@ -171,7 +171,7 @@ Recovery: `docs/architecture/tasks/personal-relay.md`, `PRLY-04`, status `propos
 
 ## PRLY-05: Simplify headless `dream-host` CLI and host relay protocol fields
 
-Status: proposed
+Status: done
 
 Problem and trigger: `packages/host/src/host/remote-cli.js` hardcodes `https://app.dreamide.dev` and requires an interactive browser device-code flow (`dream-host login`), which is awkward on headless servers and tied to user accounts.
 

@@ -39,15 +39,15 @@ export interface RemoteAccessProblem {
 export interface RemoteAccessStatus {
   enabled: boolean;
   /**
-   * `relay`: outbound E2EE connection to a Dream Relay server.
+   * `relay`: outbound E2EE connection to a personal relay server.
    * `proxy`, `tailscale`, `cloudflare`: legacy modes kept in type union for compatibility.
    */
   mode: "relay" | "tailscale" | "cloudflare" | "proxy";
-  /** Outbound relay server origin (e.g. `https://app.dreamide.dev`). */
+  /** Outbound relay server origin (e.g. `https://relay.example.com`). */
   relayUrl?: string | null;
   /** Registered machine name shown in the Machine Switcher. */
   machineName?: string | null;
-  /** Account email that owns this machine's relay registration. */
+  /** @deprecated Ignored; kept optional for protocol v2 compatibility. */
   userEmail?: string | null;
   /** Direct web URL to open this machine (`<relayUrl>/m/<hostId>`). */
   webUrl?: string | null;
