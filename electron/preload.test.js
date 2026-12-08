@@ -99,9 +99,9 @@ const SENT = [
   ["windowClose", [], ["invoke", "window:close"]],
   ["pickProjectDirectory", [], ["invoke", "projects:pick-directory"]],
   ["loadState", [], ["invoke", "state:load"]],
-  ["relayGetAccount", [], ["invoke", "relay:get-account"]],
-  ["relayLogin", [payload], ["invoke", "relay:login", payload]],
-  ["relayLogout", [], ["invoke", "relay:logout"]],
+  ["relayGetConfig", [], ["invoke", "relay:get-config"]],
+  ["relayConnect", [payload], ["invoke", "relay:connect", payload]],
+  ["relayDisconnect", [], ["invoke", "relay:disconnect"]],
   ["relayListMachines", [], ["invoke", "relay:list-machines"]],
   [
     "relayEnableThisMachine",

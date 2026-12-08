@@ -53,7 +53,7 @@ import { Switch } from "@/components/ui/switch";
 import { apiClient } from "@/lib/api-client";
 import { desktopErrorMessage, getDesktopApi } from "@/lib/electron";
 import type {
-  RelayAccountState,
+  RelayConfigState,
   RelayMachineInfo,
   SavedHostConnection,
 } from "@/types/ide";
@@ -141,12 +141,12 @@ export const RemoteAccessSection = () => {
   const setActiveHostId = useIdeStore((s) => s.setActiveHostId);
   const setSettingsOpen = useIdeStore((s) => s.setSettingsOpen);
 
-  const [account, setAccount] = useState<RelayAccountState | null>(null);
+  const [config, setConfig] = useState<RelayConfigState | null>(null);
   const [status, setStatus] = useState<RemoteAccessStatus | null>(null);
   const [machines, setMachines] = useState<RelayMachineInfo[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [loginOpen, setLoginOpen] = useState(false);
+  const [connectOpen, setConnectOpen] = useState(false);
   const [copiedUrl, setCopiedUrl] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<RelayMachineInfo | null>(
     null,
@@ -155,14 +155,14 @@ export const RemoteAccessSection = () => {
   const refreshAll = useCallback(async () => {
     const desktop = getDesktopApi();
     try {
-      const [acct, remoteStatus] = await Promise.all([
-        desktop?.relayGetAccount?.() ??
-          Promise.resolve({ signedIn: false, relayUrl: "", user: null }),
+      const [cfg, remoteStatus] = await Promise.all([
+        desktop?.relayGetConfig?.() ??
+          Promise.resolve({ configured: false, relayUrl: "" }),
         apiClient.remoteAccess({}).catch(() => null),
       ]);
-      setAccount(acct);
+      setConfig(cfg);
       setStatus(remoteStatus);
-      if (acct.signedIn && desktop?.relayListMachines) {
+      if (cfg.configured && desktop?.relayListMachines) {
         const listed = await desktop.relayListMachines().catch(() => null);
         if (listed) setMachines(listed.machines);
       } else {
@@ -201,8 +201,8 @@ export const RemoteAccessSection = () => {
   const otherMachines = machines.filter((m) => m.id !== localMachineId);
 
   const connectRelayMachine = async (machine: RelayMachineInfo) => {
-    if (!account?.relayUrl) return;
-    const relayUrl = account.relayUrl;
+    if (!config?.relayUrl) return;
+    const relayUrl = config.relayUrl;
     const state = useIdeStore.getState();
     const existing = state.hostConnections.find(
       (c) => c.hostId === machine.id || c.id === machine.id,
@@ -248,7 +248,7 @@ export const RemoteAccessSection = () => {
     }
   };
 
-  if (!account) {
+  if (!config) {
     return (
       <div className="flex items-center gap-2 py-4 text-muted-foreground text-sm">
         <Spinner className="size-4" />
@@ -259,7 +259,7 @@ export const RemoteAccessSection = () => {
 
   return (
     <div className="space-y-6">
-      {!account.signedIn ? (
+      {!config.configured ? (
         <SettingsGroup>
           <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-4">
             <div className="flex min-w-0 flex-1 items-start gap-3">
@@ -277,7 +277,7 @@ export const RemoteAccessSection = () => {
             </div>
             <Button
               disabled={busy}
-              onClick={() => setLoginOpen(true)}
+              onClick={() => setConnectOpen(true)}
               size="sm"
               type="button"
             >
@@ -291,12 +291,8 @@ export const RemoteAccessSection = () => {
           <SettingsGroup>
             <div className="flex items-center gap-3 px-4 py-3">
               <div className="min-w-0 flex-1">
-                <div className="truncate font-medium text-sm">
-                  {account.user?.name || account.user?.email}
-                </div>
-                <div className="truncate text-muted-foreground text-xs">
-                  {account.user?.email} ·{" "}
-                  <span className="font-mono">{account.relayUrl}</span>
+                <div className="truncate font-medium font-mono text-sm">
+                  {config.relayUrl}
                 </div>
               </div>
               <Button
@@ -314,7 +310,7 @@ export const RemoteAccessSection = () => {
                 disabled={busy}
                 onClick={() =>
                   void run(async () => {
-                    await getDesktopApi()?.relayLogout?.();
+                    await getDesktopApi()?.relayDisconnect?.();
                     await refreshAll();
                   })
                 }
@@ -529,12 +525,12 @@ export const RemoteAccessSection = () => {
         </p>
       ) : null}
 
-      {loginOpen ? (
-        <RelayLoginDialog
-          defaultRelayUrl={account.relayUrl}
-          onClose={() => setLoginOpen(false)}
-          onSignedIn={async () => {
-            setLoginOpen(false);
+      {connectOpen ? (
+        <RelayConnectDialog
+          defaultRelayUrl={config.relayUrl}
+          onClose={() => setConnectOpen(false)}
+          onConnected={async () => {
+            setConnectOpen(false);
             await run(async () => {
               await getDesktopApi()?.relayEnableThisMachine?.({});
               await refreshAll();
@@ -583,39 +579,32 @@ export const RemoteAccessSection = () => {
   );
 };
 
-const RelayLoginDialog = ({
+const RelayConnectDialog = ({
   defaultRelayUrl,
   onClose,
-  onSignedIn,
+  onConnected,
 }: {
   defaultRelayUrl: string;
   onClose: () => void;
-  onSignedIn: () => Promise<void>;
+  onConnected: () => Promise<void>;
 }) => {
   const t = useTranslations("remote");
-  const [mode, setMode] = useState<"login" | "register">("login");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [name, setName] = useState("");
   const [relayUrl, setRelayUrl] = useState(defaultRelayUrl);
-  const [showServer, setShowServer] = useState(false);
+  const [apiKey, setApiKey] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (!email.trim() || !password || busy) return;
+    if (!relayUrl.trim() || !apiKey.trim() || busy) return;
     setError(null);
     setBusy(true);
     try {
-      await getDesktopApi()?.relayLogin?.({
-        relayUrl: relayUrl.trim() || undefined,
-        email: email.trim(),
-        password,
-        mode,
-        name: mode === "register" ? name.trim() || undefined : undefined,
+      await getDesktopApi()?.relayConnect?.({
+        relayUrl: relayUrl.trim(),
+        apiKey: apiKey.trim(),
       });
-      await onSignedIn();
+      await onConnected();
     } catch (reason) {
       setError(desktopErrorMessage(reason));
       setBusy(false);
@@ -632,71 +621,34 @@ const RelayLoginDialog = ({
       <DialogContent className="sm:max-w-md">
         <form className="grid gap-4" onSubmit={submit}>
           <DialogHeader>
-            <DialogTitle>
-              {mode === "login" ? t("signInTitle") : t("createAccountTitle")}
-            </DialogTitle>
+            <DialogTitle>{t("relayConnectTitle")}</DialogTitle>
             <DialogDescription>{t("relayE2eeHint")}</DialogDescription>
           </DialogHeader>
 
-          {mode === "register" ? (
-            <div className="grid gap-1.5">
-              <Label htmlFor="desktop-relay-name">{t("nameLabel")}</Label>
-              <Input
-                disabled={busy}
-                id="desktop-relay-name"
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Alex"
-                value={name}
-              />
-            </div>
-          ) : null}
-
           <div className="grid gap-1.5">
-            <Label htmlFor="desktop-relay-email">{t("emailLabel")}</Label>
+            <Label htmlFor="desktop-relay-url">{t("relayServerLabel")}</Label>
             <Input
               autoFocus
+              className="font-mono text-xs"
               disabled={busy}
-              id="desktop-relay-email"
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@example.com"
-              type="email"
-              value={email}
+              id="desktop-relay-url"
+              onChange={(e) => setRelayUrl(e.target.value)}
+              placeholder="https://relay.example.com"
+              spellCheck={false}
+              value={relayUrl}
             />
           </div>
 
           <div className="grid gap-1.5">
-            <Label htmlFor="desktop-relay-password">{t("passwordLabel")}</Label>
+            <Label htmlFor="desktop-relay-key">{t("passwordLabel")}</Label>
             <Input
               disabled={busy}
-              id="desktop-relay-password"
-              onChange={(e) => setPassword(e.target.value)}
+              id="desktop-relay-key"
+              onChange={(e) => setApiKey(e.target.value)}
               type="password"
-              value={password}
+              value={apiKey}
             />
           </div>
-
-          {showServer ? (
-            <div className="grid gap-1.5">
-              <Label htmlFor="desktop-relay-url">{t("relayServerLabel")}</Label>
-              <Input
-                className="font-mono text-xs"
-                disabled={busy}
-                id="desktop-relay-url"
-                onChange={(e) => setRelayUrl(e.target.value)}
-                placeholder="https://app.dreamide.dev"
-                spellCheck={false}
-                value={relayUrl}
-              />
-            </div>
-          ) : (
-            <button
-              className="w-fit text-muted-foreground text-xs hover:text-foreground"
-              onClick={() => setShowServer(true)}
-              type="button"
-            >
-              {t("customRelayServer")}
-            </button>
-          )}
 
           {error ? (
             <p
@@ -707,43 +659,21 @@ const RelayLoginDialog = ({
             </p>
           ) : null}
 
-          <DialogFooter className="sm:justify-between">
-            <button
-              className="text-muted-foreground text-xs hover:text-foreground"
+          <DialogFooter>
+            <Button
               disabled={busy}
-              onClick={() => {
-                setError(null);
-                setMode(mode === "login" ? "register" : "login");
-              }}
+              onClick={onClose}
               type="button"
+              variant="ghost"
             >
-              {mode === "login" ? t("switchToRegister") : t("switchToLogin")}
-            </button>
-            <div className="flex gap-2">
-              <Button
-                disabled={busy}
-                onClick={onClose}
-                type="button"
-                variant="ghost"
-              >
-                {t("cancel")}
-              </Button>
-              <Button
-                disabled={busy || !email.trim() || !password}
-                type="submit"
-              >
-                {busy ? (
-                  <>
-                    <Spinner className="size-3.5" />
-                    {t("signingIn")}
-                  </>
-                ) : mode === "login" ? (
-                  t("signIn")
-                ) : (
-                  t("createAccount")
-                )}
-              </Button>
-            </div>
+              {t("cancel")}
+            </Button>
+            <Button
+              disabled={busy || !relayUrl.trim() || !apiKey.trim()}
+              type="submit"
+            >
+              {busy ? <Spinner className="size-3.5" /> : t("signIn")}
+            </Button>
           </DialogFooter>
         </form>
       </DialogContent>

@@ -48,7 +48,7 @@ import { createBrowserSessionManager } from "./browser-sessions.js";
 import { createDesktopHostConnections } from "./connections/desktop-connections.js";
 import { createDeviceCredentials } from "./connections/device-credentials.js";
 import { createHttpsRoutes } from "./connections/https-route.js";
-import { createRelayAccount } from "./connections/relay-account.js";
+import { createRelayConfig } from "./connections/relay-config.js";
 import { createRelayRoutes } from "./connections/relay-route.js";
 import {
   createDesktopHandlers,
@@ -266,9 +266,14 @@ const sshPrompts = createSshPromptBroker({
   send: (prompt) => sendToRenderer(desktopChannel("onHostPrompt"), prompt),
 });
 
-const relayAccount = createRelayAccount({
-  file: `${WORKSPACE_DATABASE_PATH}.relay-account.json`,
+const relayConfig = createRelayConfig({
+  file: `${WORKSPACE_DATABASE_PATH}.relay-config.json`,
+  legacyAccountFile: `${WORKSPACE_DATABASE_PATH}.relay-account.json`,
   safeStorage,
+});
+
+const relayRoutes = createRelayRoutes({
+  getCredentials: () => relayConfig.getCredentials(),
 });
 
 const desktopConnections = createDesktopHostConnections({
@@ -278,9 +283,7 @@ const desktopConnections = createDesktopHostConnections({
       safeStorage,
     }),
   }),
-  relayRoutes: createRelayRoutes({
-    getCredentials: () => relayAccount.getCredentials(),
-  }),
+  relayRoutes,
   onPrompt: (prompt) => sshPrompts.ask(prompt),
   onStatus: (status) => {
     console.log(
@@ -668,12 +671,20 @@ const desktop = createDesktopHandlers({
   getWindow: getAliveMainWindow,
   hostname: () => os.hostname(),
   relay: {
-    getAccount: () => relayAccount.getAccount(),
-    login: (payload) => relayAccount.login(payload),
-    logout: async () => {
+    getConfig: () => relayConfig.getConfig(),
+    connect: async (payload) => {
+      const previousUrl = relayConfig.getConfig().relayUrl;
+      const next = await relayConfig.connect(payload);
+      if (previousUrl && previousUrl !== next.relayUrl) {
+        relayRoutes.closeAll("Switched Dream Relay server.");
+      }
+      return next;
+    },
+    disconnect: async () => {
+      relayRoutes.closeAll("Disconnected from Dream Relay.");
       const server = launch.rendererServer();
       if (server) {
-        await fetch(
+        const res = await fetch(
           `http://127.0.0.1:${server.getApiServerPort()}${HOST_ROUTES.remoteAccessDisable.path}`,
           {
             method: "POST",
@@ -682,15 +693,22 @@ const desktop = createDesktopHandlers({
               "x-dream-api-token": server.getApiSessionToken(),
             },
             body: "{}",
+            signal: AbortSignal.timeout(10_000),
           },
-        ).catch(() => {});
+        );
+        if (!res.ok) {
+          throw new Error(
+            (await res.text().catch(() => "")) ||
+              "Could not disconnect this machine from the relay.",
+          );
+        }
       }
-      return relayAccount.logout();
+      return relayConfig.disconnect();
     },
-    listMachines: () => relayAccount.listMachines(),
+    listMachines: () => relayConfig.listMachines(),
     renameMachine: (machineId, name) =>
-      relayAccount.renameMachine(machineId, name),
-    deleteMachine: (machineId) => relayAccount.deleteMachine(machineId),
+      relayConfig.renameMachine(machineId, name),
+    deleteMachine: (machineId) => relayConfig.deleteMachine(machineId),
     enableThisMachine: async ({ name }) => {
       const server = launch.rendererServer();
       if (!server) throw new Error("Local host is not running yet.");
@@ -704,7 +722,7 @@ const desktop = createDesktopHandlers({
       });
       if (!infoRes.ok) throw new Error("Could not read local host identity.");
       const info = await infoRes.json();
-      const registered = await relayAccount.registerMachine({
+      const registered = await relayConfig.registerMachine({
         machineId: info.hostId,
         name,
         platform: info.platform ?? process.platform,
@@ -722,7 +740,6 @@ const desktop = createDesktopHandlers({
             relayUrl: registered.relayUrl,
             machineToken: registered.machineToken,
             machineName: name,
-            userEmail: registered.userEmail,
           }),
         },
       );

@@ -9,6 +9,16 @@
 import { randomUUID } from "node:crypto";
 
 /**
+ * @typedef {{
+ *   readyState: number,
+ *   send: (data: string) => void,
+ *   close: (code?: number, reason?: string) => void,
+ *   on: (event: string, listener: (...args: any[]) => void) => void,
+ *   once: (event: string, listener: (...args: any[]) => void) => void,
+ * }} RelaySocket
+ */
+
+/**
  * @param {{
  *   onTouchMachine?: (machineId: string) => string,
  *   listMachines?: () => Array<Record<string, unknown>>,
@@ -18,15 +28,15 @@ export function createRelayHub({
   onTouchMachine = () => new Date().toISOString(),
   listMachines = () => [],
 } = {}) {
-  /** @type {Map<string, { ws: import("ws").WebSocket, clientIds: Set<string> }>} */
+  /** @type {Map<string, { ws: RelaySocket, clientIds: Set<string> }>} */
   const hosts = new Map();
-  /** @type {Map<string, { ws: import("ws").WebSocket, machineId: string }>} */
+  /** @type {Map<string, { ws: RelaySocket, machineId: string }>} */
   const clients = new Map();
-  /** @type {Set<import("ws").WebSocket>} */
+  /** @type {Set<RelaySocket>} */
   const presence = new Set();
 
   const sendJson = (
-    /** @type {import("ws").WebSocket} */ ws,
+    /** @type {RelaySocket} */ ws,
     /** @type {Record<string, unknown>} */ payload,
   ) => {
     if (ws.readyState === 1) {
@@ -102,7 +112,7 @@ export function createRelayHub({
 
     /**
      * Attaches an authenticated `dream-host` outbound WebSocket.
-     * @param {{ machineId: string, ws: import("ws").WebSocket }} conn
+     * @param {{ machineId: string, ws: RelaySocket }} conn
      */
     attachHost({ machineId, ws }) {
       // Replace any stale socket for the same machine cleanly.
@@ -189,7 +199,7 @@ export function createRelayHub({
 
     /**
      * Attaches an authenticated client WebSocket targeting `machineId`.
-     * @param {{ machineId: string, ws: import("ws").WebSocket }} conn
+     * @param {{ machineId: string, ws: RelaySocket }} conn
      */
     attachClient({ machineId, ws }) {
       const host = hosts.get(machineId);
@@ -224,7 +234,7 @@ export function createRelayHub({
 
     /**
      * Attaches a presence WebSocket that receives live machine status.
-     * @param {{ ws: import("ws").WebSocket }} conn
+     * @param {{ ws: RelaySocket }} conn
      */
     attachPresence({ ws }) {
       presence.add(ws);

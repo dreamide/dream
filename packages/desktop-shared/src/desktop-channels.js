@@ -133,13 +133,17 @@ export const DESKTOP_METHODS =
       kind: "invoke",
       params: [],
     },
-    relayGetAccount: {
-      channel: "relay:get-account",
+    relayGetConfig: {
+      channel: "relay:get-config",
       kind: "invoke",
       params: [],
     },
-    relayLogin: { channel: "relay:login", kind: "invoke" },
-    relayLogout: { channel: "relay:logout", kind: "invoke", params: [] },
+    relayConnect: { channel: "relay:connect", kind: "invoke" },
+    relayDisconnect: {
+      channel: "relay:disconnect",
+      kind: "invoke",
+      params: [],
+    },
     relayListMachines: {
       channel: "relay:list-machines",
       kind: "invoke",

@@ -5,8 +5,17 @@ import { createHost } from "@dream/host";
 import { afterEach, describe, expect, it } from "vitest";
 import { startRelayServer } from "../../packages/relay/src/server.js";
 import { createDesktopHostConnections } from "./desktop-connections.js";
-import { createRelayAccount } from "./relay-account.js";
+import { createRelayConfig } from "./relay-config.js";
 import { createRelayRoutes } from "./relay-route.js";
+
+const TEST_RELAY_KEY = "drk_test_desktop_relay_route_key_0123456789";
+
+const fakeSafeStorage = {
+  isEncryptionAvailable: () => true,
+  getSelectedStorageBackend: () => "kwallet",
+  encryptString: (text) => Buffer.from(`enc:${text}`, "utf8"),
+  decryptString: (buf) => buf.toString("utf8").replace(/^enc:/, ""),
+};
 
 const cleanups = [];
 
@@ -17,8 +26,12 @@ afterEach(async () => {
 });
 
 describe("Desktop relay-route through route-supervisor", () => {
-  it("authenticates, registers a machine, dials a relay route E2EE, and reads its catalog", async () => {
-    const relay = await startRelayServer({ port: 0, dbPath: ":memory:" });
+  it("connects with a relay API key, registers a machine, dials E2EE, and reads its catalog", async () => {
+    const relay = await startRelayServer({
+      relayKey: TEST_RELAY_KEY,
+      port: 0,
+      dbPath: ":memory:",
+    });
     cleanups.push(() => relay.close());
 
     const tempDir = mkdtempSync(path.join(os.tmpdir(), "dream-desktop-relay-"));
@@ -32,20 +45,18 @@ describe("Desktop relay-route through route-supervisor", () => {
     const localPort = await host.listen({ apiToken: "tok", port: 0 });
     const desc = host.getHostDescriptor();
 
-    // Desktop Relay Account signs up and registers the host.
-    const account = createRelayAccount({
-      file: path.join(tempDir, "account.json"),
+    // Desktop Relay Config validates URL + API key and registers the host.
+    const config = createRelayConfig({
+      file: path.join(tempDir, "relay-config.json"),
+      safeStorage: fakeSafeStorage,
     });
-    const signedIn = await account.login({
+    const connected = await config.connect({
       relayUrl: relay.origin,
-      email: "desktop@example.com",
-      password: "password123",
-      mode: "register",
-      name: "Desktop User",
+      apiKey: TEST_RELAY_KEY,
     });
-    expect(signedIn.signedIn).toBe(true);
+    expect(connected).toEqual({ configured: true, relayUrl: relay.origin });
 
-    const registered = await account.registerMachine({
+    const registered = await config.registerMachine({
       machineId: desc.hostId,
       name: "Remote Box",
       platform: process.platform,
@@ -65,14 +76,13 @@ describe("Desktop relay-route through route-supervisor", () => {
         relayUrl: relay.origin,
         machineToken: registered.machineToken,
         machineName: "Remote Box",
-        userEmail: "desktop@example.com",
       }),
     });
 
-    // Desktop connects via route-supervisor over the `relay` route!
+    // Desktop connects via route-supervisor over the `relay` route.
     const connections = createDesktopHostConnections({
       relayRoutes: createRelayRoutes({
-        getCredentials: () => account.getCredentials(),
+        getCredentials: () => config.getCredentials(),
       }),
     });
     cleanups.push(() => connections.disconnectAll());
@@ -106,5 +116,83 @@ describe("Desktop relay-route through route-supervisor", () => {
     expect(catalogRes.status).toBe(200);
     const catalog = await catalogRes.json();
     expect(catalog.host.hostId).toBe(desc.hostId);
+  });
+
+  it("refuses missing credentials, invalid URLs, origin mismatches, and 401 API keys", async () => {
+    const baseOpts = {
+      signal: new AbortController().signal,
+      expectedIdentity: null,
+      onLost: () => {},
+    };
+
+    const unconfigured = createRelayRoutes({ getCredentials: () => null });
+    await expect(
+      unconfigured.open(
+        {
+          id: "relay:m1",
+          kind: "relay",
+          relayUrl: "https://my-relay.example.com",
+          machineId: "m1",
+        },
+        baseOpts,
+      ),
+    ).rejects.toThrow(/Connect to your Dream Relay/);
+
+    const routes = createRelayRoutes({
+      getCredentials: () => ({
+        relayUrl: "https://my-relay.example.com",
+        apiKey: TEST_RELAY_KEY,
+      }),
+    });
+
+    await expect(
+      routes.open(
+        {
+          id: "relay:m1",
+          kind: "relay",
+          relayUrl: "not-a-url",
+          machineId: "m1",
+        },
+        baseOpts,
+      ),
+    ).rejects.toThrow(/Invalid Dream Relay URL/);
+
+    await expect(
+      routes.open(
+        {
+          id: "relay:m1",
+          kind: "relay",
+          relayUrl: "https://other-relay.example.com",
+          machineId: "m1",
+        },
+        baseOpts,
+      ),
+    ).rejects.toThrow(/different relay server/);
+
+    // Real 401 from relay maps to a fatal unauthorized refusal.
+    const relay = await startRelayServer({
+      relayKey: TEST_RELAY_KEY,
+      port: 0,
+      dbPath: ":memory:",
+    });
+    cleanups.push(() => relay.close());
+
+    const wrongKeyRoutes = createRelayRoutes({
+      getCredentials: () => ({
+        relayUrl: relay.origin,
+        apiKey: "wrong-key-that-fails-401",
+      }),
+    });
+    await expect(
+      wrongKeyRoutes.open(
+        {
+          id: "relay:m1",
+          kind: "relay",
+          relayUrl: relay.origin,
+          machineId: "m1",
+        },
+        baseOpts,
+      ),
+    ).rejects.toThrow(/rejected your API key/i);
   });
 });

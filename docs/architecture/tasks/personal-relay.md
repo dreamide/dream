@@ -71,7 +71,7 @@ Recovery: `docs/architecture/tasks/personal-relay.md`, `PRLY-01`, status `propos
 
 ## PRLY-02: Remove `app.dreamide.dev` default and simplify Desktop Relay config & IPC
 
-Status: proposed
+Status: done
 
 Problem and trigger: `electron/connections/relay-account.js` hardcodes `https://app.dreamide.dev` as `DEFAULT_RELAY_URL` and models a SaaS user account (`email`, `password`, `mode: "login" | "register"`, `user`).
 

@@ -438,21 +438,19 @@ export type DialRoute =
     }
   | { id: string; kind: "https"; origin: string; credentialId: string };
 
+export interface RelayConfigState {
+  configured: boolean;
+  relayUrl: string;
+}
+
 export interface RelayUserInfo {
   id: string;
   email: string;
   name: string;
 }
 
-export interface RelayAccountState {
-  signedIn: boolean;
-  relayUrl: string;
-  user: RelayUserInfo | null;
-}
-
 export interface RelayMachineInfo {
   id: string;
-  userId: string;
   name: string;
   platform: string;
   publicKey: string;
@@ -842,15 +840,12 @@ export interface DesktopApi {
   getHostState: (hostId: string) => Promise<HostConnectionState>;
   /** Forwards an SSH host's port here; resolves with the local port. */
   forwardHostPort: (hostId: string, port: number) => Promise<number>;
-  relayGetAccount?: () => Promise<RelayAccountState>;
-  relayLogin?: (payload: {
-    relayUrl?: string;
-    email: string;
-    password: string;
-    mode?: "login" | "register";
-    name?: string;
-  }) => Promise<RelayAccountState>;
-  relayLogout?: () => Promise<RelayAccountState>;
+  relayGetConfig?: () => Promise<RelayConfigState>;
+  relayConnect?: (payload: {
+    relayUrl: string;
+    apiKey: string;
+  }) => Promise<RelayConfigState>;
+  relayDisconnect?: () => Promise<RelayConfigState>;
   relayListMachines?: () => Promise<{
     relayUrl: string;
     machines: RelayMachineInfo[];

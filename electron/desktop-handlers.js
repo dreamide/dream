@@ -412,25 +412,19 @@ export const createDesktopHandlers = ({
       };
     },
     listSshConfigHosts: () => sshConfigHosts(),
-    relayGetAccount: () =>
-      relay
-        ? relay.getAccount()
-        : { signedIn: false, relayUrl: "", user: null },
-    relayLogin: (/** @type {unknown} */ payload) => {
+    relayGetConfig: () =>
+      relay ? relay.getConfig() : { configured: false, relayUrl: "" },
+    relayConnect: (/** @type {unknown} */ payload) => {
       if (!relay) throw new Error("Dream Relay is unavailable.");
       const data = fields(payload);
-      return relay.login({
-        relayUrl: typeof data.relayUrl === "string" ? data.relayUrl : undefined,
-        email: String(data.email ?? ""),
-        password: String(data.password ?? ""),
-        mode: data.mode === "register" ? "register" : "login",
-        name: typeof data.name === "string" ? data.name : undefined,
-        label: desktopDeviceName(hostname()),
+      return relay.connect({
+        relayUrl: typeof data.relayUrl === "string" ? data.relayUrl : "",
+        apiKey: typeof data.apiKey === "string" ? data.apiKey : "",
       });
     },
-    relayLogout: () => {
+    relayDisconnect: () => {
       if (!relay) throw new Error("Dream Relay is unavailable.");
-      return relay.logout();
+      return relay.disconnect();
     },
     relayListMachines: () => {
       if (!relay) throw new Error("Dream Relay is unavailable.");

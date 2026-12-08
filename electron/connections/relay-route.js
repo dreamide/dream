@@ -11,7 +11,7 @@ import WebSocket from "ws";
 
 /**
  * @param {{
- *   getCredentials: () => { relayUrl: string, token: string } | null,
+ *   getCredentials: () => { relayUrl: string, apiKey: string } | null,
  *   WebSocketImpl?: typeof WebSocket,
  * }} options
  */
@@ -19,7 +19,18 @@ export function createRelayRoutes({
   getCredentials,
   WebSocketImpl = WebSocket,
 }) {
+  /** @type {Set<(reason?: Error) => void>} */
+  const activeTeardowns = new Set();
+
   return {
+    /** Closes all open relay route tunnels (e.g. when disconnecting or switching relays). */
+    closeAll(reason = "Disconnected from Dream Relay.") {
+      const err = new Error(reason);
+      for (const close of [...activeTeardowns]) {
+        close(err);
+      }
+      activeTeardowns.clear();
+    },
     /**
      * Opens one E2EE relay link to `route.machineId`.
      * @param {{ id: string, kind: "relay", relayUrl: string, machineId: string, publicKey?: string | null, fingerprint?: string | null }} route
@@ -31,19 +42,34 @@ export function createRelayRoutes({
      */
     async open(route, { signal, expectedIdentity, onLost }) {
       const creds = getCredentials();
-      if (!creds?.token) {
+      if (!creds?.apiKey) {
         throw refused(
           "unauthorized",
-          "Sign in to Dream Relay to connect to this machine.",
+          "Connect to your Dream Relay in Settings first.",
         );
       }
 
-      const wsOrigin = route.relayUrl.replace(/^http/, "ws");
+      let routeOrigin;
+      let configuredOrigin;
+      try {
+        routeOrigin = new URL(route.relayUrl).origin;
+        configuredOrigin = new URL(creds.relayUrl).origin;
+      } catch {
+        throw refused("unauthorized", "Invalid Dream Relay URL.");
+      }
+      if (routeOrigin !== configuredOrigin) {
+        throw refused(
+          "unauthorized",
+          "This machine belongs to a different relay server than the one configured in Settings.",
+        );
+      }
+
+      const wsOrigin = routeOrigin.replace(/^http/, "ws");
       const url = `${wsOrigin}/relay/ws/client/${encodeURIComponent(route.machineId)}`;
 
       /** @type {WebSocket} */
       const ws = new WebSocketImpl(url, {
-        headers: { authorization: `Bearer ${creds.token}` },
+        headers: { authorization: `Bearer ${creds.apiKey}` },
       });
 
       let closed = false;
@@ -53,13 +79,17 @@ export function createRelayRoutes({
       const teardown = (/** @type {Error | undefined} */ err) => {
         if (closed) return;
         closed = true;
+        activeTeardowns.delete(teardown);
         session?.close(err?.message ?? "Relay connection closed.");
         try {
-          ws.close();
+          ws.on("error", () => {});
+          if (ws.readyState === 0) ws.terminate();
+          else if (ws.readyState === 1) ws.close();
         } catch {
           // Ignore.
         }
       };
+      activeTeardowns.add(teardown);
 
       const onAbort = () => teardown(new Error("Connection cancelled."));
       signal.addEventListener("abort", onAbort, { once: true });
@@ -86,7 +116,7 @@ export function createRelayRoutes({
               reject(
                 refused(
                   "unauthorized",
-                  "Your Dream Relay session expired. Sign in again.",
+                  "Relay rejected your API key. Check your relay settings.",
                 ),
               );
             } else {
