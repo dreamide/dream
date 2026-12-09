@@ -319,8 +319,16 @@ async function serve({ runDirectory, values, log, resolved }) {
   // Remote access as saved (`dream-host remote on`), or as its options set it.
   const access = await host.startRemoteAccess();
   if (access.phase !== "off") {
+    const transport =
+      access.mode === "relay"
+        ? access.listening
+          ? "relay"
+          : "not connected"
+        : access.listening && access.port
+          ? `127.0.0.1:${access.port}`
+          : "not listening";
     const where = [
-      access.listening ? `127.0.0.1:${access.port}` : "not listening",
+      transport,
       access.lockedBy ? `set by ${access.lockedBy.join(", ")}` : null,
     ]
       .filter(Boolean)
@@ -331,7 +339,7 @@ async function serve({ runDirectory, values, log, resolved }) {
         : `Remote access is on but not ready (${where}): ${access.problem?.message ?? "there is no public address to check."}`,
     );
   }
-  const remote = access.listening ? { port: access.port } : null;
+  const remote = access.listening && access.port ? { port: access.port } : null;
 
   const { fingerprint, hostId } = host.getHostDescriptor();
   writeHostRecord(runDirectory, {
@@ -361,9 +369,13 @@ async function serve({ runDirectory, values, log, resolved }) {
         values,
         write: (value) => process.stdout.write(`${JSON.stringify(value)}\n`),
       }).catch((error) => log(`Could not create a pairing: ${error.message}`));
+    } else if (access.mode === "relay") {
+      log(
+        "Pairing codes apply only to reverse-proxy remote access (--remote-port); Dream Relay connects directly with end-to-end encryption.",
+      );
     } else {
       log(
-        "Remote access is off, so there is nothing to pair with. Turn it on with `dream-host remote on --tailscale` (or `--cloudflare --origin <url>`), then run `dream-host pair`.",
+        "Remote access is off, so there is nothing to pair with. Start the host with `--remote-port`, or connect to a relay with `dream-host remote on --relay <url> --key <key>`.",
       );
     }
   }

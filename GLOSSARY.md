@@ -872,26 +872,20 @@ services.
 
 ## Remote access
 
-Whether and how a host is reachable remotely (`packages/host/src/host/relay-client.js`
-and `packages/host/src/host/remote-access/`). By default, remote access uses an
-optional, self-hosted personal relay (`mode: "relay"`): the host stores its
-relay URL and per-machine `machineToken` beside its state database and keeps
-one outbound E2EE WebSocket open to the relay. Configured in Settings >
-Connections on desktop, or with `dream-host remote on --relay <url>` on a
-headless machine (`DREAM_RELAY_URL` / `DREAM_RELAY_KEY`). The host reports one
-**phase** (`off`, `checking`, `ready` or `notReady`), the address to show and
-any start-up options that lock it (`lockedBy`); Settings, `dream-host remote`
-and the host's log read those through `packages/protocol/src/remote-access-view.js`.
-Started with `--remote-port` and `--remote-origin`, a host instead serves
-direct paired devices through the user's own reverse proxy for that run
-(`mode: "proxy"`).
-
-## Remote access state
-
-**Remote access state** is the operator's current view of Remote access
-and Device sessions. A successful change supersedes older
-reads; a failed refresh preserves the last accepted state. Form drafts are
-the operator's edits and do not follow background refreshes.
+Whether and how a host is reachable remotely (`packages/host/src/host/remote-access/remote-access.js`,
+backed by `packages/host/src/host/relay-client.js` and `packages/host/src/host/relay-control.js`,
+with relay URL validation in `packages/protocol/src/relay-url.js`). By default,
+remote access uses an optional, self-hosted personal relay (`mode: "relay"`):
+the host stores its relay URL and per-machine `machineToken` beside its state
+database and keeps one outbound E2EE WebSocket open to the relay. Configured in
+Settings > Connections on desktop, or with `dream-host remote on --relay <url>`
+on a headless machine (`DREAM_RELAY_URL` / `DREAM_RELAY_KEY`). The host reports
+one **phase** (`off`, `checking`, `ready` or `notReady`), the address to show
+and any start-up options that lock it (`lockedBy`); Settings,
+`dream-host remote` and the host's log read those through
+`packages/protocol/src/remote-access-view.js`. Started with `--remote-port` and
+`--remote-origin`, a host instead serves direct paired devices through the
+user's own reverse proxy for that run (`mode: "proxy"`).
 
 ## Device session
 

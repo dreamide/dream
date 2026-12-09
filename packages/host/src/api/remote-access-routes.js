@@ -262,9 +262,17 @@ export function registerRemoteAccessRoutes(
     ),
   );
   registerRoute(app, HOST_ROUTES.remoteAccessDisable, (c) =>
-    handleJsonRoute(c, emptyRequestSchema, () => remoteAccess.disable(), {
-      missingBody: {},
-    }),
+    handleJsonRoute(
+      c,
+      emptyRequestSchema,
+      (data) =>
+        data?.clearCredentials === true
+          ? remoteAccess.logout()
+          : remoteAccess.disable(),
+      {
+        missingBody: {},
+      },
+    ),
   );
   registerRoute(app, HOST_ROUTES.remoteAccessCheck, (c) =>
     handleJsonRoute(c, emptyRequestSchema, () => remoteAccess.refresh(), {

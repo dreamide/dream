@@ -11,10 +11,12 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createRelayHostSession } from "@dream/protocol/relay-mux.js";
+import { normalizeRelayUrl, parseRelayUrl } from "@dream/protocol/relay-url.js";
 import WebSocket from "ws";
 
 const RETRY_MS = [2_000, 4_000, 8_000, 16_000, 30_000];
 const HEARTBEAT_MS = 25_000;
+const HANDSHAKE_TIMEOUT_MS = 15_000;
 
 const DEFAULTS = Object.freeze({
   enabled: false,
@@ -23,19 +25,6 @@ const DEFAULTS = Object.freeze({
   machineName: null,
   version: 2,
 });
-
-/** Normalizes an http(s) relay origin, or returns null. */
-export const normalizeRelayUrl = (/** @type {unknown} */ value) => {
-  if (typeof value !== "string" || !value.trim()) return null;
-  try {
-    const url = new URL(value.trim());
-    if (url.protocol !== "https:" && url.protocol !== "http:") return null;
-    if (url.username || url.password) return null;
-    return url.origin;
-  } catch {
-    return null;
-  }
-};
 
 const readSettings = (/** @type {string} */ file) => {
   try {
@@ -129,6 +118,17 @@ export function createRelayRemoteAccess({
   /** Resolvers waiting for the current connect attempt to settle. */
   /** @type {Array<() => void>} */
   let connectWaiters = [];
+  // One lifecycle mutation at a time so overlapping enable/disable/refresh/
+  // logout/close calls never interleave or leave orphaned sockets behind.
+  // Each new mutation increments `generation` immediately so any earlier queued
+  // connect/retry bails out without opening a socket once superseded.
+  let generation = 0;
+  let queue = Promise.resolve();
+  const serially = (work) => {
+    const next = queue.then(work, work);
+    queue = next.catch(() => undefined);
+    return next;
+  };
 
   const notifyConnectWaiters = () => {
     const waiters = connectWaiters;
@@ -231,7 +231,20 @@ export function createRelayRemoteAccess({
     attempt += 1;
     retryTimer = setTimeout(() => {
       retryTimer = null;
-      if (!closing && settings.enabled) connectNow();
+      if (!closing && settings.enabled) {
+        const op = generation;
+        void serially(() => {
+          if (
+            op !== generation ||
+            closing ||
+            !settings.enabled ||
+            connected ||
+            connecting
+          )
+            return;
+          return connectNow();
+        });
+      }
     }, delay);
     retryTimer.unref?.();
   };
@@ -256,6 +269,7 @@ export function createRelayRemoteAccess({
 
     const wsBase = settings.relayUrl.replace(/^http/, "ws");
     const socket = new WebSocketImpl(`${wsBase}/relay/ws/host`, {
+      handshakeTimeout: HANDSHAKE_TIMEOUT_MS,
       headers: {
         authorization: `Bearer ${settings.machineToken}`,
       },
@@ -375,17 +389,25 @@ export function createRelayRemoteAccess({
     status,
 
     /** Applies saved relay settings on host startup. */
-    async start() {
-      closing = false;
-      if (!settings.enabled) return status();
-      return connectNow();
+    start: () => {
+      const op = ++generation;
+      return serially(() => {
+        if (op !== generation) return status();
+        closing = false;
+        if (!settings.enabled) return status();
+        return connectNow();
+      });
     },
 
     /** Re-attempts connecting to the relay immediately. */
-    async refresh() {
-      attempt = 0;
-      if (!settings.enabled) return status();
-      return connectNow();
+    refresh: () => {
+      const op = ++generation;
+      return serially(() => {
+        if (op !== generation || closing) return status();
+        attempt = 0;
+        if (!settings.enabled) return status();
+        return connectNow();
+      });
     },
 
     /**
@@ -396,64 +418,93 @@ export function createRelayRemoteAccess({
      *   machineName?: string,
      * }} [options]
      */
-    async enable(options = {}) {
-      const nextRelayUrl =
-        options.relayUrl !== undefined
-          ? normalizeRelayUrl(options.relayUrl)
-          : settings.relayUrl;
-      const nextToken =
-        typeof options.machineToken === "string" && options.machineToken.trim()
-          ? options.machineToken.trim()
-          : settings.machineToken;
-      if (!nextRelayUrl || !nextToken) {
-        problem = {
-          code: "needs-login",
-          message:
-            "Relay URL and machine token are required. Run `dream-host remote on --relay <url> --key <key>` or connect in Settings > Connections.",
-          url: null,
-          refused: true,
-        };
-        return status();
-      }
-      closing = false;
-      attempt = 0;
-      save({
-        enabled: true,
-        relayUrl: nextRelayUrl,
-        machineToken: nextToken,
-        machineName:
-          typeof options.machineName === "string" && options.machineName.trim()
-            ? options.machineName.trim()
-            : (settings.machineName ?? os.hostname()),
+    enable: (options = {}) => {
+      const op = ++generation;
+      return serially(() => {
+        if (op !== generation || closing) return status();
+        let nextRelayUrl = settings.relayUrl;
+        if (options.relayUrl !== undefined) {
+          const parsed = parseRelayUrl(options.relayUrl);
+          if (!parsed.ok) {
+            problem = {
+              code: "invalid-relay-url",
+              message: parsed.message,
+              url: null,
+              refused: true,
+            };
+            return status();
+          }
+          nextRelayUrl = parsed.origin;
+        }
+        const nextToken =
+          typeof options.machineToken === "string" &&
+          options.machineToken.trim()
+            ? options.machineToken.trim()
+            : settings.machineToken;
+        if (!nextRelayUrl || !nextToken) {
+          problem = {
+            code: "needs-login",
+            message:
+              "Relay URL and machine token are required. Run `dream-host remote on --relay <url> --key <key>` or connect in Settings > Connections.",
+            url: null,
+            refused: true,
+          };
+          return status();
+        }
+        closing = false;
+        attempt = 0;
+        save({
+          enabled: true,
+          relayUrl: nextRelayUrl,
+          machineToken: nextToken,
+          machineName:
+            typeof options.machineName === "string" &&
+            options.machineName.trim()
+              ? options.machineName.trim()
+              : (settings.machineName ?? os.hostname()),
+        });
+        return connectNow();
       });
-      return connectNow();
     },
 
     /** Turns off remote access and immediately disconnects all remote clients. */
-    async disable() {
-      save({ enabled: false });
-      problem = null;
-      checkedAt = now();
+    disable: () => {
+      generation += 1;
+      // Unblock any pending connect attempt immediately before saving off.
       teardownSocket();
-      return status();
+      return serially(() => {
+        save({ enabled: false });
+        problem = null;
+        checkedAt = now();
+        teardownSocket();
+        return status();
+      });
     },
 
     /** Clears saved credentials and disables remote access. */
-    async logout() {
-      save({
-        enabled: false,
-        machineToken: null,
-      });
-      problem = null;
-      checkedAt = now();
+    logout: () => {
+      generation += 1;
       teardownSocket();
-      return status();
+      return serially(() => {
+        save({
+          enabled: false,
+          machineToken: null,
+        });
+        problem = null;
+        checkedAt = now();
+        teardownSocket();
+        return status();
+      });
     },
 
     /** Stops the relay client during host shutdown without changing saved config. */
-    async close() {
+    close: () => {
       closing = true;
+      generation += 1;
       teardownSocket();
+      return serially(() => {
+        teardownSocket();
+      });
     },
   };
 }

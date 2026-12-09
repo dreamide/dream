@@ -63,9 +63,7 @@ import {
   removeManagedFolders,
   sweepManagedFolders,
 } from "./managed-folders.js";
-import { createRelayRemoteAccess } from "./relay-client.js";
 import { createRemoteAccess } from "./remote-access/remote-access.js";
-import { createTailscale } from "./remote-access/tailscale.js";
 import { createHostStateBus } from "./state-bus.js";
 
 /**
@@ -95,7 +93,6 @@ import { createHostStateBus } from "./state-bus.js";
  *   getStateWriter?: () => object,
  *   resolveRemoteHost?: (hostId: string) => { baseUrl: string, token: string } | null,
  *   clientDirectory?: string | null,
- *   tailscale?: ReturnType<typeof createTailscale>,
  *   kind?: string,
  *   onShutdownRequest?: (reason: string) => void,
  *   lockDetails?: Record<string, unknown>,
@@ -118,8 +115,6 @@ import { createHostStateBus } from "./state-bus.js";
  *   local host, for SSH-host projects); none on a daemon.
  *   `clientDirectory`: the browser client paired devices load (the
  *   renderer build); its remote listener serves it.
- *   `tailscale`: the Tailscale adapter remote access uses (the real CLI by
- *   default).
  *   `kind`: what runs this host (`desktop`, `daemon`), named in its state
  *   lock so a second host can say who has the data.
  *   `onShutdownRequest`: a daemon's own shutdown, asked for over the local
@@ -138,7 +133,6 @@ export function createHost({
   getStateWriter,
   resolveRemoteHost,
   clientDirectory = null,
-  tailscale = createTailscale(),
   kind = "host",
   onShutdownRequest,
   lockDetails = {},
@@ -328,68 +322,66 @@ export function createHost({
 
   // Outbound E2EE relay access is the default; `--remote-port` override stays
   // available for Hub API / reverse-proxy deployments.
-  const remoteAccess = remoteOverride
-    ? createRemoteAccess({
-        close: async () => {
-          const closing = remoteServer;
-          remoteServer = null;
-          await closing?.close();
-        },
-        dataDirectory,
-        settingsFile:
-          path.basename(databasePath) === "dream.db"
-            ? path.join(path.dirname(databasePath), "remote-access.json")
-            : `${databasePath}.remote-access.json`,
-        hostId: () => identity.hostId,
-        hostIdentity: getHostDescriptor,
-        override: remoteOverride,
-        listen: async (options) => {
-          if (!server)
-            throw new Error("Start the host's local listener first.");
-          if (remoteServer) await remoteServer.close();
-          remoteServer = null;
-          remoteServer = await startRemoteApiServer(services(), {
-            clientDirectory,
-            ...options,
-          });
-          return { origins: remoteServer.origins, port: remoteServer.port };
-        },
-        tailscale,
-      })
-    : createRelayRemoteAccess({
-        settingsFile:
-          path.basename(databasePath) === "dream.db"
-            ? path.join(path.dirname(databasePath), "relay-access.json")
-            : `${databasePath}.relay-access.json`,
-        identity,
-        privateKeyPem,
-        getDescriptor: getHostDescriptor,
-        handleHttp: (request) => Promise.resolve(getRelayApp().fetch(request)),
-        handleSocket: (socketPath, client) => {
-          let view;
-          try {
-            const url = new URL(
-              socketPath.startsWith("/") ? socketPath : `/${socketPath}`,
-              "http://dream.local",
-            );
-            const ticket = url.searchParams.get("ticket");
-            if (ticket !== null) {
-              const redeemed = socketTickets.redeem(ticket);
-              if (!redeemed?.principal) {
-                client.close(4401, "Unauthorized");
-                return { receive: () => {}, close: () => {} };
-              }
-              view = grantView(
-                kindsView(redeemed.kinds),
-                grantOf(redeemed.principal),
-              );
+  const remoteAccess = createRemoteAccess({
+    override: remoteOverride,
+    proxy: {
+      close: async () => {
+        const closing = remoteServer;
+        remoteServer = null;
+        await closing?.close();
+      },
+      dataDirectory,
+      settingsFile:
+        path.basename(databasePath) === "dream.db"
+          ? path.join(path.dirname(databasePath), "remote-access.json")
+          : `${databasePath}.remote-access.json`,
+      hostId: () => identity.hostId,
+      listen: async (options) => {
+        if (!server) throw new Error("Start the host's local listener first.");
+        if (remoteServer) await remoteServer.close();
+        remoteServer = null;
+        remoteServer = await startRemoteApiServer(services(), {
+          clientDirectory,
+          ...options,
+        });
+        return { origins: remoteServer.origins, port: remoteServer.port };
+      },
+    },
+    relay: {
+      settingsFile:
+        path.basename(databasePath) === "dream.db"
+          ? path.join(path.dirname(databasePath), "relay-access.json")
+          : `${databasePath}.relay-access.json`,
+      identity,
+      privateKeyPem,
+      getDescriptor: getHostDescriptor,
+      handleHttp: (request) => Promise.resolve(getRelayApp().fetch(request)),
+      handleSocket: (socketPath, client) => {
+        let view;
+        try {
+          const url = new URL(
+            socketPath.startsWith("/") ? socketPath : `/${socketPath}`,
+            "http://dream.local",
+          );
+          const ticket = url.searchParams.get("ticket");
+          if (ticket !== null) {
+            const redeemed = socketTickets.redeem(ticket);
+            if (!redeemed?.principal) {
+              client.close(4401, "Unauthorized");
+              return { receive: () => {}, close: () => {} };
             }
-          } catch {
-            // Fall back to default view for malformed socket paths.
+            view = grantView(
+              kindsView(redeemed.kinds),
+              grantOf(redeemed.principal),
+            );
           }
-          return hostSocket.connect(client, view ? { view } : undefined);
-        },
-      });
+        } catch {
+          // Fall back to default view for malformed socket paths.
+        }
+        return hostSocket.connect(client, view ? { view } : undefined);
+      },
+    },
+  });
 
   /** What both listeners serve, besides their own guards. */
   const services = () => ({

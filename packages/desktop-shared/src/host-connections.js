@@ -31,6 +31,7 @@ import {
   hostProtocolProblem,
   matchesPinnedIdentity,
 } from "@dream/protocol/host-verification.js";
+import { normalizeRelayUrl } from "@dream/protocol/relay-url.js";
 import { sshHostOf, sshRouteFor } from "./routes-to-dial.js";
 
 /** @typedef {import("../../../src/types/ide").SavedHostConnection} SavedHostConnection */
@@ -83,34 +84,21 @@ const normalizeRoute = (value) => {
     return null;
   }
   if (value.kind === "origin" && origin) return { id, kind: "origin", origin };
-  const relayUrl = nonEmpty(value.relayUrl);
+  const relayUrl = normalizeRelayUrl(value.relayUrl);
   const machineId = nonEmpty(value.machineId);
   if (value.kind === "relay" && relayUrl && machineId) {
-    try {
-      const url = new URL(relayUrl);
-      if (
-        (url.protocol === "https:" || url.protocol === "http:") &&
-        !url.username &&
-        !url.password &&
-        url.origin === relayUrl
-      ) {
-        return {
-          id,
-          kind: "relay",
-          relayUrl,
-          machineId,
-          ...(nonEmpty(value.publicKey)
-            ? { publicKey: nonEmpty(value.publicKey) }
-            : {}),
-          ...(nonEmpty(value.fingerprint)
-            ? { fingerprint: nonEmpty(value.fingerprint) }
-            : {}),
-        };
-      }
-    } catch {
-      /* Invalid relay origin. */
-    }
-    return null;
+    return {
+      id,
+      kind: "relay",
+      relayUrl,
+      machineId,
+      ...(nonEmpty(value.publicKey)
+        ? { publicKey: nonEmpty(value.publicKey) }
+        : {}),
+      ...(nonEmpty(value.fingerprint)
+        ? { fingerprint: nonEmpty(value.fingerprint) }
+        : {}),
+    };
   }
   const sshHostId = nonEmpty(value.sshHostId);
   if (value.kind === "ssh" && sshHostId) return { id, kind: "ssh", sshHostId };

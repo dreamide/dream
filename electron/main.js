@@ -11,6 +11,8 @@ import {
 import {
   configureHostDataDirectory,
   createHost,
+  disableLocalHostRelay,
+  enableLocalHostRelay,
   HOST_VERSION,
   resolveStateDatabasePath,
   setBrowserBridge,
@@ -684,24 +686,12 @@ const desktop = createDesktopHandlers({
       relayRoutes.closeAll("Disconnected from Dream Relay.");
       const server = launch.rendererServer();
       if (server) {
-        const res = await fetch(
-          `http://127.0.0.1:${server.getApiServerPort()}${HOST_ROUTES.remoteAccessDisable.path}`,
-          {
-            method: "POST",
-            headers: {
-              "content-type": "application/json",
-              "x-dream-api-token": server.getApiSessionToken(),
-            },
-            body: "{}",
-            signal: AbortSignal.timeout(10_000),
-          },
-        );
-        if (!res.ok) {
-          throw new Error(
-            (await res.text().catch(() => "")) ||
-              "Could not disconnect this machine from the relay.",
-          );
-        }
+        await disableLocalHostRelay({
+          port: server.getApiServerPort(),
+          token: server.getApiSessionToken(),
+          clearCredentials: true,
+          timeoutMs: 10_000,
+        });
       }
       return relayConfig.disconnect();
     },
@@ -712,61 +702,20 @@ const desktop = createDesktopHandlers({
     enableThisMachine: async ({ name }) => {
       const server = launch.rendererServer();
       if (!server) throw new Error("Local host is not running yet.");
-      const base = `http://127.0.0.1:${server.getApiServerPort()}`;
-      const headers = {
-        "content-type": "application/json",
-        "x-dream-api-token": server.getApiSessionToken(),
-      };
-      const infoRes = await fetch(`${base}${HOST_ROUTES.hostInfo.path}`, {
-        headers,
-      });
-      if (!infoRes.ok) throw new Error("Could not read local host identity.");
-      const info = await infoRes.json();
-      const registered = await relayConfig.registerMachine({
-        machineId: info.hostId,
+      return enableLocalHostRelay({
+        port: server.getApiServerPort(),
+        token: server.getApiSessionToken(),
         name,
-        platform: info.platform ?? process.platform,
-        publicKey: info.publicKey,
-        fingerprint: info.fingerprint,
-        version: info.version ?? null,
+        register: (info) => relayConfig.registerMachine(info),
       });
-      const enableRes = await fetch(
-        `${base}${HOST_ROUTES.remoteAccessEnable.path}`,
-        {
-          method: "POST",
-          headers,
-          body: JSON.stringify({
-            mode: "relay",
-            relayUrl: registered.relayUrl,
-            machineToken: registered.machineToken,
-            machineName: name,
-          }),
-        },
-      );
-      if (!enableRes.ok) {
-        throw new Error(
-          (await enableRes.text().catch(() => "")) ||
-            "Could not enable remote access.",
-        );
-      }
-      return enableRes.json();
     },
     disableThisMachine: async () => {
       const server = launch.rendererServer();
       if (!server) throw new Error("Local host is not running yet.");
-      const res = await fetch(
-        `http://127.0.0.1:${server.getApiServerPort()}${HOST_ROUTES.remoteAccessDisable.path}`,
-        {
-          method: "POST",
-          headers: {
-            "content-type": "application/json",
-            "x-dream-api-token": server.getApiSessionToken(),
-          },
-          body: "{}",
-        },
-      );
-      if (!res.ok) throw new Error("Could not disable remote access.");
-      return res.json();
+      return disableLocalHostRelay({
+        port: server.getApiServerPort(),
+        token: server.getApiSessionToken(),
+      });
     },
   },
   sendToRenderer,

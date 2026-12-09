@@ -16,8 +16,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
-
-const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
+import { requireRelayUrl } from "@dream/protocol/relay-url.js";
 
 /**
  * Normalizes a required http(s) relay origin. Plain `http://` is permitted
@@ -25,39 +24,8 @@ const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
  * text. Paths, query strings, and embedded credentials are rejected.
  * @param {unknown} value
  */
-export const normalizeRelayUrl = (value) => {
-  const raw = typeof value === "string" ? value.trim() : "";
-  if (!raw) {
-    throw new Error("Enter your relay server URL.");
-  }
-  const withScheme = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
-  let url;
-  try {
-    url = new URL(withScheme);
-  } catch {
-    throw new Error("Relay URL must be a valid http:// or https:// address.");
-  }
-  if (url.protocol !== "https:" && url.protocol !== "http:") {
-    throw new Error("Relay URL must be an http:// or https:// address.");
-  }
-  if (url.username || url.password) {
-    throw new Error("Relay URL must not include embedded credentials.");
-  }
-  if (
-    url.protocol === "http:" &&
-    !LOOPBACK_HOSTS.has(url.hostname.toLowerCase())
-  ) {
-    throw new Error(
-      "Use https:// for remote relay servers (http:// is allowed for localhost only).",
-    );
-  }
-  if ((url.pathname && url.pathname !== "/") || url.search || url.hash) {
-    throw new Error(
-      "Relay URL must be a server origin without a path or query string (for example, https://relay.example.com).",
-    );
-  }
-  return url.origin;
-};
+export const normalizeRelayUrl = (value) =>
+  requireRelayUrl(value, { allowImplicitHttps: true });
 
 const normalizedDefaultRelayUrl = () => {
   const raw = (process.env.DREAM_RELAY_URL || "").trim();

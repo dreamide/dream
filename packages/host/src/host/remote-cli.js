@@ -33,9 +33,13 @@
 
 import os from "node:os";
 import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
+import { normalizeRelayUrl, parseRelayUrl } from "@dream/protocol/relay-url.js";
 import { readRemoteAccess } from "@dream/protocol/remote-access-view.js";
-import { API_SESSION_TOKEN_HEADER } from "../api/shared/session-token.js";
-import { normalizeRelayUrl } from "./relay-client.js";
+import {
+  callLocalHostRoute,
+  readLocalHostInfo,
+  registerHostWithRelay,
+} from "./relay-control.js";
 
 const SCOPES = new Set(["view", "operate", "manage"]);
 
@@ -88,132 +92,14 @@ const describeToken = (token) => {
 /** The running daemon's local API, as a caller. */
 const connect =
   (record) =>
-  async (route, body = {}) => {
-    const response = await fetch(
-      `http://127.0.0.1:${record.port}${route.path}`,
-      {
-        body: JSON.stringify(body),
-        headers: {
-          "content-type": "application/json",
-          [API_SESSION_TOKEN_HEADER]: record.token,
-        },
-        method: route.method,
-        signal: AbortSignal.timeout(180_000),
-      },
-    );
-    if (!response.ok) {
-      const reason = (await response.text().catch(() => "")).trim();
-      throw new Error(reason || `The host answered ${response.status}.`);
-    }
-    return response.json();
-  };
-
-const readLocalHostInfo = async (record) => {
-  const response = await fetch(
-    `http://127.0.0.1:${record.port}${HOST_ROUTES.hostInfo.path}`,
-    {
-      headers: { [API_SESSION_TOKEN_HEADER]: record.token },
-      signal: AbortSignal.timeout(30_000),
-    },
-  );
-  if (!response.ok) {
-    throw new Error(
-      `Could not read host identity from the running daemon (${response.status}).`,
-    );
-  }
-  return response.json();
-};
-
-const isLoopbackHost = (hostname) =>
-  hostname === "localhost" ||
-  hostname === "127.0.0.1" ||
-  hostname === "::1" ||
-  hostname === "[::1]";
-
-const isAllowedRelayOrigin = (origin) => {
-  try {
-    const url = new URL(origin);
-    return url.protocol === "https:" || isLoopbackHost(url.hostname);
-  } catch {
-    return false;
-  }
-};
-
-const sanitizeRelayDetail = (text) =>
-  Array.from(String(text ?? ""), (ch) => {
-    const code = ch.charCodeAt(0);
-    return code < 0x20 || code === 0x7f ? " " : ch;
-  })
-    .join("")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 200);
-
-const registerWithRelay = async ({
-  relayUrl,
-  apiKey,
-  hostInfo,
-  machineName,
-}) => {
-  let response;
-  try {
-    response = await fetch(`${relayUrl}/relay/machines/register`, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
-        machineId: hostInfo.hostId,
-        name: machineName,
-        platform: hostInfo.platform ?? process.platform,
-        publicKey: hostInfo.publicKey,
-        fingerprint: hostInfo.fingerprint,
-        version: hostInfo.version ?? null,
-      }),
-      signal: AbortSignal.timeout(30_000),
+  (route, body = {}) =>
+    callLocalHostRoute({
+      port: record.port,
+      token: record.token,
+      route,
+      body,
+      timeoutMs: 180_000,
     });
-  } catch (error) {
-    throw new Error(
-      `Could not reach relay at ${relayUrl}: ${error instanceof Error ? error.message : String(error)}`,
-    );
-  }
-  if (response.status === 401 || response.status === 403) {
-    throw new Error(
-      `Relay rejected the API key (${response.status}). Check --key or DREAM_RELAY_KEY.`,
-    );
-  }
-  if (!response.ok) {
-    const raw = (await response.text().catch(() => "")).trim();
-    let detail = raw;
-    try {
-      const parsed = JSON.parse(raw);
-      if (typeof parsed?.error === "string" && parsed.error.trim()) {
-        detail = parsed.error.trim();
-      }
-    } catch {
-      // Plain text error.
-    }
-    const safeDetail = sanitizeRelayDetail(detail);
-    throw new Error(
-      `Could not register host with relay at ${relayUrl}: ${safeDetail || `HTTP ${response.status}`}`,
-    );
-  }
-  let registered;
-  try {
-    registered = await response.json();
-  } catch {
-    throw new Error("Relay returned an invalid response.");
-  }
-  if (
-    !registered ||
-    typeof registered.machineToken !== "string" ||
-    !registered.machineToken.trim()
-  ) {
-    throw new Error("Relay did not return a machine token.");
-  }
-  return registered.machineToken.trim();
-};
 
 const describeAccess = (status) => {
   const { phase, address, lockedBy } = readRemoteAccess(status);
@@ -349,19 +235,16 @@ export async function runRemoteCommand({
             );
             return 2;
           }
-          const relayUrl = normalizeRelayUrl(rawRelayUrl);
-          if (!relayUrl) {
+          const parsedRelay = parseRelayUrl(rawRelayUrl);
+          if (!parsedRelay.ok) {
             print(
-              `Invalid relay URL "${rawRelayUrl}". Use an https:// URL without credentials (http:// is allowed only for localhost/loopback).`,
+              parsedRelay.code === "insecure"
+                ? `Refusing to send relay API key over plain HTTP to "${rawRelayUrl}". Use https:// (http:// is allowed only for localhost/loopback).`
+                : `Invalid relay URL "${rawRelayUrl}". ${parsedRelay.message}`,
             );
             return 2;
           }
-          if (!isAllowedRelayOrigin(relayUrl)) {
-            print(
-              `Refusing to send relay API key over plain HTTP to "${relayUrl}". Use https:// (http:// is allowed only for localhost/loopback).`,
-            );
-            return 2;
-          }
+          const relayUrl = parsedRelay.origin;
           const apiKey = explicitKey || envKey;
           if (!apiKey) {
             print(
@@ -375,7 +258,7 @@ export async function runRemoteCommand({
           let machineToken;
           try {
             const hostInfo = await readLocalHostInfo(record);
-            machineToken = await registerWithRelay({
+            machineToken = await registerHostWithRelay({
               relayUrl,
               apiKey,
               hostInfo,
