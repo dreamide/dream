@@ -1,9 +1,4 @@
-import type {
-  AppView,
-  GitPanelTab,
-  PanelSizes,
-  RightPanelView,
-} from "@/types/ide";
+import type { GitPanelTab, PanelSizes, RightPanelView } from "@/types/ide";
 import type { FileEditorSessions } from "../file-editor-session";
 import { DEFAULT_GIT_PANEL_TAB } from "../ide-types";
 import { resolveProjectFilePath } from "../project-file-path";
@@ -46,7 +41,6 @@ export interface PanelActions {
   closeRightPanel: (projectId: string) => void;
   /** Opens the right panel on the view it last showed, or closes it. */
   toggleRightPanel: (projectId: string) => void;
-  setAppView: (view: AppView) => void;
   /**
    * Shows a file in the project's Files panel, optionally at a position.
    * `filePath` may be absolute or relative, with either separator; false
@@ -248,8 +242,6 @@ export const createPanelActions = (
         );
       }
     },
-
-    setAppView: (appView) => set({ appView }),
 
     openProjectFile: (projectId, filePath, position) => {
       const project = get().projects.find((item) => item.id === projectId);

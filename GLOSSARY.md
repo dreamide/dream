@@ -472,21 +472,24 @@ out per message object, so a live turn re-reads only its own message.
 ## Workspace document
 
 One client's **workspace**: which projects (on which hosts) are open or
-closed, which chats are open, the draft per project and which project is
-active. Moving toward holding only that view; projects, chats and
-transcripts themselves belong to the host catalog (today the document still
-carries them):
+closed, which chats are open, the draft per project, which project is
+active, which Host is active (`activeHostId`), and the last active project
+per Host (`lastActiveProjectIdByHost`). Moving toward holding only that view;
+projects, chats and transcripts themselves belong to the host catalog (today
+the document still carries them):
 `store/workspace-document.ts`. Every operation on it (open, close, set,
+reorder on a Host, cycle on a Host, show the Code view, switch Host,
 activate and remove projects; remove a host's projects; apply a host's
 catalog changes, load a host's catalog, adopt a project the host refused;
 restore at startup; add, add beside, branch, focus, delete, remove, restore
 chats; close, reorder and size chat columns; toggle multi-chat) is a pure
-function ending in `settle`, which enforces the one invariant the app relies
+function ending in `settle`, which enforces the invariants the app relies
 on: every open project has a live chat, its active chat is one of them, its
 open chats are live chats of that project with the active one among them,
-and the active project is open. Only a Project opened as a folder shows its
+the active project is open, and `activeHostId` matches the active project's
+Host whenever one is active. Only a Project opened as a folder shows its
 chats side by side (multi-chat); a standalone chat's and a Bot's show one at
-a time. An operation that can take projects or chats out returns a
+a time, per Host. An operation that can take projects or chats out returns a
 **workspace removal**: the next document and the ids of everything that
 left it. The zustand actions are thin wrappers around these operations; the
 main process settles persisted state with the same codec primitives, and
@@ -638,11 +641,11 @@ catalog names the host just verified.
 
 ## Machine switcher
 
-The header control (`src/components/ide/header/machine-switcher.tsx`) that sets
-`activeHostId` and scopes the Code tabs, Chats sidebar, Bots sidebar and Open
-Project dialog to that machine, remembering the last active project per host
-(`lastActiveProjectIdByHost`) and showing live status and background activity
-dots for every other machine.
+The header control (`src/components/ide/header/machine-switcher.tsx`) that switches
+the Workspace document's `activeHostId`, scoping the Code tabs, Chats sidebar,
+Bots sidebar and Open Project dialog to that machine while showing live status
+and background activity dots for every other machine. `store/workspace-document.ts`
+owns `activeHostId` and `lastActiveProjectIdByHost`.
 
 ## Dream Relay
 

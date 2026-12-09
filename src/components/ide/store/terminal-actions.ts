@@ -38,6 +38,7 @@ import type {
   IdeStoreGet,
   IdeStoreSet,
 } from "./ide-store-types";
+import * as workspace from "./workspace-document";
 
 type TerminalStoreSet = (
   update: Partial<IdeState> | ((state: IdeState) => Partial<IdeState>),
@@ -226,7 +227,7 @@ export const createTerminalSessionOwner = (
         const nextOrdinal = existingOrdinal + 1;
 
         return {
-          activeProjectId: projectId,
+          ...workspace.activateProject(state, projectId),
           projectTerminalSessionIds: {
             ...state.projectTerminalSessionIds,
             [projectId]: [
@@ -497,7 +498,7 @@ export const createTerminalActions = (
         null;
 
       set((state) => ({
-        activeProjectId: projectId,
+        ...workspace.activateProject(state, projectId),
         activeTerminalSessionIdByProject: {
           ...state.activeTerminalSessionIdByProject,
           [projectId]: activeSessionId,

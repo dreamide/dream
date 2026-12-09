@@ -15,7 +15,6 @@ import {
   isOrdinaryProject,
   isProjectOnHost,
   isStandaloneChatProject,
-  lastUsedOrdinaryProject,
   type ShellView,
   shellViewOf,
 } from "../project-kind";
@@ -59,7 +58,7 @@ export const ViewSwitcher = () => {
   const closedProjects = useIdeStore((s) => s.closedProjects);
   const activeProjectId = useIdeStore((s) => s.activeProjectId);
   const activeHostId = useIdeStore((s) => s.activeHostId);
-  const setActiveProjectId = useIdeStore((s) => s.setActiveProjectId);
+  const showCodeView = useIdeStore((s) => s.showCodeView);
   const openChatsView = useOpenChatsView();
   const openBots = useOpenBots();
   const activity = useProjectActivity();
@@ -133,10 +132,7 @@ export const ViewSwitcher = () => {
       return;
     }
     // Back to the Project used last on this machine, else the page that opens one.
-    const state = useIdeStore.getState();
-    setActiveProjectId(
-      lastUsedOrdinaryProject(state.projects, state.activeHostId)?.id ?? null,
-    );
+    showCodeView();
   };
 
   if (!appReady) return null;

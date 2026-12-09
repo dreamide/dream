@@ -45,6 +45,7 @@ import { ProjectTabIcon } from "./header/project-tab-icon";
 import { useIdeStore } from "./ide-store";
 import { ALL_PROVIDERS } from "./ide-types";
 import { showOpenProjectDialog } from "./open-project/open-project-dialog-state";
+import { isOrdinaryProject, isProjectOnHost } from "./project-kind";
 import { PROVIDER_PRESENTATION, ProviderIcon } from "./provider-presentation";
 import { useHostChoices } from "./ssh/use-host-choices";
 import { useStartStandaloneChat } from "./standalone-chats";
@@ -130,6 +131,7 @@ export const EmptyProjectWorkspace = () => {
   const panelsT = useTranslations("panels");
   const timeT = useTranslations("time");
   const closedProjects = useIdeStore((s) => s.closedProjects);
+  const activeHostId = useIdeStore((s) => s.activeHostId);
   const chats = useIdeStore((s) => s.chats);
   const settings = useIdeStore((s) => s.settings);
   const openProject = useIdeStore((s) => s.openProject);
@@ -140,7 +142,7 @@ export const EmptyProjectWorkspace = () => {
   const commonT = useTranslations("common");
   const startStandaloneChat = useStartStandaloneChat();
   const openBots = useOpenBots();
-  const hasBots = useBots().length > 0;
+  const hasBots = useBots().some((bot) => bot.hostId === activeHostId);
   const botsT = useTranslations("bots");
   const sshT = useTranslations("sshHosts");
   const forgetClosedProject = useIdeStore((s) => s.forgetClosedProject);
@@ -177,7 +179,11 @@ export const EmptyProjectWorkspace = () => {
     () =>
       closedProjects
         // Standalone chats are listed under Chats, not as projects.
-        .filter((project) => !project.standalone)
+        .filter(
+          (project) =>
+            isOrdinaryProject(project) &&
+            isProjectOnHost(project, activeHostId),
+        )
         .map((project, index) => ({
           index,
           lastUsedAt:
@@ -193,7 +199,7 @@ export const EmptyProjectWorkspace = () => {
         )
         .slice(0, RECENT_PROJECT_LIMIT)
         .map(({ project }) => project),
-    [chatLastUsedAtByProject, closedProjects],
+    [activeHostId, chatLastUsedAtByProject, closedProjects],
   );
   // Where each project lives, named the same way as the project host label:
   // an SSH host's label, or the home host ("Local" on the desktop).
@@ -288,7 +294,7 @@ export const EmptyProjectWorkspace = () => {
             {emptyT("openFolder")}
           </Button>
           <Button
-            onClick={() => void startStandaloneChat()}
+            onClick={() => void startStandaloneChat(activeHostId)}
             size="lg"
             variant="outline"
           >

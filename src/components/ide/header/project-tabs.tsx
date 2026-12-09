@@ -19,11 +19,7 @@ import {
   isProjectOnHost,
   shellViewOf,
 } from "../project-kind";
-import {
-  moveTabItem,
-  type StandardTabItem,
-  StandardTabs,
-} from "../standard-tabs";
+import { type StandardTabItem, StandardTabs } from "../standard-tabs";
 import { useProjectEditorDestinations } from "../use-open-project-folder";
 import { ProjectActionsMenu } from "./project-actions-menu";
 import {
@@ -156,7 +152,7 @@ export const ProjectTabs = () => {
       "code",
   );
   const setActiveProjectId = useIdeStore((s) => s.setActiveProjectId);
-  const setProjects = useIdeStore((s) => s.setProjects);
+  const reorderProjects = useIdeStore((s) => s.reorderProjects);
   const closeProject = useIdeStore((s) => s.closeProject);
   const updateProject = useIdeStore((s) => s.updateProject);
   const chats = useIdeStore((s) => s.chats);
@@ -320,12 +316,9 @@ export const ProjectTabs = () => {
 
   const handleProjectReorder = useCallback(
     (fromIndex: number, toIndex: number) => {
-      setProjects([
-        ...moveTabItem(projects, fromIndex, toIndex),
-        ...openProjects.filter((project) => !isOrdinaryProject(project)),
-      ]);
+      reorderProjects(fromIndex, toIndex);
     },
-    [openProjects, projects, setProjects],
+    [reorderProjects],
   );
 
   return (

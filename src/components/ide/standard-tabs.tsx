@@ -81,25 +81,6 @@ const resolveCanClose = <TItem extends StandardTabItem>(
   return canClose ?? false;
 };
 
-export const moveTabItem = <TItem,>(
-  items: TItem[],
-  fromIndex: number,
-  toIndex: number,
-) => {
-  if (fromIndex === toIndex) {
-    return items;
-  }
-
-  const nextItems = [...items];
-  const [movedItem] = nextItems.splice(fromIndex, 1);
-  if (!movedItem) {
-    return items;
-  }
-
-  nextItems.splice(toIndex, 0, movedItem);
-  return nextItems;
-};
-
 export const StandardTabs = <TItem extends StandardTabItem>({
   activeId,
   after,

@@ -2,11 +2,6 @@ import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import { LOCAL_HOST_ID } from "@/lib/host-routing";
 import type { ProjectConfig, ProjectWorktreeInfo } from "@/types/ide";
 import { chatTurnOutcomes } from "../chat-turn-outcome";
-import {
-  lastUsedOrdinaryProject,
-  shownBotProject,
-  shownStandaloneChatProject,
-} from "../project-kind";
 import { createHostReach, type HostReach } from "./host-reach";
 import type { IdeStoreGet, IdeStoreSet } from "./ide-store-types";
 import { commitWorkspaceRemoval } from "./project-runtime-state";
@@ -19,7 +14,12 @@ import * as workspace from "./workspace-document";
 
 /** The project actions in the store (`IdeState`). */
 export interface ProjectLifecycleActions {
-  setProjects: (projects: ProjectConfig[]) => void;
+  /** Reorders the active Host's ordinary Project tabs without touching other Hosts. */
+  reorderProjects: (fromIndex: number, toIndex: number) => void;
+  /** Cycles across the active Host's ordinary Project tabs. */
+  cycleProject: (step: 1 | -1) => void;
+  /** Shows the active Host's last-used ordinary Project (or empty Code view). */
+  showCodeView: () => void;
   setActiveProjectId: (id: string | null) => void;
   /** Switches the Machine Switcher to `hostId` and restores its last project. */
   setActiveHostId: (hostId: string) => void;
@@ -79,31 +79,45 @@ export const createProjectLifecycleActions = (
     persist: () => void;
   },
 ): ProjectLifecycleActions => ({
-  setProjects: (projects: ProjectConfig[]) => {
-    set((state) => workspace.setProjects(state, state.settings, projects));
+  reorderProjects: (fromIndex: number, toIndex: number) => {
+    set((state) =>
+      workspace.reorderOrdinaryProjectsOnHost(
+        state,
+        state.settings,
+        fromIndex,
+        toIndex,
+      ),
+    );
+  },
+
+  cycleProject: (step: 1 | -1) => {
+    const before = get().activeProjectId;
+    set((state) => workspace.cycleOrdinaryProject(state, step));
+    const { activeProjectId, chats } = get();
+    if (activeProjectId && activeProjectId !== before) {
+      chatTurnOutcomes.seen(
+        chats
+          .filter((chat) => chat.projectId === activeProjectId)
+          .map((chat) => chat.id),
+      );
+    }
+  },
+
+  showCodeView: () => {
+    const before = get().activeProjectId;
+    set((state) => workspace.showCodeView(state));
+    const { activeProjectId, chats } = get();
+    if (activeProjectId && activeProjectId !== before) {
+      chatTurnOutcomes.seen(
+        chats
+          .filter((chat) => chat.projectId === activeProjectId)
+          .map((chat) => chat.id),
+      );
+    }
   },
 
   setActiveProjectId: (id: string | null) => {
-    set((state) => {
-      const next = workspace.activateProject(state, id);
-      const activeProject = next.activeProjectId
-        ? next.projects.find((item) => item.id === next.activeProjectId)
-        : null;
-      const nextHostId = activeProject
-        ? getProjectHostId(activeProject)
-        : state.activeHostId;
-      const hostChanged = nextHostId !== state.activeHostId;
-      const projectChanged = next.activeProjectId !== state.activeProjectId;
-      if (!projectChanged && !hostChanged) return state;
-      return {
-        ...next,
-        activeHostId: nextHostId,
-        lastActiveProjectIdByHost: {
-          ...state.lastActiveProjectIdByHost,
-          [nextHostId]: next.activeProjectId,
-        },
-      };
-    });
+    set((state) => workspace.activateProject(state, id));
     // Chats that finished while the user was elsewhere lose their mark
     // once their project is in front.
     const { activeProjectId, chats } = get();
@@ -117,37 +131,7 @@ export const createProjectLifecycleActions = (
 
   setActiveHostId: (hostId: string) => {
     const nextHostId = hostId || LOCAL_HOST_ID;
-    set((state) => {
-      if (state.activeHostId === nextHostId) return state;
-      const rememberedByHost = {
-        ...state.lastActiveProjectIdByHost,
-        [state.activeHostId]: state.activeProjectId,
-      };
-      const rememberedId = rememberedByHost[nextHostId] ?? null;
-      const remembered =
-        rememberedId !== null
-          ? state.projects.find(
-              (project) =>
-                project.id === rememberedId &&
-                getProjectHostId(project) === nextHostId,
-            )
-          : null;
-      const restored =
-        remembered ??
-        lastUsedOrdinaryProject(state.projects, nextHostId) ??
-        shownStandaloneChatProject(state.projects, null, nextHostId) ??
-        shownBotProject(state.projects, null, nextHostId) ??
-        null;
-      const next = workspace.activateProject(state, restored?.id ?? null);
-      return {
-        ...next,
-        activeHostId: nextHostId,
-        lastActiveProjectIdByHost: {
-          ...rememberedByHost,
-          [nextHostId]: next.activeProjectId,
-        },
-      };
-    });
+    set((state) => workspace.switchHost(state, nextHostId));
     if (nextHostId !== LOCAL_HOST_ID) {
       const runtime = get().hosts[nextHostId];
       if (
@@ -176,13 +160,6 @@ export const createProjectLifecycleActions = (
       busyStandaloneProjectIds(state),
     );
     void commitWorkspaceRemoval(set, terminals, removal);
-    set((current) => ({
-      activeHostId: hostId,
-      lastActiveProjectIdByHost: {
-        ...current.lastActiveProjectIdByHost,
-        [hostId]: target.project.id,
-      },
-    }));
     if (
       intent === "standalone" ||
       (intent === "search" && target.project.standalone)
