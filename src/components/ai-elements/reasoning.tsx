@@ -11,6 +11,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -23,17 +24,13 @@ import {
   StreamingMarkdownBlockContext,
   type StreamingMarkdownBlockContextValue,
 } from "@/components/ide/assistant-message/streaming-message";
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible";
 import { normalizeCodeFenceLanguageMarkers } from "@/components/ai-elements/streamdown-code-block";
 import { cn } from "@/lib/utils";
 
 import { Shimmer } from "./shimmer";
 
 interface ReasoningContextValue {
+  contentId: string;
   isStreaming: boolean;
   isOpen: boolean;
   setIsOpen: (open: boolean) => void;
@@ -51,7 +48,7 @@ export const useReasoning = () => {
   return context;
 };
 
-export type ReasoningProps = ComponentProps<typeof Collapsible> & {
+export type ReasoningProps = ComponentProps<"div"> & {
   isStreaming?: boolean;
   open?: boolean;
   defaultOpen?: boolean;
@@ -78,6 +75,7 @@ export const Reasoning = memo(
     children,
     ...props
   }: ReasoningProps) => {
+    const contentId = useId();
     const resolvedDefaultOpen = defaultOpen ?? isStreaming;
     // Track if defaultOpen was explicitly set to false (to prevent auto-open)
     const isExplicitlyClosed = defaultOpen === false;
@@ -134,36 +132,27 @@ export const Reasoning = memo(
       }
     }, [isStreaming, isOpen, setIsOpen, hasAutoClosed, defaultOpen]);
 
-    const handleOpenChange = useCallback(
-      (newOpen: boolean) => {
-        setIsOpen(newOpen);
-      },
-      [setIsOpen],
-    );
-
     const contextValue = useMemo(
-      () => ({ duration, hasContent, isOpen, isStreaming, setIsOpen }),
-      [duration, hasContent, isOpen, isStreaming, setIsOpen],
+      () => ({ contentId, duration, hasContent, isOpen, isStreaming, setIsOpen }),
+      [contentId, duration, hasContent, isOpen, isStreaming, setIsOpen],
     );
 
     return (
       <ReasoningContext.Provider value={contextValue}>
-        <Collapsible
+        <div
           className={cn("not-prose mb-4", className)}
-          onOpenChange={handleOpenChange}
-          open={isOpen}
+          data-open={isOpen ? "" : undefined}
+          data-slot="collapsible"
           {...props}
         >
           {children}
-        </Collapsible>
+        </div>
       </ReasoningContext.Provider>
     );
   },
 );
 
-export type ReasoningTriggerProps = ComponentProps<
-  typeof CollapsibleTrigger
-> & {
+export type ReasoningTriggerProps = ComponentProps<"button"> & {
   getThinkingMessage?: (isStreaming: boolean, duration?: number) => ReactNode;
 };
 
@@ -172,10 +161,12 @@ export const ReasoningTrigger = memo(
     className,
     children,
     getThinkingMessage,
+    onClick,
     ...props
   }: ReasoningTriggerProps) => {
     const aiT = useTranslations("aiElements");
-    const { isStreaming, isOpen, duration, hasContent } = useReasoning();
+    const { contentId, isStreaming, isOpen, setIsOpen, duration, hasContent } =
+      useReasoning();
     const thinkingMessage = getThinkingMessage
       ? getThinkingMessage(isStreaming, duration)
       : isStreaming || duration === 0
@@ -185,12 +176,23 @@ export const ReasoningTrigger = memo(
           : <span>{aiT("thoughtSeconds", { count: duration })}</span>;
 
     return (
-      <CollapsibleTrigger
+      <button
+        aria-controls={contentId}
+        aria-expanded={isOpen}
         className={cn(
           "inline-flex w-fit items-center gap-1.5 rounded-full border border-stone-300 bg-stone-100 px-2.5 py-1 text-stone-700 text-xs transition-colors hover:bg-stone-50 dark:border-stone-700 dark:bg-stone-900 dark:text-stone-300 dark:hover:bg-stone-950",
           className,
         )}
+        data-open={isOpen ? "" : undefined}
+        data-slot="collapsible-trigger"
         disabled={!hasContent}
+        onClick={(event) => {
+          onClick?.(event);
+          if (!event.defaultPrevented && hasContent) {
+            setIsOpen(!isOpen);
+          }
+        }}
+        type="button"
         {...props}
       >
         {children ?? (
@@ -207,21 +209,19 @@ export const ReasoningTrigger = memo(
             )}
           </>
         )}
-      </CollapsibleTrigger>
+      </button>
     );
   },
 );
 
-export type ReasoningContentProps = ComponentProps<
-  typeof CollapsibleContent
-> & {
+export type ReasoningContentProps = ComponentProps<"div"> & {
   children: string;
 };
 
 export const ReasoningContent = memo(
   ({ className, children, ...props }: ReasoningContentProps) => {
     const { dir, ...contentProps } = props;
-    const { isStreaming } = useReasoning();
+    const { contentId, isOpen, isStreaming } = useReasoning();
     const visibleChildrenRef = useRef(isStreaming ? "" : children);
     const animationStartOffsetRef = useRef(
       visibleChildrenRef.current.length,
@@ -382,14 +382,21 @@ export const ReasoningContent = memo(
       [],
     );
 
+    if (!isOpen) {
+      return null;
+    }
+
     return (
-      <CollapsibleContent
+      <div
         className={cn(
           "dream-markdown-code-size mt-2 border-current border-l pl-3 text-stone-700 text-sm dark:text-stone-300",
           "outline-none",
           className,
         )}
+        data-open=""
+        data-slot="collapsible-content"
         dir={dir}
+        id={contentId}
         {...contentProps}
       >
         <StreamingMarkdownBlockContext.Provider
@@ -410,7 +417,7 @@ export const ReasoningContent = memo(
             </StreamdownReasoningRenderer>
           </Suspense>
         </StreamingMarkdownBlockContext.Provider>
-      </CollapsibleContent>
+      </div>
     );
   },
 );

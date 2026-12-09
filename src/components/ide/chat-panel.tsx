@@ -6,6 +6,7 @@ import {
   type FormEvent,
   type KeyboardEventHandler,
   type PointerEvent as ReactPointerEvent,
+  startTransition,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -93,6 +94,8 @@ const CHAT_HISTORY_MESSAGE_STYLE: CSSProperties = {
   containIntrinsicSize: "auto 180px",
   contentVisibility: "auto",
 };
+const INITIAL_TRANSCRIPT_WINDOW_SIZE = 8;
+const TRANSCRIPT_HYDRATION_STEP = 8;
 const CHAT_CONVERSATION_FADE_HEIGHT_PX = 24;
 const CHAT_CONVERSATION_FADE_HORIZONTAL_INSET =
   "max(0px, calc((100% - 700px) / 2))";
@@ -207,12 +210,13 @@ export const ChatPanel = ({
     (message: string | null) => chatTurnOutcomes.reportError(chat.id, message),
     [chat.id],
   );
+  const hasGit = !isStandaloneChatProject(project) && !isBotProject(project);
   const { branch: currentGitBranch, isRepo } = useProjectGitStatus(
-    project.path,
+    hasGit ? project.path : null,
     {
       // A panel of a project in the background is not refreshed until
-      // its project is shown again.
-      active: isProjectActive,
+      // its project is shown again. Standalone chats and Bots have no Git.
+      active: hasGit && isProjectActive,
       detail: "summary",
       hostId: getProjectHostId(project),
     },
@@ -251,7 +255,7 @@ export const ChatPanel = ({
   const [editTarget, setEditTarget] = useState<EditTarget | null>(null);
   const [editValue, setEditValue] = useState("");
   const [transcriptWindowSize, setTranscriptWindowSize] = useState(
-    CHAT_TRANSCRIPT_WINDOW_SIZE,
+    INITIAL_TRANSCRIPT_WINDOW_SIZE,
   );
   const prependScrollSnapshotRef = useRef<{
     element: HTMLElement;
@@ -259,7 +263,9 @@ export const ChatPanel = ({
     scrollTop: number;
   } | null>(null);
   const previousMessageCountRef = useRef(0);
-  const restoredTranscriptWindowSizeRef = useRef(CHAT_TRANSCRIPT_WINDOW_SIZE);
+  const restoredTranscriptWindowSizeRef = useRef(
+    INITIAL_TRANSCRIPT_WINDOW_SIZE,
+  );
 
   useEffect(() => {
     if (messagesLoaded || !hostReady) return;
@@ -394,6 +400,45 @@ export const ChatPanel = ({
     }
     previousMessageCountRef.current = messages.length;
   }, [messages.length]);
+
+  // Mount the newest messages first so cold chat switches paint immediately,
+  // then progressively hydrate the rest of the initial 40-message window across
+  // animation frames in a concurrent transition while keeping scroll anchored.
+  useEffect(() => {
+    if (
+      !isProjectActive ||
+      messages.length <= transcriptWindowSize ||
+      transcriptWindowSize >= CHAT_TRANSCRIPT_WINDOW_SIZE
+    ) {
+      return;
+    }
+    const frameId = window.requestAnimationFrame(() => {
+      const element = conversationContextRef.current?.scrollRef.current;
+      if (element) {
+        prependScrollSnapshotRef.current = {
+          element,
+          scrollHeight: element.scrollHeight,
+          scrollTop: element.scrollTop,
+        };
+      }
+      startTransition(() => {
+        setTranscriptWindowSize((current) =>
+          current < CHAT_TRANSCRIPT_WINDOW_SIZE
+            ? Math.min(
+                CHAT_TRANSCRIPT_WINDOW_SIZE,
+                current + TRANSCRIPT_HYDRATION_STEP,
+              )
+            : current,
+        );
+      });
+    });
+    return () => window.cancelAnimationFrame(frameId);
+  }, [
+    conversationContextRef,
+    isProjectActive,
+    messages.length,
+    transcriptWindowSize,
+  ]);
   const handleLoadEarlierMessages = useCallback(async () => {
     const element = conversationContextRef.current?.scrollRef.current;
     prependScrollSnapshotRef.current = element
@@ -609,7 +654,9 @@ export const ChatPanel = ({
               </div>
             ) : (
               <>
-                {transcriptWindow.hiddenMessageCount > 0 || page?.before ? (
+                {(transcriptWindow.hiddenMessageCount > 0 &&
+                  transcriptWindowSize >= CHAT_TRANSCRIPT_WINDOW_SIZE) ||
+                page?.before ? (
                   <div className="flex w-full justify-center pb-4">
                     <Button
                       onClick={handleLoadEarlierMessages}
@@ -791,13 +838,15 @@ export const ChatPanel = ({
         />
       </div>
 
-      <EditChatDialog
-        editValue={editValue}
-        onClose={closeEditDialog}
-        onEditValueChange={setEditValue}
-        onSubmit={handleEditSubmit}
-        open={editTarget !== null}
-      />
+      {editTarget !== null ? (
+        <EditChatDialog
+          editValue={editValue}
+          onClose={closeEditDialog}
+          onEditValueChange={setEditValue}
+          onSubmit={handleEditSubmit}
+          open={true}
+        />
+      ) : null}
     </>
   );
 };

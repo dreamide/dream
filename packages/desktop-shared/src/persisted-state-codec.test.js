@@ -1136,3 +1136,21 @@ test("a Project of a kind Dream does not show is left out of its state", () => {
     ["project-one"],
   );
 });
+
+test("standalone chat decoded without UI state defaults rightPanelOpen to false", () => {
+  const decoded = decodePersistedState({
+    projects: [
+      createRawProject({
+        id: "standalone-chat-1",
+        path: "/home/user/.dream/chats/2026-12-02-abcd1234-owner",
+        standalone: {
+          createdAt: "2026-12-02T12:00:00.000Z",
+          kind: "chat",
+        },
+        ui: undefined,
+      }),
+    ],
+    settings: { openAiSelectedModels: ["gpt-5"] },
+  });
+  assert.equal(decoded.projects[0].ui.rightPanelOpen, false);
+});

@@ -33,6 +33,7 @@ import { BranchSwitcher } from "./branch-switcher";
 import { GitFooterActions } from "./git-panel/footer-actions";
 import { OpenInEditorIcon } from "./header/open-in-editor-icon";
 import { useIdeStore } from "./ide-store";
+import { isBotProject, isStandaloneChatProject } from "./project-kind";
 import { ProjectHostLabel } from "./ssh/project-host-label";
 import { useProjectEditorDestinations } from "./use-open-project-folder";
 import { slugifyWorktreeBranchName, WorktreeFields } from "./worktree-fields";
@@ -150,10 +151,15 @@ export const ProjectBranchFooter = ({
   project: ProjectConfig;
 }) => {
   const worktreeT = useTranslations("worktrees");
-  const { branch, isRepo, loading } = useProjectGitStatus(project.path, {
-    detail: "summary",
-    hostId: getProjectHostId(project),
-  });
+  const hasGit = !isStandaloneChatProject(project) && !isBotProject(project);
+  const { branch, isRepo, loading } = useProjectGitStatus(
+    hasGit ? project.path : null,
+    {
+      active: hasGit && active,
+      detail: "summary",
+      hostId: getProjectHostId(project),
+    },
+  );
   const [createWorktreeOpen, setCreateWorktreeOpen] = useState(false);
   const commonT = useTranslations("common");
   const isMacOs = useIdeStore((s) => s.isMacOs);
@@ -260,12 +266,14 @@ export const ProjectBranchFooter = ({
         </div>
       </div>
 
-      <CreateWorktreeDialog
-        baseRef={branch}
-        onOpenChange={setCreateWorktreeOpen}
-        open={createWorktreeOpen}
-        project={project}
-      />
+      {createWorktreeOpen ? (
+        <CreateWorktreeDialog
+          baseRef={branch}
+          onOpenChange={setCreateWorktreeOpen}
+          open={createWorktreeOpen}
+          project={project}
+        />
+      ) : null}
     </>
   );
 };

@@ -30,6 +30,10 @@ import { ChatsSidebar } from "./chats/chats-sidebar";
 import { EmptyProjectWorkspace } from "./empty-project-workspace";
 import { IdeHeader } from "./ide-header";
 import { hostReach, terminalSessionOwner, useIdeStore } from "./ide-store";
+import {
+  resolveMountedProjects,
+  updateRecentStandaloneChatIds,
+} from "./mounted-projects";
 import { OpenProjectDialog } from "./open-project/open-project-dialog";
 import {
   isBotProject,
@@ -83,14 +87,10 @@ export const IdeShell = () => {
   // The desktop stays up in the tray while a home host schedule will run.
   useTrayLabels();
   const projects = useIdeStore((s) => s.projects);
+  const closedProjects = useIdeStore((s) => s.closedProjects);
   const activeProjectId = useIdeStore((s) => s.activeProjectId);
   const activeHostId = useIdeStore((s) => s.activeHostId);
   const deferredActiveProjectId = useDeferredValue(activeProjectId);
-  const renderedActiveProjectId =
-    activeProjectId !== null &&
-    projects.some((project) => project.id === deferredActiveProjectId)
-      ? deferredActiveProjectId
-      : activeProjectId;
   const agentBrowserProjectIds = useIdeStore(
     useShallow((s) =>
       Object.entries(s.agentBrowserTabIdsByProject)
@@ -102,6 +102,33 @@ export const IdeShell = () => {
   // browser), then keep it mounted at z-0 so subsequent tab switches stay instant.
   const [visitedProjectIds, setVisitedProjectIds] = useState<string[]>(() =>
     activeProjectId ? [activeProjectId] : [],
+  );
+  // Keep a small MRU of closed standalone chats mounted at z-0 so switching
+  // back between recent chats is instant and deferred transitions can hold the
+  // outgoing chat painted while a cold chat prepares.
+  const [recentStandaloneChatIds, setRecentStandaloneChatIds] = useState<
+    string[]
+  >(() => (activeProjectId ? [activeProjectId] : []));
+  const { mountedProjects, renderedActiveProjectId } = useMemo(
+    () =>
+      resolveMountedProjects({
+        activeProjectId,
+        agentBrowserProjectIds,
+        closedProjects,
+        deferredActiveProjectId,
+        projects,
+        recentStandaloneChatIds,
+        visitedProjectIds,
+      }),
+    [
+      activeProjectId,
+      agentBrowserProjectIds,
+      closedProjects,
+      deferredActiveProjectId,
+      projects,
+      recentStandaloneChatIds,
+      visitedProjectIds,
+    ],
   );
   useEffect(() => {
     const openIds = new Set(projects.map((project) => project.id));
@@ -125,22 +152,39 @@ export const IdeShell = () => {
       return changed ? next : current;
     });
   }, [agentBrowserProjectIds, projects, renderedActiveProjectId]);
-  const mountedProjectIdSet = useMemo(() => {
-    const set = new Set(visitedProjectIds);
-    if (renderedActiveProjectId) set.add(renderedActiveProjectId);
-    for (const id of agentBrowserProjectIds) set.add(id);
-    return set;
-  }, [agentBrowserProjectIds, renderedActiveProjectId, visitedProjectIds]);
+  useEffect(() => {
+    const liveChatProjectIds = new Set<string>();
+    for (const chat of useIdeStore.getState().chats) {
+      if (chat.deletedAt === null) liveChatProjectIds.add(chat.projectId);
+    }
+    setRecentStandaloneChatIds((current) =>
+      updateRecentStandaloneChatIds(current, {
+        activeProjectId: renderedActiveProjectId,
+        closedProjects,
+        liveChatProjectIds,
+        projects,
+      }),
+    );
+  }, [closedProjects, projects, renderedActiveProjectId]);
   // The Chats view: a standalone chat on screen gets the Chats sidebar
   // beside it. The sidebar stays mounted, hidden, while a Project is on
   // screen, so its search and scroll survive a trip to another tab.
+  // Drive selection from `activeProjectId` so clicks highlight immediately on
+  // frame 1, while keeping visibility aligned with the rendered surface so
+  // switching views never flashes an empty gutter.
   const chatsProject = shownStandaloneChatProject(
     projects,
-    renderedActiveProjectId,
+    activeProjectId,
     activeHostId,
   );
+  const renderedProject =
+    mountedProjects.find((project) => project.id === renderedActiveProjectId) ??
+    null;
   const chatsViewShown =
-    chatsProject !== null && chatsProject.id === renderedActiveProjectId;
+    chatsProject !== null &&
+    (renderedProject !== null
+      ? isStandaloneChatProject(renderedProject)
+      : chatsProject.id === activeProjectId);
   // The Bots view, the same way: the shown Bot beside the Bots sidebar.
   const botsProject = shownBotProject(
     projects,
@@ -400,47 +444,44 @@ export const IdeShell = () => {
                 />
               </div>
             ) : null}
-            {projects
-              .filter((project) => mountedProjectIdSet.has(project.id))
-              .map((project) => {
-                // Keep the outgoing surface painted while React prepares the
-                // incoming workspace, then reveal and activate it atomically.
-                const selected = project.id === renderedActiveProjectId;
-                // Project workspaces stay mounted so switching back is instant,
-                // but only the visible surface owns shortcuts and native
-                // webviews. (Chats run in the chat runtime, not in these
-                // panels.)
-                const active = selected && !settingsOpen;
+            {mountedProjects.map((project) => {
+              // Keep the outgoing surface painted while React prepares the
+              // incoming workspace, then reveal and activate it atomically.
+              const selected = project.id === renderedActiveProjectId;
+              // Project workspaces stay mounted so switching back is instant,
+              // but only the visible surface owns shortcuts and native
+              // webviews. (Chats run in the chat runtime, not in these
+              // panels.)
+              const active = selected && !settingsOpen;
 
-                return (
-                  <div
-                    aria-hidden={!active}
-                    className={cn(
-                      "absolute inset-y-0 right-0 min-h-0 bg-surface-50 dark:bg-surface-900",
-                      selected
-                        ? "z-10 pointer-events-auto"
-                        : // Keep inactive workspaces painted beneath the active
-                          // one. Hiding or moving them offscreen makes Chromium
-                          // rebuild the layer when a project is selected, which
-                          // produces a blank frame during the tab switch.
-                          "z-0 pointer-events-none",
-                    )}
-                    inert={!active}
-                    key={project.id}
-                    // A standalone chat leaves room for the Chats sidebar,
-                    // a Bot for the Bots sidebar.
-                    style={{
-                      left:
-                        isStandaloneChatProject(project) ||
-                        isBotProject(project)
-                          ? SIDEBAR_WIDTH_PX
-                          : 0,
-                    }}
-                  >
-                    <ProjectWorkspace active={active} project={project} />
-                  </div>
-                );
-              })}
+              return (
+                <div
+                  aria-hidden={!active}
+                  className={cn(
+                    "absolute inset-y-0 right-0 min-h-0 bg-surface-50 dark:bg-surface-900",
+                    selected
+                      ? "z-10 pointer-events-auto"
+                      : // Keep inactive workspaces painted beneath the active
+                        // one. Hiding or moving them offscreen makes Chromium
+                        // rebuild the layer when a project is selected, which
+                        // produces a blank frame during the tab switch.
+                        "z-0 pointer-events-none",
+                  )}
+                  inert={!active}
+                  key={project.id}
+                  // A standalone chat leaves room for the Chats sidebar,
+                  // a Bot for the Bots sidebar.
+                  style={{
+                    left:
+                      isStandaloneChatProject(project) || isBotProject(project)
+                        ? SIDEBAR_WIDTH_PX
+                        : 0,
+                  }}
+                >
+                  <ProjectWorkspace active={active} project={project} />
+                </div>
+              );
+            })}
             {!renderedActiveProjectId ? (
               <div
                 className="absolute inset-0 z-20 bg-surface-50 p-3 dark:bg-surface-900"

@@ -668,14 +668,18 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
     const observer = new ResizeObserver(update);
     const host = horizontalPanelsRef.current;
     if (host) {
-      setWorkspaceWidth(host.getBoundingClientRect().width);
+      // ResizeObserver delivers the initial size before paint without forcing
+      // a synchronous layout reflow on every workspace activation.
       observer.observe(host);
     }
 
     window.addEventListener("resize", update);
-    const frame = window.requestAnimationFrame(() =>
-      syncHorizontalPanelWidths(),
-    );
+    const frame = window.requestAnimationFrame(() => {
+      if (host) {
+        setWorkspaceWidth(host.getBoundingClientRect().width);
+      }
+      syncHorizontalPanelWidths();
+    });
 
     return () => {
       window.cancelAnimationFrame(frame);

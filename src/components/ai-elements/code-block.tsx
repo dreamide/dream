@@ -4,6 +4,7 @@ import type { ComponentProps, CSSProperties, HTMLAttributes } from "react";
 import {
   createContext,
   memo,
+  startTransition,
   useCallback,
   useContext,
   useEffect,
@@ -438,6 +439,47 @@ const createRawTokens = (code: string): TokenizedCode => ({
   ),
 });
 
+// Cold uncached blocks (e.g. mounting a historical chat with many fenced code
+// blocks) tokenize through a small frame-budgeted LIFO queue so the bottom of
+// the transcript (the visible viewport) highlights first without blocking the
+// switch commit in Shiki WASM.
+const HIGHLIGHT_FRAME_BUDGET_MS = 8;
+const highlightQueue: Array<() => void> = [];
+let highlightFrameId: number | null = null;
+
+const flushHighlightQueue = () => {
+  highlightFrameId = null;
+  const deadline = performance.now() + HIGHLIGHT_FRAME_BUDGET_MS;
+  while (highlightQueue.length > 0) {
+    const task = highlightQueue.pop();
+    task?.();
+    if (performance.now() >= deadline) break;
+  }
+  if (highlightQueue.length > 0) {
+    highlightFrameId = requestAnimationFrame(flushHighlightQueue);
+  }
+};
+
+const scheduleHighlightTask = (task: () => void) => {
+  if (typeof requestAnimationFrame === "undefined") {
+    task();
+    return () => {};
+  }
+  let cancelled = false;
+  const wrapped = () => {
+    if (!cancelled) task();
+  };
+  highlightQueue.push(wrapped);
+  if (highlightFrameId === null) {
+    highlightFrameId = requestAnimationFrame(flushHighlightQueue);
+  }
+  return () => {
+    cancelled = true;
+    const index = highlightQueue.indexOf(wrapped);
+    if (index !== -1) highlightQueue.splice(index, 1);
+  };
+};
+
 /**
  * Highlight `code`, re-tokenizing only what changed while it streams in.
  * Returns null until the highlighter has loaded (or failed to).
@@ -451,6 +493,10 @@ const useHighlightedTokens = (
   const highlighter = getLoadedHighlighter(language);
   const [, onLoaded] = useReducer((count: number) => count + 1, 0);
   const [failedLanguage, setFailedLanguage] = useState<string | null>(null);
+  const [asyncTokenized, setAsyncTokenized] = useState<{
+    key: string;
+    tokenized: TokenizedCode;
+  } | null>(null);
 
   useEffect(() => {
     if (getLoadedHighlighter(language)) return;
@@ -477,23 +523,62 @@ const useHighlightedTokens = (
     [highlighter, language],
   );
 
+  // While a block streams, each version extends the last. Keep streaming
+  // updates synchronous (O(new text)) while deferring cold uncached mounts.
+  const cachedRef = useRef<{ code: string; key: string } | null>(null);
   const cacheKey = getTokensCacheKey(code, language);
-  const tokenized = useMemo(() => {
-    const cached = getCachedTokens(cacheKey);
-    if (cached) return cached;
+  const cachedHit = getCachedTokens(cacheKey);
+  const isStreamingExtension = Boolean(
+    cachedRef.current &&
+      cachedRef.current.key !== cacheKey &&
+      code.startsWith(cachedRef.current.code),
+  );
+
+  const syncTokenized = useMemo(() => {
+    if (cachedHit) return cachedHit;
     if (failedLanguage === language) return createRawTokens(code);
-    if (!tokenize) return null;
+    if (!tokenize || !isStreamingExtension) return null;
     try {
       return tokenize(code);
     } catch (error) {
       console.error("Failed to highlight code:", error);
       return createRawTokens(code);
     }
-  }, [cacheKey, code, failedLanguage, language, tokenize]);
+  }, [
+    cachedHit,
+    code,
+    failedLanguage,
+    isStreamingExtension,
+    language,
+    tokenize,
+  ]);
 
-  // While a block streams, each version extends the last. Replace this
-  // block's previous entry instead of caching every partial version.
-  const cachedRef = useRef<{ code: string; key: string } | null>(null);
+  const tokenized =
+    syncTokenized ??
+    (asyncTokenized?.key === cacheKey ? asyncTokenized.tokenized : null);
+
+  useEffect(() => {
+    if (tokenized || !tokenize || failedLanguage === language) return;
+    return scheduleHighlightTask(() => {
+      const hit = getCachedTokens(cacheKey);
+      let next: TokenizedCode;
+      if (hit) {
+        next = hit;
+      } else {
+        try {
+          next = tokenize(code);
+        } catch (error) {
+          console.error("Failed to highlight code:", error);
+          next = createRawTokens(code);
+        }
+        setCachedTokens(cacheKey, next, code.length);
+      }
+      startTransition(() => {
+        setAsyncTokenized({ key: cacheKey, tokenized: next });
+      });
+    });
+  }, [cacheKey, code, failedLanguage, language, tokenize, tokenized]);
+
   useEffect(() => {
     if (!tokenize || !tokenized) return;
     const previous = cachedRef.current;

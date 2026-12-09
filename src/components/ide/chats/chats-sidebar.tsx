@@ -13,6 +13,7 @@ import { useTranslations } from "next-intl";
 import {
   type FormEvent,
   memo,
+  type ReactNode,
   useCallback,
   useEffect,
   useMemo,
@@ -61,6 +62,102 @@ export interface ChatsSidebarProps {
   shown: boolean;
 }
 
+interface ChatsSidebarRowProps {
+  actionsLabel: string;
+  awaiting: boolean;
+  chat: ChatConfig;
+  completed: boolean;
+  disclosure: ReactNode;
+  menuOpen: boolean;
+  onOpenMenu: (chat: ChatConfig, anchor: HTMLButtonElement) => void;
+  onSelect: (chat: ChatConfig) => void;
+  reserveDisclosureSpace: boolean;
+  running: boolean;
+  selected: boolean;
+  titleGenerating: boolean;
+}
+
+/**
+ * One standalone chat row. Memoized with primitive status props and a plain
+ * trigger button (instead of a per-row DropdownMenu/FloatingRootStore) so
+ * switching chats only re-renders the outgoing and incoming rows.
+ */
+const ChatsSidebarRow = memo(
+  ({
+    actionsLabel,
+    awaiting,
+    chat,
+    completed,
+    disclosure,
+    menuOpen,
+    onOpenMenu,
+    onSelect,
+    reserveDisclosureSpace,
+    running,
+    selected,
+    titleGenerating,
+  }: ChatsSidebarRowProps) => (
+    <div
+      className={cn(
+        "group relative min-w-0 rounded-md",
+        selected
+          ? "bg-surface-200 dark:bg-surface-800"
+          : "hover:bg-surface-200/60 dark:hover:bg-surface-800/60",
+      )}
+    >
+      {disclosure ? (
+        <div className="-translate-y-1/2 absolute start-1 top-1/2 z-10 flex">
+          {disclosure}
+        </div>
+      ) : null}
+      <button
+        aria-current={selected ? "page" : undefined}
+        className={cn(
+          "flex w-full min-w-0 items-center gap-2 rounded-[inherit] py-1.5 pe-9 text-left",
+          reserveDisclosureSpace ? "ps-9" : "ps-2",
+        )}
+        onClick={(event) => {
+          onSelect(chat);
+          if (event.detail > 0) event.currentTarget.blur();
+        }}
+        type="button"
+      >
+        <ChatStatusIndicator
+          awaiting={awaiting}
+          completed={completed}
+          running={running}
+          titleGenerating={titleGenerating}
+        />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm leading-5">{chat.title}</span>
+        </span>
+      </button>
+      <div
+        className={cn(
+          "-translate-y-1/2 absolute top-1/2 right-1 flex",
+          menuOpen
+            ? "opacity-100"
+            : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100",
+        )}
+      >
+        <Button
+          aria-expanded={menuOpen}
+          aria-haspopup="menu"
+          aria-label={actionsLabel}
+          className="size-7 p-0 text-muted-foreground hover:text-foreground"
+          onClick={(event) => onOpenMenu(chat, event.currentTarget)}
+          size="icon-sm"
+          type="button"
+          variant="ghost"
+        >
+          <Ellipsis className="size-4" />
+        </Button>
+      </div>
+    </div>
+  ),
+);
+ChatsSidebarRow.displayName = "ChatsSidebarRow";
+
 /**
  * The Chats view's left sidebar lists standalone chats on the active Host,
  * with pinned chats first. It belongs to the shell so switching chats keeps
@@ -98,7 +195,10 @@ const ChatsSidebarImpl = ({ project, shown }: ChatsSidebarProps) => {
     chatId: string;
     value: string;
   } | null>(null);
-  const [menuChatId, setMenuChatId] = useState<string | null>(null);
+  const [menuTarget, setMenuTarget] = useState<{
+    anchor: HTMLButtonElement;
+    chat: ChatConfig;
+  } | null>(null);
   const [converting, setConverting] = useState<{
     chat: ChatConfig;
     hostId: string;
@@ -107,7 +207,7 @@ const ChatsSidebarImpl = ({ project, shown }: ChatsSidebarProps) => {
   useEffect(() => {
     if (shown) return;
     setSortMenuOpen(false);
-    setMenuChatId(null);
+    setMenuTarget(null);
     setRenaming(null);
     setConverting(null);
   }, [shown]);
@@ -160,6 +260,64 @@ const ChatsSidebarImpl = ({ project, shown }: ChatsSidebarProps) => {
       setRenaming(null);
     },
     [renaming, updateChat],
+  );
+
+  const openRowMenu = useCallback(
+    (chat: ChatConfig, anchor: HTMLButtonElement) => {
+      setMenuTarget((current) =>
+        current?.chat.id === chat.id ? null : { anchor, chat },
+      );
+    },
+    [],
+  );
+
+  const menuChat = menuTarget
+    ? (chats.find((item) => item.id === menuTarget.chat.id) ?? null)
+    : null;
+  const menuProject = menuChat
+    ? standaloneProjects.get(menuChat.projectId)
+    : undefined;
+  const menuHostId = menuProject ? getProjectHostId(menuProject) : null;
+  // Once it has had a turn, its folder can become a project.
+  const canPromoteMenuChat =
+    Boolean(menuProject) && (menuChat?.messageCount ?? 0) > 0;
+
+  const renderChat = useCallback(
+    (
+      chat: ChatConfig,
+      {
+        disclosure,
+        reserveDisclosureSpace,
+      }: { disclosure: ReactNode; reserveDisclosureSpace: boolean },
+    ) => {
+      const selected = chat.id === activeChatId;
+      return (
+        <ChatsSidebarRow
+          actionsLabel={chatT("chatActions", { title: chat.title })}
+          awaiting={isChatWaitingOnUser(activity, chat.id)}
+          chat={chat}
+          completed={Boolean(unreadChatIds[chat.id]) && !selected}
+          disclosure={disclosure}
+          menuOpen={menuTarget?.chat.id === chat.id}
+          onOpenMenu={openRowMenu}
+          onSelect={selectChat}
+          reserveDisclosureSpace={reserveDisclosureSpace}
+          running={isChatRunning(activity, chat.id)}
+          selected={selected}
+          titleGenerating={Boolean(titleGeneratingChatIds[chat.id])}
+        />
+      );
+    },
+    [
+      activeChatId,
+      activity,
+      chatT,
+      menuTarget?.chat.id,
+      openRowMenu,
+      selectChat,
+      titleGeneratingChatIds,
+      unreadChatIds,
+    ],
   );
 
   return (
@@ -233,127 +391,71 @@ const ChatsSidebarImpl = ({ project, shown }: ChatsSidebarProps) => {
             }
             groupOf={groupOf}
             query={searchQuery}
-            renderChat={(chat, { disclosure, reserveDisclosureSpace }) => {
-              const selected = chat.id === activeChatId;
-              const menuOpen = menuChatId === chat.id;
-              const chatProject = standaloneProjects.get(chat.projectId);
-              const chatHostId = chatProject
-                ? getProjectHostId(chatProject)
-                : null;
-              // Once it has had a turn, its folder can become a project.
-              const canPromote = Boolean(chatProject) && chat.messageCount > 0;
-              return (
-                <div
-                  className={cn(
-                    "group relative min-w-0 rounded-md",
-                    selected
-                      ? "bg-surface-200 dark:bg-surface-800"
-                      : "hover:bg-surface-200/60 dark:hover:bg-surface-800/60",
-                  )}
-                >
-                  {disclosure ? (
-                    <div className="-translate-y-1/2 absolute start-1 top-1/2 z-10 flex">
-                      {disclosure}
-                    </div>
-                  ) : null}
-                  <button
-                    aria-current={selected ? "page" : undefined}
-                    className={cn(
-                      "flex w-full min-w-0 items-center gap-2 rounded-[inherit] py-1.5 pe-9 text-left",
-                      reserveDisclosureSpace ? "ps-9" : "ps-2",
-                    )}
-                    onClick={(event) => {
-                      selectChat(chat);
-                      if (event.detail > 0) event.currentTarget.blur();
-                    }}
-                    type="button"
-                  >
-                    <ChatStatusIndicator
-                      awaiting={isChatWaitingOnUser(activity, chat.id)}
-                      completed={Boolean(unreadChatIds[chat.id]) && !selected}
-                      running={isChatRunning(activity, chat.id)}
-                      titleGenerating={Boolean(titleGeneratingChatIds[chat.id])}
-                    />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm leading-5">
-                        {chat.title}
-                      </span>
-                    </span>
-                  </button>
-                  <div
-                    className={cn(
-                      "-translate-y-1/2 absolute top-1/2 right-1 flex",
-                      menuOpen
-                        ? "opacity-100"
-                        : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100",
-                    )}
-                  >
-                    <DropdownMenu
-                      onOpenChange={(open) =>
-                        setMenuChatId(open ? chat.id : null)
-                      }
-                      open={menuOpen}
-                    >
-                      <DropdownMenuTrigger
-                        render={
-                          <Button
-                            aria-label={chatT("chatActions", {
-                              title: chat.title,
-                            })}
-                            className="size-7 p-0 text-muted-foreground hover:text-foreground"
-                            size="icon-sm"
-                            type="button"
-                            variant="ghost"
-                          />
-                        }
-                      >
-                        <Ellipsis className="size-4" />
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="start" className="w-48">
-                        <DropdownMenuItem
-                          onClick={() =>
-                            setRenaming({ chatId: chat.id, value: chat.title })
-                          }
-                        >
-                          <FilePenLine className="size-4" />
-                          {t("renameChat")}
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          onClick={() => toggleChatPinned(chat.id)}
-                        >
-                          {chat.pinned ? (
-                            <PinOff className="size-4" />
-                          ) : (
-                            <Pin className="size-4" />
-                          )}
-                          {t(chat.pinned ? "unpinChat" : "pinChat")}
-                        </DropdownMenuItem>
-                        {canPromote ? (
-                          <DropdownMenuItem
-                            onClick={() =>
-                              setConverting({
-                                chat,
-                                hostId: chatHostId ?? LOCAL_HOST_ID,
-                              })
-                            }
-                          >
-                            <FolderInput className="size-4" />
-                            {t("turnIntoProject")}
-                          </DropdownMenuItem>
-                        ) : null}
-                        <DropdownMenuItem onClick={() => deleteChat(chat.id)}>
-                          <Archive className="size-4" />
-                          {t("archiveChat")}
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </div>
-                </div>
-              );
-            }}
+            renderChat={renderChat}
           />
         </div>
       </ScrollArea>
+
+      {menuTarget && menuChat ? (
+        <DropdownMenu
+          onOpenChange={(open) => {
+            if (!open) setMenuTarget(null);
+          }}
+          open={shown}
+        >
+          <DropdownMenuContent
+            align="start"
+            anchor={menuTarget.anchor}
+            className="w-48"
+          >
+            <DropdownMenuItem
+              onClick={() => {
+                setMenuTarget(null);
+                setRenaming({ chatId: menuChat.id, value: menuChat.title });
+              }}
+            >
+              <FilePenLine className="size-4" />
+              {t("renameChat")}
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onClick={() => {
+                setMenuTarget(null);
+                toggleChatPinned(menuChat.id);
+              }}
+            >
+              {menuChat.pinned ? (
+                <PinOff className="size-4" />
+              ) : (
+                <Pin className="size-4" />
+              )}
+              {t(menuChat.pinned ? "unpinChat" : "pinChat")}
+            </DropdownMenuItem>
+            {canPromoteMenuChat ? (
+              <DropdownMenuItem
+                onClick={() => {
+                  setMenuTarget(null);
+                  setConverting({
+                    chat: menuChat,
+                    hostId: menuHostId ?? LOCAL_HOST_ID,
+                  });
+                }}
+              >
+                <FolderInput className="size-4" />
+                {t("turnIntoProject")}
+              </DropdownMenuItem>
+            ) : null}
+            <DropdownMenuItem
+              onClick={() => {
+                setMenuTarget(null);
+                deleteChat(menuChat.id);
+              }}
+            >
+              <Archive className="size-4" />
+              {t("archiveChat")}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : null}
 
       <EditChatDialog
         editValue={renaming?.value ?? ""}

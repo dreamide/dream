@@ -632,7 +632,10 @@ const normalizeProjectStandalone = (value) => {
  * @param {unknown} value
  * @returns {ProjectUiState}
  */
-const normalizeProjectUi = (value) => {
+const normalizeProjectUi = (
+  value,
+  { defaultRightPanelOpen = DEFAULT_PROJECT_UI.rightPanelOpen } = {},
+) => {
   const ui = asRecord(value);
   // Older records stored the right panel as `panelVisibility.right`.
   const panelVisibility = asRecord(ui.panelVisibility);
@@ -657,7 +660,7 @@ const normalizeProjectUi = (value) => {
     panelSizes: normalizePanelSizes(ui.panelSizes),
     rightPanelOpen: asBoolean(
       ui.rightPanelOpen,
-      asBoolean(panelVisibility.right, DEFAULT_PROJECT_UI.rightPanelOpen),
+      asBoolean(panelVisibility.right, defaultRightPanelOpen),
     ),
     rightPanelView: normalizeRightPanelView(ui.rightPanelView),
     stashItems: normalizeStashItems(ui.stashItems),
@@ -692,6 +695,8 @@ const normalizeProject = (value, settings) => {
   const rawModel = asString(value.model);
   const model = normalizeModelIdFor(provider, rawModel.trim());
 
+  const standalone = normalizeProjectStandalone(value.standalone);
+
   return {
     id,
     // Only a project on another host says so; absent means the local host.
@@ -707,9 +712,11 @@ const normalizeProject = (value, settings) => {
     model: model || getPreferredDefaultModel(settings),
     modelSpeed: normalizeModelSpeed(value.modelSpeed),
     reasoningEffort: normalizeReasoningEffort(value.reasoningEffort),
-    ui: normalizeProjectUi(value.ui),
+    ui: normalizeProjectUi(value.ui, {
+      defaultRightPanelOpen: standalone?.kind !== "chat",
+    }),
     worktree: normalizeProjectWorktree(value.worktree),
-    standalone: normalizeProjectStandalone(value.standalone),
+    standalone,
   };
 };
 

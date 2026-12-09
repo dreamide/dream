@@ -38,13 +38,14 @@ export const CollapsibleUserMessage = ({
       }
     };
 
-    updateCollapsibleState();
-
     if (typeof ResizeObserver === "undefined") {
+      updateCollapsibleState();
       window.addEventListener("resize", updateCollapsibleState);
       return () => window.removeEventListener("resize", updateCollapsibleState);
     }
 
+    // ResizeObserver delivers an initial observation before paint without
+    // forcing a synchronous layout reflow for every user message on mount.
     const resizeObserver = new ResizeObserver((entries) => {
       const height =
         entries[0]?.contentRect.height ??
