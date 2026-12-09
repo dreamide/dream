@@ -201,8 +201,7 @@
     "worktree": "worktree",
     "removeRecent": "Rimuovi",
     "removeRecentTitle": "Rimuovere {name}?",
-    "removeRecentDescription": "Il progetto e le sue chat vengono rimossi da Dream. La cartella non viene toccata.",
-    "startChat": "Avvia una chat"
+    "removeRecentDescription": "Il progetto e le sue chat vengono rimossi da Dream. La cartella non viene toccata."
   },
   "openProject": {
     "title": "Apri cartella",

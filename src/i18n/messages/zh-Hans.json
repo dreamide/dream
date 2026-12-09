@@ -201,8 +201,7 @@
     "worktree": "工作树",
     "removeRecent": "移除",
     "removeRecentTitle": "移除 {name}？",
-    "removeRecentDescription": "将从 Dream 中移除该项目及其聊天。文件夹本身不受影响。",
-    "startChat": "开始聊天"
+    "removeRecentDescription": "将从 Dream 中移除该项目及其聊天。文件夹本身不受影响。"
   },
   "openProject": {
     "title": "打开文件夹",

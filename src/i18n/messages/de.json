@@ -201,8 +201,7 @@
     "worktree": "Worktree",
     "removeRecent": "Entfernen",
     "removeRecentTitle": "{name} entfernen?",
-    "removeRecentDescription": "Das Projekt und seine Chats werden aus Dream entfernt. Der Ordner selbst bleibt unverändert.",
-    "startChat": "Chat starten"
+    "removeRecentDescription": "Das Projekt und seine Chats werden aus Dream entfernt. Der Ordner selbst bleibt unverändert."
   },
   "openProject": {
     "title": "Ordner öffnen",

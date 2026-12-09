@@ -201,8 +201,7 @@
     "worktree": "arbre de travail",
     "removeRecent": "Retirer",
     "removeRecentTitle": "Retirer {name} ?",
-    "removeRecentDescription": "Le projet et ses conversations sont retirés de Dream. Le dossier lui-même n'est pas modifié.",
-    "startChat": "Démarrer une discussion"
+    "removeRecentDescription": "Le projet et ses conversations sont retirés de Dream. Le dossier lui-même n'est pas modifié."
   },
   "openProject": {
     "title": "Ouvrir un dossier",

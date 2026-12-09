@@ -201,8 +201,7 @@
     "worktree": "árvore de trabalho",
     "removeRecent": "Remover",
     "removeRecentTitle": "Remover {name}?",
-    "removeRecentDescription": "O projeto e seus chats são removidos do Dream. A pasta em si não é alterada.",
-    "startChat": "Iniciar um chat"
+    "removeRecentDescription": "O projeto e seus chats são removidos do Dream. A pasta em si não é alterada."
   },
   "openProject": {
     "title": "Abrir pasta",

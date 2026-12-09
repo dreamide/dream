@@ -201,8 +201,7 @@
     "worktree": "árbol de trabajo",
     "removeRecent": "Quitar",
     "removeRecentTitle": "¿Quitar {name}?",
-    "removeRecentDescription": "Se quitan el proyecto y sus chats de Dream. La carpeta no se modifica.",
-    "startChat": "Iniciar un chat"
+    "removeRecentDescription": "Se quitan el proyecto y sus chats de Dream. La carpeta no se modifica."
   },
   "openProject": {
     "title": "Abrir carpeta",

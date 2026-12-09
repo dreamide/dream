@@ -201,8 +201,7 @@
     "worktree": "worktree",
     "removeRecent": "Xóa",
     "removeRecentTitle": "Xóa {name}?",
-    "removeRecentDescription": "Dự án và các cuộc trò chuyện của nó sẽ bị xóa khỏi Dream. Bản thân thư mục không bị thay đổi.",
-    "startChat": "Bắt đầu trò chuyện"
+    "removeRecentDescription": "Dự án và các cuộc trò chuyện của nó sẽ bị xóa khỏi Dream. Bản thân thư mục không bị thay đổi."
   },
   "openProject": {
     "title": "Mở thư mục",

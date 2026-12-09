@@ -1,13 +1,11 @@
 import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import {
   ArrowRight,
-  Bot as BotIcon,
   Folder,
   FolderOpen,
   FolderTree,
   History,
   Laptop,
-  MessageSquarePlus,
   Plug,
   Server,
   Settings,
@@ -39,8 +37,6 @@ import { SearchInput } from "@/components/ui/search-input";
 import { getClientPlatform } from "@/lib/connections/platform";
 import { getConnectedProviders } from "@/lib/ide-defaults";
 import type { ProjectConfig } from "@/types/ide";
-import { useBots } from "./bots/bot-store";
-import { useOpenBots } from "./bots/bots-view";
 import { ProjectTabIcon } from "./header/project-tab-icon";
 import { useIdeStore } from "./ide-store";
 import { ALL_PROVIDERS } from "./ide-types";
@@ -48,7 +44,6 @@ import { showOpenProjectDialog } from "./open-project/open-project-dialog-state"
 import { isOrdinaryProject, isProjectOnHost } from "./project-kind";
 import { PROVIDER_PRESENTATION, ProviderIcon } from "./provider-presentation";
 import { useHostChoices } from "./ssh/use-host-choices";
-import { useStartStandaloneChat } from "./standalone-chats";
 
 const RECENT_PROJECT_LIMIT = 50;
 const RECENT_PROJECT_VISIBLE_COUNT = 10;
@@ -140,10 +135,6 @@ export const EmptyProjectWorkspace = () => {
   const setSettingsSection = useIdeStore((s) => s.setSettingsSection);
   const [recentProjectQuery, setRecentProjectQuery] = useState("");
   const commonT = useTranslations("common");
-  const startStandaloneChat = useStartStandaloneChat();
-  const openBots = useOpenBots();
-  const hasBots = useBots().some((bot) => bot.hostId === activeHostId);
-  const botsT = useTranslations("bots");
   const sshT = useTranslations("sshHosts");
   const forgetClosedProject = useIdeStore((s) => s.forgetClosedProject);
   // The closed project whose removal awaits confirmation.
@@ -288,24 +279,10 @@ export const EmptyProjectWorkspace = () => {
       </EmptyHeader>
 
       <EmptyContent className="max-w-xl gap-10">
-        <div className="flex flex-wrap items-center justify-center gap-2">
-          <Button onClick={showOpenProjectDialog} size="lg">
-            <FolderOpen className="size-4" />
-            {emptyT("openFolder")}
-          </Button>
-          <Button
-            onClick={() => void startStandaloneChat(activeHostId)}
-            size="lg"
-            variant="outline"
-          >
-            <MessageSquarePlus className="size-4" />
-            {emptyT("startChat")}
-          </Button>
-          <Button onClick={() => void openBots()} size="lg" variant="outline">
-            <BotIcon className="size-4" />
-            {hasBots ? botsT("bots") : botsT("newBot")}
-          </Button>
-        </div>
+        <Button onClick={showOpenProjectDialog} size="lg">
+          <FolderOpen className="size-4" />
+          {emptyT("openFolder")}
+        </Button>
 
         {recentProjects.length > 0 ? (
           <div className="flex w-full flex-col items-stretch gap-2">

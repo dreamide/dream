@@ -201,8 +201,7 @@
     "worktree": "worktree",
     "removeRecent": "Remove",
     "removeRecentTitle": "Remove {name}?",
-    "removeRecentDescription": "This removes the project and its chats from Dream. The folder itself is not touched.",
-    "startChat": "Start a chat"
+    "removeRecentDescription": "This removes the project and its chats from Dream. The folder itself is not touched."
   },
   "openProject": {
     "title": "Open folder",

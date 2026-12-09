@@ -201,8 +201,7 @@
     "worktree": "워크트리",
     "removeRecent": "제거",
     "removeRecentTitle": "{name}을(를) 제거할까요?",
-    "removeRecentDescription": "프로젝트와 채팅이 Dream에서 제거됩니다. 폴더 자체는 그대로 유지됩니다.",
-    "startChat": "채팅 시작"
+    "removeRecentDescription": "프로젝트와 채팅이 Dream에서 제거됩니다. 폴더 자체는 그대로 유지됩니다."
   },
   "openProject": {
     "title": "폴더 열기",

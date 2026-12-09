@@ -201,8 +201,7 @@
     "worktree": "ワークツリー",
     "removeRecent": "削除",
     "removeRecentTitle": "{name} を削除しますか？",
-    "removeRecentDescription": "プロジェクトとそのチャットを Dream から削除します。フォルダ自体は変更されません。",
-    "startChat": "チャットを始める"
+    "removeRecentDescription": "プロジェクトとそのチャットを Dream から削除します。フォルダ自体は変更されません。"
   },
   "openProject": {
     "title": "フォルダを開く",
