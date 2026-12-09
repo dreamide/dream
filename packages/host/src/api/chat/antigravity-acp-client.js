@@ -129,31 +129,23 @@ export const createAntigravityAcpClient = async ({
           : null;
       const handlers = sessionId ? activeSessions.get(sessionId) : null;
       const handler = handlers ? [...handlers].at(-1) : null;
-      if (
-        message.method === "session/request_permission" &&
-        handler?.onPermissionRequest
-      ) {
-        const result = await handler.onPermissionRequest(message.params ?? {});
-        if (!closed && child.stdin?.writable) {
-          writeMessage({
-            id: message.id,
-            jsonrpc: "2.0",
-            result: result ?? { outcome: { outcome: "cancelled" } },
-          });
-        }
-        return;
-      }
+      let result;
       if (message.method === "session/request_permission") {
-        if (!closed && child.stdin?.writable) {
-          writeMessage({
-            id: message.id,
-            jsonrpc: "2.0",
-            result: { outcome: { outcome: "cancelled" } },
-          });
-        }
-        return;
+        result = (await handler?.onPermissionRequest?.(message.params)) ?? {
+          outcome: { outcome: "cancelled" },
+        };
+      } else if (message.method === "elicitation/create") {
+        result = (await handler?.onElicitation?.(message.params)) ?? {
+          action: "cancel",
+        };
+      } else {
+        throw new Error(
+          `Unsupported Antigravity ACP request: ${message.method}`,
+        );
       }
-      throw new Error(`Unsupported Antigravity ACP request: ${message.method}`);
+      if (!closed && child.stdin?.writable) {
+        writeMessage({ id: message.id, jsonrpc: "2.0", result });
+      }
     } catch (error) {
       if (!closed && child.stdin?.writable) {
         writeMessage({
@@ -340,7 +332,7 @@ export const createAntigravityAcpClient = async ({
 
   try {
     initializeResult = await request("initialize", {
-      clientCapabilities: {},
+      clientCapabilities: { elicitation: { form: true } },
       clientInfo: { name: "dream", version: "1" },
       protocolVersion: 1,
     });

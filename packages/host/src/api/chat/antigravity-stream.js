@@ -7,6 +7,7 @@
 // streams mid-turn prose, thoughts, tool calls and reactive wakeup turns in
 // real time, and supports clean `session/cancel` without losing streamed work.
 
+import { randomUUID } from "node:crypto";
 import path from "node:path";
 import {
   getToolKindForName,
@@ -16,6 +17,11 @@ import { resolveAntigravityEffort } from "../providers/antigravity-cli.js";
 import { choosePermissionOption } from "./acp-stream.js";
 import { streamAgentTurn } from "./agent-turn.js";
 import { getAntigravityAcpClient } from "./antigravity-acp-client.js";
+import {
+  ANTIGRAVITY_QUESTION_TOOL,
+  parseAntigravityQuestions,
+  readAntigravityQuestionResponse,
+} from "./antigravity-questions.js";
 import { getMessageFileParts } from "./attachment-content.js";
 import {
   boundForContextWindow,
@@ -340,7 +346,8 @@ export const createAntigravitySessionBridge = ({
     merged.toolName = toolName;
     merged.input = input;
 
-    if (!previous.started) {
+    // The elicitation request supplies the renderable input and answer IDs.
+    if (!previous.started && toolName !== ANTIGRAVITY_QUESTION_TOOL) {
       turn.toolStart({
         input,
         title: merged.title || toolName,
@@ -360,7 +367,7 @@ export const createAntigravitySessionBridge = ({
 
   const handleToolUpdate = (toolCall) => {
     const merged = ensureToolStarted(toolCall);
-    if (!merged?.toolCallId) {
+    if (!merged?.toolCallId || merged.toolName === ANTIGRAVITY_QUESTION_TOOL) {
       return;
     }
     const status = String(merged.status ?? "").toLowerCase();
@@ -468,8 +475,43 @@ export const createAntigravitySessionBridge = ({
       : { outcome: { outcome: "cancelled" } };
   };
 
+  const handleElicitation = async (params) => {
+    if (approvalSignal?.aborted) {
+      return { action: "cancel" };
+    }
+    const questions = parseAntigravityQuestions(params);
+    if (!questions.length) {
+      return { action: "decline" };
+    }
+
+    const toolCallId =
+      params.toolCallId && !turn.hasStartedTool(params.toolCallId)
+        ? params.toolCallId
+        : randomUUID();
+    const response = await turn.approval({
+      input: { questions },
+      signal: approvalSignal,
+      title: params.message,
+      toolCallId,
+      toolName: ANTIGRAVITY_QUESTION_TOOL,
+    });
+    if (approvalSignal?.aborted || !response.approved) {
+      turn.toolOutput(toolCallId, null);
+      return { action: "cancel" };
+    }
+
+    const result = readAntigravityQuestionResponse(questions, response.reason);
+    if (!result) {
+      turn.toolError(toolCallId, "Invalid question response.");
+      return { action: "decline" };
+    }
+    turn.toolOutput(toolCallId, { answers: result.answers });
+    return { action: "accept", content: result.content };
+  };
+
   return {
     getContextWindow: () => contextWindow,
+    handleElicitation,
     handlePermissionRequest,
     handleUpdate,
   };
@@ -680,6 +722,7 @@ export const streamAntigravityResponse = async (options) => {
       });
 
       unregisterSession = client.registerSession(sessionId, {
+        onElicitation: bridge.handleElicitation,
         onPermissionRequest: bridge.handlePermissionRequest,
         onUpdate: bridge.handleUpdate,
       });

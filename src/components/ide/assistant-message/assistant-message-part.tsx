@@ -7,7 +7,7 @@ import {
   WrenchIcon,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { memo, useEffect, useState } from "react";
+import { memo, useEffect, useId, useState } from "react";
 import type { BundledLanguage } from "shiki";
 import {
   CodeBlock,
@@ -24,6 +24,7 @@ import {
 } from "@/components/ai-elements/reasoning";
 import type { ToolPart } from "@/components/ai-elements/tool";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import {
   getToolKind,
@@ -109,6 +110,7 @@ const GenericToolCodeSection = ({
 type AskUserQuestionOption = {
   description: string;
   label: string;
+  value?: string;
 };
 
 type AskUserQuestionItem = {
@@ -117,6 +119,7 @@ type AskUserQuestionItem = {
   multiSelect: boolean;
   options: AskUserQuestionOption[];
   question: string;
+  writeInLabel?: string;
 };
 
 type AskUserQuestionSummaryItem = {
@@ -159,6 +162,7 @@ const getAskUserQuestions = (
           {
             description: isString(option.description) ? option.description : "",
             label: option.label,
+            value: isString(option.value) ? option.value : undefined,
           },
         ];
       },
@@ -175,6 +179,9 @@ const getAskUserQuestions = (
         multiSelect: question.multiSelect === true,
         options,
         question: questionText,
+        writeInLabel: isString(question.writeInLabel)
+          ? question.writeInLabel
+          : undefined,
       },
     ];
   });
@@ -315,71 +322,93 @@ const AskUserQuestionApproval = ({
   questions: AskUserQuestionItem[];
 }) => {
   const commonT = useTranslations("common");
-  const [answers, setAnswers] = useState<Record<string, string[]>>({});
-
-  const buildReason = (nextAnswers: Record<string, string[]>) =>
-    JSON.stringify({
-      answers: Object.fromEntries(
-        questions.map((question) => [
-          question.id,
-          (nextAnswers[question.id] ?? []).join(", "),
-        ]),
-      ),
-    });
-
-  const canSubmit = questions.every(
-    (question) => (answers[question.id] ?? []).length > 0,
+  const writeInId = useId();
+  const [selectedOptions, setSelectedOptions] = useState<
+    Record<string, string[]>
+  >({});
+  const [writeInAnswers, setWriteInAnswers] = useState<Record<string, string>>(
+    {},
   );
 
-  const submit = (nextAnswers = answers) => {
-    askUserQuestionAnswerCache.set(
-      approvalId,
-      Object.fromEntries(
-        questions.map((question) => [
-          question.id,
-          (nextAnswers[question.id] ?? []).join(", "),
-        ]),
-      ),
+  const canSubmit = questions.every(
+    ({ id }) => selectedOptions[id]?.length || writeInAnswers[id]?.trim(),
+  );
+
+  const submit = () => {
+    const answers = Object.fromEntries(
+      questions.map(({ id, options }) => {
+        const labels = (selectedOptions[id] ?? []).map(
+          (value) =>
+            options.find((option) => (option.value ?? option.label) === value)
+              ?.label ?? value,
+        );
+        const writeIn = writeInAnswers[id]?.trim();
+        if (writeIn) {
+          labels.push(writeIn);
+        }
+        return [id, labels.join(", ")];
+      }),
     );
+    const hasOptionValues = questions.some(({ options }) =>
+      options.some((option) => option.value !== undefined),
+    );
+    const trimmedWriteIns = Object.fromEntries(
+      Object.entries(writeInAnswers).map(([id, value]) => [id, value.trim()]),
+    );
+    askUserQuestionAnswerCache.set(approvalId, answers);
     onToolApproval({
       approved: true,
       id: approvalId,
-      reason: buildReason(nextAnswers),
+      reason: JSON.stringify({
+        answers,
+        ...(hasOptionValues && {
+          selectedOptions,
+          writeInAnswers: trimmedWriteIns,
+        }),
+      }),
     });
   };
 
-  const chooseSingle = (question: AskUserQuestionItem, label: string) => {
-    setAnswers({ ...answers, [question.id]: [label] });
-  };
-
-  const toggleMulti = (question: AskUserQuestionItem, label: string) => {
-    const current = answers[question.id] ?? [];
-    const nextSelected = current.includes(label)
-      ? current.filter((item) => item !== label)
-      : [...current, label];
-    setAnswers({ ...answers, [question.id]: nextSelected });
+  const chooseOption = (
+    { id, multiSelect }: AskUserQuestionItem,
+    value: string,
+  ) => {
+    const current = selectedOptions[id] ?? [];
+    if (!multiSelect) {
+      setSelectedOptions({ ...selectedOptions, [id]: [value] });
+      setWriteInAnswers({ ...writeInAnswers, [id]: "" });
+      return;
+    }
+    const nextSelected = current.includes(value)
+      ? current.filter((item) => item !== value)
+      : [...current, value];
+    setSelectedOptions({ ...selectedOptions, [id]: nextSelected });
   };
 
   return (
     <div className="mt-2 w-full rounded-md border border-surface-300 bg-background p-3 text-foreground text-sm dark:border-surface-700">
       <div className="space-y-3">
         {questions.map((question) => {
-          const selected = answers[question.id] ?? [];
+          const selected = selectedOptions[question.id] ?? [];
 
           return (
             <div className="space-y-2" key={question.id}>
               <div>
                 <div className="font-medium">{question.question}</div>
-                <div className="text-muted-foreground text-xs">
-                  {question.header}
-                </div>
+                {question.header ? (
+                  <div className="text-muted-foreground text-xs">
+                    {question.header}
+                  </div>
+                ) : null}
               </div>
               <div className="space-y-2">
                 {question.options.map((option, optionIndex) => {
-                  const isSelected = selected.includes(option.label);
+                  const value = option.value ?? option.label;
+                  const isSelected = selected.includes(value);
 
                   return (
                     <button
+                      aria-pressed={isSelected}
                       className={cn(
                         "flex w-full items-start gap-3 rounded-md border px-3 py-2 text-left text-foreground",
                         isSelected &&
@@ -387,12 +416,8 @@ const AskUserQuestionApproval = ({
                         !isSelected &&
                           "border-transparent hover:bg-surface-50 dark:hover:bg-surface-900",
                       )}
-                      key={option.label}
-                      onClick={() =>
-                        question.multiSelect
-                          ? toggleMulti(question, option.label)
-                          : chooseSingle(question, option.label)
-                      }
+                      key={value}
+                      onClick={() => chooseOption(question, value)}
                       type="button"
                     >
                       <span className="shrink-0 font-medium text-muted-foreground text-sm">
@@ -416,6 +441,31 @@ const AskUserQuestionApproval = ({
                     </button>
                   );
                 })}
+                {question.writeInLabel ? (
+                  <label
+                    className="block space-y-1 text-muted-foreground text-xs"
+                    htmlFor={`${writeInId}-${question.id}`}
+                  >
+                    <span>{question.writeInLabel}</span>
+                    <Input
+                      id={`${writeInId}-${question.id}`}
+                      value={writeInAnswers[question.id] ?? ""}
+                      onChange={(event) => {
+                        const value = event.currentTarget.value;
+                        setWriteInAnswers({
+                          ...writeInAnswers,
+                          [question.id]: value,
+                        });
+                        if (!question.multiSelect && value.trim()) {
+                          setSelectedOptions({
+                            ...selectedOptions,
+                            [question.id]: [],
+                          });
+                        }
+                      }}
+                    />
+                  </label>
+                ) : null}
               </div>
             </div>
           );
@@ -437,7 +487,7 @@ const AskUserQuestionApproval = ({
         <button
           className="h-8 rounded-md border border-surface-300 bg-surface-200 px-3 text-foreground text-sm transition-colors hover:bg-surface-300 disabled:opacity-50 dark:border-surface-700 dark:bg-surface-800 dark:hover:bg-surface-700"
           disabled={!canSubmit}
-          onClick={() => submit()}
+          onClick={submit}
           type="button"
         >
           {commonT("submit")}
@@ -512,7 +562,10 @@ const GenericToolChip = ({
     : [];
   const askUserQuestionApprovalId =
     isAskUserQuestion && typeof part.toolCallId === "string"
-      ? (part.approval?.id ?? formatApprovalId("anthropic", part.toolCallId))
+      ? (part.approval?.id ??
+        (toolName === "ask_question"
+          ? null
+          : formatApprovalId("anthropic", part.toolCallId)))
       : null;
   const askUserQuestionSummary = isAskUserQuestion
     ? getAskUserQuestionSummary(

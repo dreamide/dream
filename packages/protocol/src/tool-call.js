@@ -105,7 +105,7 @@ export const TOOL_NAMES_BY_KIND = {
   // Antigravity's manage_task: checks on or stops a background command.
   manageTask: ["managetask"],
   planMode: ["enterplanmode", "exitplanmode"],
-  question: ["askuserquestion"],
+  question: ["askquestion", "askuserquestion"],
   read: ["read", "readfile", "viewfile"],
   search: [
     "findbyname",
