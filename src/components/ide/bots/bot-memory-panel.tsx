@@ -1,9 +1,10 @@
 // A Bot's memory, on its Memory right-panel view (GLOSSARY.md, Bot):
 // its memory index (memory/MEMORY.md) and the topic files it keeps under
-// memory/, each opened directly in the code editor and saved in place.
-// The Bot writes them with its own file tools, so clean files follow its
-// refreshes while unsaved drafts stay put; a save is refused when the Bot
-// changed the file since it was opened.
+// memory/, backed by a dedicated `FileEditorSession` (`botMemoryEditorSessions`)
+// so viewing memory never pollutes the project's Files panel tabs. Unsaved
+// memory drafts survive closing or switching the Memory panel, clean files
+// revalidate in the background on refresh, and 409 conflict detection + reload
+// share one implementation with Files.
 
 import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import { Brain, FileText, Save, Search, TriangleAlert } from "lucide-react";
@@ -13,23 +14,22 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   Suspense,
   useCallback,
+  useEffect,
   useMemo,
-  useReducer,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import { ApiError, apiClient, getApiErrorMessage } from "@/lib/api-client";
+import { ApiError, getApiErrorMessage } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import type { ProjectConfig } from "@/types/ide";
+import { isBufferDirty } from "../file-buffers";
 import {
-  type FileBuffer,
-  type FileBufferAction,
-  type FileBuffersState,
-  fileBuffersReducer,
-  isBufferDirty,
-} from "../file-buffers";
-import { useIdeStore } from "../ide-store";
+  EMPTY_FILE_EDITOR_SNAPSHOT,
+  type FileEditorSnapshot,
+} from "../file-editor-session";
+import { botMemoryEditorSessions } from "../ide-store";
 import { projectResourceKey, useProjectResource } from "../project-resources";
 import { useShortcutMatcher } from "../shortcuts/shortcuts";
 import { tabSurfaceClassName } from "../tab-styles";
@@ -63,76 +63,8 @@ export const memoryFilesOf = (files: readonly string[]): string[] => [
 export const memoryTopicName = (file: string) =>
   file.slice(MEMORY_DIRECTORY.length + 1).replace(/\.md$/i, "");
 
-export type MemoryBufferAction =
-  | FileBufferAction
-  | {
-      type: "edit-from-disk";
-      key: string;
-      diskContent: string;
-      content: string;
-    };
-
-/**
- * Extends `fileBuffersReducer` with `edit-from-disk`, which seeds (or updates
- * a stale clean buffer from) `diskContent` before applying an edit.
- */
-export const memoryBuffersReducer = (
-  state: FileBuffersState,
-  action: MemoryBufferAction,
-): FileBuffersState => {
-  if (action.type !== "edit-from-disk") {
-    return fileBuffersReducer(state, action);
-  }
-  const existing = state[action.key];
-  let seeded = state;
-  if (
-    !existing ||
-    (existing.status === "clean" && existing.diskContent !== action.diskContent)
-  ) {
-    seeded = fileBuffersReducer(
-      existing
-        ? fileBuffersReducer(state, { key: action.key, type: "invalidate" })
-        : state,
-      { content: action.diskContent, key: action.key, type: "load" },
-    );
-  }
-  return fileBuffersReducer(seeded, {
-    content: action.content,
-    key: action.key,
-    type: "edit",
-  });
-};
-
-/**
- * The buffer to show for `filePath`: dirty, saving, and conflicted drafts stay
- * put until saved or reloaded, while a clean buffer follows fresh disk content.
- */
-export const resolveMemoryBuffer = (
-  buffers: FileBuffersState,
-  filePath: string,
-  diskContent: string | null,
-  fresh = true,
-): FileBuffer | null => {
-  const stored = buffers[filePath];
-  if (
-    stored &&
-    (stored.status !== "clean" ||
-      diskContent === null ||
-      !fresh ||
-      stored.diskContent === diskContent)
-  ) {
-    return stored;
-  }
-  if (diskContent === null) {
-    return null;
-  }
-  return {
-    diskContent,
-    draftContent: diskContent,
-    error: null,
-    status: "clean",
-  };
-};
+const noSubscription = () => () => {};
+const emptySnapshot = (): FileEditorSnapshot => EMPTY_FILE_EDITOR_SNAPSHOT;
 
 export const BotMemoryTab = ({
   active,
@@ -148,17 +80,18 @@ export const BotMemoryTab = ({
   const t = useTranslations("bots");
   const panelsT = useTranslations("panels");
   const uiT = useTranslations("ui");
-  const bumpFilesRefresh = useIdeStore(
-    (state) => state.bumpProjectFilesRefreshKey,
-  );
   const hostId = getProjectHostId(project);
   const [selected, setSelected] = useState(MEMORY_INDEX);
-  const [buffers, dispatch] = useReducer(memoryBuffersReducer, {});
   const [wordWrap, setWordWrap] = useState(true);
   const [editorSearchRequest, setEditorSearchRequest] = useState(0);
   const [isEditorSearchOpen, setIsEditorSearchOpen] = useState(false);
-  const [reloadingFile, setReloadingFile] = useState<string | null>(null);
   const [reloadVersion, setReloadVersion] = useState(0);
+
+  const session = active ? botMemoryEditorSessions.session(project.id) : null;
+  const snapshot = useSyncExternalStore(
+    session?.subscribe ?? noSubscription,
+    session?.getSnapshot ?? emptySnapshot,
+  );
 
   const list = useProjectResource(
     projectResourceKey("projectFiles", project.path, {
@@ -177,26 +110,30 @@ export const BotMemoryTab = ({
   const labelOf = (filePath: string) =>
     filePath === MEMORY_INDEX ? t("memory") : memoryTopicName(filePath);
 
-  const file = useProjectResource(
-    projectResourceKey("projectFileText", project.path, {
-      hostId,
-      params: { filePath: shown },
-    }),
-    { active },
-  );
-  const diskContent = file.data?.content ?? null;
-  const activeBuffer =
-    reloadingFile === shown
-      ? null
-      : resolveMemoryBuffer(buffers, shown, diskContent, file.fresh);
-  const writable = file.data?.writable ?? false;
+  useEffect(() => {
+    if (!session) return;
+    session.open(shown);
+  }, [session, shown]);
+
+  useEffect(() => {
+    if (!session || !list.data) return;
+    if (selected !== MEMORY_INDEX && !files.includes(selected)) {
+      if (!isBufferDirty(session.getSnapshot().buffers[selected])) {
+        session.forgetMissing(selected);
+      }
+    }
+  }, [files, list.data, selected, session]);
+
+  const activeBuffer = snapshot.buffers[shown] ?? null;
+  const activeRead = snapshot.reads[shown] ?? null;
+  const writable = activeRead?.metadata?.writable ?? false;
   const isDirty = isBufferDirty(activeBuffer);
   const isSaving = activeBuffer?.status === "saving";
   const canSave = Boolean(
     activeBuffer && activeBuffer.status === "dirty" && writable,
   );
 
-  const indexText = activeBuffer?.draftContent ?? diskContent;
+  const indexText = activeBuffer?.draftContent ?? null;
   const indexBytes = useMemo(
     () =>
       isIndex && indexText !== null
@@ -220,59 +157,13 @@ export const BotMemoryTab = ({
   };
 
   const save = useCallback(async () => {
-    const targetFile = shown;
-    if (!activeBuffer || activeBuffer.status !== "dirty" || !writable) {
-      return;
-    }
-    const { diskContent: expectedContent, draftContent } = activeBuffer;
-    dispatch({ key: targetFile, type: "save-start" });
-    try {
-      const payload = await apiClient.writeProjectFile(
-        {
-          content: draftContent,
-          expectedContent,
-          filePath: targetFile,
-          projectPath: project.path,
-        },
-        { hostId },
-      );
-      bumpFilesRefresh(project.id);
-      dispatch({
-        content: payload.content,
-        key: targetFile,
-        type: "save-success",
-      });
-    } catch (error) {
-      dispatch({
-        error,
-        key: targetFile,
-        type:
-          error instanceof ApiError && error.status === 409
-            ? "save-conflict"
-            : "save-failure",
-      });
-    }
-  }, [
-    activeBuffer,
-    bumpFilesRefresh,
-    hostId,
-    project.id,
-    project.path,
-    shown,
-    writable,
-  ]);
+    await session?.save(shown);
+  }, [session, shown]);
 
-  const reload = useCallback(async () => {
-    const targetFile = shown;
-    setReloadingFile(targetFile);
-    dispatch({ key: targetFile, type: "invalidate" });
-    try {
-      await file.refresh();
-      setReloadVersion((current) => current + 1);
-    } finally {
-      setReloadingFile((current) => (current === targetFile ? null : current));
-    }
-  }, [file, shown]);
+  const reload = useCallback(() => {
+    session?.reload(shown);
+    setReloadVersion((current) => current + 1);
+  }, [session, shown]);
 
   const isSaveShortcut = useShortcutMatcher("saveFile");
   const handleEditorKeyDown = useCallback(
@@ -284,6 +175,17 @@ export const BotMemoryTab = ({
     },
     [isSaveShortcut, save],
   );
+
+  const missingIndex =
+    isIndex &&
+    !activeBuffer &&
+    activeRead?.status === "failed" &&
+    activeRead.error instanceof ApiError &&
+    activeRead.error.status === 404;
+  const loadFailed =
+    !activeBuffer &&
+    !missingIndex &&
+    (activeRead?.status === "failed" || activeRead?.status === "unavailable");
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden">
@@ -298,7 +200,7 @@ export const BotMemoryTab = ({
         >
           {files.map((item) => (
             <MemoryFilePill
-              dirty={isBufferDirty(buffers[item])}
+              dirty={isBufferDirty(snapshot.buffers[item])}
               key={item}
               label={labelOf(item)}
               onSelect={() => select(item)}
@@ -353,9 +255,9 @@ export const BotMemoryTab = ({
         </p>
       ) : null}
 
-      {file.data?.readOnlyReason ? (
+      {activeRead?.metadata?.readOnlyReason ? (
         <div className="shrink-0 border-amber-500/30 border-b bg-amber-500/10 px-3 py-2 text-amber-800 text-xs dark:text-amber-200">
-          {file.data.readOnlyReason}
+          {activeRead.metadata.readOnlyReason}
         </div>
       ) : null}
 
@@ -375,7 +277,7 @@ export const BotMemoryTab = ({
           {activeBuffer?.status === "conflict" ? (
             <Button
               className="shrink-0"
-              onClick={() => void reload()}
+              onClick={reload}
               size="xs"
               type="button"
               variant="outline"
@@ -390,7 +292,11 @@ export const BotMemoryTab = ({
         className="min-h-0 flex-1 overflow-hidden bg-background text-foreground"
         onKeyDownCapture={handleEditorKeyDown}
       >
-        {file.error && !activeBuffer ? (
+        {missingIndex ? (
+          <div className="flex h-full items-center justify-center p-4 text-center text-muted-foreground text-xs">
+            {t("memoryFileEmpty")}
+          </div>
+        ) : loadFailed ? (
           <div className="p-3">
             <div
               className="rounded-md border border-destructive-border bg-destructive-surface-muted px-3 py-2 text-destructive text-sm"
@@ -416,18 +322,11 @@ export const BotMemoryTab = ({
               filePath={shown}
               key={`${shown}:${reloadVersion}`}
               lineEnding={
-                file.data?.lineEnding ??
+                activeRead?.metadata?.lineEnding ??
                 (activeBuffer.diskContent.includes("\r\n") ? "crlf" : "lf")
               }
               lineNumbers={false}
-              onChange={(nextContent) =>
-                dispatch({
-                  content: nextContent,
-                  diskContent: activeBuffer.diskContent,
-                  key: shown,
-                  type: "edit-from-disk",
-                })
-              }
+              onChange={(nextContent) => session?.edit(shown, nextContent)}
               onSearchOpenChange={setIsEditorSearchOpen}
               searchRequest={editorSearchRequest}
               value={activeBuffer.draftContent}

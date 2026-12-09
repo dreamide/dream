@@ -1,6 +1,6 @@
 // Creating or editing a Bot: where it lives, what it starts from, its name,
 // model, permission limit and instructions. Mounted once in the shell; opened
-// through bot-dialog-state.ts.
+// through bot-store.ts.
 import { useTranslations } from "next-intl";
 import { type FormEvent, useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -30,7 +30,6 @@ import { useIdeStore } from "../ide-store";
 import { useHostChoices } from "../ssh/use-host-choices";
 import { isHostReady } from "../store/host-reach";
 import { botActions } from "./bot-actions";
-import { type BotDialogTarget, useBotDialog } from "./bot-dialog-state";
 import {
   BotAvatarField,
   type BotFormState,
@@ -40,6 +39,11 @@ import {
   useModelGroups,
 } from "./bot-fields";
 import { EditBotForm } from "./bot-settings";
+import {
+  type BotDialogTarget,
+  botStore,
+  useBotDialogTarget,
+} from "./bot-store";
 import { BOT_TEMPLATES, type BotTemplateId } from "./bot-templates";
 
 /** Where a Bot can be created: every ready Host (the Chat rule). */
@@ -65,13 +69,13 @@ const useHostOptions = () => {
 };
 
 export const BotDialog = () => {
-  const target = useBotDialog((state) => state.target);
-  const setTarget = useBotDialog((state) => state.setTarget);
-  const close = () => setTarget(null);
+  const target = useBotDialogTarget();
+  const close = () => botStore.setDialogTarget(null);
   // A write that finishes after its dialog was dismissed, or replaced by
   // another, leaves the dialog shown now alone.
   const closeIfStill = (submitted: BotDialogTarget) => () => {
-    if (useBotDialog.getState().target === submitted) setTarget(null);
+    if (botStore.store.getState().dialogTarget === submitted)
+      botStore.setDialogTarget(null);
   };
   return (
     <Dialog

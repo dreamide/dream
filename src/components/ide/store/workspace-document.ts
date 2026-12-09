@@ -1637,11 +1637,11 @@ export const focusChat = (
     settings,
   );
 
-export type ChatReveal = "search" | "standalone" | "open";
+export type ChatReveal = "search" | "standalone" | "open" | "bot";
 
 /**
- * Search and the Chats tab may restore a Chat. Notifications and history
- * visit live Chats in open Projects.
+ * Search and the Chats tab may restore a Chat. Notifications, history, and
+ * Bot reveals visit live Chats (with `"bot"` reaching closed Bot projects).
  */
 export const chatDestination = (
   doc: WorkspaceDocument,
@@ -1649,7 +1649,11 @@ export const chatDestination = (
   intent: ChatReveal,
 ) => {
   const chat = doc.chats.find((item) => item.id === chatId);
-  if (!chat || (intent === "open" && chat.deletedAt !== null)) return null;
+  if (
+    !chat ||
+    ((intent === "open" || intent === "bot") && chat.deletedAt !== null)
+  )
+    return null;
   const open = doc.projects.find((item) => item.id === chat.projectId);
   const project =
     open ??
@@ -1657,7 +1661,8 @@ export const chatDestination = (
       doc.closedProjects.find((item) => item.id === chat.projectId));
   if (
     !project ||
-    (intent === "standalone" && !isStandaloneChatProject(project))
+    (intent === "standalone" && !isStandaloneChatProject(project)) ||
+    (intent === "bot" && !isBotProject(project))
   )
     return null;
   return { chat, project, open: Boolean(open) };

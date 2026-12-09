@@ -3,7 +3,7 @@ import { test } from "vitest";
 import type { BotRecord } from "@/types/ide";
 import type { IdeState } from "../store/ide-store-types";
 import { type BotApi, createBotActions } from "./bot-actions";
-import { createBotCatalog } from "./bot-catalog";
+import { createBotStore } from "./bot-store";
 
 const bot: BotRecord = {
   avatar: {},
@@ -32,7 +32,7 @@ const fields = {
 
 const setup = ({ refreshFails = false } = {}) => {
   const calls: string[] = [];
-  const catalog = createBotCatalog();
+  const catalog = createBotStore();
   const actions = createBotActions({
     api: {
       botInstructions: async ({ id }, options) => {

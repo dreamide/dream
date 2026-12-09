@@ -1,92 +1,26 @@
 /**
- * Each Bot's inbox in this window (GLOSSARY.md, Bot notification): how many
- * notifications each Bot has unread, read again whenever its Host says they
- * changed or this window may have missed it, and showing the ones nobody has
- * shown yet. With the counts come the chats that are Bot runs', whose turns
- * activity-notifications.ts leaves to these.
+ * Bot notification delivery, click handling, and chat reveal (GLOSSARY.md,
+ * Bot notification). State lives in `bot-store.ts`; this module orchestrates
+ * Host polling, desktop/toast delivery, and opening a Bot's chat or Activity
+ * panel in a single navigation visit (`revealChat(chatId, "bot")`).
  *
  * Showing is a claim on the Host: the first desktop window to claim a
  * notification shows it, once, as a toast while the window is in front or a
  * desktop notification while it is not (the desktop's setting decides). A
- * window claims only the notifications of Bots it knows, so it can show
- * each; a browser window claims nothing, so it never takes one from a
- * desktop.
+ * window claims only the notifications of Bots it knows, so it can show each;
+ * a browser window claims nothing, so it never takes one from a desktop.
  */
 import { useTranslations } from "next-intl";
 import { createElement, useMemo } from "react";
 import { toast } from "sonner";
-import { create } from "zustand";
 import { Button } from "@/components/ui/button";
-import { apiClient } from "@/lib/api-client";
+import { type ApiClient, apiClient } from "@/lib/api-client";
 import { getDesktopApi } from "@/lib/electron";
-import type { BotNotification } from "@/types/ide";
+import type { BotNotification, DesktopApi } from "@/types/ide";
 import { useIdeStore } from "../ide-store";
 import { playNotificationSound } from "../notification-sound";
-import { botCatalog, type HostBot } from "./bot-catalog";
 import { showBotPanel } from "./bot-panels";
-
-interface BotInboxState {
-  /** Unread notifications, by `host:bot`. */
-  unread: Record<string, number>;
-  /** The chats that are Bot runs', by host. */
-  runChats: Record<string, ReadonlySet<string>>;
-  /** Bumped when a Host says a Bot's notifications changed, by `host:bot`. */
-  versions: Record<string, number>;
-  /** Bumped when anything of a Host's may have changed, by host. */
-  hostVersions: Record<string, number>;
-  /** Bumped when a Host's events may have been missed, by host. */
-  resets: Record<string, number>;
-  changed: (hostId: string, botId: string) => void;
-  /** A Host's events may have been missed: everything from it is re-read. */
-  hostReset: (hostId: string) => void;
-  setSummary: (
-    hostId: string,
-    summary: { unread: Record<string, number>; runChatIds?: string[] },
-  ) => void;
-}
-
-export const botInboxKey = (hostId: string, botId: string) =>
-  `${hostId}:${botId}`;
-
-const bump = (versions: Record<string, number>, key: string) => ({
-  ...versions,
-  [key]: (versions[key] ?? 0) + 1,
-});
-
-export const useBotInbox = create<BotInboxState>((set) => ({
-  changed: (hostId, botId) =>
-    set((state) => ({
-      hostVersions: bump(state.hostVersions, hostId),
-      versions: bump(state.versions, botInboxKey(hostId, botId)),
-    })),
-  hostReset: (hostId) =>
-    set((state) => ({
-      hostVersions: bump(state.hostVersions, hostId),
-      resets: bump(state.resets, hostId),
-    })),
-  hostVersions: {},
-  resets: {},
-  runChats: {},
-  setSummary: (hostId, { unread, runChatIds = [] }) =>
-    set((state) => {
-      const next = Object.fromEntries(
-        Object.entries(state.unread).filter(
-          ([key]) => !key.startsWith(`${hostId}:`),
-        ),
-      );
-      for (const [botId, count] of Object.entries(unread)) {
-        if (typeof count === "number" && count > 0) {
-          next[botInboxKey(hostId, botId)] = count;
-        }
-      }
-      return {
-        runChats: { ...state.runChats, [hostId]: new Set(runChatIds) },
-        unread: next,
-      };
-    }),
-  unread: {},
-  versions: {},
-}));
+import { type BotStore, botStore, type HostBot } from "./bot-store";
 
 /**
  * Shows a Bot with its Activity view open, where its notifications are.
@@ -95,62 +29,60 @@ export const useBotInbox = create<BotInboxState>((set) => ({
 export const showBotActivity = (hostId: string, botId: string) =>
   showBotPanel(hostId, botId, "botActivity");
 
-/**
- * What a Bot's notifications were last said to be, as one value that moves
- * whenever they may have changed: its own changes, or its Host's.
- */
-export const botInboxVersionOf = (
-  state: Pick<BotInboxState, "resets" | "versions">,
-  hostId: string,
-  botId: string,
-) =>
-  `${state.versions[botInboxKey(hostId, botId)] ?? 0}:${state.resets[hostId] ?? 0}`;
-
-/** A Bot's `botInboxVersionOf`, for the activity that lists its inbox. */
-export const useBotInboxVersion = (hostId: string, botId: string) =>
-  useBotInbox((state) => botInboxVersionOf(state, hostId, botId));
-
-/** How many notifications a Bot has unread. */
-export const useBotUnread = (hostId: string, botId: string) =>
-  useBotInbox((state) => state.unread[botInboxKey(hostId, botId)] ?? 0);
-
-/** Whether a chat is one of a Bot run's, as its Host last said. */
-export const isBotRunChat = (chatId: string) =>
-  Object.values(useBotInbox.getState().runChats).some((chats) =>
-    chats.has(chatId),
-  );
-
 /** Marks a Bot's notifications read on its Host: `ids`, or all of them. */
 export const markBotNotificationsRead = async (
   hostId: string,
   botId: string,
   ids?: string[],
+  deps: {
+    api?: Pick<ApiClient, "readBotNotifications">;
+    bots?: BotStore;
+  } = {},
 ) => {
-  await apiClient.readBotNotifications(ids ? { botId, ids } : { botId }, {
+  const api = deps.api ?? apiClient;
+  const bots = deps.bots ?? botStore;
+  await api.readBotNotifications(ids ? { botId, ids } : { botId }, {
     hostId,
   });
   // The Host does not tell this window of its own change.
-  useBotInbox.getState().changed(hostId, botId);
+  bots.inboxChanged(hostId, botId);
 };
 
 export type BotChatShown = "shown" | "unable" | "gone";
 
-/** Shows a Bot with one of its chats open, if that chat still exists. */
+/**
+ * Shows a Bot with one of its chats open. When the chat is already loaded,
+ * `revealChat(chatId, "bot")` opens the Bot and focuses the chat in a single
+ * workspace transition (one navigation visit). When the Bot's Host is not
+ * loaded yet, falls back to reaching the Host via `showBot` first, then
+ * reveals the chat.
+ */
 export const showBotChat = async (
   projectId: string,
   chatId: string,
+  store: Pick<typeof useIdeStore, "getState"> = useIdeStore,
 ): Promise<BotChatShown> => {
-  const exists = () =>
-    useIdeStore
+  const hasLiveChat = () =>
+    store
       .getState()
-      .chats.some((chat) => chat.id === chatId && !chat.deletedAt);
-  if (!(await useIdeStore.getState().showBot(projectId))) return "unable";
-  if (!exists()) return "gone";
-  useIdeStore.getState().setActiveChatId(projectId, chatId);
-  const shown = useIdeStore
-    .getState()
-    .projects.find((project) => project.id === projectId)?.ui.activeChatId;
-  return shown === chatId ? "shown" : "gone";
+      .chats.some(
+        (chat) =>
+          chat.id === chatId &&
+          chat.projectId === projectId &&
+          chat.deletedAt === null,
+      );
+  if (hasLiveChat()) {
+    return (await store.getState().revealChat(chatId, "bot"))
+      ? "shown"
+      : "unable";
+  }
+  // If the Bot's remote Host wasn't connected yet, reach & load it once, then
+  // reveal the chat if it exists on that Host.
+  if (!(await store.getState().showBot(projectId))) return "unable";
+  if (!hasLiveChat()) return "gone";
+  return (await store.getState().revealChat(chatId, "bot"))
+    ? "shown"
+    : "unable";
 };
 
 /** The words a shown notification is put in, in the user's language. */
@@ -203,20 +135,24 @@ export const describeBotNotification = (
     : { detail: "", headline: words.approval({ title }) };
 };
 
+export interface RememberedNotification {
+  hostId: string;
+  botId: string;
+  id: string;
+  chatId: string | null;
+}
+
 /**
  * The desktop notifications shown, by tag, for their clicks. Kept across
  * restarts of the watcher (a change of language), as the notifications
  * stay on screen.
  */
-const shownByTag = new Map<
-  string,
-  { hostId: string; botId: string; id: string; chatId: string | null }
->();
+const defaultShownByTag = new Map<string, RememberedNotification>();
 /** The latest summary read of each Host; an older answer is dropped. */
-const summaryReads = new Map<string, number>();
+const defaultSummaryReads = new Map<string, number>();
 
 /** Shows a Bot's chat a notification opens, else its activity. */
-const openBotChat = (bot: HostBot, chatId: string | null) => {
+const openBotChatDefault = (bot: HostBot, chatId: string | null) => {
   if (!chatId) {
     void showBotActivity(bot.hostId, bot.id);
     return;
@@ -227,12 +163,90 @@ const openBotChat = (bot: HostBot, chatId: string | null) => {
   });
 };
 
+export interface BotNotificationClickDeps {
+  api?: Pick<ApiClient, "readBotNotifications">;
+  bots?: BotStore;
+  chats?: () => ReadonlyArray<{ id: string; projectId: string }>;
+  openBotChat?: (bot: HostBot, chatId: string | null) => void;
+  shownByTag?: Map<string, RememberedNotification>;
+}
+
+/**
+ * Handles a desktop notification click if it belongs to a Bot notification or
+ * a Bot's chat. Returns `true` when handled so the unified click dispatcher in
+ * `activity-notifications.ts` does not also run ordinary chat reveal.
+ */
+export const handleBotNotificationClick = (
+  { chatId, tag }: { chatId: string; tag?: string },
+  {
+    api = apiClient,
+    bots = botStore,
+    chats = () => useIdeStore.getState().chats,
+    openBotChat = openBotChatDefault,
+    shownByTag = defaultShownByTag,
+  }: BotNotificationClickDeps = {},
+): boolean => {
+  const shown = tag ? shownByTag.get(tag) : undefined;
+  if (shown && tag) {
+    shownByTag.delete(tag);
+    void markBotNotificationsRead(shown.hostId, shown.botId, [shown.id], {
+      api,
+      bots,
+    }).catch(() => {});
+  }
+  const bot = shown
+    ? bots.byId(shown.hostId, shown.botId)
+    : (() => {
+        const projectId = chats().find((chat) => chat.id === chatId)?.projectId;
+        return projectId ? bots.byProject(projectId) : null;
+      })();
+  if (!bot) return false;
+  openBotChat(bot, (shown ? shown.chatId : chatId) || null);
+  return true;
+};
+
+export interface BotInboxDependencies {
+  api?: Pick<
+    ApiClient,
+    | "botNotificationSummary"
+    | "deliverBotNotifications"
+    | "readBotNotifications"
+  >;
+  bots?: BotStore;
+  desktopApi?: Pick<DesktopApi, "showNotification"> | null;
+  getSettings?: () => {
+    chatNotifications: boolean;
+    chatNotificationSound: boolean;
+  };
+  isFocused?: () => boolean;
+  notifyToast?: typeof toast;
+  openBotChat?: (bot: HostBot, chatId: string | null) => void;
+  playSound?: () => void;
+  shownByTag?: Map<string, RememberedNotification>;
+  summaryReads?: Map<string, number>;
+}
+
 /**
  * Keeps every Bot's unread count and shows what nobody has shown, for as
  * long as this window lives (in the desktop's tray too). Returns how to stop.
  */
-export const startBotInbox = (words: BotInboxWords): (() => void) => {
-  const desktopApi = getDesktopApi();
+export const startBotInbox = (
+  words: BotInboxWords,
+  deps: BotInboxDependencies = {},
+): (() => void) => {
+  const api = deps.api ?? apiClient;
+  const bots = deps.bots ?? botStore;
+  const desktopApi =
+    deps.desktopApi !== undefined ? deps.desktopApi : getDesktopApi();
+  const getSettings =
+    deps.getSettings ?? (() => useIdeStore.getState().settings);
+  const isFocused = deps.isFocused ?? (() => document.hasFocus());
+  const notifyToast = deps.notifyToast ?? toast;
+  const openBotChat = deps.openBotChat ?? openBotChatDefault;
+  const playSound = deps.playSound ?? playNotificationSound;
+  const shownByTag = deps.shownByTag ?? defaultShownByTag;
+  const summaryReads = deps.summaryReads ?? defaultSummaryReads;
+
   let stopped = false;
   /** What each Host was last read for: its version and the Bots known. */
   const read = new Map<string, string>();
@@ -244,38 +258,30 @@ export const startBotInbox = (words: BotInboxWords): (() => void) => {
     { delay: number; timer: ReturnType<typeof setTimeout> | null }
   >();
 
-  const botOf = (hostId: string, botId: string): HostBot | null =>
-    botCatalog.store
-      .getState()
-      .botsByHost[hostId]?.find((bot) => bot.id === botId) ?? null;
-
   const open = (bot: HostBot, notification: BotNotification) => {
-    void markBotNotificationsRead(bot.hostId, bot.id, [notification.id]).catch(
-      () => {},
-    );
+    void markBotNotificationsRead(bot.hostId, bot.id, [notification.id], {
+      api,
+      bots,
+    }).catch(() => {});
     openBotChat(bot, notification.chatId);
   };
 
-  const remember = (
-    tag: string,
-    entry: { hostId: string; botId: string; id: string; chatId: string | null },
-  ) => {
+  const remember = (tag: string, entry: RememberedNotification) => {
     shownByTag.set(tag, entry);
     const oldest = shownByTag.keys().next().value;
     if (shownByTag.size > SHOWN_REMEMBERED && oldest) shownByTag.delete(oldest);
   };
 
   const show = (hostId: string, notifications: BotNotification[]) => {
-    const { chatNotificationSound, chatNotifications } =
-      useIdeStore.getState().settings;
+    const { chatNotificationSound, chatNotifications } = getSettings();
     const shown = notifications.flatMap((notification) => {
-      const bot = botOf(hostId, notification.botId);
+      const bot = bots.byId(hostId, notification.botId);
       return bot && notification.urgency !== "low"
         ? [{ bot, notification }]
         : [];
     });
     if (shown.length === 0) return;
-    const inFront = document.hasFocus();
+    const inFront = isFocused();
     if (inFront || chatNotifications) {
       for (const { bot, notification } of shown.slice(-SHOWN_SINGLY)) {
         const { detail, headline } = describeBotNotification(
@@ -285,14 +291,14 @@ export const startBotInbox = (words: BotInboxWords): (() => void) => {
         const body = detail.trim().slice(0, BODY_MAX_LENGTH);
         if (inFront) {
           const id = `${TAG_PREFIX}${notification.id}`;
-          toast(`${bot.name}: ${headline}`, {
+          notifyToast(`${bot.name}: ${headline}`, {
             // An element, so a click on the toast itself does not dismiss it
             // the way a { label, onClick } action does.
             action: createElement(
               Button,
               {
                 onClick: () => {
-                  toast.dismiss(id);
+                  notifyToast.dismiss(id);
                   open(bot, notification);
                 },
                 size: "sm",
@@ -319,7 +325,7 @@ export const startBotInbox = (words: BotInboxWords): (() => void) => {
       const more = shown.length - SHOWN_SINGLY;
       if (more > 0) {
         const text = words.more({ count: more });
-        if (inFront) toast(text);
+        if (inFront) notifyToast(text);
         else
           void desktopApi?.showNotification({
             body: text,
@@ -329,7 +335,7 @@ export const startBotInbox = (words: BotInboxWords): (() => void) => {
           });
       }
     }
-    if (chatNotificationSound) playNotificationSound();
+    if (chatNotificationSound) playSound();
   };
 
   /** Reads a Host again later, waiting longer each time it cannot be read. */
@@ -354,20 +360,25 @@ export const startBotInbox = (words: BotInboxWords): (() => void) => {
       return;
     }
     reading.add(hostId);
+    const generation = bots.hostGeneration(hostId);
+    const isCurrentHost = () =>
+      bots.hostGeneration(hostId) === generation &&
+      (bots.store.getState().botsByHost[hostId]?.length ?? 0) > 0;
     try {
       const mine = (summaryReads.get(hostId) ?? 0) + 1;
       summaryReads.set(hostId, mine);
-      const summary = await apiClient.botNotificationSummary({}, { hostId });
-      if (summaryReads.get(hostId) === mine && !stopped)
-        useBotInbox.getState().setSummary(hostId, summary);
-      if (desktopApi && !stopped) {
-        const { notifications } = await apiClient.deliverBotNotifications(
+      const summary = await api.botNotificationSummary({}, { hostId });
+      if (summaryReads.get(hostId) === mine && !stopped && isCurrentHost()) {
+        bots.setInboxSummary(hostId, summary);
+      }
+      if (desktopApi && !stopped && isCurrentHost()) {
+        const { notifications } = await api.deliverBotNotifications(
           { botIds },
           { hostId },
         );
         // Claimed: shown even if this watcher stopped meanwhile, as no
-        // other window will show them.
-        show(hostId, notifications);
+        // other window will show them — unless the Host itself was forgotten.
+        if (isCurrentHost()) show(hostId, notifications);
       }
       const pending = retries.get(hostId)?.timer;
       if (pending) clearTimeout(pending);
@@ -376,7 +387,7 @@ export const startBotInbox = (words: BotInboxWords): (() => void) => {
       // An older Host has no inbox; one out of reach is read again later.
       console.warn(`[bots] Unable to read the inbox of host ${hostId}.`, error);
       read.delete(hostId);
-      retry(hostId);
+      if (isCurrentHost()) retry(hostId);
     } finally {
       reading.delete(hostId);
       if (again.delete(hostId)) {
@@ -388,52 +399,50 @@ export const startBotInbox = (words: BotInboxWords): (() => void) => {
 
   function sync() {
     if (stopped) return;
-    const { botsByHost } = botCatalog.store.getState();
-    const { hostVersions } = useBotInbox.getState();
-    for (const [hostId, bots] of Object.entries(botsByHost)) {
-      if (bots.length === 0) continue;
-      const botIds = bots.map((bot) => bot.id).sort();
-      // A Bot newly known may have notifications nobody could claim yet.
-      const key = `${hostVersions[hostId] ?? 0}|${botIds.join(",")}`;
+    const { botsByHost, inboxHostVersions } = bots.store.getState();
+    const activeHosts = new Set<string>();
+    for (const [hostId, hostBots] of Object.entries(botsByHost)) {
+      if (hostBots.length > 0) activeHosts.add(hostId);
+    }
+    // Drop cached keys and pending retries for Hosts that were forgotten or
+    // have no Bots left, so re-adding the same Host always reads fresh.
+    for (const hostId of [...read.keys()]) {
+      if (!activeHosts.has(hostId)) {
+        read.delete(hostId);
+        again.delete(hostId);
+      }
+    }
+    for (const [hostId, pending] of [...retries.entries()]) {
+      if (!activeHosts.has(hostId)) {
+        if (pending.timer) clearTimeout(pending.timer);
+        retries.delete(hostId);
+      }
+    }
+    for (const [hostId, hostBots] of Object.entries(botsByHost)) {
+      if (hostBots.length === 0) continue;
+      const botIds = hostBots.map((bot) => bot.id).sort();
+      // A Bot newly known or a Host re-added after forgetHost may have
+      // notifications nobody has read or claimed yet.
+      const key = `${bots.hostGeneration(hostId)}|${inboxHostVersions[hostId] ?? 0}|${botIds.join(",")}`;
       if (read.get(hostId) === key) continue;
       read.set(hostId, key);
       void refresh(hostId, botIds);
     }
   }
 
-  const stopBots = botCatalog.store.subscribe(sync);
-  const stopInbox = useBotInbox.subscribe((state, previous) => {
-    if (state.hostVersions !== previous.hostVersions) sync();
-  });
-  // A click on a desktop notification about a Bot's chat shows the Bot with
-  // it (activity-notifications.ts leaves those chats to this). One of these
-  // notifications marks itself read; another one about the chat marks
-  // nothing.
-  const stopClicks = desktopApi?.onNotificationClicked(({ chatId, tag }) => {
-    const shown = tag ? shownByTag.get(tag) : undefined;
-    if (shown) {
-      shownByTag.delete(tag as string);
-      void markBotNotificationsRead(shown.hostId, shown.botId, [
-        shown.id,
-      ]).catch(() => {});
+  const stopStore = bots.store.subscribe((state, previous) => {
+    if (
+      state.botsByHost !== previous.botsByHost ||
+      state.inboxHostVersions !== previous.inboxHostVersions
+    ) {
+      sync();
     }
-    const bot = shown
-      ? botOf(shown.hostId, shown.botId)
-      : (() => {
-          const projectId = useIdeStore
-            .getState()
-            .chats.find((chat) => chat.id === chatId)?.projectId;
-          return projectId ? botCatalog.byProject(projectId) : null;
-        })();
-    if (bot) openBotChat(bot, (shown ? shown.chatId : chatId) || null);
   });
   sync();
 
   return () => {
     stopped = true;
-    stopBots();
-    stopInbox();
-    stopClicks?.();
+    stopStore();
     for (const { timer } of retries.values()) if (timer) clearTimeout(timer);
     retries.clear();
   };

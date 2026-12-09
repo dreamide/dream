@@ -20,15 +20,17 @@ import { cn } from "@/lib/utils";
 import type { BotNotification, BotRun } from "@/types/ide";
 import { useChatTurnOutcomes } from "../chat-turn-outcome";
 import { AppShellPlaceholder } from "../ide-helpers";
-import type { HostBot } from "./bot-catalog";
 import {
   describeBotNotification,
   markBotNotificationsRead,
   showBotChat,
-  useBotInboxVersion,
   useBotNotificationWords,
 } from "./bot-inbox";
-import { useBotSchedulesVersion } from "./bot-schedules-state";
+import {
+  type HostBot,
+  useBotInboxVersion,
+  useBotSchedulesVersion,
+} from "./bot-store";
 
 /** How often a timeline with a run going is read again. */
 const LIVE_REFRESH_MS = 5_000;

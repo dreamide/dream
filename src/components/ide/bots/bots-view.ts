@@ -6,8 +6,7 @@ import { toast } from "sonner";
 import { useIdeStore } from "../ide-store";
 import { shownBotProject } from "../project-kind";
 import { isHostReady } from "../store/host-reach";
-import { botCatalog } from "./bot-catalog";
-import { showCreateBotDialog } from "./bot-dialog-state";
+import { botStore, showCreateBotDialog } from "./bot-store";
 
 /**
  * What switching to the Bots view shows: the shown Bot, else the first Bot on a ready
@@ -24,7 +23,7 @@ export const useOpenBots = () => {
       state.setActiveProjectId(open.id);
       return;
     }
-    const first = botCatalog
+    const first = botStore
       .all()
       .find((bot) => bot.hostId === hostId && isHostReady(state, bot.hostId));
     if (!first) {

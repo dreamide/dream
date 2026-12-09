@@ -162,6 +162,7 @@ export const createProjectLifecycleActions = (
     void commitWorkspaceRemoval(set, terminals, removal);
     if (
       intent === "standalone" ||
+      intent === "bot" ||
       (intent === "search" && target.project.standalone)
     ) {
       chatTurnOutcomes.seen([chatId]);

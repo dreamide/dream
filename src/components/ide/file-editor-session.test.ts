@@ -278,6 +278,47 @@ test("a refresh reads clean files again and keeps drafts", async () => {
   });
 });
 
+test("refresh revalidates the active clean file in the background without dropping its buffer or overwriting an edit in flight", async () => {
+  const { control, disk, session, sessions } = createHarness({
+    "a.ts": "initial",
+  });
+  session.open("a.ts");
+  await flush();
+
+  let emits = 0;
+  const unsubscribe = session.subscribe(() => {
+    emits += 1;
+  });
+
+  // Unchanged disk content: buffer stays mounted during the read and no
+  // unnecessary emit fires once the background read confirms identical bytes.
+  const sameGate = deferred<void>();
+  control.readGate.set("a.ts", sameGate.promise);
+  sessions.refresh(PROJECT_ID);
+  expect(session.getSnapshot().buffers["a.ts"]?.draftContent).toBe("initial");
+  expect(session.getSnapshot().reads["a.ts"]?.status).toBe("ready");
+  sameGate.resolve();
+  await flush();
+  expect(emits).toBe(0);
+  expect(session.getSnapshot().buffers["a.ts"]?.draftContent).toBe("initial");
+
+  // User starts editing while a background refresh with newer disk content is
+  // in flight: the draft and original disk baseline stay intact for 409 checks.
+  const editGate = deferred<void>();
+  control.readGate.set("a.ts", editGate.promise);
+  disk.set("a.ts", "from disk");
+  sessions.refresh(PROJECT_ID);
+  session.edit("a.ts", "my draft");
+  editGate.resolve();
+  await flush();
+  expect(session.getSnapshot().buffers["a.ts"]).toMatchObject({
+    diskContent: "initial",
+    draftContent: "my draft",
+    status: "dirty",
+  });
+  unsubscribe();
+});
+
 test("a read that finishes after its file was closed is ignored", async () => {
   const { control, session } = createHarness({ "a.ts": "stale" });
   const gate = deferred<void>();

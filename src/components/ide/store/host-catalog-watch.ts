@@ -10,9 +10,7 @@ import { readAgentTurnEnding } from "@dream/protocol/agent-turn-contract.js";
 import { getCatalogEventsClient } from "@/lib/catalog-events";
 import type { ChatQueues } from "@/lib/chat-queue";
 import { CLIENT_ID } from "@/lib/client-id";
-import { botCatalog } from "../bots/bot-catalog";
-import { useBotInbox } from "../bots/bot-inbox";
-import { useBotSchedulesState } from "../bots/bot-schedules-state";
+import { botStore } from "../bots/bot-store";
 import type { CatalogChanges, HostCatalog } from "./catalog-actions";
 import type { FollowedStore } from "./host-reach";
 
@@ -63,11 +61,11 @@ export const watchHostCatalog = (
     const botIds = new Set<string>();
     for (const chatId of chatIds) {
       const projectId = chats.find((chat) => chat.id === chatId)?.projectId;
-      const bot = projectId ? botCatalog.byProject(projectId) : null;
+      const bot = projectId ? botStore.byProject(projectId) : null;
       if (bot?.hostId === hostId) botIds.add(bot.id);
     }
     for (const botId of botIds) {
-      useBotSchedulesState.getState().changed(hostId, botId);
+      botStore.schedulesChanged(hostId, botId);
     }
   };
 
@@ -109,7 +107,7 @@ export const watchHostCatalog = (
         readAgentTurnEnding(event.ending),
       );
     } else if (event.kind === "bots") {
-      botCatalog.apply(hostId, {
+      botStore.apply(hostId, {
         bots: event.bots,
         removedBotIds: event.removedBotIds,
       });
@@ -117,16 +115,16 @@ export const watchHostCatalog = (
       event.kind === "botSchedules" &&
       typeof event.botId === "string"
     ) {
-      useBotSchedulesState.getState().changed(hostId, event.botId);
+      botStore.schedulesChanged(hostId, event.botId);
       // A run fired or went: the chats that are runs' are read again.
-      useBotInbox.getState().changed(hostId, event.botId);
+      botStore.inboxChanged(hostId, event.botId);
     } else if (
       event.kind === "botNotifications" &&
       typeof event.botId === "string"
     ) {
-      useBotInbox.getState().changed(hostId, event.botId);
+      botStore.inboxChanged(hostId, event.botId);
       // A run that notified has a new mark in its history.
-      useBotSchedulesState.getState().changed(hostId, event.botId);
+      botStore.schedulesChanged(hostId, event.botId);
     } else if (event.kind === "approval" && typeof event.chatId === "string") {
       catalog.setHostChatAwaitingApproval(
         hostId,
@@ -136,8 +134,7 @@ export const watchHostCatalog = (
     }
   });
   const removeResets = client.onReset(() => {
-    useBotSchedulesState.getState().hostReset(hostId);
-    useBotInbox.getState().hostReset(hostId);
+    botStore.hostReset(hostId);
     reload();
   });
 

@@ -12,7 +12,6 @@ import { Spinner } from "@/components/ui/spinner";
 import { getApiErrorMessage } from "@/lib/api-client";
 import type { AiProvider } from "@/types/ide";
 import { botActions } from "./bot-actions";
-import type { HostBot } from "./bot-catalog";
 import {
   BotAvatarField,
   type BotFormState,
@@ -21,6 +20,7 @@ import {
   providerOf,
   useModelGroups,
 } from "./bot-fields";
+import type { HostBot } from "./bot-store";
 
 /** What `form` changes of `initial`, as the update a save sends. */
 const changesOf = (

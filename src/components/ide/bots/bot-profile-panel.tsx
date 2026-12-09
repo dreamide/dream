@@ -7,10 +7,10 @@ import type { ComponentType } from "react";
 import type { BotPanelView } from "@/types/ide";
 import { AppShellPlaceholder } from "../ide-helpers";
 import { BotActivityTab } from "./bot-activity";
-import { type HostBot, useBotOfProject } from "./bot-catalog";
 import { BotMemoryTab } from "./bot-memory-panel";
 import { BotPanelFrame, type BotPanelProps } from "./bot-panel-frame";
 import { BotSchedulesTab } from "./bot-schedules-panel";
+import { type HostBot, useBotOfProject } from "./bot-store";
 
 const VIEW_META: Record<
   BotPanelView,

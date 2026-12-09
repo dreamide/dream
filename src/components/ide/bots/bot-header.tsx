@@ -5,14 +5,13 @@ import { useMemo } from "react";
 import { LOCAL_HOST_ID } from "@/lib/host-routing";
 import type { ProjectConfig } from "@/types/ide";
 import { useHostChoices } from "../ssh/use-host-choices";
-import { useBotOfProject } from "./bot-catalog";
-import { showEditBotDialog } from "./bot-dialog-state";
 import { useBotStatuses } from "./bot-status";
 import {
   BotStatusAvatar,
   BotStatusIndicator,
   useBotStatusLabel,
 } from "./bot-status-avatar";
+import { showEditBotDialog, useBotOfProject } from "./bot-store";
 
 export const BotHeader = ({ project }: { project: ProjectConfig }) => {
   const t = useTranslations("bots");

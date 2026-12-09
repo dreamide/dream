@@ -1,50 +1,24 @@
-// The window's side of Bot notifications, over a mocked Route client and
-// desktop: unread counts per Host, claiming and showing only on a desktop,
-// how many are shown, and a click marking what it showed read.
+// Bot notification orchestration: unread counts per Host, claiming and showing
+// only on a desktop, click handling, retry backoff, host lifecycle isolation,
+// and single-visit reveal via `revealChat(chatId, "bot")`.
 import assert from "node:assert/strict";
+import type { toast } from "sonner";
 import { afterEach, beforeEach, test, vi } from "vitest";
 import type { BotNotification, BotRecord } from "@/types/ide";
-
-const api = vi.hoisted(() => ({
-  botNotificationSummary: vi.fn(),
-  deliverBotNotifications: vi.fn(),
-  readBotNotifications: vi.fn(),
-}));
-vi.mock("@/lib/api-client", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/api-client")>();
-  return { ...actual, apiClient: { ...actual.apiClient, ...api } };
-});
-const desktop = vi.hoisted(() => ({
-  api: null as null | {
-    showNotification: ReturnType<typeof vi.fn>;
-    onNotificationClicked: (
-      listener: (payload: { chatId: string; tag?: string }) => void,
-    ) => () => void;
-  },
-  click: null as null | ((payload: { chatId: string; tag?: string }) => void),
-}));
-vi.mock("@/lib/electron", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/electron")>();
-  return { ...actual, getDesktopApi: () => desktop.api };
-});
-const toasts = vi.hoisted(() => [] as string[]);
-vi.mock("sonner", () => ({
-  toast: Object.assign((text: string) => toasts.push(text), {
-    dismiss: () => {},
-    error: (text: string) => toasts.push(text),
-  }),
-}));
-vi.mock("../notification-sound", () => ({ playNotificationSound: () => {} }));
-
-const { useIdeStore } = await import("../ide-store");
-const { botCatalog } = await import("./bot-catalog");
-const {
+import {
+  describeBotNotification,
+  handleBotNotificationClick,
+  type RememberedNotification,
+  showBotChat,
+  startBotInbox,
+} from "./bot-inbox";
+import {
+  type BotStore,
   botInboxKey,
   botInboxVersionOf,
-  describeBotNotification,
-  startBotInbox,
-  useBotInbox,
-} = await import("./bot-inbox");
+  createBotStore,
+  type HostBot,
+} from "./bot-store";
 
 const WORDS = {
   approval: ({ title }: { title: string }) => `Approve ${title}`,
@@ -87,47 +61,65 @@ const notification = (
   ...fields,
 });
 
-let focused = false;
-let stop: (() => void) | null = null;
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+let stop: (() => void) | null = null;
+let bots: BotStore;
+let shownByTag: Map<string, RememberedNotification>;
+let summaryReads: Map<string, number>;
+let toasts: string[];
+let opened: Array<{ bot: HostBot; chatId: string | null }>;
+let focused: boolean;
+let settings: { chatNotifications: boolean; chatNotificationSound: boolean };
+let api: {
+  botNotificationSummary: ReturnType<typeof vi.fn>;
+  deliverBotNotifications: ReturnType<typeof vi.fn>;
+  readBotNotifications: ReturnType<typeof vi.fn>;
+};
+let desktopApi: { showNotification: ReturnType<typeof vi.fn> } | null;
+
+const createFakeToast = () =>
+  Object.assign(
+    (text: string) => {
+      toasts.push(text);
+    },
+    {
+      dismiss: () => {},
+      error: (text: string) => {
+        toasts.push(text);
+      },
+    },
+  ) as unknown as typeof toast;
+
+const start = () =>
+  startBotInbox(WORDS, {
+    api: api as never,
+    bots,
+    desktopApi: desktopApi as never,
+    getSettings: () => settings,
+    isFocused: () => focused,
+    notifyToast: createFakeToast(),
+    openBotChat: (target, chatId) => opened.push({ bot: target, chatId }),
+    playSound: () => {},
+    shownByTag,
+    summaryReads,
+  });
 
 beforeEach(() => {
   sequence = 0;
   focused = false;
-  toasts.length = 0;
-  (globalThis as { document?: unknown }).document = {
-    hasFocus: () => focused,
+  settings = { chatNotifications: true, chatNotificationSound: false };
+  toasts = [];
+  opened = [];
+  bots = createBotStore();
+  shownByTag = new Map();
+  summaryReads = new Map();
+  api = {
+    botNotificationSummary: vi.fn(async () => ({ unread: {} })),
+    deliverBotNotifications: vi.fn(async () => ({ notifications: [] })),
+    readBotNotifications: vi.fn(async () => ({ marked: 1 })),
   };
-  for (const mock of Object.values(api)) mock.mockReset();
-  api.botNotificationSummary.mockResolvedValue({ unread: {} });
-  api.deliverBotNotifications.mockResolvedValue({ notifications: [] });
-  api.readBotNotifications.mockResolvedValue({ marked: 1 });
-  desktop.click = null;
-  desktop.api = {
-    onNotificationClicked: (listener) => {
-      desktop.click = listener;
-      return () => {
-        desktop.click = null;
-      };
-    },
-    showNotification: vi.fn(async () => true),
-  };
-  useIdeStore.setState((state) => ({
-    settings: {
-      ...state.settings,
-      chatNotificationSound: false,
-      chatNotifications: true,
-    },
-  }));
-  useBotInbox.setState({
-    hostVersions: {},
-    resets: {},
-    runChats: {},
-    unread: {},
-    versions: {},
-  });
-  botCatalog.forgetHost("h1");
-  botCatalog.forgetHost("h2");
+  desktopApi = { showNotification: vi.fn(async () => true) };
 });
 
 afterEach(() => {
@@ -149,23 +141,21 @@ test("a Host with Bots is read once: its unread counts, and what it gave this de
       notification({ botId: "gone" }),
     ],
   });
-  stop = startBotInbox(WORDS);
-  botCatalog.replaceHost("h1", [bot("b1")]);
+  stop = start();
+  bots.replaceHost("h1", [bot("b1")]);
   await settle();
   assert.equal(api.botNotificationSummary.mock.calls.length, 1);
   assert.deepEqual(api.botNotificationSummary.mock.calls[0][1], {
     hostId: "h1",
   });
-  // It claims only what it can show: its Bots'.
   assert.deepEqual(api.deliverBotNotifications.mock.calls[0], [
     { botIds: ["b1"] },
     { hostId: "h1" },
   ]);
-  assert.equal(useBotInbox.getState().unread[botInboxKey("h1", "b1")], 2);
-  const shown = desktop.api?.showNotification.mock.calls.map(
+  assert.equal(bots.store.getState().unread[botInboxKey("h1", "b1")], 2);
+  const shown = desktopApi?.showNotification.mock.calls.map(
     ([payload]) => payload,
   );
-  // Low urgency stays in the inbox; a Bot this window does not know is not shown.
   assert.deepEqual(shown, [
     {
       body: "Heads up\nTwo new issues.",
@@ -183,14 +173,13 @@ test("a Host with Bots is read once: its unread counts, and what it gave this de
     },
   ]);
 
-  // A Bot newly known is claimed for at once; an event reads again too.
-  botCatalog.apply("h1", { bots: [bot("b2")] });
+  bots.apply("h1", { bots: [bot("b2")] });
   await settle();
   assert.equal(api.botNotificationSummary.mock.calls.length, 2);
   assert.deepEqual(api.deliverBotNotifications.mock.calls[1][0], {
     botIds: ["b1", "b2"],
   });
-  useBotInbox.getState().changed("h1", "b2");
+  bots.inboxChanged("h1", "b2");
   await settle();
   assert.equal(api.botNotificationSummary.mock.calls.length, 3);
 });
@@ -200,8 +189,8 @@ test("a window in front shows toasts; past three, the rest are counted", async (
   api.deliverBotNotifications.mockResolvedValue({
     notifications: [1, 2, 3, 4, 5].map(() => notification()),
   });
-  stop = startBotInbox(WORDS);
-  botCatalog.replaceHost("h1", [bot("b1")]);
+  stop = start();
+  bots.replaceHost("h1", [bot("b1")]);
   await settle();
   assert.deepEqual(toasts, [
     "Bot b1: Title 3",
@@ -209,31 +198,29 @@ test("a window in front shows toasts; past three, the rest are counted", async (
     "Bot b1: Title 5",
     "2 more",
   ]);
-  assert.equal(desktop.api?.showNotification.mock.calls.length, 0);
+  assert.equal(desktopApi?.showNotification.mock.calls.length, 0);
 });
 
 test("with desktop notifications off, a window in the background shows nothing but keeps the count", async () => {
-  useIdeStore.setState((state) => ({
-    settings: { ...state.settings, chatNotifications: false },
-  }));
+  settings.chatNotifications = false;
   api.botNotificationSummary.mockResolvedValue({ unread: { b1: 1 } });
   api.deliverBotNotifications.mockResolvedValue({
     notifications: [notification()],
   });
-  stop = startBotInbox(WORDS);
-  botCatalog.replaceHost("h1", [bot("b1")]);
+  stop = start();
+  bots.replaceHost("h1", [bot("b1")]);
   await settle();
-  assert.equal(desktop.api?.showNotification.mock.calls.length, 0);
-  assert.equal(useBotInbox.getState().unread[botInboxKey("h1", "b1")], 1);
+  assert.equal(desktopApi?.showNotification.mock.calls.length, 0);
+  assert.equal(bots.store.getState().unread[botInboxKey("h1", "b1")], 1);
 });
 
 test("a browser window counts but never claims, so it takes nothing from a desktop", async () => {
-  desktop.api = null;
+  desktopApi = null;
   api.botNotificationSummary.mockResolvedValue({ unread: { b1: 3 } });
-  stop = startBotInbox(WORDS);
-  botCatalog.replaceHost("h1", [bot("b1")]);
+  stop = start();
+  bots.replaceHost("h1", [bot("b1")]);
   await settle();
-  assert.equal(useBotInbox.getState().unread[botInboxKey("h1", "b1")], 3);
+  assert.equal(bots.store.getState().unread[botInboxKey("h1", "b1")], 3);
   assert.equal(api.deliverBotNotifications.mock.calls.length, 0);
 });
 
@@ -242,22 +229,21 @@ test("a change heard while a Host is being read reads it again after", async () 
   api.botNotificationSummary
     .mockReturnValueOnce(first.promise)
     .mockResolvedValue({ unread: { b1: 5 } });
-  stop = startBotInbox(WORDS);
-  botCatalog.replaceHost("h1", [bot("b1")]);
+  stop = start();
+  bots.replaceHost("h1", [bot("b1")]);
   await settle();
-  useBotInbox.getState().changed("h1", "b1");
-  useBotInbox.getState().hostReset("h1");
+  bots.inboxChanged("h1", "b1");
+  bots.hostReset("h1");
   await settle();
   assert.equal(api.botNotificationSummary.mock.calls.length, 1);
   first.resolve({ unread: { b1: 1 } });
   await settle();
   await settle();
   assert.equal(api.botNotificationSummary.mock.calls.length, 2);
-  assert.equal(useBotInbox.getState().unread[botInboxKey("h1", "b1")], 5);
+  assert.equal(bots.store.getState().unread[botInboxKey("h1", "b1")], 5);
 });
 
 test("clicking a desktop notification marks that one read; another about the same chat marks nothing", async () => {
-  // Claimed once: the Host gives nothing again.
   api.deliverBotNotifications.mockResolvedValueOnce({
     notifications: [
       notification({ chatId: "c1" }),
@@ -265,35 +251,117 @@ test("clicking a desktop notification marks that one read; another about the sam
       notification({ chatId: null }),
     ],
   });
-  stop = startBotInbox(WORDS);
-  botCatalog.replaceHost("h1", [bot("b1")]);
+  stop = start();
+  bots.replaceHost("h1", [bot("b1")]);
   await settle();
-  // One without a chat carries no chatId (clicking it opens the Bot's activity).
   assert.deepEqual(
-    desktop.api?.showNotification.mock.calls.map(([payload]) => payload.chatId),
+    desktopApi?.showNotification.mock.calls.map(([payload]) => payload.chatId),
     ["c1", "c1", ""],
   );
-  desktop.click?.({ chatId: "c1", tag: "bot-notification:n2" });
+
+  const click = (payload: { chatId: string; tag?: string }) =>
+    handleBotNotificationClick(payload, {
+      api: api as never,
+      bots,
+      chats: () => [{ id: "c1", projectId: "b1-p" }],
+      openBotChat: (target, chatId) => opened.push({ bot: target, chatId }),
+      shownByTag,
+    });
+
+  assert.equal(click({ chatId: "c1", tag: "bot-notification:n2" }), true);
   await settle();
   assert.deepEqual(api.readBotNotifications.mock.calls, [
     [{ botId: "b1", ids: ["n2"] }, { hostId: "h1" }],
   ]);
-  // Its own change: the window reads the Host again.
-  assert.equal(useBotInbox.getState().hostVersions.h1, 1);
-  // A turn's notification about the same chat, or one clicked twice.
-  desktop.click?.({ chatId: "c1" });
-  desktop.click?.({ chatId: "c1", tag: "bot-notification:n2" });
+  assert.equal(bots.store.getState().inboxHostVersions.h1, 1);
+
+  assert.equal(click({ chatId: "c1" }), true);
+  assert.equal(click({ chatId: "c1", tag: "bot-notification:n2" }), true);
   await settle();
   assert.equal(api.readBotNotifications.mock.calls.length, 1);
-  // The watcher restarting (a new language) still knows what it showed.
-  stop?.();
-  stop = startBotInbox(WORDS);
-  desktop.click?.({ chatId: "c1", tag: "bot-notification:n1" });
+
+  // Ordinary chat clicks are not handled by the Bot click handler.
+  assert.equal(click({ chatId: "ordinary-chat" }), false);
+
+  // A remembered tag for a Bot no longer known still marks it read and returns
+  // false so the activity dispatcher can fall through to ordinary chat reveal.
+  shownByTag.set("bot-notification:orphan", {
+    botId: "removed-bot",
+    chatId: "c-orphan",
+    hostId: "h1",
+    id: "orphan",
+  });
+  assert.equal(
+    click({ chatId: "c-orphan", tag: "bot-notification:orphan" }),
+    false,
+  );
   await settle();
   assert.deepEqual(api.readBotNotifications.mock.calls[1], [
+    { botId: "removed-bot", ids: ["orphan"] },
+    { hostId: "h1" },
+  ]);
+
+  // Restarting the watcher keeps remembered tags intact.
+  stop?.();
+  stop = start();
+  assert.equal(click({ chatId: "c1", tag: "bot-notification:n1" }), true);
+  await settle();
+  assert.deepEqual(api.readBotNotifications.mock.calls[2], [
     { botId: "b1", ids: ["n1"] },
     { hostId: "h1" },
   ]);
+});
+
+test("forgetting and re-adding a Host re-reads its inbox, and an in-flight read never revives forgotten state", async () => {
+  const firstRead = Promise.withResolvers<{
+    runChatIds?: string[];
+    unread: Record<string, number>;
+  }>();
+  api.botNotificationSummary
+    .mockReturnValueOnce(firstRead.promise)
+    .mockResolvedValueOnce({ runChatIds: ["rc2"], unread: { b1: 4 } });
+
+  stop = start();
+  bots.replaceHost("h1", [bot("b1")]);
+  await settle();
+  assert.equal(api.botNotificationSummary.mock.calls.length, 1);
+
+  // Forget the Host while the first summary read is still in flight.
+  bots.forgetHost("h1");
+  firstRead.resolve({ runChatIds: ["rc1"], unread: { b1: 9 } });
+  await settle();
+
+  // Stale in-flight summary must not resurrect unread counts or run chats.
+  assert.deepEqual(bots.store.getState().unread, {});
+  assert.equal(bots.isBotRunChat("rc1"), false);
+
+  // Re-adding the same Host with the same Bot reads fresh and populates state.
+  bots.replaceHost("h1", [bot("b1")]);
+  await settle();
+  assert.equal(api.botNotificationSummary.mock.calls.length, 2);
+  assert.equal(bots.store.getState().unread[botInboxKey("h1", "b1")], 4);
+  assert.equal(bots.isBotRunChat("rc2"), true);
+});
+
+test("showBotChat reveals a live Bot chat in one atomic revealChat('bot') call", async () => {
+  const revealChat = vi.fn(async () => true);
+  const showBot = vi.fn(async () => true);
+  const fakeStore = {
+    getState: () =>
+      ({
+        chats: [{ deletedAt: null, id: "c1", projectId: "b1-p" }],
+        revealChat,
+        showBot,
+      }) as never,
+  };
+
+  assert.equal(await showBotChat("b1-p", "c1", fakeStore), "shown");
+  assert.deepEqual(revealChat.mock.calls, [["c1", "bot"]]);
+  assert.equal(showBot.mock.calls.length, 0);
+
+  // Missing chat falls back to showBot (for unloaded hosts), returning "gone".
+  assert.equal(await showBotChat("b1-p", "missing", fakeStore), "gone");
+  assert.deepEqual(showBot.mock.calls, [["b1-p"]]);
 });
 
 test("a Host that cannot be read is read again later, waiting longer each time", async () => {
@@ -303,8 +371,8 @@ test("a Host that cannot be read is read again later, waiting longer each time",
       .mockRejectedValueOnce(new Error("Away."))
       .mockRejectedValueOnce(new Error("Away."))
       .mockResolvedValue({ runChatIds: [], unread: { b1: 1 } });
-    stop = startBotInbox(WORDS);
-    botCatalog.replaceHost("h1", [bot("b1")]);
+    stop = start();
+    bots.replaceHost("h1", [bot("b1")]);
     await vi.advanceTimersByTimeAsync(0);
     assert.equal(api.botNotificationSummary.mock.calls.length, 1);
     await vi.advanceTimersByTimeAsync(5_000);
@@ -313,30 +381,27 @@ test("a Host that cannot be read is read again later, waiting longer each time",
     assert.equal(api.botNotificationSummary.mock.calls.length, 2);
     await vi.advanceTimersByTimeAsync(5_000);
     assert.equal(api.botNotificationSummary.mock.calls.length, 3);
-    assert.equal(useBotInbox.getState().unread[botInboxKey("h1", "b1")], 1);
+    assert.equal(bots.store.getState().unread[botInboxKey("h1", "b1")], 1);
   } finally {
     vi.useRealTimers();
   }
 });
 
 test("a Host's counts replace only its own, and a reset re-reads its inboxes", () => {
-  const { hostReset, setSummary } = useBotInbox.getState();
-  setSummary("h1", { unread: { b1: 2, b2: 0 } });
-  setSummary("h2", { unread: { b1: 1 } });
-  setSummary("h1", { unread: { b3: 4 } });
-  assert.deepEqual(useBotInbox.getState().unread, {
+  bots.setInboxSummary("h1", { unread: { b1: 2, b2: 0 } });
+  bots.setInboxSummary("h2", { unread: { b1: 1 } });
+  bots.setInboxSummary("h1", { unread: { b3: 4 } });
+  assert.deepEqual(bots.store.getState().unread, {
     [botInboxKey("h1", "b3")]: 4,
     [botInboxKey("h2", "b1")]: 1,
   });
-  // An inbox panel follows its Bot's version and its Host's resets, so
-  // one open for a Bot that never changed is read again too.
   const version = (hostId: string) =>
-    botInboxVersionOf(useBotInbox.getState(), hostId, "b9");
+    botInboxVersionOf(bots.store.getState(), hostId, "b9");
   const before = { h1: version("h1"), h2: version("h2") };
-  hostReset("h2");
+  bots.hostReset("h2");
   assert.notEqual(version("h2"), before.h2);
   assert.equal(version("h1"), before.h1);
-  assert.equal(useBotInbox.getState().hostVersions.h2, 1);
+  assert.equal(bots.store.getState().inboxHostVersions.h2, 1);
 });
 
 test("a run's notification is put in the window's words", () => {

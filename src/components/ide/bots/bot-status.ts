@@ -16,7 +16,7 @@ import {
 import { type ChatTurn, useChatTurnOutcomes } from "../chat-turn-outcome";
 import { useIdeStore } from "../ide-store";
 import { isHostReady } from "../store/host-reach";
-import type { HostBot } from "./bot-catalog";
+import type { HostBot } from "./bot-store";
 
 export type BotStatus = "away" | "waiting" | "working" | "failed" | "idle";
 

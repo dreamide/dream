@@ -25,7 +25,7 @@ import type {
   SavedHostConnection,
   SshHostConfig,
 } from "@/types/ide";
-import { botCatalog } from "../bots/bot-catalog";
+import { botStore } from "../bots/bot-store";
 import { catalogBaselines } from "./catalog-baselines";
 import { forgetHostCapabilities } from "./host-capabilities";
 import { HostIdentityError } from "./host-catalog-lifecycle";
@@ -52,7 +52,7 @@ import * as workspace from "./workspace-document";
 export const forgetHostRuntime = (hostId: string) => {
   catalogBaselines.forget(hostId);
   forgetHostCapabilities(hostId);
-  botCatalog.forgetHost(hostId);
+  botStore.forgetHost(hostId);
   forgetCatalogEventsClient(hostId);
   terminalClient.forgetHost(hostId);
   forgetHostSocketClient(hostId);

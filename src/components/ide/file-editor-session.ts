@@ -163,6 +163,14 @@ const omit = <T>(record: Readonly<Record<string, T>>, key: string) => {
   return next;
 };
 
+const metadataEqual = (a: FileMetadata | null, b: FileMetadata | null) =>
+  a === b ||
+  (a !== null &&
+    b !== null &&
+    a.lineEnding === b.lineEnding &&
+    a.readOnlyReason === b.readOnlyReason &&
+    a.writable === b.writable);
+
 const createSession = (
   projectId: string,
   deps: FileEditorSessionDependencies,
@@ -203,18 +211,19 @@ const createSession = (
     reads = omit(reads, path);
   };
 
-  const read = (path: string) => {
+  const read = (path: string, { background = false } = {}) => {
     const scope = deps.getProjectScope(projectId);
     if (!scope) return;
     const token = Symbol(path);
     pendingReads.set(path, token);
-    setRead(path, { error: null, metadata: null, status: "loading" });
+    if (!background) {
+      setRead(path, { error: null, metadata: null, status: "loading" });
+    }
 
-    const settle = (apply: () => void) => {
+    const settle = (apply: () => boolean) => {
       if (pendingReads.get(path) !== token) return;
       pendingReads.delete(path);
-      apply();
-      emit();
+      if (apply()) emit();
     };
     deps.api
       .readProjectFile(
@@ -224,6 +233,35 @@ const createSession = (
       .then(
         (payload) =>
           settle(() => {
+            const nextMetadata: FileMetadata = {
+              lineEnding: payload.lineEnding,
+              readOnlyReason: payload.readOnlyReason,
+              writable: payload.writable,
+            };
+            if (background) {
+              const current = buffers[path];
+              // The user started editing while the background refresh was in
+              // flight: keep their draft and disk baseline intact.
+              if (current && current.status !== "clean") return false;
+              const prevBuffers = buffers;
+              reduceBuffers({
+                type: "revalidate",
+                key: path,
+                content: payload.content,
+              });
+              const prevRead = reads[path];
+              const readChanged =
+                prevRead?.status !== "ready" ||
+                !metadataEqual(prevRead.metadata, nextMetadata);
+              if (readChanged) {
+                setRead(path, {
+                  error: null,
+                  metadata: nextMetadata,
+                  status: "ready",
+                });
+              }
+              return buffers !== prevBuffers || readChanged;
+            }
             reduceBuffers({
               type: "load",
               key: path,
@@ -231,22 +269,25 @@ const createSession = (
             });
             setRead(path, {
               error: null,
-              metadata: {
-                lineEnding: payload.lineEnding,
-                readOnlyReason: payload.readOnlyReason,
-                writable: payload.writable,
-              },
+              metadata: nextMetadata,
               status: "ready",
             });
+            return true;
           }),
         (error: unknown) =>
-          settle(() =>
+          settle(() => {
+            if (background) {
+              const current = buffers[path];
+              if (current && current.status !== "clean") return false;
+              reduceBuffers({ type: "invalidate", key: path });
+            }
             setRead(path, {
               error,
               metadata: null,
               status: isPreviewUnavailable(error) ? "unavailable" : "failed",
-            }),
-          ),
+            });
+            return true;
+          }),
       );
   };
 
@@ -406,16 +447,41 @@ const createSession = (
     forgetMissing: (path) => closeTab(path),
 
     refresh: () => {
-      reduceBuffers({ type: "refresh" });
+      const prevBuffers = buffers;
+      const prevReads = reads;
+      const activePath = tabState.activePath;
+      const activeClean =
+        activePath &&
+        !isImageFile(activePath) &&
+        buffers[activePath]?.status === "clean"
+          ? activePath
+          : null;
+      const keptActive = activeClean ? buffers[activeClean] : null;
+      const hadOtherClean = Object.entries(prevBuffers).some(
+        ([path, buffer]) => path !== activeClean && buffer.status === "clean",
+      );
+      if (hadOtherClean) {
+        reduceBuffers({ type: "refresh" });
+        if (activeClean && keptActive) {
+          // Keep the active clean buffer visible while re-reading in the
+          // background so the editor does not unmount or flash a spinner.
+          buffers = { ...buffers, [activeClean]: keptActive };
+        }
+      }
       // A read under way may have started before the change; read again.
       for (const [path, entry] of Object.entries(reads)) {
+        if (path === activeClean && entry.status === "ready") continue;
         if (!buffers[path] || entry.status !== "ready") {
           pendingReads.delete(path);
           reads = omit(reads, path);
         }
       }
-      readActive();
-      emit();
+      if (activeClean) {
+        read(activeClean, { background: true });
+      } else {
+        readActive();
+      }
+      if (buffers !== prevBuffers || reads !== prevReads) emit();
     },
   };
   return session;

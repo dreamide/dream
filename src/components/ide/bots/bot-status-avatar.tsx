@@ -5,8 +5,8 @@ import { Spinner } from "@/components/ui/spinner";
 import { StatusDot } from "@/components/ui/status-dot";
 import { cn } from "@/lib/utils";
 import { BotAvatar } from "./bot-avatar";
-import type { HostBot } from "./bot-catalog";
 import type { BotStatus } from "./bot-status";
+import type { HostBot } from "./bot-store";
 
 /** The status's label, for tooltips and row descriptions. */
 export const useBotStatusLabel = () => {

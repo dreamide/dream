@@ -13,7 +13,7 @@ import type {
 } from "@/types/ide";
 import { useIdeStore } from "../ide-store";
 import type { IdeState } from "../store/ide-store-types";
-import { botCatalog } from "./bot-catalog";
+import { botStore } from "./bot-store";
 
 export interface BotFields {
   name: string;
@@ -38,11 +38,11 @@ type BotStore = Pick<
 
 export const createBotActions = ({
   api = apiClient,
-  catalog = botCatalog,
+  catalog = botStore,
   store = () => useIdeStore.getState(),
 }: {
   api?: BotApi;
-  catalog?: Pick<typeof botCatalog, "apply">;
+  catalog?: Pick<typeof botStore, "apply">;
   store?: () => BotStore;
 } = {}) => {
   /** The Host's catalog, reloaded for what a Bot write changed there. */

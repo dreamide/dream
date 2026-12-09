@@ -15,7 +15,7 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { getApiErrorMessage } from "@/lib/api-client";
 import { botActions } from "./bot-actions";
-import type { HostBot } from "./bot-catalog";
+import type { HostBot } from "./bot-store";
 
 export const BotDeleteDialog = ({
   bot,

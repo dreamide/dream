@@ -28,7 +28,7 @@ import { getUsageReasoningTokens } from "@/lib/ai-usage";
 import { getModelContextWindow } from "@/lib/models";
 import type { ChatConfig, ProjectConfig } from "@/types/ide";
 import { BotAvatar } from "./bots/bot-avatar";
-import { useBotOfProject } from "./bots/bot-catalog";
+import { useBotOfProject } from "./bots/bot-store";
 import {
   CHAT_CONTENT_BOTTOM_PADDING_PX,
   ChatMessage,

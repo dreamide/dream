@@ -15,7 +15,7 @@
 
 import type { AgentTurnEnding } from "@dream/protocol/agent-turn-contract.js";
 import { LOCAL_HOST_ID } from "@/lib/host-routing";
-import { botCatalog } from "../bots/bot-catalog";
+import { botStore } from "../bots/bot-store";
 import { chatTurnOutcomes } from "../chat-turn-outcome";
 import { catalogBaselines } from "./catalog-baselines";
 import { createHostCatalogLifecycle } from "./host-catalog-lifecycle";
@@ -109,7 +109,7 @@ export const createCatalogActions = (
     catalog: Parameters<typeof replaceHostActivity>[2] & { bots?: unknown },
   ) => {
     set((state) => replaceHostActivity(state, hostId, catalog));
-    botCatalog.replaceHost(hostId, catalog.bots);
+    botStore.replaceHost(hostId, catalog.bots);
   };
 
   /**

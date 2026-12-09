@@ -28,20 +28,22 @@ import { formatLastActiveTime } from "../activity-time";
 import { useProjectActivity } from "../header/use-project-activity";
 import { useIdeStore } from "../ide-store";
 import { SIDEBAR_COLUMN_CLASS_NAME } from "../workspace/constants";
-import { type HostBot, useBots } from "./bot-catalog";
 import { BotDeleteDialog } from "./bot-delete-dialog";
-import { showCreateBotDialog, showEditBotDialog } from "./bot-dialog-state";
-import {
-  botInboxKey,
-  markBotNotificationsRead,
-  useBotInbox,
-} from "./bot-inbox";
+import { markBotNotificationsRead } from "./bot-inbox";
 import { useBotStatuses } from "./bot-status";
 import {
   BotStatusAvatar,
   BotStatusIndicator,
   useBotStatusLabel,
 } from "./bot-status-avatar";
+import {
+  botInboxKey,
+  type HostBot,
+  showCreateBotDialog,
+  showEditBotDialog,
+  useBots,
+  useBotUnreadMap,
+} from "./bot-store";
 
 /** The current instant, renewed each minute for relative times. */
 const useMinuteClock = () => {
@@ -163,7 +165,7 @@ const BotsSidebarImpl = ({ project, shown }: BotsSidebarProps) => {
   );
   const statuses = useBotStatuses(bots);
   const statusLabel = useBotStatusLabel();
-  const unread = useBotInbox((state) => state.unread);
+  const unread = useBotUnreadMap();
   // Bots whose chat finished a turn the user has not seen, as the view
   // switcher's Bots dot counts them.
   const { completed: finishedProjectIds } = useProjectActivity();

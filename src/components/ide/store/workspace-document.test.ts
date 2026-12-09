@@ -1449,6 +1449,27 @@ test("a Bot's chats are not the Chats tab's, and revealing one shows the Bot", (
   assert.ok(
     revealed.doc.projects.some((project) => project.id === chat.projectId),
   );
+
+  // "bot" intent opens a closed Bot project and focuses its live chat in one
+  // document transition, while refusing non-bot chats and deleted chats.
+  assert.ok(chat.chatId);
+  assert.equal(workspace.chatDestination(doc, chat.chatId, "bot"), null);
+  const botTarget = workspace.chatDestination(doc, annChat.id, "bot");
+  assert.ok(botTarget);
+  const revealedBot = workspace.revealChat(doc, SETTINGS, botTarget);
+  assertInvariant(revealedBot.doc);
+  assert.equal(revealedBot.doc.activeProjectId, annId);
+  assert.equal(
+    revealedBot.doc.projects.find((p) => p.id === annId)?.ui.activeChatId,
+    annChat.id,
+  );
+  const withDeleted = {
+    ...doc,
+    chats: doc.chats.map((c) =>
+      c.id === annChat.id ? { ...c, deletedAt: "2026-12-01T00:00:00.000Z" } : c,
+    ),
+  };
+  assert.equal(workspace.chatDestination(withDeleted, annChat.id, "bot"), null);
 });
 
 test("a Bot whose chats are all gone keeps its Project with a fresh chat", () => {

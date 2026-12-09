@@ -21,6 +21,7 @@ export const serializeEditorContent = (
 
 export type FileBufferAction =
   | { type: "load"; key: string; content: string }
+  | { type: "revalidate"; key: string; content: string }
   | { type: "edit"; key: string; content: string }
   | { type: "save-start"; key: string }
   | { type: "save-success"; key: string; content: string }
@@ -41,6 +42,33 @@ export const fileBuffersReducer = (
   switch (action.type) {
     case "load": {
       if (state[action.key]) {
+        return state;
+      }
+
+      return {
+        ...state,
+        [action.key]: {
+          diskContent: action.content,
+          draftContent: action.content,
+          status: "clean",
+          error: null,
+        },
+      };
+    }
+    case "revalidate": {
+      const buffer = state[action.key];
+      if (!buffer) {
+        return {
+          ...state,
+          [action.key]: {
+            diskContent: action.content,
+            draftContent: action.content,
+            status: "clean",
+            error: null,
+          },
+        };
+      }
+      if (buffer.status !== "clean" || buffer.diskContent === action.content) {
         return state;
       }
 

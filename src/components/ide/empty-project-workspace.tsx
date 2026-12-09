@@ -39,7 +39,7 @@ import { SearchInput } from "@/components/ui/search-input";
 import { getClientPlatform } from "@/lib/connections/platform";
 import { getConnectedProviders } from "@/lib/ide-defaults";
 import type { ProjectConfig } from "@/types/ide";
-import { useBots } from "./bots/bot-catalog";
+import { useBots } from "./bots/bot-store";
 import { useOpenBots } from "./bots/bots-view";
 import { ProjectTabIcon } from "./header/project-tab-icon";
 import { useIdeStore } from "./ide-store";

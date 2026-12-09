@@ -9,7 +9,7 @@ import { useCallback } from "react";
 import { toast } from "sonner";
 import type { BotPanelView } from "@/types/ide";
 import { useIdeStore } from "../ide-store";
-import { botCatalog } from "./bot-catalog";
+import { botStore } from "./bot-store";
 
 export const BOT_PANEL_VIEWS: readonly BotPanelView[] = [
   "botActivity",
@@ -27,9 +27,7 @@ export const showBotPanel = async (
   botId: string,
   view: BotPanelView = "botActivity",
 ): Promise<boolean> => {
-  const bot = botCatalog
-    .all()
-    .find((item) => item.hostId === hostId && item.id === botId);
+  const bot = botStore.byId(hostId, botId);
   if (!bot) return false;
   const store = useIdeStore.getState();
   if (!(await store.showBot(bot.projectId))) return false;

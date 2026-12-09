@@ -291,16 +291,23 @@ one timeline; `bots/bot-activity.tsx`), schedules and memory; its settings
 open in the Bot modal (`bots/bot-dialog.tsx`) from the Bot header, Edit or
 double-clicking the Bot. Whatever opens a Bot panel (the right rail, a
 notification) shows the Bot first, on the view asked for. Menus hold actions
-only. The renderer's Bots, per Host, are in
-`src/components/ide/bots/bot-catalog.ts`.
+only. The renderer's Bots, inbox state, schedule/run invalidations, and Bot dialog
+target live together per Host in `src/components/ide/bots/bot-store.ts` (so
+forgetting a Host drops all of them atomically). Opening an already-loaded
+Bot chat routes through `revealChat(chatId, "bot")` in a single navigation
+visit (falling back to reaching the Bot's Host via `showBot` first when
+unloaded), and desktop notification clicks dispatch from one listener in
+`src/components/ide/activity-notifications.ts`.
 
 **Bot memory** is the Markdown under the bot home's `memory/`
 (`packages/host/src/host/bot-memory.js`): an index, `MEMORY.md`, and topic files the
 Bot maintains through its memory tools (`memory_list`, `memory_read`,
 `memory_write`, `memory_delete`), which keep `MEMORY.md` updated automatically.
-Its Memory tab (`bots/bot-memory-panel.tsx`) reads them as the Project's
-files and edits one in place; a save is refused when the Bot changed the
-file since it was opened. The
+Its Memory tab (`bots/bot-memory-panel.tsx`) backs editing with a dedicated
+`FileEditorSession` (`botMemoryEditorSessions` in `src/components/ide/ide-store.ts`),
+isolated from the Files panel's tabs, so unsaved drafts survive closing or
+switching the Memory panel and share background revalidation and conflict/reload
+handling with Files. The
 **Bot context** (`packages/host/src/host/bot-context.js`) is its instructions, the
 index (at most 8 KiB) and the rules for keeping memory, put in front of a
 turn whose Provider session may not have it; the session keeps the

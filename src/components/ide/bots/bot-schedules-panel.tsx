@@ -51,7 +51,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { apiClient, getApiErrorMessage } from "@/lib/api-client";
 import type { BotSchedule } from "@/types/ide";
 import { AppShellPlaceholder } from "../ide-helpers";
-import type { HostBot } from "./bot-catalog";
 import { BotPanelHeaderActions } from "./bot-panel-frame";
 import {
   changedFields,
@@ -62,10 +61,7 @@ import {
   readPreset,
   timingOf,
 } from "./bot-schedule-draft";
-import {
-  useBotSchedulesState,
-  useBotSchedulesVersion,
-} from "./bot-schedules-state";
+import { botStore, type HostBot, useBotSchedulesVersion } from "./bot-store";
 
 const PROMPT_MAX_CHARS = 20_000;
 const PREVIEW_COUNT = 5;
@@ -212,7 +208,7 @@ export const BotSchedulesTab = ({
               onCancel={() => setEditing(null)}
               onSaved={() => {
                 setEditing(null);
-                useBotSchedulesState.getState().changed(bot.hostId, bot.id);
+                botStore.schedulesChanged(bot.hostId, bot.id);
               }}
               schedule={editing === "new" ? null : editing}
             />
@@ -268,7 +264,7 @@ const SchedulesView = ({
 
   // This window's own changes come back as echoes it skips: it says so
   // itself, for this list and for whatever else follows the Bot's schedules.
-  const refresh = () => useBotSchedulesState.getState().changed(hostId, botId);
+  const refresh = () => botStore.schedulesChanged(hostId, botId);
 
   const setEnabled = async (schedule: BotSchedule, enabled: boolean) => {
     setBusyId(schedule.id);
