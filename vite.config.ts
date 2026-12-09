@@ -27,6 +27,17 @@ export default defineConfig({
         changeOrigin: true,
         // The terminal socket (/api/terminal-socket) is a WebSocket.
         ws: true,
+        // An answer the API cuts short (a chat stream its own proxy dropped)
+        // is cut short for the window too, as the packaged app's proxy does
+        // (electron/renderer-server.js): its reader fails and reconnects
+        // instead of waiting forever on a body that will never end.
+        configure: (proxy) => {
+          proxy.on("proxyRes", (proxyRes, _request, response) => {
+            proxyRes.on("close", () => {
+              if (!proxyRes.complete) response.destroy();
+            });
+          });
+        },
       },
     },
   },

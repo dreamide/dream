@@ -8,6 +8,7 @@
 // forwarded ticket route, so H checks it.
 
 import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
+import { Agent } from "undici";
 import WebSocket from "ws";
 import { registerRoute } from "./shared/register-route.js";
 import { API_SESSION_TOKEN_HEADER } from "./shared/session-token.js";
@@ -77,6 +78,14 @@ export function registerHostProxyRoutes(
   });
 }
 
+// A forwarded stream may say nothing for as long as its turn does (an agent
+// waiting on a background task). fetch's default gives up on a body that is
+// silent for five minutes, which would cut a running turn's stream; here the
+// client decides how long to wait.
+const forwardDispatcher = new Agent({ bodyTimeout: 0 });
+const forwardFetch = (input, init) =>
+  fetch(input, { ...init, dispatcher: forwardDispatcher });
+
 const MAX_PENDING_WS_MESSAGES = 256;
 const MAX_PENDING_WS_BYTES = 1_048_576;
 
@@ -94,7 +103,7 @@ export function registerEndpointProxyRoutes(
     resolveEndpoint,
     onEndpointError,
     upgradeWebSocket,
-    fetchImpl = (...args) => fetch(...args),
+    fetchImpl = forwardFetch,
   },
 ) {
   if (upgradeWebSocket) {
