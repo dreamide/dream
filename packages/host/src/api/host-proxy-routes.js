@@ -116,7 +116,11 @@ export function registerEndpointProxyRoutes(
         return {
           onOpen: (_event, ws) => {
             if (typeof endpoint.openSocket === "function") {
-              const tunneled = endpoint.openSocket(HOST_ROUTES.hostSocket.path);
+              const ticket = c.req.query("ticket");
+              const socketPath = ticket
+                ? `${HOST_ROUTES.hostSocket.path}?ticket=${encodeURIComponent(ticket)}`
+                : HOST_ROUTES.hostSocket.path;
+              const tunneled = endpoint.openSocket(socketPath);
               remote = tunneled;
               tunneled.onopen = () => {
                 pendingBytes = 0;

@@ -19,6 +19,7 @@ import { LOCAL_HOST_ID } from "../host-routing";
 import { forgetHostSocketClient } from "../host-socket";
 import { hostFetch } from "./host-endpoint";
 import { getClientPlatform } from "./platform";
+import { webRelay } from "./relay-web";
 import { connectionSupervisor } from "./runtime";
 
 /**
@@ -33,16 +34,25 @@ export const forgetHomeConnection = async (): Promise<boolean> => {
     throw new Error("Only a browser client signs out of its home host.");
   }
   let confirmed = false;
-  try {
-    const { method, path } = HOST_ROUTES.remoteSessionEnd;
-    const response = await hostFetch(LOCAL_HOST_ID, path, {
-      body: "{}",
-      headers: { "Content-Type": "application/json" },
-      method,
-    });
-    confirmed = response.ok;
-  } catch {
-    // Unreachable: cleared locally all the same.
+  if (platform.webMode === "relay") {
+    try {
+      await webRelay.lock();
+      confirmed = true;
+    } catch {
+      // Unreachable: cleared locally all the same.
+    }
+  } else {
+    try {
+      const { method, path } = HOST_ROUTES.remoteSessionEnd;
+      const response = await hostFetch(LOCAL_HOST_ID, path, {
+        body: "{}",
+        headers: { "Content-Type": "application/json" },
+        method,
+      });
+      confirmed = response.ok;
+    } catch {
+      // Unreachable: cleared locally all the same.
+    }
   }
   forgetHostSocketClient(LOCAL_HOST_ID);
   await platform.workspace.clear();

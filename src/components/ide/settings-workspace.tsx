@@ -54,7 +54,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { APP_LOCALES, type AppLocale, LOCALE_LABELS } from "@/i18n/config";
 import { forgetHomeConnection } from "@/lib/connections/forget";
 import { getClientPlatform } from "@/lib/connections/platform";
-import { isWebRelayMode, webRelay } from "@/lib/connections/relay-web";
+import { webRelay } from "@/lib/connections/relay-web";
 import { getModelOptionsForProvider } from "@/lib/ide-defaults";
 import { terminalClient } from "@/lib/terminal-client";
 import { ACCENT_COLORS, BASE_COLORS, useUiStore } from "@/lib/ui-store";
@@ -588,9 +588,10 @@ export const SettingsWorkspace = () => {
                 disabled={signingOut}
                 onClick={() => {
                   setSigningOut(true);
-                  const signOut = isWebRelayMode()
-                    ? webRelay.lock()
-                    : forgetHomeConnection();
+                  const signOut =
+                    platform.webMode === "relay"
+                      ? webRelay.lock()
+                      : forgetHomeConnection();
                   void signOut
                     .then(() => window.location.replace("/"))
                     .catch(() => setSigningOut(false));
@@ -599,7 +600,7 @@ export const SettingsWorkspace = () => {
                 type="button"
                 variant="outline"
               >
-                {isWebRelayMode()
+                {platform.webMode === "relay"
                   ? remoteT("relayLockAction")
                   : remoteT("signOut")}
               </Button>

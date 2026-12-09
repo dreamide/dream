@@ -12,6 +12,7 @@
 //      the host's descriptor). No HTTP or WS work starts until mutual verification
 //      succeeds.
 
+import { hostProtocolProblem, refused } from "./host-verification.js";
 import {
   buildHandshakeTranscript,
   decodeMuxPacket,
@@ -225,7 +226,10 @@ export function createRelayClientSession({
       throw new Error("Unexpected hello_ack frame.");
     }
     if (frame.v !== RELAY_E2EE_VERSION) {
-      throw new Error(`Unsupported relay encryption version: ${frame.v}`);
+      throw refused(
+        "protocol",
+        `Unsupported relay encryption version: ${frame.v}`,
+      );
     }
     const { hostId, hostPublicKey, hostPub, hostNonce, sig } = frame;
     if (
@@ -238,18 +242,25 @@ export function createRelayClientSession({
       throw new Error("Malformed host handshake response.");
     }
     if (hostId !== machineId) {
-      throw new Error("Host identity does not match requested machine.");
+      throw refused(
+        "identity",
+        "Host identity does not match requested machine.",
+      );
     }
     const computedFingerprint = await fingerprintPublicKey(hostPublicKey);
     if (expectedIdentity) {
       if (expectedIdentity.hostId && expectedIdentity.hostId !== hostId) {
-        throw new Error("Connected host ID does not match pinned host.");
+        throw refused(
+          "identity",
+          "Connected host ID does not match pinned host.",
+        );
       }
       if (
         expectedIdentity.publicKey &&
         expectedIdentity.publicKey !== hostPublicKey
       ) {
-        throw new Error(
+        throw refused(
+          "identity",
           "Connected host public key does not match pinned host.",
         );
       }
@@ -257,7 +268,8 @@ export function createRelayClientSession({
         expectedIdentity.fingerprint &&
         expectedIdentity.fingerprint !== computedFingerprint
       ) {
-        throw new Error(
+        throw refused(
+          "identity",
           "Connected host fingerprint does not match pinned host.",
         );
       }
@@ -272,7 +284,8 @@ export function createRelayClientSession({
     });
     const signatureValid = await verifyEd25519(hostPublicKey, sig, transcript);
     if (!signatureValid) {
-      throw new Error(
+      throw refused(
+        "identity",
         "Host identity signature verification failed. Connection refused.",
       );
     }
@@ -309,13 +322,18 @@ export function createRelayClientSession({
           throw new Error("Received ready before handshake completed.");
         }
         clearTimeout(handshakeTimer);
+        const hostProtocolVersion =
+          typeof meta.hostProtocolVersion === "number"
+            ? meta.hostProtocolVersion
+            : 1;
+        const protocolProblem = hostProtocolProblem(hostProtocolVersion);
+        if (protocolProblem) {
+          throw refused("protocol", protocolProblem);
+        }
         hostDescriptor = {
           ...hostDescriptor,
           version: typeof meta.version === "string" ? meta.version : null,
-          hostProtocolVersion:
-            typeof meta.hostProtocolVersion === "number"
-              ? meta.hostProtocolVersion
-              : 1,
+          hostProtocolVersion,
           capabilities: Array.isArray(meta.capabilities)
             ? meta.capabilities
             : [],

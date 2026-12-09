@@ -1,9 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RelayMachineInfo } from "@/types/ide";
-
-vi.mock("./platform", () => ({
-  getClientPlatform: () => ({ kind: "web", homeLabel: "relay" }),
-}));
+import { createWebRelay } from "./relay-web";
 
 const MACHINE_1: RelayMachineInfo = {
   id: "host-1",
@@ -30,9 +27,9 @@ const MACHINE_2: RelayMachineInfo = {
 };
 
 class FakeWebSocket {
-  static instances: FakeWebSocket[] = [];
   readyState = 1;
   url: string;
+  sent: string[] = [];
   onopen: (() => void) | null = null;
   onmessage: ((event: { data: string }) => void) | null = null;
   onclose: (() => void) | null = null;
@@ -40,10 +37,11 @@ class FakeWebSocket {
 
   constructor(url: string) {
     this.url = url;
-    FakeWebSocket.instances.push(this);
   }
 
-  send() {}
+  send(data: string) {
+    this.sent.push(data);
+  }
   close() {
     this.readyState = 3;
     this.onclose?.();
@@ -56,220 +54,286 @@ const jsonResponse = (body: unknown, status = 200) =>
     headers: { "content-type": "application/json" },
   });
 
-describe("webRelay browser unlock flow", () => {
-  const originalFetch = globalThis.fetch;
-  const originalWebSocket = globalThis.WebSocket;
-  const originalWindow = globalThis.window;
-
-  let fakeWindow: {
-    location: { origin: string; pathname: string };
-    history: { replaceState: ReturnType<typeof vi.fn> };
-    setTimeout: typeof setTimeout;
-    clearTimeout: typeof clearTimeout;
-  };
-
-  const loadModule = async () => {
-    vi.resetModules();
-    return import("./relay-web");
-  };
-
-  beforeEach(() => {
-    FakeWebSocket.instances = [];
-    fakeWindow = {
-      location: { origin: "https://relay.example.com", pathname: "/" },
-      history: {
-        replaceState: vi.fn((_state, _title, nextPath: string) => {
-          fakeWindow.location.pathname = nextPath;
-        }),
-      },
-      setTimeout: ((...args: Parameters<typeof setTimeout>) =>
-        globalThis.setTimeout(...args)) as typeof setTimeout,
-      clearTimeout: ((...args: Parameters<typeof clearTimeout>) =>
-        globalThis.clearTimeout(...args)) as typeof clearTimeout,
-    };
-    Object.defineProperty(globalThis, "window", {
-      value: fakeWindow,
-      configurable: true,
-      writable: true,
-    });
-    Object.defineProperty(globalThis, "WebSocket", {
-      value: FakeWebSocket,
-      configurable: true,
-      writable: true,
-    });
+const makeHarness = ({
+  pathname = "/",
+  fetchImpl,
+  onTunnelClosed,
+  onMachineIdentityChanged,
+}: {
+  pathname?: string;
+  fetchImpl: typeof fetch;
+  onTunnelClosed?: (hostId: string, error?: Error) => void;
+  onMachineIdentityChanged?: (hostId: string) => void;
+}) => {
+  const loc = { origin: "https://relay.example.com", pathname };
+  const sockets: FakeWebSocket[] = [];
+  const relay = createWebRelay({
+    isWeb: () => true,
+    fetchImpl,
+    WebSocketImpl: (url) => {
+      const ws = new FakeWebSocket(url);
+      sockets.push(ws);
+      return ws as unknown as WebSocket;
+    },
+    getLocation: () => loc,
+    replacePath: (nextPath) => {
+      loc.pathname = nextPath;
+    },
+    onMachineIdentityChanged,
+    onTunnelClosed,
   });
+  return { loc, relay, sockets };
+};
 
+describe("createWebRelay browser unlock & tunnel adapter", () => {
   afterEach(() => {
     vi.useRealTimers();
-    globalThis.fetch = originalFetch;
-    Object.defineProperty(globalThis, "WebSocket", {
-      value: originalWebSocket,
-      configurable: true,
-      writable: true,
-    });
-    Object.defineProperty(globalThis, "window", {
-      value: originalWindow,
-      configurable: true,
-      writable: true,
-    });
   });
 
   it("boots into locked state when unauthenticated and surfaces 5xx relay outages", async () => {
-    const { isWebRelayMode, webRelay } = await loadModule();
-    globalThis.fetch = vi.fn(async (url: string | URL | Request) => {
-      if (String(url) === "/relay/auth/status") {
-        return jsonResponse({ authenticated: false });
-      }
-      throw new Error(`Unexpected fetch: ${String(url)}`);
-    }) as typeof fetch;
+    const { relay, sockets } = makeHarness({
+      fetchImpl: vi.fn(async (url: string | URL | Request) => {
+        if (String(url) === "/relay/auth/status") {
+          return jsonResponse({ authenticated: false });
+        }
+        throw new Error(`Unexpected fetch: ${String(url)}`);
+      }) as typeof fetch,
+    });
 
-    await webRelay.bootstrap();
+    await relay.bootstrap();
 
-    expect(webRelay.getSnapshot()).toEqual({
+    expect(relay.getSnapshot()).toEqual({
       phase: "locked",
       machines: [],
       selectedMachineId: null,
       error: null,
     });
-    expect(isWebRelayMode()).toBe(false);
-    expect(FakeWebSocket.instances).toHaveLength(0);
+    expect(relay.isUnlocked()).toBe(false);
+    expect(sockets).toHaveLength(0);
 
-    const mod2 = await loadModule();
-    globalThis.fetch = vi.fn(async () =>
-      jsonResponse({ error: "Bad gateway" }, 502),
-    ) as typeof fetch;
-    await mod2.webRelay.bootstrap();
-    expect(mod2.webRelay.getSnapshot().phase).toBe("locked");
-    expect(mod2.webRelay.getSnapshot().error).toContain("502");
+    const outage = makeHarness({
+      fetchImpl: vi.fn(async () =>
+        jsonResponse({ error: "Bad gateway" }, 502),
+      ) as typeof fetch,
+    });
+    await outage.relay.bootstrap();
+    expect(outage.relay.getSnapshot().phase).toBe("locked");
+    expect(outage.relay.getSnapshot().error).toContain("502");
   });
 
   it("preserves /m/:machineId deep links when unlocking and locks cleanly", async () => {
-    fakeWindow.location.pathname = "/m/host-2";
-    const { isWebRelayMode, webRelay, webRelayFetch } = await loadModule();
     const lockCalls: string[] = [];
-
-    globalThis.fetch = vi.fn(
-      async (url: string | URL | Request, init?: RequestInit) => {
-        const path = String(url);
-        if (path === "/relay/auth/status") {
-          return jsonResponse({ authenticated: false });
-        }
-        if (path === "/relay/auth/unlock") {
-          const parsed = JSON.parse(String(init?.body ?? "{}"));
-          if (parsed.key !== "valid-secret-relay-key-123456") {
-            return jsonResponse({ error: "Invalid API key." }, 401);
+    const { loc, relay, sockets } = makeHarness({
+      pathname: "/m/host-2",
+      fetchImpl: vi.fn(
+        async (url: string | URL | Request, init?: RequestInit) => {
+          const path = String(url);
+          if (path === "/relay/auth/status") {
+            return jsonResponse({ authenticated: false });
           }
-          return jsonResponse({ ok: true });
-        }
-        if (path === "/relay/machines") {
-          return jsonResponse({ machines: [MACHINE_1, MACHINE_2] });
-        }
-        if (path === "/relay/auth/lock") {
-          lockCalls.push(path);
-          return jsonResponse({ ok: true });
-        }
-        throw new Error(`Unexpected fetch: ${path}`);
-      },
-    ) as typeof fetch;
+          if (path === "/relay/auth/unlock") {
+            const parsed = JSON.parse(String(init?.body ?? "{}"));
+            if (parsed.key !== "valid-secret-relay-key-123456") {
+              return jsonResponse({ error: "Invalid API key." }, 401);
+            }
+            return jsonResponse({ ok: true });
+          }
+          if (path === "/relay/machines") {
+            return jsonResponse({ machines: [MACHINE_1, MACHINE_2] });
+          }
+          if (path === "/relay/auth/lock") {
+            lockCalls.push(path);
+            return jsonResponse({ ok: true });
+          }
+          throw new Error(`Unexpected fetch: ${path}`);
+        },
+      ) as typeof fetch,
+    });
 
-    await webRelay.bootstrap();
-    expect(webRelay.getSnapshot().phase).toBe("locked");
+    await relay.bootstrap();
+    expect(relay.getSnapshot().phase).toBe("locked");
 
-    await expect(webRelay.unlock("wrong-key")).rejects.toThrow(
-      "Invalid API key.",
-    );
-    expect(webRelay.getSnapshot().phase).toBe("locked");
+    await expect(relay.unlock("wrong-key")).rejects.toThrow("Invalid API key.");
+    expect(relay.getSnapshot().phase).toBe("locked");
 
-    await webRelay.unlock("valid-secret-relay-key-123456");
-    expect(webRelay.getSnapshot()).toEqual({
+    await relay.unlock("valid-secret-relay-key-123456");
+    expect(relay.getSnapshot()).toEqual({
       phase: "unlocked",
       machines: [MACHINE_1, MACHINE_2],
       selectedMachineId: "host-2",
       error: null,
     });
-    expect(isWebRelayMode()).toBe(true);
-    expect(window.location.pathname).toBe("/m/host-2");
-    expect(FakeWebSocket.instances).toHaveLength(1);
+    expect(relay.isUnlocked()).toBe(true);
+    expect(relay.selectedMachine()?.id).toBe("host-2");
+    expect(loc.pathname).toBe("/m/host-2");
+    expect(sockets).toHaveLength(1);
 
-    await webRelay.lock();
+    await relay.lock();
     expect(lockCalls).toEqual(["/relay/auth/lock"]);
-    expect(webRelay.getSnapshot()).toEqual({
+    expect(relay.getSnapshot()).toEqual({
       phase: "locked",
       machines: [],
       selectedMachineId: null,
       error: null,
     });
-    expect(FakeWebSocket.instances[0]?.readyState).toBe(3);
-    expect(window.location.pathname).toBe("/");
-    await expect(webRelayFetch("host-2", "/api/catalog")).rejects.toThrow(
+    expect(sockets[0]?.readyState).toBe(3);
+    expect(loc.pathname).toBe("/");
+    await expect(relay.fetch("host-2", "/api/catalog")).rejects.toThrow(
       "Relay is locked.",
     );
   });
 
   it("refuses new tunnels while lock() is in flight and surfaces lock POST failure", async () => {
-    const { webRelay, webRelayFetch } = await loadModule();
     let resolveLock!: (res: Response) => void;
+    const { relay } = makeHarness({
+      fetchImpl: vi.fn(async (url: string | URL | Request) => {
+        const path = String(url);
+        if (path === "/relay/auth/status") {
+          return jsonResponse({ authenticated: true });
+        }
+        if (path === "/relay/machines") {
+          return jsonResponse({ machines: [MACHINE_1] });
+        }
+        if (path === "/relay/auth/lock") {
+          return new Promise<Response>((resolve) => {
+            resolveLock = resolve;
+          });
+        }
+        throw new Error(`Unexpected fetch: ${path}`);
+      }) as typeof fetch,
+    });
 
-    globalThis.fetch = vi.fn(async (url: string | URL | Request) => {
-      const path = String(url);
-      if (path === "/relay/auth/status") {
-        return jsonResponse({ authenticated: true });
-      }
-      if (path === "/relay/machines") {
-        return jsonResponse({ machines: [MACHINE_1] });
-      }
-      if (path === "/relay/auth/lock") {
-        return new Promise<Response>((resolve) => {
-          resolveLock = resolve;
-        });
-      }
-      throw new Error(`Unexpected fetch: ${path}`);
-    }) as typeof fetch;
+    await relay.bootstrap();
+    expect(relay.getSnapshot().phase).toBe("unlocked");
 
-    await webRelay.bootstrap();
-    expect(webRelay.getSnapshot().phase).toBe("unlocked");
-
-    const lockPromise = webRelay.lock();
-    // Phase transitions synchronously before the POST resolves.
-    expect(webRelay.getSnapshot().phase).toBe("locked");
-    await expect(webRelayFetch("host-1", "/api/catalog")).rejects.toThrow(
+    const lockPromise = relay.lock();
+    expect(relay.getSnapshot().phase).toBe("locked");
+    await expect(relay.fetch("host-1", "/api/catalog")).rejects.toThrow(
       "Relay is locked.",
     );
 
     resolveLock(jsonResponse({ error: "Server error" }, 500));
     await expect(lockPromise).rejects.toThrow("500");
-    expect(webRelay.getSnapshot().error).toContain("500");
+    expect(relay.getSnapshot().error).toContain("500");
   });
 
   it("locks with a session-expired message when presence reconnect sees 401", async () => {
     vi.useFakeTimers();
-    const { webRelay } = await loadModule();
     let statusCalls = 0;
+    const { relay, sockets } = makeHarness({
+      fetchImpl: vi.fn(async (url: string | URL | Request) => {
+        const path = String(url);
+        if (path === "/relay/auth/status") {
+          statusCalls += 1;
+          return statusCalls === 1
+            ? jsonResponse({ authenticated: true })
+            : jsonResponse({ error: "Unauthorized" }, 401);
+        }
+        if (path === "/relay/machines") {
+          return jsonResponse({ machines: [MACHINE_1] });
+        }
+        throw new Error(`Unexpected fetch: ${path}`);
+      }) as typeof fetch,
+    });
 
-    globalThis.fetch = vi.fn(async (url: string | URL | Request) => {
-      const path = String(url);
-      if (path === "/relay/auth/status") {
-        statusCalls += 1;
-        return statusCalls === 1
-          ? jsonResponse({ authenticated: true })
-          : jsonResponse({ error: "Unauthorized" }, 401);
-      }
-      if (path === "/relay/machines") {
-        return jsonResponse({ machines: [MACHINE_1] });
-      }
-      throw new Error(`Unexpected fetch: ${path}`);
-    }) as typeof fetch;
+    await relay.bootstrap();
+    expect(relay.getSnapshot().phase).toBe("unlocked");
+    expect(sockets).toHaveLength(1);
 
-    await webRelay.bootstrap();
-    expect(webRelay.getSnapshot().phase).toBe("unlocked");
-    expect(FakeWebSocket.instances).toHaveLength(1);
-
-    // Simulate server closing presence WS after session revocation.
-    FakeWebSocket.instances[0]?.close();
+    sockets[0]?.close();
     await vi.advanceTimersByTimeAsync(3_100);
 
-    expect(webRelay.getSnapshot().phase).toBe("locked");
-    expect(webRelay.getSnapshot().error).toBe("Relay session expired.");
-    expect(FakeWebSocket.instances).toHaveLength(1);
+    expect(relay.getSnapshot().phase).toBe("locked");
+    expect(relay.getSnapshot().error).toBe("Relay session expired.");
+    expect(sockets).toHaveLength(1);
+  });
+
+  it("notifies onTunnelClosed when a machine tunnel drops", async () => {
+    const closed: Array<[string, string | undefined]> = [];
+    const { relay, sockets } = makeHarness({
+      onTunnelClosed: (hostId, err) => closed.push([hostId, err?.message]),
+      fetchImpl: vi.fn(async (url: string | URL | Request) => {
+        const path = String(url);
+        if (path === "/relay/auth/status") {
+          return jsonResponse({ authenticated: true });
+        }
+        if (path === "/relay/machines") {
+          return jsonResponse({ machines: [MACHINE_1] });
+        }
+        throw new Error(`Unexpected fetch: ${path}`);
+      }) as typeof fetch,
+    });
+
+    await relay.bootstrap();
+    const sock = relay.openSocket("local", "/api/host-socket", "ticket-123");
+    expect(sock.readyState).toBe(0);
+    // sockets[0] is presence, sockets[1] is the machine tunnel.
+    expect(sockets).toHaveLength(2);
+    expect(sockets[1]?.url).toContain("/relay/ws/client/host-1");
+
+    sockets[1]?.close();
+    expect(closed).toEqual([["local", "Relay connection closed."]]);
+  });
+
+  it("reports phase=unavailable on paired-origin SPA HTML or 404 without locking out", async () => {
+    const htmlOrigin = makeHarness({
+      fetchImpl: vi.fn(
+        async () =>
+          new Response("<!doctype html><html></html>", {
+            headers: { "content-type": "text/html; charset=utf-8" },
+            status: 200,
+          }),
+      ) as typeof fetch,
+    });
+    await htmlOrigin.relay.bootstrap();
+    expect(htmlOrigin.relay.getSnapshot().phase).toBe("unavailable");
+
+    const notFoundOrigin = makeHarness({
+      fetchImpl: vi.fn(
+        async () => new Response("Not Found", { status: 404 }),
+      ) as typeof fetch,
+    });
+    await notFoundOrigin.relay.bootstrap();
+    expect(notFoundOrigin.relay.getSnapshot().phase).toBe("unavailable");
+  });
+
+  it("does not fire onTunnelClosed on intentional lock() and notifies on host key rotation", async () => {
+    const closed: string[] = [];
+    const rotated: string[] = [];
+    const { relay, sockets } = makeHarness({
+      onMachineIdentityChanged: (hostId) => rotated.push(hostId),
+      onTunnelClosed: (hostId) => closed.push(hostId),
+      fetchImpl: vi.fn(async (url: string | URL | Request) => {
+        const path = String(url);
+        if (path === "/relay/auth/status") {
+          return jsonResponse({ authenticated: true });
+        }
+        if (path === "/relay/machines") {
+          return jsonResponse({ machines: [MACHINE_1] });
+        }
+        if (path === "/relay/auth/lock") {
+          return jsonResponse({ ok: true });
+        }
+        throw new Error(`Unexpected fetch: ${path}`);
+      }) as typeof fetch,
+    });
+
+    await relay.bootstrap();
+    relay.openSocket("local", "/api/host-socket", "ticket-1");
+    expect(sockets).toHaveLength(2);
+
+    // Presence delivers a rotated key for the selected machine.
+    sockets[0]?.onmessage?.({
+      data: JSON.stringify({
+        t: "machines",
+        machines: [
+          { ...MACHINE_1, fingerprint: "fp-rotated", publicKey: "pub-rotated" },
+        ],
+      }),
+    });
+    expect(rotated).toEqual(["local"]);
+
+    await relay.lock();
+    expect(closed).toEqual([]);
   });
 });

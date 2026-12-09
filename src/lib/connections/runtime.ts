@@ -8,11 +8,39 @@
 import { LOCAL_HOST_ID } from "../host-routing";
 import { getClientPlatform } from "./platform";
 import { createConnectionRecovery } from "./recovery";
+import {
+  setWebRelayMachineIdentityChangedHandler,
+  setWebRelayTunnelClosedHandler,
+} from "./relay-web";
 import { createConnectionSupervisor, createPageLifecycle } from "./supervisor";
 
 export const connectionSupervisor = createConnectionSupervisor();
 export const connectionRecovery =
   createConnectionRecovery(connectionSupervisor);
+
+setWebRelayMachineIdentityChangedHandler((hostId) => {
+  connectionSupervisor.clear(hostId);
+});
+
+setWebRelayTunnelClosedHandler((hostId, error) => {
+  const refusal = (error as { fatal?: boolean; refusal?: string } | undefined)
+    ?.fatal
+    ? (error as { refusal?: string }).refusal
+    : null;
+  if (refusal) {
+    connectionSupervisor.set(
+      hostId,
+      refusal === "unauthorized" ? "unauthorized" : "incompatible",
+      error?.message ?? null,
+    );
+    return;
+  }
+  connectionSupervisor.report(
+    hostId,
+    "unreachable",
+    error?.message ?? "Relay connection closed.",
+  );
+});
 
 let started = false;
 

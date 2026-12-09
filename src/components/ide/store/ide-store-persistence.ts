@@ -13,6 +13,7 @@ import type { UIMessage } from "ai";
 import { apiClient } from "@/lib/api-client";
 import { getClientPlatform } from "@/lib/connections/platform";
 import { connectionSupervisor } from "@/lib/connections/runtime";
+import type { WorkspaceStorage } from "@/lib/connections/workspace-storage";
 import { LOCAL_HOST_ID } from "@/lib/host-routing";
 import { SHOWN_PROJECT_KINDS } from "@/lib/host-socket";
 import type { PersistedIdeState, PersistedWorkspace } from "@/types/ide";
@@ -81,6 +82,8 @@ export const getLoadedWorkspace = () => loadedWorkspace;
  * save (the load at first): what the next save is compared against.
  */
 let savedWorkspace: WorkspaceRecord | null = null;
+/** The storage that loaded this session's workspace, pinned for its saves. */
+let activeWorkspaceStorage: WorkspaceStorage | null = null;
 
 /** `hostId`'s catalog, raw. */
 export const loadCatalog = (
@@ -201,6 +204,7 @@ const loadOnce = async (): Promise<{
   state: PersistedIdeState;
 }> => {
   const storage = getClientPlatform().workspace;
+  activeWorkspaceStorage = storage;
   {
     const workspace = await withTimeout(
       storage.load(),
@@ -269,11 +273,10 @@ export const savePersistedWorkspace = (
     new Set(hostIds),
   );
   if (!changes) return;
-  void getClientPlatform()
-    .workspace.saveChanges(changes)
-    .catch((error: unknown) => {
-      console.warn("Unable to save the Dream workspace.", error);
-      // Sent again with the next save.
-      restoreUnsent(record, changes, before);
-    });
+  const storage = activeWorkspaceStorage ?? getClientPlatform().workspace;
+  void storage.saveChanges(changes).catch((error: unknown) => {
+    console.warn("Unable to save the Dream workspace.", error);
+    // Sent again with the next save.
+    restoreUnsent(record, changes, before);
+  });
 };

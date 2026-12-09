@@ -33,9 +33,8 @@ import type {
   HostSocketToHost,
 } from "@dream/protocol/types/host-socket.js";
 import { type ApiClient, apiClient } from "./api-client";
-import { hostWebSocketUrl } from "./connections/host-endpoint";
+import { getClientPlatform } from "./connections/platform";
 import type { ConnectionRecovery } from "./connections/recovery";
-import { isWebRelayMode, webRelayOpenSocket } from "./connections/relay-web";
 import { connectionRecovery } from "./connections/runtime";
 import { LOCAL_HOST_ID } from "./host-routing";
 
@@ -120,11 +119,11 @@ export interface HostSocketClientOptions {
 const openSocketTo =
   (hostId: string) =>
   (ticket: string): HostSocketTransport =>
-    isWebRelayMode()
-      ? webRelayOpenSocket(hostId, HOST_ROUTES.hostSocket.path)
-      : (new WebSocket(
-          hostWebSocketUrl(hostId, HOST_ROUTES.hostSocket.path, { ticket }),
-        ) as unknown as HostSocketTransport);
+    getClientPlatform().transport.openSocket(
+      hostId,
+      HOST_ROUTES.hostSocket.path,
+      ticket,
+    );
 
 export const createHostSocketClient = ({
   hostId = LOCAL_HOST_ID,

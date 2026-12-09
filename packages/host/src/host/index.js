@@ -37,6 +37,7 @@ import { resolveStateDatabasePath } from "../persisted-state.js";
 import { createProcessSessionManager } from "../process-sessions.js";
 import { acquireStateLock } from "../storage/state-lock.js";
 import { detectAvailableTerminalShells } from "../terminal-shells.js";
+import { grantOf } from "./auth/grants.js";
 import { createHostAuth, LOCAL_PRINCIPAL } from "./auth/host-auth.js";
 import { sweepBotHomes } from "./bot-homes.js";
 import { createBotScheduler } from "./bot-scheduler.js";
@@ -46,6 +47,7 @@ import {
   createCatalogReadPool,
   createCatalogSaveQueue,
 } from "./catalog-storage.js";
+import { grantView, kindsView } from "./catalog-view.js";
 import { sweepChatAttachments } from "./chat-attachments.js";
 import { removeChatFolders, sweepChatFolders } from "./chat-folders.js";
 import { createChatHousekeeping } from "./chat-housekeeping.js";
@@ -369,7 +371,30 @@ export function createHost({
         privateKeyPem,
         getDescriptor: getHostDescriptor,
         handleHttp: (request) => Promise.resolve(getRelayApp().fetch(request)),
-        handleSocket: (_socketPath, client) => hostSocket.connect(client),
+        handleSocket: (socketPath, client) => {
+          let view;
+          try {
+            const url = new URL(
+              socketPath.startsWith("/") ? socketPath : `/${socketPath}`,
+              "http://dream.local",
+            );
+            const ticket = url.searchParams.get("ticket");
+            if (ticket !== null) {
+              const redeemed = socketTickets.redeem(ticket);
+              if (!redeemed?.principal) {
+                client.close(4401, "Unauthorized");
+                return { receive: () => {}, close: () => {} };
+              }
+              view = grantView(
+                kindsView(redeemed.kinds),
+                grantOf(redeemed.principal),
+              );
+            }
+          } catch {
+            // Fall back to default view for malformed socket paths.
+          }
+          return hostSocket.connect(client, view ? { view } : undefined);
+        },
       });
 
   /** What both listeners serve, besides their own guards. */

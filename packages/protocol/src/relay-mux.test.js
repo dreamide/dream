@@ -217,9 +217,11 @@ describe("relay-mux E2EE tunnel", () => {
       },
     });
 
-    await expect(clientSession.ready).rejects.toThrow(
-      /signature verification failed/i,
-    );
+    await expect(clientSession.ready).rejects.toMatchObject({
+      fatal: true,
+      refusal: "identity",
+      message: expect.stringMatching(/signature verification failed/i),
+    });
   });
 
   it("refuses connection when host public key does not match pinned key", async () => {
@@ -233,8 +235,25 @@ describe("relay-mux E2EE tunnel", () => {
       },
     });
 
-    await expect(clientSession.ready).rejects.toThrow(
-      /public key does not match/i,
-    );
+    await expect(clientSession.ready).rejects.toMatchObject({
+      fatal: true,
+      refusal: "identity",
+      message: expect.stringMatching(/public key does not match/i),
+    });
+  });
+
+  it("refuses connection fatally when host speaks an unsupported protocol version", async () => {
+    const hostData = await makeHostIdentity("host_future");
+    hostData.descriptor = {
+      ...hostData.descriptor,
+      hostProtocolVersion: 999,
+    };
+    const { clientSession } = wirePair({ hostData });
+
+    await expect(clientSession.ready).rejects.toMatchObject({
+      fatal: true,
+      refusal: "protocol",
+      message: expect.stringMatching(/protocol 999/i),
+    });
   });
 });

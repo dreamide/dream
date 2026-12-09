@@ -772,15 +772,19 @@ that is done on that machine (its own Dream, or `dream-host remote`).
 ## Connection runtime
 
 The client's way to reach its hosts (`src/lib/connections/`). The **client
-platform** (desktop or web) supplies the workspace storage (main-process IPC
-or IndexedDB), the home route and desktop-only services. The **host
+platform** (desktop or web) supplies the workspace storage (main-process IPC,
+shared IndexedDB for direct paired origins, or per-machine IndexedDB for web
+relay), the home route (including a per-machine `relay` route on web relay),
+desktop-only services, and the **host transport** adapter (direct HTTP/WS or
+the E2EE relay tunnel, carrying socket tickets through). The **host
 endpoint** layer is the only place a credential is attached: the launch
 token on the desktop, the session cookie in a browser. It accepts only a
-host's `/api/` paths and never follows a redirect. The **connection
-supervisor** keeps each host's connection state (`connecting`, `ready`,
-`reconnecting`, `unauthorized`, `incompatible`, `offline`), apart from
-catalog readiness, and turns lifecycle signals into resumes: sockets
-replaced, catalogs refetched, running turns followed again.
+host's `/api/` paths, never follows a redirect, and never counts an HTML SPA
+fallback as a live host. The **connection supervisor** keeps each host's
+connection state (`connecting`, `ready`, `reconnecting`, `unauthorized`,
+`incompatible`, `offline`), apart from catalog readiness, and turns lifecycle
+signals and fatal `refused()` verification failures into resumes or blocks:
+sockets replaced, catalogs refetched, running turns followed again.
 
 A connection's **selected route** is the verified route currently carrying its
 requests; a **fallback route** carries them while a more preferred route is

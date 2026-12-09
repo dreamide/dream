@@ -6,18 +6,16 @@
  * `/api/` paths, never to another URL, and a redirect is an error rather
  * than a request that carries it somewhere else.
  *
- *   desktop  `local`: this origin's API with the launch token. An SSH
- *            host: the same API's proxy, `/api/hosts/<id>/...`, which
- *            holds that host's own token in the main process.
- *   web      `local` (the paired host serving this page): this origin's
- *            API; the session cookie travels on its own (HttpOnly). Other
- *            hosts are not reachable from a browser yet.
+ *   desktop  `local`: this origin's API with the launch token. An SSH or
+ *            relay host: the same API's proxy, `/api/hosts/<id>/...`, which
+ *            holds that host's own route in the main process.
+ *   web      `local` (the paired host serving this page, or the selected
+ *            Dream Relay host): routed through `ClientPlatform.transport`
+ *            (direct cookie-authenticated HTTP or E2EE relay tunnel).
  */
 import { API_SESSION_TOKEN_HEADER } from "../api-session";
 import { CLIENT_ID, CLIENT_ID_HEADER } from "../client-id";
-import { hostApiPath, LOCAL_HOST_ID } from "../host-routing";
 import { getClientPlatform } from "./platform";
-import { isWebRelayMode, webRelayFetch } from "./relay-web";
 import { connectionSupervisor } from "./runtime";
 
 /** A host this client cannot reach on any route it has. */
@@ -43,17 +41,15 @@ export const resolveHostEndpoint = (hostId: string): HostEndpoint => {
   if (platform.kind === "desktop") {
     const token = platform.desktop?.apiSessionToken;
     if (token) headers[API_SESSION_TOKEN_HEADER] = token;
-    return {
-      credentials: "same-origin",
-      headers,
-      url: (path) => hostApiPath(hostId, path),
-    };
   }
-  if (isWebRelayMode()) {
-    return { credentials: "same-origin", headers, url: (path) => path };
+  if (!platform.transport.canReach(hostId)) {
+    throw new HostUnreachableError(hostId);
   }
-  if (hostId !== LOCAL_HOST_ID) throw new HostUnreachableError(hostId);
-  return { credentials: "same-origin", headers, url: (path) => path };
+  return {
+    credentials: "same-origin",
+    headers,
+    url: (path) => platform.transport.url(hostId, path),
+  };
 };
 
 const assertApiPath = (path: string) => {
@@ -71,6 +67,13 @@ const mergeHeaders = (base: Record<string, string>, extra?: HeadersInit) => {
 const isAbort = (error: unknown) =>
   error instanceof DOMException && error.name === "AbortError";
 
+const isFatalRefusal = (
+  error: unknown,
+): error is Error & { fatal: true; refusal: string } =>
+  error instanceof Error &&
+  (error as { fatal?: unknown }).fatal === true &&
+  typeof (error as { refusal?: unknown }).refusal === "string";
+
 /** Tells the supervisor what a response says about the host. */
 export const reportHostResponse = (
   hostId: string,
@@ -83,9 +86,14 @@ export const reportHostResponse = (
       "unauthorized",
       reason || "Pair this device with the host again.",
     );
-  } else {
-    connectionSupervisor.report(hostId, "ok", null);
+    return;
   }
+  // An SPA fallback serving index.html for an `/api/` route is not a live host.
+  const contentType = response.headers.get("content-type") ?? "";
+  if (contentType.toLowerCase().includes("text/html")) {
+    return;
+  }
+  connectionSupervisor.report(hostId, "ok", null);
 };
 
 /**
@@ -111,24 +119,27 @@ export const fetchFromHost = async (
 ): Promise<Response> => {
   let response: Response;
   try {
-    if (isWebRelayMode()) {
-      const path =
-        typeof input === "string"
-          ? input
-          : input instanceof URL
-            ? `${input.pathname}${input.search}`
-            : input.url;
-      response = await webRelayFetch(hostId, path, init);
-    } else {
-      response = await fetchImpl(input, { ...init, redirect: "error" });
-    }
+    response = await getClientPlatform().transport.fetch(
+      hostId,
+      input,
+      init,
+      fetchImpl,
+    );
   } catch (error) {
     if (!isAbort(error)) {
-      connectionSupervisor.report(
-        hostId,
-        "unreachable",
-        error instanceof Error ? error.message : String(error),
-      );
+      if (isFatalRefusal(error)) {
+        connectionSupervisor.set(
+          hostId,
+          error.refusal === "unauthorized" ? "unauthorized" : "incompatible",
+          error.message,
+        );
+      } else {
+        connectionSupervisor.report(
+          hostId,
+          "unreachable",
+          error instanceof Error ? error.message : String(error),
+        );
+      }
     }
     throw error;
   }
@@ -173,20 +184,4 @@ export const hostRequestOptions = (hostId: string, path: string) => {
     credentials: endpoint.credentials,
     headers: endpoint.headers,
   };
-};
-
-/** The WebSocket URL of one of `hostId`'s paths, with `query`. */
-export const hostWebSocketUrl = (
-  hostId: string,
-  path: string,
-  query: Record<string, string>,
-) => {
-  assertApiPath(path);
-  const endpoint = resolveHostEndpoint(hostId);
-  const url = new URL(endpoint.url(path), window.location.href);
-  url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
-  for (const [name, value] of Object.entries(query)) {
-    url.searchParams.set(name, value);
-  }
-  return url.href;
 };

@@ -87,7 +87,7 @@ export const MachineSwitcher = () => {
         activeProjectId,
       );
 
-    if (platform.kind === "web" && relay.phase === "unlocked") {
+    if (platform.webMode === "relay") {
       return relay.machines.map((machine) => ({
         id: machine.id,
         label: machine.name,
@@ -172,9 +172,9 @@ export const MachineSwitcher = () => {
     hosts,
     platform.homeLabel,
     platform.kind,
+    platform.webMode,
     projects,
     relay.machines,
-    relay.phase,
     relay.selectedMachineId,
     remoteT,
     sshT,
@@ -245,9 +245,8 @@ export const MachineSwitcher = () => {
                 className="flex items-center gap-2.5 py-2"
                 key={machine.id}
                 onClick={() => {
-                  if (platform.kind === "web" && relay.phase === "unlocked") {
+                  if (platform.webMode === "relay") {
                     if (machine.id !== relay.selectedMachineId) {
-                      webRelay.selectMachine(machine.id);
                       window.location.assign(
                         `/m/${encodeURIComponent(machine.id)}`,
                       );
@@ -302,7 +301,7 @@ export const MachineSwitcher = () => {
               {t("manageMachines")}
             </DropdownMenuItem>
           </>
-        ) : relay.phase === "unlocked" ? (
+        ) : platform.webMode === "relay" ? (
           <>
             <DropdownMenuSeparator />
             <DropdownMenuItem
