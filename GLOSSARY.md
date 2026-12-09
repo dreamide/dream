@@ -126,13 +126,17 @@ own views keep no App data.
 ## Managed folder
 
 A Project folder the Host makes and removes with the Project
-(`packages/host/src/host/managed-folders.js`): a Standalone chat's chat folder, a
-Bot's bot home, and the folder of a Project of a client's kind,
-`~/.dream/projects/<kind>/<slug>-<id8>-<owner>`, optionally seeded with
-files (`POST /api/project-folders`). Each name ends with the Host's owner
-tag, a hash of its state database path; a Host refuses to make one when its
-root is inside a git checkout and removes only a real folder directly under
-that root that carries its own tag.
+(`packages/host/src/host/managed-folders.js`): a Standalone chat's chat folder
+(`~/.dream/chats/<date>-<id8>-<owner>`), a Bot's bot home
+(`~/.dream/bots/<slug>-<id8>-<owner>`), and the folder of a Project of a
+client's kind (`~/.dream/projects/<kind>/<slug>-<id8>-<owner>`), optionally
+seeded with files (`POST /api/project-folders`). One lifecycle module owns
+creation, verification (`realpath` + owner tag), removal, sweeping, chat
+restore, and chat-to-Project conversion with a single `ManagedFolderError`;
+`bot-homes.js` keeps only link-safe Bot file and `AGENTS.md` I/O. Each name
+ends with the Host's owner tag, a hash of its state database path; a Host
+refuses to make one when its root is inside a git checkout and removes or
+sweeps only a real folder directly under that root that carries its own tag.
 
 ## Host settings
 
@@ -217,7 +221,7 @@ A Chat not tied to a folder the user picked. Its Project is a **standalone
 project** of kind `chat` (`ProjectConfig.standalone.kind`; a Bot's Project is
 the other kind, `src/components/ide/project-kind.ts`) whose folder is a **chat
 folder** Dream made on the chat's Host, `~/.dream/chats/<date>-<id8>-<owner>`
-(`packages/host/src/host/chat-folders.js`). The folder is created with the Project and
+(`packages/host/src/host/managed-folders.js`). The folder is created with the Project and
 refused when the root is inside a git checkout; otherwise it is an ordinary
 Project folder, so agents, terminals and checkpoints work in it unchanged.
 The Chats view shows the **shown** standalone chat: the active Project

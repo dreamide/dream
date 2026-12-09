@@ -12,10 +12,16 @@ import path from "node:path";
 import { expect, test } from "vitest";
 import {
   createKindFolder,
+  createProjectFolder,
+  getBotHomesRoot,
+  getChatFoldersRoot,
   getKindFolderRoot,
   ManagedFolderError,
   removeKindFolders,
+  removeManagedFolders,
+  sweepChatFolders,
   sweepKindFolders,
+  sweepManagedFolders,
 } from "./managed-folders.js";
 
 const OWNER = "0aaaaaa0";
@@ -180,4 +186,113 @@ test("a link carrying this host's tag is never removed through", async () => {
     ),
   ).toEqual([]);
   expect(existsSync(path.join(target, "precious.md"))).toBe(true);
+});
+
+test("sweepChatFolders and sweepManagedFolders enforce realpath across chat, bot, and client kinds", async () => {
+  const home = tempHome();
+  const chatRoot = getChatFoldersRoot(home);
+  const botRoot = getBotHomesRoot(home);
+  const clientRoot = getKindFolderRoot("example.notes", home);
+  mkdirSync(chatRoot, { recursive: true });
+  mkdirSync(botRoot, { recursive: true });
+  mkdirSync(clientRoot, { recursive: true });
+
+  // Symlinked/junctioned chat folder carrying this host's tag must never be swept.
+  const outsideTarget = path.join(home, "outside-empty");
+  mkdirSync(outsideTarget);
+  const chatLink = path.join(chatRoot, "2026-11-16-1a2b3c4d-0aaaaaa0");
+  symlinkSync(outsideTarget, chatLink, "junction");
+  const old = new Date(Date.now() - 2 * 60 * 60 * 1000);
+  utimesSync(outsideTarget, old, old);
+
+  // Real unowned chat, bot, and client folders past grace are swept in one pass.
+  const chatReal = await createProjectFolder({
+    findGitTopLevel: noGit,
+    home,
+    kind: "chat",
+    now: new Date("2026-11-16T00:00:00Z"),
+    owner: OWNER,
+    projectId: "deadbeef-rest",
+  });
+  const botReal = await createProjectFolder({
+    findGitTopLevel: noGit,
+    home,
+    kind: "bot",
+    name: "Scout",
+    owner: OWNER,
+    projectId: "12345678-rest",
+  });
+  const clientReal = await createProjectFolder({
+    findGitTopLevel: noGit,
+    home,
+    kind: "example.notes",
+    name: "Scratch",
+    owner: OWNER,
+    projectId: "87654321-rest",
+  });
+  for (const folder of [chatReal.path, botReal.path, clientReal.path]) {
+    utimesSync(folder, old, old);
+  }
+
+  expect(
+    await sweepChatFolders(
+      { listProjectPaths: async () => [] },
+      { home, owner: OWNER },
+    ),
+  ).toEqual([chatReal.path]);
+  // The linked target was untouched!
+  expect(existsSync(outsideTarget)).toBe(true);
+  expect(existsSync(chatReal.path)).toBe(false);
+
+  const sweptRest = await sweepManagedFolders(
+    { listProjectPaths: async () => [] },
+    { home, owner: OWNER },
+  );
+  expect(sweptRest.sort()).toEqual([botReal.path, clientReal.path].sort());
+  expect(existsSync(outsideTarget)).toBe(true);
+
+  // Unified removeManagedFolders handles chat and client kinds together.
+  const chatB = await createProjectFolder({
+    findGitTopLevel: noGit,
+    home,
+    kind: "chat",
+    now: new Date("2026-11-17T00:00:00Z"),
+    owner: OWNER,
+    projectId: "aaaaaaaa-rest",
+  });
+  const clientB = await createProjectFolder({
+    findGitTopLevel: noGit,
+    home,
+    kind: "example.notes",
+    name: "Notes",
+    owner: OWNER,
+    projectId: "bbbbbbbb-rest",
+  });
+  const removed = await removeManagedFolders(
+    [
+      { id: "aaaaaaaa-rest", kind: "chat", path: chatB.path },
+      { id: "bbbbbbbb-rest", kind: "example.notes", path: clientB.path },
+    ],
+    { home, owner: OWNER },
+  );
+  expect(removed.sort()).toEqual([chatB.path, clientB.path].sort());
+  expect(existsSync(chatB.path)).toBe(false);
+  expect(existsSync(clientB.path)).toBe(false);
+
+  // Bot entries without an explicit id are never removed by removeManagedFolders.
+  const botKeep = await createProjectFolder({
+    findGitTopLevel: noGit,
+    home,
+    kind: "bot",
+    name: "Keep",
+    owner: OWNER,
+    projectId: "cccccccc-rest",
+  });
+  expect(
+    await removeManagedFolders([{ kind: "bot", path: botKeep.path }], {
+      home,
+      owner: OWNER,
+    }),
+  ).toEqual([]);
+  expect(existsSync(botKeep.path)).toBe(true);
 });

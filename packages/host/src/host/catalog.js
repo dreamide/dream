@@ -41,7 +41,7 @@ const catalogProject = (project) =>
  *   getRunningChatIds?: () => string[],
  *   getBusyChatIds?: () => string[],
  *   getAwaitingApprovalChatIds?: () => string[],
- *   onChatsRemoved?: (removed?: { chatCheckpoints?: { chatId: string, projectPath: string }[], chatFolders?: string[], kindFolders?: { id: string, kind: string, path: string }[] }) => void,
+ *   onChatsRemoved?: (removed?: { chatCheckpoints?: { chatId: string, projectPath: string }[], managedFolders?: { id: string, kind: string, path: string }[] }) => void,
  * }} options
  *   `getReader`: where reads run (storage/read-pool.js); this thread when
  *   omitted. `getRunningChatIds`: the chats with a turn running now,
@@ -51,9 +51,8 @@ const catalogProject = (project) =>
  *   `getAwaitingApprovalChatIds`: the chats whose turn waits on a tool
  *   approval now, listed so a client shows them before any event.
  *   `onChatsRemoved`: after a change removes chats or projects, with the
- *   folders of the standalone chat Projects a client's change removed,
- *   those of the Projects of a client's kind (`kindFolders`) and each
- *   removed chat with its Project's folder (`chatCheckpoints`).
+ *   removed Managed folders (`managedFolders`) and each removed chat with its
+ *   Project's folder (`chatCheckpoints`).
  */
 export function createHostCatalog({
   events,
@@ -418,8 +417,7 @@ export function createHostCatalog({
         projects,
         ownedProjectIds = [],
         removedChatCheckpoints = [],
-        removedChatFolders = [],
-        removedKindFolders = [],
+        removedManagedFolders = [],
         ...result
       } = await getWriter().write(
         "catalog-changes",
@@ -448,8 +446,7 @@ export function createHostCatalog({
       ) {
         onChatsRemoved({
           chatCheckpoints: removedChatCheckpoints,
-          chatFolders: removedChatFolders,
-          kindFolders: removedKindFolders,
+          managedFolders: removedManagedFolders,
         });
       }
       return result;

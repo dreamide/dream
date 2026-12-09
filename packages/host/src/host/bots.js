@@ -12,7 +12,6 @@ import {
   createBotHome,
   instructionsFromAgentsFile,
   readBotInstructions,
-  removeBotHome,
   writeBotInstructions,
 } from "./bot-homes.js";
 import {
@@ -21,7 +20,7 @@ import {
   DEFAULT_BOT_PERMISSION_LIMIT,
 } from "./bot-permissions.js";
 import { UNTITLED_CHAT } from "./catalog-store.js";
-import { getChatFolderOwner } from "./chat-folders.js";
+import { defaultManagedFolderOwner, removeBotHome } from "./managed-folders.js";
 
 export {
   BOT_PERMISSION_LIMITS,
@@ -39,16 +38,6 @@ export class BotNotFoundError extends Error {
     this.name = "BotNotFoundError";
   }
 }
-
-/** This host's owner tag, or null when no host is configured. */
-const defaultOwner = async () => {
-  try {
-    const { resolveStateDatabasePath } = await import("../persisted-state.js");
-    return getChatFolderOwner(resolveStateDatabasePath());
-  } catch {
-    return null;
-  }
-};
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -81,7 +70,7 @@ export function createBotService({
 }) {
   let owner;
   const homeOwner = async () =>
-    (owner ??= homeOptions.owner ?? (await defaultOwner()));
+    (owner ??= homeOptions.owner ?? (await defaultManagedFolderOwner()));
   const homeOf = async (bot) => ({
     ...homeOptions,
     botId: bot.id,

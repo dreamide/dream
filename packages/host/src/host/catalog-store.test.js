@@ -144,8 +144,13 @@ test("removing a standalone chat's project names its folder; other projects' are
     removedProjectIds: ["standalone", "bot", "ordinary"],
   });
 
-  assert.deepEqual(result.removedChatFolders, [chatFolder]);
-  assert.deepEqual(db.apply({ removedProjectIds: [] }).removedChatFolders, []);
+  assert.deepEqual(result.removedManagedFolders, [
+    { id: "standalone", kind: "chat", path: chatFolder },
+  ]);
+  assert.deepEqual(
+    db.apply({ removedProjectIds: [] }).removedManagedFolders,
+    [],
+  );
 });
 
 test("a purged standalone chat's folder is its path before the change, and only when every chat goes", async () => {
@@ -183,7 +188,7 @@ test("a purged standalone chat's folder is its path before the change, and only 
     removedProjectIds: ["legacy", "kept", "moved"],
   });
 
-  assert.deepEqual(result.removedChatFolders.sort(), [
+  assert.deepEqual(result.removedManagedFolders.map((row) => row.path).sort(), [
     `${root}/2026-11-01-aaaaaaaa-0aaaaaa0`,
     `${root}/2026-11-01-cccccccc-0aaaaaa0`,
   ]);

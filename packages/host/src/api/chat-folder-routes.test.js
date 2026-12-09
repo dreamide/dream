@@ -15,13 +15,13 @@ import { describe, expect, test, vi } from "vitest";
 import {
   createChatFolder,
   getChatFolderName,
-  getChatFolderOwner,
+  getManagedFolderOwner as getChatFolderOwner,
   getChatFoldersRoot,
   moveChatFolder,
   removeChatFolders,
   restoreChatFolder,
   sweepChatFolders,
-} from "../host/chat-folders.js";
+} from "../host/managed-folders.js";
 import {
   convertChatFolder,
   registerChatFolderRoutes,

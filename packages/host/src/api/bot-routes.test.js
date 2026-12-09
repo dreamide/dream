@@ -16,22 +16,24 @@ import path from "node:path";
 import { CLIENT_ID_HEADER } from "@dream/protocol/schemas/catalog.js";
 import { Hono } from "hono";
 import { afterEach, test } from "vitest";
-import {
-  getBotHomesRoot,
-  isOwnBotHome,
-  removeBotHome,
-  slugOfBotName,
-  sweepBotHomes,
-  verifyBotHome,
-} from "../host/bot-homes.js";
 import { createBotScheduler } from "../host/bot-scheduler.js";
 import { capBotPermission, createBotService } from "../host/bots.js";
 import { createHostCatalog } from "../host/catalog.js";
 import { UNTITLED_CHAT } from "../host/catalog-store.js";
 import { configureHostDataDirectory } from "../host/host-paths.js";
+import {
+  getBotHomesRoot,
+  isOwnBotHome,
+  removeBotHome,
+  slugOfName,
+  sweepBotHomes,
+  verifyBotHome,
+} from "../host/managed-folders.js";
 import { createInThreadStateWriter } from "../host/state-writes.js";
 import { closePersistedStateDatabase } from "../persisted-state.js";
 import { registerBotRoutes } from "./bot-routes.js";
+
+const slugOfBotName = (name) => slugOfName(name, "bot");
 
 const OWNER = "0wner0wn";
 let directory = null;

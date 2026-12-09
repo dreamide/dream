@@ -262,9 +262,8 @@ export function loadChat(database, chatId) {
  * together with every chat it has, and the Project of a kind of a client's
  * own whenever it removes it. Rows saved before Bots have a `standalone`
  * record with no kind: they are standalone chats too. Whether a path really
- * is a folder this Host made is the remover's check (chat-folders.js,
- * managed-folders.js); a Project at a folder the user picked is listed
- * here and left there.
+ * is a folder this Host made is the remover's check (`managed-folders.js`);
+ * a Project at a folder the user picked is listed here and left there.
  * @param {import("node:sqlite").DatabaseSync} database
  * @param {CatalogChanges} changes
  * @returns {{ id: string, path: string, kind: string }[]}
@@ -314,17 +313,16 @@ const purgedManagedFolders = (database, changes) => {
  *   removedChatIds: string[],
  *   projects: ReturnType<typeof projectFromRow>[],
  *   removedChatCheckpoints: { chatId: string, projectPath: string }[],
- *   removedChatFolders: string[],
- *   removedKindFolders: { id: string, kind: string, path: string }[],
+ *   removedManagedFolders: { id: string, kind: string, path: string }[],
  *   conflicts: { id: string, existingId: string, path: string }[],
  *   appDataRefused: string[],
  *   invalidKinds: string[],
  * }} what was applied, and the projects refused for a taken path;
  *   `projects` and `chats` as stored, once merged with what was there;
- *   `removedChatFolders` are the folders of the standalone chat Projects it
- *   purged: removed together with every chat they had, at the paths they
- *   had before this change; `removedKindFolders` the folders of removed
- *   Projects of a client's kind; `removedChatCheckpoints` each removed
+ *   `removedManagedFolders` are the folders of purged standalone chat Projects
+ *   (removed together with every chat they had, at the paths they had before
+ *   this change) and removed Projects of a client's kind;
+ *   `removedChatCheckpoints` each removed
  *   chat (by id, or with its Project) and its Project's folder, which
  *   names where its checkpoints are kept;
  *   `appDataRefused` the Projects and chats
@@ -348,9 +346,8 @@ export function applyCatalogChanges(
     projects: [],
     ownedProjectIds: [],
     removedChatCheckpoints: [],
-    removedChatFolders: [],
     removedChatIds: [],
-    removedKindFolders: [],
+    removedManagedFolders: [],
     removedProjectIds: [],
   };
 
@@ -560,11 +557,9 @@ export function applyCatalogChanges(
       .run(...removedProjectIds);
     result.removedProjectIds = removedProjectIds;
     const removed = new Set(removedProjectIds);
-    const purged = purgedFolders.filter((row) => removed.has(row.id));
-    result.removedChatFolders = purged
-      .filter((row) => row.kind === CHAT_KIND)
-      .map((row) => row.path);
-    result.removedKindFolders = purged.filter((row) => row.kind !== CHAT_KIND);
+    result.removedManagedFolders = purgedFolders.filter((row) =>
+      removed.has(row.id),
+    );
   }
 
   return result;

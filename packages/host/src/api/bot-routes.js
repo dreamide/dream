@@ -16,7 +16,6 @@ import {
 } from "@dream/protocol/schemas/bots.js";
 import { CLIENT_ID_HEADER } from "@dream/protocol/schemas/catalog.js";
 import { z } from "zod";
-import { BotHomeError } from "../host/bot-homes.js";
 import {
   BotRunNotFoundError,
   BotScheduleInvalidError,
@@ -24,6 +23,7 @@ import {
   BotScheduleRefusedError,
 } from "../host/bot-scheduler.js";
 import { BotNotFoundError } from "../host/bots.js";
+import { ManagedFolderError } from "../host/managed-folders.js";
 import { handleJsonRoute, RouteError } from "./shared/json-route.js";
 import { registerRoute } from "./shared/register-route.js";
 
@@ -31,7 +31,8 @@ import { registerRoute } from "./shared/register-route.js";
 const asRouteError = (error) => {
   if (error instanceof BotNotFoundError)
     return new RouteError(error.message, 404);
-  if (error instanceof BotHomeError) return new RouteError(error.message, 409);
+  if (error instanceof ManagedFolderError)
+    return new RouteError(error.message, 409);
   if (
     error instanceof BotScheduleNotFoundError ||
     error instanceof BotRunNotFoundError

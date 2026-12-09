@@ -49,14 +49,9 @@ import {
 } from "../api/tool-approvals.js";
 import { grantOf, grantReaches, reachesAll } from "./auth/grants.js";
 import {
-  ChatFolderError,
-  createChatFolder,
-  removeChatFolders,
-} from "./chat-folders.js";
-import {
-  createKindFolder,
+  createProjectFolder,
   ManagedFolderError,
-  removeKindFolders,
+  removeManagedFolders,
 } from "./managed-folders.js";
 
 /** The longest a run read waits for its run to settle, in seconds. */
@@ -378,21 +373,15 @@ export function createHub({
     const createdAt = new Date().toISOString();
     let folder;
     try {
-      folder =
-        kind === CHAT_KIND
-          ? await createChatFolder({ ...folders, projectId: id })
-          : await createKindFolder({
-              ...folders,
-              files: spec.files ?? null,
-              kind,
-              name: spec.name ?? null,
-              projectId: id,
-            });
+      folder = await createProjectFolder({
+        ...folders,
+        files: spec.files ?? null,
+        kind,
+        name: spec.name ?? null,
+        projectId: id,
+      });
     } catch (error) {
-      if (
-        error instanceof ChatFolderError ||
-        error instanceof ManagedFolderError
-      ) {
+      if (error instanceof ManagedFolderError) {
         throw new RouteError(
           error.message,
           error.code === "exists" || error.code === "inside-git" ? 409 : 400,
@@ -420,11 +409,10 @@ export function createHub({
    */
   const discardMadeFolder = async ({ made }) => {
     if (!made) return;
-    const options = { home: folders.home, owner: folders.owner };
-    await (made.kind === CHAT_KIND
-      ? removeChatFolders([made.path], options)
-      : removeKindFolders([made], options)
-    ).catch((error) => {
+    await removeManagedFolders([made], {
+      home: folders.home,
+      owner: folders.owner,
+    }).catch((error) => {
       console.warn(`[hub] Unable to remove the folder ${made.path}.`, error);
     });
   };

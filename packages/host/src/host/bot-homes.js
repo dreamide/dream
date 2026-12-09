@@ -1,84 +1,22 @@
-// Bot homes: the folders of Bots (GLOSSARY.md, Bot), Managed folders made
-// through managed-folders.js. Each Bot's Project gets
-// one folder of its own under `~/.dream/bots` on its Host, created with the
-// Bot. Its agent works there, keeps its memory under `memory/`, and reads
-// its instructions from `AGENTS.md`.
-//
-// Like chat folders, a home's name ends with its state database's owner
-// tag, so a host only ever removes homes it made. The root must not be
-// inside a git checkout, for the same reasons.
+// Bot home file I/O: link-safe reads of files inside a Bot's home and
+// atomic formatting/writing of its `AGENTS.md` instructions. The Bot home
+// folder lifecycle itself (creation, verification, removal, sweeping) lives
+// in `managed-folders.js`.
 import { randomUUID } from "node:crypto";
-import {
-  lstat,
-  open,
-  readdir,
-  realpath,
-  rename,
-  rm,
-  stat,
-  writeFile,
-} from "node:fs/promises";
+import { open, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { normalizeProjectPathKey } from "@dream/protocol/catalog-entries.js";
+import { BOT_KIND } from "@dream/protocol/project-kinds.js";
 import {
-  createManagedFolder,
-  defaultFindGitTopLevel,
-  defaultManagedFolderOwner as defaultOwner,
+  createProjectFolder,
+  defaultManagedFolderOwner,
+  ManagedFolderError,
+  verifyBotHome,
 } from "./managed-folders.js";
-
-/** How many characters of the Bot id name its home. */
-const BOT_ID_PREFIX_LENGTH = 8;
-
-/** The longest slug of a Bot's name in its home's name. */
-const SLUG_LENGTH = 32;
 
 /** The largest `AGENTS.md` a Bot's instructions may be, in characters. */
 export const BOT_INSTRUCTIONS_MAX_CHARS = 20_000;
-
-/** The folder that holds every bot home on this host. */
-export const getBotHomesRoot = (home = os.homedir()) =>
-  path.join(home, ".dream", "bots");
-
-/** A Bot's name as the start of a folder name: `research-bot`, or `bot`. */
-export const slugOfBotName = (name) =>
-  String(name ?? "")
-    .normalize("NFKD")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, SLUG_LENGTH)
-    .replace(/-+$/g, "") || "bot";
-
-/**
- * A bot home's name: the slug of the Bot's name, the start of its id and
- * the owner tag, e.g. `research-bot-1a2b3c4d-9f8e7d6c`.
- */
-export const getBotHomeName = (botId, name, owner) =>
-  `${slugOfBotName(name)}-${botId.slice(0, BOT_ID_PREFIX_LENGTH)}-${owner}`;
-
-/** Why a bot home cannot be created or changed; shown to the user. */
-export class BotHomeError extends Error {
-  /**
-   * @param {string} code `inside-git`, `exists`, `not-a-bot-home` or
-   *   `too-long`
-   * @param {string} message
-   */
-  constructor(code, message) {
-    super(message);
-    this.name = "BotHomeError";
-    this.code = code;
-  }
-}
-
-const exists = async (target) => {
-  try {
-    await stat(target);
-    return true;
-  } catch {
-    return false;
-  }
-};
 
 /** The text of a Bot's `AGENTS.md`: its name as the title, then its instructions. */
 export const formatBotInstructions = (name, instructions) => {
@@ -87,19 +25,19 @@ export const formatBotInstructions = (name, instructions) => {
 };
 
 /**
- * What a new home holds. `CLAUDE.md` imports `AGENTS.md`, since Claude Code
- * reads only its own file; the Host also carries instructions and the memory
- * index in each Bot turn's context, for Providers that load none.
+ * The instructions part of an `AGENTS.md` written by
+ * formatBotInstructions: the text after its title line. A file the user
+ * edited by hand is returned whole when it does not start with a title.
  */
-const seedFiles = (name, instructions) => ({
-  "AGENTS.md": formatBotInstructions(name, instructions),
-  "CLAUDE.md": "@AGENTS.md\n",
-  [path.join("memory", "MEMORY.md")]: "# Memory\n",
-});
+export const instructionsFromAgentsFile = (text) => {
+  const value = String(text ?? "");
+  const match = /^# [^\n]*\n(?:\n)?/.exec(value);
+  return (match ? value.slice(match[0].length) : value).trim();
+};
 
 const assertInstructions = (instructions) => {
   if (String(instructions ?? "").length > BOT_INSTRUCTIONS_MAX_CHARS) {
-    throw new BotHomeError(
+    throw new ManagedFolderError(
       "too-long",
       `Instructions must be at most ${BOT_INSTRUCTIONS_MAX_CHARS} characters.`,
     );
@@ -107,9 +45,8 @@ const assertInstructions = (instructions) => {
 };
 
 /**
- * Creates a new Bot's home with its seeded files and returns its path. The
- * leaf is created non-recursively, so a folder that already exists is never
- * handed out twice.
+ * Creates a new Bot's home with its seeded `AGENTS.md`, `CLAUDE.md`, and
+ * `memory/MEMORY.md` files.
  * @param {{
  *   botId: string,
  *   name: string,
@@ -125,105 +62,23 @@ export async function createBotHome({
   instructions = "",
   home = os.homedir(),
   owner,
-  findGitTopLevel = defaultFindGitTopLevel,
+  findGitTopLevel,
 }) {
   assertInstructions(instructions);
-  const tag = owner ?? (await defaultOwner());
-  if (!tag) throw new Error("No host is configured to own a bot home.");
-  return createManagedFolder({
-    ErrorClass: BotHomeError,
-    files: seedFiles(name, instructions),
+  return createProjectFolder({
+    files: {
+      "AGENTS.md": formatBotInstructions(name, instructions),
+      "CLAUDE.md": "@AGENTS.md\n",
+      [path.join("memory", "MEMORY.md")]: "# Memory\n",
+    },
     findGitTopLevel,
     folders: ["memory", "workspace"],
-    name: getBotHomeName(botId, name, tag),
-    root: getBotHomesRoot(home),
-    unavailable: "Bots",
+    home,
+    kind: BOT_KIND,
+    name,
+    owner,
+    projectId: botId,
   });
-}
-
-/** The name a home of `botId` made by `owner` has: `<slug>-<id8>-<owner>`. */
-const isBotHomeName = (name, { botId, owner }) =>
-  typeof name === "string" &&
-  /^[a-z0-9-]+$/.test(name) &&
-  name.endsWith(
-    botId ? `-${botId.slice(0, BOT_ID_PREFIX_LENGTH)}-${owner}` : `-${owner}`,
-  );
-
-/**
- * Whether `folder` reads as a home this host made for `botId` (any Bot's
- * when omitted): directly under the root and named with the Bot's id and
- * this host's owner tag. A check of the path's text only; anything that
- * writes or removes there resolves it first (verifyBotHome).
- * @param {string} folder
- * @param {{ home?: string, owner?: string | null, botId?: string }} options
- */
-export const isOwnBotHome = (folder, { home = os.homedir(), owner, botId }) => {
-  if (typeof folder !== "string" || !folder.trim() || !owner) return false;
-  const resolved = path.resolve(folder);
-  return (
-    normalizeProjectPathKey(path.dirname(resolved)) ===
-      normalizeProjectPathKey(getBotHomesRoot(home)) &&
-    isBotHomeName(path.basename(resolved), { botId, owner })
-  );
-};
-
-/**
- * The real path of a home this host made for `botId`, or null when
- * `folder` is not one: the real root's own child, a directory rather than
- * a link, named for the Bot and the owner. Symlinks and junctions in the
- * folder itself, or anything that resolves outside the root, are refused.
- * @param {string} folder
- * @param {{ home?: string, owner: string, botId?: string }} options
- */
-export const verifyBotHome = async (
-  folder,
-  { home = os.homedir(), owner, botId },
-) => {
-  if (!isOwnBotHome(folder, { botId, home, owner })) return null;
-  try {
-    const entry = await lstat(folder);
-    if (!entry.isDirectory() || entry.isSymbolicLink()) return null;
-    const realRoot = await realpath(getBotHomesRoot(home));
-    const realFolder = await realpath(folder);
-    const relative = path.relative(realRoot, realFolder);
-    if (
-      !relative ||
-      relative !== path.basename(relative) ||
-      relative === ".." ||
-      !isBotHomeName(relative.toLowerCase(), { botId, owner })
-    ) {
-      return null;
-    }
-    return realFolder;
-  } catch {
-    return null;
-  }
-};
-
-/**
- * Removes a Bot's home and everything in it (its memory included). Only a
- * home this host made for that Bot is removed; anything else is refused.
- * True when a folder was removed, false when there was none.
- * @param {string} folder
- * @param {{ botId: string, home?: string, owner?: string | null }} options
- */
-export async function removeBotHome(
-  folder,
-  { botId, home = os.homedir(), owner },
-) {
-  const tag = owner ?? (await defaultOwner());
-  if (!(await exists(folder))) return false;
-  const verified = tag
-    ? await verifyBotHome(folder, { botId, home, owner: tag })
-    : null;
-  if (!verified) {
-    throw new BotHomeError(
-      "not-a-bot-home",
-      `${folder} is not a bot home this host made.`,
-    );
-  }
-  await rm(verified, { force: true, recursive: true });
-  return true;
 }
 
 /**
@@ -254,7 +109,6 @@ export async function readBotHomeFile(
   } catch (error) {
     return missing(error);
   }
-  // The same file, by path and identity, without a link to reach it.
   const unlinked = async (info) => {
     const real = await realpath(expected);
     const now = await stat(expected, { bigint: true });
@@ -323,12 +177,12 @@ export async function writeBotInstructions(
   { botId, home = os.homedir(), owner },
 ) {
   assertInstructions(instructions);
-  const tag = owner ?? (await defaultOwner());
+  const tag = owner ?? (await defaultManagedFolderOwner());
   const verified = tag
     ? await verifyBotHome(folder, { botId, home, owner: tag })
     : null;
   if (!verified) {
-    throw new BotHomeError(
+    throw new ManagedFolderError(
       "not-a-bot-home",
       `${folder} is not a bot home this host made.`,
     );
@@ -345,77 +199,3 @@ export async function writeBotInstructions(
     throw error;
   }
 }
-
-/** A home this young may not have reached the catalog yet. */
-export const BOT_HOME_SWEEP_GRACE_MS = 60 * 60 * 1000;
-
-/**
- * Removes this host's bot homes no Project owns any more: what a removal
- * could not delete (a file held open on Windows) or a creation that never
- * reached the catalog. Only real folders directly under the root named with
- * this host's owner tag are considered, and none younger than the grace
- * period.
- * @param {{ listProjectPaths: () => Promise<string[]> }} catalog
- * @param {{ home?: string, now?: number, graceMs?: number, owner?: string | null }} [options]
- * @returns {Promise<string[]>} the folders removed
- */
-export async function sweepBotHomes(
-  catalog,
-  {
-    home = os.homedir(),
-    now = Date.now(),
-    graceMs = BOT_HOME_SWEEP_GRACE_MS,
-    owner,
-  } = {},
-) {
-  const removed = [];
-  try {
-    const tag = owner ?? (await defaultOwner());
-    if (!tag) return removed;
-    const root = getBotHomesRoot(home);
-    const entries = await readdir(root, { withFileTypes: true }).catch(
-      (error) => {
-        if (error?.code === "ENOENT") return [];
-        throw error;
-      },
-    );
-    const candidates = entries.filter(
-      (entry) =>
-        entry.isDirectory() &&
-        /^[a-z0-9-]+-[0-9a-f]{8}-/.test(entry.name) &&
-        isBotHomeName(entry.name, { owner: tag }),
-    );
-    if (candidates.length === 0) return removed;
-    const owned = new Set(
-      (await catalog.listProjectPaths()).map((projectPath) =>
-        normalizeProjectPathKey(
-          typeof projectPath === "string" ? projectPath : "",
-        ),
-      ),
-    );
-    for (const entry of candidates) {
-      const folder = path.join(root, entry.name);
-      if (owned.has(normalizeProjectPathKey(folder))) continue;
-      const stats = await lstat(folder);
-      if (!stats.isDirectory() || now - stats.mtimeMs < graceMs) continue;
-      const verified = await verifyBotHome(folder, { home, owner: tag });
-      if (!verified) continue;
-      await rm(verified, { force: true, recursive: true });
-      removed.push(folder);
-    }
-  } catch (error) {
-    console.warn("Unable to clean up bot homes.", error);
-  }
-  return removed;
-}
-
-/**
- * The instructions part of an `AGENTS.md` written by
- * formatBotInstructions: the text after its title line. A file the user
- * edited by hand is returned whole when it does not start with a title.
- */
-export const instructionsFromAgentsFile = (text) => {
-  const value = String(text ?? "");
-  const match = /^# [^\n]*\n(?:\n)?/.exec(value);
-  return (match ? value.slice(match[0].length) : value).trim();
-};

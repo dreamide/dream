@@ -13,7 +13,7 @@ import {
 import { grantOf } from "../host/auth/grants.js";
 import { readBotContext } from "../host/bot-context.js";
 import { capBotPermission } from "../host/bots.js";
-import { restoreChatFolder } from "../host/chat-folders.js";
+import { restoreChatFolder } from "../host/managed-folders.js";
 import { attachBrowser } from "./chat/browser-attach.js";
 import {
   commandSessionError,

@@ -1,5 +1,5 @@
 // `POST /api/chat-folders`: creates the chat folder of a new standalone
-// project on this host (host/chat-folders.js).
+// project on this host (host/managed-folders.js).
 // `POST /api/chat-folders/convert`: turns a standalone chat's Project into an
 // ordinary one in a folder the user names, moving its chat folder there.
 // `POST /api/project-folders`: creates the Managed folder of a new Project of
@@ -13,13 +13,10 @@ import {
   kindFolderCreateRequestSchema,
 } from "@dream/protocol/schemas/chat-folders.js";
 import {
-  ChatFolderError,
   createChatFolder,
-  moveChatFolder,
-} from "../host/chat-folders.js";
-import {
   createKindFolder,
   ManagedFolderError,
+  moveChatFolder,
 } from "../host/managed-folders.js";
 import { moveCheckpointStore } from "./checkpoints/service.js";
 import { handleJsonRoute, RouteError } from "./shared/json-route.js";
@@ -151,7 +148,7 @@ export function registerChatFolderRoutes(app, options = {}) {
         try {
           return await createChatFolder({ ...options, projectId });
         } catch (error) {
-          if (error instanceof ChatFolderError) {
+          if (error instanceof ManagedFolderError) {
             throw new RouteError(error.message, 409);
           }
           throw error;
@@ -206,7 +203,7 @@ export function registerChatFolderRoutes(app, options = {}) {
             owner: options.owner,
           });
         } catch (error) {
-          if (error instanceof ChatFolderError) {
+          if (error instanceof ManagedFolderError) {
             throw new RouteError(
               error.message,
               error.code === "not-chat-folder" ? 404 : 409,

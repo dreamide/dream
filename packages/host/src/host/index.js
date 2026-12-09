@@ -9,6 +9,7 @@ import {
   HOST_CAPABILITIES,
   HOST_PROTOCOL_VERSION,
 } from "@dream/protocol/host-protocol.js";
+import { CHAT_KIND } from "@dream/protocol/project-kinds.js";
 import { Hono } from "hono";
 import { registerHostRoutes, startApiServer } from "../api/app.js";
 import {
@@ -39,7 +40,6 @@ import { acquireStateLock } from "../storage/state-lock.js";
 import { detectAvailableTerminalShells } from "../terminal-shells.js";
 import { grantOf } from "./auth/grants.js";
 import { createHostAuth, LOCAL_PRINCIPAL } from "./auth/host-auth.js";
-import { sweepBotHomes } from "./bot-homes.js";
 import { createBotScheduler } from "./bot-scheduler.js";
 import { createBotService } from "./bots.js";
 import { createHostCatalog } from "./catalog.js";
@@ -49,7 +49,6 @@ import {
 } from "./catalog-storage.js";
 import { grantView, kindsView } from "./catalog-view.js";
 import { sweepChatAttachments } from "./chat-attachments.js";
-import { removeChatFolders, sweepChatFolders } from "./chat-folders.js";
 import { createChatHousekeeping } from "./chat-housekeeping.js";
 import { configureHostDataDirectory } from "./host-paths.js";
 import { createHostSecrets, hostSecretsFileFor } from "./host-secrets.js";
@@ -60,7 +59,10 @@ import {
   loadHostIdentity,
   readHostPrivateKeyPem,
 } from "./identity.js";
-import { removeKindFolders, sweepKindFolders } from "./managed-folders.js";
+import {
+  removeManagedFolders,
+  sweepManagedFolders,
+} from "./managed-folders.js";
 import { createRelayRemoteAccess } from "./relay-client.js";
 import { createRemoteAccess } from "./remote-access/remote-access.js";
 import { createTailscale } from "./remote-access/tailscale.js";
@@ -202,31 +204,17 @@ export function createHost({
     getReader,
     getRunningChatIds: turns.streamingChatIds,
     getWriter,
-    onChatsRemoved: ({
-      chatCheckpoints = [],
-      chatFolders = [],
-      kindFolders = [],
-    } = {}) => {
+    onChatsRemoved: ({ chatCheckpoints = [], managedFolders = [] } = {}) => {
       void sweepChatAttachments(catalog);
-      // A purged standalone chat takes its folder with it; the sweep then
-      // clears any other empty chat folder no Project owns.
-      const chatFoldersRemoved = removeChatFolders(chatFolders, {
+      // Purged standalone chat and client-kind Projects take their Managed
+      // folders with them; a chat sweep follows for any empty unowned folders.
+      const foldersRemoved = removeManagedFolders(managedFolders, {
         claimed: () => catalog.listProjectPaths(),
       });
-      void chatFoldersRemoved.then(() => sweepChatFolders(catalog));
-      // So does a removed Project of a client's kind.
-      const kindFoldersRemoved =
-        kindFolders.length > 0
-          ? removeKindFolders(kindFolders, {
-              claimed: () => catalog.listProjectPaths(),
-            })
-          : Promise.resolve([]);
-      void housekeeping.chatsRemoved(
-        chatCheckpoints,
-        Promise.all([chatFoldersRemoved, kindFoldersRemoved]).then(
-          ([chats, kinds]) => [...chats, ...kinds],
-        ),
+      void foldersRemoved.then(() =>
+        sweepManagedFolders(catalog, { kinds: [CHAT_KIND] }),
       );
+      void housekeeping.chatsRemoved(chatCheckpoints, foldersRemoved);
     },
   });
   // What the Host finishes itself in every chat: titles, the time a turn
@@ -462,9 +450,7 @@ export function createHost({
       });
       // Removals a previous run could not finish.
       void sweepChatAttachments(catalog);
-      void sweepChatFolders(catalog);
-      void sweepBotHomes(catalog);
-      void sweepKindFolders(catalog);
+      void sweepManagedFolders(catalog);
       // Paired devices' sessions; local work never waits on them. A failed
       // load is tried again by the next remote request, which fails closed.
       await auth.load().catch((error) => {
