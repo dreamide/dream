@@ -10,6 +10,7 @@ import {
   ListChecksIcon,
   type LucideIcon,
   NetworkIcon,
+  PackageIcon,
   PenLineIcon,
   SearchIcon,
   TerminalIcon,
@@ -29,6 +30,7 @@ import {
   ReadFileChip,
   RunCommandChip,
   SearchInFilesChip,
+  SkillChip,
   TaskOutputChip,
   WebFetchChip,
   WriteFileChip,
@@ -135,6 +137,11 @@ const TOOL_GROUP_META: Record<
     Icon: SearchIcon,
     labelKey: "search",
     tone: "blue",
+  },
+  skill: {
+    Icon: PackageIcon,
+    labelKey: "skill",
+    tone: "sky",
   },
   taskOutput: {
     Icon: FileTextIcon,
@@ -251,6 +258,15 @@ const ToolChip = memo(
     if (chipToolKind === "manageTask") {
       return (
         <ManageTaskChip defaultExpanded={expandToolCalls} part={chipPart} />
+      );
+    }
+    if (chipToolKind === "skill") {
+      return (
+        <SkillChip
+          defaultExpanded={expandToolCalls}
+          onToolApproval={addToolApprovalResponse}
+          part={chipPart}
+        />
       );
     }
     if (chipToolKind === "toolSearch") {

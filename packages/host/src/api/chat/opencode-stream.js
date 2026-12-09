@@ -339,6 +339,18 @@ export const getOpenCodeDreamToolName = (toolName) => {
     return "agent";
   }
 
+  if (
+    normalized === "skill" ||
+    normalized === "load-skill" ||
+    normalized === "loadskill" ||
+    normalized === "use-skill" ||
+    normalized === "useskill" ||
+    normalized === "invoke-skill" ||
+    normalized === "invokeskill"
+  ) {
+    return "skill";
+  }
+
   return "command";
 };
 
@@ -350,6 +362,7 @@ const getOpenCodeDreamToolTitle = (dreamToolName) => {
   if (dreamToolName === "runCommand") return "Command";
   if (dreamToolName === "webFetch") return "Web fetch";
   if (dreamToolName === "agent") return "Agent";
+  if (dreamToolName === "skill") return "Skill";
   return "Tool";
 };
 

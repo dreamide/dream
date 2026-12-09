@@ -13,6 +13,7 @@ import {
   describeRead,
   describeSearch,
   describeSessionFile,
+  describeSkill,
   describeTaskOutput,
   describeWebFetch,
   describeWrite,
@@ -62,6 +63,7 @@ const KIND_BY_PROVIDER_TOOL_NAME = {
     NotebookEdit: "write",
     PowerShell: "command",
     Read: "read",
+    Skill: "skill",
     Task: "agent",
     TaskCreate: "taskCreate",
     TaskOutput: "taskOutput",
@@ -98,6 +100,7 @@ const KIND_BY_PROVIDER_TOOL_NAME = {
     readFile: "read",
     runCommand: "command",
     searchInFiles: "search",
+    skill: "skill",
     webFetch: "webFetch",
     writeFile: "write",
   },
@@ -107,11 +110,14 @@ const KIND_BY_PROVIDER_TOOL_NAME = {
     collabAgentToolCall: "agent",
     exec_command: "command",
     file_change: "write",
+    invoke_skill: "skill",
     "list-files": "list",
+    load_skill: "skill",
     "run command": "command",
     shell_command: "command",
     spawn_agent: "agent",
     task_result: "taskOutput",
+    use_skill: "skill",
     "web-search": "webFetch",
   },
 };
@@ -522,6 +528,48 @@ const cases = [
     expect: { action: "kill", status: null, taskId: "task-5" },
     name: "Antigravity manage_task kill",
     part: { input: { Action: "kill", TaskId: "task-5" }, output: "" },
+  },
+
+  // Skills
+  {
+    describe: describeSkill,
+    expect: {
+      args: "source: d:\\jasna\\runpod-01\nssh: ssh root@157.157.221.30",
+      name: "jasna-restore",
+      outputText: "Launching skill: jasna-restore",
+    },
+    name: "Claude Skill: skill and args in, text out",
+    part: {
+      input: {
+        args: "source: d:\\jasna\\runpod-01\nssh: ssh root@157.157.221.30",
+        skill: "jasna-restore",
+      },
+      output: "Launching skill: jasna-restore",
+    },
+  },
+  {
+    describe: describeSkill,
+    expect: {
+      args: null,
+      name: "tdd",
+      outputText:
+        '<skill_content name="tdd">Red green refactor</skill_content>',
+    },
+    name: "OpenCode skill: name in, wrapped output record out",
+    part: {
+      input: { name: "tdd" },
+      output: {
+        output: '<skill_content name="tdd">Red green refactor</skill_content>',
+        status: "completed",
+        title: "Loaded skill: tdd",
+      },
+    },
+  },
+  {
+    describe: describeSkill,
+    expect: { args: null, name: null, outputText: null },
+    name: "a skill still streaming its input",
+    part: { input: undefined, output: undefined },
   },
 ];
 

@@ -6,7 +6,10 @@ import assert from "node:assert/strict";
 import { createOpencode } from "@opencode-ai/sdk";
 import { beforeEach, test, vi } from "vitest";
 import { turnObservers } from "./agent-turn.js";
-import { streamOpenCodeResponse } from "./opencode-stream.js";
+import {
+  getOpenCodeDreamToolName,
+  streamOpenCodeResponse,
+} from "./opencode-stream.js";
 
 vi.mock("@opencode-ai/sdk", () => ({ createOpencode: vi.fn() }));
 
@@ -413,4 +416,11 @@ test("an Agent command goes to OpenCode's command endpoint on the saved session"
     model: "opencode-go/kimi-k2.6",
   });
   assert.equal(calls.command[0].path.id, "saved");
+});
+
+test("OpenCode skill tool names map to the skill chip instead of command", () => {
+  assert.equal(getOpenCodeDreamToolName("skill"), "skill");
+  assert.equal(getOpenCodeDreamToolName("Skill"), "skill");
+  assert.equal(getOpenCodeDreamToolName("load_skill"), "skill");
+  assert.equal(getOpenCodeDreamToolName("use_skill"), "skill");
 });

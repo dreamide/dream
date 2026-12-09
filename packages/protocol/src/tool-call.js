@@ -19,8 +19,8 @@
 
 /**
  * @typedef {"agent" | "command" | "list" | "manageTask" | "mcp" | "orchestration"
- *   | "planMode" | "question" | "read" | "search" | "taskCreate" | "taskOutput"
- *   | "taskUpdate" | "todo"
+ *   | "planMode" | "question" | "read" | "search" | "skill" | "taskCreate"
+ *   | "taskOutput" | "taskUpdate" | "todo"
  *   | "toolSearch" | "webFetch" | "write"} ToolKind
  */
 
@@ -28,7 +28,8 @@
  * The kinds a tool chip renders; every other tool (and every tool of an
  * unknown kind) renders as a generic tool call.
  * @typedef {"agent" | "command" | "list" | "manageTask" | "mcp" | "orchestration"
- *   | "read" | "search" | "taskOutput" | "toolSearch" | "webFetch" | "write"} ChipToolKind
+ *   | "read" | "search" | "skill" | "taskOutput" | "toolSearch" | "webFetch"
+ *   | "write"} ChipToolKind
  */
 
 /**
@@ -114,6 +115,7 @@ export const TOOL_NAMES_BY_KIND = {
     "search",
     "searchinfiles",
   ],
+  skill: ["invokeskill", "loadskill", "skill", "useskill"],
   taskCreate: ["createtask", "taskcreate"],
   taskOutput: ["taskoutput", "taskresult"],
   taskUpdate: ["taskupdate", "updatetask"],
@@ -170,6 +172,7 @@ const CHIP_TOOL_KINDS = new Set([
   "orchestration",
   "read",
   "search",
+  "skill",
   "taskOutput",
   "toolSearch",
   "webFetch",
@@ -1007,6 +1010,35 @@ export const describeManageTask = ({ input, output }) => {
     outputText,
     status,
     taskId: fullTaskId ? (fullTaskId.split("/").pop() ?? fullTaskId) : null,
+  };
+};
+
+/**
+ * @typedef {object} SkillToolCall
+ * @property {string | null} name        The skill being loaded or invoked.
+ * @property {string | null} args        Arguments passed to the skill, if any.
+ * @property {string | null} outputText  Text returned by the skill tool.
+ */
+
+/** @param {ToolCallSource} part @returns {SkillToolCall} */
+export const describeSkill = ({ input, output }) => {
+  const nameKeys = [["skill"], ["skill_name"], ["skillName"], ["name"]];
+  const outputText = isString(output)
+    ? output
+    : getStringFromPaths(output, [
+        ["output"],
+        ["content"],
+        ["text"],
+        ["result"],
+        ["message"],
+      ]);
+
+  return {
+    args: getStringFromPaths(input, [["args"], ["arguments"]]),
+    name:
+      getStringFromPaths(input, nameKeys) ??
+      getStringFromPaths(output, nameKeys),
+    outputText: outputText && outputText.length > 0 ? outputText : null,
   };
 };
 

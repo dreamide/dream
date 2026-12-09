@@ -10,6 +10,7 @@ import { LOCAL_HOST_ID, setHostResolver } from "@/lib/host-routing";
 import { DEFAULT_SETTINGS } from "@/lib/ide-defaults";
 import { projectScope } from "@/lib/project-resource-cache";
 import { botCatalog } from "./bots/bot-catalog";
+import { chatDrafts } from "./chat/chat-drafts";
 import { createFileEditorSessions } from "./file-editor-session";
 import { findProjectForPath, getChatsForProject } from "./ide-state";
 import { createBrowserActions } from "./store/browser-actions";
@@ -352,6 +353,13 @@ chatQueues.observe(useIdeStore.getState());
 useIdeStore.subscribe(chatQueues.observe);
 useIdeStore.subscribe(transcriptCache.observe);
 followConnections(useIdeStore, hostCatalog.lifecycle);
+
+// A chat keeps its attachments when its panel closes.
+useIdeStore.subscribe((state, previous) => {
+  if (state.chats !== previous.chats) {
+    chatDrafts.discardAttachmentsForRemovedChats(state.chats);
+  }
+});
 
 // The Files panel sessions follow the store: a files refresh reads clean
 // files again, and a project that is no longer open takes its session with

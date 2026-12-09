@@ -3,7 +3,7 @@
  * draft). A draft is the text being written and the references picked into
  * it. They are kept together because a picked file sits in the text as an
  * icon slot and its name, and only its reference knows its path. A draft
- * also knows where prompt history navigation stands.
+ * also keeps attachments and knows where prompt history navigation stands.
  *
  * A draft outlives the chat panel that shows it, the way a File editor
  * session's drafts outlive the Files panel, and code outside the panel adds
@@ -88,6 +88,15 @@ export const createChatDrafts = () => {
   return {
     files: (chatId: string) => attachments.get(chatId) ?? NO_FILES,
     setFiles,
+    discardAttachmentsForRemovedChats(chats: readonly { id: string }[]) {
+      if (attachments.size === 0) return;
+      const chatIds = new Set(chats.map((chat) => chat.id));
+      for (const [chatId, files] of attachments) {
+        if (chatIds.has(chatId)) continue;
+        for (const file of files) URL.revokeObjectURL(file.url);
+        setFiles(chatId, NO_FILES);
+      }
+    },
     /** Carries an unsent prompt to an empty chat on another host. Paths
      * become ordinary text because picked references belong to the old folder. */
     moveToHost(from: string, to: string) {
@@ -110,17 +119,7 @@ export const createChatDrafts = () => {
       set.add(listener);
       return () => {
         set.delete(listener);
-        if (set.size) return;
-        listeners.delete(chatId);
-        if (attachments.has(chatId)) {
-          // StrictMode immediately subscribes again on its trial unmount.
-          queueMicrotask(() => {
-            if (listeners.has(chatId)) return;
-            for (const file of attachments.get(chatId) ?? [])
-              URL.revokeObjectURL(file.url);
-            attachments.delete(chatId);
-          });
-        }
+        if (set.size === 0) listeners.delete(chatId);
       };
     },
 

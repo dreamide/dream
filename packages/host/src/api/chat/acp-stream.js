@@ -34,6 +34,7 @@ export const getDreamToolName = (toolCall) => {
   if (kind === "search") return "searchInFiles";
   if (kind === "execute") return "runCommand";
   if (kind === "fetch") return "webFetch";
+  if (kind === "skill" || title === "skill") return "skill";
   if (title.includes("todo") || title.includes("plan")) return "command";
   return "command";
 };

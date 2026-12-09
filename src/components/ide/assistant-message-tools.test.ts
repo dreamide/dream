@@ -78,6 +78,11 @@ test("getChipToolKind classifies known tool aliases", () => {
   assert.equal(getChipToolKind(createToolPart("tool-MultiEdit")), "write");
   assert.equal(getChipToolKind(createToolPart("tool-WebSearch")), "webFetch");
   assert.equal(getChipToolKind(createToolPart("tool-ListFiles")), "list");
+  assert.equal(getChipToolKind(createToolPart("tool-Skill")), "skill");
+  assert.equal(
+    getChipToolKind(createToolPart("dynamic-tool", { toolName: "skill" })),
+    "skill",
+  );
   assert.equal(
     getChipToolKind(createToolPart("tool-ToolSearch")),
     "toolSearch",
