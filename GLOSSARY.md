@@ -111,9 +111,12 @@ A client names the kinds it shows when it lists the catalog and opens the
 host socket, and is sent only those Projects, their chats and the events
 about them (**catalog view**, `packages/host/src/host/catalog-view.js`). A client
 that names none gets `chat`, `bot` and `folder`, which Dream names too.
-The **catalog index** keeps each Project's kind and each chat's Project in
-the host's memory, so an event is filtered by what its ids were when it
-happened, a removed Project included.
+The **catalog index** (`packages/host/src/host/catalog-view.js`) keeps each
+Project's kind, creator token and each chat's Project in the host's memory, so
+an event is filtered by what its ids were when it happened, a removed Project
+included. It is created by the Host and shared by the state bus
+(`packages/host/src/host/state-bus.js`) and the host socket's catalog channel
+for event filtering, rather than owned by the socket.
 
 **App data** is JSON a client keeps on a Project or Chat (`metadata.app`)
 under its own key. The Host stores and returns each entry untouched, writes
@@ -1012,7 +1015,13 @@ The host reads its catalog through a **read pool** (`packages/host/src/storage/r
 a few reader threads, each with a connection that only reads, opened once
 the one writer (the save queue's worker) has created and migrated the
 file. The host's own thread runs no catalog SQL; a transcript crosses as
-its stored JSON text and is sent as is. Contrast the workspace, which is
+its stored JSON text and is sent as is. The **state bus**
+(`packages/host/src/host/state-bus.js`) bundles the read pool, save queue,
+catalog event channel and CatalogIndex for the core Host catalog
+(`packages/host/src/host/catalog.js`) and its sibling domain stores: Bots,
+schedules, runs and notifications (`packages/host/src/host/bot-catalog.js`),
+run queues (`packages/host/src/host/run-queue-store.js`), and Host settings
+(`packages/host/src/host/host-settings.js`). Contrast the workspace, which is
 one client's view of it.
 
 ## Repository context

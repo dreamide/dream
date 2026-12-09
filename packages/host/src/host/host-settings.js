@@ -20,14 +20,18 @@ const pick = (values, keys) =>
 
 /**
  * @param {{
- *   catalog: {
- *     hostSettings: () => Promise<{ settings: any, mcpServers: any[], initialized: boolean }>,
- *     writeHostSettings: (change: object, options?: { origin?: string | null }) => Promise<{ written: boolean }>,
- *   },
+ *   bus: ReturnType<typeof import("./state-bus.js").createHostStateBus>,
  *   secrets: ReturnType<typeof import("./host-secrets.js").createHostSecrets>,
  * }} options
  */
-export function createHostSettings({ catalog, secrets }) {
+export function createHostSettings({ bus, secrets }) {
+  if (!bus) throw new Error("createHostSettings requires a Host state bus.");
+  const readStored = () => bus.read("host-settings");
+  const writeStored = async (change, { origin = null } = {}) => {
+    const result = await bus.write("host-settings", change);
+    if (result.written) bus.publish({ kind: "hostSettings", origin });
+    return result;
+  };
   let chain = Promise.resolve();
   const serial = (task) => {
     const run = chain.then(task, task);
@@ -51,7 +55,7 @@ export function createHostSettings({ catalog, secrets }) {
   };
 
   const write = async (change, { importOnce = false, origin = null } = {}) => {
-    if (importOnce && (await catalog.hostSettings()).initialized)
+    if (importOnce && (await readStored()).initialized)
       return { written: false };
     const servers = Array.isArray(change.mcpServers) ? change.mcpServers : null;
     // The secrets as they were, should the definitions not be written.
@@ -59,7 +63,7 @@ export function createHostSettings({ catalog, secrets }) {
     if (servers) secrets.setMcpServers(servers);
     let result;
     try {
-      result = await catalog.writeHostSettings(
+      result = await writeStored(
         {
           importOnce,
           // Definitions only: the values stay in this process.
@@ -76,7 +80,7 @@ export function createHostSettings({ catalog, secrets }) {
       if (before) secrets.restore(before);
       throw error;
     }
-    const { mcpServers } = await catalog.hostSettings();
+    const { mcpServers } = await readStored();
     secrets.keepMcpServers(mcpServers.map((server) => server.id));
     return result;
   };
@@ -90,8 +94,7 @@ export function createHostSettings({ catalog, secrets }) {
      * @param {{ secrets?: boolean }} [options]
      */
     async read({ secrets: shown = false } = {}) {
-      const { initialized, mcpServers, settings } =
-        await catalog.hostSettings();
+      const { initialized, mcpServers, settings } = await readStored();
       return {
         initialized,
         mcpServers: mcpServers.map((definition) => {
@@ -127,7 +130,7 @@ export function createHostSettings({ catalog, secrets }) {
      * secrets are all there, as a run request carries them.
      */
     async forRun() {
-      const { mcpServers, settings } = await catalog.hostSettings();
+      const { mcpServers, settings } = await readStored();
       return {
         mcpServers: mcpServers
           .filter((definition) => definition.enabled !== false)

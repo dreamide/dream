@@ -249,9 +249,10 @@ export function createRunConfig({ catalog, hostSettings = null }) {
       catalog?.getProject && typeof projectId === "string"
         ? await catalog.getProject(projectId)
         : null;
+    const botStore = catalog?.bots;
     const bot =
-      catalog?.getBotByProject && typeof projectId === "string"
-        ? await catalog.getBotByProject(projectId)
+      botStore?.getBotByProject && typeof projectId === "string"
+        ? await botStore.getBotByProject(projectId)
         : null;
     return { bot, chat, project };
   };
@@ -273,9 +274,10 @@ export function createRunConfig({ catalog, hostSettings = null }) {
         forRun(),
         contextOf(request),
       ]);
+      const botStore = catalog?.bots;
       const withSecrets =
-        bot && catalog?.getBotWithSecrets
-          ? await catalog.getBotWithSecrets(bot.id)
+        bot && botStore?.getBotWithSecrets
+          ? await botStore.getBotWithSecrets(bot.id)
           : null;
       return resolveRunMcpServers(request, {
         bot: withSecrets,

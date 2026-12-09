@@ -115,6 +115,7 @@ export function createBotScheduler({
   deleteCheckpoints = async () => {},
   createId = randomUUID,
 }) {
+  const botStore = catalog.bots;
   let timer = null;
   // Each arming takes a number; only the latest may set the timer, so two
   // armings at once never leave two timers.
@@ -145,7 +146,7 @@ export function createBotScheduler({
     const mine = ++generation;
     let wait = BOT_SCHEDULER_RECHECK_MS;
     try {
-      const next = await catalog.nextBotScheduleTime();
+      const next = await botStore.nextBotScheduleTime();
       // A later arming read after this one: its answer stands.
       if (mine !== generation) return;
       upcoming = next !== null;
@@ -180,7 +181,7 @@ export function createBotScheduler({
   /** Trims a Bot's history after a run; a failure only waits for the next. */
   const prune = async (botId) => {
     try {
-      const { projectPath, removedChatIds } = await catalog.writeBotRuns({
+      const { projectPath, removedChatIds } = await botStore.writeBotRuns({
         botId,
         keep: keepRuns,
         now: now().toISOString(),
@@ -199,7 +200,7 @@ export function createBotScheduler({
     const late =
       at.getTime() - Date.parse(occurrence) > BOT_SCHEDULE_MISSED_AFTER_MS;
     const next = nextBotScheduleRun(schedule, at);
-    const result = await catalog.writeBotSchedule({
+    const result = await botStore.writeBotSchedule({
       expectedUpdatedAt: schedule.updatedAt,
       id: schedule.id,
       ids: newIds(),
@@ -221,7 +222,7 @@ export function createBotScheduler({
       let failed = false;
       try {
         const at = now();
-        for (const schedule of await catalog.dueBotSchedules(
+        for (const schedule of await botStore.dueBotSchedules(
           at.toISOString(),
         )) {
           if (closed) return;
@@ -267,7 +268,7 @@ export function createBotScheduler({
      */
     async start() {
       await runs.initialize();
-      for (const { chatId } of await catalog.queuedBotRuns()) {
+      for (const { chatId } of await botStore.queuedBotRuns()) {
         await runs.control({ action: "resume", chatId }).catch((error) => {
           console.warn("[bots] Unable to resume a queued run.", error);
         });
@@ -282,16 +283,16 @@ export function createBotScheduler({
     hasUpcoming: () => upcoming && !closed,
 
     /** How many schedules will run, and the earliest next time. */
-    summary: () => catalog.botScheduleSummary(),
+    summary: () => botStore.botScheduleSummary(),
 
     /** Settles once the checkpoint removals started so far are done. */
     cleaned: () => cleaning,
 
     list: async ({ botId }) => ({
-      schedules: await catalog.listBotSchedules(botId),
+      schedules: await botStore.listBotSchedules(botId),
     }),
 
-    runs: async ({ botId }) => ({ runs: await catalog.listBotRuns(botId) }),
+    runs: async ({ botId }) => ({ runs: await botStore.listBotRuns(botId) }),
 
     /**
      * @param {{ botId: string, kind: string, spec: string, timezone: string,
@@ -302,7 +303,7 @@ export function createBotScheduler({
      *   once it has that many enabled.
      */
     async create(input, { origin = null, botMadeLimit } = {}) {
-      const bot = await catalog.getBot(input.botId);
+      const bot = await botStore.getBot(input.botId);
       if (!bot) throw new BotNotFoundError();
       const at = now();
       const schedule = {
@@ -322,7 +323,7 @@ export function createBotScheduler({
       if (code) throw new BotScheduleInvalidError(code);
       const next = schedule.enabled ? nextBotScheduleRun(schedule, at) : null;
       const result = answered(
-        await catalog.writeBotSchedule(
+        await botStore.writeBotSchedule(
           {
             botMadeLimit,
             now: schedule.createdAt,
@@ -353,7 +354,7 @@ export function createBotScheduler({
       { origin = null, botMadeLimit } = {},
     ) {
       const result = answered(
-        await catalog.writeBotSchedule(
+        await botStore.writeBotSchedule(
           {
             botMadeLimit,
             expectedUpdatedAt,
@@ -370,7 +371,7 @@ export function createBotScheduler({
 
     async remove({ id }, { origin = null } = {}) {
       answered(
-        await catalog.writeBotSchedule({ id, type: "remove" }, { origin }),
+        await botStore.writeBotSchedule({ id, type: "remove" }, { origin }),
       );
       return changed({ removed: true });
     },
@@ -378,7 +379,7 @@ export function createBotScheduler({
     /** Runs a schedule now, outside its times, within its limits. */
     async runNow({ id }, { origin = null } = {}) {
       const result = answered(
-        await catalog.writeBotSchedule(
+        await botStore.writeBotSchedule(
           {
             id,
             ids: newIds(),
@@ -396,7 +397,7 @@ export function createBotScheduler({
 
     /** Pins a run, so it is kept however many come after it. */
     async pin({ id, pinned }, { origin = null } = {}) {
-      const result = await catalog.writeBotRuns(
+      const result = await botStore.writeBotRuns(
         { id, pinned, type: "pin" },
         { origin },
       );

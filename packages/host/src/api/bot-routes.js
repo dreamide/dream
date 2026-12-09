@@ -58,7 +58,7 @@ const handled = (handler) => async (data, c) => {
  * @param {ReturnType<typeof import("../host/bots.js").createBotService>} bots
  * @param {ReturnType<typeof import("../host/bot-scheduler.js").createBotScheduler>} [schedules]
  * @param {{ listBotNotifications: Function, botNotificationSummary: Function,
- *   writeBotNotifications: Function }} [notifications] the host catalog
+ *   writeBotNotifications: Function }} [notifications] the bot catalog store
  */
 export function registerBotRoutes(app, bots, schedules, notifications) {
   const origin = (c) => c.req.header(CLIENT_ID_HEADER) ?? null;
@@ -186,33 +186,38 @@ export function registerBotRoutes(app, bots, schedules, notifications) {
 /**
  * @param {import("hono").Hono} app
  * @param {{ listBotNotifications: Function, botNotificationSummary: Function,
- *   writeBotNotifications: Function }} catalog
+ *   writeBotNotifications: Function }} notifications
  * @param {(c: import("hono").Context) => string | null} origin
  */
-function registerBotNotificationRoutes(app, catalog, origin) {
+function registerBotNotificationRoutes(app, notifications, origin) {
   registerRoute(app, HOST_ROUTES.listBotNotifications, (c) =>
     handleJsonRoute(
       c,
       botIdOfRequestSchema,
       async ({ botId }) => ({
-        notifications: await catalog.listBotNotifications(botId),
+        notifications: await notifications.listBotNotifications(botId),
       }),
       { errorMessage: "Unable to read the notifications.", errorStatus: 500 },
     ),
   );
   registerRoute(app, HOST_ROUTES.botNotificationSummary, (c) =>
-    handleJsonRoute(c, z.object({}), () => catalog.botNotificationSummary(), {
-      errorMessage: "Unable to read the notifications.",
-      errorStatus: 500,
-      missingBody: {},
-    }),
+    handleJsonRoute(
+      c,
+      z.object({}),
+      () => notifications.botNotificationSummary(),
+      {
+        errorMessage: "Unable to read the notifications.",
+        errorStatus: 500,
+        missingBody: {},
+      },
+    ),
   );
   registerRoute(app, HOST_ROUTES.readBotNotifications, (c) =>
     handleJsonRoute(
       c,
       botNotificationsReadRequestSchema,
       async (data) => {
-        const { marked } = await catalog.writeBotNotifications(
+        const { marked } = await notifications.writeBotNotifications(
           { type: "read", ...data },
           { origin: origin(c) },
         );
@@ -226,11 +231,12 @@ function registerBotNotificationRoutes(app, catalog, origin) {
       c,
       botNotificationsDeliverRequestSchema,
       async ({ botIds }) => {
-        const { notifications } = await catalog.writeBotNotifications({
-          botIds,
-          type: "deliver",
-        });
-        return { notifications };
+        const { notifications: delivered } =
+          await notifications.writeBotNotifications({
+            botIds,
+            type: "deliver",
+          });
+        return { notifications: delivered };
       },
       { errorMessage: "Unable to claim the notifications.", errorStatus: 500 },
     ),

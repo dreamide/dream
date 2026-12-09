@@ -94,7 +94,7 @@ const setup = async ({ writer } = {}) => {
     },
   });
   const app = new Hono();
-  registerBotRoutes(app, bots, schedules, catalog);
+  registerBotRoutes(app, bots, schedules, catalog.bots);
   const call = async (route, body, clientId = "client-a") => {
     const response = await app.request(route, {
       body: JSON.stringify(body),
@@ -208,7 +208,7 @@ test("a creation whose write fails leaves no home behind", async () => {
   const { status } = await call("/api/bots", createInput);
 
   assert.equal(status, 500);
-  assert.deepEqual(await catalog.listBots(), []);
+  assert.deepEqual(await catalog.bots.listBots(), []);
   const root = getBotHomesRoot(home);
   assert.deepEqual(await readdir(root), []);
 });
@@ -284,8 +284,8 @@ test("removing a bot removes its rows first, then stops its turns and removes it
   const folder = await catalog.resolveProjectPath({
     projectId: bot.projectId,
   });
-  const [botChatId] = await catalog.botChatIds(bot.id);
-  const [otherChatId] = await catalog.botChatIds(other.id);
+  const [botChatId] = await catalog.bots.botChatIds(bot.id);
+  const [otherChatId] = await catalog.bots.botChatIds(other.id);
   running.add(botChatId);
   running.add(otherChatId);
 
@@ -401,7 +401,7 @@ test("a bot's MCP credentials stay on the host", async () => {
   assert.deepEqual(created.body.bot.mcpServers[0].headerKeys, [
     "Authorization",
   ]);
-  const withSecrets = await catalog.getBotWithSecrets(created.body.bot.id);
+  const withSecrets = await catalog.bots.getBotWithSecrets(created.body.bot.id);
   assert.deepEqual(withSecrets.mcpServers[0].env, { TOKEN: "secret-env" });
 });
 
@@ -641,12 +641,12 @@ test("a bot's notifications are listed, counted, marked read and claimed once ov
   const { call, catalog, events } = await setup();
   const created = await call("/api/bots", createInput);
   const botId = created.body.bot.id;
-  const first = await catalog.writeBotNotifications({
+  const first = await catalog.bots.writeBotNotifications({
     botId,
     title: "First",
     type: "create",
   });
-  await catalog.writeBotNotifications({
+  await catalog.bots.writeBotNotifications({
     botId,
     title: "Second",
     type: "create",

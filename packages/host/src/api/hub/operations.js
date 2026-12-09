@@ -124,7 +124,7 @@ const providerId = z.enum(PROVIDER_IDS);
 
 /** One of the turn's delegated tasks, or a refusal. */
 const ownedTask = async (catalog, chatId, id) => {
-  const task = (await catalog.delegatedTasks(chatId)).find(
+  const task = (await catalog.runs.delegatedTasks(chatId)).find(
     (entry) => entry.id === id,
   );
   if (!task) throw new Error("Task does not belong to this conversation.");
@@ -209,7 +209,7 @@ export const TURN_OPERATIONS = Object.freeze([
         }
       }
       turn.active();
-      const receipt = await catalog.mutateRunQueue({
+      const receipt = await catalog.runs.mutateRunQueue({
         type: "delegate",
         chatId: turn.run.chatId,
         id: turn.run.id,
@@ -226,7 +226,7 @@ export const TURN_OPERATIONS = Object.freeze([
       "List this conversation's delegated tasks, or fetch one task and its latest assistant answer. Poll while queued/running/waiting; results remain available in future turns and after restart.",
     input: z.object({ id: z.string().min(1).optional() }),
     run: async ({ catalog }, { id }, { turn }) => {
-      if (!id) return catalog.delegatedTasks(turn.run.chatId);
+      if (!id) return catalog.runs.delegatedTasks(turn.run.chatId);
       const task = await ownedTask(catalog, turn.run.chatId, id);
       const page = await catalog.transcriptPage({
         chatId: task.childChatId,

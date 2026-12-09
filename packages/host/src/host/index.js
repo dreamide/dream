@@ -47,7 +47,7 @@ import {
   createCatalogReadPool,
   createCatalogSaveQueue,
 } from "./catalog-storage.js";
-import { grantView, kindsView } from "./catalog-view.js";
+import { createCatalogIndex, grantView, kindsView } from "./catalog-view.js";
 import { sweepChatAttachments } from "./chat-attachments.js";
 import { createChatHousekeeping } from "./chat-housekeeping.js";
 import { configureHostDataDirectory } from "./host-paths.js";
@@ -66,6 +66,7 @@ import {
 import { createRelayRemoteAccess } from "./relay-client.js";
 import { createRemoteAccess } from "./remote-access/remote-access.js";
 import { createTailscale } from "./remote-access/tailscale.js";
+import { createHostStateBus } from "./state-bus.js";
 
 /**
  * The home host interface (home-host.js), and what a daemon reads besides:
@@ -171,7 +172,8 @@ export function createHost({
   // routes on the local one (auth/host-auth.js).
   const auth = createHostAuth({ getReader, getWriter });
 
-  const hostSocket = createHostSocket();
+  const catalogIndex = createCatalogIndex();
+  const hostSocket = createHostSocket({ catalogIndex });
   // Agents here use the browser of a window that has their project open
   // (the desktop app's own browser wins where there is one).
   setBrowserToolRelay(hostSocket.browser);
@@ -197,17 +199,21 @@ export function createHost({
       }
     },
   });
-  const catalog = createHostCatalog({
+  const bus = createHostStateBus({
     events: hostSocket.catalog,
+    getReader,
+    getWriter,
+    index: catalogIndex,
+  });
+  const catalog = createHostCatalog({
+    bus,
     getAwaitingApprovalChatIds: awaitingApprovalChatIds,
     getBusyChatIds: turns.runningChatIds,
-    getReader,
     getRunningChatIds: turns.streamingChatIds,
-    getWriter,
     onChatsRemoved: ({ chatCheckpoints = [], managedFolders = [] } = {}) => {
       void sweepChatAttachments(catalog);
-      // Purged standalone chat and client-kind Projects take their Managed
-      // folders with them; a chat sweep follows for any empty unowned folders.
+      // Wait for purged folders to be deleted before sweeping, then drop
+      // their checkpoints (the folder itself is gone).
       const foldersRemoved = removeManagedFolders(managedFolders, {
         claimed: () => catalog.listProjectPaths(),
       });
@@ -232,7 +238,7 @@ export function createHost({
   // The run defaults and MCP servers every client shares, and what a run
   // that leaves them out is given.
   const hostSettings = createHostSettings({
-    catalog,
+    bus,
     secrets: createHostSecrets(hostSecretsFileFor(databasePath)),
   });
   const runConfig = createRunConfig({ catalog, hostSettings });

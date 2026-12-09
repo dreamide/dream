@@ -79,7 +79,7 @@ const setup = async ({
     getWriter: () => createInThreadStateWriter(),
   });
   const now = new Date(at).toISOString();
-  await catalog.writeBot({
+  await catalog.bots.writeBot({
     bot: {
       id: "b1",
       mcpServers: [],
@@ -102,10 +102,10 @@ const setup = async ({
   const resumed = [];
   const runs = {
     // Run recovery at start pauses every queue and interrupts live runs.
-    initialize: () => catalog.mutateRunQueue({ type: "recover" }),
+    initialize: () => catalog.runs.mutateRunQueue({ type: "recover" }),
     dispatch: (chatId) => dispatched.push(chatId),
     control: async ({ action, chatId }) => {
-      await catalog.mutateRunQueue({ chatId, type: action });
+      await catalog.runs.mutateRunQueue({ chatId, type: action });
       resumed.push(chatId);
     },
   };
@@ -132,8 +132,8 @@ const setup = async ({
     database().prepare("SELECT * FROM chat_runs WHERE id = ?").get(runId);
   // A run's turn starting and ending, as the run scheduler records it.
   const settle = async (run, status, error) => {
-    await catalog.mutateRunQueue({ chatId: run.chat_id, type: "claim" });
-    await catalog.mutateRunQueue({
+    await catalog.runs.mutateRunQueue({ chatId: run.chat_id, type: "claim" });
+    await catalog.runs.mutateRunQueue({
       chatId: run.chat_id,
       error,
       id: run.run_id,
@@ -147,7 +147,7 @@ const setup = async ({
       .run(status, runId);
   const botRuns = () =>
     database().prepare("SELECT * FROM bot_runs ORDER BY fired_at, id").all();
-  const schedule = async (id) => catalog.getBotSchedule(id);
+  const schedule = async (id) => catalog.bots.getBotSchedule(id);
   return {
     botRuns,
     catalog,
@@ -220,7 +220,7 @@ test("a schedule fires at its time: a run chat in the Bot's project, its run que
     ),
   );
   assert.equal(
-    (await catalog.getBotSchedule(schedule.id)).nextRunAt,
+    (await catalog.bots.getBotSchedule(schedule.id)).nextRunAt,
     "2026-12-01T12:00:00.000Z",
   );
 });
@@ -235,7 +235,7 @@ test("an occurrence fires once: a second firing of it is stale or finds its clai
   assert.equal(botRuns().length, 1);
 
   const fire = () =>
-    catalog.writeBotSchedule({
+    catalog.bots.writeBotSchedule({
       expectedUpdatedAt: schedule.updatedAt,
       id: schedule.id,
       ids: { botRunId: "again", chatId: "again", runId: "again" },
@@ -310,8 +310,8 @@ test("a run queued and never started goes on after a restart; an interrupted one
 
   await start();
   assert.deepEqual(resumed, [queued.chat_id]);
-  assert.equal((await catalog.runQueue(queued.chat_id)).paused, false);
-  const stopped = await catalog.runQueue(interrupted.chat_id);
+  assert.equal((await catalog.runs.runQueue(queued.chat_id)).paused, false);
+  const stopped = await catalog.runs.runQueue(interrupted.chat_id);
   assert.equal(stopped.paused, true);
   assert.equal(stopped.runs[0].status, "interrupted");
 });
@@ -388,7 +388,7 @@ test("a schedule disabled while due does not fire, even when it was read as due"
   const scheduler = await start();
   const { schedule } = await scheduler.create(hourly);
   clock.advance(60 * MINUTE);
-  const [due] = await catalog.dueBotSchedules(
+  const [due] = await catalog.bots.dueBotSchedules(
     new Date(clock.now()).toISOString(),
   );
   const { schedule: disabled } = await scheduler.update({
@@ -396,7 +396,7 @@ test("a schedule disabled while due does not fire, even when it was read as due"
     id: schedule.id,
   });
   assert.equal(disabled.nextRunAt, null);
-  const result = await catalog.writeBotSchedule({
+  const result = await catalog.bots.writeBotSchedule({
     expectedUpdatedAt: due.updatedAt,
     id: due.id,
     ids: { botRunId: "x", chatId: "x", runId: "x" },
@@ -551,9 +551,9 @@ test("removing a Bot removes its schedules in the same write", async () => {
   const { catalog, start } = await setup();
   const scheduler = await start();
   await scheduler.create(hourly);
-  await catalog.writeBot({ id: "b1", type: "remove" });
-  assert.deepEqual(await catalog.listBotSchedules("b1"), []);
-  assert.equal(await catalog.nextBotScheduleTime(), null);
+  await catalog.bots.writeBot({ id: "b1", type: "remove" });
+  assert.deepEqual(await catalog.bots.listBotSchedules("b1"), []);
+  assert.equal(await catalog.bots.nextBotScheduleTime(), null);
 });
 
 test("a failed run leaves other chats and the next run alone, and keeps its outcome", async () => {
@@ -565,21 +565,21 @@ test("a failed run leaves other chats and the next run alone, and keeps its outc
   const [failed] = botRuns();
   await settle(failed, "failed", "Provider exited.");
   // A failed run waits for review in its own chat.
-  assert.equal((await catalog.runQueue(failed.chat_id)).paused, true);
+  assert.equal((await catalog.runs.runQueue(failed.chat_id)).paused, true);
 
   clock.advance(60 * MINUTE);
   await scheduler.tick();
   const [, next] = botRuns();
   assert.equal(next.status, "queued");
   assert.notEqual(next.chat_id, failed.chat_id);
-  assert.equal((await catalog.runQueue(next.chat_id)).paused, false);
-  const home = await catalog.runQueue("home");
+  assert.equal((await catalog.runs.runQueue(next.chat_id)).paused, false);
+  const home = await catalog.runs.runQueue("home");
   assert.equal(home.paused, false);
   assert.deepEqual(home.runs, []);
 
   // A follow-up in the failed run's chat dismisses its Chat run; History
   // still says how the run went.
-  await catalog.mutateRunQueue({
+  await catalog.runs.mutateRunQueue({
     chatId: failed.chat_id,
     id: "follow-up",
     request: { message: { id: "m", parts: [], role: "user" } },
@@ -638,7 +638,7 @@ test("old runs go with their chats and checkpoints; pinned, recent, live and con
   await scheduler.pin({ id: pinned.id, pinned: true });
   const continued = await fireNext(); // 12:00
   // Someone went on in this run chat after its run.
-  await catalog.mutateRunQueue({
+  await catalog.runs.mutateRunQueue({
     chatId: continued.chat_id,
     id: "follow-up",
     request: { message: { id: "m", parts: [], role: "user" } },
@@ -721,7 +721,7 @@ test("a run chat pinned in the chat list, or with a delegated task still going, 
   await catalog.applyChanges({
     chats: [{ id: "child", projectId: "p1", title: "Child" }],
   });
-  await catalog.mutateRunQueue({
+  await catalog.runs.mutateRunQueue({
     chatId: "child",
     id: "child-run",
     request: { message: { id: "cm", parts: [], role: "user" } },
@@ -788,10 +788,13 @@ test("an older look at the schedules that answers last never overrides a newer o
   const scheduler = createBotScheduler({
     catalog: {
       ...catalog,
-      nextBotScheduleTime: () => {
-        const read = Promise.withResolvers();
-        reads.push(read);
-        return read.promise;
+      bots: {
+        ...catalog.bots,
+        nextBotScheduleTime: () => {
+          const read = Promise.withResolvers();
+          reads.push(read);
+          return read.promise;
+        },
       },
     },
     clock,

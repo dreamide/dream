@@ -58,6 +58,8 @@ export function createRunScheduler({
     },
   },
 }) {
+  const runStore = catalog.runs;
+  const botStore = catalog.bots;
   let ready;
   let closed = false;
   let delegation;
@@ -67,9 +69,9 @@ export function createRunScheduler({
   const claiming = new Set();
   const pendingHolds = new Map();
   const initialize = () =>
-    (ready ??= catalog.mutateRunQueue({ type: "recover" }));
+    (ready ??= runStore.mutateRunQueue({ type: "recover" }));
   const change = (chatId, id, status, error) =>
-    catalog.mutateRunQueue({ type: "status", chatId, id, status, error });
+    runStore.mutateRunQueue({ type: "status", chatId, id, status, error });
   // Only Stop and host shutdown abort a turn. A stopped turn is finished
   // business; one cut off by shutdown is interrupted and waits for review.
   const ended = (chatId, id) =>
@@ -83,7 +85,7 @@ export function createRunScheduler({
       await initialize();
       while (!closed && !pendingHolds.has(chatId) && !turns.isRunning(chatId)) {
         claiming.add(chatId);
-        const run = await catalog.mutateRunQueue({ type: "claim", chatId });
+        const run = await runStore.mutateRunQueue({ type: "claim", chatId });
         const mayStart = claiming.delete(chatId);
         if (!run) return;
         if (closed || !mayStart) {
@@ -143,7 +145,7 @@ export function createRunScheduler({
               chatId,
               run: async (signal) => {
                 // A turn in a Bot's project gets the Bot's tools too.
-                const bot = (await catalog.getBotByChat?.(chatId)) ?? null;
+                const bot = (await botStore.getBotByChat?.(chatId)) ?? null;
                 scope = delegation?.open(run, signal, { bot });
                 const chat = await catalog.getChat(chatId);
                 if (!chat || chat.deletedAt)
@@ -245,7 +247,7 @@ export function createRunScheduler({
         if (closed || pendingHolds.has(chatId) || turns.isRunning(chatId))
           return;
         // Enqueue can race the last empty claim. Recheck after releasing ownership.
-        if (await catalog.hasDispatchableRun(chatId).catch(() => false))
+        if (await runStore.hasDispatchableRun(chatId).catch(() => false))
           drain(chatId);
       });
     workers.set(chatId, worker);
@@ -261,7 +263,7 @@ export function createRunScheduler({
 
   const stopDelegatedTasks = async (chatId) => {
     try {
-      for (const childChatId of await catalog.delegatedChatIds(chatId)) {
+      for (const childChatId of await runStore.delegatedChatIds(chatId)) {
         await hold(childChatId, "cancel-task");
       }
     } catch (error) {
@@ -276,13 +278,13 @@ export function createRunScheduler({
     pendingHolds.set(chatId, (pendingHolds.get(chatId) ?? 0) + 1);
     try {
       await initialize();
-      await catalog.mutateRunQueue({
+      await runStore.mutateRunQueue({
         chatId,
         type: action === "cancel-task" ? "cancel-task" : "pause",
       });
       if (action !== "pause") {
         turns.stop(chatId);
-        for (const childChatId of await catalog.delegatedChatIds(chatId)) {
+        for (const childChatId of await runStore.delegatedChatIds(chatId)) {
           await hold(childChatId, "cancel-task");
         }
       }
@@ -306,7 +308,7 @@ export function createRunScheduler({
       if (closed) throw new Error("Host is stopping.");
       await initialize();
       const { requestId: id, chatId, ...payload } = await prepare(request);
-      const receipt = await catalog.mutateRunQueue({
+      const receipt = await runStore.mutateRunQueue({
         type: "enqueue",
         chatId,
         id,
@@ -318,7 +320,7 @@ export function createRunScheduler({
     },
     async list(chatId) {
       await initialize();
-      return catalog.runQueue(chatId);
+      return runStore.runQueue(chatId);
     },
     // pause holds queued work and lets the live turn finish; stop also ends
     // the live turn and its delegated tasks. resume and retry never wait on a
@@ -328,7 +330,7 @@ export function createRunScheduler({
         await hold(chatId, action);
       } else {
         await initialize();
-        await catalog.mutateRunQueue({ type: action, chatId, id });
+        await runStore.mutateRunQueue({ type: action, chatId, id });
         if (action === "resume" || action === "retry") drain(chatId);
       }
       return this.list(chatId);

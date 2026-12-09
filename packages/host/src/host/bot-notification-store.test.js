@@ -34,7 +34,7 @@ const setup = async () => {
   });
   const now = new Date().toISOString();
   for (const id of ["b1", "b2"])
-    await catalog.writeBot({
+    await catalog.bots.writeBot({
       bot: {
         id,
         mcpServers: [],
@@ -62,7 +62,7 @@ const setup = async () => {
     deleteCheckpoints: async () => {},
     runs: {
       control: async ({ action, chatId }) =>
-        catalog.mutateRunQueue({ chatId, type: action }),
+        catalog.runs.mutateRunQueue({ chatId, type: action }),
       dispatch: () => {},
       initialize: async () => {},
     },
@@ -83,19 +83,20 @@ const setup = async () => {
     const run = database()
       .prepare("SELECT * FROM bot_runs WHERE chat_id = ?")
       .get(chatId);
-    await catalog.mutateRunQueue({ chatId, type: "claim" });
+    await catalog.runs.mutateRunQueue({ chatId, type: "claim" });
     events.length = 0;
     return run;
   };
   const status = (run, value, error) =>
-    catalog.mutateRunQueue({
+    catalog.runs.mutateRunQueue({
       chatId: run.chat_id,
       error,
       id: run.run_id,
       status: value,
       type: "status",
     });
-  const notifications = (botId = "b1") => catalog.listBotNotifications(botId);
+  const notifications = (botId = "b1") =>
+    catalog.bots.listBotNotifications(botId);
   const notifiedEvents = () =>
     events.filter((event) => event.kind === "botNotifications");
   return {
@@ -159,7 +160,7 @@ test("a run the host stopped tells its user, when it stops and at recovery", asy
   const { catalog, notifications, startRun, status } = await setup();
   await status(await startRun(), "interrupted");
   const live = await startRun();
-  await catalog.mutateRunQueue({ type: "recover" });
+  await catalog.runs.mutateRunQueue({ type: "recover" });
   const list = await notifications();
   assert.equal(list.length, 2);
   assert.ok(list.every((item) => item.kind === "failed"));
@@ -172,7 +173,7 @@ test("a run the host stopped tells its user, when it stops and at recovery", asy
 test("a turn's message is sent, limited per hour, and keeps only a run of its own Bot", async () => {
   const { catalog, notifications, startRun } = await setup();
   const run = await startRun();
-  const sent = await catalog.writeBotNotifications(
+  const sent = await catalog.bots.writeBotNotifications(
     {
       body: "Two new issues.",
       botId: "b2",
@@ -191,13 +192,13 @@ test("a turn's message is sent, limited per hour, and keeps only a run of its ow
   assert.deepEqual(await notifications(), []);
 
   for (let index = 1; index < BOT_NOTIFICATIONS_PER_HOUR; index += 1)
-    await catalog.writeBotNotifications({
+    await catalog.bots.writeBotNotifications({
       botId: "b2",
       title: `n${index}`,
       type: "create",
     });
   assert.deepEqual(
-    await catalog.writeBotNotifications({
+    await catalog.bots.writeBotNotifications({
       botId: "b2",
       title: "one too many",
       type: "create",
@@ -208,7 +209,7 @@ test("a turn's message is sent, limited per hour, and keeps only a run of its ow
   const later = new Date(Date.now() + 3_700_000).toISOString();
   assert.ok(
     (
-      await catalog.writeBotNotifications({
+      await catalog.bots.writeBotNotifications({
         botId: "b2",
         now: later,
         title: "later",
@@ -217,7 +218,7 @@ test("a turn's message is sent, limited per hour, and keeps only a run of its ow
     ).notification,
   );
   assert.deepEqual(
-    await catalog.writeBotNotifications({
+    await catalog.bots.writeBotNotifications({
       botId: "gone",
       title: "x",
       type: "create",
@@ -232,26 +233,26 @@ test("read state is the host's: marking read changes every client's count and te
   for (const title of ["a", "b", "c"])
     ids.push(
       (
-        await catalog.writeBotNotifications({
+        await catalog.bots.writeBotNotifications({
           botId: "b1",
           title,
           type: "create",
         })
       ).notification.id,
     );
-  await catalog.writeBotNotifications({
+  await catalog.bots.writeBotNotifications({
     botId: "b2",
     title: "d",
     type: "create",
   });
-  assert.deepEqual((await catalog.botNotificationSummary()).unread, {
+  assert.deepEqual((await catalog.bots.botNotificationSummary()).unread, {
     b1: 3,
     b2: 1,
   });
   events.length = 0;
   assert.equal(
     (
-      await catalog.writeBotNotifications(
+      await catalog.bots.writeBotNotifications(
         { botId: "b1", ids: [ids[0], "other"], type: "read" },
         { origin: "client-a" },
       )
@@ -262,19 +263,20 @@ test("read state is the host's: marking read changes every client's count and te
     { botId: "b1", kind: "botNotifications", origin: "client-a" },
   ]);
   // Another Bot's notification is not this Bot's to mark.
-  await catalog.writeBotNotifications({
+  await catalog.bots.writeBotNotifications({
     botId: "b2",
     ids: [ids[1]],
     type: "read",
   });
-  await catalog.writeBotNotifications({ botId: "b1", type: "read" });
-  assert.deepEqual((await catalog.botNotificationSummary()).unread, {
+  await catalog.bots.writeBotNotifications({ botId: "b1", type: "read" });
+  assert.deepEqual((await catalog.bots.botNotificationSummary()).unread, {
     b2: 1,
   });
   events.length = 0;
   // Nothing left to mark tells nobody.
   assert.equal(
-    (await catalog.writeBotNotifications({ botId: "b1", type: "read" })).marked,
+    (await catalog.bots.writeBotNotifications({ botId: "b1", type: "read" }))
+      .marked,
     0,
   );
   assert.deepEqual(events, []);
@@ -283,18 +285,23 @@ test("read state is the host's: marking read changes every client's count and te
 test("delivery is claimed once: whoever claims first shows it, oldest first, and a read one is not shown", async () => {
   const { catalog } = await setup();
   const create = (title, now) =>
-    catalog.writeBotNotifications({ botId: "b1", now, title, type: "create" });
+    catalog.bots.writeBotNotifications({
+      botId: "b1",
+      now,
+      title,
+      type: "create",
+    });
   await create("second", "2026-12-01T10:02:00.000Z");
   await create("first", "2026-12-01T10:01:00.000Z");
   const read = await create("read already", "2026-12-01T10:03:00.000Z");
-  await catalog.writeBotNotifications({
+  await catalog.bots.writeBotNotifications({
     botId: "b1",
     ids: [read.notification.id],
     type: "read",
   });
   const [one, two] = await Promise.all([
-    catalog.writeBotNotifications({ botIds: ["b1"], type: "deliver" }),
-    catalog.writeBotNotifications({ botIds: ["b1"], type: "deliver" }),
+    catalog.bots.writeBotNotifications({ botIds: ["b1"], type: "deliver" }),
+    catalog.bots.writeBotNotifications({ botIds: ["b1"], type: "deliver" }),
   ]);
   const shown = [...one.notifications, ...two.notifications];
   assert.deepEqual(
@@ -304,14 +311,21 @@ test("delivery is claimed once: whoever claims first shows it, oldest first, and
   assert.ok(one.notifications.length === 0 || two.notifications.length === 0);
   // A client connecting later has nothing left to show.
   assert.deepEqual(
-    (await catalog.writeBotNotifications({ botIds: ["b1"], type: "deliver" }))
-      .notifications,
+    (
+      await catalog.bots.writeBotNotifications({
+        botIds: ["b1"],
+        type: "deliver",
+      })
+    ).notifications,
     [],
   );
   await create("new", "2026-12-01T10:04:00.000Z");
   assert.deepEqual(
     (
-      await catalog.writeBotNotifications({ botIds: ["b1"], type: "deliver" })
+      await catalog.bots.writeBotNotifications({
+        botIds: ["b1"],
+        type: "deliver",
+      })
     ).notifications.map((item) => item.title),
     ["new"],
   );
@@ -321,7 +335,7 @@ test("a Bot keeps its newest notifications only", async () => {
   const { catalog, database } = await setup();
   const base = Date.parse("2026-01-01T00:00:00.000Z");
   for (let index = 0; index < 205; index += 1)
-    await catalog.writeBotNotifications({
+    await catalog.bots.writeBotNotifications({
       botId: "b1",
       // Spread out, past the hourly limit.
       now: new Date(base + index * 3_600_000).toISOString(),
@@ -339,18 +353,18 @@ test("a Bot keeps its newest notifications only", async () => {
 
 test("a client claims only the Bots it knows: another Bot's stay for a client that knows it", async () => {
   const { catalog } = await setup();
-  await catalog.writeBotNotifications({
+  await catalog.bots.writeBotNotifications({
     botId: "b1",
     title: "one",
     type: "create",
   });
-  await catalog.writeBotNotifications({
+  await catalog.bots.writeBotNotifications({
     botId: "b2",
     title: "two",
     type: "create",
   });
   const deliver = (botIds) =>
-    catalog
+    catalog.bots
       .writeBotNotifications({ botIds, type: "deliver" })
       .then(({ notifications }) => notifications.map((item) => item.title));
   assert.deepEqual(await deliver([]), []);
@@ -384,7 +398,7 @@ test("a task a run delegated waits on an approval as the run, opening the task's
       new Date().toISOString(),
     );
   const status = (value, error) =>
-    catalog.mutateRunQueue({
+    catalog.runs.mutateRunQueue({
       chatId: "task-chat",
       error,
       id: "task-run",
@@ -403,7 +417,7 @@ test("a task a run delegated waits on an approval as the run, opening the task's
 test("the summary names the chats that are Bot runs'", async () => {
   const { catalog, startRun } = await setup();
   const run = await startRun();
-  assert.deepEqual((await catalog.botNotificationSummary()).runChatIds, [
+  assert.deepEqual((await catalog.bots.botNotificationSummary()).runChatIds, [
     run.chat_id,
   ]);
 });
@@ -416,13 +430,13 @@ test("the inbox lists every notification a Bot keeps, and one added in the same 
   );
   for (let index = 0; index < 205; index += 1)
     insert.run(`old-${index}`, `n${index}`, now);
-  const { notification } = await catalog.writeBotNotifications({
+  const { notification } = await catalog.bots.writeBotNotifications({
     botId: "b2",
     now,
     title: "latest",
     type: "create",
   });
-  const list = await catalog.listBotNotifications("b2");
+  const list = await catalog.bots.listBotNotifications("b2");
   assert.equal(list.length, 200);
   assert.equal(list[0].id, notification.id);
 });

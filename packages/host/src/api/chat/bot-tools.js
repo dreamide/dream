@@ -141,13 +141,14 @@ const hostTimezone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
  *   schedules: { create: Function, update: Function, remove: Function },
  *   timezone?: () => string,
  * }} options
- *   `catalog.writeBotNotifications` sends what `notify_user` says.
+ *   `catalog.bots.writeBotNotifications` sends what `notify_user` says.
  */
 export function createBotTools({
   catalog,
   schedules,
   timezone = hostTimezone,
 }) {
+  const botStore = catalog.bots;
   // Serialize memory mutations per Bot so concurrent writes in one turn
   // cannot clobber each other's updates to `memory/MEMORY.md`.
   const memoryQueues = new Map();
@@ -192,7 +193,7 @@ export function createBotTools({
       };
       /** The Bot's own schedule `id`; another Bot's reads as missing. */
       const ownSchedule = async (id) => {
-        const schedule = await catalog.getBotSchedule(id);
+        const schedule = await botStore.getBotSchedule(id);
         if (!schedule || schedule.botId !== bot.id)
           throw new Error("Schedule not found.");
         return schedule;
@@ -292,7 +293,9 @@ export function createBotTools({
             "List your schedules: the ones the user set up and the ones you made (createdBy).",
           inputSchema: z.object({}),
           handler: async () => ({
-            schedules: (await catalog.listBotSchedules(bot.id)).map(scheduleOf),
+            schedules: (await botStore.listBotSchedules(bot.id)).map(
+              scheduleOf,
+            ),
           }),
         },
         schedule_create: {
@@ -404,7 +407,7 @@ export function createBotTools({
             notificationsSent += 1;
             let sent = false;
             try {
-              const result = await catalog.writeBotNotifications({
+              const result = await botStore.writeBotNotifications({
                 body,
                 botId: bot.id,
                 chatId,
@@ -432,7 +435,7 @@ export function createBotTools({
             limit: z.number().int().min(1).max(20).default(5),
           }),
           handler: async ({ limit }) => {
-            const runs = (await catalog.listBotRuns(bot.id))
+            const runs = (await botStore.listBotRuns(bot.id))
               .toSorted((a, b) => b.firedAt.localeCompare(a.firedAt))
               .slice(0, limit);
             return {
@@ -442,7 +445,7 @@ export function createBotTools({
                   // its to read.
                   const own =
                     run.chatId &&
-                    (await catalog.getBotByChat(run.chatId))?.id === bot.id;
+                    (await botStore.getBotByChat(run.chatId))?.id === bot.id;
                   const page = own
                     ? await catalog.transcriptPage({
                         chatId: run.chatId,

@@ -94,8 +94,9 @@ export function createBotService({
     return next;
   };
 
+  const botStore = catalog.bots;
   const requireBot = async (id) => {
-    const bot = await catalog.getBot(id);
+    const bot = await botStore.getBot(id);
     if (!bot) throw new BotNotFoundError();
     return bot;
   };
@@ -119,7 +120,7 @@ export function createBotService({
   };
 
   return {
-    list: () => catalog.listBots(),
+    list: () => botStore.listBots(),
 
     /**
      * Creates a Bot: its home (with its instructions), then its Project,
@@ -147,7 +148,7 @@ export function createBotService({
       });
       const createdAt = now().toISOString();
       try {
-        const { bot } = await catalog.writeBot(
+        const { bot } = await botStore.writeBot(
           {
             type: "create",
             bot: {
@@ -217,7 +218,7 @@ export function createBotService({
       serialize(id, async () => {
         const before = await requireBot(id);
         if (typeof fields.name === "string") fields.name = fields.name.trim();
-        const result = await catalog.writeBot(
+        const result = await botStore.writeBot(
           { type: "update", id, fields },
           { origin },
         );
@@ -248,8 +249,8 @@ export function createBotService({
         const folder = await catalog.resolveProjectPath({
           projectId: bot.projectId,
         });
-        const chatIds = await catalog.botChatIds(id);
-        const result = await catalog.writeBot(
+        const chatIds = await botStore.botChatIds(id);
+        const result = await botStore.writeBot(
           { type: "remove", id },
           { origin },
         );

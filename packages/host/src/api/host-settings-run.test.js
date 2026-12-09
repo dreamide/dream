@@ -118,7 +118,10 @@ const setup = async () => {
   });
   const secretsFile = path.join(directory, "host-secrets.json");
   const createSettings = () =>
-    createHostSettings({ catalog, secrets: createHostSecrets(secretsFile) });
+    createHostSettings({
+      bus: catalog.bus,
+      secrets: createHostSecrets(secretsFile),
+    });
   let hostSettings = createSettings();
   // Runs read whichever service is current: `restart` makes a new one,
   // reading the secrets file again as a restarted Host would.

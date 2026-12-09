@@ -136,7 +136,7 @@ export function registerHostRoutes(
   });
   if (catalog)
     registerCatalogRoutes(app, catalog, { describeHost: getHostDescriptor });
-  if (bots) registerBotRoutes(app, bots, botSchedules, catalog);
+  if (bots) registerBotRoutes(app, bots, botSchedules, catalog?.bots);
   registerToolApprovalRoutes(app);
   registerProviderRoutes(app);
   if (hostSettings) registerHostSettingsRoutes(app, hostSettings);

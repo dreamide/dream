@@ -46,7 +46,7 @@ const setup = async ({ wrapCatalog = (catalog) => catalog } = {}) => {
     const botPath = path.join(directory, id);
     await mkdir(path.join(botPath, "memory"), { recursive: true });
     await writeFile(path.join(botPath, "memory", "MEMORY.md"), "# Memory\n");
-    await catalog.writeBot({
+    await catalog.bots.writeBot({
       bot: {
         id,
         mcpServers: [],
@@ -107,7 +107,7 @@ const setup = async ({ wrapCatalog = (catalog) => catalog } = {}) => {
     { permissionMode = "full-access", chatId, botRun } = {},
   ) => {
     const controller = new AbortController();
-    const bot = botId ? await catalog.getBot(botId) : null;
+    const bot = botId ? await catalog.bots.getBot(botId) : null;
     const scope = delegation.open(
       {
         chatId: chatId ?? (botId ? `${botId}-home` : "plain"),
@@ -154,7 +154,7 @@ test("a Bot makes, lists, changes and cancels its own schedules", async () => {
   assert.equal(schedule.createdBy, "bot");
   assert.equal(schedule.timezone, "Europe/Paris");
   assert.ok(schedule.nextRunAt);
-  assert.equal((await catalog.getBotSchedule(schedule.id)).botId, "b1");
+  assert.equal((await catalog.bots.getBotSchedule(schedule.id)).botId, "b1");
 
   const listed = await call("schedule_list");
   assert.deepEqual(
@@ -178,7 +178,7 @@ test("a Bot makes, lists, changes and cancels its own schedules", async () => {
   assert.deepEqual(await call("schedule_cancel", { id: schedule.id }), {
     cancelled: schedule.id,
   });
-  assert.equal(await catalog.getBotSchedule(schedule.id), null);
+  assert.equal(await catalog.bots.getBotSchedule(schedule.id), null);
 });
 
 test("what cannot be saved comes back as a sentence the agent can act on", async () => {
@@ -422,10 +422,13 @@ test("a change a turn started before it ended is not written", async () => {
   const { catalog, schedules, turn } = await setup({
     wrapCatalog: (catalog) => ({
       ...catalog,
-      getBotSchedule: async (id) => {
-        reading.resolve();
-        await held.promise;
-        return catalog.getBotSchedule(id);
+      bots: {
+        ...catalog.bots,
+        getBotSchedule: async (id) => {
+          reading.resolve();
+          await held.promise;
+          return catalog.bots.getBotSchedule(id);
+        },
       },
     }),
   });
@@ -442,7 +445,7 @@ test("a change a turn started before it ended is not written", async () => {
   held.resolve();
   assert.match((await change).error, /no longer active/);
   assert.equal(
-    (await catalog.getBotSchedule(schedule.id)).prompt,
+    (await catalog.bots.getBotSchedule(schedule.id)).prompt,
     hourly.prompt,
   );
 });
@@ -475,12 +478,15 @@ test("a run's tools die as its turn ends, before its end is recorded", async () 
   const scheduler = createRunScheduler({
     catalog: {
       ...catalog,
-      mutateRunQueue: async (operation) => {
-        if (operation.type === "status" && operation.status === "completed") {
-          recording.resolve();
-          await held.promise;
-        }
-        return catalog.mutateRunQueue(operation);
+      runs: {
+        ...catalog.runs,
+        mutateRunQueue: async (operation) => {
+          if (operation.type === "status" && operation.status === "completed") {
+            recording.resolve();
+            await held.promise;
+          }
+          return catalog.runs.mutateRunQueue(operation);
+        },
       },
     },
     execute: async (_data, { orchestration }) => {
@@ -535,18 +541,18 @@ test("a Bot's message reaches its own inbox, with the run and chat it came from"
     title: "Build broken",
     urgency: "high",
   });
-  const [notification] = await catalog.listBotNotifications("b1");
+  const [notification] = await catalog.bots.listBotNotifications("b1");
   assert.equal(notification.id, sent);
   assert.equal(notification.kind, "message");
   assert.equal(notification.runId, run.id);
   assert.equal(notification.chatId, chatId);
   assert.equal(notification.urgency, "high");
-  assert.deepEqual(await catalog.listBotNotifications("b2"), []);
+  assert.deepEqual(await catalog.bots.listBotNotifications("b2"), []);
 
   // From an ordinary user chat: no run, the chat it was said in.
   const home = await turn("b1");
   await home.call("notify_user", { title: "Hello" });
-  const [latest] = await catalog.listBotNotifications("b1");
+  const [latest] = await catalog.bots.listBotNotifications("b1");
   assert.equal(latest.runId, null);
   assert.equal(latest.chatId, "b1-home");
   assert.equal(latest.urgency, "normal");
@@ -566,7 +572,7 @@ test("a turn may send only so many messages, and the Bot only so many an hour", 
     index < BOT_NOTIFICATIONS_PER_HOUR;
     index += 1
   )
-    await catalog.writeBotNotifications({
+    await catalog.bots.writeBotNotifications({
       botId: "b1",
       title: `n${index}`,
       type: "create",
@@ -577,7 +583,7 @@ test("a turn may send only so many messages, and the Bot only so many an hour", 
     /last hour/,
   );
   assert.equal(
-    (await catalog.listBotNotifications("b1")).length,
+    (await catalog.bots.listBotNotifications("b1")).length,
     BOT_NOTIFICATIONS_PER_HOUR,
   );
 });
@@ -587,7 +593,7 @@ test("an ended turn sends nothing", async () => {
   const { call, controller } = await turn("b1");
   controller.abort();
   assert.ok((await call("notify_user", { title: "late" })).error);
-  assert.deepEqual(await catalog.listBotNotifications("b1"), []);
+  assert.deepEqual(await catalog.bots.listBotNotifications("b1"), []);
 });
 
 test("messages sent at once share the turn's cap", async () => {
@@ -601,7 +607,7 @@ test("messages sent at once share the turn's cap", async () => {
     BOT_TURN_NOTIFICATIONS_MAX,
   );
   assert.equal(
-    (await catalog.listBotNotifications("b1")).length,
+    (await catalog.bots.listBotNotifications("b1")).length,
     BOT_TURN_NOTIFICATIONS_MAX,
   );
 });

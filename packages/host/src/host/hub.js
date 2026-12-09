@@ -189,7 +189,7 @@ export function createHub({
   const reaches = (grant, projectId) =>
     !grant ||
     reachesAll(grant) ||
-    grantReaches(grant, catalog.projectFacts?.(projectId));
+    grantReaches(grant, catalog.projectFacts(projectId));
 
   /**
    * Refuses a call that would make a Project the caller's Grant could not

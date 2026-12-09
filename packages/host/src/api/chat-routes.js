@@ -228,11 +228,12 @@ export const registerChatRoutes = (
  * @param {{ chatId?: unknown, projectId?: unknown }} ids
  */
 const botOfRequest = async (catalog, { chatId, projectId }) => {
-  if (!catalog?.getBotByChat) return null;
+  const botStore = catalog?.bots;
+  if (!botStore?.getBotByChat) return null;
   const chat = typeof chatId === "string" ? chatId.trim() : "";
-  if (chat && (await catalog.getChat(chat))) return catalog.getBotByChat(chat);
+  if (chat && (await catalog.getChat(chat))) return botStore.getBotByChat(chat);
   const project = typeof projectId === "string" ? projectId.trim() : "";
-  return project ? catalog.getBotByProject(project) : null;
+  return project ? botStore.getBotByProject(project) : null;
 };
 
 /**

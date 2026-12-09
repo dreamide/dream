@@ -380,7 +380,7 @@ test("a Bot's turn is capped at its limit and starts from its instructions and m
   await mkdir(path.join(home, "memory"), { recursive: true });
   await writeFile(path.join(home, "memory", "MEMORY.md"), "- prefers tea\n");
   const now = new Date().toISOString();
-  await catalog.writeBot({
+  await catalog.bots.writeBot({
     bot: {
       id: "b1",
       model: "m",

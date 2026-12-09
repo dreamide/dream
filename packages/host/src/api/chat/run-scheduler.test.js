@@ -84,14 +84,17 @@ function delayReceipt(catalog, type) {
     release: release.resolve,
     catalog: {
       ...catalog,
-      async mutateRunQueue(operation) {
-        const result = await catalog.mutateRunQueue(operation);
-        if (operation.type === type && !delayed) {
-          delayed = true;
-          committed.resolve();
-          await release.promise;
-        }
-        return result;
+      runs: {
+        ...catalog.runs,
+        async mutateRunQueue(operation) {
+          const result = await catalog.runs.mutateRunQueue(operation);
+          if (operation.type === type && !delayed) {
+            delayed = true;
+            committed.resolve();
+            await release.promise;
+          }
+          return result;
+        },
       },
     },
   };
@@ -715,7 +718,7 @@ test("an unknown Antigravity model cannot leave behind a failed delegated task",
     const invalid = await parentScope.tools.delegate_task.handler(input);
     assert.equal(invalid.isError, true);
     assert.match(invalid.content[0].text, /gemini-4-neon-medium/);
-    assert.deepEqual(await catalog.delegatedTasks("c"), []);
+    assert.deepEqual(await catalog.runs.delegatedTasks("c"), []);
 
     const capabilities =
       await parentScope.tools.orchestration_capabilities.handler({
@@ -998,10 +1001,13 @@ test("an approval the next turn in the chat asks for is not the ended Bot run's"
   const { scheduler, turns } = schedulerFor(
     {
       ...gate.catalog,
-      mutateRunQueue: (operation) =>
-        operation.type === "status" && operation.status === "cancelled"
-          ? gate.catalog.mutateRunQueue(operation)
-          : catalog.mutateRunQueue(operation),
+      runs: {
+        ...gate.catalog.runs,
+        mutateRunQueue: (operation) =>
+          operation.type === "status" && operation.status === "cancelled"
+            ? gate.catalog.runs.mutateRunQueue(operation)
+            : catalog.runs.mutateRunQueue(operation),
+      },
     },
     untilStopped(counter),
     { approvals: fake.approvals, timers: fake.timers },

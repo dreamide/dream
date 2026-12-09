@@ -32,6 +32,7 @@ import { CATALOG_CHANNEL, createCatalogEvents } from "./catalog-events.js";
 export { HOST_CHANNEL };
 
 export function createHostSocket({
+  catalogIndex,
   terminalReplayBudget,
   catalogRetain,
   browserCallTimeoutMs,
@@ -81,6 +82,7 @@ export function createHostSocket({
 
   const catalog = createCatalogEvents({
     broadcast: broadcastEach,
+    index: catalogIndex,
     retain: catalogRetain,
     viewOf,
   });
