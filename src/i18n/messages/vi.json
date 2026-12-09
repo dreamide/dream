@@ -233,6 +233,8 @@
     "viewWorking": "Đang chạy"
   },
   "chat": {
+    "historyLoadFailed": "Không tải được lịch sử trò chuyện.",
+    "retryHistoryLoad": "Thử lại",
     "approvalExpired": "Yêu cầu phê duyệt này đã hết hạn. Hãy kiểm tra lượt bị gián đoạn trước khi thử lại.",
     "queueTitle": "Hàng đợi",
     "queuePaused": "Hàng đợi đã tạm dừng",

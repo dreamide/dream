@@ -233,6 +233,8 @@
     "viewWorking": "运行中"
   },
   "chat": {
+    "historyLoadFailed": "无法加载聊天记录。",
+    "retryHistoryLoad": "重试",
     "approvalExpired": "此审批已过期。重试前请检查已中断的轮次。",
     "queueTitle": "队列",
     "queuePaused": "队列已暂停",

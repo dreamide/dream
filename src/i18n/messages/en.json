@@ -233,6 +233,8 @@
     "viewWorking": "Working"
   },
   "chat": {
+    "historyLoadFailed": "Couldn't load chat history.",
+    "retryHistoryLoad": "Retry",
     "approvalExpired": "This approval has expired. Review the interrupted turn before retrying.",
     "queueTitle": "Queue",
     "queuePaused": "Queue paused",

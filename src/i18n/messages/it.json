@@ -233,6 +233,8 @@
     "viewWorking": "In corso"
   },
   "chat": {
+    "historyLoadFailed": "Impossibile caricare la cronologia della chat.",
+    "retryHistoryLoad": "Riprova",
     "approvalExpired": "Questa approvazione è scaduta. Controlla il turno interrotto prima di riprovare.",
     "queueTitle": "Coda",
     "queuePaused": "Coda in pausa",

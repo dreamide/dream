@@ -12,7 +12,7 @@ import { AppLoadingScreen } from "@/components/dream-loading-screen";
 import { Button } from "@/components/ui/button";
 import { Toaster } from "@/components/ui/sonner";
 import { dismissBootScreen } from "@/lib/boot-screen";
-import { getDesktopApi, hasDesktopApi } from "@/lib/electron";
+import { getDesktopApi, hasDesktopApi, reloadApp } from "@/lib/electron";
 import { terminalClient } from "@/lib/terminal-client";
 import { useUiStore } from "@/lib/ui-store";
 import { cn } from "@/lib/utils";
@@ -68,11 +68,7 @@ const PersistenceBlockedBanner = () => {
       role="alert"
     >
       <span>{t("workspaceLoadFailed")}</span>
-      <Button
-        onClick={() => window.location.reload()}
-        size="sm"
-        variant="outline"
-      >
+      <Button onClick={reloadApp} size="sm" variant="outline">
         {t("reload")}
       </Button>
     </div>

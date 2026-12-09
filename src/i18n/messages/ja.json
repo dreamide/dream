@@ -233,6 +233,8 @@
     "viewWorking": "実行中"
   },
   "chat": {
+    "historyLoadFailed": "チャット履歴を読み込めませんでした。",
+    "retryHistoryLoad": "再試行",
     "approvalExpired": "この承認は期限切れです。再試行する前に中断されたターンを確認してください。",
     "queueTitle": "キュー",
     "queuePaused": "キューを一時停止中",

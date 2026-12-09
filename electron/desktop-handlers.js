@@ -89,6 +89,7 @@ const pairingIdentity = (payload, fallbackName) => {
  * @param {object} deps
  * @param {() => DesktopWindow | null} deps.getWindow The main window, while
  *   it is alive.
+ * @param {() => void} deps.reloadWindow
  * @param {(channel: string, payload?: unknown) => void} deps.sendToRenderer
  * @param {object} deps.electron Electron's parts the handlers use.
  * @param {{ writeText: (text: string) => void, write: (items: unknown[]) => Promise<void> }} deps.electron.clipboard
@@ -122,6 +123,7 @@ export const createDesktopHandlers = ({
   getPath,
   getWindow,
   hostname,
+  reloadWindow,
   sendToRenderer,
   relay = null,
   sshConfigHosts,
@@ -315,6 +317,9 @@ export const createDesktopHandlers = ({
     },
     windowClose: () => {
       getWindow()?.close();
+    },
+    windowReload: () => {
+      reloadWindow();
     },
 
     pickProjectDirectory: async () => {

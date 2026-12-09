@@ -328,7 +328,9 @@ const rendererUnloadGuard = createRendererUnloadGuard({
 
 function reloadMainWindow(browserWindow, options) {
   const targetWindow =
-    browserWindow && !browserWindow.isDestroyed() ? browserWindow : mainWindow;
+    browserWindow && !browserWindow.isDestroyed()
+      ? browserWindow
+      : getAliveMainWindow();
   return rendererUnloadGuard.reload(targetWindow?.webContents, options);
 }
 
@@ -372,11 +374,15 @@ function configureDetachedDevToolsShortcuts() {
         return;
       }
 
-      // Only gate reload for the main renderer — not embedded webviews.
+      // DevTools can have focus while the user is trying to reload Dream.
       if (!mainWindow || mainWindow.isDestroyed()) {
         return;
       }
-      if (contents.id !== mainWindow.webContents.id) {
+      const mainContents = mainWindow.webContents;
+      if (
+        contents.id !== mainContents.id &&
+        contents.id !== mainContents.devToolsWebContents?.id
+      ) {
         return;
       }
 
@@ -672,6 +678,9 @@ const desktop = createDesktopHandlers({
   getPath: (name) => app.getPath(name),
   getWindow: getAliveMainWindow,
   hostname: () => os.hostname(),
+  reloadWindow: () => {
+    void reloadMainWindow(null, { ignoreCache: true });
+  },
   relay: {
     getConfig: () => relayConfig.getConfig(),
     connect: async (payload) => {

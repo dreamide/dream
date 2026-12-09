@@ -233,6 +233,8 @@
     "viewWorking": "執行中"
   },
   "chat": {
+    "historyLoadFailed": "無法載入聊天記錄。",
+    "retryHistoryLoad": "重試",
     "approvalExpired": "此核准已過期。重試前請檢查已中斷的回合。",
     "queueTitle": "佇列",
     "queuePaused": "佇列已暫停",

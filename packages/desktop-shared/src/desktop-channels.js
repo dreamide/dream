@@ -68,6 +68,7 @@ export const DESKTOP_METHODS =
     windowMinimize: { channel: "window:minimize", kind: "invoke", params: [] },
     windowMaximize: { channel: "window:maximize", kind: "invoke", params: [] },
     windowClose: { channel: "window:close", kind: "invoke", params: [] },
+    windowReload: { channel: "window:reload", kind: "send", params: [] },
 
     pickProjectDirectory: {
       channel: "projects:pick-directory",

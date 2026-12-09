@@ -800,6 +800,7 @@ export interface DesktopApi {
   windowMinimize: () => Promise<void>;
   windowMaximize: () => Promise<void>;
   windowClose: () => Promise<void>;
+  windowReload: () => void;
 
   pickProjectDirectory: () => Promise<string | null>;
 

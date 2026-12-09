@@ -10,6 +10,13 @@ import type { IdeState } from "./ide-store-types";
 // Soft limits: live consumers and unsaved messages always take precedence.
 const MAX_TRANSCRIPTS = 12;
 const MAX_TRANSCRIPT_BYTES = 32 * 1024 * 1024;
+const TRANSCRIPT_PAGE_TIMEOUT_MS = 8_000;
+
+const loadTranscriptPage = (chatId: string, before?: string) =>
+  apiClient.catalogTranscriptPage(
+    { chatId, before },
+    { signal: AbortSignal.timeout(TRANSCRIPT_PAGE_TIMEOUT_MS) },
+  );
 
 interface Entry {
   messages: UIMessage[];
@@ -223,7 +230,7 @@ export const createTranscriptCache = (
           let page: TranscriptPage<UIMessage> | null = null;
           try {
             if (recent) {
-              page = await apiClient.catalogTranscriptPage({ chatId: id });
+              page = await loadTranscriptPage(id);
               messages = page.messages;
               const oldest = previousMessages?.[0]?.id;
               while (
@@ -231,10 +238,7 @@ export const createTranscriptCache = (
                 page.before &&
                 !messages.some((message) => message.id === oldest)
               ) {
-                page = await apiClient.catalogTranscriptPage({
-                  chatId: id,
-                  before: page.before,
-                });
+                page = await loadTranscriptPage(id, page.before);
                 messages = [...page.messages, ...messages];
               }
             } else messages = await loadPersistedChatMessages(id);
@@ -353,10 +357,7 @@ export const createTranscriptCache = (
       const before = get().transcriptPageByChatId[id]?.before;
       if (!before) return;
       const snapshot = get().messagesByChatId[id];
-      const page = await apiClient.catalogTranscriptPage({
-        chatId: id,
-        before,
-      });
+      const page = await loadTranscriptPage(id, before);
       if (!canLoad(id, get()) || get().messagesByChatId[id] !== snapshot)
         return;
       const ids = new Set(snapshot.map((message) => message.id));

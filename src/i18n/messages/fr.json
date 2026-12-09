@@ -233,6 +233,8 @@
     "viewWorking": "En cours"
   },
   "chat": {
+    "historyLoadFailed": "Impossible de charger l’historique de la conversation.",
+    "retryHistoryLoad": "Réessayer",
     "approvalExpired": "Cette autorisation a expiré. Vérifiez le tour interrompu avant de réessayer.",
     "queueTitle": "File d’attente",
     "queuePaused": "File en pause",

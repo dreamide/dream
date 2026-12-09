@@ -97,6 +97,7 @@ const SENT = [
   ["windowMinimize", [], ["invoke", "window:minimize"]],
   ["windowMaximize", [], ["invoke", "window:maximize"]],
   ["windowClose", [], ["invoke", "window:close"]],
+  ["windowReload", [], ["send", "window:reload", undefined]],
   ["pickProjectDirectory", [], ["invoke", "projects:pick-directory"]],
   ["loadState", [], ["invoke", "state:load"]],
   ["relayGetConfig", [], ["invoke", "relay:get-config"]],

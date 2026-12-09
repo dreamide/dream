@@ -233,6 +233,8 @@
     "viewWorking": "Trabajando"
   },
   "chat": {
+    "historyLoadFailed": "No se pudo cargar el historial del chat.",
+    "retryHistoryLoad": "Reintentar",
     "approvalExpired": "Esta aprobación ha caducado. Revisa el turno interrumpido antes de reintentarlo.",
     "queueTitle": "Cola",
     "queuePaused": "Cola pausada",

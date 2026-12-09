@@ -233,6 +233,8 @@
     "viewWorking": "Trabalhando"
   },
   "chat": {
+    "historyLoadFailed": "Não foi possível carregar o histórico da conversa.",
+    "retryHistoryLoad": "Tentar novamente",
     "approvalExpired": "Esta aprovação expirou. Revise o turno interrompido antes de tentar novamente.",
     "queueTitle": "Fila",
     "queuePaused": "Fila pausada",

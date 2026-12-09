@@ -25,6 +25,7 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { useProjectGitStatus } from "@/hooks/use-project-git-status";
 import { getUsageReasoningTokens } from "@/lib/ai-usage";
+import { connectionSupervisor } from "@/lib/connections/runtime";
 import { getModelContextWindow } from "@/lib/models";
 import type { ChatConfig, ProjectConfig } from "@/types/ide";
 import { BotAvatar } from "./bots/bot-avatar";
@@ -179,6 +180,19 @@ export const ChatPanel = ({
     Object.hasOwn(s.messagesByChatId, chat.id),
   );
   const loadMessagesForChat = useIdeStore((s) => s.loadRecentMessagesForChat);
+  const hostAway = useHostAway(project);
+  const hostReady = hostAway === null;
+  const [transcriptLoadFailed, setTranscriptLoadFailed] = useState(false);
+  const transcriptLoad = useRef<Promise<UIMessage[]> | null>(null);
+  const retryTranscript = useCallback(() => {
+    if (messagesLoaded || !hostReady) return;
+    setTranscriptLoadFailed(false);
+    const request = loadMessagesForChat(chat.id);
+    transcriptLoad.current = request;
+    void request.catch(() => {
+      if (transcriptLoad.current === request) setTranscriptLoadFailed(true);
+    });
+  }, [chat.id, hostReady, loadMessagesForChat, messagesLoaded]);
   const page = useIdeStore((s) => s.transcriptPageByChatId[chat.id]);
   const isTitleGenerating = useIdeStore(
     (s) => !!s.titleGeneratingChatIds[chat.id],
@@ -248,12 +262,16 @@ export const ChatPanel = ({
   const restoredTranscriptWindowSizeRef = useRef(CHAT_TRANSCRIPT_WINDOW_SIZE);
 
   useEffect(() => {
-    if (!messagesLoaded) {
-      void loadMessagesForChat(chat.id).catch(() => {
-        setLocalError(chatT("unexpectedError"));
-      });
-    }
-  }, [chat.id, chatT, loadMessagesForChat, messagesLoaded, setLocalError]);
+    if (messagesLoaded || !hostReady) return;
+    retryTranscript();
+    const stopRetryOnResume = isProjectActive
+      ? connectionSupervisor.onResume(retryTranscript)
+      : undefined;
+    return () => {
+      transcriptLoad.current = null;
+      stopRetryOnResume?.();
+    };
+  }, [hostReady, isProjectActive, messagesLoaded, retryTranscript]);
 
   const sessionChat = useChatSession({ chatId: chat.id, isActive });
   const stop = sessionChat.stop;
@@ -440,9 +458,6 @@ export const ChatPanel = ({
     }
   }, [isActive, onActivateChat]);
 
-  // A project on an SSH host that is not there: say so, and wait for it.
-  const hostAway = useHostAway(project);
-
   const handleSubmit = useCallback(
     async (prompt: PromptInputMessage) => {
       if (readOnly) return;
@@ -544,8 +559,25 @@ export const ChatPanel = ({
             style={{ paddingBottom: CHAT_CONTENT_BOTTOM_PADDING_PX }}
           >
             {!messagesLoaded ? (
-              <div className="flex flex-1 items-center justify-center">
-                <Spinner className="size-5 text-muted-foreground" />
+              <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
+                {transcriptLoadFailed ? (
+                  <>
+                    <p className="text-muted-foreground text-sm" role="status">
+                      {chatT("historyLoadFailed")}
+                    </p>
+                    <Button
+                      disabled={!hostReady}
+                      onClick={retryTranscript}
+                      size="sm"
+                      type="button"
+                      variant="outline"
+                    >
+                      {chatT("retryHistoryLoad")}
+                    </Button>
+                  </>
+                ) : (
+                  <Spinner className="size-5 text-muted-foreground" />
+                )}
               </div>
             ) : messages.length === 0 ? (
               <div className="flex flex-1 flex-col items-center justify-center gap-4 text-center">

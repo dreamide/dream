@@ -233,6 +233,8 @@
     "viewWorking": "Arbeitet"
   },
   "chat": {
+    "historyLoadFailed": "Der Chatverlauf konnte nicht geladen werden.",
+    "retryHistoryLoad": "Erneut versuchen",
     "approvalExpired": "Diese Freigabe ist abgelaufen. Prüfe den unterbrochenen Durchlauf vor einem erneuten Versuch.",
     "queueTitle": "Warteschlange",
     "queuePaused": "Warteschlange pausiert",

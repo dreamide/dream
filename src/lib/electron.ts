@@ -44,6 +44,15 @@ export const getDesktopApi = (): DesktopApi | null => {
   return developmentApi ?? window.dream ?? null;
 };
 
+export const reloadApp = () => {
+  const desktop = getDesktopApi();
+  if (desktop?.windowReload) {
+    desktop.windowReload();
+  } else {
+    window.location.reload();
+  }
+};
+
 // Electron prefixes errors thrown across ipcRenderer.invoke with where they
 // came from; the user wants only what went wrong.
 const IPC_ERROR_PREFIX =

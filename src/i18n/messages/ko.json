@@ -233,6 +233,8 @@
     "viewWorking": "작업 중"
   },
   "chat": {
+    "historyLoadFailed": "채팅 기록을 불러오지 못했습니다.",
+    "retryHistoryLoad": "다시 시도",
     "approvalExpired": "이 승인 요청은 만료되었습니다. 다시 시도하기 전에 중단된 턴을 확인하세요.",
     "queueTitle": "대기열",
     "queuePaused": "대기열 일시 중지됨",

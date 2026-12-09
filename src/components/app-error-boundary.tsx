@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
+import { reloadApp } from "@/lib/electron";
 
 type AppErrorBoundaryProps = {
   children: ReactNode;
@@ -22,10 +23,6 @@ export class AppErrorBoundary extends Component<
     console.error("Unhandled renderer error", error, info.componentStack);
   }
 
-  handleReload = () => {
-    window.location.reload();
-  };
-
   render() {
     const { error } = this.state;
 
@@ -46,7 +43,7 @@ export class AppErrorBoundary extends Component<
         ) : null}
         <button
           className="rounded-md border px-3 py-1.5 text-sm hover:bg-accent"
-          onClick={this.handleReload}
+          onClick={reloadApp}
           type="button"
         >
           Reload
