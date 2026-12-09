@@ -17,9 +17,9 @@
 import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
 import { hostSocketTicketRequestSchema } from "@dream/protocol/schemas/host-socket.js";
 import { grantOf } from "../host/auth/grants.js";
-import { LOCAL_PRINCIPAL } from "../host/auth/host-auth.js";
 import { allowsSocketMessage } from "../host/auth/route-policy.js";
 import { grantView, kindsView } from "../host/catalog-view.js";
+import { requestPrincipal } from "./shared/grant-guard.js";
 import { handleJsonRoute } from "./shared/json-route.js";
 import { registerRoute } from "./shared/register-route.js";
 
@@ -49,7 +49,7 @@ export function registerHostSocketRoutes(
       ({ kinds }) => ({
         ticket: tickets.issue({
           kinds,
-          principal: c.get("principal") ?? LOCAL_PRINCIPAL,
+          principal: requestPrincipal(c),
         }),
       }),
       { missingBody: {} },

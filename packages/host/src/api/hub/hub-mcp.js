@@ -12,7 +12,7 @@
 
 import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
 import { CLIENT_ID_HEADER } from "@dream/protocol/schemas/catalog.js";
-import { LOCAL_PRINCIPAL } from "../../host/auth/host-auth.js";
+import { requestPrincipal } from "../shared/grant-guard.js";
 import { createMcpRequestHandler, defineTool } from "../shared/mcp-handler.js";
 import { registerRoute } from "../shared/register-route.js";
 import { invokeOperation, offersOperation } from "./invoke.js";
@@ -52,7 +52,7 @@ export const registerHubMcp = (app, { hub }) => {
   registerRoute(app, HOST_ROUTES.hubMcp, async (c) => {
     const tools = hubTools(hub, {
       origin: c.req.header(CLIENT_ID_HEADER) ?? null,
-      principal: c.get("principal") ?? LOCAL_PRINCIPAL,
+      principal: requestPrincipal(c),
       signal: c.req.raw.signal,
     });
     // Unread by the guards (its row asks nothing of the body): the

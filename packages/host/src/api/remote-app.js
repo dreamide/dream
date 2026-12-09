@@ -19,12 +19,10 @@
 // session is revoked. Secrets travel in headers, cookies and bodies only,
 // never in URLs, and nothing here logs a request.
 
-import { hasScope } from "@dream/protocol/scopes.js";
 import { Hono } from "hono";
 import {
   assertRoutePolicy,
   PUBLIC_REMOTE_ROUTES,
-  requiredScope,
 } from "../host/auth/route-policy.js";
 import { registerHostRoutes, serveApp } from "./app.js";
 import { createClientAssets } from "./client-assets.js";
@@ -37,8 +35,9 @@ import { closableOnRevoke } from "./shared/closable-on-revoke.js";
 import {
   allowOrigin,
   answerPreflight,
+  authorizeRemoteRequest,
   bearerAppToken,
-  grantRefusal,
+  setRequestAuth,
 } from "./shared/grant-guard.js";
 import { trackRequestActivity } from "./shared/request-activity.js";
 
@@ -150,21 +149,13 @@ export function createRemoteApiApp(
       return c.text("Cross-origin requests are not allowed.", 403);
     }
 
-    const scope = await requiredScope(c);
-    if (scope === null) return c.text("Not found.", 404);
-    if (!hasScope(principal.scopes, scope)) {
-      return c.text(
-        `This device's access does not allow that (needs ${scope}).`,
-        403,
-      );
-    }
-    const refusal = await grantRefusal(c, principal, {
+    const refusal = await authorizeRemoteRequest(c, principal, {
       ownOrigins: origins(),
     });
     if (refusal) return refusal;
     c.set("originAllowed", true);
 
-    c.set("principal", principal);
+    setRequestAuth(c, principal);
     await next();
     c.res = closableOnRevoke(c.res, principal, auth);
   });
@@ -174,8 +165,8 @@ export function createRemoteApiApp(
   }
 
   registerHostRoutes(app, deps, {
+    mode: "remote",
     publicOrigins: advertisedOrigins,
-    remote: true,
   });
   assertRoutePolicy(app, { middlewarePaths: ["/*", "/api/*"] });
   // Not a route: the client's files answer what no route did, and never

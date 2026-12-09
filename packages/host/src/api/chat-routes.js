@@ -10,7 +10,7 @@ import {
   chatTitleRequestBodySchema,
   formatProjectReferencesForPrompt,
 } from "@dream/protocol/schemas/chat.js";
-import { grantOf } from "../host/auth/grants.js";
+import { applyGrantCeiling } from "../host/auth/grants.js";
 import { readBotContext } from "../host/bot-context.js";
 import { capBotPermission } from "../host/bots.js";
 import { restoreChatFolder } from "../host/managed-folders.js";
@@ -37,6 +37,7 @@ import {
   finalizeCheckpoint,
 } from "./checkpoints/service.js";
 import { getProvider } from "./providers/registry.js";
+import { requestGrant } from "./shared/grant-guard.js";
 import { handleJsonRoute, RouteError } from "./shared/json-route.js";
 import { registerRoute } from "./shared/register-route.js";
 
@@ -87,10 +88,7 @@ const validateProjectPath = async (projectPath) => {
  * @param {import("hono").Context} c
  * @param {Record<string, any>} request
  */
-const withCeiling = (c, request) => {
-  const { ceiling } = grantOf(c.get("principal") ?? null);
-  return ceiling ? { ...request, grantCeiling: ceiling } : request;
-};
+const withCeiling = (c, request) => applyGrantCeiling(request, requestGrant(c));
 
 /**
  * @param {import("hono").Hono} app

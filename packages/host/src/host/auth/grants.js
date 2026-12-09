@@ -14,6 +14,7 @@
 // found, no events. Reach limits what the API does for a token; the agent a
 // run starts still runs as the Host's OS user, which the ceiling bounds.
 // Pure: no Node built-ins.
+import { hasScope } from "@dream/protocol/scopes.js";
 import { BOT_PERMISSION_LIMITS } from "../bot-permissions.js";
 
 /** The permission modes, from least to most. */
@@ -129,3 +130,80 @@ export const lowerCeiling = (a, b) => {
     ? first
     : second;
 };
+
+/**
+ * Whether `grant` may manage Host-wide settings and secrets. Host secrets
+ * reach every Project's runs, so a partial-reach token cannot manage them.
+ * @param {ReturnType<typeof grantOf>} grant
+ */
+export const canManageHost = (grant) =>
+  hasScope(grant.scopes ?? [], "manage") && reachesAll(grant);
+
+/**
+ * Whether `grant` may create a Project with the given spec. Refuses calls
+ * that would create a Project the Grant could not then reach.
+ * @param {ReturnType<typeof grantOf> | null | undefined} grant
+ * @param {{ hasPath?: boolean }} [spec]
+ * @returns {{ ok: true } | { ok: false, message: string }}
+ */
+export const canCreateProject = (grant, { hasPath = false } = {}) => {
+  if (!grant || reachesAll(grant)) return { ok: true };
+  if (grant.reach.mode !== "own") {
+    return {
+      ok: false,
+      message:
+        "This token reaches only the Projects it names: it cannot make one.",
+    };
+  }
+  if (hasPath) {
+    return {
+      ok: false,
+      message:
+        "A Project at a folder needs a token that reaches every Project; name a kind instead.",
+    };
+  }
+  return { ok: true };
+};
+
+/**
+ * Whether `grant` could ever call `operation` (scope and reach category).
+ * What a specific call names is still checked against reach when invoked.
+ * @param {{ scope: string, reach: string, makesProject?: boolean }} operation
+ * @param {ReturnType<typeof grantOf>} grant
+ */
+export const canOfferOperation = (operation, grant) => {
+  if (!hasScope(grant.scopes ?? [], operation.scope)) return false;
+  if (reachesAll(grant)) return true;
+  if (operation.reach === "every") return false;
+  // Only a reach of its own Projects may make one.
+  if (operation.reach === "create" || operation.makesProject)
+    return grant.reach.mode === "own";
+  return true;
+};
+
+/**
+ * Whether `grant` may invoke a route requiring `scope` (`null` when not
+ * served remotely) and `isHub` (whether it belongs to `/api/v1`).
+ * @param {ReturnType<typeof grantOf>} grant
+ * @param {{ scope: string | null, isHub: boolean }} route
+ * @returns {{ ok: true } | { ok: false, reason: "not-served" | "scope" | "reach", scope?: string }}
+ */
+export const canUseRoute = (grant, { scope, isHub }) => {
+  if (scope === null) return { ok: false, reason: "not-served" };
+  if (!hasScope(grant.scopes ?? [], scope)) {
+    return { ok: false, reason: "scope", scope };
+  }
+  if (!reachesAll(grant) && !isHub) {
+    return { ok: false, reason: "reach" };
+  }
+  return { ok: true };
+};
+
+/**
+ * Stamps `grant.ceiling` onto a run submission when the Grant carries one.
+ * @template {Record<string, any>} T
+ * @param {T} request
+ * @param {ReturnType<typeof grantOf>} grant
+ */
+export const applyGrantCeiling = (request, grant) =>
+  grant.ceiling ? { ...request, grantCeiling: grant.ceiling } : request;

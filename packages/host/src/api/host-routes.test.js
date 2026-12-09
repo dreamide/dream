@@ -14,7 +14,7 @@ import {
   REMOTE_ROUTE_POLICY,
   requiredScope,
 } from "../host/auth/route-policy.js";
-import { registerHostRoutes } from "./app.js";
+import { createRelayApiApp, registerHostRoutes } from "./app.js";
 import { HUB_OPERATIONS } from "./hub/operations.js";
 import { createRemoteApiApp } from "./remote-app.js";
 import { grantRefusal } from "./shared/grant-guard.js";
@@ -24,7 +24,7 @@ const services = {
   auth: {},
   bots: {},
   botSchedules: {},
-  catalog: {},
+  catalog: { bots: {} },
   delegation: { handle: () => new Response(null) },
   getHostDescriptor: () => ({}),
   getHostInfo: () => ({}),
@@ -53,7 +53,7 @@ const registered = (app, middlewarePaths = []) =>
 
 const localRoutes = () => {
   const app = new Hono();
-  registerHostRoutes(app, services, { remote: false });
+  registerHostRoutes(app, services, { mode: "local" });
   return registered(app);
 };
 
@@ -67,6 +67,10 @@ const remoteRoutes = () =>
     }),
     ["/*", "/api/*"],
   );
+
+// The E2EE relay app as the host builds it, with assertRoutePolicy included.
+const relayRoutes = () =>
+  registered(createRelayApiApp(services), ["/*", "/api/*"]);
 
 const rows = Object.values(HOST_ROUTES);
 const keysWhere = (keep) => rows.filter(keep).map(keyOf).sort();
@@ -101,6 +105,95 @@ describe("the route table", () => {
     expect([...remoteRoutes()].sort()).toEqual(
       keysWhere((route) => route.remote !== "local"),
     );
+  });
+
+  test("the relay app serves remote-scoped routes only, omitting local-only and public pairing routes", () => {
+    expect([...relayRoutes()].sort()).toEqual(
+      keysWhere(
+        (route) => route.remote !== "local" && route.remote !== "public",
+      ),
+    );
+  });
+
+  test("the relay app tracks request activity and attaches LOCAL_PRINCIPAL with its Grant", async () => {
+    let begun = 0;
+    let ended = 0;
+    const app = createRelayApiApp({
+      ...services,
+      activity: {
+        begin: () => {
+          begun += 1;
+        },
+        end: () => {
+          ended += 1;
+        },
+      },
+      hostSettings: {
+        read: async ({ secrets }) => ({ secrets }),
+      },
+    });
+    const res = await app.request(HOST_ROUTES.hostSettings.path, {
+      body: "{}",
+      headers: { "content-type": "application/json" },
+      method: HOST_ROUTES.hostSettings.method,
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ secrets: true });
+    expect(begun).toBe(1);
+    expect(ended).toBe(1);
+  });
+
+  test("the remote listener enforces device-session scopes and hides local-only routes", async () => {
+    const app = createRemoteApiApp(
+      {
+        ...services,
+        auth: {
+          allowsOrigin: async () => false,
+          authenticate: async (cred) =>
+            cred === "sess-view"
+              ? { kind: "session", scopes: ["view"], sessionId: "s1" }
+              : null,
+          track: () => () => {},
+        },
+        hostSettings: {
+          read: async ({ secrets }) => ({ secrets }),
+        },
+      },
+      {
+        origins: () => ["https://host.example"],
+        trustForwardedHost: false,
+      },
+    );
+    const headers = {
+      authorization: "Bearer sess-view",
+      "content-type": "application/json",
+      host: "host.example",
+    };
+
+    // Allowed view route succeeds and cannot read secrets.
+    const allowed = await app.request(HOST_ROUTES.hostSettings.path, {
+      body: "{}",
+      headers,
+      method: HOST_ROUTES.hostSettings.method,
+    });
+    expect(allowed.status).toBe(200);
+    expect(await allowed.json()).toEqual({ secrets: false });
+
+    // Manage route is refused with device-specific 403 wording.
+    const forbidden = await app.request(HOST_ROUTES.updateHostSettings.path, {
+      body: "{}",
+      headers,
+      method: HOST_ROUTES.updateHostSettings.method,
+    });
+    expect(forbidden.status).toBe(403);
+    expect(await forbidden.text()).toContain("This device's access");
+
+    // Local-only route is hidden with 404.
+    const hidden = await app.request(HOST_ROUTES.hostInfo.path, {
+      headers,
+      method: HOST_ROUTES.hostInfo.method,
+    });
+    expect(hidden.status).toBe(404);
   });
 });
 

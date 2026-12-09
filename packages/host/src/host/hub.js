@@ -47,7 +47,12 @@ import {
   listToolApprovals,
   resolveToolApproval,
 } from "../api/tool-approvals.js";
-import { grantOf, grantReaches, reachesAll } from "./auth/grants.js";
+import {
+  canCreateProject,
+  grantOf,
+  grantReaches,
+  reachesAll,
+} from "./auth/grants.js";
 import {
   createProjectFolder,
   ManagedFolderError,
@@ -199,19 +204,10 @@ export function createHub({
    * @param {{ path?: string }} spec
    */
   const assertMayCreate = (grant, spec) => {
-    if (!grant || reachesAll(grant)) return;
-    if (grant.reach.mode !== "own") {
-      throw new RouteError(
-        "This token reaches only the Projects it names: it cannot make one.",
-        403,
-      );
-    }
-    if (spec.path !== undefined) {
-      throw new RouteError(
-        "A Project at a folder needs a token that reaches every Project; name a kind instead.",
-        403,
-      );
-    }
+    const verdict = canCreateProject(grant, {
+      hasPath: spec.path !== undefined,
+    });
+    if (!verdict.ok) throw new RouteError(verdict.message, 403);
   };
 
   const settings = async () =>

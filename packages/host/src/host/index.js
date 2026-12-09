@@ -10,8 +10,7 @@ import {
   HOST_PROTOCOL_VERSION,
 } from "@dream/protocol/host-protocol.js";
 import { CHAT_KIND } from "@dream/protocol/project-kinds.js";
-import { Hono } from "hono";
-import { registerHostRoutes, startApiServer } from "../api/app.js";
+import { createRelayApiApp, startApiServer } from "../api/app.js";
 import {
   getBrowserToolRelay,
   setBrowserToolRelay,
@@ -39,7 +38,7 @@ import { createProcessSessionManager } from "../process-sessions.js";
 import { acquireStateLock } from "../storage/state-lock.js";
 import { detectAvailableTerminalShells } from "../terminal-shells.js";
 import { grantOf } from "./auth/grants.js";
-import { createHostAuth, LOCAL_PRINCIPAL } from "./auth/host-auth.js";
+import { createHostAuth } from "./auth/host-auth.js";
 import { createBotScheduler } from "./bot-scheduler.js";
 import { createBotService } from "./bots.js";
 import { createHostCatalog } from "./catalog.js";
@@ -305,20 +304,7 @@ export function createHost({
   let remoteServer = null;
   /** Lazily built Hono app for E2EE relay-tunneled HTTP/SSE requests. */
   let relayApp = null;
-  const getRelayApp = () => {
-    if (!relayApp) {
-      relayApp = new Hono();
-      relayApp.use("*", async (c, next) => {
-        c.set("principal", LOCAL_PRINCIPAL);
-        await next();
-      });
-      registerHostRoutes(relayApp, services(), {
-        remote: true,
-        publicOrigins: () => [],
-      });
-    }
-    return relayApp;
-  };
+  const getRelayApp = () => (relayApp ??= createRelayApiApp(services()));
 
   // Outbound E2EE relay access is the default; `--remote-port` override stays
   // available for Hub API / reverse-proxy deployments.
@@ -355,7 +341,7 @@ export function createHost({
       identity,
       privateKeyPem,
       getDescriptor: getHostDescriptor,
-      handleHttp: (request) => Promise.resolve(getRelayApp().fetch(request)),
+      handleHttp: async (request) => getRelayApp().fetch(request),
       handleSocket: (socketPath, client) => {
         let view;
         try {
@@ -437,6 +423,8 @@ export function createHost({
      */
     async listen({ apiToken, port }) {
       if (server) throw new Error("Host is already listening.");
+      // Verify the relay HTTP app's route policy at startup before serving.
+      if (!remoteOverride) getRelayApp();
       // Before any event: the catalog channel filters each client's events
       // with it.
       await catalog.loadIndex();

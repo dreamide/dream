@@ -1,16 +1,20 @@
-// The checks every request an App token makes passes, on both listeners,
-// before any handler runs: the scope its route needs (the route table's
-// `remote`, as for a paired device) and, for a Grant that reaches only some
-// Projects, a Hub API route, which checks what it names against the reach.
-// Every other route reaches any Project, or the Host's filesystem, by path.
+// Request-context auth and Grant enforcement shared across the Host's HTTP
+// listeners (app.js, remote-app.js):
+//   - `setRequestAuth` attaches the authenticated `principal` to the Hono
+//     context once per request; `requestPrincipal` and `requestGrant` read it
+//     consistently across every route handler (defaulting to `LOCAL_PRINCIPAL`
+//     only in bare route mounts without listener middleware).
+//   - `authorizeRemoteRequest` / `grantRefusal` evaluate route scope, browser
+//     app origins, and partial-reach restrictions once per request through
+//     `canUseRoute` (host/auth/grants.js).
 //
-// Browser apps: a token may name the origins it is used from. A request
-// from another origin is refused; one from a named origin is answered with
-// that origin allowed (bearer only, never a cookie), and a preflight is
-// answered for an origin some live token names.
+// Browser apps: a token may name the origins it is used from. A request from
+// another origin is refused; one from a named origin is answered with that
+// origin allowed (bearer only, never a cookie), and a preflight is answered
+// for an origin some live token names.
 
-import { hasScope } from "@dream/protocol/scopes.js";
-import { grantOf, reachesAll } from "../../host/auth/grants.js";
+import { canUseRoute, grantOf } from "../../host/auth/grants.js";
+import { LOCAL_PRINCIPAL } from "../../host/auth/host-auth.js";
 import { isHubRequest, requiredScope } from "../../host/auth/route-policy.js";
 
 /** Headers a browser app may send and read. */
@@ -19,9 +23,53 @@ const ALLOWED_HEADERS =
 const EXPOSED_HEADERS = "x-dream-turn-id";
 
 /**
+ * Attaches `principal` to the Hono request context.
+ * @param {import("hono").Context} c
+ * @param {{ kind: string, scopes: readonly string[] }} principal
+ */
+export const setRequestAuth = (c, principal) => {
+  c.set("principal", principal);
+};
+
+/**
+ * The request's authenticated principal (defaulting to `LOCAL_PRINCIPAL` only
+ * in bare route mounts without listener middleware).
+ * @param {import("hono").Context} c
+ */
+export const requestPrincipal = (c) => c.get("principal") ?? LOCAL_PRINCIPAL;
+
+/**
+ * The request's resolved Grant, derived from `requestPrincipal(c)`.
+ * @param {import("hono").Context} c
+ */
+export const requestGrant = (c) => grantOf(requestPrincipal(c));
+
+/**
+ * Maps a `canUseRoute` refusal reason to its HTTP response.
+ * @param {import("hono").Context} c
+ * @param {{ ok: false, reason: "not-served" | "scope" | "reach", scope?: string }} refusal
+ * @param {"token" | "device"} subject
+ */
+const routeRefusalResponse = (c, refusal, subject) => {
+  if (refusal.reason === "not-served") return c.text("Not found.", 404);
+  if (refusal.reason === "scope") {
+    return c.text(
+      subject === "device"
+        ? `This device's access does not allow that (needs ${refusal.scope}).`
+        : `This token does not allow that (needs ${refusal.scope}).`,
+      403,
+    );
+  }
+  return c.text(
+    "This token reaches only some Projects: use the Hub API (/api/v1).",
+    403,
+  );
+};
+
+/**
  * Why `principal` may not make this request, as a response; null when it
  * may. Only App tokens are checked here: the launch token and a device's
- * session have their own listener's checks.
+ * session have their own listener's checks (see `authorizeRemoteRequest`).
  * @param {import("hono").Context} c
  * @param {{ kind: string, scopes: readonly string[], origins?: string[] }} principal
  * @param {{ ownOrigins?: readonly string[] }} [options]
@@ -38,18 +86,35 @@ export const grantRefusal = async (c, principal, { ownOrigins = [] } = {}) => {
     return c.text("This token is not for use from that origin.", 403);
   }
   const scope = await requiredScope(c);
-  if (scope === null) return c.text("Not found.", 404);
-  const grant = grantOf(principal);
-  if (!hasScope(grant.scopes, scope)) {
-    return c.text(`This token does not allow that (needs ${scope}).`, 403);
+  const verdict = canUseRoute(grantOf(principal), {
+    isHub: isHubRequest(c),
+    scope,
+  });
+  return verdict.ok ? null : routeRefusalResponse(c, verdict, "token");
+};
+
+/**
+ * Authorizes a remote-listener request (paired device session or App token) in
+ * a single `requiredScope` pass: checks browser-app origin, route scope, and
+ * partial-reach restrictions.
+ * @param {import("hono").Context} c
+ * @param {{ kind: string, scopes: readonly string[], origins?: string[] }} principal
+ * @param {{ ownOrigins?: readonly string[] }} [options]
+ */
+export const authorizeRemoteRequest = async (
+  c,
+  principal,
+  { ownOrigins = [] } = {},
+) => {
+  if (principal.kind === "app") {
+    return grantRefusal(c, principal, { ownOrigins });
   }
-  if (!reachesAll(grant) && !isHubRequest(c)) {
-    return c.text(
-      "This token reaches only some Projects: use the Hub API (/api/v1).",
-      403,
-    );
-  }
-  return null;
+  const scope = await requiredScope(c);
+  const verdict = canUseRoute(grantOf(principal), {
+    isHub: isHubRequest(c),
+    scope,
+  });
+  return verdict.ok ? null : routeRefusalResponse(c, verdict, "device");
 };
 
 /** The bearer App token a request carries, or null. */

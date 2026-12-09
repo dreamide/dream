@@ -5,7 +5,7 @@
 // launch token); there it mints pairings, answers code requests, lists and
 // revokes devices. On the remote listener the caller is a paired device,
 // limited by its scopes, and the pairing exchange itself is served there
-// too (`remote: true`): the only routes a client may call without a
+// too (`publicPairing: true`): the only routes a client may call without a
 // session, none of which grants anything without a pairing secret.
 //
 // A web client's credential is an HttpOnly cookie it never sees; a native
@@ -23,11 +23,8 @@ import {
 } from "@dream/protocol/schemas/remote-access.js";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
-import {
-  AuthError,
-  LOCAL_PRINCIPAL,
-  SESSION_IDLE_TTL_MS,
-} from "../host/auth/host-auth.js";
+import { AuthError, SESSION_IDLE_TTL_MS } from "../host/auth/host-auth.js";
+import { requestPrincipal } from "./shared/grant-guard.js";
 import { handleJsonRoute, RouteError } from "./shared/json-route.js";
 import { registerRoute } from "./shared/register-route.js";
 
@@ -93,10 +90,14 @@ export { clearSessionCookie };
  *   auth: ReturnType<typeof import("../host/auth/host-auth.js").createHostAuth>,
  *   describeHost: () => object,
  *   remote: boolean,
+ *   publicPairing: boolean,
  *   publicOrigins?: () => string[],
  * }} options
- *   `remote`: serving the remote listener (adds the public pairing
- *   route). `publicOrigins`: the origins the remote listener is served at,
+ *   `remote`: serving remote clients (omits local-only remote-access mutations).
+ *   `publicPairing`: registers the public pairing/proof/descriptor routes
+ *   (true on the reverse-proxy remote listener; false on the E2EE relay tunnel
+ *   and local listener).
+ *   `publicOrigins`: the origins the remote listener is served at,
  *   the only audiences a host proof is signed for.
  */
 export function registerRemoteAccessRoutes(
@@ -106,13 +107,14 @@ export function registerRemoteAccessRoutes(
     describeHost,
     signHostProof = null,
     remote,
+    publicPairing,
     publicOrigins = () => [],
     remoteAccess = null,
   },
 ) {
-  const principalOf = (c) => c.get("principal") ?? LOCAL_PRINCIPAL;
+  const principalOf = requestPrincipal;
 
-  if (remote) {
+  if (publicPairing) {
     registerRoute(app, HOST_ROUTES.remoteDescriptor, (c) =>
       c.json(describeHost()),
     );

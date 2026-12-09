@@ -19,6 +19,7 @@ import { serve, upgradeWebSocket } from "@hono/node-server";
 import { Hono } from "hono";
 import { WebSocketServer } from "ws";
 import { LOCAL_PRINCIPAL } from "../host/auth/host-auth.js";
+import { assertRoutePolicy } from "../host/auth/route-policy.js";
 import { registerBotRoutes } from "./bot-routes.js";
 import { setBrowserMcpEndpoint } from "./browser-bridge.js";
 import {
@@ -56,6 +57,7 @@ import {
   answerPreflight,
   bearerAppToken,
   grantRefusal,
+  setRequestAuth,
 } from "./shared/grant-guard.js";
 import { registerRoute } from "./shared/register-route.js";
 import { trackRequestActivity } from "./shared/request-activity.js";
@@ -74,12 +76,17 @@ export {
 // ---------------------------------------------------------------------------
 
 /**
- * Registers the host's routes on `app`. With `remote`, only those a paired
- * device may reach (host/auth/route-policy.js lists them): not host-info,
- * the agents' MCP endpoints, the window's browser or the SSH proxy.
+ * Registers the host's routes on `app`.
+ *   - `mode: "local"`  — every non-public route, including local-only admin,
+ *                        host-info, agents' MCP endpoints, browser bridge, and
+ *                        SSH proxy.
+ *   - `mode: "remote"` — paired-device reverse-proxy listener: remote-scoped
+ *                        routes plus the public pairing/proof/descriptor routes.
+ *   - `mode: "relay"`  — E2EE relay tunnel: remote-scoped routes only (no
+ *                        local-only routes and no public pairing routes).
  * @param {import("hono").Hono} app
  * @param {object} deps what startApiServer documents
- * @param {{ remote: boolean, publicOrigins?: () => string[] }} options
+ * @param {{ mode: "local" | "remote" | "relay", publicOrigins?: () => string[] }} options
  */
 export function registerHostRoutes(
   app,
@@ -102,9 +109,10 @@ export function registerHostRoutes(
     remoteAccess,
     onShutdownRequest,
   },
-  { remote, publicOrigins },
+  { mode, publicOrigins },
 ) {
-  if (!remote) {
+  const isLocal = mode === "local";
+  if (isLocal) {
     // A daemon asked to stop by its local operator (`dream-host stop`):
     // answered first, then the host closes and flushes its writes.
     if (onShutdownRequest) {
@@ -154,7 +162,8 @@ export function registerHostRoutes(
       describeHost: getHostDescriptor,
       signHostProof,
       publicOrigins,
-      remote,
+      publicPairing: mode === "remote",
+      remote: !isLocal,
       remoteAccess: remoteAccess ?? null,
     });
   }
@@ -237,7 +246,7 @@ function createApiApp(deps) {
       c.req.header(API_SESSION_TOKEN_HEADER) === apiToken ||
       c.req.header("authorization") === `Bearer ${apiToken}`
     ) {
-      c.set("principal", LOCAL_PRINCIPAL);
+      setRequestAuth(c, LOCAL_PRINCIPAL);
       await next();
       return;
     }
@@ -252,7 +261,7 @@ function createApiApp(deps) {
       if (principal) {
         const refusal = await grantRefusal(c, principal);
         if (refusal) return refusal;
-        c.set("principal", principal);
+        setRequestAuth(c, principal);
         await next();
         const origin = c.req.header("origin");
         if (origin !== undefined) allowOrigin(c, origin);
@@ -270,10 +279,35 @@ function createApiApp(deps) {
   }
 
   registerHostRoutes(guardedApp, deps, {
+    mode: "local",
     publicOrigins: deps.publicOrigins,
-    remote: false,
   });
   return guardedApp;
+}
+
+/**
+ * Builds the Hono app serving E2EE relay-tunneled HTTP/SSE requests.
+ * Every request is already authenticated end-to-end by the relay session, runs
+ * with request activity tracking, omits local-only and public pairing routes,
+ * and is verified against the remote route policy at assembly time.
+ * @param {object} deps the host services
+ */
+export function createRelayApiApp(deps) {
+  const { activity } = deps;
+  const app = new Hono();
+  app.use("*", async (c, next) => {
+    setRequestAuth(c, LOCAL_PRINCIPAL);
+    await next();
+  });
+  if (activity) {
+    trackRequestActivity(app, activity, { skipPaths: [HOST_SOCKET_PATH] });
+  }
+  registerHostRoutes(app, deps, {
+    mode: "relay",
+    publicOrigins: () => [],
+  });
+  assertRoutePolicy(app, { middlewarePaths: ["/*", "/api/*"] });
+  return app;
 }
 
 /**

@@ -938,15 +938,22 @@ host's user, and the ceiling is what bounds it. An App token may also name
 
 ## Remote listener
 
-The host's second HTTP listener, for paired devices (`packages/host/src/api/remote-app.js`).
-It calls the same host services as the local listener. It checks the Host
-header and the Origin, authenticates the session, and enforces the route
-policy (`packages/host/src/host/auth/route-policy.js`), which gives every served
-route the scope its route table row names, and an App token's Grant. A
-cross-origin request is accepted only with an App token naming its origin. It refuses to start while any
-registered route lacks a scope or a public row.
-Host-info, the agents' MCP endpoints, the window's browser tools and the
-desktop's SSH proxy are never registered on it. It binds to loopback by
+The host's reverse-proxy HTTP listener, for paired devices (`packages/host/src/api/remote-app.js`),
+and its E2EE relay HTTP app (`createRelayApiApp`, `packages/host/src/api/app.js`)
+both share `registerHostRoutes` (`mode: "local" | "remote" | "relay"`),
+request-context auth (`setRequestAuth`, `packages/host/src/api/shared/grant-guard.js`),
+request activity tracking, and startup route-policy verification (`assertRoutePolicy`,
+`packages/host/src/host/auth/route-policy.js`). The remote listener checks the Host
+header and the Origin, authenticates each paired session or App token, and
+enforces the route policy (which gives every served route the scope its route
+table row names, and an App token's Grant); a cross-origin request is accepted
+only with an App token naming its origin. By contrast, requests arriving through
+the E2EE relay tunnel are already authenticated end-to-end by the relay session
+and run with full local operator access (`LOCAL_PRINCIPAL`); `assertRoutePolicy`
+still verifies that the relay app registers only remote-scoped routes (omitting
+both local-only routes and public pairing/proof routes). Host-info, the agents'
+MCP endpoints, the window's browser tools and the desktop's SSH proxy are never
+registered outside the local listener. The remote listener binds to loopback by
 default; a reverse proxy is what exposes it.
 
 ## Host catalog readiness

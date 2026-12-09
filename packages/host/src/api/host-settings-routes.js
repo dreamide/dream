@@ -5,14 +5,13 @@
 
 import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
 import { hostSettingsWriteSchema } from "@dream/protocol/schemas/host-settings.js";
-import { hasScope } from "@dream/protocol/scopes.js";
 import { z } from "zod";
-import { LOCAL_PRINCIPAL } from "../host/auth/host-auth.js";
+import { canManageHost } from "../host/auth/grants.js";
+import { requestGrant } from "./shared/grant-guard.js";
 import { handleJsonRoute } from "./shared/json-route.js";
 import { registerRoute } from "./shared/register-route.js";
 
-const mayManage = (c) =>
-  hasScope((c.get("principal") ?? LOCAL_PRINCIPAL).scopes ?? [], "manage");
+const mayManage = (c) => canManageHost(requestGrant(c));
 
 /**
  * @param {import("hono").Hono} app

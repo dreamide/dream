@@ -12,10 +12,10 @@ import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
 import { CLIENT_ID_HEADER } from "@dream/protocol/schemas/catalog.js";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
-import { LOCAL_PRINCIPAL } from "../../host/auth/host-auth.js";
 import { grantView, kindsView } from "../../host/catalog-view.js";
 import { CATALOG_CHANNEL } from "../host-socket/catalog-events.js";
 import { HOST_CHANNEL } from "../host-socket/host-socket.js";
+import { requestPrincipal } from "../shared/grant-guard.js";
 import { handleJsonRoute } from "../shared/json-route.js";
 import { registerRoute } from "../shared/register-route.js";
 import { invokeOperation } from "./invoke.js";
@@ -149,7 +149,7 @@ const streamCatalogEvents = (c, socket, { cursor, kinds, grant }) =>
 export const registerHubRoutes = (app, { hub, hostSocket = null }) => {
   for (const operation of HUB_OPERATIONS) {
     registerRoute(app, HOST_ROUTES[operation.route], async (c) => {
-      const principal = c.get("principal") ?? LOCAL_PRINCIPAL;
+      const principal = requestPrincipal(c);
       const body = await readBody(c);
       if (!body) return c.text("The body must be a JSON object.", 400);
       const input = z
