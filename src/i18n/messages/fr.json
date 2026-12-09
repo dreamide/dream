@@ -712,6 +712,11 @@
     "turnIntoProject": "Transformer en projet",
     "chatGroupPinned": "Épinglés",
     "chatGroupRecents": "Récents",
+    "chatSort": {
+      "label": "Trier les chats",
+      "lastUpdated": "Dernière mise à jour",
+      "created": "Date de création"
+    },
     "renameChat": "Renommer",
     "convertDescription": "Choisissez un nouveau dossier pour cette discussion. Ses fichiers y sont déplacés et la discussion devient un projet.",
     "convertFolderLabel": "Nouveau dossier",

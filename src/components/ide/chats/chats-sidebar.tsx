@@ -1,6 +1,7 @@
 import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import {
   Archive,
+  ArrowDownWideNarrow,
   Ellipsis,
   FilePenLine,
   FolderInput,
@@ -23,6 +24,8 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -39,7 +42,7 @@ import {
 import { ChatHistoryList } from "../chat-history-list";
 import { ChatStatusIndicator } from "../chat-status-indicator";
 import { useChatTurnOutcomes } from "../chat-turn-outcome";
-import { byPinnedThenRecent } from "../ide-state";
+import { byPinnedThenCreated, byPinnedThenRecent } from "../ide-state";
 import { useIdeStore } from "../ide-store";
 import {
   standaloneProjectsById,
@@ -59,10 +62,9 @@ export interface ChatsSidebarProps {
 }
 
 /**
- * The Chats view's left sidebar, the window's full left column: every
- * standalone chat on every Host, under Pinned and then Recents (most recently
- * active first). It belongs to the shell rather than to one chat's
- * workspace, so switching chats keeps its search and scroll position.
+ * The Chats view's left sidebar lists standalone chats on the active Host,
+ * with pinned chats first. It belongs to the shell so switching chats keeps
+ * its search and scroll position.
  */
 const ChatsSidebarImpl = ({ project, shown }: ChatsSidebarProps) => {
   const t = useTranslations("projects");
@@ -71,6 +73,12 @@ const ChatsSidebarImpl = ({ project, shown }: ChatsSidebarProps) => {
   const chatT = useTranslations("chat");
   const commonT = useTranslations("common");
   const allChats = useIdeStore((s) => s.chats);
+  const chatSort = useIdeStore((s) =>
+    s.chatSort === "createdDesc" || s.chatSort === "createdAsc"
+      ? "createdDesc"
+      : "recent",
+  );
+  const setChatSort = useIdeStore((s) => s.setChatSort);
   const openProjects = useIdeStore((s) => s.projects);
   const closedProjects = useIdeStore((s) => s.closedProjects);
   const activeHostId = useIdeStore((s) => s.activeHostId);
@@ -85,6 +93,7 @@ const ChatsSidebarImpl = ({ project, shown }: ChatsSidebarProps) => {
   const startStandaloneChat = useStartStandaloneChat();
 
   const [searchQuery, setSearchQuery] = useState("");
+  const [sortMenuOpen, setSortMenuOpen] = useState(false);
   const [renaming, setRenaming] = useState<{
     chatId: string;
     value: string;
@@ -97,6 +106,7 @@ const ChatsSidebarImpl = ({ project, shown }: ChatsSidebarProps) => {
 
   useEffect(() => {
     if (shown) return;
+    setSortMenuOpen(false);
     setMenuChatId(null);
     setRenaming(null);
     setConverting(null);
@@ -115,19 +125,19 @@ const ChatsSidebarImpl = ({ project, shown }: ChatsSidebarProps) => {
           (chat) =>
             chat.deletedAt === null && standaloneProjects.has(chat.projectId),
         )
-        .sort(byPinnedThenRecent),
-    [allChats, standaloneProjects],
+        .sort(chatSort === "recent" ? byPinnedThenRecent : byPinnedThenCreated),
+    [allChats, chatSort, standaloneProjects],
   );
 
   const groupOf = useCallback(
-    (chat: ChatConfig) => {
-      const group = chat.pinned ? "pinned" : "recents";
-      return {
-        key: group,
-        label: t(chat.pinned ? "chatGroupPinned" : "chatGroupRecents"),
-      };
-    },
-    [t],
+    (chat: ChatConfig) =>
+      chat.pinned
+        ? { key: "pinned", label: t("chatGroupPinned") }
+        : {
+            key: "unpinned",
+            label: t(chatSort === "recent" ? "chatGroupRecents" : "chats"),
+          },
+    [chatSort, t],
   );
 
   const selectChat = useCallback(
@@ -170,12 +180,47 @@ const ChatsSidebarImpl = ({ project, shown }: ChatsSidebarProps) => {
             <span className="truncate">{workspaceT("newChat")}</span>
           </Button>
         </div>
-        <SearchInput
-          clearLabel={panelsT("clearSearch")}
-          onValueChange={setSearchQuery}
-          placeholder={workspaceT("searchChats")}
-          value={searchQuery}
-        />
+        <div className="flex items-center gap-1">
+          <SearchInput
+            className="min-w-0 flex-1"
+            clearLabel={panelsT("clearSearch")}
+            onValueChange={setSearchQuery}
+            placeholder={workspaceT("searchChats")}
+            value={searchQuery}
+          />
+          <DropdownMenu
+            onOpenChange={setSortMenuOpen}
+            open={shown && sortMenuOpen}
+          >
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  aria-label={t("chatSort.label")}
+                  className="text-muted-foreground"
+                  size="icon-sm"
+                  title={t("chatSort.label")}
+                  type="button"
+                  variant="ghost"
+                />
+              }
+            >
+              <ArrowDownWideNarrow aria-hidden="true" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-max">
+              <DropdownMenuRadioGroup
+                onValueChange={setChatSort}
+                value={chatSort}
+              >
+                <DropdownMenuRadioItem closeOnClick value="recent">
+                  {t("chatSort.lastUpdated")}
+                </DropdownMenuRadioItem>
+                <DropdownMenuRadioItem closeOnClick value="createdDesc">
+                  {t("chatSort.created")}
+                </DropdownMenuRadioItem>
+              </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
       </div>
 
       <ScrollArea className="min-h-0 flex-1">

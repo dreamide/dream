@@ -62,8 +62,11 @@ export const getChatsForProject = (chats: ChatConfig[], projectId: string) =>
     (chat) => chat.projectId === projectId && chat.deletedAt === null,
   );
 
+const byPinned = (left: ChatConfig, right: ChatConfig) =>
+  Number(right.pinned) - Number(left.pinned);
+
 export const byPinnedThenRecent = (left: ChatConfig, right: ChatConfig) => {
-  const pinnedOrder = Number(right.pinned) - Number(left.pinned);
+  const pinnedOrder = byPinned(left, right);
   if (pinnedOrder !== 0) return pinnedOrder;
   const leftUpdated = Date.parse(left.updatedAt || left.createdAt);
   const rightUpdated = Date.parse(right.updatedAt || right.createdAt);
@@ -71,6 +74,20 @@ export const byPinnedThenRecent = (left: ChatConfig, right: ChatConfig) => {
     return right.title.localeCompare(left.title);
   }
   return rightUpdated - leftUpdated;
+};
+
+export const byPinnedThenCreated = (left: ChatConfig, right: ChatConfig) => {
+  const pinnedOrder = byPinned(left, right);
+  if (pinnedOrder !== 0) return pinnedOrder;
+  const leftCreated = Date.parse(left.createdAt);
+  const rightCreated = Date.parse(right.createdAt);
+  const leftMissing = Number.isNaN(leftCreated);
+  const rightMissing = Number.isNaN(rightCreated);
+  const createdOrder =
+    leftMissing || rightMissing
+      ? Number(leftMissing) - Number(rightMissing)
+      : rightCreated - leftCreated;
+  return createdOrder || left.id.localeCompare(right.id);
 };
 
 export const stringifyPart = (

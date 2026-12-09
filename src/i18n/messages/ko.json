@@ -712,6 +712,11 @@
     "turnIntoProject": "프로젝트로 전환",
     "chatGroupPinned": "고정됨",
     "chatGroupRecents": "최근",
+    "chatSort": {
+      "label": "채팅 정렬",
+      "lastUpdated": "마지막 업데이트",
+      "created": "생성일"
+    },
     "renameChat": "이름 바꾸기",
     "convertDescription": "이 채팅의 새 폴더를 선택하세요. 파일이 그곳으로 옮겨지고 채팅은 프로젝트가 됩니다.",
     "convertFolderLabel": "새 폴더",

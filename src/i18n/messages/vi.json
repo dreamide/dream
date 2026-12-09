@@ -712,6 +712,11 @@
     "turnIntoProject": "Chuyển thành dự án",
     "chatGroupPinned": "Đã ghim",
     "chatGroupRecents": "Gần đây",
+    "chatSort": {
+      "label": "Sắp xếp cuộc trò chuyện",
+      "lastUpdated": "Cập nhật lần cuối",
+      "created": "Ngày tạo"
+    },
     "renameChat": "Đổi tên",
     "convertDescription": "Chọn một thư mục mới cho cuộc trò chuyện này. Các tệp của nó sẽ được chuyển đến đó và cuộc trò chuyện trở thành dự án.",
     "convertFolderLabel": "Thư mục mới",

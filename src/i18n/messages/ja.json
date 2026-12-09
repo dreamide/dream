@@ -712,6 +712,11 @@
     "turnIntoProject": "プロジェクトにする",
     "chatGroupPinned": "ピン留め",
     "chatGroupRecents": "最近",
+    "chatSort": {
+      "label": "チャットを並べ替え",
+      "lastUpdated": "最終更新日",
+      "created": "作成日"
+    },
     "renameChat": "名前を変更",
     "convertDescription": "このチャット用の新しいフォルダーを選んでください。ファイルがそこへ移動し、チャットはプロジェクトになります。",
     "convertFolderLabel": "新しいフォルダー",

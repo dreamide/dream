@@ -712,6 +712,11 @@
     "turnIntoProject": "Turn into project",
     "chatGroupPinned": "Pinned",
     "chatGroupRecents": "Recents",
+    "chatSort": {
+      "label": "Sort chats",
+      "lastUpdated": "Last updated",
+      "created": "Created"
+    },
     "renameChat": "Rename",
     "convertDescription": "Choose a new folder for this chat. Its files move there and the chat becomes a project.",
     "convertFolderLabel": "New folder",

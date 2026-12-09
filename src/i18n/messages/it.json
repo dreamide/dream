@@ -712,6 +712,11 @@
     "turnIntoProject": "Trasforma in progetto",
     "chatGroupPinned": "Fissate",
     "chatGroupRecents": "Recenti",
+    "chatSort": {
+      "label": "Ordina chat",
+      "lastUpdated": "Ultimo aggiornamento",
+      "created": "Data di creazione"
+    },
     "renameChat": "Rinomina",
     "convertDescription": "Scegli una nuova cartella per questa chat. I suoi file vengono spostati lì e la chat diventa un progetto.",
     "convertFolderLabel": "Nuova cartella",

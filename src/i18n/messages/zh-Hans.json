@@ -712,6 +712,11 @@
     "turnIntoProject": "转为项目",
     "chatGroupPinned": "已置顶",
     "chatGroupRecents": "最近",
+    "chatSort": {
+      "label": "排序聊天",
+      "lastUpdated": "最后更新时间",
+      "created": "创建时间"
+    },
     "renameChat": "重命名",
     "convertDescription": "为此聊天选择一个新文件夹。它的文件会移到那里，聊天将变成项目。",
     "convertFolderLabel": "新文件夹",
