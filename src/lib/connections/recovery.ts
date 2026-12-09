@@ -17,6 +17,8 @@ export interface RecoveryWorkspace {
   /** Eligible hosts, empty until the workspace is hydrated. */
   hosts(): string[];
   isLoaded(hostId: string): boolean;
+  /** Whether an explicit connect flow is currently loading this host. */
+  isConnecting?: (hostId: string) => boolean;
   catalogs: {
     suspend(hostId: string): void;
     resume(hostId: string): void;
@@ -92,9 +94,12 @@ export const createConnectionRecovery = (supervisor: ConnectionSupervisor) => {
   const stopState = supervisor.subscribe((hostId, state) => {
     if (!canConnect(hostId)) {
       suspend(hostId);
+    } else if (state.status === "reconnecting" || state.status === "offline") {
+      staleCatalogs.add(hostId);
     } else if (state.status === "ready" && !attempts.has(hostId)) {
       sockets.get(hostId)?.connect();
       if (
+        !workspace?.isConnecting?.(hostId) &&
         workspace?.hosts().includes(hostId) &&
         (staleCatalogs.has(hostId) || !workspace.isLoaded(hostId))
       )
@@ -104,6 +109,12 @@ export const createConnectionRecovery = (supervisor: ConnectionSupervisor) => {
 
   return {
     canConnect,
+    /** Whether a workspace is bound to handle automatic catalog recovery. */
+    hasWorkspace: () => workspace !== null,
+    /** Records that `hostId`'s catalog was just loaded outside recovery. */
+    markFresh: (hostId: string) => {
+      staleCatalogs.delete(hostId);
+    },
     /** A verified replacement route invalidates observers of the old route. */
     replace: (hostId: string) => recover(hostId, true),
     resume,

@@ -18,3 +18,8 @@ export const rememberHostCapabilities = (
 /** Whether `hostId` said it has `capability`. */
 export const hostHasCapability = (hostId: string, capability: string) =>
   capabilitiesByHost.get(hostId)?.has(capability) ?? false;
+
+/** Drops remembered capabilities for a removed or merged Host. */
+export const forgetHostCapabilities = (hostId: string) => {
+  capabilitiesByHost.delete(hostId);
+};

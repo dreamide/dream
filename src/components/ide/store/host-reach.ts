@@ -117,9 +117,10 @@ export const watchedHostIds = (hosts: IdeState["hosts"]): string[] => [
 
 /**
  * Whether this window lends its browser to `hostId`'s agents: only a
- * desktop has one, a host reached over HTTPS is not lent it, and the home
- * host borrows it only when it runs in its own process (an in-process host
- * already has it). SSH hosts and a detached home host do.
+ * desktop has one, remote hosts reached over HTTPS/Relay/Origin are not lent
+ * it (only SSH routes carry browser port-forwarding), and the home host
+ * borrows it only when it runs in its own process (an in-process host already
+ * has it).
  */
 export const lendsBrowser = ({
   desktop,
@@ -132,6 +133,8 @@ export const lendsBrowser = ({
 }): boolean =>
   !!desktop &&
   route?.kind !== "https" &&
+  route?.kind !== "relay" &&
+  route?.kind !== "origin" &&
   !(hostId === LOCAL_HOST_ID && desktop.hostMode !== "detached");
 
 export interface HostReachParts {
@@ -207,10 +210,17 @@ export const createHostReach = (
           watching.get(hostId)?.();
           routes.set(hostId, routeId);
           const stopCatalog = watchCatalog(hostId, store);
-          const route = store
+          const savedConnection = store
             .getState()
-            .hostConnections.find((host) => host.id === hostId)
-            ?.routes.find((item) => item.id === routeId);
+            .hostConnections.find((host) => host.id === hostId);
+          const route =
+            savedConnection?.routes.find((item) => item.id === routeId) ??
+            (savedConnection &&
+            !savedConnection.routes.some(
+              (item) => item.kind === "ssh" || item.kind === "local",
+            )
+              ? savedConnection.routes[0]
+              : undefined);
           const stopBrowser = lendsBrowser({ desktop: bridge, hostId, route })
             ? watchBrowser(hostId, store)
             : null;

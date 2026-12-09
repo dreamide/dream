@@ -23,7 +23,6 @@ import {
   listHostChoices,
 } from "@dream/desktop-shared/host-connections.js";
 import { routesToDial } from "@dream/desktop-shared/routes-to-dial.js";
-import { forgetCatalogEventsClient } from "@/lib/catalog-events";
 import {
   connectionRecovery,
   connectionSupervisor,
@@ -31,15 +30,11 @@ import {
 import type { ConnectionStatus } from "@/lib/connections/supervisor";
 import { desktopErrorMessage, getDesktopApi } from "@/lib/electron";
 import { LOCAL_HOST_ID } from "@/lib/host-routing";
-import { forgetHostSocketClient } from "@/lib/host-socket";
-import { terminalClient } from "@/lib/terminal-client";
 import type {
   HostConnectionState,
   HostRefusal,
   HostStatusEvent,
 } from "@/types/ide";
-import { botCatalog } from "../bots/bot-catalog";
-import { catalogBaselines } from "./catalog-baselines";
 import {
   type HostCatalogLifecycle,
   HostIdentityError,
@@ -51,6 +46,7 @@ import type {
 } from "./ide-store-types";
 import {
   createSavedHostConnectionEdits,
+  forgetHostRuntime,
   type SavedHostConnectionActions,
 } from "./saved-host-connection-edits";
 import {
@@ -108,17 +104,8 @@ export const createHostActions = (
   },
 ) => {
   const setHost = (hostId: string, patch: Partial<HostRuntimeState>) => {
-    if (patch.state) {
-      // A refusal main reported stays with the host until its next status
-      // or connect, so a connect's rejection does not hide why.
-      const refusal =
-        "refusal" in patch ? patch.refusal : get().hosts[hostId]?.refusal;
-      connectionSupervisor.set(
-        hostId,
-        connectionStatusOf(patch.state, refusal),
-        patch.error ?? null,
-      );
-    }
+    const refusal =
+      "refusal" in patch ? patch.refusal : get().hosts[hostId]?.refusal;
     set((state) => ({
       hosts: {
         ...state.hosts,
@@ -129,6 +116,16 @@ export const createHostActions = (
         },
       },
     }));
+    if (patch.state) {
+      // Notify supervisor after the store updates so recovery subscribers read
+      // the new host state (`recoverableHostIds`). A refusal main reported
+      // stays with the host until its next status or connect.
+      connectionSupervisor.set(
+        hostId,
+        connectionStatusOf(patch.state, refusal),
+        patch.error ?? null,
+      );
+    }
   };
 
   const connecting = new Map<
@@ -164,6 +161,7 @@ export const createHostActions = (
   const refreshCatalog = async (hostId: string) => {
     try {
       await catalogs.refresh(hostId);
+      connectionRecovery.markFresh(hostId);
     } catch (error) {
       if (error instanceof HostIdentityError) await refuse(hostId, error);
       throw error;
@@ -222,12 +220,7 @@ export const createHostActions = (
           }
           if (merged) {
             await desktopApi.disconnectHost(hostId);
-            catalogBaselines.forget(hostId);
-            botCatalog.forgetHost(hostId);
-            forgetCatalogEventsClient(hostId);
-            terminalClient.forgetHost(hostId);
-            forgetHostSocketClient(hostId);
-            connectionSupervisor.forget(hostId);
+            forgetHostRuntime(hostId);
             stopped.delete(hostId);
             await merged.refresh();
             return false;
@@ -282,6 +275,12 @@ export const createHostActions = (
 
   return {
     actions,
+
+    /** Whether an explicit `connectHost` attempt is currently running for `hostId`. */
+    isConnecting: (hostId: string) => connecting.has(hostId),
+
+    /** Refuses a remote host whose catalog failed identity verification. */
+    refuse,
 
     /**
      * After hydration: picks up the SSH hosts main is already connected to
@@ -364,12 +363,15 @@ export const createHostActions = (
         return;
       }
       // Connected without this window asking (back after a drop, or a
-      // connection main had before this window reloaded): bring the
-      // catalog in. A connect this window started does that itself.
+      // connection main had before this window reloaded): bring the catalog
+      // in. When connectionRecovery is bound to the workspace, `setHost`
+      // notifying `connectionSupervisor` above already triggered recovery
+      // (including stream reattachment), so only fall back here when unbound.
       if (
         state === "connected" &&
         previous !== "connected" &&
-        !connecting.has(hostId)
+        !connecting.has(hostId) &&
+        !connectionRecovery.hasWorkspace()
       ) {
         catalogs.resume(hostId);
         void refreshCatalog(hostId).catch(() => undefined);

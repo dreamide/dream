@@ -13,7 +13,10 @@ import {
   routesToDial,
 } from "@dream/desktop-shared/routes-to-dial.js";
 import { forgetCatalogEventsClient } from "@/lib/catalog-events";
-import { connectionSupervisor } from "@/lib/connections/runtime";
+import {
+  connectionRecovery,
+  connectionSupervisor,
+} from "@/lib/connections/runtime";
 import { getDesktopApi } from "@/lib/electron";
 import { forgetHostSocketClient } from "@/lib/host-socket";
 import { terminalClient } from "@/lib/terminal-client";
@@ -24,6 +27,7 @@ import type {
 } from "@/types/ide";
 import { botCatalog } from "../bots/bot-catalog";
 import { catalogBaselines } from "./catalog-baselines";
+import { forgetHostCapabilities } from "./host-capabilities";
 import { HostIdentityError } from "./host-catalog-lifecycle";
 import {
   reassignHostActivity,
@@ -40,6 +44,22 @@ import { settleSettings } from "./settings-actions";
 import type { TerminalSessionOwner } from "./terminal-actions";
 import * as workspace from "./workspace-document";
 
+/**
+ * Tears down every renderer-side per-host registry when a Host is forgotten or
+ * merged into another connection id: baselines, capabilities, Bots, catalog
+ * events, terminals, host socket, and connection supervisor state.
+ */
+export const forgetHostRuntime = (hostId: string) => {
+  catalogBaselines.forget(hostId);
+  forgetHostCapabilities(hostId);
+  botCatalog.forgetHost(hostId);
+  forgetCatalogEventsClient(hostId);
+  terminalClient.forgetHost(hostId);
+  forgetHostSocketClient(hostId);
+  connectionRecovery.markFresh(hostId);
+  connectionSupervisor.forget(hostId);
+};
+
 /** The saved connection actions in the store (`IdeState`). */
 export interface SavedHostConnectionActions {
   /**
@@ -47,6 +67,25 @@ export interface SavedHostConnectionActions {
    * window (the host keeps them) and removes it from settings.
    */
   removeSshHost: (hostId: string) => Promise<void>;
+  /**
+   * Saves or updates a Dream Relay route for a discovered machine through the
+   * Saved host connection owner, returning the connection id to dial.
+   */
+  upsertRelayHost: (
+    machine: {
+      id: string;
+      name: string;
+      publicKey: string;
+      fingerprint: string;
+    },
+    relayUrl: string,
+  ) => string;
+  /**
+   * Removes a deleted Dream Relay machine from saved connections: drops only
+   * its relay route when other routes (such as SSH) remain, otherwise removes
+   * the connection and all its projects/runtime state cleanly.
+   */
+  removeRelayHost: (machineId: string) => Promise<void>;
   /** Pairs with a code created on the host. */
   pairHost: (
     how: HostPairing,
@@ -279,12 +318,7 @@ export const createSavedHostConnectionEdits = (
           hostId,
         );
         // Out of this window only: the host's catalog is not told.
-        catalogBaselines.forget(hostId);
-        botCatalog.forgetHost(hostId);
-        forgetCatalogEventsClient(hostId);
-        terminalClient.forgetHost(hostId);
-        forgetHostSocketClient(hostId);
-        connectionSupervisor.forget(hostId);
+        forgetHostRuntime(hostId);
         set((state) => {
           const { [hostId]: _removed, ...hosts } = state.hosts;
           const removed = applyWorkspaceRemoval(
@@ -320,6 +354,99 @@ export const createSavedHostConnectionEdits = (
       } finally {
         removing.delete(hostId);
       }
+    },
+
+    upsertRelayHost: (machine, relayUrl) => {
+      const existing = connections().find(
+        (connection) =>
+          connection.hostId === machine.id || connection.id === machine.id,
+      );
+      const id = existing?.id ?? machine.id;
+      assertEditable(id);
+      if (
+        existing?.fingerprint &&
+        existing.fingerprint !== machine.fingerprint
+      ) {
+        throw new HostIdentityError(
+          "This host id belongs to a different saved key.",
+        );
+      }
+      const relayRoute: HostRoute = {
+        id: `relay:${machine.id}`,
+        kind: "relay",
+        relayUrl,
+        machineId: machine.id,
+        publicKey: machine.publicKey,
+        fingerprint: machine.fingerprint,
+      };
+      const existingRoute = existing?.routes.find(
+        (route) => route.id === relayRoute.id,
+      );
+      if (
+        existing &&
+        existingRoute?.kind === "relay" &&
+        existing.label === machine.name &&
+        existing.fingerprint ===
+          (existing.fingerprint ?? machine.fingerprint) &&
+        existingRoute.relayUrl === relayRoute.relayUrl &&
+        existingRoute.machineId === relayRoute.machineId &&
+        existingRoute.publicKey === relayRoute.publicKey &&
+        existingRoute.fingerprint === relayRoute.fingerprint
+      ) {
+        return id;
+      }
+      const routes = existing
+        ? existing.routes.some((route) => route.id === relayRoute.id)
+          ? existing.routes.map((route) =>
+              route.id === relayRoute.id ? relayRoute : route,
+            )
+          : [...existing.routes, relayRoute]
+        : [relayRoute];
+      checkRoutes(routes);
+      const nextConnection: SavedHostConnection = existing
+        ? {
+            ...existing,
+            label: machine.name,
+            fingerprint: existing.fingerprint ?? machine.fingerprint,
+            routes,
+          }
+        : {
+            version: 1,
+            id,
+            hostId: machine.id,
+            fingerprint: machine.fingerprint,
+            label: machine.name,
+            routes,
+            verifiedAt: new Date().toISOString(),
+          };
+      publish(id, (state) => ({
+        hostConnections: [
+          ...(state.hostConnections ?? []).filter(
+            (connection) => connection.id !== id,
+          ),
+          nextConnection,
+        ],
+      }));
+      return id;
+    },
+
+    removeRelayHost: async (machineId) => {
+      const existing = connections().find(
+        (connection) =>
+          connection.hostId === machineId || connection.id === machineId,
+      );
+      if (!existing) {
+        await getDesktopApi()?.disconnectHost(machineId);
+        return;
+      }
+      const remainingRoutes = existing.routes.filter(
+        (route) => !(route.kind === "relay" && route.machineId === machineId),
+      );
+      if (remainingRoutes.length > 0) {
+        await actions.setHostRoutes(existing.id, remainingRoutes);
+        return;
+      }
+      await actions.removeSshHost(existing.id);
     },
 
     pairHost: async (how, label, connectionId, replaceRouteId) => {

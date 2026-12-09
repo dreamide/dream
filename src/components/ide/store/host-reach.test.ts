@@ -193,7 +193,7 @@ test("follows the home host always and other hosts once loaded, lending the brow
   expect(take()).toEqual([]);
 });
 
-test("a host watched again when its route changes, and not lent the browser over HTTPS", () => {
+test("a host watched again when its route changes, and not lent the browser over HTTPS or Relay", () => {
   const { store, stop, take } = following({
     connections: [
       {
@@ -201,6 +201,7 @@ test("a host watched again when its route changes, and not lent the browser over
         routes: [
           { id: "ssh-1", kind: "ssh" },
           { id: "https-1", kind: "https" },
+          { id: "relay-1", kind: "relay" },
         ],
       } as unknown as SavedHostConnection,
     ],
@@ -220,6 +221,9 @@ test("a host watched again when its route changes, and not lent the browser over
     "stop browser paired",
     "catalog paired",
   ]);
+
+  store.setState({ hosts: { paired: host("connected", true, "relay-1") } });
+  expect(take()).toEqual(["stop catalog paired", "catalog paired"]);
 
   store.setState({ hosts: { paired: host("connected", true, "ssh-1") } });
   expect(take()).toEqual([

@@ -352,7 +352,10 @@ export const useIdeStore = create<IdeState>((set, get) => ({
 chatQueues.observe(useIdeStore.getState());
 useIdeStore.subscribe(chatQueues.observe);
 useIdeStore.subscribe(transcriptCache.observe);
-followConnections(useIdeStore, hostCatalog.lifecycle);
+followConnections(useIdeStore, hostCatalog.lifecycle, {
+  isConnecting: hostConnections.isConnecting,
+  refuse: hostConnections.refuse,
+});
 
 // A chat keeps its attachments when its panel closes.
 useIdeStore.subscribe((state, previous) => {

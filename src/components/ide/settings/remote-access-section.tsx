@@ -52,11 +52,7 @@ import { StatusDot } from "@/components/ui/status-dot";
 import { Switch } from "@/components/ui/switch";
 import { apiClient } from "@/lib/api-client";
 import { desktopErrorMessage, getDesktopApi } from "@/lib/electron";
-import type {
-  RelayConfigState,
-  RelayMachineInfo,
-  SavedHostConnection,
-} from "@/types/ide";
+import type { RelayConfigState, RelayMachineInfo } from "@/types/ide";
 import { useIdeStore } from "../ide-store";
 import { SettingsGroup } from "./settings-shared";
 
@@ -136,8 +132,11 @@ export const RemoteAccessSection = () => {
   const sshT = useTranslations("sshHosts");
   const openExternalUrl = useIdeStore((s) => s.openExternalUrl);
   const hosts = useIdeStore((s) => s.hosts);
+  const hostConnections = useIdeStore((s) => s.hostConnections);
   const connectHost = useIdeStore((s) => s.connectHost);
   const disconnectHost = useIdeStore((s) => s.disconnectHost);
+  const upsertRelayHost = useIdeStore((s) => s.upsertRelayHost);
+  const removeRelayHost = useIdeStore((s) => s.removeRelayHost);
   const setActiveHostId = useIdeStore((s) => s.setActiveHostId);
   const setSettingsOpen = useIdeStore((s) => s.setSettingsOpen);
 
@@ -206,48 +205,10 @@ export const RemoteAccessSection = () => {
 
   const connectRelayMachine = async (machine: RelayMachineInfo) => {
     if (!config?.relayUrl) return;
-    const relayUrl = config.relayUrl;
-    const state = useIdeStore.getState();
-    const existing = state.hostConnections.find(
-      (c) => c.hostId === machine.id || c.id === machine.id,
-    );
-    const relayRoute = {
-      id: `relay:${machine.id}`,
-      kind: "relay" as const,
-      relayUrl,
-      machineId: machine.id,
-      publicKey: machine.publicKey,
-      fingerprint: machine.fingerprint,
-    };
-    const nextConnection: SavedHostConnection = existing
-      ? {
-          ...existing,
-          label: machine.name,
-          fingerprint: existing.fingerprint ?? machine.fingerprint,
-          routes: existing.routes.some((r) => r.id === relayRoute.id)
-            ? existing.routes.map((r) =>
-                r.id === relayRoute.id ? relayRoute : r,
-              )
-            : [...existing.routes, relayRoute],
-        }
-      : {
-          version: 1,
-          id: machine.id,
-          hostId: machine.id,
-          fingerprint: machine.fingerprint,
-          label: machine.name,
-          routes: [relayRoute],
-          verifiedAt: new Date().toISOString(),
-        };
-    useIdeStore.setState((current) => ({
-      hostConnections: [
-        ...current.hostConnections.filter((c) => c.id !== nextConnection.id),
-        nextConnection,
-      ],
-    }));
-    const ok = await connectHost(nextConnection.id);
+    const connectionId = upsertRelayHost(machine, config.relayUrl);
+    const ok = await connectHost(connectionId);
     if (ok) {
-      setActiveHostId(nextConnection.id);
+      setActiveHostId(connectionId);
       setSettingsOpen(false);
     }
   };
@@ -459,7 +420,11 @@ export const RemoteAccessSection = () => {
                 </p>
               ) : (
                 otherMachines.map((machine) => {
-                  const runtime = hosts[machine.id];
+                  const connectionId =
+                    hostConnections.find(
+                      (c) => c.hostId === machine.id || c.id === machine.id,
+                    )?.id ?? machine.id;
+                  const runtime = hosts[connectionId];
                   const state = runtime?.state ?? "idle";
                   const live =
                     state === "connected" || state === "reconnecting";
@@ -495,7 +460,7 @@ export const RemoteAccessSection = () => {
                         onClick={() =>
                           void run(() =>
                             live
-                              ? disconnectHost(machine.id)
+                              ? disconnectHost(connectionId)
                               : connectRelayMachine(machine),
                           )
                         }
@@ -595,7 +560,7 @@ export const RemoteAccessSection = () => {
                 if (!target) return;
                 void run(async () => {
                   await getDesktopApi()?.relayDeleteMachine?.(target.id);
-                  await disconnectHost(target.id);
+                  await removeRelayHost(target.id);
                   await refreshAll();
                 });
               }}
