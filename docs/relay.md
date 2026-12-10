@@ -41,8 +41,9 @@ root:
 # 1. Build the static browser client into dist/
 pnpm --filter @dream/relay build:web
 
-# 2. Generate a secret key (at least 24 characters)
-export DREAM_RELAY_KEY="$(node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))")"
+# 2. Generate a secret key (at least 24 characters) and put it in .env
+#    (or export DREAM_RELAY_KEY in your shell)
+node -e "console.log('DREAM_RELAY_KEY=' + require('crypto').randomBytes(32).toString('base64url'))" >> .env
 
 # 3. Start the relay on http://127.0.0.1:4100
 pnpm --filter @dream/relay start
@@ -59,7 +60,9 @@ curl http://127.0.0.1:4100/relay/health
 
 ### Environment variables
 
-All configuration is read from the environment (`packages/relay/src/cli.js`):
+All configuration is read from the environment (`packages/relay/src/cli.js`).
+The CLI also loads `.env` from the current working directory and repository root
+if present, without overriding variables already set in the environment:
 
 | Variable | Required | Default | Description |
 | --- | --- | --- | --- |

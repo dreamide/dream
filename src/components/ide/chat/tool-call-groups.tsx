@@ -332,6 +332,7 @@ type ToolGroupSummary =
   | {
       count: number;
       kind: ChipToolKind;
+      running: boolean;
       type: "tool";
     }
   | {
@@ -344,7 +345,12 @@ type ErrorSummary = Extract<ToolGroupSummary, { type: "error" }>;
 const hasToolPartError = (part: ToolLikePart) =>
   Boolean(part.errorText) || part.state === "output-error";
 
-const summarizeToolGroup = (group: ToolChipItem[]) => {
+const isToolPartRunning = (part: ToolLikePart) =>
+  part.state === "input-available" ||
+  part.state === "input-streaming" ||
+  part.state === "approval-requested";
+
+export const summarizeToolGroup = (group: ToolChipItem[]) => {
   const summaries: ToolGroupSummary[] = [];
   const summaryByKind = new Map<ChipToolKind, ToolSummary>();
   let errorSummary: ErrorSummary | null = null;
@@ -370,15 +376,20 @@ const summarizeToolGroup = (group: ToolChipItem[]) => {
       continue;
     }
 
+    const running = isToolPartRunning(chipPart);
     const existing = summaryByKind.get(kind);
     if (existing) {
       existing.count += 1;
+      if (running) {
+        existing.running = true;
+      }
       continue;
     }
 
     const summary: ToolSummary = {
       count: 1,
       kind,
+      running,
       type: "tool",
     };
     summaryByKind.set(kind, summary);
@@ -441,6 +452,7 @@ export const ToolCallGroup = ({
                 className={cn(
                   CHIP_BUTTON_BASE_CLASSES,
                   animate && CHIP_ENTER_ANIMATION_CLASS,
+                  !isErrorSummary && summary.running && "animate-pulse",
                   getChipToneClasses(tone, isErrorSummary),
                   "pointer-events-none font-mono tabular-nums",
                 )}

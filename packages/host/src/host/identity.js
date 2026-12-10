@@ -1,15 +1,16 @@
 // Who a host is, independent of how a client reaches it. One identity per
-// host data directory: an id and an Ed25519 key pair, created the first
-// time a host starts there and kept across restarts, runtime upgrades and
-// changes of address. Clients key their saved connections by the id; the
-// public key's fingerprint is what a route that cannot vouch for the host
-// by itself (a URL, rather than an SSH session) will verify a signature
-// against. An id alone proves nothing: anyone can repeat it.
+// host state database: an id and an Ed25519 key pair, created the first
+// time a host starts on that database and kept across restarts, runtime
+// upgrades and changes of address. Clients key their saved connections by
+// the id; the public key's fingerprint is what a route that cannot vouch for
+// the host by itself (a URL, rather than an SSH session) will verify a
+// signature against. An id alone proves nothing: anyone can repeat it.
 //
-//   <data directory>/host-identity.json   0600
+//   <data directory>/host-identity.json   0600   (for the default dream.db)
+//   <database>.host-identity.json         0600   (for any other database)
 //
 // The file is published whole or not at all, and never replaced: two hosts
-// starting at once on one directory end with the same identity, and an
+// starting at once on one database end with the same identity, and an
 // unreadable file is an error rather than a quietly new host.
 import {
   createHash,
@@ -38,6 +39,14 @@ const IDENTITY_FORMAT = 1;
 /** How long a reader waits for a file another host is still writing. */
 const PARTIAL_READ_RETRY_MS = 50;
 const PARTIAL_READ_ATTEMPTS = 40;
+
+/** The identity file of the state database at `databasePath`. */
+export const hostIdentityFileFor = (/** @type {string} */ databasePath) => {
+  const resolved = path.resolve(databasePath);
+  return path.basename(resolved) === "dream.db"
+    ? path.join(path.dirname(resolved), HOST_IDENTITY_FILE)
+    : `${resolved}.${HOST_IDENTITY_FILE}`;
+};
 
 /**
  * @typedef {object} HostIdentity
@@ -178,13 +187,12 @@ const readPublished = (file) => {
 };
 
 /**
- * The identity of the host whose data lives in `dataDirectory`, created
- * there the first time.
- * @param {string} dataDirectory
+ * The identity stored in `identityFile`, created there the first time.
+ * @param {string} identityFile
  * @returns {HostIdentity}
  */
-export function loadHostIdentity(dataDirectory) {
-  const file = path.join(path.resolve(dataDirectory), HOST_IDENTITY_FILE);
+export function loadHostIdentity(identityFile) {
+  const file = path.resolve(identityFile);
   try {
     return readPublished(file);
   } catch (error) {
@@ -198,8 +206,8 @@ export function loadHostIdentity(dataDirectory) {
 }
 
 /** Returns the host's validated Ed25519 private key PEM; never leaves the host process. */
-export function readHostPrivateKeyPem(dataDirectory) {
-  const file = path.join(path.resolve(dataDirectory), HOST_IDENTITY_FILE);
+export function readHostPrivateKeyPem(identityFile) {
+  const file = path.resolve(identityFile);
   const text = readFileSync(file, "utf8");
   parseIdentity(file, text);
   const { privateKey } = JSON.parse(text);
@@ -207,8 +215,8 @@ export function readHostPrivateKeyPem(dataDirectory) {
 }
 
 /** Capture the validated private key once; it never leaves the host process. */
-export function createHostProofSigner(dataDirectory) {
-  const file = path.join(path.resolve(dataDirectory), HOST_IDENTITY_FILE);
+export function createHostProofSigner(identityFile) {
+  const file = path.resolve(identityFile);
   const text = readFileSync(file, "utf8");
   const identity = parseIdentity(file, text);
   const { privateKey } = JSON.parse(text);

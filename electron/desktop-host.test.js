@@ -10,6 +10,7 @@ import {
   ensureDaemon,
   getRunDirectory,
   HOST_VERSION,
+  hostIdentityFileFor,
   hostOptionFlags,
   loadHostIdentity,
   probeDaemon,
@@ -363,7 +364,7 @@ test("a user host on a supported older protocol is attached to and left running"
   const olderProtocol = SUPPORTED_HOST_PROTOCOLS.min;
   const olderUserRun = getRunDirectory(userHome, olderProtocol);
   mkdirSync(olderUserRun, { recursive: true });
-  const identity = loadHostIdentity(dataDirectory);
+  const identity = loadHostIdentity(hostIdentityFileFor(stateDatabasePath));
   const token = "user-older-protocol-token";
   const server = http.createServer((req, res) => {
     if (req.headers[API_SESSION_TOKEN_HEADER] !== token) {
@@ -421,5 +422,37 @@ test("a user host on a supported older protocol is attached to and left running"
     release();
     await new Promise((resolve) => server.close(resolve));
     rmSync(olderUserRun, { force: true, recursive: true });
+  }
+});
+
+test("a custom database in the same data directory gets its own host identity", async () => {
+  const devDatabasePath = path.join(dataDirectory, "dev.db");
+  const devRun = getRunDirectory(
+    childHostHome(devDatabasePath),
+    HOST_PROTOCOL_VERSION,
+  );
+  const defaultEdge = attach();
+  const devEdge = createHomeHostAttachment({
+    clientDirectory: path.join(dataDirectory, "client"),
+    dataDirectory,
+    env: { ...env, DREAM_DB_PATH: devDatabasePath },
+    log: () => {},
+    replaceDesktopHost: false,
+    resolveRemoteHost: () => null,
+    stateDatabasePath: devDatabasePath,
+    version,
+  });
+  try {
+    const defaultInfo = await listen(defaultEdge);
+    const devInfo = await listen(devEdge);
+    expect(devInfo.hostId).not.toBe(defaultInfo.hostId);
+    expect(devInfo.fingerprint).not.toBe(defaultInfo.fingerprint);
+    expect(devInfo.hostId).toBe(
+      loadHostIdentity(hostIdentityFileFor(devDatabasePath)).hostId,
+    );
+  } finally {
+    await devEdge.close();
+    await defaultEdge.close();
+    await stopRunningDaemon(devRun);
   }
 });

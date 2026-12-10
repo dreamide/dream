@@ -18,8 +18,8 @@ import {
   ensureDaemon,
   getHostHome,
   getRunDirectory,
-  HOST_IDENTITY_FILE,
   HOST_SOCKET_PATH,
+  hostIdentityFileFor,
   hostOptionFlags,
   isProxiedHostSocketPath,
   loadHostIdentity,
@@ -171,7 +171,6 @@ export async function findRunningHost(
  * The edge to a home host in another process. Only the owner of this
  * desktop's database and identity may be its home host.
  * @param {{
- *   dataDirectory: string,
  *   stateDatabasePath: string,
  *   resolveRemoteHost: (hostId: string) => unknown,
  *   getRunDirectory: () => string | null,
@@ -186,7 +185,6 @@ export async function findRunningHost(
  * @returns {import("@dream/host").HomeHost}
  */
 function createHostAttachment({
-  dataDirectory,
   stateDatabasePath,
   resolveRemoteHost,
   getRunDirectory: currentRunDirectory,
@@ -266,14 +264,15 @@ function createHostAttachment({
           "The host uses a different state database. Start it with this desktop's --data-dir and --database.",
         );
       }
-      if (!existsSync(path.join(dataDirectory, HOST_IDENTITY_FILE))) {
+      const identityFile = hostIdentityFileFor(stateDatabasePath);
+      if (!existsSync(identityFile)) {
         throw new Error(
-          "The desktop's host identity is missing. Attach to the host using the original desktop data directory.",
+          "The desktop's host identity is missing. Attach to the host using the original desktop data directory and database.",
         );
       }
       // Pin before awaiting the descriptor: concurrent requests during a
       // restart must all compare against the same local identity.
-      identity ??= loadHostIdentity(dataDirectory);
+      identity ??= loadHostIdentity(identityFile);
       const expected = identity;
       const endpoint = {
         baseUrl: `http://127.0.0.1:${running.port}`,
@@ -465,7 +464,6 @@ export function createHomeHostAttachment({
   };
 
   return createHostAttachment({
-    dataDirectory,
     getRunDirectory: () => current?.runDirectory ?? null,
     resolveRemoteHost,
     shutdownMessage: "Restart Dream to start its host again.",

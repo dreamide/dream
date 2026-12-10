@@ -686,6 +686,14 @@
     font-size: 12px;
     line-height: 1.5;
   }
+
+  /* Keep literal character rendering in form fields; JetBrains Mono's `//`
+     contextual ligature (`SPC` + composite `slash_slash.liga`) can drop the
+     first slash visually during incremental typing in Chromium/Electron. */
+  input,
+  textarea {
+    font-variant-ligatures: none;
+  }
 }
 
 .dream-markdown-code-size

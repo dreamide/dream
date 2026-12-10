@@ -189,6 +189,9 @@ export const ChatMessage = memo(
                 chipGroup = [];
               };
 
+              const isPartDone = (part: (typeof nonSourceParts)[number]) =>
+                "state" in part && part.state === "done";
+
               const isInvisiblePart = (
                 part: (typeof nonSourceParts)[number],
                 partIndex: number,
@@ -204,7 +207,8 @@ export const ChatMessage = memo(
                   !(
                     isStreaming &&
                     isLastMessage &&
-                    partIndex === nonSourceParts.length - 1
+                    partIndex === nonSourceParts.length - 1 &&
+                    !isPartDone(part)
                   )
                 )
                   return true;
@@ -229,7 +233,10 @@ export const ChatMessage = memo(
                     getContextCompactionState(part);
                   const isLastPart = i === nonSourceParts.length - 1;
                   const isPartStreaming =
-                    isStreaming && isLastMessage && isLastPart;
+                    isStreaming &&
+                    isLastMessage &&
+                    isLastPart &&
+                    !isPartDone(part);
                   elements.push(
                     contextCompactionState ? (
                       <ContextCompactionMessage

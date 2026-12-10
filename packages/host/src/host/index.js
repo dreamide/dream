@@ -55,6 +55,7 @@ import { createHostSettings } from "./host-settings.js";
 import { createHub } from "./hub.js";
 import {
   createHostProofSigner,
+  hostIdentityFileFor,
   loadHostIdentity,
   readHostPrivateKeyPem,
 } from "./identity.js";
@@ -145,9 +146,10 @@ export function createHost({
     kind,
   });
   // Before anything else: a host that cannot say who it is serves nobody.
-  const identity = loadHostIdentity(dataDirectory);
-  const privateKeyPem = readHostPrivateKeyPem(dataDirectory);
-  const signHostProof = createHostProofSigner(dataDirectory);
+  const identityFile = hostIdentityFileFor(databasePath);
+  const identity = loadHostIdentity(identityFile);
+  const privateKeyPem = readHostPrivateKeyPem(identityFile);
+  const signHostProof = createHostProofSigner(identityFile);
 
   let ownWriter = null;
   const getWriter =

@@ -59,6 +59,25 @@ export type ReasoningProps = ComponentProps<"div"> & {
 
 const AUTO_CLOSE_DELAY = 1000;
 const MS_IN_S = 1000;
+
+export const computeReasoningDurationSeconds = (
+  startedAtMs: number,
+  endedAtMs: number,
+) => Math.max(1, Math.ceil(Math.max(0, endedAtMs - startedAtMs) / MS_IN_S));
+
+export const getReasoningLabelKind = (
+  isStreaming: boolean,
+  duration?: number,
+): "thinking" | "fewSeconds" | "seconds" => {
+  if (isStreaming) {
+    return "thinking";
+  }
+  if (duration === undefined || duration <= 0) {
+    return "fewSeconds";
+  }
+  return "seconds";
+};
+
 const StreamdownReasoningRenderer = lazy(
   () => import("@/components/ai-elements/streamdown-reasoning-renderer"),
 );
@@ -102,7 +121,9 @@ export const Reasoning = memo(
           startTimeRef.current = Date.now();
         }
       } else if (startTimeRef.current !== null) {
-        setDuration(Math.ceil((Date.now() - startTimeRef.current) / MS_IN_S));
+        setDuration(
+          computeReasoningDurationSeconds(startTimeRef.current, Date.now()),
+        );
         startTimeRef.current = null;
       }
     }, [isStreaming, setDuration]);
@@ -167,13 +188,14 @@ export const ReasoningTrigger = memo(
     const aiT = useTranslations("aiElements");
     const { contentId, isStreaming, isOpen, setIsOpen, duration, hasContent } =
       useReasoning();
+    const labelKind = getReasoningLabelKind(isStreaming, duration);
     const thinkingMessage = getThinkingMessage
       ? getThinkingMessage(isStreaming, duration)
-      : isStreaming || duration === 0
+      : labelKind === "thinking"
         ? <Shimmer duration={1}>{aiT("thinking")}</Shimmer>
-        : duration === undefined
+        : labelKind === "fewSeconds"
           ? <span>{aiT("thoughtFewSeconds")}</span>
-          : <span>{aiT("thoughtSeconds", { count: duration })}</span>;
+          : <span>{aiT("thoughtSeconds", { count: duration ?? 1 })}</span>;
 
     return (
       <button

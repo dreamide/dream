@@ -636,8 +636,10 @@ replacing or disconnecting the attempt makes its late answers ineligible.
 ## Host identity
 
 Who a host is, however it is reached (`packages/host/src/host/identity.js`): a
-**persistent host ID** and an Ed25519 key pair, created once per host data
-directory and kept across restarts, runtime upgrades and address changes.
+**persistent host ID** and an Ed25519 key pair, created once per host state
+database (`host-identity.json` for `dream.db`, `<database>.host-identity.json`
+for any other database) and kept across restarts, runtime upgrades and address
+changes.
 The **host descriptor** (ID, key fingerprint and public key, protocol,
 capabilities, version; no paths or credentials) is listed with every
 catalog, and a client checks it before applying that catalog. An ID match

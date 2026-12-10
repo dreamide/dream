@@ -14,12 +14,14 @@ Each app's host runs in its own process, beside its state database: with
 own log names the host's process and log at startup. `DREAM_HOST_MODE=in-process`
 runs the host inside the app again, with its output in the app's log.
 
-Remote-access settings follow the host's state database. The default `dream.db`
-keeps using `remote-access.json` beside the database. A custom database such as
-`dev.db` uses `dev.db.remote-access.json` beside it, starting with remote access
-off. Thus development can save its own ports without changing the installed
-app's settings or removing its Tailscale Serve entry. The app data folder stays
-the same; keep the databases separate with `DREAM_DB_PATH`, as before.
+Remote-access settings and host identity follow the host's state database. The
+default `dream.db` keeps using `remote-access.json`, `relay-access.json`, and
+`host-identity.json` beside the database. A custom database such as `dev.db`
+uses `dev.db.remote-access.json`, `dev.db.relay-access.json`, and
+`dev.db.host-identity.json` beside it, giving development its own host identity
+and remote access state without revoking or overwriting the installed app's
+relay registration or settings. The app data folder stays the same; keep the
+databases separate with `DREAM_DB_PATH`, as before.
 
 For Cloudflare, give each independent app its own tunnel and public hostname;
 connectors sharing one tunnel can send requests to different hosts. See

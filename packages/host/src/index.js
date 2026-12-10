@@ -47,7 +47,11 @@ export {
 } from "./host/daemon.js";
 export { NO_PROCESS_SESSIONS } from "./host/home-host.js";
 export { configureHostDataDirectory } from "./host/host-paths.js";
-export { HOST_IDENTITY_FILE, loadHostIdentity } from "./host/identity.js";
+export {
+  HOST_IDENTITY_FILE,
+  hostIdentityFileFor,
+  loadHostIdentity,
+} from "./host/identity.js";
 export { createHost } from "./host/index.js";
 export { getKindFolderRoot } from "./host/managed-folders.js";
 export { hostOptionFlags } from "./host/options.js";

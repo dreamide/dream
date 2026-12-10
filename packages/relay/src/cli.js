@@ -2,11 +2,20 @@
 // @ts-check
 import os from "node:os";
 import path from "node:path";
+import { config as loadDotenv } from "dotenv";
 import {
   MIN_RELAY_KEY_LENGTH,
   startRelayServer,
   validateRelayKey,
 } from "./server.js";
+
+const envCandidates = [
+  path.resolve(process.cwd(), ".env"),
+  path.resolve(import.meta.dirname, "../../../.env"),
+];
+for (const envPath of new Set(envCandidates)) {
+  loadDotenv({ path: envPath, quiet: true });
+}
 
 const rawKey = process.env.DREAM_RELAY_KEY;
 let relayKey;
