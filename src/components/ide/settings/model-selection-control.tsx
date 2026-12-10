@@ -120,13 +120,13 @@ export const ModelSelectionControl = ({
   };
 
   return (
-    <div className="grid w-full gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
+    <div className="flex w-full flex-col gap-2 sm:flex-row">
       <Select
         onValueChange={(model) => handleModelChange(model ?? "")}
         value={value.model}
       >
         <SelectTrigger
-          className="w-full"
+          className="w-full min-w-0 sm:flex-1"
           disabled={groups.length === 0}
           id={id}
         >
@@ -165,7 +165,7 @@ export const ModelSelectionControl = ({
         >
           <SelectTrigger
             aria-label={settingsT("effort")}
-            className="w-full sm:w-32"
+            className="w-full sm:w-32 sm:shrink-0"
           >
             <SelectValue>{modelT(selectedReasoningEffort)}</SelectValue>
           </SelectTrigger>
@@ -191,7 +191,7 @@ export const ModelSelectionControl = ({
         >
           <SelectTrigger
             aria-label={settingsT("speed")}
-            className="w-full sm:w-32"
+            className="w-full sm:w-32 sm:shrink-0"
           >
             <SelectValue>{modelT(selectedModelSpeed)}</SelectValue>
           </SelectTrigger>
