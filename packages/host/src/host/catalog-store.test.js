@@ -131,17 +131,15 @@ test("removing a project removes its chats and transcripts", async () => {
 test("removing a standalone chat's project names its folder; other projects' are kept", async () => {
   const db = await open();
   const chatFolder = "/home/u/.dream/chats/2026-11-01-aaaaaaaa-0aaaaaa0";
-  const botHome = "/home/u/.dream/bots/helper-bbbbbbbb-0aaaaaa0";
   db.apply({
     projects: [
       { ...project("standalone", chatFolder), standalone: { kind: "chat" } },
-      { ...project("bot", botHome), standalone: { kind: "bot" } },
       project("ordinary"),
     ],
   });
 
   const result = db.apply({
-    removedProjectIds: ["standalone", "bot", "ordinary"],
+    removedProjectIds: ["standalone", "ordinary"],
   });
 
   assert.deepEqual(result.removedManagedFolders, [
@@ -159,7 +157,7 @@ test("a purged standalone chat's folder is its path before the change, and only 
   db.apply({
     chats: [chat("c1", "legacy"), chat("c2", "kept"), chat("c3", "kept")],
     projects: [
-      // Saved before Bots: no kind, still a standalone chat.
+      // Legacy row without a kind: still a standalone chat.
       {
         ...project("legacy", `${root}/2026-11-01-aaaaaaaa-0aaaaaa0`),
         standalone: { createdAt: "2026-11-01T00:00:00.000Z" },
@@ -457,10 +455,6 @@ test("an older database gets the same search text on upgrade", async () => {
     DROP TABLE app_tokens;
     DROP TABLE host_mcp_servers;
     DROP TABLE host_settings;
-    DROP TABLE bot_notifications;
-    DROP TABLE bot_runs;
-    DROP TABLE bot_schedules;
-    DROP TABLE bots;
     DROP TABLE device_sessions;
     DROP TABLE delegated_tasks;
     DROP TABLE chat_runs;

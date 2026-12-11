@@ -2,7 +2,6 @@ import { Search, Settings } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { BotHeader } from "./bots/bot-header";
 import { useChatSearchStore } from "./chat-search";
 import { HistoryNavButtons } from "./header/history-nav-buttons";
 import { MachineSwitcher } from "./header/machine-switcher";
@@ -11,7 +10,6 @@ import { HeaderUpdateButton } from "./header/update-button";
 import { ViewSwitcher } from "./header/view-switcher";
 import { WindowControls } from "./header/window-controls";
 import { useIdeStore } from "./ide-store";
-import { isBotProject } from "./project-kind";
 import { useShortcutTitle } from "./shortcuts/shortcut-keys";
 import { SIDEBAR_COLUMN_CLASS_NAME } from "./workspace/constants";
 
@@ -19,8 +17,8 @@ export const IdeHeader = ({
   sidebarWidthPx,
 }: {
   /**
-   * The width of the Chats or Bots sidebar on screen, if one is: the header
-   * continues its column behind the arrows and view switcher.
+   * The width of the Chats sidebar on screen, if it is: the header continues
+   * its column behind the arrows and view switcher.
    */
   sidebarWidthPx: number | null;
 }) => {
@@ -28,10 +26,6 @@ export const IdeHeader = ({
   const workspaceT = useTranslations("workspace");
   const openChatSearch = useChatSearchStore((s) => s.setOpen);
   const appReady = useIdeStore((s) => s.appReady);
-  const activeBotProject = useIdeStore((s) => {
-    const project = s.projects.find((item) => item.id === s.activeProjectId);
-    return project && isBotProject(project) ? project : null;
-  });
   const isMacOs = useIdeStore((s) => s.isMacOs);
   const isElectron = useIdeStore((s) => s.isElectron);
   const setSettingsOpen = useIdeStore((s) => s.setSettingsOpen);
@@ -77,15 +71,11 @@ export const IdeHeader = ({
           {/* Back and forward through projects and chats. */}
           <HistoryNavButtons />
 
-          {/* Chats, Bots and Code. */}
+          {/* Chats and Code. */}
           <ViewSwitcher />
         </div>
 
-        {appReady && activeBotProject ? (
-          <BotHeader project={activeBotProject} />
-        ) : (
-          <ProjectTabs />
-        )}
+        <ProjectTabs />
 
         <HeaderUpdateButton />
 

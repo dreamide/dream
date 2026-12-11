@@ -22,11 +22,7 @@
 
 import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
 import { HOST_CHANNEL } from "@dream/protocol/host-socket-messages.js";
-import {
-  BOT_KIND,
-  CHAT_KIND,
-  FOLDER_KIND,
-} from "@dream/protocol/project-kinds.js";
+import { CHAT_KIND, FOLDER_KIND } from "@dream/protocol/project-kinds.js";
 import type {
   HostResumeMessage,
   HostSocketEnvelope,
@@ -103,8 +99,7 @@ export interface HostSocketClientOptions {
   hostId?: string;
   /**
    * The Project kinds this client shows: the catalog channel carries only
-   * those. The host's defaults (standalone chats, Bots and folders) when
-   * absent.
+   * those. The host's defaults (standalone chats and folders) when absent.
    */
   kinds?: string[];
   recovery?: Pick<ConnectionRecovery, "canConnect" | "registerSocket">;
@@ -320,7 +315,7 @@ export const createHostSocketClient = ({
  * catalog or opens its socket: a host sends no Project of any other kind,
  * so another client's Projects stay out of these views and intact.
  */
-export const SHOWN_PROJECT_KINDS = [CHAT_KIND, BOT_KIND, FOLDER_KIND];
+export const SHOWN_PROJECT_KINDS = [CHAT_KIND, FOLDER_KIND];
 
 const hostSocketClients = new Map<string, HostSocketClient>();
 

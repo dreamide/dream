@@ -22,7 +22,6 @@ import {
   isProviderEnabled,
 } from "@dream/protocol/model-selection.js";
 import {
-  BOT_KIND,
   CHAT_KIND,
   isProjectKind,
   projectKindOf,
@@ -353,9 +352,6 @@ export function createHub({
       };
     }
     const kind = spec.kind ?? CHAT_KIND;
-    if (kind === BOT_KIND) {
-      throw new RouteError("A Bot's Project is made with the Bot.", 400);
-    }
     if (kind === CHAT_KIND && spec.files) {
       throw new RouteError(
         "A standalone chat's folder starts empty: name a kind for seed files.",
@@ -414,8 +410,7 @@ export function createHub({
   };
 
   /**
-   * Removes `project` and every chat in it; false for one that stays (a
-   * Bot's, which only its Bot removes).
+   * Removes `project` and every chat in it.
    */
   const removeProject = async (project, origin) => {
     const listing = await catalog.list();

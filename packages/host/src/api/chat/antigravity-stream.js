@@ -9,10 +9,7 @@
 
 import { randomUUID } from "node:crypto";
 import path from "node:path";
-import {
-  getToolKindForName,
-  isBotMemoryToolName,
-} from "@dream/protocol/tool-call.js";
+import { getToolKindForName } from "@dream/protocol/tool-call.js";
 import { resolveAntigravityEffort } from "../providers/antigravity-cli.js";
 import { choosePermissionOption } from "./acp-stream.js";
 import { streamAgentTurn } from "./agent-turn.js";
@@ -437,8 +434,6 @@ export const createAntigravitySessionBridge = ({
     const options = Array.isArray(params?.options) ? params.options : [];
     const autoApprove =
       permissionMode === "full-access" ||
-      isBotMemoryToolName(toolCall.title) ||
-      isBotMemoryToolName(toolCall.toolName) ||
       (permissionMode === "auto-accept-edits" &&
         isWorkspaceEdit(toolCall, projectPath));
 
@@ -528,7 +523,6 @@ export const streamAntigravityResponse = async (options) => {
     projectReferencesPrompt,
     reasoningEffort,
     resumeSessionId = null,
-    sessionContext = null,
     sessionHandoff = null,
     responseMessageMetadata,
     skillSlashCommand,
@@ -700,7 +694,6 @@ export const streamAntigravityResponse = async (options) => {
         projectPath,
         projectReferencesPrompt,
         resumed,
-        sessionContext,
         sessionHandoff,
         skillSlashCommand,
       });

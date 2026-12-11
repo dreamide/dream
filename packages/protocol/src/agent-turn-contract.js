@@ -92,9 +92,8 @@ export const DELEGATION_TOOL_NAMES = Object.freeze([
 ]);
 
 /**
- * A tool set's identity, from its tools' names: a Bot's turn has more tools
- * than an ordinary one, and a session started with one set cannot carry a
- * turn that needs another.
+ * A tool set's identity, from its tools' names: a session started with one
+ * set cannot carry a turn that needs another.
  * @param {Iterable<string>} names
  */
 export const orchestrationToolSet = (names) =>

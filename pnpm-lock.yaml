@@ -50,9 +50,6 @@ importers:
       comma-separated-tokens:
         specifier: 2.0.3
         version: 2.0.3
-      croner:
-        specifier: ^11.0.1
-        version: 11.0.1
       dotenv:
         specifier: ^17.4.2
         version: 17.4.2
@@ -366,9 +363,6 @@ importers:
 
   packages/protocol:
     dependencies:
-      croner:
-        specifier: ^11.0.1
-        version: 11.0.1
       zod:
         specifier: ^4.6.5
         version: 4.6.5
@@ -2999,10 +2993,6 @@ packages:
 
   crelt@1.0.7:
     resolution: {integrity: sha512-aK6BbWfhf4U/wCcLHKPJl/xa6VkVstRaPywWtMKGwuOLc/wZTyQYuoxgvZnNsBvv7Kg3YTBQYYBCggcviQczuA==}
-
-  croner@11.0.1:
-    resolution: {integrity: sha512-/fmHcoczPy5cMcmJ6ex7J7LAwb545V1dNmRrdDGP3hwStg/06IYP56YgBySCSdWGDz2PJYQyDukaR8b8R5o2HA==}
-    engines: {node: '>=18.0'}
 
   cross-dirname@0.1.0:
     resolution: {integrity: sha512-+R08/oI0nl3vfPcqftZRpytksBXDzOUveBq/NBVx0sUp1axwzPQrKinNx5yd5sxPu8j1wIy8AfnVQ+5eFdha6Q==}
@@ -8235,8 +8225,6 @@ snapshots:
       layout-base: 2.0.1
 
   crelt@1.0.7: {}
-
-  croner@11.0.1: {}
 
   cross-dirname@0.1.0:
     optional: true

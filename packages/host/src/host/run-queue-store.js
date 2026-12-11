@@ -13,11 +13,7 @@ export function createRunQueueStore(bus) {
     delegatedTasks: (chatId) => bus.read("delegated-tasks", { chatId }),
 
     async mutateRunQueue(operation) {
-      const {
-        chatIds,
-        notifiedBotIds = [],
-        result,
-      } = await bus.write("run-queue", operation);
+      const { chatIds, result } = await bus.write("run-queue", operation);
       if (operation.type === "delegate" && result && !result.duplicate) {
         const chat = await bus.read("chat", { chatId: result.childChatId });
         bus.publish({
@@ -36,9 +32,6 @@ export function createRunQueueStore(bus) {
           kind: "queue",
           origin: "host",
         });
-      }
-      for (const botId of notifiedBotIds) {
-        bus.publish({ botId, kind: "botNotifications", origin: "host" });
       }
       return result;
     },

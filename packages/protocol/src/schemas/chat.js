@@ -31,8 +31,8 @@ export const mcpServerConfigSchema = z
   });
 
 export const chatRequestBodySchema = z.object({
-  // Each run setting a request leaves out is its chat's, its Project's, its
-  // Bot's or the Host's (run-config.js).
+  // Each run setting a request leaves out is its chat's, its Project's or the
+  // Host's (run-config.js).
   permissionMode: z
     .enum(["ask", "auto-accept-edits", "full-access"])
     .optional(),

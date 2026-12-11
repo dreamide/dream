@@ -23,8 +23,8 @@ import { handleJsonRoute, RouteError } from "./shared/json-route.js";
 import { registerRoute } from "./shared/register-route.js";
 
 /**
- * A Project the catalog lists as a standalone chat's. Rows saved before Bots
- * have a `standalone` record with no kind: they are chats too.
+ * A Project the catalog lists as a standalone chat's. Rows saved without a
+ * kind in `standalone` are chats too.
  * @param {any} project
  */
 const isStandaloneChatRow = (project) =>

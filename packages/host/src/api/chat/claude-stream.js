@@ -15,7 +15,6 @@ import {
   DEFAULT_TOOL_STEP_LIMIT,
   REASONING_TOOL_STEP_LIMIT,
 } from "@dream/protocol/schemas/chat.js";
-import { isBotMemoryToolName } from "@dream/protocol/tool-call.js";
 import {
   convertToModelMessages,
   isStepCount,
@@ -346,16 +345,6 @@ export const createClaudePermissionHandler = (
       };
     }
 
-    // Bot memory tools are scoped strictly to the Bot's own memory/ folder on
-    // the host, so they never need a file-edit approval prompt.
-    if (isBotMemoryToolName(toolName)) {
-      return {
-        behavior: "allow",
-        ...(toolUseID ? { toolUseID } : {}),
-        updatedInput: attachedInput,
-      };
-    }
-
     const blockedProjectPath = findClaudeBlockedPath(
       projectPath,
       toolName,
@@ -519,7 +508,6 @@ export const streamClaudeResponse = async ({
   projectPath,
   reasoningEffort,
   resumeSessionId = null,
-  sessionContext = null,
   sessionHandoff = null,
   responseMessageMetadata,
   agentCommand = null,
@@ -575,7 +563,6 @@ export const streamClaudeResponse = async ({
     messages,
     projectReferencesPrompt,
     resumed: Boolean(resumedSessionId),
-    sessionContext,
     sessionHandoff,
   });
   const instructions = turnContent.context;

@@ -29,17 +29,6 @@ import type {
   hubProjectCreateSchema,
   hubWorktreeCreateSchema,
 } from "@dream/protocol/hub-operations.js";
-import type {
-  botCreateRequestSchema,
-  botIdOfRequestSchema,
-  botIdRequestSchema,
-  botNotificationsDeliverRequestSchema,
-  botNotificationsReadRequestSchema,
-  botRunPinRequestSchema,
-  botScheduleCreateRequestSchema,
-  botScheduleUpdateRequestSchema,
-  botUpdateRequestSchema,
-} from "@dream/protocol/schemas/bots.js";
 import type { browserToolCallRequestSchema } from "@dream/protocol/schemas/browser-tool-call.js";
 import type {
   catalogChangesRequestSchema,
@@ -442,68 +431,6 @@ export const API_ROUTES = {
     Input<typeof hubWorktreeCreateSchema>,
     Responses["hubCreateWorktree"]
   >("hubCreateWorktree"),
-
-  // Bots on a host
-  listBots: route<Record<string, never>, Responses["listBots"]>("listBots"),
-  createBot: route<
-    Input<typeof botCreateRequestSchema>,
-    Responses["createBot"]
-  >("createBot"),
-  updateBot: route<
-    Input<typeof botUpdateRequestSchema>,
-    Responses["updateBot"]
-  >("updateBot"),
-  removeBot: route<Input<typeof botIdRequestSchema>, Responses["removeBot"]>(
-    "removeBot",
-  ),
-  botInstructions: route<
-    Input<typeof botIdRequestSchema>,
-    Responses["botInstructions"]
-  >("botInstructions"),
-  listBotSchedules: route<
-    Input<typeof botIdOfRequestSchema>,
-    Responses["listBotSchedules"]
-  >("listBotSchedules"),
-  createBotSchedule: route<
-    Input<typeof botScheduleCreateRequestSchema>,
-    Responses["createBotSchedule"]
-  >("createBotSchedule"),
-  updateBotSchedule: route<
-    Input<typeof botScheduleUpdateRequestSchema>,
-    Responses["updateBotSchedule"]
-  >("updateBotSchedule"),
-  removeBotSchedule: route<
-    Input<typeof botIdRequestSchema>,
-    Responses["removeBotSchedule"]
-  >("removeBotSchedule"),
-  runBotSchedule: route<
-    Input<typeof botIdRequestSchema>,
-    Responses["runBotSchedule"]
-  >("runBotSchedule"),
-  listBotRuns: route<
-    Input<typeof botIdOfRequestSchema>,
-    Responses["listBotRuns"]
-  >("listBotRuns"),
-  pinBotRun: route<
-    Input<typeof botRunPinRequestSchema>,
-    Responses["pinBotRun"]
-  >("pinBotRun"),
-  listBotNotifications: route<
-    Input<typeof botIdOfRequestSchema>,
-    Responses["listBotNotifications"]
-  >("listBotNotifications"),
-  botNotificationSummary: route<
-    Record<string, never>,
-    Responses["botNotificationSummary"]
-  >("botNotificationSummary"),
-  readBotNotifications: route<
-    Input<typeof botNotificationsReadRequestSchema>,
-    Responses["readBotNotifications"]
-  >("readBotNotifications"),
-  deliverBotNotifications: route<
-    Input<typeof botNotificationsDeliverRequestSchema>,
-    Responses["deliverBotNotifications"]
-  >("deliverBotNotifications"),
 
   // The folder of a new standalone chat, created on its host
   createChatFolder: route<

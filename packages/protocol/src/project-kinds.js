@@ -1,9 +1,9 @@
 // @ts-check
 // Project kinds: what a Project is for, as an open, namespaced string. A
 // Project's kind is its `standalone.kind`; a Project with no `standalone`
-// record is a folder the user picked. `chat` and `bot` are the kinds the Host
-// has rules for (standalone chats and Bots); any other kind is a client's,
-// and the Host stores it without interpreting it.
+// record is a folder the user picked. `chat` is the kind the Host has rules
+// for (standalone chats); any other kind is a client's, and the Host stores
+// it without interpreting it.
 //
 // A client names the kinds it shows when it lists the catalog or opens the
 // host socket, and is sent only those Projects, their chats and the events
@@ -18,18 +18,11 @@ export const FOLDER_KIND = "folder";
 /** A standalone chat's Project. */
 export const CHAT_KIND = "chat";
 
-/** A Bot's Project. */
-export const BOT_KIND = "bot";
-
 /**
  * What a client that names no kinds is sent: what every client released
  * before kinds were open expects.
  */
-export const DEFAULT_CLIENT_KINDS = Object.freeze([
-  CHAT_KIND,
-  BOT_KIND,
-  FOLDER_KIND,
-]);
+export const DEFAULT_CLIENT_KINDS = Object.freeze([CHAT_KIND, FOLDER_KIND]);
 
 /** The longest kind, in characters. */
 export const PROJECT_KIND_MAX_LENGTH = 100;
@@ -63,12 +56,12 @@ export const isClientKind = (value) =>
  * @param {string} kind
  */
 export const isBuiltInKind = (kind) =>
-  kind === CHAT_KIND || kind === BOT_KIND || kind === FOLDER_KIND;
+  kind === CHAT_KIND || kind === FOLDER_KIND;
 
 /**
  * The kind of a Project, from its (raw) `standalone` record: `folder` for
  * none. A record with no kind, or one that is not a kind, is a standalone
- * chat's, as rows saved before Bots are.
+ * chat's.
  * @param {unknown} standalone
  * @returns {string}
  */

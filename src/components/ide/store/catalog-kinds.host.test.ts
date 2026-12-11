@@ -69,7 +69,7 @@ const listCatalog = (kinds?: string[]): Promise<Listing> =>
   post("/api/catalog", kinds ? { kinds } : {});
 
 const storedProject = async (id: string) =>
-  (await listCatalog(["chat", "bot", "folder", "example.notes"])).projects.find(
+  (await listCatalog(["chat", "folder", "example.notes"])).projects.find(
     (project) => project.id === id,
   );
 

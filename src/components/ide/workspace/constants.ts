@@ -11,12 +11,12 @@ export const CHAT_PANEL_MIN_HEIGHT_PX = 180;
 export const PANEL_RESIZE_HANDLE_SIZE_PX = 1;
 export const PANEL_EDGE_PADDING_PX = 8;
 export const WORKSPACE_SIDE_NAV_WIDTH_PX = 48;
-/** The Chats and Bots views' sidebar, the window's full left column. */
+/** The Chats view's sidebar, the window's full left column. */
 export const SIDEBAR_WIDTH_PX = 288;
 /**
- * The Chats and Bots sidebars' column. The header paints the same column
- * behind its arrows and view switcher, so the sidebar reads as running the
- * window's full height.
+ * The Chats sidebar's column. The header paints the same column behind its
+ * arrows and view switcher, so the sidebar reads as running the window's
+ * full height.
  */
 export const SIDEBAR_COLUMN_CLASS_NAME =
   "flex h-full w-full flex-col overflow-hidden border-border border-e bg-surface-100 dark:bg-surface-950";

@@ -105,55 +105,6 @@ written. The originals are in git history:
   document, because it sits on the streaming hot path. (was WSDOC-01,
   workspace-document-removals.md)
 
-## Bots
-
-- Future work, each needing its own specification: event triggers (webhooks
-  on the remote listener with a secret per trigger, file and git watches,
-  email); channels (Slack, email or chat apps through MCP servers the user
-  configures); Bots attached to a project rather than living in their own
-  home; a review queue for memory a Bot proposes, search over memory, and
-  Bots sharing memory; starting the desktop or `dream-host` at login for
-  schedules. (was Future work, BOT-05 and BOT-09, bots.md)
-- Bots view: no editor for a Bot's own MCP servers (the Host and its routes
-  take them); no avatars beyond the generated default; a new Bot's model
-  choices come from the home Host when creating on another; Bots on a Host
-  that is away at startup are unknown until it connects. (was BOT-02 and
-  BOT-04, bots.md)
-- Bots view roster: no last-message preview in a Bot's row (chats carry no
-  preview; the row shows its status or the title of the chat it last worked
-  in), no pinned Bots, sections or hidden Bots, no right-click menu, and no
-  Ctrl+1..9 shortcuts for Bots.
-- Bot memory: Providers that read `AGENTS.md` themselves get the
-  instructions twice on a fresh turn; delivery of the memory context is
-  credited when an adapter fails after starting its session but before
-  sending the prompt (the next memory change resends it); terminal sessions
-  in the bot home do not get the memory rules; a leading `#` heading
-  written by hand in the instructions is dropped as if it were the generated
-  name heading. (was BOT-05, bots.md)
-- Editing a schedule that is due but not yet fired moves it to its next time
-  after now, so that occurrence does not run. (was BOT-06, bots.md)
-- Bot runs: no usage or cost per run, no links to the memory files a run
-  changed (from its checkpoint), and no start time, so a run's duration
-  includes its wait in the queue. Checkpoint cleanup after a run is pruned is
-  not a durable job: refs a failure leaves stay until the Bot's checkpoints
-  are removed. (was BOT-07, bots.md)
-- Unattended runs: no per-tool allow and deny rules (as in Dots' Custom
-  Rules) and no per-Bot approval timeout. A run whose approval expires shows
-  the usual interrupted turn ending in its chat for a moment before the run
-  is recorded failed. Grok's ACP prompt has a 30-minute limit on the whole
-  prompt, so a Grok run waiting on an approval can end at that limit, with
-  its timeout error rather than "Approval expired.", and an ordinary Grok
-  turn loses a pending approval there too. (was BOT-08, bots.md)
-- Bot schedules: a cron expression is checked for the five-minute minimum
-  over its next 50 times only, so one that passes can fire twice a few
-  minutes apart across a later daylight-saving change. The firing write
-  could refuse a start that soon after the last. (was BOT-10, bots.md)
-- Bot notifications: a claim is final when it is written, so a desktop that
-  claims one and loses the answer (or exits) never shows it; it stays in
-  the inbox, unread. Any client allowed to operate may claim; only desktop
-  windows do. No push to phones (see native mobile client). (was BOT-11,
-  bots.md)
-
 ## Providers
 
 - Antigravity gets no Dream-managed MCP servers (`mcp: false`), so it cannot
@@ -356,32 +307,6 @@ network, platform, provider or a person looking at the running app.
 - The packaged app's window load and first paint after the startup change, and
   the development overlap of Vite and the host. (was PERF11-07,
   review-20261111-performance.md)
-- Bot schedules kept up in the tray on Windows, macOS and Linux (a schedule
-  firing with the window put away; Open, Quit, the dock and an update install
-  from the tray; a Linux desktop without a tray icon), and a daemon with a
-  short `--idle-timeout` staying up while a schedule is on and exiting once
-  it is off. (was BOT-09, bots.md)
-- Bots with each live Provider in the running app: the memory context on
-  fresh, resumed and failed-over turns; a schedule firing, its run history
-  and retention; an approval expiring; the Bot tools; the Bots sidebar and
-  tab after a restart; the Schedules tab's note on where the Bot runs and
-  what keeps it running, for the desktop, a served browser, an SSH Host and
-  a paired Host. (was BOT-04 to BOT-10, bots.md)
-- The Bots view in the running app: the dark theme throughout; the Bots
-  sidebar's status rings, unread badges, host labels and search; the chat
-  history with run chats and its unseen dot; the profile's Activity tab
-  with real runs and notifications (unread badge, a notification within its
-  run, pinning), a schedule's row menu, Memory with topic files and links
-  between them and a save refused after the Bot changed the file, Settings
-  saving and deleting; the right rail's browser button while a Bot has a
-  page open; a busy Bot kept open while another is shown; and the Bots view's
-  status dot in the view switcher. The light theme's profile tabs, header,
-  chat history, row menu and right rail were seen with one Bot and no
-  runs.
-- Bot notifications as desktop notifications on Windows, macOS and Linux,
-  from the window in front (toasts), behind and put away in the tray; a
-  click opening the run chat; two desktops on one served host showing each
-  once between them. (was BOT-11, bots.md)
 
 ### Desktop launch
 

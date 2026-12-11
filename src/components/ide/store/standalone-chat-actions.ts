@@ -1,8 +1,7 @@
 // Standalone chats (GLOSSARY.md, Standalone chat): creating one, with its
 // chat folder made on its Host, and showing one. Showing one closes the
 // other open standalone chats the way closing a tab does, terminals
-// included, except busy ones, which keep working unshown. A Bot's Project
-// is shown the same way, apart from the standalone chats. Converting one
+// included, except busy ones, which keep working unshown. Converting one
 // into a Project moves its chat folder to a folder the user names.
 
 import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
@@ -32,10 +31,9 @@ import {
 import * as workspace from "./workspace-document";
 
 /**
- * The open standalone projects, chats' and Bots', that are busy: a chat of
- * theirs runs a turn or waits on its user, here or on the host, or a shell
- * of theirs is still running. Showing another of their kind leaves them
- * open.
+ * The open standalone projects that are busy: a chat of theirs runs a turn
+ * or waits on its user, here or on the host, or a shell of theirs is still
+ * running. Showing another leaves them open.
  */
 export const busyStandaloneProjectIds = (
   state: ChatActivityState &
@@ -101,12 +99,6 @@ export interface StandaloneChatActions {
     | { ok: false; reason: "busy" | "unreachable" | "not-standalone" }
     | { ok: false; reason: "failed"; error: unknown }
   >;
-  /**
-   * Shows a Bot's Project, reaching its Host first, and closes the other
-   * Bots' that are idle. False when the Host could not be reached or this window does not
-   * know the Project.
-   */
-  showBot: (projectId: string) => Promise<boolean>;
 }
 
 export const createStandaloneChatActions = (
@@ -282,25 +274,6 @@ export const createStandaloneChatActions = (
       if (promoted.doc !== latest) set(promoted.doc);
       if (promoted.chatId) chatTurnOutcomes.seen([promoted.chatId]);
       return { ok: true };
-    },
-
-    showBot: async (projectId) => {
-      const { closedProjects, projects } = get();
-      const before = [...projects, ...closedProjects].find(
-        (project) => project.id === projectId,
-      );
-      if (!before) return false;
-      if (!(await reachHost(getProjectHostId(before)))) return false;
-      const state = get();
-      const removal = workspace.showBotProject(
-        state,
-        state.settings,
-        projectId,
-        busyStandaloneProjectIds(state),
-      );
-      if (!removal) return false;
-      void commitWorkspaceRemoval(set, terminals, removal);
-      return true;
     },
   };
 };

@@ -1,7 +1,7 @@
-// Keeping the desktop up in the tray while a Bot schedule will run.
+// Keeping the desktop up in the tray while remote access is enabled.
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { createTrayMode, homeHostKeepsSchedules } from "./desktop-tray.js";
+import { createTrayMode, homeHostKeepsRemoteAccess } from "./desktop-tray.js";
 
 const setup = ({ failTray = false, keep = async () => false } = {}) => {
   const trays = [];
@@ -60,7 +60,7 @@ const setup = ({ failTray = false, keep = async () => false } = {}) => {
       return tray;
     },
     getWindow: () => current,
-    keepsSchedules: () => {
+    shouldKeepInTray: () => {
       asked.push(true);
       return keep();
     },
@@ -189,7 +189,7 @@ test("the tray's words are checked; missing ones fall back", async () => {
     ["Open Dream", "Quit Dream"],
   );
   mode.setLabels(null);
-  assert.equal(tray.tooltip, "Dream is keeping your bots' schedules running");
+  assert.equal(tray.tooltip, "Dream is running in the background");
 });
 
 test("without a tray icon to come back from, the window closes", async () => {
@@ -202,24 +202,24 @@ test("without a tray icon to come back from, the window closes", async () => {
   assert.equal(mode.inTray(), false);
 });
 
-test("the home host's summary decides, and anything but a count of schedules keeps nothing", async () => {
+test("the home host's remote access status decides whether to keep running in the tray", async () => {
   const calls = [];
   const answering = (status, body) => async (url, init) => {
     calls.push({ init, url });
     return new Response(JSON.stringify(body), { status });
   };
   const ask = (request) =>
-    homeHostKeepsSchedules({
+    homeHostKeepsRemoteAccess({
       fetch: request,
       token: "t",
-      url: "http://127.0.0.1:1/api/bots/schedules/summary",
+      url: "http://127.0.0.1:1/api/remote-access",
     });
-  assert.equal(await ask(answering(200, { enabled: 2 })), true);
+  assert.equal(await ask(answering(200, { enabled: true })), true);
   assert.equal(calls[0].init.headers["x-dream-api-token"], "t");
   assert.equal(calls[0].init.method, "POST");
-  assert.equal(await ask(answering(200, { enabled: 0 })), false);
+  assert.equal(await ask(answering(200, { enabled: false })), false);
   assert.equal(await ask(answering(200, {})), false);
-  assert.equal(await ask(answering(404, { enabled: 1 })), false);
+  assert.equal(await ask(answering(404, { enabled: true })), false);
   assert.equal(
     await ask(async () => {
       throw new Error("Refused.");

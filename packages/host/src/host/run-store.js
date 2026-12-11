@@ -1,7 +1,6 @@
 // Durable command receipts and queue state. All mutations run on the one
 // catalog writer; claiming work commits before invoking a provider.
 import { createHash } from "node:crypto";
-import { notifyBotRun } from "./bot-notification-store.js";
 import {
   enqueueDelegatedTask,
   readDelegatedRunStates,
@@ -190,37 +189,15 @@ const HOST_STOPPED =
 
 /**
  * Applies one Chat run queue operation within the state writer's transaction.
- * A Bot run that fails or starts waiting on an approval tells its user
- * (bot-notification-store.js); each Bot told is added to
- * `effects.notifiedBotIds`.
  * @param {import("node:sqlite").DatabaseSync} db
  * @param {any} operation
- * @param {{ notifiedBotIds?: string[] }} [effects]
  */
 export function mutateRunQueue(
   db,
   { type, chatId, id, request, status, error },
-  effects = {},
 ) {
   const now = new Date().toISOString();
   if (type === "recover") {
-    for (const { run_id: chatRunId } of db
-      .prepare(
-        `SELECT br.run_id FROM bot_runs br JOIN chat_runs cr ON cr.id = br.run_id
-        WHERE cr.status IN (${live})`,
-      )
-      .all())
-      notifyBotRun(db, {
-        body: HOST_STOPPED,
-        chatRunId,
-        effects,
-        kind: "failed",
-        now,
-      });
-    db.prepare(
-      `UPDATE bot_runs SET status = 'interrupted', reason = ?, finished_at = ?
-      WHERE run_id IN (SELECT id FROM chat_runs WHERE status IN (${live}))`,
-    ).run(HOST_STOPPED, now);
     db.prepare(
       `UPDATE chat_runs SET status = 'interrupted', error = ?, updated_at = ? WHERE status IN (${live})`,
     ).run(HOST_STOPPED, now);
@@ -351,30 +328,6 @@ export function mutateRunQueue(
         `UPDATE chat_runs SET status = ?, error = ?, updated_at = ? WHERE chat_id = ? AND id = ? AND status IN (${live})`,
       )
       .run(status, error ?? null, now, chatId, id);
-    // A Bot run keeps how its turn ended, whatever later happens to the
-    // Chat run (a follow-up dismisses a failed one).
-    if (
-      updated.changes > 0 &&
-      !["queued", "running", "waiting"].includes(status)
-    )
-      db.prepare(
-        "UPDATE bot_runs SET status = ?, reason = ?, finished_at = ? WHERE run_id = ?",
-      ).run(status, error ?? null, now, id);
-    // Its user hears of a Bot run that failed (or was cut off) and of one
-    // that waits on them; one that ends well or was stopped says nothing.
-    if (
-      updated.changes > 0 &&
-      (status === "failed" || status === "interrupted")
-    )
-      notifyBotRun(db, {
-        body: error ?? null,
-        chatRunId: id,
-        effects,
-        kind: "failed",
-        now,
-      });
-    if (updated.changes > 0 && status === "waiting")
-      notifyBotRun(db, { chatRunId: id, effects, kind: "approval", now });
     if (
       updated.changes > 0 &&
       (status === "completed" || status === "cancelled")
@@ -408,10 +361,8 @@ export function writeRunQueue(db, operation) {
   ].includes(type)
     ? readDelegatedRunStates(db, chatId)
     : [];
-  const effects = { notifiedBotIds: [] };
-  const result = mutateRunQueue(db, operation, effects);
-  const notifiedBotIds = [...new Set(effects.notifiedBotIds)];
-  if (!chatId || !result) return { chatIds: [], notifiedBotIds, result };
+  const result = mutateRunQueue(db, operation);
+  if (!chatId || !result) return { chatIds: [], result };
 
   const chatIds = new Set([chatId]);
   if (type === "delegate" && !result.duplicate) {
@@ -426,5 +377,5 @@ export function writeRunQueue(db, operation) {
       }
     }
   }
-  return { chatIds: [...chatIds], notifiedBotIds, result };
+  return { chatIds: [...chatIds], result };
 }

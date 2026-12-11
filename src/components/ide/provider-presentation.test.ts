@@ -14,19 +14,21 @@ describe("provider presentation", () => {
     );
   });
 
-  it.each(PROVIDER_IDS)("names %s and its CLI", (provider) => {
-    const { label, runtimeLabel } = PROVIDER_PRESENTATION[provider];
+  it.each(PROVIDER_IDS)("names %s, its agent and its CLI", (provider) => {
+    const { agentLabel, label, runtimeLabel } = PROVIDER_PRESENTATION[provider];
     expect(label.trim()).not.toBe("");
+    expect(agentLabel.trim()).not.toBe("");
     expect(runtimeLabel.trim()).not.toBe("");
   });
 
   it("gives every Provider its own labels", () => {
     const rows = Object.values(PROVIDER_PRESENTATION);
     expect(new Set(rows.map((row) => row.label)).size).toBe(rows.length);
+    expect(new Set(rows.map((row) => row.agentLabel)).size).toBe(rows.length);
     expect(new Set(rows.map((row) => row.runtimeLabel)).size).toBe(rows.length);
   });
 
-  it("labels each Skills tab with its Provider's CLI", () => {
+  it("labels each Skills tab with its Provider's agent name", () => {
     const markup = renderToStaticMarkup(
       createElement(
         NextIntlClientProvider,
@@ -40,14 +42,15 @@ describe("provider presentation", () => {
     const tabs = [
       ...markup.matchAll(/<button[^>]*role="tab"[^>]*>([\s\S]*?)<\/button>/g),
     ].map((match) => match[1].replace(/<[^>]+>/g, "").trim());
-    const runtimeLabels = Object.values(PROVIDER_PRESENTATION).map(
-      (row) => row.runtimeLabel,
+    const agentLabels = Object.values(PROVIDER_PRESENTATION).map(
+      (row) => row.agentLabel,
     );
 
     expect(tabs.length).toBeGreaterThan(0);
     expect(new Set(tabs).size).toBe(tabs.length);
     for (const tab of tabs) {
-      expect(runtimeLabels).toContain(tab);
+      expect(agentLabels).toContain(tab);
+      expect(tab).not.toMatch(/\bCLI\b/);
     }
   });
 });

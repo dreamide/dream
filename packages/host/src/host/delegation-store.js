@@ -59,11 +59,6 @@ export function enqueueDelegatedTask(
   const now = new Date().toISOString();
   const request = {
     ...original,
-    // A task a Bot run delegates is unattended too, but its message is the
-    // run's, not the schedule's.
-    ...(original.botRun
-      ? { botRun: { ...original.botRun, delegated: true } }
-      : {}),
     provider: input.provider,
     model: input.model,
     modelLabel: input.model,

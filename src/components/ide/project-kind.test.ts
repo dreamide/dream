@@ -7,11 +7,6 @@ const chat: ProjectStandaloneInfo = {
   createdAt: "2026-01-01T00:00:00Z",
   kind: "chat",
 };
-const bot: ProjectStandaloneInfo = {
-  botId: "bot-1",
-  createdAt: "2026-01-01T00:00:00Z",
-  kind: "bot",
-};
 
 const project = (
   id: string,
@@ -21,7 +16,6 @@ const project = (
 
 test("shellViewOf places each kind of Project in its view", () => {
   assert.equal(shellViewOf(project("c", null, chat)), "chats");
-  assert.equal(shellViewOf(project("b", null, bot)), "bots");
   assert.equal(shellViewOf(project("p", null)), "code");
 });
 
@@ -35,7 +29,6 @@ test("lastUsedOrdinaryProject returns the ordinary Project used last", () => {
     project("old", "2026-03-01T10:00:00Z"),
     project("chat", "2026-03-05T10:00:00Z", chat),
     project("recent", "2026-03-02T10:00:00+02:00"),
-    project("bot", "2026-03-06T10:00:00Z", bot),
   ];
   assert.equal(lastUsedOrdinaryProject(projects)?.id, "recent");
 });
@@ -64,12 +57,6 @@ test("lastUsedOrdinaryProject prefers the later one in the list on a tie or with
 });
 
 test("lastUsedOrdinaryProject is null with only standalone Projects open", () => {
-  assert.equal(
-    lastUsedOrdinaryProject([
-      project("c", null, chat),
-      project("b", null, bot),
-    ]),
-    null,
-  );
+  assert.equal(lastUsedOrdinaryProject([project("c", null, chat)]), null);
   assert.equal(lastUsedOrdinaryProject([]), null);
 });

@@ -3,9 +3,8 @@
 //
 // Reads go through the state bus's read pool, writes through its save queue,
 // and each applied change is published on the Host socket's catalog channel.
-// Non-catalog domains (Bots, run queues, Host settings) sit beside this
+// Non-catalog domains (run queues, Host settings) sit beside this
 // module on the same `bus` rather than inflating its interface.
-import { createBotCatalog } from "./bot-catalog.js";
 import { filterCatalogListing } from "./catalog-view.js";
 import { createRunQueueStore } from "./run-queue-store.js";
 import { createHostStateBus } from "./state-bus.js";
@@ -30,7 +29,6 @@ export function createHostCatalog({
   getReader,
   index: providedIndex,
   getRunningChatIds = () => [],
-  getBusyChatIds = getRunningChatIds,
   getAwaitingApprovalChatIds = () => [],
   onChatsRemoved = () => {},
 }) {
@@ -42,7 +40,6 @@ export function createHostCatalog({
       getWriter,
       index: providedIndex,
     });
-  const bots = createBotCatalog({ bus, getBusyChatIds, onChatsRemoved });
   const runs = createRunQueueStore(bus);
 
   return {
@@ -50,13 +47,11 @@ export function createHostCatalog({
     bus,
     /** Authoritative in-memory CatalogIndex owned by the Host catalog. */
     index: bus.index,
-    /** Domain persistence handle for Bots, schedules, runs and notifications. */
-    bots,
     /** Domain persistence handle for Chat run queues and delegated tasks. */
     runs,
 
     /**
-     * Every project, chat and Bot, raw, and the chats with a turn running.
+     * Every project and chat, raw, and the chats with a turn running.
      * Read after the writes queued before it. With a `view`, only what that
      * view shows (`catalog-view.js`).
      * @param {{ view?: import("./catalog-view.js").CatalogView }} [options]

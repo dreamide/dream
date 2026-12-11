@@ -9,7 +9,6 @@ import { createChatQueues } from "@/lib/chat-queue";
 import { LOCAL_HOST_ID, setHostResolver } from "@/lib/host-routing";
 import { DEFAULT_SETTINGS } from "@/lib/ide-defaults";
 import { projectScope } from "@/lib/project-resource-cache";
-import { botStore } from "./bots/bot-store";
 import { chatDrafts } from "./chat/chat-drafts";
 import { createFileEditorSessions } from "./file-editor-session";
 import { findProjectForPath, getChatsForProject } from "./ide-state";
@@ -92,14 +91,6 @@ const fileEditorSessionDeps = {
 
 /** Each open project's Files panel tabs and drafts (file-editor-session.ts). */
 export const fileEditorSessions = createFileEditorSessions(
-  fileEditorSessionDeps,
-);
-
-/**
- * Each open Bot project's Memory tab drafts, kept in its own sessions map so
- * viewing or editing memory never adds tabs to or steals focus from Files.
- */
-export const botMemoryEditorSessions = createFileEditorSessions(
   fileEditorSessionDeps,
 );
 
@@ -324,7 +315,6 @@ export const useIdeStore = create<IdeState>((set, get) => ({
         stateHydrated: true,
         persistenceBlocked: !workspaceLoaded,
       });
-      if (homeCatalog) botStore.replaceHost(LOCAL_HOST_ID, homeCatalog.bots);
       transcriptCache.markHydrated(restored.messagesByChatId);
       // Saves the local host's identity as this client's `local` connection.
       // Its catalog is already in: the local host is this app's own, so it
@@ -376,9 +366,8 @@ useIdeStore.subscribe((state, previous) => {
   }
 });
 
-// The Files and Bot Memory sessions follow the store: a files refresh
-// revalidates clean files, and a project that is no longer open drops its
-// sessions.
+// The Files sessions follow the store: a files refresh revalidates clean
+// files, and a project that is no longer open drops its sessions.
 useIdeStore.subscribe((state, previous) => {
   if (state.projectFilesRefreshKeys !== previous.projectFilesRefreshKeys) {
     for (const [projectId, key] of Object.entries(
@@ -386,7 +375,6 @@ useIdeStore.subscribe((state, previous) => {
     )) {
       if (previous.projectFilesRefreshKeys[projectId] !== key) {
         fileEditorSessions.refresh(projectId);
-        botMemoryEditorSessions.refresh(projectId);
       }
     }
   }
@@ -395,7 +383,6 @@ useIdeStore.subscribe((state, previous) => {
     for (const project of previous.projects) {
       if (!openIds.has(project.id)) {
         fileEditorSessions.drop(project.id);
-        botMemoryEditorSessions.drop(project.id);
       }
     }
   }

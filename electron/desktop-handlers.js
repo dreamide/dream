@@ -112,7 +112,7 @@ const pairingIdentity = (payload, fallbackName) => {
  * @param {{ detect: () => unknown, open: (options: { editorId: unknown, projectPath: unknown, sshTarget: unknown }) => unknown }} deps.editors
  * @param {(options: { chooseSavePath: (fileName: string) => Promise<string | null>, copyPng: (png: Uint8Array) => Promise<void>, webContents: unknown }) => Promise<{ status: string, filePath?: string }>} deps.captureAppScreenshot
  * @param {{ setLabels: (payload: unknown) => void }} [deps.trayMode] The
- *   tray that keeps the desktop up for Bot schedules (desktop-tray.js).
+ *   tray that keeps the desktop up for remote access (desktop-tray.js).
  */
 export const createDesktopHandlers = ({
   browserSessions,

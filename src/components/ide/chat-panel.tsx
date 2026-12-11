@@ -29,8 +29,6 @@ import { getUsageReasoningTokens } from "@/lib/ai-usage";
 import { connectionSupervisor } from "@/lib/connections/runtime";
 import { getModelContextWindow } from "@/lib/models";
 import type { ChatConfig, ProjectConfig } from "@/types/ide";
-import { BotAvatar } from "./bots/bot-avatar";
-import { useBotOfProject } from "./bots/bot-store";
 import {
   CHAT_CONTENT_BOTTOM_PADDING_PX,
   ChatMessage,
@@ -80,7 +78,7 @@ import { isChatRunning } from "./chat-activity";
 import { chatTurnOutcomes, useChatTurnOutcomes } from "./chat-turn-outcome";
 import { ChatHostPicker } from "./chats/chat-host-picker";
 import { chatQueues, useIdeStore } from "./ide-store";
-import { isBotProject, isStandaloneChatProject } from "./project-kind";
+import { isStandaloneChatProject } from "./project-kind";
 import { ProjectBranchFooter } from "./project-status-bar";
 import { RunSavedPromptSubmenu } from "./saved-prompts/run-saved-prompt-submenu";
 import { HostAwayNotice, useHostAway } from "./ssh/host-away-notice";
@@ -168,7 +166,6 @@ export const ChatPanel = ({
   chat: ChatConfig;
 }) => {
   const chatT = useTranslations("chat");
-  const botsT = useTranslations("bots");
   const commonT = useTranslations("common");
   const workspaceT = useTranslations("workspace");
   const panelDomId = `chat-panel-${chat.id}`;
@@ -177,8 +174,6 @@ export const ChatPanel = ({
   const promptDomId = `chat-prompt-${chat.id}`;
   const promptInputDomId = `chat-prompt-input-${chat.id}`;
   const settings = useIdeStore((s) => s.settings);
-  // A Bot's chats never act beyond its permission limit.
-  const bot = useBotOfProject(isBotProject(project) ? project.id : null);
   const messagesLoaded = useIdeStore((s) =>
     Object.hasOwn(s.messagesByChatId, chat.id),
   );
@@ -210,12 +205,12 @@ export const ChatPanel = ({
     (message: string | null) => chatTurnOutcomes.reportError(chat.id, message),
     [chat.id],
   );
-  const hasGit = !isStandaloneChatProject(project) && !isBotProject(project);
+  const hasGit = !isStandaloneChatProject(project);
   const { branch: currentGitBranch, isRepo } = useProjectGitStatus(
     hasGit ? project.path : null,
     {
       // A panel of a project in the background is not refreshed until
-      // its project is shown again. Standalone chats and Bots have no Git.
+      // its project is shown again. Standalone chats have no Git.
       active: hasGit && isProjectActive,
       detail: "summary",
       hostId: getProjectHostId(project),
@@ -580,9 +575,7 @@ export const ChatPanel = ({
             onDeleteChat={() => deleteChat(chat.id)}
             onEditChat={handleEditChat}
             onContinueInTerminal={
-              !bot && canContinueInTerminal
-                ? handleContinueInTerminal
-                : undefined
+              canContinueInTerminal ? handleContinueInTerminal : undefined
             }
             onHeaderPointerDown={onHeaderPointerDown}
             title={chat.title}
@@ -626,31 +619,20 @@ export const ChatPanel = ({
               </div>
             ) : messages.length === 0 ? (
               <div className="flex flex-1 flex-col items-center justify-center gap-4 text-center">
-                {bot ? (
-                  <>
-                    <BotAvatar bot={bot} className="size-16 text-2xl" />
-                    <p className="font-medium text-lg">
-                      {botsT("helpPrompt", { name: bot.name })}
-                    </p>
-                  </>
-                ) : (
-                  <>
-                    <img
-                      alt=""
-                      className="size-16"
-                      draggable={false}
-                      src={dreamSvg}
-                    />
-                    {/* A chat is a conversation; building is a Project's. */}
-                    <p className="font-medium text-lg">
-                      {chatT(
-                        isStandaloneChatProject(project)
-                          ? "helpPrompt"
-                          : "buildAnything",
-                      )}
-                    </p>
-                  </>
-                )}
+                <img
+                  alt=""
+                  className="size-16"
+                  draggable={false}
+                  src={dreamSvg}
+                />
+                {/* A chat is a conversation; building is a Project's. */}
+                <p className="font-medium text-lg">
+                  {chatT(
+                    isStandaloneChatProject(project)
+                      ? "helpPrompt"
+                      : "buildAnything",
+                  )}
+                </p>
               </div>
             ) : (
               <>
@@ -803,7 +785,6 @@ export const ChatPanel = ({
             promptInputDomId={promptInputDomId}
             draft={draft}
             permissionMode={chat.permissionMode}
-            permissionLimit={bot?.permissionLimit}
             projectPath={project.path}
             sparklesPalette={chat.sparklesPalette}
             status={status}

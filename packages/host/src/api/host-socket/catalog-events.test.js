@@ -233,7 +233,7 @@ test("a Project removed before the index loads still routes its chats' events", 
 });
 
 test("clients that show the same kinds share one view", () => {
-  expect(kindsView(["bot", "chat"])).toBe(kindsView(["chat", "bot"]));
+  expect(kindsView(["folder", "chat"])).toBe(kindsView(["chat", "folder"]));
   expect(kindsView([])).toBe(DEFAULT_CATALOG_VIEW);
   expect(kindsView(["chat"])).not.toBe(DEFAULT_CATALOG_VIEW);
 });

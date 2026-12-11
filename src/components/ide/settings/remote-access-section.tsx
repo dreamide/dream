@@ -452,8 +452,17 @@ export const RemoteAccessSection = () => {
                             : t("machineOffline")}{" "}
                           · {machine.platform}
                         </div>
+                        {runtime?.error ? (
+                          <div
+                            className="mt-1 select-text whitespace-pre-wrap break-words text-destructive text-xs"
+                            role="alert"
+                          >
+                            {runtime.error}
+                          </div>
+                        ) : null}
                       </div>
                       <Button
+                        aria-busy={connecting}
                         disabled={
                           busy || connecting || (!live && !machine.online)
                         }

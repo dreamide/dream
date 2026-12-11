@@ -3,12 +3,6 @@
 // library's: `Message`, the AI SDK's `UIMessage`, and `ParsedDiff`,
 // `@pierre/diffs`' `FileDiffMetadata`.
 import type {
-  BotNotification,
-  BotRecord,
-  BotRun,
-  BotSchedule,
-} from "./bots.js";
-import type {
   CatalogChangesResponse,
   CatalogResponse,
   CatalogSearchResponse,
@@ -151,25 +145,6 @@ export interface RouteResponses<Message = unknown, ParsedDiff = unknown> {
   importHostSettings: { imported: boolean };
   hubCreateProject: HubProjectCreateResponse;
   hubCreateWorktree: HubWorktreeCreateResponse;
-  listBots: { bots: BotRecord[] };
-  createBot: { bot: BotRecord };
-  updateBot: { bot: BotRecord };
-  removeBot: { removed: boolean };
-  botInstructions: { instructions: string };
-  listBotSchedules: { schedules: BotSchedule[] };
-  createBotSchedule: { schedule: BotSchedule };
-  updateBotSchedule: { schedule: BotSchedule };
-  removeBotSchedule: { removed: boolean };
-  runBotSchedule: { chatId: string; run: BotRun };
-  listBotRuns: { runs: BotRun[] };
-  pinBotRun: { run: BotRun };
-  listBotNotifications: { notifications: BotNotification[] };
-  botNotificationSummary: {
-    unread: Record<string, number>;
-    runChatIds: string[];
-  };
-  readBotNotifications: { marked: number };
-  deliverBotNotifications: { notifications: BotNotification[] };
   createChatFolder: ChatFolderResponse;
   convertChatFolder: ChatFolderConvertResponse;
   remoteAccess: RemoteAccessStatus;

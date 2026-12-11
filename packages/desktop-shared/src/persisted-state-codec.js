@@ -251,17 +251,12 @@ const isRightPanelView = (value) =>
   value === "explorer" ||
   value === "terminal" ||
   value === "stash" ||
-  value === "git" ||
-  value === "botActivity" ||
-  value === "botSchedules" ||
-  value === "botMemory";
+  value === "git";
 
 /**
  * The saved right-panel view, or the default. The pull request and changes
  * views became tabs of the Git view, so a saved "pull-requests" or "changes"
- * opens Git (whose first tab is the changes). The retired "botProfile" and
- * "botSettings" views open Bot activity (settings moved to a dialog), and
- * "botIdentity" opens Bot memory.
+ * opens Git (whose first tab is the changes).
  *
  * @param {unknown} value
  * @returns {RightPanelView}
@@ -269,12 +264,6 @@ const isRightPanelView = (value) =>
 const normalizeRightPanelView = (value) => {
   if (value === "pull-requests" || value === "changes") {
     return "git";
-  }
-  if (value === "botProfile" || value === "botSettings") {
-    return "botActivity";
-  }
-  if (value === "botIdentity") {
-    return "botMemory";
   }
   return isRightPanelView(value) ? value : DEFAULT_PROJECT_UI.rightPanelView;
 };
@@ -621,11 +610,7 @@ const normalizeProjectStandalone = (value) => {
   if (!isRecord(value)) return null;
   const createdAt =
     asNullableString(value.createdAt) ?? new Date(0).toISOString();
-  const botId = asNullableString(value.botId);
-  // Rows saved before Bots have no kind: they are standalone chats.
-  return value.kind === "bot" && botId
-    ? { botId, createdAt, kind: "bot" }
-    : { createdAt, kind: "chat" };
+  return { createdAt, kind: "chat" };
 };
 
 /**
@@ -681,7 +666,7 @@ const normalizeProject = (value, settings) => {
   if (!id) {
     return null;
   }
-  // Dream's views show standalone chats, Bots and folders. A Project of a
+  // Dream's views show standalone chats and folders. A Project of a
   // client's own kind is left out rather than read as a standalone chat: a
   // host that does not filter by kind (one released before kinds) still
   // lists it, and a view that showed it would write it back as a chat.
@@ -1110,11 +1095,7 @@ export const sanitizeProjectUiForChats = (
  * @returns {ChatConfig}
  */
 export const createDefaultChatConfig = (project, settings, overrides) => {
-  // A Bot's chats start on the Bot's model, which its Project carries.
-  const selection =
-    project.standalone?.kind === "bot"
-      ? { ...getDefaultModelSelection(settings), model: "" }
-      : getDefaultModelSelection(settings);
+  const selection = getDefaultModelSelection(settings);
   return createChatConfig(project, {
     model: selection.model || project.model,
     modelSpeed: selection.model ? selection.modelSpeed : project.modelSpeed,

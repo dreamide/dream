@@ -1,15 +1,14 @@
 // What a run is configured with when its request leaves something out: the
-// request's own value, else its chat's, else its Project's, else its Bot's,
-// else the Host settings' (@dream/protocol/host-settings.js). A request from a client
-// that sends everything (as every client did before Host settings) runs as
-// sent.
+// request's own value, else its chat's, else its Project's, else the Host
+// settings' (@dream/protocol/host-settings.js). A request from a client that
+// sends everything (as every client did before Host settings) runs as sent.
 //
 // A model taken from the chat, the Project or the Host settings is narrowed
 // to the models the Host has enabled, as Dream's renderer narrows a chat's
 // (src/components/ide/chat/chat-model-selection.ts): a model no longer
 // enabled falls back to the first one that is, and a speed or reasoning
-// effort that model does not offer to its default. A request's model, and a
-// Bot's, are its sender's choice and run as they are.
+// effort that model does not offer to its default. A request's model is its
+// sender's choice and runs as it is.
 //
 // The model and permissions are settled when a run is submitted and kept
 // with it, so a delegated task's limits (host/delegation-store.js) read
@@ -88,7 +87,7 @@ export const narrowModelChoice = (choice, settings) => {
   };
 };
 
-/** A saved choice (a chat's, a Project's, a Bot's), or null when it has no model. */
+/** A saved choice (a chat's or a Project's), or null when it has no model. */
 const savedChoice = (source) =>
   source && nonEmpty(source.model)
     ? {
@@ -102,17 +101,16 @@ const savedChoice = (source) =>
     : null;
 
 /**
- * The model a run uses: the request's, else the first saved one, narrowed.
- * A Bot's model (which its Project carries) runs as it is. A
+ * The model a run uses: the request's, else the first saved one, narrowed. A
  * request that names a Provider, speed or reasoning effort but no model has
  * those applied to the model it resolves to.
  * @param {Record<string, any>} request
- * @param {{ chat?: any, project?: any, bot?: any, settings: any }} context
+ * @param {{ chat?: any, project?: any, settings: any }} context
  * @returns {ModelChoice}
  */
 export const resolveModelChoice = (
   request,
-  { chat = null, project = null, bot = null, settings },
+  { chat = null, project = null, settings },
 ) => {
   if (nonEmpty(request.model)) {
     return {
@@ -123,7 +121,6 @@ export const resolveModelChoice = (
           getProviderForModel(request.model, settings) ??
           chat?.provider ??
           project?.provider ??
-          bot?.provider ??
           DEFAULT_PROVIDER,
       ),
       reasoningEffort: isReasoningEffort(request.reasoningEffort)
@@ -131,11 +128,9 @@ export const resolveModelChoice = (
         : null,
     };
   }
-  const botChoice = savedChoice(bot);
   const saved =
     savedChoice(chat) ??
     savedChoice(project) ??
-    botChoice ??
     getDefaultModelSelection(settings);
   // What the request names besides a model.
   const wanted = {
@@ -154,24 +149,20 @@ export const resolveModelChoice = (
     const model = getModelsForProvider(provider, settings)[0] ?? "";
     return narrowModelChoice({ ...wanted, model, provider }, settings);
   }
-  const isBots =
-    botChoice !== null &&
-    saved.provider === botChoice.provider &&
-    saved.model === botChoice.model;
-  return isBots ? wanted : narrowModelChoice(wanted, settings);
+  return narrowModelChoice(wanted, settings);
 };
 
 /**
  * `request` with every setting it leaves out filled in (see above), but
  * its MCP servers (`mcpServersFor`).
  * @param {Record<string, any>} request
- * @param {{ chat?: any, project?: any, bot?: any, settings?: any }} context
+ * @param {{ chat?: any, project?: any, settings?: any }} context
  */
 export const resolveRunRequest = (
   request,
-  { chat = null, project = null, bot = null, settings = DEFAULT_HOST_SETTINGS },
+  { chat = null, project = null, settings = DEFAULT_HOST_SETTINGS },
 ) => {
-  const choice = resolveModelChoice(request, { bot, chat, project, settings });
+  const choice = resolveModelChoice(request, { chat, project, settings });
   const permissionMode = [
     request.permissionMode,
     chat?.permissionMode,
@@ -202,28 +193,21 @@ export const resolveRunRequest = (
 };
 
 /**
- * The MCP servers a run gets: its request's, else its Bot's, else the
- * Host's. A Provider that is given none (its `mcp` capability) gets none
- * of the Bot's or the Host's.
+ * The MCP servers a run gets: its request's, else the Host's. A Provider
+ * that is given none (its `mcp` capability) gets none of the Host's.
  * @param {Record<string, any>} request
- * @param {{ bot?: any, hostServers?: any[] }} context
+ * @param {{ hostServers?: any[] }} context
  */
-export const resolveRunMcpServers = (
-  request,
-  { bot = null, hostServers = [] },
-) => {
+export const resolveRunMcpServers = (request, { hostServers = [] } = {}) => {
   if (Array.isArray(request.mcpServers)) return request.mcpServers;
   if (!PROVIDER_CAPABILITIES[normalizeProvider(request.provider)]?.mcp)
     return [];
-  const botServers = Array.isArray(bot?.mcpServers)
-    ? bot.mcpServers.filter((server) => server?.enabled !== false)
-    : [];
-  return botServers.length > 0 ? botServers : hostServers;
+  return hostServers;
 };
 
 /**
  * The run configuration of a Host: `resolve` fills a request in from its
- * chat, Project, Bot and the Host settings; `mcpServers` settles a run's
+ * chat, Project and the Host settings; `mcpServers` settles a run's
  * MCP servers. Without `hostSettings` (route tests) the Host settings are
  * the defaults and it has no MCP servers.
  * @param {{
@@ -237,7 +221,7 @@ export function createRunConfig({ catalog, hostSettings = null }) {
       ? hostSettings.forRun()
       : { mcpServers: [], settings: DEFAULT_HOST_SETTINGS };
 
-  /** The chat, Project and Bot of a request. */
+  /** The chat and Project of a request. */
   const contextOf = async (request) => {
     const chatId = request.chatId ?? request.threadId;
     const chat =
@@ -249,12 +233,7 @@ export function createRunConfig({ catalog, hostSettings = null }) {
       catalog?.getProject && typeof projectId === "string"
         ? await catalog.getProject(projectId)
         : null;
-    const botStore = catalog?.bots;
-    const bot =
-      botStore?.getBotByProject && typeof projectId === "string"
-        ? await botStore.getBotByProject(projectId)
-        : null;
-    return { bot, chat, project };
+    return { chat, project };
   };
 
   return {
@@ -270,19 +249,8 @@ export function createRunConfig({ catalog, hostSettings = null }) {
     /** @param {Record<string, any>} request a resolved one */
     async mcpServers(request) {
       if (Array.isArray(request.mcpServers)) return request.mcpServers;
-      const [{ mcpServers }, { bot }] = await Promise.all([
-        forRun(),
-        contextOf(request),
-      ]);
-      const botStore = catalog?.bots;
-      const withSecrets =
-        bot && botStore?.getBotWithSecrets
-          ? await botStore.getBotWithSecrets(bot.id)
-          : null;
-      return resolveRunMcpServers(request, {
-        bot: withSecrets,
-        hostServers: mcpServers,
-      });
+      const { mcpServers } = await forRun();
+      return resolveRunMcpServers(request, { hostServers: mcpServers });
     },
   };
 }

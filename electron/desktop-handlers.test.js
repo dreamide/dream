@@ -206,14 +206,14 @@ test("a notification's tag comes back with its click", () => {
   handlers.showNotification({
     body: "b",
     chatId: "c1",
-    tag: "bot:1",
+    tag: "chat:1",
     title: "Done",
   });
   notifications[0].listeners.click();
   assert.deepEqual(log.at(-1), [
     "renderer",
     "notifications:clicked",
-    { chatId: "c1", tag: "bot:1" },
+    { chatId: "c1", tag: "chat:1" },
   ]);
 });
 

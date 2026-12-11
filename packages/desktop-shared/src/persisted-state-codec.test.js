@@ -136,26 +136,6 @@ test("decode opens the Git view for the retired changes view", () => {
   assert.equal(decoded.projects[0].ui.rightPanelView, "git");
 });
 
-test("decode migrates retired Bot views and keeps current Bot views", () => {
-  for (const retired of ["botProfile", "botSettings"]) {
-    const decoded = decodePersistedState({
-      projects: [createRawProject({ ui: { rightPanelView: retired } })],
-    });
-    assert.equal(decoded.projects[0].ui.rightPanelView, "botActivity");
-  }
-  const retiredIdentity = decodePersistedState({
-    projects: [createRawProject({ ui: { rightPanelView: "botIdentity" } })],
-  });
-  assert.equal(retiredIdentity.projects[0].ui.rightPanelView, "botMemory");
-
-  for (const view of ["botActivity", "botSchedules", "botMemory"]) {
-    const decoded = decodePersistedState({
-      projects: [createRawProject({ ui: { rightPanelView: view } })],
-    });
-    assert.equal(decoded.projects[0].ui.rightPanelView, view);
-  }
-});
-
 test("decode reads the retired panelVisibility and previewUrl fields", () => {
   const decoded = decodePersistedState({
     projects: [
@@ -762,7 +742,7 @@ test("a project survives the row round trip", () => {
   }).projects[0];
 
   // The catalog row holds what the host owns; the workspace row the rest.
-  // Saved before Bots, without a kind: a standalone chat.
+  // Legacy row without a kind: a standalone chat.
   assert.deepEqual(project.standalone, {
     createdAt: "2026-07-19T12:00:00.000Z",
     kind: "chat",
@@ -1065,45 +1045,6 @@ test("the same path on two hosts is two projects; a local project names no host"
     projectToWorkspaceRow(state.projects[1], "open", 0).hostId,
     "devbox",
   );
-});
-
-test("a Bot's project keeps its kind and bot through the row round trip", () => {
-  const project = decodePersistedState({
-    projects: [
-      createRawProject({
-        id: "bot-project",
-        path: "/home/user/.dream/bots/digest-1a2b3c4d-0wner0wn",
-        standalone: {
-          botId: "bot-1",
-          createdAt: "2026-12-02T12:00:00.000Z",
-          kind: "bot",
-        },
-      }),
-    ],
-    settings: { openAiSelectedModels: ["gpt-5"] },
-  }).projects[0];
-  assert.deepEqual(project.standalone, {
-    botId: "bot-1",
-    createdAt: "2026-12-02T12:00:00.000Z",
-    kind: "bot",
-  });
-  const decoded = decodePersistedState({
-    projects: [projectFromRow(projectToCatalogRow(project))],
-    settings: { openAiSelectedModels: ["gpt-5"] },
-  }).projects[0];
-  assert.deepEqual(decoded.standalone, project.standalone);
-  // A bot kind without its bot is not a Bot's project.
-  const orphan = decodePersistedState({
-    projects: [
-      createRawProject({
-        id: "orphan",
-        path: "/tmp/orphan",
-        standalone: { createdAt: "2026-12-02T12:00:00.000Z", kind: "bot" },
-      }),
-    ],
-    settings: { openAiSelectedModels: ["gpt-5"] },
-  }).projects[0];
-  assert.equal(orphan.standalone.kind, "chat");
 });
 
 test("a project saved before standalone chats is not standalone", () => {

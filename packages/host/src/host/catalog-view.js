@@ -18,7 +18,6 @@
 // App token that created it, which the index keeps beside its kind.
 
 import {
-  BOT_KIND,
   clientKindsOf,
   DEFAULT_CLIENT_KINDS,
   projectKindOf,
@@ -246,8 +245,7 @@ export function createCatalogIndex() {
 /**
  * `event` as a client with `view` is sent it, or null when it is about
  * nothing that client sees. A change set keeps only what the client sees;
- * an event about a chat goes only to clients that see the chat; an event
- * about Bots only to clients that show Bots.
+ * an event about a chat goes only to clients that see the chat.
  * @param {Record<string, unknown>} event
  * @param {EventFacts} facts the facts stamped on it when it happened
  * @param {CatalogView} view
@@ -287,14 +285,6 @@ export function filterCatalogEvent(event, facts, view) {
     return { ...event, chats, projects, removedChatIds, removedProjectIds };
   }
 
-  if (
-    event.kind === "bots" ||
-    event.kind === "botNotifications" ||
-    event.kind === "botSchedules"
-  ) {
-    return view.sees({ kind: BOT_KIND }) ? event : null;
-  }
-
   // An event about several chats (a queue change names the chat and its
   // parent) keeps the ones the client sees, and names one of those.
   if (Array.isArray(event.chatIds)) {
@@ -316,9 +306,9 @@ export function filterCatalogEvent(event, facts, view) {
 
 /**
  * The catalog listing (catalog.list) as a client with `view` is sent it:
- * the Projects it sees, their chats, the Bots of those Projects, and the
- * chats with a turn running or waiting on an approval among them.
- * @param {{ projects: any[], chats: any[], bots?: any[], runningChatIds?: string[], awaitingApprovalChatIds?: string[] }} listing
+ * the Projects it sees, their chats, and the chats with a turn running or
+ * waiting on an approval among them.
+ * @param {{ projects: any[], chats: any[], runningChatIds?: string[], awaitingApprovalChatIds?: string[] }} listing
  * @param {CatalogView} view
  * @param {{ ownerOf?: (projectId: string) => string | null }} [options]
  *   `ownerOf`: the App token that created a Project, for a Grant's view.
@@ -338,11 +328,6 @@ export function filterCatalogListing(listing, view, { ownerOf } = {}) {
     Array.isArray(ids) ? ids.filter((id) => chatIds.has(id)) : ids;
   return {
     ...listing,
-    ...(Array.isArray(listing.bots)
-      ? {
-          bots: listing.bots.filter((bot) => projectIds.has(bot?.projectId)),
-        }
-      : {}),
     awaitingApprovalChatIds: ofChats(listing.awaitingApprovalChatIds),
     chats,
     projects,

@@ -12,14 +12,14 @@ reopened with its chats intact).
 
 ## View switcher
 
-The header control that shows the **Chats view**, the **Bots view** or the
-**Code view** (`header/view-switcher.tsx`), as icons in the header after the
-back and forward arrows. The view on screen is not
-saved on its own: it follows the active Project's kind (`shellViewOf` in
-`project-kind.ts`), and with no active Project the new-project page belongs
-to the Code view. Switching shows where the user left off in that view
-(the shown standalone chat, the shown Bot, or the ordinary Project used last,
-`lastUsedOrdinaryProject`) and closes nothing. Each view carries one status
+The header control that shows the **Chats view** or the **Code view**
+(`header/view-switcher.tsx`), as icons in the header after the back and
+forward arrows. The view on screen is not saved on its own: it follows the
+active Project's kind (`shellViewOf` in `project-kind.ts`), and with no
+active Project the new-project page belongs to the Code view. Switching
+shows where the user left off in that view (the shown standalone chat, or
+the ordinary Project used last, `lastUsedOrdinaryProject`) and closes
+nothing. Each view carries one status
 dot for its Projects' chats, most urgent first: waiting on the user, finished
 unseen, still running (`summarizeActivity`). The Code view is the one
 with the tab strip, whose tabs are only ordinary Projects; next and previous
@@ -102,15 +102,15 @@ once.
 What a Project is for: its `standalone.kind`, an open string of lower-case
 dotted segments (`packages/protocol/src/project-kinds.js`). A Project with no
 `standalone` record is a folder the user picked; a client names those
-`folder`. `chat` (Standalone chat) and `bot` (Bot) are the kinds the Host
-has rules for; any other kind, such as `example.notes`, is a client's, and
-the Host stores it without interpreting it. A kind is fixed when the
-Project is made: the Host ignores a catalog change that would give it
-another, except a standalone chat converted into a Project.
+`folder`. `chat` (Standalone chat) is the kind the Host has rules for; any
+other kind, such as `example.notes`, is a client's, and the Host stores it
+without interpreting it. A kind is fixed when the Project is made: the Host
+ignores a catalog change that would give it another, except a standalone
+chat converted into a Project.
 A client names the kinds it shows when it lists the catalog and opens the
 host socket, and is sent only those Projects, their chats and the events
 about them (**catalog view**, `packages/host/src/host/catalog-view.js`). A client
-that names none gets `chat`, `bot` and `folder`, which Dream names too.
+that names none gets `chat` and `folder`, which Dream names too.
 The **catalog index** (`packages/host/src/host/catalog-view.js`) keeps each
 Project's kind, creator token and each chat's Project in the host's memory, so
 an event is filtered by what its ids were when it happened, a removed Project
@@ -130,14 +130,12 @@ own views keep no App data.
 
 A Project folder the Host makes and removes with the Project
 (`packages/host/src/host/managed-folders.js`): a Standalone chat's chat folder
-(`~/.dream/chats/<date>-<id8>-<owner>`), a Bot's bot home
-(`~/.dream/bots/<slug>-<id8>-<owner>`), and the folder of a Project of a
+(`~/.dream/chats/<date>-<id8>-<owner>`), and the folder of a Project of a
 client's kind (`~/.dream/projects/<kind>/<slug>-<id8>-<owner>`), optionally
 seeded with files (`POST /api/project-folders`). One lifecycle module owns
 creation, verification (`realpath` + owner tag), removal, sweeping, chat
-restore, and chat-to-Project conversion with a single `ManagedFolderError`;
-`bot-homes.js` keeps only link-safe Bot file and `AGENTS.md` I/O. Each name
-ends with the Host's owner tag, a hash of its state database path; a Host
+restore, and chat-to-Project conversion with a single `ManagedFolderError`.
+Each name ends with the Host's owner tag, a hash of its state database path; a Host
 refuses to make one when its root is inside a git checkout and removes or
 sweeps only a real folder directly under that root that carries its own tag.
 
@@ -159,7 +157,7 @@ as a `hostSettings` catalog event and reads them again.
 
 A run's **run configuration** is what its request leaves out, filled in
 (`packages/host/src/api/chat/run-config.js`): the request's value, else its chat's,
-else its Project's, else its Bot's, else the Host settings'. A model from
+else its Project's, else the Host settings'. A model from
 the chat, the Project or the Host settings is narrowed to the Host's
 enabled models as Dream's renderer narrows one. The model and permissions
 are settled when the run is submitted; MCP servers when it runs, so their
@@ -221,8 +219,8 @@ being written until the Host's arrives.
 ## Standalone chat
 
 A Chat not tied to a folder the user picked. Its Project is a **standalone
-project** of kind `chat` (`ProjectConfig.standalone.kind`; a Bot's Project is
-the other kind, `src/components/ide/project-kind.ts`) whose folder is a **chat
+project** of kind `chat` (`ProjectConfig.standalone.kind`,
+`src/components/ide/project-kind.ts`) whose folder is a **chat
 folder** Dream made on the chat's Host, `~/.dream/chats/<date>-<id8>-<owner>`
 (`packages/host/src/host/managed-folders.js`). The folder is created with the Project and
 refused when the root is inside a git checkout; otherwise it is an ordinary
@@ -254,104 +252,6 @@ It is refused while a chat of that Project works or one of its shells runs,
 and when the destination exists, has no parent folder or is under the chat
 folder root. The Project then opens as an ordinary tab named after the
 folder, with the selected Chat focused in the same navigation visit.
-
-## Bot
-
-A named, persistent agent on one Host: its instructions, its model and
-permission limit, and its memory. Its record is a row in the
-Host's `bots` table (`packages/host/src/host/bot-store.js`, served by
-`packages/host/src/host/bots.js`). Its Project is a **bot project**, a standalone
-project of kind `bot`, whose folder is its **bot home**,
-`~/.dream/bots/<slug>-<id8>-<owner>` (`packages/host/src/host/bot-homes.js`): an
-`AGENTS.md` holding its instructions, `memory/` and `workspace/`. The bot
-project, initial chat and record are written together and removed together; every
-chat in a bot project is an ordinary chat that can be titled, pinned and archived.
-The Bots view shows the **shown** Bot:
-the active Project when it is a bot project, else the open one used last
-(`shownBotProject`). Showing another closes the other open bot projects
-except busy ones, which keep working unshown, as standalone chats do
-(`showBotProject`, `busyStandaloneProjectIds`). The shown Bot renders as
-the **Bots view**: the **Bots sidebar** (`bots/bots-sidebar.tsx`, mounted by
-the shell, the roster of every Host's Bots in creation order, each with its
-status on its avatar, last activity, a green dot when one of its chats
-finished a turn not yet seen, and unread count) beside the Bot's
-chat, laid out as the Code view lays out a Project's: the side nav opens
-the Bot's chat history and starts a new chat, and the right rail holds its
-**Bot panels** (`bots/bot-profile-panel.tsx`), the right-panel views only a
-bot project has (`botActivity`, `botSchedules` and `botMemory`;
-`bots/bot-panels.ts`), with the browser
-beside them only while the Bot has a page open there. A Bot's terminal,
-files, Git and stash are not the user's to open, though its files and
-browser still open when something asks (a link to a file, the agent's
-browser). Its **Bot header** (`bots/bot-header.tsx`) names the Bot and its
-status and opens its settings when clicked, while each chat keeps its own
-title and menu (edit, pin, archive) in the chat header. The Bot panels
-cover its **activity** (its runs and what it told its user,
-one timeline; `bots/bot-activity.tsx`), schedules and memory; its settings
-open in the Bot modal (`bots/bot-dialog.tsx`) from the Bot header, Edit or
-double-clicking the Bot. Whatever opens a Bot panel (the right rail, a
-notification) shows the Bot first, on the view asked for. Menus hold actions
-only. The renderer's Bots, inbox state, schedule/run invalidations, and Bot dialog
-target live together per Host in `src/components/ide/bots/bot-store.ts` (so
-forgetting a Host drops all of them atomically). Opening an already-loaded
-Bot chat routes through `revealChat(chatId, "bot")` in a single navigation
-visit (falling back to reaching the Bot's Host via `showBot` first when
-unloaded), and desktop notification clicks dispatch from one listener in
-`src/components/ide/activity-notifications.ts`.
-
-**Bot memory** is the Markdown under the bot home's `memory/`
-(`packages/host/src/host/bot-memory.js`): an index, `MEMORY.md`, and topic files the
-Bot maintains through its memory tools (`memory_list`, `memory_read`,
-`memory_write`, `memory_delete`), which keep `MEMORY.md` updated automatically.
-Its Memory tab (`bots/bot-memory-panel.tsx`) backs editing with a dedicated
-`FileEditorSession` (`botMemoryEditorSessions` in `src/components/ide/ide-store.ts`),
-isolated from the Files panel's tabs, so unsaved drafts survive closing or
-switching the Memory panel and share background revalidation and conflict/reload
-handling with Files. The
-**Bot context** (`packages/host/src/host/bot-context.js`) is its instructions, the
-index (at most 8 KiB) and the rules for keeping memory, put in front of a
-turn whose Provider session may not have it; the session keeps the
-fingerprint of what it was given.
-
-A **Bot schedule** (`packages/host/src/host/bot-scheduler.js`, times in
-`packages/protocol/src/bot-schedule-times.js`) is when a Bot works on its own: a
-cron expression in a timezone, an interval or one time, with what to do and
-what happens to a time missed while the Host was down. Each time it fires
-is a **Bot run** (`bot_runs`): a run chat in the Bot's Project and its Chat
-run, or a record of why it did not start (skipped or missed). A Bot's
-**run history** keeps the newest 20 runs of each schedule and every
-**pinned** run; older runs go with their run chats.
-
-A Bot run is **unattended** (`botRun` on its Chat run request, a task it
-delegated included). Every turn in a bot project runs at no more than the
-Bot's **permission limit** (`packages/host/src/host/bot-permissions.js`). The run
-scheduler (`packages/host/src/api/chat/run-scheduler.js`) gives each approval an
-unattended Chat run asks for 30 minutes; one left unanswered ends that turn
-and fails that Chat run with "Approval expired." (a delegated task's parent
-run learns of it as of any failed task). Ordinary chats get no such
-deadline. When the desktop's window is closed and its home Host says a
-schedule will run, the window is put away in the **tray** (hidden; minimized
-on Linux) if a tray icon can be made, so the home Host it started keeps
-running (`electron/desktop-tray.js`).
-
-**Bot tools** (`packages/host/src/api/chat/bot-tools.js`) are what a turn in a bot
-project gets besides the delegation tools, in the same orchestration scope:
-its memory (`memory_list`, `memory_read`, `memory_write`, `memory_delete`,
-auto-allowed across providers because they stay inside the Bot's `memory/`),
-its own schedules (list; make, change and cancel those it made itself, up to
-10 enabled, each run at no more than the **permission ceiling** of the turn
-that made or last changed it), its recent runs, and `notify_user`. Every turn
-in a bot project goes through the run queue, which opens that scope; the
-native session is stamped with the **tool set** it started with, by name
-(`orchestrationToolSet`).
-
-A **Bot notification** (`bot_notifications`,
-`packages/host/src/host/bot-notification-store.js`) is what a Bot told its user: a
-message it sent with `notify_user`, or a Bot run of its that failed or waits
-on an approval. Nothing else makes one; a run that ends well is silent.
-Each Bot's **inbox** lists them; read state is the Host's, shared by every
-client, and a notification is **delivered** (shown as a desktop
-notification) by the one client that claims it first.
 
 ## Branch deletion
 
@@ -502,8 +402,8 @@ on: every open project has a live chat, its active chat is one of them, its
 open chats are live chats of that project with the active one among them,
 the active project is open, and `activeHostId` matches the active project's
 Host whenever one is active. Only a Project opened as a folder shows its
-chats side by side (multi-chat); a standalone chat's and a Bot's show one at
-a time, per Host. An operation that can take projects or chats out returns a
+chats side by side (multi-chat); a standalone chat shows one at a time, per
+Host. An operation that can take projects or chats out returns a
 **workspace removal**: the next document and the ids of everything that
 left it. The zustand actions are thin wrappers around these operations; the
 main process settles persisted state with the same codec primitives, and
@@ -658,8 +558,8 @@ catalog names the host just verified.
 ## Machine switcher
 
 The header control (`src/components/ide/header/machine-switcher.tsx`) that switches
-the Workspace document's `activeHostId`, scoping the Code tabs, Chats sidebar,
-Bots sidebar and Open Project dialog to that machine while showing live status
+the Workspace document's `activeHostId`, scoping the Code tabs, Chats sidebar
+and Open Project dialog to that machine while showing live status
 and background activity dots for every other machine. `store/workspace-document.ts`
 owns `activeHostId` and `lastActiveProjectIdByHost`.
 
@@ -940,8 +840,8 @@ folders by path, and the routes for this machine alone are not found
 (`packages/host/src/api/shared/grant-guard.js`, the one check both listeners run). The
 **permission ceiling** is the most a run it starts may do: a request carries
 it as `grantCeiling`, and resolving the run (`packages/host/src/api/chat/run-config.js`)
-caps its permission mode to it, delegated tasks included, as a Bot's
-permission limit caps a Bot's. Reach is not a sandbox: an agent runs as the
+caps its permission mode to it, delegated tasks included. Reach is not a
+sandbox: an agent runs as the
 host's user, and the ceiling is what bounds it. An App token may also name
 **origins**: browser pages there may use it, bearer only.
 
@@ -1028,9 +928,8 @@ file. The host's own thread runs no catalog SQL; a transcript crosses as
 its stored JSON text and is sent as is. The **state bus**
 (`packages/host/src/host/state-bus.js`) bundles the read pool, save queue,
 catalog event channel and CatalogIndex for the core Host catalog
-(`packages/host/src/host/catalog.js`) and its sibling domain stores: Bots,
-schedules, runs and notifications (`packages/host/src/host/bot-catalog.js`),
-run queues (`packages/host/src/host/run-queue-store.js`), and Host settings
+(`packages/host/src/host/catalog.js`) and its sibling domain stores: run queues
+(`packages/host/src/host/run-queue-store.js`) and Host settings
 (`packages/host/src/host/host-settings.js`). Contrast the workspace, which is
 one client's view of it.
 

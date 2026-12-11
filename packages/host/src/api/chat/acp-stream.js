@@ -4,10 +4,7 @@
 // on the agent turn.
 import path from "node:path";
 import { getModelContextWindow } from "@dream/protocol/model-options.js";
-import {
-  getOrchestrationToolName,
-  isBotMemoryToolName,
-} from "@dream/protocol/tool-call.js";
+import { getOrchestrationToolName } from "@dream/protocol/tool-call.js";
 import { streamAgentTurn } from "./agent-turn.js";
 import { commandSessionError, formatAgentCommand } from "./command-dispatch.js";
 import { toAcpMcpServers } from "./mcp-servers.js";
@@ -142,7 +139,6 @@ export const streamAcpResponse = ({
   projectPath,
   reasoningEffort,
   resumeSessionId = null,
-  sessionContext = null,
   sessionHandoff = null,
   responseMessageMetadata,
   skillSlashCommand,
@@ -248,8 +244,6 @@ export const streamAcpResponse = ({
         const options = Array.isArray(params?.options) ? params.options : [];
         const autoApprove =
           permissionMode === "full-access" ||
-          isBotMemoryToolName(toolCall.title) ||
-          isBotMemoryToolName(toolCall.toolName) ||
           (permissionMode === "auto-accept-edits" &&
             isWorkspaceEdit(toolCall, projectPath));
         if (autoApprove) {
@@ -429,7 +423,6 @@ export const streamAcpResponse = ({
             projectPath,
             projectReferencesPrompt,
             resumed: loadedSession,
-            sessionContext,
             sessionHandoff,
             skillSlashCommand,
           });

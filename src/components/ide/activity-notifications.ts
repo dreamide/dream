@@ -3,17 +3,8 @@
 // desktop notification while the window is in the background (in the window
 // itself the project tabs and chat history already show it), and, as its own
 // setting, a sound wherever the user is looking.
-//
-// A Bot run's chats say nothing here: a run tells its user only what it
-// chose to, or that it failed or waits on them, as a Bot notification
-// (bots/bot-inbox.ts). Other chats in a Bot's project (chats the user
-// started) do. This module also owns the single desktop notification click
-// listener, delegating Bot notifications and Bot chats to
-// `handleBotNotificationClick` before falling back to ordinary chat reveal.
 import { getDesktopApi } from "@/lib/electron";
 import type { DesktopApi } from "@/types/ide";
-import { handleBotNotificationClick } from "./bots/bot-inbox";
-import { isBotRunChat } from "./bots/bot-store";
 import { type ChatTurn, chatTurnOutcomes } from "./chat-turn-outcome";
 import { useIdeStore } from "./ide-store";
 import { playNotificationSound } from "./notification-sound";
@@ -49,7 +40,7 @@ export type TranslateActivityNotification = (
   values: { project: string },
 ) => string;
 
-/** Opens the chat a notification was about (ordinary chats; Bots route first). */
+/** Opens the chat a notification was about. */
 const showChat = (chatId: string) => {
   const state = useIdeStore.getState();
   void state.revealChat(chatId, "open").then((shown) => {
@@ -62,7 +53,6 @@ export interface ActivityNotificationDeps {
     DesktopApi,
     "onNotificationClicked" | "showNotification"
   > | null;
-  handleBotClick?: typeof handleBotNotificationClick;
   showChat?: (chatId: string) => void;
 }
 
@@ -77,7 +67,6 @@ export const startActivityNotifications = (
 ): (() => void) => {
   const desktopApi =
     deps.desktopApi !== undefined ? deps.desktopApi : getDesktopApi();
-  const handleBotClick = deps.handleBotClick ?? handleBotNotificationClick;
   const openChat = deps.showChat ?? showChat;
 
   const stopWatching = chatTurnOutcomes.store.subscribe((state, previous) => {
@@ -96,7 +85,6 @@ export const startActivityNotifications = (
       const project =
         chat && ide.projects.find((item) => item.id === chat.projectId);
       if (!chat || chat.deletedAt !== null || !project) continue;
-      if (isBotRunChat(chatId)) continue;
 
       notified = true;
       if (!showNotifications) continue;
@@ -116,10 +104,7 @@ export const startActivityNotifications = (
     // Once, however many chats changed together.
     if (notified && chatNotificationSound) playNotificationSound();
   });
-  // One desktop notification click dispatcher: Bot notifications and Bot chats
-  // route through `handleBotClick`; everything else opens via `openChat`.
   const stopClicks = desktopApi?.onNotificationClicked((payload) => {
-    if (handleBotClick(payload)) return;
     openChat(payload.chatId);
   });
 

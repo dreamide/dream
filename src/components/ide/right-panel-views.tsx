@@ -4,10 +4,8 @@ import { hasDesktopApi } from "@/lib/electron";
 import { useUiStore } from "@/lib/ui-store";
 import { cn } from "@/lib/utils";
 import type { ProjectConfig } from "@/types/ide";
-import { BOT_PANEL_VIEWS } from "./bots/bot-panels";
 import { useIdeStore } from "./ide-store";
 import type { RightPanelView } from "./ide-types";
-import { isBotProject } from "./project-kind";
 import { useHostAway } from "./ssh/host-away-notice";
 
 const GitPanel = lazy(() =>
@@ -34,11 +32,6 @@ const ProjectTerminalTabsPanel = lazy(() =>
 const StashPanel = lazy(() =>
   import("./stash-panel").then((module) => ({
     default: module.StashPanel,
-  })),
-);
-const BotPanel = lazy(() =>
-  import("./bots/bot-profile-panel").then((module) => ({
-    default: module.BotPanel,
   })),
 );
 
@@ -208,27 +201,6 @@ export const RightPanelViews = (props: RightPanelViewsProps) => {
                 />
               </RightPanelViewSlot>
             ) : null}
-            {isBotProject(props.project)
-              ? BOT_PANEL_VIEWS.map((view) =>
-                  visitedPersistentViews.has(view) ? (
-                    <RightPanelViewSlot
-                      active={rightPanelView === view}
-                      key={view}
-                    >
-                      <BotPanel
-                        active={Boolean(
-                          props.active && props.open && rightPanelView === view,
-                        )}
-                        expanded={props.panelExpanded}
-                        onClosePanel={props.onClosePanel}
-                        onToggleExpanded={props.onTogglePanelExpanded}
-                        project={props.project}
-                        view={view}
-                      />
-                    </RightPanelViewSlot>
-                  ) : null,
-                )
-              : null}
             {visitedPersistentViews.has("terminal") ? (
               <RightPanelViewSlot active={rightPanelView === "terminal"}>
                 <ProjectTerminalTabsPanel

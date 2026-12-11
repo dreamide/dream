@@ -40,12 +40,10 @@ import type {
   ProjectWorktreeInfo,
 } from "@/types/ide";
 import {
-  isBotProject,
   isOrdinaryProject,
   isProjectOnHost,
   isStandaloneChatProject,
   lastUsedOrdinaryProject,
-  shownBotProject,
   shownStandaloneChatProject,
 } from "../project-kind";
 
@@ -354,10 +352,6 @@ const nextOpenProjectOnHost = (
     const busy = shownStandaloneChatProject(projects, null, hostId);
     if (busy) return busy.id;
   }
-  if (closing && isBotProject(closing)) {
-    const busy = shownBotProject(projects, null, hostId);
-    if (busy) return busy.id;
-  }
   const sameHost = projects.filter((project) =>
     isProjectOnHost(project, hostId),
   );
@@ -433,7 +427,7 @@ export const settle = (
       chatsOf(project.id),
       project.id,
       // Only a Project opened as a folder shows chats side by side; the
-      // Chats and Bots views show one chat at a time.
+      // Chats view shows one chat at a time.
       isOrdinaryProject(project)
         ? project.ui
         : { ...project.ui, multiChat: false },
@@ -553,7 +547,7 @@ export interface OpenProjectOptions {
   replaceWorktree?: boolean;
   /**
    * Open standalone projects to leave open when a standalone project is
-   * shown: busy standalone chats and Bots (a turn running or waiting, a
+   * shown: busy standalone chats (a turn running or waiting, a
    * terminal), which keep working unshown.
    */
   keepOpen?: ReadonlySet<string>;
@@ -571,7 +565,7 @@ export const openProject = (
   options: OpenProjectOptions = {},
 ): { doc: WorkspaceDocument; chatId: string | null; projectId: string } => {
   // A known standalone project, however it is opened, closes the other open
-  // ones of its kind, except those in `keepOpen`: the Chats tab and the Bots
+  // ones of its kind, except those in `keepOpen`: the Chats view stands for
   // tab each stand for one.
   const known = allProjectsOf(doc).find(
     (project) =>
@@ -725,15 +719,14 @@ type OpenStandaloneOptions = Pick<
   "hostId" | "create" | "keepOpen"
 >;
 
-/** Which tab a standalone project belongs to: the Chats tab or the Bots tab. */
 type StandaloneKind = NonNullable<ProjectConfig["standalone"]>["kind"];
 
 /**
  * Shows the standalone project at `path` on `hostId`, opening it (or
  * creating it with `create`), and closes every other open standalone
- * project of its kind except those in `keepOpen`: the Chats tab or the Bots
- * tab stands for the one shown, and busy standalone chats keep working
- * unshown until a later switch finds them idle.
+ * project of its kind except those in `keepOpen`: the Chats view stands for
+ * the one shown, and busy standalone chats keep working unshown until a
+ * later switch finds them idle.
  */
 const openStandaloneProject = (
   doc: WorkspaceDocument,
@@ -772,30 +765,6 @@ export const showStandaloneProject = (
     projectId,
   } = openStandaloneProject(doc, settings, path, options);
   return { ...removalBetween(doc, next), chatId, projectId };
-};
-
-/**
- * Shows a Bot's Project, open or closed, and closes the other open Bots'
- * except those in `keepOpen` (busy ones, which keep working unshown): the
- * Bots tab stands for one Bot at a time. Null when this window does not
- * know the Project.
- */
-export const showBotProject = (
-  doc: WorkspaceDocument,
-  settings: AppSettings,
-  projectId: string,
-  keepOpen?: ReadonlySet<string>,
-): (WorkspaceRemoval & { projectId: string }) | null => {
-  const project = allProjectsOf(doc).find((item) => item.id === projectId);
-  if (!project || !isBotProject(project)) return null;
-  const { doc: next } = openStandaloneProject(
-    doc,
-    settings,
-    project.path,
-    { hostId: getProjectHostId(project), keepOpen },
-    "bot",
-  );
-  return { ...removalBetween(doc, next), projectId };
 };
 
 /**
@@ -1012,7 +981,6 @@ export const switchHost = (
     remembered ??
     lastUsedOrdinaryProject(doc.projects, nextHostId) ??
     shownStandaloneChatProject(doc.projects, null, nextHostId) ??
-    shownBotProject(doc.projects, null, nextHostId) ??
     null;
   return activateProject(
     {
@@ -1026,7 +994,7 @@ export const switchHost = (
 
 /**
  * Cycles through the open ordinary Projects (Code view tabs) on `hostId`.
- * From the new-project page or Chats/Bots view, Next lands on the first tab
+ * From the new-project page or Chats view, Next lands on the first tab
  * and Previous on the last.
  */
 export const cycleOrdinaryProject = (
@@ -1218,8 +1186,6 @@ const oneOpenPerStandaloneKind = ({
       hostId,
     );
     if (shownChat) keep.set(keyOf(hostId, "chat"), shownChat.id);
-    const shownBot = shownBotProject(projects, activeProjectId, hostId);
-    if (shownBot) keep.set(keyOf(hostId, "bot"), shownBot.id);
   }
   const closing = projects.filter(
     (project) =>
@@ -1637,11 +1603,11 @@ export const focusChat = (
     settings,
   );
 
-export type ChatReveal = "search" | "standalone" | "open" | "bot";
+export type ChatReveal = "search" | "standalone" | "open";
 
 /**
- * Search and the Chats tab may restore a Chat. Notifications, history, and
- * Bot reveals visit live Chats (with `"bot"` reaching closed Bot projects).
+ * Search and the Chats view may restore a Chat. Notifications and history
+ * visit live Chats in open Projects.
  */
 export const chatDestination = (
   doc: WorkspaceDocument,
@@ -1649,11 +1615,7 @@ export const chatDestination = (
   intent: ChatReveal,
 ) => {
   const chat = doc.chats.find((item) => item.id === chatId);
-  if (
-    !chat ||
-    ((intent === "open" || intent === "bot") && chat.deletedAt !== null)
-  )
-    return null;
+  if (!chat || (intent === "open" && chat.deletedAt !== null)) return null;
   const open = doc.projects.find((item) => item.id === chat.projectId);
   const project =
     open ??
@@ -1661,8 +1623,7 @@ export const chatDestination = (
       doc.closedProjects.find((item) => item.id === chat.projectId));
   if (
     !project ||
-    (intent === "standalone" && !isStandaloneChatProject(project)) ||
-    (intent === "bot" && !isBotProject(project))
+    (intent === "standalone" && !isStandaloneChatProject(project))
   )
     return null;
   return { chat, project, open: Boolean(open) };

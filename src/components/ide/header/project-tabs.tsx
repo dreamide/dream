@@ -133,8 +133,8 @@ export const ProjectTabs = () => {
   const isMacOs = useIdeStore((s) => s.isMacOs);
   const openProjects = useIdeStore((s) => s.projects);
   const activeHostId = useIdeStore((s) => s.activeHostId);
-  // Standalone chats and Bots have views of their own; every other open
-  // project on the active machine is a tab here.
+  // Standalone chats have a view of their own; every other open project on
+  // the active machine is a tab here.
   const projects = useMemo(
     () =>
       openProjects.filter(
@@ -144,8 +144,7 @@ export const ProjectTabs = () => {
     [activeHostId, openProjects],
   );
   const activeProjectId = useIdeStore((s) => s.activeProjectId);
-  // The strip belongs to the Code view; the Chats and Bots views have
-  // their own sidebars.
+  // The strip belongs to the Code view; the Chats view has its own sidebar.
   const codeViewShown = useIdeStore(
     (s) =>
       shellViewOf(s.projects.find((p) => p.id === s.activeProjectId)) ===

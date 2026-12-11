@@ -1,17 +1,10 @@
-import {
-  Bot as BotIcon,
-  Code2,
-  type LucideIcon,
-  MessageSquare,
-} from "lucide-react";
+import { Code2, type LucideIcon, MessageSquare } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { type CSSProperties, useMemo } from "react";
 import { StatusDot, type StatusDotColor } from "@/components/ui/status-dot";
 import { cn } from "@/lib/utils";
-import { useOpenBots } from "../bots/bots-view";
 import { useIdeStore } from "../ide-store";
 import {
-  isBotProject,
   isOrdinaryProject,
   isProjectOnHost,
   isStandaloneChatProject,
@@ -42,17 +35,15 @@ interface ViewOption {
 }
 
 /**
- * Switches between the Chats, Bots and Code views. The view on screen
- * follows the active Project, so switching shows a Project of that view's
- * kind: where the user left off in it, never closing what another view has
- * open. Each view says when one of its chats needs the user, finished
- * unseen, or is still working, so nothing goes unnoticed in a view that is
- * not shown.
+ * Switches between the Chat and Code views. The view on screen follows the
+ * active Project, so switching shows a Project of that view's kind: where
+ * the user left off in it, never closing what another view has open. Each
+ * view says when one of its chats needs the user, finished unseen, or is
+ * still working, so nothing goes unnoticed in a view that is not shown.
  */
 export const ViewSwitcher = () => {
   const t = useTranslations("workspace");
-  const projectsT = useTranslations("projects");
-  const botsT = useTranslations("bots");
+  const commonT = useTranslations("common");
   const appReady = useIdeStore((s) => s.appReady);
   const projects = useIdeStore((s) => s.projects);
   const closedProjects = useIdeStore((s) => s.closedProjects);
@@ -60,7 +51,6 @@ export const ViewSwitcher = () => {
   const activeHostId = useIdeStore((s) => s.activeHostId);
   const showCodeView = useIdeStore((s) => s.showCodeView);
   const openChatsView = useOpenChatsView();
-  const openBots = useOpenBots();
   const activity = useProjectActivity();
 
   const currentView = shellViewOf(
@@ -86,17 +76,7 @@ export const ViewSwitcher = () => {
         ),
         icon: MessageSquare,
         id: "chats",
-        label: projectsT("chats"),
-      },
-      {
-        activity: summarizeActivity(
-          activity,
-          idsOf(everyProject.filter(isBotProject)),
-          activeProjectId,
-        ),
-        icon: BotIcon,
-        id: "bots",
-        label: botsT("bots"),
+        label: commonT("chat"),
       },
       {
         // Only the open ones: a closed Project's chats do not run.
@@ -114,10 +94,9 @@ export const ViewSwitcher = () => {
     activeHostId,
     activeProjectId,
     activity,
-    botsT,
     closedProjects,
+    commonT,
     projects,
-    projectsT,
     t,
   ]);
 
@@ -125,10 +104,6 @@ export const ViewSwitcher = () => {
     if (view === currentView) return;
     if (view === "chats") {
       void openChatsView();
-      return;
-    }
-    if (view === "bots") {
-      void openBots();
       return;
     }
     // Back to the Project used last on this machine, else the page that opens one.

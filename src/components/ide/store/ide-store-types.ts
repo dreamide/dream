@@ -146,8 +146,8 @@ export interface IdeStateFields {
   hosts: Record<string, HostRuntimeState>;
   /**
    * The machine currently scoped by the Machine Switcher (`local` on desktop
-   * by default). Code tabs, Chats sidebar, Bots sidebar and Open Project
-   * filter to this host.
+   * by default). Code tabs, Chats sidebar and Open Project filter to this
+   * host.
    */
   activeHostId: string;
   /** The project last shown on each host, restored when switching back. */

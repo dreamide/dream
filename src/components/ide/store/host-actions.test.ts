@@ -2,7 +2,10 @@
 // window asks main what is connected instead of assuming nothing is.
 import { afterEach, expect, test, vi } from "vitest";
 import { createStore } from "zustand/vanilla";
-import { connectionSupervisor } from "@/lib/connections/runtime";
+import {
+  connectionRecovery,
+  connectionSupervisor,
+} from "@/lib/connections/runtime";
 import {
   createChatConfig,
   createProjectConfig,
@@ -11,7 +14,10 @@ import {
 import type { HostConnectionState, SavedHostConnection } from "@/types/ide";
 import { catalogBaselines } from "./catalog-baselines";
 import { connectionStatusOf, createHostActions } from "./host-actions";
-import { createHostCatalogLifecycle } from "./host-catalog-lifecycle";
+import {
+  createHostCatalogLifecycle,
+  HostIdentityError,
+} from "./host-catalog-lifecycle";
 import { replaceHostActivity } from "./host-chat-activity";
 import type { IdeState } from "./ide-store-types";
 import {
@@ -88,17 +94,18 @@ const createTestStore = ({
         },
       }) as unknown as IdeState,
   );
+  const catalogs = createHostCatalogLifecycle(store.setState, store.getState, {
+    load: loadHostCatalog,
+    reload: reloadCatalog,
+  });
   const terminals = createTerminalSessionOwner(store.setState, store.getState);
   const hosts = createHostActions(store.setState, store.getState, {
-    catalogs: createHostCatalogLifecycle(store.setState, store.getState, {
-      load: loadHostCatalog,
-      reload: reloadCatalog,
-    }),
+    catalogs,
     persist,
     terminals: dropProject ? { ...terminals, dropProject } : terminals,
   });
   store.setState(hosts.actions);
-  return { hosts, loadHostCatalog, persist, reloadCatalog, store };
+  return { catalogs, hosts, loadHostCatalog, persist, reloadCatalog, store };
 };
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -335,6 +342,53 @@ test("only a failed connection is refused", () => {
   expect(connectionStatusOf("failed", "identity")).toBe("incompatible");
   expect(connectionStatusOf("reconnecting", "identity")).toBe("reconnecting");
   expect(connectionStatusOf("connected", "unauthorized")).toBe("ready");
+});
+
+test("refusing a host keeps its error on the host state when recovery suspends its catalog", async () => {
+  const { catalogs, hosts, loadHostCatalog, store } = createTestStore();
+  const stop = connectionRecovery.bindWorkspace({
+    hosts: () => ["a", "b"],
+    isLoaded: () => false,
+    catalogs: {
+      suspend: catalogs.suspend,
+      resume: catalogs.resume,
+      refresh: catalogs.refresh,
+    },
+    reattach: () => {},
+  });
+  const collisionMessage =
+    "“a” has 3 projects or chats with the same id as another host's here.";
+  const authMessage = "Relay rejected your API key.";
+  try {
+    loadHostCatalog.mockRejectedValueOnce(
+      new HostIdentityError(collisionMessage),
+    );
+    expect(await store.getState().connectHost("a")).toBe(false);
+    expect(store.getState().hosts.a).toMatchObject({
+      error: collisionMessage,
+      loaded: false,
+      refusal: "identity",
+      state: "failed",
+    });
+
+    hosts.setHostStatus({
+      error: authMessage,
+      hostId: "b",
+      refusal: "unauthorized",
+      state: "failed",
+      version: null,
+    });
+    expect(store.getState().hosts.b).toMatchObject({
+      error: authMessage,
+      loaded: false,
+      refusal: "unauthorized",
+      state: "failed",
+    });
+  } finally {
+    stop();
+    connectionSupervisor.forget("a");
+    connectionSupervisor.forget("b");
+  }
 });
 
 /** A store with one local and one host-"a" project, each with a chat. */

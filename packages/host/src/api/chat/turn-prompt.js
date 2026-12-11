@@ -725,19 +725,11 @@ export const boundStructuredMessages = (messages, options) => {
  * that did not resume carries the whole history (bounded when `bound` is
  * given) and the references alone.
  *
- *
- * `sessionContext` is what a provider session must hold, such as a Bot's
- * context (bot-context.js): it leads the references on a turn that did not
- * resume, and on a resumed one only when `onResume` says the session lacks
- * it. Deciding here, after the adapter knows whether it resumed, means a
- * resume that falls back to a fresh session still gets it.
- *
  * @param {{ resumed: boolean, messages: any[],
  *   bound?: { maxChars?: number, maxMessageChars?: number,
  *     maxToolValueChars?: number } | null,
  *   limitLabel?: string,
- *   projectReferencesPrompt?: string | null, sessionHandoff?: string | null,
- *   sessionContext?: { text: string, onResume: boolean } | null }} options
+ *   projectReferencesPrompt?: string | null, sessionHandoff?: string | null }} options
  * @returns {{ resumed: boolean, messages: any[], context: string | null }}
  */
 export const decideTurnContent = ({
@@ -746,15 +738,9 @@ export const decideTurnContent = ({
   messages,
   projectReferencesPrompt = null,
   resumed,
-  sessionContext = null,
   sessionHandoff = null,
 }) => {
-  const lead =
-    sessionContext && (!resumed || sessionContext.onResume)
-      ? sessionContext.text
-      : null;
-  const references =
-    [lead, projectReferencesPrompt].filter(Boolean).join("\n\n") || null;
+  const references = projectReferencesPrompt || null;
   return resumed
     ? {
         context: withSessionHandoff(references, sessionHandoff),
@@ -784,7 +770,6 @@ export const decideTurnContent = ({
  *   messages: any[],
  *   projectPath: string,
  *   projectReferencesPrompt?: string | null,
- *   sessionContext?: { text: string, onResume: boolean } | null,
  *   sessionHandoff?: string | null,
  *   currentTurnAttachments?: string | null,
  *   skillSlashCommand?: string | null,
@@ -801,7 +786,6 @@ export const buildTurnPrompt = ({
   projectPath,
   projectReferencesPrompt = null,
   resumed,
-  sessionContext = null,
   sessionHandoff = null,
   skillSlashCommand = null,
 }) => {
@@ -809,7 +793,6 @@ export const buildTurnPrompt = ({
     messages,
     projectReferencesPrompt,
     resumed,
-    sessionContext,
     sessionHandoff,
   });
   const plain = form.plain === true;

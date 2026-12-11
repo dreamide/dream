@@ -25,7 +25,6 @@ import type {
   SavedHostConnection,
   SshHostConfig,
 } from "@/types/ide";
-import { botStore } from "../bots/bot-store";
 import { catalogBaselines } from "./catalog-baselines";
 import { forgetHostCapabilities } from "./host-capabilities";
 import { HostIdentityError } from "./host-catalog-lifecycle";
@@ -46,13 +45,12 @@ import * as workspace from "./workspace-document";
 
 /**
  * Tears down every renderer-side per-host registry when a Host is forgotten or
- * merged into another connection id: baselines, capabilities, Bots, catalog
+ * merged into another connection id: baselines, capabilities, catalog
  * events, terminals, host socket, and connection supervisor state.
  */
 export const forgetHostRuntime = (hostId: string) => {
   catalogBaselines.forget(hostId);
   forgetHostCapabilities(hostId);
-  botStore.forgetHost(hostId);
   forgetCatalogEventsClient(hostId);
   terminalClient.forgetHost(hostId);
   forgetHostSocketClient(hostId);

@@ -11,8 +11,6 @@ import {
   formatProjectReferencesForPrompt,
 } from "@dream/protocol/schemas/chat.js";
 import { applyGrantCeiling } from "../host/auth/grants.js";
-import { readBotContext } from "../host/bot-context.js";
-import { capBotPermission } from "../host/bots.js";
 import { restoreChatFolder } from "../host/managed-folders.js";
 import { attachBrowser } from "./chat/browser-attach.js";
 import {
@@ -196,14 +194,6 @@ export const registerChatRoutes = (
     }
 
     const resolvedChatId = parsed.data.chatId ?? parsed.data.threadId;
-    // A Bot's turns go through the run queue, which gives them its tools.
-    if (
-      await botOfRequest(catalog, {
-        chatId: resolvedChatId,
-        projectId: parsed.data.projectId,
-      })
-    )
-      return c.text("A bot's chats are sent through its run queue.", 409);
     const request = withCeiling(c, parsed.data);
     const run = (signal) =>
       executeChatRequest(request, { catalog, runConfig, signal });
@@ -219,28 +209,10 @@ export const registerChatRoutes = (
 };
 
 /**
- * The Bot whose project a request's turn runs in, or null, found as its
- * folder is (`resolveProjectPath`): by its chat when that exists, else by
- * its project.
- * @param {any} catalog
- * @param {{ chatId?: unknown, projectId?: unknown }} ids
- */
-const botOfRequest = async (catalog, { chatId, projectId }) => {
-  const botStore = catalog?.bots;
-  if (!botStore?.getBotByChat) return null;
-  const chat = typeof chatId === "string" ? chatId.trim() : "";
-  if (chat && (await catalog.getChat(chat))) return botStore.getBotByChat(chat);
-  const project = typeof projectId === "string" ? projectId.trim() : "";
-  return project ? botStore.getBotByProject(project) : null;
-};
-
-/**
  * Runs one chat request. `requestSaved`: the request's messages are already
  * in the catalog as they are (a Chat run saved its submission), so the turn
- * saves only the message it writes. A Bot run (`botRun` on the request,
- * which only the Host's bot scheduler writes) is given its Bot's context
- * even when its session already has it. What the request leaves out is
- * filled in by `runConfig` (chat/run-config.js).
+ * saves only the message it writes. What the request leaves out is filled
+ * in by `runConfig` (chat/run-config.js).
  */
 export async function executeChatRequest(
   request,
@@ -266,7 +238,7 @@ export async function executeChatRequest(
     projectReferences,
     projectPath,
     projectId,
-    permissionMode: requestedPermissionMode,
+    permissionMode,
     provider: providerId,
     reasoningEffort,
     reasoningLabel,
@@ -285,23 +257,6 @@ export async function executeChatRequest(
           projectId,
         })
       : null) ?? projectPath;
-
-  // A Bot's turns never act beyond its permission limit, whatever the
-  // chat asks for.
-  const bot = await botOfRequest(catalog, {
-    chatId: resolvedChatId,
-    projectId,
-  });
-  const permissionMode = bot
-    ? capBotPermission(requestedPermissionMode, bot.permissionLimit)
-    : requestedPermissionMode;
-  // A Bot run whose chat no longer belongs to its Bot would run uncapped,
-  // or under another Bot's limit, in another home.
-  if (data.botRun && data.botRun.botId !== bot?.id) {
-    return new Response("This run's chat no longer belongs to its bot.", {
-      status: 409,
-    });
-  }
 
   const projectPathError = await validateProjectPath(resolvedProjectPath);
   if (projectPathError) {
@@ -348,15 +303,12 @@ export async function executeChatRequest(
   });
   // A message that is an Agent command (`/name args`, command-dispatch.js)
   // is run by the agent itself, in its own session: refused before the turn
-  // starts (and its checkpoint is taken) when the session is gone. A Bot
-  // run's instruction is never one: it goes as text, with the run notice.
-  const agentCommand = data.botRun
-    ? null
-    : await resolveCommandDispatch({
-        messages,
-        projectPath: resolvedProjectPath,
-        provider: providerId,
-      });
+  // starts (and its checkpoint is taken) when the session is gone.
+  const agentCommand = await resolveCommandDispatch({
+    messages,
+    projectPath: resolvedProjectPath,
+    provider: providerId,
+  });
   const sessionError =
     agentCommand &&
     commandSessionError({
@@ -376,24 +328,6 @@ export async function executeChatRequest(
   if (checkpointId) {
     responseMessageMetadata.checkpointId = checkpointId;
   }
-
-  // A Bot's turn starts from its instructions and memory when its session
-  // may not have them (bot-context.js); the adapter's Turn prompt decides,
-  // once it knows whether it resumed. An Agent command runs in the agent's
-  // own session and carries none.
-  const sessionContext =
-    bot && !agentCommand
-      ? providerSession.offerBotContext(
-          await readBotContext(resolvedProjectPath, bot, {
-            run: data.botRun
-              ? data.botRun.delegated
-                ? "delegated"
-                : "scheduled"
-              : null,
-          }),
-          { always: Boolean(data.botRun) },
-        )
-      : null;
 
   // `$skill` mentions in the latest user message become whatever the
   // provider expands natively (see skill-dispatch.js): nothing, an
@@ -432,7 +366,6 @@ export async function executeChatRequest(
           formatProjectReferencesForPrompt(projectReferences) || null,
         reasoningEffort,
         resumeSessionId: providerSession.resumeSessionId,
-        sessionContext,
         sessionHandoff: providerSession.handoff,
         responseMessageMetadata,
         skillSlashCommand: skillDispatch?.slashCommand,

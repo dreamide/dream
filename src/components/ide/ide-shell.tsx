@@ -19,10 +19,6 @@ import { cn } from "@/lib/utils";
 import { ConnectionBanner } from "../remote/connection-banner";
 import { startActivityNotifications } from "./activity-notifications";
 import { AppScreenshotToast } from "./app-screenshot-toast";
-import { BotDialog } from "./bots/bot-dialog";
-import { startBotInbox, useBotNotificationWords } from "./bots/bot-inbox";
-import { BotsSidebar } from "./bots/bots-sidebar";
-import { useTrayLabels } from "./bots/tray-labels";
 import { ChatRuntimeHost } from "./chat/chat-runtime-host";
 import { ChatSearchDialog } from "./chat-search-dialog";
 import { chatTurnOutcomes } from "./chat-turn-outcome";
@@ -36,9 +32,7 @@ import {
 } from "./mounted-projects";
 import { OpenProjectDialog } from "./open-project/open-project-dialog";
 import {
-  isBotProject,
   isStandaloneChatProject,
-  shownBotProject,
   shownStandaloneChatProject,
 } from "./project-kind";
 import { flushProjectPanelRefresh } from "./project-panel-refresh";
@@ -46,6 +40,7 @@ import { ProjectWorkspace } from "./project-workspace";
 import { watchRendererUnload } from "./renderer-unload-guard";
 import { GlobalShortcuts } from "./shortcuts/global-shortcuts";
 import { SshPromptDialog } from "./ssh/ssh-prompt-dialog";
+import { useTrayLabels } from "./tray-labels";
 import { useBrowserAgentCommands } from "./use-browser-agent-commands";
 import { watchWindowReturn } from "./window-return";
 import { SIDEBAR_WIDTH_PX } from "./workspace/constants";
@@ -84,7 +79,7 @@ export const IdeShell = () => {
   const appReady = useIdeStore((s) => s.appReady);
   const setAppReady = useIdeStore((s) => s.setAppReady);
   const stateHydrated = useIdeStore((s) => s.stateHydrated);
-  // The desktop stays up in the tray while a home host schedule will run.
+  // The desktop stays up in the tray while remote access is enabled.
   useTrayLabels();
   const projects = useIdeStore((s) => s.projects);
   const closedProjects = useIdeStore((s) => s.closedProjects);
@@ -185,14 +180,6 @@ export const IdeShell = () => {
     (renderedProject !== null
       ? isStandaloneChatProject(renderedProject)
       : chatsProject.id === activeProjectId);
-  // The Bots view, the same way: the shown Bot beside the Bots sidebar.
-  const botsProject = shownBotProject(
-    projects,
-    renderedActiveProjectId,
-    activeHostId,
-  );
-  const botsViewShown =
-    botsProject !== null && botsProject.id === renderedActiveProjectId;
   const settingsOpen = useIdeStore((s) => s.settingsOpen);
   const settingsSection = useIdeStore((s) => s.settingsSection);
 
@@ -227,20 +214,6 @@ export const IdeShell = () => {
         ),
       ),
     [workspaceT],
-  );
-
-  // Each Bot's unread count, and showing what its Bots told the user.
-  const botsT = useTranslations("bots");
-  const botNotificationWords = useBotNotificationWords();
-  useEffect(
-    () =>
-      startBotInbox({
-        ...botNotificationWords,
-        bots: botsT("bots"),
-        more: ({ count }) => botsT("notificationMore", { count }),
-        open: botsT("openChat"),
-      }),
-    [botNotificationWords, botsT],
   );
 
   // Detect macOS and Electron
@@ -402,11 +375,7 @@ export const IdeShell = () => {
       <ChatRuntimeHost />
       <GlobalShortcuts />
       <div className="contents" inert={settingsOpen}>
-        <IdeHeader
-          sidebarWidthPx={
-            chatsViewShown || botsViewShown ? SIDEBAR_WIDTH_PX : null
-          }
-        />
+        <IdeHeader sidebarWidthPx={chatsViewShown ? SIDEBAR_WIDTH_PX : null} />
       </div>
 
       <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
@@ -425,22 +394,6 @@ export const IdeShell = () => {
                 <ChatsSidebar
                   project={chatsProject}
                   shown={chatsViewShown && !settingsOpen}
-                />
-              </div>
-            ) : null}
-            {botsProject ? (
-              <div
-                aria-hidden={!botsViewShown}
-                className={cn(
-                  "absolute inset-y-0 left-0 z-20",
-                  !botsViewShown && "hidden",
-                )}
-                inert={!botsViewShown || settingsOpen}
-                style={{ width: SIDEBAR_WIDTH_PX }}
-              >
-                <BotsSidebar
-                  project={botsProject}
-                  shown={botsViewShown && !settingsOpen}
                 />
               </div>
             ) : null}
@@ -469,13 +422,11 @@ export const IdeShell = () => {
                   )}
                   inert={!active}
                   key={project.id}
-                  // A standalone chat leaves room for the Chats sidebar,
-                  // a Bot for the Bots sidebar.
+                  // A standalone chat leaves room for the Chats sidebar.
                   style={{
-                    left:
-                      isStandaloneChatProject(project) || isBotProject(project)
-                        ? SIDEBAR_WIDTH_PX
-                        : 0,
+                    left: isStandaloneChatProject(project)
+                      ? SIDEBAR_WIDTH_PX
+                      : 0,
                   }}
                 >
                   <ProjectWorkspace active={active} project={project} />
@@ -512,7 +463,6 @@ export const IdeShell = () => {
       <AppScreenshotToast />
       {stateHydrated ? <ChatSearchDialog /> : null}
       {stateHydrated ? <OpenProjectDialog /> : null}
-      {stateHydrated ? <BotDialog /> : null}
       <SshPromptDialog />
       <Toaster />
     </div>

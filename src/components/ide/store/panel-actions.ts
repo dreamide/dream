@@ -2,11 +2,7 @@ import type { GitPanelTab, PanelSizes, RightPanelView } from "@/types/ide";
 import type { FileEditorSessions } from "../file-editor-session";
 import { DEFAULT_GIT_PANEL_TAB } from "../ide-types";
 import { resolveProjectFilePath } from "../project-file-path";
-import {
-  isBotPanelView,
-  isBotProject,
-  rightPanelViewFor,
-} from "../project-kind";
+import { rightPanelViewFor } from "../project-kind";
 import { updateProjectUiInList } from "./helpers";
 import type {
   IdeStoreGet,
@@ -231,15 +227,7 @@ export const createPanelActions = (
       if (project.ui.rightPanelOpen) {
         closeRightPanel(projectId);
       } else {
-        // A Bot's panel reopens on its last Bot view (defaulting to activity);
-        // its files and browser open only when something asks for them.
-        const saved = project.ui.rightPanelView;
-        showRightPanelView(
-          projectId,
-          isBotProject(project) && !isBotPanelView(saved)
-            ? "botActivity"
-            : saved,
-        );
+        showRightPanelView(projectId, project.ui.rightPanelView);
       }
     },
 

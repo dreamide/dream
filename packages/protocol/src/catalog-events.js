@@ -12,9 +12,6 @@ export const CATALOG_EVENT_KINDS = Object.freeze(
     "transcript",
     "turn",
     "approval",
-    "bots",
-    "botSchedules",
-    "botNotifications",
     "hostSettings",
   ]),
 );

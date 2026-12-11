@@ -3,7 +3,6 @@ import {
   getActivityNotificationKind,
   startActivityNotifications,
 } from "./activity-notifications";
-import { botStore, isBotRunChat } from "./bots/bot-store";
 import type { ChatTurn, TurnStatus } from "./chat-turn-outcome";
 
 const activity = (status: TurnStatus): ChatTurn => ({
@@ -37,22 +36,10 @@ test("nothing else is", () => {
   expect(kind("interrupted", "waiting")).toBeNull();
 });
 
-test("a Bot run's chats raise no turn notification; other chats, in a Bot's project too, do", () => {
-  botStore.setInboxSummary("h1", { runChatIds: ["run-chat"], unread: {} });
-  expect(isBotRunChat("run-chat")).toBe(true);
-  expect(isBotRunChat("home")).toBe(false);
-  expect(isBotRunChat("started-by-the-user")).toBe(false);
-  botStore.setInboxSummary("h1", { unread: {} });
-  expect(isBotRunChat("run-chat")).toBe(false);
-});
-
-test("desktop notification clicks route Bot notifications through handleBotClick without double-opening ordinary chat reveal", () => {
+test("desktop notification clicks reveal the clicked chat", () => {
   const listeners: Array<(payload: { chatId: string; tag?: string }) => void> =
     [];
   const unsubscribe = vi.fn();
-  const handleBotClick = vi.fn(({ tag }: { chatId: string; tag?: string }) =>
-    Boolean(tag?.startsWith("bot-notification:")),
-  );
   const showChat = vi.fn();
 
   const stop = startActivityNotifications(() => "", {
@@ -63,21 +50,13 @@ test("desktop notification clicks route Bot notifications through handleBotClick
       },
       showNotification: vi.fn(async () => true),
     },
-    handleBotClick,
     showChat,
   });
 
   try {
     expect(listeners).toHaveLength(1);
     const dispatch = listeners[0];
-    // Bot notification click is claimed by handleBotClick and does not call showChat.
-    dispatch({ chatId: "c-bot", tag: "bot-notification:n1" });
-    expect(handleBotClick).toHaveBeenCalledTimes(1);
-    expect(showChat).not.toHaveBeenCalled();
-
-    // Ordinary chat click falls through to showChat.
     dispatch({ chatId: "c-ordinary" });
-    expect(handleBotClick).toHaveBeenCalledTimes(2);
     expect(showChat).toHaveBeenCalledWith("c-ordinary");
   } finally {
     stop();

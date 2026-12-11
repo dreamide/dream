@@ -62,11 +62,7 @@ import {
   withInProcessFallback,
 } from "./desktop-host.js";
 import { createDesktopLaunch } from "./desktop-launch.js";
-import {
-  createTrayMode,
-  homeHostKeepsRemoteAccess,
-  homeHostKeepsSchedules,
-} from "./desktop-tray.js";
+import { createTrayMode, homeHostKeepsRemoteAccess } from "./desktop-tray.js";
 import { createDevLogger, publishDevSession } from "./dev-inspection.js";
 import { detectAvailableEditors, openProjectInEditor } from "./editors.js";
 import { getHelloUrl, isHelloDisabled } from "./hello.js";
@@ -540,7 +536,7 @@ async function createMainWindow() {
     browserSessionManager.applyState();
   });
 
-  // While a Bot schedule is kept, closing hides the window to the tray.
+  // While remote access is enabled, closing hides the window to the tray.
   mainWindow.on("close", (event) => trayMode.handleClose(event));
 
   mainWindow.on("closed", () => {
@@ -627,26 +623,19 @@ ipcMain.on(DESKTOP_SYNC_CHANNELS.hostMode, (event) => {
   event.returnValue = currentHostMode();
 });
 
-// Keeping the desktop up for Bot schedules (desktop-tray.js).
+// Keeping the desktop up in the tray for remote access (desktop-tray.js).
 const trayMode = createTrayMode({
   buildMenu: (items) => Menu.buildFromTemplate(items),
   // Asked at each close, of the home host the window is using.
-  keepsSchedules: async () => {
+  shouldKeepInTray: async () => {
     const server = launch.rendererServer();
     if (!server) return false;
     const token = server.getApiSessionToken();
     const base = `http://127.0.0.1:${server.getApiServerPort()}`;
-    const [keepsBots, keepsRemote] = await Promise.all([
-      homeHostKeepsSchedules({
-        token,
-        url: `${base}${HOST_ROUTES.botScheduleSummary.path}`,
-      }),
-      homeHostKeepsRemoteAccess({
-        token,
-        url: `${base}${HOST_ROUTES.remoteAccess.path}`,
-      }),
-    ]);
-    return keepsBots || keepsRemote;
+    return homeHostKeepsRemoteAccess({
+      token,
+      url: `${base}${HOST_ROUTES.remoteAccess.path}`,
+    });
   },
   // A Linux desktop may show no tray icon at all: the window stays in the
   // taskbar there.

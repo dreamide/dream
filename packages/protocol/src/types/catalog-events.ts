@@ -2,7 +2,6 @@
 // kinds): each change to a Host's catalog, as every client that sees it is
 // told. A client ignores a kind it does not know.
 import type { AgentTurnEnding } from "../agent-turn-contract.js";
-import type { BotRecord } from "./bots.js";
 
 /**
  * Who made the change: the client that asked for it (its
@@ -59,28 +58,6 @@ export interface CatalogApprovalEvent {
   origin: null;
 }
 
-/** Bots written or removed. */
-export interface CatalogBotsEvent {
-  kind: "bots";
-  bots: BotRecord[];
-  removedBotIds: string[];
-  origin: CatalogEventOrigin;
-}
-
-/** A Bot's schedules or runs changed: re-read them. */
-export interface CatalogBotSchedulesEvent {
-  kind: "botSchedules";
-  botId: string;
-  origin: CatalogEventOrigin;
-}
-
-/** A Bot's notifications changed: re-read them. */
-export interface CatalogBotNotificationsEvent {
-  kind: "botNotifications";
-  botId: string;
-  origin: CatalogEventOrigin;
-}
-
 /** The Host's settings changed: re-read them. */
 export interface CatalogHostSettingsEvent {
   kind: "hostSettings";
@@ -93,9 +70,6 @@ export type CatalogEvent =
   | CatalogTranscriptEvent
   | CatalogTurnEvent
   | CatalogApprovalEvent
-  | CatalogBotsEvent
-  | CatalogBotSchedulesEvent
-  | CatalogBotNotificationsEvent
   | CatalogHostSettingsEvent;
 
 export type CatalogEventKind = CatalogEvent["kind"];

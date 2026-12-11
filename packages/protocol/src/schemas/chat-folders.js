@@ -15,7 +15,7 @@ export const kindFolderCreateRequestSchema = z.object({
   projectId: z
     .string()
     .regex(/^[A-Za-z0-9-]{8,}$/, "projectId must be a Project id."),
-  /** A client's kind; `chat` and `bot` have folders of their own. */
+  /** A client's kind; `chat` has folders of its own. */
   kind: z
     .string()
     .refine(

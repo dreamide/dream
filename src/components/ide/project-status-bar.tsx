@@ -33,7 +33,7 @@ import { BranchSwitcher } from "./branch-switcher";
 import { GitFooterActions } from "./git-panel/footer-actions";
 import { OpenInEditorIcon } from "./header/open-in-editor-icon";
 import { useIdeStore } from "./ide-store";
-import { isBotProject, isStandaloneChatProject } from "./project-kind";
+import { isStandaloneChatProject } from "./project-kind";
 import { ProjectHostLabel } from "./ssh/project-host-label";
 import { useProjectEditorDestinations } from "./use-open-project-folder";
 import { slugifyWorktreeBranchName, WorktreeFields } from "./worktree-fields";
@@ -151,7 +151,7 @@ export const ProjectBranchFooter = ({
   project: ProjectConfig;
 }) => {
   const worktreeT = useTranslations("worktrees");
-  const hasGit = !isStandaloneChatProject(project) && !isBotProject(project);
+  const hasGit = !isStandaloneChatProject(project);
   const { branch, isRepo, loading } = useProjectGitStatus(
     hasGit ? project.path : null,
     {

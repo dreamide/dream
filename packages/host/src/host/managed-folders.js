@@ -1,7 +1,7 @@
 // Managed folders (GLOSSARY.md): Project folders the Host makes and removes
-// with the Project. A standalone chat's chat folder (`chat`), a Bot's home
-// (`bot`) and the folder of a Project of a client's own kind are all owned
-// here behind one lifecycle: create, verify, remove, sweep, restore and move.
+// with the Project. A standalone chat's chat folder (`chat`) and the folder
+// of a Project of a client's own kind are owned here behind one lifecycle:
+// create, verify, remove, sweep, restore and move.
 //
 // Every host on a machine shares the roots under `~/.dream`, but each has
 // its own state database, so every folder's name ends with its database's
@@ -27,7 +27,6 @@ import os from "node:os";
 import path from "node:path";
 import { normalizeProjectPathKey } from "@dream/protocol/catalog-entries.js";
 import {
-  BOT_KIND,
   CHAT_KIND,
   isBuiltInKind,
   isProjectKind,
@@ -44,7 +43,7 @@ const ID_PREFIX_LENGTH = 8;
 /** A Project id a client-kind folder may be named for: at least 8 chars. */
 const PROJECT_ID_PATTERN = /^[A-Za-z0-9-]{8,}$/;
 
-/** The longest slug of a Project's or Bot's name in its folder's name. */
+/** The longest slug of a Project's name in its folder's name. */
 const SLUG_LENGTH = 32;
 
 /** The most seed files a new folder may be given. */
@@ -159,7 +158,7 @@ const isWithin = (parent, child) => {
 
 const pad = (value) => String(value).padStart(2, "0");
 
-/** A Project's or Bot's name as the start of a folder name. */
+/** A Project's name as the start of a folder name. */
 export const slugOfName = (name, fallback = "project") =>
   String(name ?? "")
     .normalize("NFKD")
@@ -174,10 +173,6 @@ export const slugOfName = (name, fallback = "project") =>
 /** The folder that holds every chat folder on this host. */
 export const getChatFoldersRoot = (home = os.homedir()) =>
   path.join(home, ".dream", "chats");
-
-/** The folder that holds every bot home on this host. */
-export const getBotHomesRoot = (home = os.homedir()) =>
-  path.join(home, ".dream", "bots");
 
 /** The folder that holds every client kind's folders on this host. */
 export const getKindFoldersRoot = (home = os.homedir()) =>
@@ -202,16 +197,6 @@ export const getChatFolderName = (projectId, date, owner) =>
   `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}-${projectId.slice(0, ID_PREFIX_LENGTH)}-${owner}`;
 
 /**
- * A bot home's name: the slug of the Bot's name, the start of its id and
- * the owner tag, e.g. `research-bot-1a2b3c4d-9f8e7d6c`.
- * @param {string} botId
- * @param {string | null | undefined} name
- * @param {string} owner
- */
-export const getBotHomeName = (botId, name, owner) =>
-  `${slugOfName(name, "bot")}-${botId.slice(0, ID_PREFIX_LENGTH)}-${owner}`;
-
-/**
  * A client kind's folder name: the slug of the Project's name, the start of
  * its id and the owner tag, e.g. `meeting-notes-1a2b3c4d-9f8e7d6c`.
  * @param {string} projectId
@@ -230,14 +215,6 @@ const isChatFolderName = (name, owner) =>
   typeof name === "string" &&
   /^\d{4}-\d{2}-\d{2}-[A-Za-z0-9-]{1,8}-[0-9a-f]+$/.test(name) &&
   name.endsWith(`-${owner}`);
-
-/** Whether `name` is a bot home made by `owner` (for `botId` when given). */
-const isBotHomeName = (name, { botId, owner }) =>
-  typeof name === "string" &&
-  /^[a-z0-9-]+$/.test(name) &&
-  name.endsWith(
-    botId ? `-${botId.slice(0, ID_PREFIX_LENGTH)}-${owner}` : `-${owner}`,
-  );
 
 /** Whether `name` is a client-kind folder made by `owner` (for `projectId` when given). */
 const isKindFolderName = (name, { owner, projectId }) =>
@@ -402,44 +379,11 @@ export const verifyManagedFolder = async (folder, root, isName) => {
     : null;
 };
 
-/**
- * Whether `folder` reads as a bot home this host made (path text only;
- * mutations always call `verifyBotHome` / `verifyManagedFolder`).
- * @param {string} folder
- * @param {{ home?: string, owner?: string | null, botId?: string }} options
- */
-export const isOwnBotHome = (folder, { home = os.homedir(), owner, botId }) => {
-  if (typeof folder !== "string" || !folder.trim() || !owner) return false;
-  const resolved = path.resolve(folder);
-  return (
-    normalizeProjectPathKey(path.dirname(resolved)) ===
-      normalizeProjectPathKey(getBotHomesRoot(home)) &&
-    isBotHomeName(path.basename(resolved), { botId, owner })
-  );
-};
-
-const normalizeBotHomeName = (name) =>
-  process.platform === "win32" || process.platform === "darwin"
-    ? name.toLowerCase()
-    : name;
-
-/**
- * The real path of a bot home this host made, or null otherwise.
- * @param {string} folder
- * @param {{ home?: string, owner: string, botId?: string }} options
- */
-export const verifyBotHome = (folder, { home = os.homedir(), owner, botId }) =>
-  owner
-    ? verifyManagedFolder(folder, getBotHomesRoot(home), (name) =>
-        isBotHomeName(normalizeBotHomeName(name), { botId, owner }),
-      )
-    : Promise.resolve(null);
-
 // ── Unified kind-parameterized lifecycle ─────────────────────────────
 
 /**
- * Creates a Managed folder for a Project of `kind` (`chat`, `bot`, or a
- * client kind) and returns its path.
+ * Creates a Managed folder for a Project of `kind` (`chat` or a client kind)
+ * and returns its path.
  * @param {{
  *   kind: string,
  *   projectId: string,
@@ -476,16 +420,6 @@ export async function createProjectFolder({
       unavailable: "Chats",
     });
   }
-  if (kind === BOT_KIND) {
-    return createManagedFolder({
-      files,
-      findGitTopLevel,
-      folders: folders.length ? folders : ["memory", "workspace"],
-      name: getBotHomeName(projectId, name, tag),
-      root: getBotHomesRoot(home),
-      unavailable: "Bots",
-    });
-  }
   if (!isClientFolderKind(kind)) {
     throw new ManagedFolderError("bad-kind", `${kind} has no folders.`);
   }
@@ -503,8 +437,8 @@ export async function createProjectFolder({
 }
 
 /**
- * Removes Managed folders of removed Projects (`chat`, `bot`, or client
- * kinds), files and all. Any path that is not a verified real folder owned
+ * Removes Managed folders of removed Projects (`chat` or client kinds), files
+ * and all. Any path that is not a verified real folder owned
  * by this host (or is still claimed by a Project, or being converted) is
  * left untouched.
  * @param {{ id?: string, kind: string, path: string }[]} entries
@@ -549,17 +483,6 @@ export async function removeManagedFolders(
       root = getChatFoldersRoot(home);
       isName = (name) => isChatFolderName(name, tag);
     } else if (
-      entry.kind === BOT_KIND &&
-      typeof entry.id === "string" &&
-      entry.id.trim()
-    ) {
-      root = getBotHomesRoot(home);
-      isName = (name) =>
-        isBotHomeName(normalizeBotHomeName(name), {
-          botId: entry.id,
-          owner: tag,
-        });
-    } else if (
       isClientFolderKind(entry.kind) &&
       typeof entry.id === "string" &&
       PROJECT_ID_PATTERN.test(entry.id)
@@ -581,32 +504,6 @@ export async function removeManagedFolders(
     }
   }
   return removed;
-}
-
-/**
- * Removes a Bot's home and everything in it, refusing any path that is not a
- * verified bot home owned by this host for `botId`. True when removed, false
- * when missing.
- * @param {string} folder
- * @param {{ botId: string, home?: string, owner?: string | null }} options
- */
-export async function removeBotHome(
-  folder,
-  { botId, home = os.homedir(), owner },
-) {
-  const tag = owner ?? (await defaultManagedFolderOwner());
-  if (!(await exists(folder))) return false;
-  const verified = tag
-    ? await verifyBotHome(folder, { botId, home, owner: tag })
-    : null;
-  if (!verified) {
-    throw new ManagedFolderError(
-      "not-a-bot-home",
-      `${folder} is not a bot home this host made.`,
-    );
-  }
-  await rm(verified, { force: true, recursive: true });
-  return true;
 }
 
 const listDirEntries = (folder) =>
@@ -632,13 +529,13 @@ const readOwnedProjectKeys = async (catalog) => {
 
 /**
  * Removes this host's orphaned Managed folders across all kinds (or the
- * requested subset): `chat` (empty or only `node_modules`), `bot` (any
- * unowned home past grace), and `client-kinds` (empty folders). Every
- * candidate passes `verifyManagedFolder` (including `realpath`) before removal,
- * and one failing folder or root never stops the rest of the sweep.
+ * requested subset): `chat` (empty or only `node_modules`) and `client-kinds`
+ * (empty folders). Every candidate passes `verifyManagedFolder` (including
+ * `realpath`) before removal, and one failing folder or root never stops the
+ * rest of the sweep.
  * @param {{ listProjectPaths?: () => Promise<string[]>, list?: () => Promise<{ projects: unknown[] }> }} catalog
  * @param {{
- *   kinds?: ("chat" | "bot" | "client-kinds")[],
+ *   kinds?: ("chat" | "client-kinds")[],
  *   home?: string,
  *   now?: number,
  *   graceMs?: number,
@@ -649,7 +546,7 @@ const readOwnedProjectKeys = async (catalog) => {
 export async function sweepManagedFolders(
   catalog,
   {
-    kinds = [CHAT_KIND, BOT_KIND, "client-kinds"],
+    kinds = [CHAT_KIND, "client-kinds"],
     home = os.homedir(),
     now = Date.now(),
     graceMs = MANAGED_FOLDER_SWEEP_GRACE_MS,
@@ -666,7 +563,7 @@ export async function sweepManagedFolders(
   }
   if (!tag) return removed;
 
-  /** @type {{ folder: string, root: string, kind: "chat" | "bot" | "client-kinds", isName: (name: string) => boolean }[]} */
+  /** @type {{ folder: string, root: string, kind: "chat" | "client-kinds", isName: (name: string) => boolean }[]} */
   const candidates = [];
   const kindSet = new Set(kinds);
 
@@ -686,28 +583,6 @@ export async function sweepManagedFolders(
       }
     } catch (error) {
       console.warn("Unable to scan chat folders for cleanup.", error);
-    }
-  }
-
-  if (kindSet.has(BOT_KIND)) {
-    try {
-      const root = getBotHomesRoot(home);
-      const isName = (name) =>
-        /^[a-z0-9-]+-[0-9a-f]{8}-/.test(name) &&
-        isBotHomeName(name, { owner: tag });
-      for (const entry of await listDirEntries(root)) {
-        if (entry.isDirectory() && isName(entry.name)) {
-          candidates.push({
-            folder: path.join(root, entry.name),
-            isName: (name) =>
-              isBotHomeName(normalizeBotHomeName(name), { owner: tag }),
-            kind: BOT_KIND,
-            root,
-          });
-        }
-      }
-    } catch (error) {
-      console.warn("Unable to scan bot homes for cleanup.", error);
     }
   }
 
@@ -961,9 +836,6 @@ export const removeKindFolders = (folders, options) =>
 
 export const sweepChatFolders = (catalog, options) =>
   sweepManagedFolders(catalog, { ...options, kinds: [CHAT_KIND] });
-
-export const sweepBotHomes = (catalog, options) =>
-  sweepManagedFolders(catalog, { ...options, kinds: [BOT_KIND] });
 
 export const sweepKindFolders = (catalog, options) =>
   sweepManagedFolders(catalog, { ...options, kinds: ["client-kinds"] });

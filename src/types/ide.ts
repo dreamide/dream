@@ -6,15 +6,6 @@ import type {
 } from "@dream/protocol/model-selection.js";
 import type { AiProvider } from "@dream/protocol/provider-capabilities.js";
 import type {
-  BotMcpServer,
-  BotNotification,
-  BotPermissionLimit,
-  BotRecord,
-  BotRun,
-  BotSchedule,
-  BotScheduleKind,
-} from "@dream/protocol/types/bots.js";
-import type {
   CheckpointChangeEntry,
   CheckpointChangeStatus,
   CheckpointChangesResponse,
@@ -79,13 +70,6 @@ import type { SparklesPaletteName } from "@/lib/sparkles-palettes";
 
 export type {
   AgentCommand,
-  BotMcpServer,
-  BotNotification,
-  BotPermissionLimit,
-  BotRecord,
-  BotRun,
-  BotSchedule,
-  BotScheduleKind,
   CheckpointChangeEntry,
   CheckpointChangeStatus,
   CheckpointChangesResponse,
@@ -253,8 +237,7 @@ export interface ProjectConfig {
   worktree: ProjectWorktreeInfo | null;
   /**
    * Set on a Project whose folder Dream made rather than one the user
-   * opened: a standalone chat's chat folder (`~/.dream/chats` on its Host)
-   * or a Bot's home (`~/.dream/bots`).
+   * opened: a standalone chat's chat folder (`~/.dream/chats` on its Host).
    */
   standalone: ProjectStandaloneInfo | null;
 }
@@ -266,18 +249,11 @@ export interface ProjectIconInfo {
   mtimeMs: number;
 }
 
-export type ProjectStandaloneInfo =
-  | {
-      /** A standalone chat's Project, in the Chats view. */
-      kind: "chat";
-      createdAt: string;
-    }
-  | {
-      /** A Bot's Project, in the Bots view; its folder is the bot home. */
-      kind: "bot";
-      botId: string;
-      createdAt: string;
-    };
+export type ProjectStandaloneInfo = {
+  /** A standalone chat's Project, in the Chats view. */
+  kind: "chat";
+  createdAt: string;
+};
 
 export interface ProjectWorktreeInfo {
   kind: "worktree";
@@ -356,16 +332,12 @@ export interface PanelSizes {
   terminalHeight: number;
 }
 
-export type BotPanelView = "botActivity" | "botSchedules" | "botMemory";
-
 export type RightPanelView =
   | "git"
   | "browser"
   | "explorer"
   | "terminal"
-  | "stash"
-  // A Bot's right-panel views; only a bot project shows them (GLOSSARY.md, Bot).
-  | BotPanelView;
+  | "stash";
 
 /** A tab of the Git right-panel view. */
 export type GitPanelTab = "changes" | "log" | "pull-request";
@@ -789,7 +761,7 @@ export interface DesktopApi {
 
   /**
    * The words of the tray the desktop shows when its window is closed while
-   * a Bot schedule on the home host will run.
+   * remote access on the home host is enabled.
    */
   setTrayLabels: (labels: {
     open: string;

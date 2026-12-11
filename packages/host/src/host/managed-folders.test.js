@@ -13,7 +13,6 @@ import { expect, test } from "vitest";
 import {
   createKindFolder,
   createProjectFolder,
-  getBotHomesRoot,
   getChatFoldersRoot,
   getKindFolderRoot,
   ManagedFolderError,
@@ -188,13 +187,11 @@ test("a link carrying this host's tag is never removed through", async () => {
   expect(existsSync(path.join(target, "precious.md"))).toBe(true);
 });
 
-test("sweepChatFolders and sweepManagedFolders enforce realpath across chat, bot, and client kinds", async () => {
+test("sweepChatFolders and sweepManagedFolders enforce realpath across chat and client kinds", async () => {
   const home = tempHome();
   const chatRoot = getChatFoldersRoot(home);
-  const botRoot = getBotHomesRoot(home);
   const clientRoot = getKindFolderRoot("example.notes", home);
   mkdirSync(chatRoot, { recursive: true });
-  mkdirSync(botRoot, { recursive: true });
   mkdirSync(clientRoot, { recursive: true });
 
   // Symlinked/junctioned chat folder carrying this host's tag must never be swept.
@@ -205,7 +202,7 @@ test("sweepChatFolders and sweepManagedFolders enforce realpath across chat, bot
   const old = new Date(Date.now() - 2 * 60 * 60 * 1000);
   utimesSync(outsideTarget, old, old);
 
-  // Real unowned chat, bot, and client folders past grace are swept in one pass.
+  // Real unowned chat and client folders past grace are swept in one pass.
   const chatReal = await createProjectFolder({
     findGitTopLevel: noGit,
     home,
@@ -213,14 +210,6 @@ test("sweepChatFolders and sweepManagedFolders enforce realpath across chat, bot
     now: new Date("2026-11-16T00:00:00Z"),
     owner: OWNER,
     projectId: "deadbeef-rest",
-  });
-  const botReal = await createProjectFolder({
-    findGitTopLevel: noGit,
-    home,
-    kind: "bot",
-    name: "Scout",
-    owner: OWNER,
-    projectId: "12345678-rest",
   });
   const clientReal = await createProjectFolder({
     findGitTopLevel: noGit,
@@ -230,7 +219,7 @@ test("sweepChatFolders and sweepManagedFolders enforce realpath across chat, bot
     owner: OWNER,
     projectId: "87654321-rest",
   });
-  for (const folder of [chatReal.path, botReal.path, clientReal.path]) {
+  for (const folder of [chatReal.path, clientReal.path]) {
     utimesSync(folder, old, old);
   }
 
@@ -248,7 +237,7 @@ test("sweepChatFolders and sweepManagedFolders enforce realpath across chat, bot
     { listProjectPaths: async () => [] },
     { home, owner: OWNER },
   );
-  expect(sweptRest.sort()).toEqual([botReal.path, clientReal.path].sort());
+  expect(sweptRest).toEqual([clientReal.path]);
   expect(existsSync(outsideTarget)).toBe(true);
 
   // Unified removeManagedFolders handles chat and client kinds together.
@@ -278,21 +267,4 @@ test("sweepChatFolders and sweepManagedFolders enforce realpath across chat, bot
   expect(removed.sort()).toEqual([chatB.path, clientB.path].sort());
   expect(existsSync(chatB.path)).toBe(false);
   expect(existsSync(clientB.path)).toBe(false);
-
-  // Bot entries without an explicit id are never removed by removeManagedFolders.
-  const botKeep = await createProjectFolder({
-    findGitTopLevel: noGit,
-    home,
-    kind: "bot",
-    name: "Keep",
-    owner: OWNER,
-    projectId: "cccccccc-rest",
-  });
-  expect(
-    await removeManagedFolders([{ kind: "bot", path: botKeep.path }], {
-      home,
-      owner: OWNER,
-    }),
-  ).toEqual([]);
-  expect(existsSync(botKeep.path)).toBe(true);
 });

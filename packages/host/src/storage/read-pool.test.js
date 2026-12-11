@@ -32,7 +32,6 @@ test("readers open the database the writer made, and see each settled write", as
   try {
     // Before anything is written: the writer creates the file first.
     assert.deepEqual(await pool.read("catalog"), {
-      bots: [],
       chats: [],
       projects: [],
     });

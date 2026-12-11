@@ -24,7 +24,7 @@ export interface WorkspaceSideNavProps {
   historyOpen: boolean;
   multiChat: boolean;
   onAddChat: () => void;
-  /** Absent where chats are never side by side (a Bot's). */
+  /** Absent where chats are never side by side. */
   onToggleMultiChat?: () => void;
   onToggleHistory: () => void;
 }

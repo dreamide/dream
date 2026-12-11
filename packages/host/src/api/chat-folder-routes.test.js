@@ -492,7 +492,7 @@ describe("converting a chat into a project", () => {
     ]);
   });
 
-  test("a legacy chat Project without a kind converts too; a Bot's does not", async () => {
+  test("a legacy chat Project without a kind converts too; another kind does not", async () => {
     const home = await createHome();
     const folder = await chatFolder(home);
     const legacy = fakeCatalog(chatProject(folder, { createdAt: "x" }));
@@ -507,14 +507,17 @@ describe("converting a chat into a project", () => {
     );
     expect(await exists(path.join(home, "legacy", "notes.md"))).toBe(true);
 
-    const bot = fakeCatalog(
-      chatProject(path.join(home, "legacy"), { createdAt: "x", kind: "bot" }),
+    const other = fakeCatalog(
+      chatProject(path.join(home, "legacy"), {
+        createdAt: "x",
+        kind: "example.notes",
+      }),
     );
     await expect(
       convertChatFolder(
-        { destination: "~/bot", projectId: "project-1" },
+        { destination: "~/notes", projectId: "project-1" },
         {
-          catalog: bot.catalog,
+          catalog: other.catalog,
           home,
           moveCheckpoints: noCheckpoints,
           owner: OWNER,

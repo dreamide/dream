@@ -19,7 +19,6 @@ import {
   describeWrite,
   getCommandOutputText,
   getToolKindForName,
-  isBotMemoryToolName,
   isChipToolKind,
   isDirectWebToolSearch,
   isToolKind,
@@ -652,31 +651,5 @@ test("other tool outputs name no session file", () => {
     { filename: "", path: "/tmp/1.jpg", session_folder: "images" },
   ]) {
     assert.equal(describeSessionFile({ output }), null);
-  }
-});
-
-test("isBotMemoryToolName matches only Dream orchestration memory tools", () => {
-  for (const name of [
-    "memory_list",
-    "memory_read",
-    "memory_write",
-    "memory_delete",
-    "mcp__dream_orchestration__memory_write",
-    "mcp__dream-orchestration__memory_read",
-    "dream_orchestration_memory_list",
-    "dream_orchestration/memory_delete",
-    "functions.memory_write",
-  ]) {
-    assert.equal(isBotMemoryToolName(name), true, name);
-  }
-  for (const other of [
-    "mcp__other__memory_write",
-    "other_memory_read",
-    "delegate_task",
-    "notify_user",
-    "",
-    null,
-  ]) {
-    assert.equal(isBotMemoryToolName(other), false, String(other));
   }
 });

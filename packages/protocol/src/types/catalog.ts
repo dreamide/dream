@@ -1,7 +1,6 @@
 // The Host catalog: Projects, chats, transcripts, queues and search.
 
 import type { AiProvider } from "../provider-capabilities.js";
-import type { BotRecord } from "./bots.js";
 import type { HostDescriptor } from "./host.js";
 
 /** The host catalog, raw: decode it (merged with the workspace) to use it. */
@@ -14,8 +13,6 @@ export interface CatalogResponse {
   runningChatIds?: string[];
   /** Chats whose turn waits on a tool approval now. */
   awaitingApprovalChatIds?: string[];
-  /** The host's Bots; absent from hosts older than Bots. */
-  bots?: BotRecord[];
 }
 
 export interface CatalogChangesResponse {

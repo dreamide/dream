@@ -243,7 +243,7 @@ export const SkillsSettingsSection = () => {
               <TabsTrigger key={item} value={item}>
                 <span className="flex items-center gap-1.5">
                   <ProviderIcon className="size-3.5" provider={item} />
-                  {PROVIDER_PRESENTATION[item].runtimeLabel}
+                  {PROVIDER_PRESENTATION[item].agentLabel}
                 </span>
               </TabsTrigger>
             ))}

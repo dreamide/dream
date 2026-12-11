@@ -270,21 +270,6 @@ describe("the decision for a structured provider", () => {
       null,
     );
   });
-
-  test("a session context leads a fresh turn, and a resumed one only when it says so", () => {
-    const decide = (resumed, onResume) =>
-      decideTurnContent({
-        messages: conversation,
-        projectReferencesPrompt: "REFS",
-        resumed,
-        sessionContext: { onResume, text: "BOT" },
-        sessionHandoff: "HANDOFF",
-      }).context;
-    // A resume that fell back to a fresh session gets it too.
-    assert.equal(decide(false, false), "BOT\n\nREFS");
-    assert.equal(decide(true, false), "REFS\n\nHANDOFF");
-    assert.equal(decide(true, true), "BOT\n\nREFS\n\nHANDOFF");
-  });
 });
 
 test("a resumed prompt carries the handoff after the project references", () => {

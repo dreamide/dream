@@ -37,7 +37,7 @@ import {
  * @property {object | null} worktree
  * @property {object | null} standalone Set on a Project whose folder Dream
  *   made rather than one the user opened: a standalone chat's chat folder
- *   or a Bot's home.
+ *   or a client's kind folder.
  * @property {UnknownRecord} [app] App data: JSON each client keeps under its
  *   own key, which the Host stores and returns as it is.
  */

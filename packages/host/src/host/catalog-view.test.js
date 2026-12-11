@@ -113,7 +113,7 @@ describe("kindsView and grantView", () => {
 });
 
 describe("filterCatalogEvent and filterCatalogListing", () => {
-  test("filters changes, bot events, and multi-chat queue events by view", () => {
+  test("filters changes and multi-chat queue events by view", () => {
     const index = createCatalogIndex();
     index.load({
       chats: [
@@ -172,20 +172,6 @@ describe("filterCatalogEvent and filterCatalogListing", () => {
       null,
     );
 
-    const botEvent = { botId: "b1", kind: "botNotifications" };
-    assert.equal(
-      filterCatalogEvent(botEvent, index.factsOf(botEvent), notesView),
-      null,
-    );
-    assert.equal(
-      filterCatalogEvent(
-        botEvent,
-        index.factsOf(botEvent),
-        DEFAULT_CATALOG_VIEW,
-      ),
-      botEvent,
-    );
-
     const queueEvent = {
       chatId: "c-folder",
       chatIds: ["c-folder", "c-note"],
@@ -203,7 +189,7 @@ describe("filterCatalogEvent and filterCatalogListing", () => {
     });
   });
 
-  test("filters catalog listings including bots and active chat id lists", () => {
+  test("filters catalog listings and active chat id lists", () => {
     const ownGrant = grantOf({
       kind: "app",
       reach: { mode: "own" },
@@ -214,17 +200,13 @@ describe("filterCatalogEvent and filterCatalogListing", () => {
     const listing = filterCatalogListing(
       {
         awaitingApprovalChatIds: ["c1", "c2"],
-        bots: [
-          { id: "b1", projectId: "p1" },
-          { id: "b2", projectId: "p2" },
-        ],
         chats: [
           { id: "c1", projectId: "p1" },
           { id: "c2", projectId: "p2" },
         ],
         projects: [
-          { id: "p1", standalone: { botId: "b1", kind: "bot" } },
-          { id: "p2", standalone: { botId: "b2", kind: "bot" } },
+          { id: "p1", standalone: { kind: "chat" } },
+          { id: "p2", standalone: { kind: "chat" } },
         ],
         runningChatIds: ["c1", "c2"],
       },
@@ -239,10 +221,6 @@ describe("filterCatalogEvent and filterCatalogListing", () => {
     assert.deepEqual(
       listing.chats.map((c) => c.id),
       ["c1"],
-    );
-    assert.deepEqual(
-      listing.bots?.map((b) => b.id),
-      ["b1"],
     );
     assert.deepEqual(listing.runningChatIds, ["c1"]);
     assert.deepEqual(listing.awaitingApprovalChatIds, ["c1"]);

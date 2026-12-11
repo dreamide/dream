@@ -1,12 +1,12 @@
 // @ts-check
-// Keeping the desktop up for Bot schedules (GLOSSARY.md, Bot schedule).
-// Closing the window asks the home host whether any schedule will run. If
-// one will, the window is put away (hidden, or minimized on Linux, where a
+// Keeping the desktop up in the tray while remote access is turned on.
+// Closing the window asks the home host whether remote access is enabled.
+// If it is, the window is put away (hidden, or minimized on Linux, where a
 // tray icon may never appear) with a tray icon to open it again or quit, so
-// the desktop, and the home host it started, keep running and the schedules
-// fire. With none, or when the host cannot say, the window closes as
-// before. Quit quits as it always does (a home host the desktop started
-// stops with it; one the user started is left running).
+// the desktop, and the home host it started, keep running. Otherwise, or
+// when the host cannot say, the window closes as before. Quit quits as it
+// always does (a home host the desktop started stops with it; one the user
+// started is left running).
 //
 // The renderer gives the tray its words in the user's language
 // (`setTrayLabels`).
@@ -27,7 +27,7 @@ import { API_SESSION_TOKEN_HEADER } from "@dream/host";
 const DEFAULT_LABELS = Object.freeze({
   open: "Open Dream",
   quit: "Quit Dream",
-  tooltip: "Dream is keeping your bots' schedules running",
+  tooltip: "Dream is running in the background",
 });
 
 /**
@@ -61,52 +61,22 @@ export async function homeHostKeepsRemoteAccess({
 }
 
 /**
- * Whether the home host has a schedule that will run, from its summary
- * route; false when it cannot be asked or does not answer in time.
- * @param {{ url: string, token: string, fetch?: typeof fetch,
- *   timeoutMs?: number }} options
- */
-export async function homeHostKeepsSchedules({
-  url,
-  token,
-  fetch: request = fetch,
-  timeoutMs = 3000,
-}) {
-  try {
-    const response = await request(url, {
-      body: "{}",
-      headers: {
-        "content-type": "application/json",
-        [API_SESSION_TOKEN_HEADER]: token,
-      },
-      method: "POST",
-      signal: AbortSignal.timeout(timeoutMs),
-    });
-    if (!response.ok) return false;
-    const summary = await response.json();
-    return typeof summary?.enabled === "number" && summary.enabled > 0;
-  } catch {
-    return false;
-  }
-}
-
-/**
  * @param {{
  *   createTray: () => TrayIcon,
  *   buildMenu: (items: { label: string, click: () => void }[]) => unknown,
  *   getWindow: () => TrayWindow | null,
- *   keepsSchedules: () => Promise<boolean>,
+ *   shouldKeepInTray: () => Promise<boolean>,
  *   putAway: (window: TrayWindow) => void,
  *   quit: () => void,
  * }} deps
- *   `keepsSchedules`: asked on each close. `putAway`: hides the window, or
+ *   `shouldKeepInTray`: asked on each close. `putAway`: hides the window, or
  *   minimizes it where a tray icon may not show.
  */
 export function createTrayMode({
   createTray,
   buildMenu,
   getWindow,
-  keepsSchedules,
+  shouldKeepInTray,
   putAway,
   quit,
 }) {
@@ -187,7 +157,7 @@ export function createTrayMode({
 
     /**
      * The window's `close`: held while the home host is asked, then put
-     * away to the tray if a schedule will run, or closed.
+     * away to the tray if it should stay running, or closed.
      * @param {{ preventDefault: () => void }} event
      */
     handleClose(event) {
@@ -197,7 +167,7 @@ export function createTrayMode({
       event.preventDefault();
       if (asking) return;
       asking = true;
-      void keepsSchedules()
+      void shouldKeepInTray()
         .catch(() => false)
         .then((keep) => {
           asking = false;

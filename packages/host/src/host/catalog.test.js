@@ -135,7 +135,7 @@ test("catalog shares its CatalogIndex with catalog-events and keeps facts for re
   });
 });
 
-test("hostSettings, bots, and runs operate cleanly over the shared state bus", async () => {
+test("hostSettings and runs operate cleanly over the shared state bus", async () => {
   const dir = await setupDir();
   const events = [];
   const removedCalls = [];
@@ -163,39 +163,19 @@ test("hostSettings, bots, and runs operate cleanly over the shared state bus", a
     origin: "client-1",
   });
 
-  const now = new Date().toISOString();
-  await catalog.bots.writeBot({
-    bot: {
-      id: "b1",
-      mcpServers: [],
-      model: "m",
-      name: "Helper",
-      permissionLimit: "ask",
-      provider: "openai",
-    },
-    chat: { createdAt: now, id: "c-bot", projectId: "p-bot", title: "Helper" },
-    project: {
-      id: "p-bot",
-      name: "Helper",
-      path: path.join(dir, "bot"),
-      standalone: { botId: "b1", createdAt: now, kind: "bot" },
-    },
-    type: "create",
+  await catalog.applyChanges({
+    chats: [{ id: "c-bus", projectId: "p-bus", title: "Helper" }],
+    projects: [{ id: "p-bus", name: "Helper", path: path.join(dir, "proj") }],
   });
-  assert.equal((await catalog.bots.getBot("b1"))?.name, "Helper");
-
   await catalog.runs.mutateRunQueue({
-    chatId: "c-bot",
+    chatId: "c-bus",
     id: "r1",
     request: { message: { id: "m1", parts: [], role: "user" } },
     type: "enqueue",
   });
-  assert.equal((await catalog.runs.runQueue("c-bot")).runs.length, 1);
+  assert.equal((await catalog.runs.runQueue("c-bus")).runs.length, 1);
 
-  await catalog.bots.writeBot({ id: "b1", type: "remove" });
+  await catalog.applyChanges({ removedProjectIds: ["p-bus"] });
   assert.equal(removedCalls.length, 1);
-  assert.deepEqual(removedCalls[0], {
-    chatCheckpoints: [],
-    managedFolders: [],
-  });
+  assert.deepEqual(removedCalls[0].managedFolders, []);
 });

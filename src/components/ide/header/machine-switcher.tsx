@@ -53,7 +53,7 @@ const ACTIVITY_PRIORITY: Record<Exclude<ActivitySummary, null>, number> = {
 };
 
 /**
- * Top-bar Machine Switcher: scopes Code tabs, Chats and Bots to the active
+ * Top-bar Machine Switcher: scopes Code tabs and Chats to the active
  * machine while surfacing live status and background activity dots for all
  * other machines.
  */

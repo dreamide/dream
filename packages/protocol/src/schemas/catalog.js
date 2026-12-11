@@ -17,7 +17,7 @@ const objects = z.array(/** @type {z.ZodType<object>} */ (plainObject));
 
 /**
  * `kinds`: the Project kinds the client shows (@dream/protocol/project-kinds.js);
- * only those Projects, their chats and Bots are listed. The kinds every
+ * only those Projects and their chats are listed. The kinds every
  * client released before kinds expects when omitted.
  */
 export const catalogListRequestSchema = z

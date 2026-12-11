@@ -60,13 +60,24 @@ export const createHostCatalogLifecycle = (
     return controller;
   };
 
-  const readiness = (hostId: string, loaded: boolean, error: string | null) => {
+  const readiness = (
+    hostId: string,
+    loaded: boolean,
+    error?: string | null,
+  ) => {
     if (hostId === LOCAL_HOST_ID) return;
     set((state) => {
       const host = state.hosts?.[hostId];
       if (!host) return state;
       return {
-        hosts: { ...state.hosts, [hostId]: { ...host, loaded, error } },
+        hosts: {
+          ...state.hosts,
+          [hostId]: {
+            ...host,
+            loaded,
+            ...(error !== undefined ? { error } : {}),
+          },
+        },
       };
     });
   };
@@ -132,12 +143,15 @@ export const createHostCatalogLifecycle = (
       accept(hostId, catalog);
       apply(catalog);
     },
-    /** Transport is going away. Keep saved baselines, but reject old reads. */
+    /**
+     * Transport is going away. Keep saved baselines and any host error
+     * (such as a refusal that triggered suspension), but reject old reads.
+     */
     suspend(hostId: string) {
       suspended.add(hostId);
       connection(hostId).abort();
       pending.delete(hostId);
-      readiness(hostId, false, null);
+      readiness(hostId, false);
     },
     /** A new transport connection may now bring its catalog in. */
     resume(hostId: string) {

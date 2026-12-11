@@ -22,9 +22,7 @@ import { grantRefusal } from "./shared/grant-guard.js";
 // Every optional service present, so every conditional route is registered.
 const services = {
   auth: {},
-  bots: {},
-  botSchedules: {},
-  catalog: { bots: {} },
+  catalog: {},
   delegation: { handle: () => new Response(null) },
   getHostDescriptor: () => ({}),
   getHostInfo: () => ({}),

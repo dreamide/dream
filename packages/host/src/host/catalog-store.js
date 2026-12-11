@@ -24,26 +24,6 @@ import {
 } from "@dream/protocol/project-kinds.js";
 import { readAppTokens } from "./auth/app-token-store.js";
 import { readDeviceSessions } from "./auth/session-store.js";
-import {
-  readBotNotificationSummary,
-  readBotNotifications,
-} from "./bot-notification-store.js";
-import {
-  readBotRuns,
-  readBotSchedule,
-  readBotScheduleSummary,
-  readBotSchedules,
-  readDueBotSchedules,
-  readNextBotScheduleTime,
-  readQueuedBotRuns,
-} from "./bot-schedule-store.js";
-import {
-  readBot,
-  readBotByChat,
-  readBotByProject,
-  readBotChatIds,
-  readBots,
-} from "./bot-store.js";
 import { readDelegatedTasks } from "./delegation-store.js";
 import { readHostSettings } from "./host-settings-store.js";
 import { readProviderSession } from "./provider-session-store.js";
@@ -179,9 +159,7 @@ export function loadCatalog(database) {
     )
     .all()
     .map(catalogChat);
-  // Read with the projects and chats, so a Bot never arrives without its
-  // Project or after it is gone.
-  return { bots: readBots(database), chats, projects };
+  return { chats, projects };
 }
 
 /**
@@ -260,8 +238,8 @@ export function loadChat(database, chatId) {
  * The Managed folders a change set removes with their Projects, with their
  * current paths: a standalone chat Project's when the change removes it
  * together with every chat it has, and the Project of a kind of a client's
- * own whenever it removes it. Rows saved before Bots have a `standalone`
- * record with no kind: they are standalone chats too. Whether a path really
+ * own whenever it removes it. Rows saved without a kind in `standalone` are
+ * standalone chats too. Whether a path really
  * is a folder this Host made is the remover's check (`managed-folders.js`);
  * a Project at a folder the user picked is listed here and left there.
  * @param {import("node:sqlite").DatabaseSync} database
@@ -295,13 +273,10 @@ const purgedManagedFolders = (database, changes) => {
 /**
  * Applies one change set in one transaction. The caller owns the
  * transaction (persisted-state.js runs it).
- * A Bot's Project is the Bot's (host/bot-store.js): a change set from a
- * client keeps the Project where it is and as the Bot's, and never removes
- * it; only `bots: true` (the Bot's own writes) may.
  * @param {import("node:sqlite").DatabaseSync} database
  * @param {CatalogChanges} changes
  * @param {string} now
- * @param {{ bots?: boolean, ownerTokenId?: string | null }} [options]
+ * @param {{ ownerTokenId?: string | null }} [options]
  *   `ownerTokenId`: the App token making this change; the Projects it
  *   creates are recorded as that token's (`ownedProjectIds`).
  * @returns {{
@@ -334,7 +309,7 @@ export function applyCatalogChanges(
   database,
   changes,
   now,
-  { bots: ownBotWrite = false, ownerTokenId = null } = {},
+  { ownerTokenId = null } = {},
 ) {
   const result = {
     appDataRefused: [],
@@ -367,9 +342,6 @@ export function applyCatalogChanges(
   const findByPath = database.prepare(
     "SELECT id FROM projects WHERE normalized_path = ? LIMIT 1",
   );
-  const botProject = database.prepare(
-    "SELECT projects.path, projects.metadata FROM bots JOIN projects ON projects.id = bots.project_id WHERE bots.project_id = ?",
-  );
   const storedProject = database.prepare(
     "SELECT metadata FROM projects WHERE id = ?",
   );
@@ -392,19 +364,10 @@ export function applyCatalogChanges(
     ? changes.projects
     : []) {
     if (!isRecord(project) || typeof project.id !== "string") continue;
-    const owned = ownBotWrite ? null : botProject.get(project.id);
-    const row = projectToCatalogRow(
-      owned
-        ? {
-            ...project,
-            path: owned.path,
-            standalone: parseJson(owned.metadata, {}).standalone ?? null,
-          }
-        : project,
-    );
+    const row = projectToCatalogRow(project);
     if (!row.id.trim() || !row.path) continue;
     // A kind is a kind (@dream/protocol/project-kinds.js); a record with none is a
-    // standalone chat's, as rows saved before Bots are.
+    // standalone chat's.
     const writtenKind = isRecord(row.metadata.standalone)
       ? row.metadata.standalone.kind
       : undefined;
@@ -532,9 +495,7 @@ export function applyCatalogChanges(
   }
 
   // Removing a project removes its chats and transcripts with it.
-  const removedProjectIds = ownBotWrite
-    ? idList(changes.removedProjectIds)
-    : idList(changes.removedProjectIds).filter((id) => !botProject.get(id));
+  const removedProjectIds = idList(changes.removedProjectIds);
   if (removedProjectIds.length > 0) {
     // Their chats' checkpoints, as for chats removed by id.
     result.removedChatCheckpoints.push(
@@ -963,21 +924,6 @@ export const CATALOG_READ_WORKER = new URL(
  * @type {Record<string, (database: import("node:sqlite").DatabaseSync, payload: any) => unknown>}
  */
 export const catalogReads = {
-  bots: (database) => readBots(database),
-  bot: readBot,
-  "bot-chat-ids": readBotChatIds,
-  "bot-by-project": readBotByProject,
-  "bot-by-chat": readBotByChat,
-  "bot-schedules": readBotSchedules,
-  "bot-schedule": readBotSchedule,
-  "due-bot-schedules": readDueBotSchedules,
-  "next-bot-schedule-time": (database) => readNextBotScheduleTime(database),
-  "bot-schedule-summary": (database) => readBotScheduleSummary(database),
-  "queued-bot-runs": (database) => readQueuedBotRuns(database),
-  "bot-runs": readBotRuns,
-  "bot-notifications": readBotNotifications,
-  "bot-notification-summary": (database) =>
-    readBotNotificationSummary(database),
   "chat-ids": (database) => loadChatIds(database),
   "device-sessions": (database) => readDeviceSessions(database),
   "app-tokens": (database) => readAppTokens(database),

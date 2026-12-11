@@ -16,14 +16,12 @@ import {
   setBrowserToolRelay,
 } from "../api/browser-bridge.js";
 import { stopAntigravityAcpClient } from "../api/chat/antigravity-acp-client.js";
-import { createBotTools } from "../api/chat/bot-tools.js";
 import { stopCodexAppServer } from "../api/chat/codex-app-server-client.js";
 import { createDelegationService } from "../api/chat/delegation.js";
 import { createRunConfig } from "../api/chat/run-config.js";
 import { createRunScheduler } from "../api/chat/run-scheduler.js";
 import { createTurnRegistry } from "../api/chat/turn-registry.js";
 import { executeChatRequest } from "../api/chat-routes.js";
-import { deleteChatCheckpoints } from "../api/checkpoints/service.js";
 import { createHostSocket } from "../api/host-socket/host-socket.js";
 import { getProvider } from "../api/providers/registry.js";
 import { startRemoteApiServer } from "../api/remote-app.js";
@@ -39,8 +37,6 @@ import { acquireStateLock } from "../storage/state-lock.js";
 import { detectAvailableTerminalShells } from "../terminal-shells.js";
 import { grantOf } from "./auth/grants.js";
 import { createHostAuth } from "./auth/host-auth.js";
-import { createBotScheduler } from "./bot-scheduler.js";
-import { createBotService } from "./bots.js";
 import { createHostCatalog } from "./catalog.js";
 import {
   createCatalogReadPool,
@@ -203,7 +199,6 @@ export function createHost({
   const catalog = createHostCatalog({
     bus,
     getAwaitingApprovalChatIds: awaitingApprovalChatIds,
-    getBusyChatIds: turns.runningChatIds,
     getRunningChatIds: turns.streamingChatIds,
     onChatsRemoved: ({ chatCheckpoints = [], managedFolders = [] } = {}) => {
       void sweepChatAttachments(catalog);
@@ -245,14 +240,7 @@ export function createHost({
     onSubmitted: housekeeping.submitted,
     prepare: runConfig.resolve,
   });
-  const bots = createBotService({ catalog, turns });
-  const botSchedules = createBotScheduler({
-    catalog,
-    deleteCheckpoints: deleteChatCheckpoints,
-    runs: scheduler,
-  });
   const delegation = createDelegationService({
-    botTools: createBotTools({ catalog, schedules: botSchedules }),
     catalog,
     scheduler,
   });
@@ -376,8 +364,6 @@ export function createHost({
     signHostProof,
     activity,
     auth,
-    bots,
-    botSchedules,
     onShutdownRequest,
     remoteAccess,
     catalog,
@@ -405,8 +391,8 @@ export function createHost({
 
     /**
      * Whether anything is going on: a client on the host socket, a live
-     * terminal, a running turn, a Bot schedule that will run, or (with
-     * `trackActivity`) a request still being answered.
+     * terminal, a running turn, or (with `trackActivity`) a request still
+     * being answered.
      */
     isBusy: () =>
       // Remote access on: paired devices may arrive at any time.
@@ -414,7 +400,6 @@ export function createHost({
       hostSocket.getClientCount() > 0 ||
       processSessions.hasActiveSessions() ||
       turns.runningChatIds().length > 0 ||
-      botSchedules.hasUpcoming() ||
       requestsInFlight > 0,
 
     /**
@@ -431,11 +416,6 @@ export function createHost({
       // with it.
       await catalog.loadIndex();
       await scheduler.initialize();
-      // Bot schedules run from here on, and their runs queued before a stop
-      // go on.
-      await botSchedules.start().catch((error) => {
-        console.warn("Unable to start the bot scheduler.", error);
-      });
       // Removals a previous run could not finish.
       void sweepChatAttachments(catalog);
       void sweepManagedFolders(catalog);
@@ -469,7 +449,6 @@ export function createHost({
     async close() {
       stopApprovalEvents();
       stopSkillWatchers();
-      botSchedules.close();
       await scheduler.close();
       // Codex and Antigravity turns run through one shared server per host.
       await stopCodexAppServer().catch((error) =>

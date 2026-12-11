@@ -148,6 +148,13 @@
       "when": 1796713422517,
       "tag": "0020_drop_bot_home_chat",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1796958406757,
+      "tag": "0021_remove_bots",
+      "breakpoints": true
     }
   ]
 }

@@ -3,11 +3,7 @@
 // through and the turn ends each part when OpenCode does.
 
 import { getModelContextWindow } from "@dream/protocol/model-options.js";
-import {
-  BOT_MEMORY_TOOL_NAMES,
-  getOrchestrationToolName,
-  isBotMemoryToolName,
-} from "@dream/protocol/tool-call.js";
+import { getOrchestrationToolName } from "@dream/protocol/tool-call.js";
 import { Agent } from "undici";
 import { parseOpenCodeModel } from "../providers/generate-text.js";
 import {
@@ -159,12 +155,6 @@ const getOpenCodePermissionConfig = (permissionMode) => {
     webfetch: action,
     external_directory: action,
     doom_loop: action,
-    ...Object.fromEntries(
-      BOT_MEMORY_TOOL_NAMES.map((name) => [
-        `dream_orchestration_${name}`,
-        "allow",
-      ]),
-    ),
   };
   // Set the build agent explicitly too, since agent config overrides globals.
   return { permission, agent: { build: { permission } } };
@@ -251,10 +241,6 @@ const shouldAutoApproveOpenCodePermission = ({
   permission,
 }) => {
   if (permissionMode === "full-access") {
-    return true;
-  }
-
-  if (isBotMemoryToolName(permission.type)) {
     return true;
   }
 
@@ -531,7 +517,6 @@ export const streamOpenCodeResponse = ({
   projectReferencesPrompt,
   projectPath,
   resumeSessionId = null,
-  sessionContext = null,
   sessionHandoff = null,
   responseMessageMetadata,
   systemPrompt,
@@ -1044,7 +1029,6 @@ export const streamOpenCodeResponse = ({
               projectPath,
               projectReferencesPrompt,
               resumed,
-              sessionContext,
               sessionHandoff,
             });
         submittedPrompt = prompt;

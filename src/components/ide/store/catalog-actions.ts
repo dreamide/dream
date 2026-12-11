@@ -15,7 +15,6 @@
 
 import type { AgentTurnEnding } from "@dream/protocol/agent-turn-contract.js";
 import { LOCAL_HOST_ID } from "@/lib/host-routing";
-import { botStore } from "../bots/bot-store";
 import { chatTurnOutcomes } from "../chat-turn-outcome";
 import { catalogBaselines } from "./catalog-baselines";
 import { createHostCatalogLifecycle } from "./host-catalog-lifecycle";
@@ -102,14 +101,12 @@ export const createCatalogActions = (
     });
   };
 
-  // What a listing says is going on now: the chats that run or wait, and
-  // the Host's Bots.
+  // What a listing says is going on now: the chats that run or wait.
   const setRunning = (
     hostId: string,
-    catalog: Parameters<typeof replaceHostActivity>[2] & { bots?: unknown },
+    catalog: Parameters<typeof replaceHostActivity>[2],
   ) => {
     set((state) => replaceHostActivity(state, hostId, catalog));
-    botStore.replaceHost(hostId, catalog.bots);
   };
 
   /**

@@ -8,7 +8,7 @@
 // Pure (no Node built-ins): the renderer checks a host descriptor against it
 // too, through @dream/protocol/host-verification.js.
 
-export const HOST_PROTOCOL_VERSION = 3;
+export const HOST_PROTOCOL_VERSION = 4;
 
 /**
  * `host-socket`: the multiplexed host socket.
@@ -36,4 +36,4 @@ export const HOST_CAPABILITIES = Object.freeze([
 ]);
 
 /** The host protocol versions this app can talk to, as a client. */
-export const SUPPORTED_HOST_PROTOCOLS = Object.freeze({ min: 1, max: 3 });
+export const SUPPORTED_HOST_PROTOCOLS = Object.freeze({ min: 1, max: 4 });

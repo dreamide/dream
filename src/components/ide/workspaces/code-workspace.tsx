@@ -2,14 +2,12 @@ import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import type { BrowserTabState, GitPanelTab, ProjectConfig } from "@/types/ide";
-import { useBotOfProject, useBotUnread } from "../bots/bot-store";
 import { chatsActivityOf, selectChatActivity } from "../chat-activity";
 import { useChatTurnOutcomes } from "../chat-turn-outcome";
 import { areProjectsEqualExceptLastUsedAt } from "../ide-state";
 import { useIdeStore } from "../ide-store";
 import type { RightPanelView } from "../ide-types";
 import {
-  isBotProject,
   isOrdinaryProject,
   isStandaloneChatProject,
   rightPanelViewFor,
@@ -70,22 +68,14 @@ const useChatFolderHasFiles = (project: ProjectConfig, read: boolean) => {
  * A Project's workspace: its chat between the side nav and the right rail.
  * A standalone chat renders the Chats view's middle instead: no side nav
  * (the shell's Chats sidebar stands in for it) and no Git, and the right
- * rail only once there is something to show in it. A Bot renders the Bots
- * view's middle: its side nav and history for its chats, the Bot's header
- * above its chat, and a right rail with its profile instead of the
- * Project's files, terminal, Git and stash.
+ * rail only once there is something to show in it.
  */
 const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
   const projectId = project.id;
   const standalone = project.standalone !== null;
   const standaloneChat = isStandaloneChatProject(project);
-  const botProject = isBotProject(project);
   // The shell's Chats sidebar stands in for a chat's side nav and history.
-  // A Bot's chats are its Project's, in its side nav's history as any
-  // Project's are; the Bots sidebar lists the Bots themselves.
   const ownSidebar = !standaloneChat;
-  const bot = useBotOfProject(botProject ? projectId : null);
-  const botUnread = useBotUnread(bot?.hostId ?? "", bot?.id ?? "");
 
   // ── Store selectors ─────────────────────────────────────────────────
   const projectUi = useIdeStore(
@@ -96,8 +86,8 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
   const activeChatId = projectUi.activeChatId;
   const openChatIds = projectUi.openChatIds;
   const chatColumnWidths = projectUi.chatColumnWidths;
-  // Chats side by side are a Code view Project's; the Chats and Bots views
-  // show one chat at a time.
+  // Chats side by side are a Code view Project's; the Chats view shows one
+  // chat at a time.
   const multiChatAvailable = isOrdinaryProject(project);
   const multiChat = multiChatAvailable && projectUi.multiChat;
   const chats = useIdeStore(
@@ -106,8 +96,8 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
   const historyHasUnseenChats = useChatTurnOutcomes((s) =>
     chats.some((chat) => chat.deletedAt === null && Boolean(s.unread[chat.id])),
   );
-  // A chat off screen, such as a Bot's scheduled run, shows its own spinner
-  // only in the history; the history's button says one is going.
+  // A chat off screen shows its own spinner only in the history; the
+  // history's button says one is going.
   const historyActivity = useIdeStore((s) =>
     chatsActivityOf(
       selectChatActivity(s),
@@ -196,7 +186,6 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
     hasProjectTerminalSessions ||
     browserTabs.some((tab) => Boolean(tab.url)) ||
     stashAvailable;
-  // A Bot's panel opens from its header.
   const showRightRail = rightVisible || rightRailHasContent;
   // Files open in a chat only once its folder has one.
   const filesAvailable = !standaloneChat || chatFolderHasFiles;
@@ -405,7 +394,6 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
       return;
     }
     // Alone, a new standalone chat gets a folder of its own, never this one's.
-    // A Bot's new chat stays in its home, where its memory is.
     if (standaloneChat) {
       void startStandaloneChat(projectHostId);
       return;
@@ -585,27 +573,21 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
     active && multiChatAvailable,
   );
   useShortcut("toggleSidePanel", handleToggleRightPanel, active);
-  // A Bot's folder is its own: its terminal, files, browser and stash are
-  // not the user's to open.
-  useShortcut("toggleTerminal", handleOpenTerminal, active && !botProject);
+  useShortcut("toggleTerminal", handleOpenTerminal, active);
   useShortcut(
     "showFiles",
     () => handleSelectRightPanelView("explorer"),
-    active && filesAvailable && !botProject,
+    active && filesAvailable,
   );
   useShortcut("showChanges", handleShowChanges, active && !standalone);
-  useShortcut("showBrowser", handleShowBrowser, active && !botProject);
+  useShortcut("showBrowser", handleShowBrowser, active);
   useShortcut("showGit", handleShowGit, active && !standalone);
   useShortcut("showPullRequests", handleShowPullRequest, active && !standalone);
-  useShortcut(
-    "showStash",
-    () => handleSelectRightPanelView("stash"),
-    active && !botProject,
-  );
+  useShortcut("showStash", () => handleSelectRightPanelView("stash"), active);
   useShortcut(
     "findInFiles",
     () => useIdeStore.getState().openProjectFileSearch(projectId),
-    active && filesAvailable && !botProject,
+    active && filesAvailable,
   );
 
   useEffect(() => {
@@ -786,7 +768,6 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
       {showRightRail ? (
         <WorkspaceRightRail
           active={active}
-          botUnread={botProject ? botUnread > 0 : null}
           browserHiddenWithActiveTab={browserHiddenWithActiveTab}
           onOpenTerminal={handleOpenTerminal}
           onSelectRightPanelView={handleSelectRightPanelView}

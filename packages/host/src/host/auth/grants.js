@@ -15,10 +15,13 @@
 // run starts still runs as the Host's OS user, which the ceiling bounds.
 // Pure: no Node built-ins.
 import { hasScope } from "@dream/protocol/scopes.js";
-import { BOT_PERMISSION_LIMITS } from "../bot-permissions.js";
 
 /** The permission modes, from least to most. */
-export const PERMISSION_MODES = BOT_PERMISSION_LIMITS;
+export const PERMISSION_MODES = Object.freeze([
+  "ask",
+  "auto-accept-edits",
+  "full-access",
+]);
 
 /** What a new App token gets unless told otherwise. */
 export const DEFAULT_APP_GRANT = Object.freeze({

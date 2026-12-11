@@ -18,7 +18,9 @@ import type { AiProvider } from "@/types/ide";
 export type ProviderPresentation = {
   /** Its name in model pickers, the usage popover and its settings card. */
   label: string;
-  /** Its agent CLI, under the name on its settings card and in Skills. */
+  /** Its agent name, used in the Skills tabs. */
+  agentLabel: string;
+  /** Its agent CLI, under the name on its settings card and in CLI upgrade toasts. */
   runtimeLabel: string;
   /** Its mark, drawn in `currentColor` unless the logo has its own colors. */
   Icon: ComponentType<ComponentProps<"svg">>;
@@ -37,6 +39,7 @@ export type ProviderPresentation = {
 export const PROVIDER_PRESENTATION: Record<AiProvider, ProviderPresentation> = {
   openai: {
     label: "OpenAI",
+    agentLabel: "Codex",
     runtimeLabel: "Codex CLI",
     Icon: OpenAiIcon,
     cardMark: { logoSrc: openAiLogo },
@@ -44,6 +47,7 @@ export const PROVIDER_PRESENTATION: Record<AiProvider, ProviderPresentation> = {
   },
   anthropic: {
     label: "Anthropic",
+    agentLabel: "Claude Code",
     runtimeLabel: "Claude Code CLI",
     Icon: AnthropicIcon,
     cardMark: { logoSrc: anthropicLogo },
@@ -51,6 +55,7 @@ export const PROVIDER_PRESENTATION: Record<AiProvider, ProviderPresentation> = {
   },
   opencode: {
     label: "OpenCode",
+    agentLabel: "OpenCode",
     runtimeLabel: "OpenCode CLI",
     Icon: OpenCodeIcon,
     cardMark: { logoSrc: openCodeLogo },
@@ -58,6 +63,7 @@ export const PROVIDER_PRESENTATION: Record<AiProvider, ProviderPresentation> = {
   },
   grok: {
     label: "Grok Build",
+    agentLabel: "Grok Build",
     runtimeLabel: "Grok Build CLI",
     Icon: GrokIcon,
     cardMark: { iconClassName: "size-4 text-foreground" },
@@ -65,6 +71,7 @@ export const PROVIDER_PRESENTATION: Record<AiProvider, ProviderPresentation> = {
   },
   antigravity: {
     label: "Antigravity",
+    agentLabel: "Antigravity",
     runtimeLabel: "Antigravity CLI",
     Icon: AntigravityIcon,
     // The logo keeps its own colors.

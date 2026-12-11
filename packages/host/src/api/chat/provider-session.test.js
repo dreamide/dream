@@ -247,7 +247,10 @@ describe("resuming a saved session", () => {
   test("a provider whose tools are fixed at session start resumes only a session with this turn's tools", async () => {
     const messages = [...prefix, message("3", "user", "next")];
     const ordinary = orchestrationToolSet(DELEGATION_TOOL_NAMES);
-    const bot = orchestrationToolSet([...DELEGATION_TOOL_NAMES, "recent_runs"]);
+    const extended = orchestrationToolSet([
+      ...DELEGATION_TOOL_NAMES,
+      "extra_tool",
+    ]);
     const resumes = async (id, session, toolSet = ordinary) =>
       (
         await start({
@@ -267,17 +270,17 @@ describe("resuming a saved session", () => {
       orchestrationToolsVersion: ORCHESTRATION_TOOLS_VERSION,
     });
     assert.equal(await resumes("openai", versionOnly), "native");
-    assert.equal(await resumes("openai", versionOnly, bot), null);
-    // A Bot's set and an ordinary one are not each other's.
-    const botSession = savedSession({
-      orchestrationToolSet: bot,
+    assert.equal(await resumes("openai", versionOnly, extended), null);
+    // Two different tool sets cannot resume each other's session.
+    const extendedSession = savedSession({
+      orchestrationToolSet: extended,
       orchestrationToolsVersion: ORCHESTRATION_TOOLS_VERSION,
     });
-    assert.equal(await resumes("openai", botSession, bot), "native");
-    assert.equal(await resumes("openai", botSession), null);
+    assert.equal(await resumes("openai", extendedSession, extended), "native");
+    assert.equal(await resumes("openai", extendedSession), null);
     // A turn without tools neither resumes a session with them, nor the
     // other way round; two without tools do.
-    assert.equal(await resumes("openai", botSession, null), null);
+    assert.equal(await resumes("openai", extendedSession, null), null);
     assert.equal(await resumes("openai", versionOnly, null), null);
     assert.equal(await resumes("openai", savedSession(), null), "native");
     assert.equal(await resumes("anthropic", savedSession()), "native");
@@ -473,104 +476,5 @@ describe("keeping the session a turn reported", () => {
     assert.equal(session.resumeSessionId, null);
     assert.deepEqual(session.started({ resumed: false }), {});
     await session.record(answer);
-  });
-});
-
-describe("the Bot context a session holds", () => {
-  const messages = [...prefix, message("3", "user", "next")];
-  const answer = (metadata) =>
-    message("4", "assistant", "ok", {
-      metadata: {
-        remoteConversationId: "native",
-        remoteConversationModel: "m",
-        remoteConversationProjectPath: "/work",
-        ...metadata,
-      },
-    });
-  const held = (catalog) => catalog.saved.at(-1).session.botContextFingerprint;
-
-  const context = (fingerprint) => ({
-    fingerprint,
-    text: `ctx ${fingerprint}`,
-  });
-  const holding = (fingerprint) =>
-    createCatalog({
-      session: savedSession({ botContextFingerprint: fingerprint }),
-    });
-
-  test("a resumed session that holds this context is not given it again, and keeps it", async () => {
-    const catalog = holding("same");
-    const session = await start({ catalog, messages });
-    assert.deepEqual(session.offerBotContext(context("same")), {
-      onResume: false,
-      text: "ctx same",
-    });
-    await session.record(
-      answer({
-        contextTransfer: session.started({ resumed: true }).contextTransfer,
-      }),
-    );
-    assert.equal(held(catalog), "same");
-  });
-
-  test("a resumed session that holds another version is given this one", async () => {
-    const catalog = holding("old");
-    const session = await start({ catalog, messages });
-    assert.equal(session.offerBotContext(context("new")).onResume, true);
-    await session.record(
-      answer({
-        contextTransfer: session.started({ resumed: true }).contextTransfer,
-      }),
-    );
-    assert.equal(held(catalog), "new");
-  });
-
-  test("a scheduled run gives it even to a session that holds it", async () => {
-    const session = await start({ catalog: holding("same"), messages });
-    assert.equal(
-      session.offerBotContext(context("same"), { always: true }).onResume,
-      true,
-    );
-  });
-
-  test("a resume that fell back to a fresh session was given it by the Turn prompt", async () => {
-    const catalog = holding("same");
-    const session = await start({ catalog, messages });
-    session.offerBotContext(context("same"));
-    await session.record(
-      answer({
-        contextTransfer: session.started({ resumed: false }).contextTransfer,
-      }),
-    );
-    assert.equal(held(catalog), "same");
-  });
-
-  test("a resume that came back as another session, not given it, holds none", async () => {
-    const catalog = holding("same");
-    const session = await start({ catalog, messages });
-    session.offerBotContext(context("same"));
-    await session.record(
-      answer({
-        contextTransfer: session.started({ resumed: true }).contextTransfer,
-        remoteConversationId: "other",
-      }),
-    );
-    assert.equal(held(catalog), undefined);
-  });
-
-  test("a fresh session is always given it", async () => {
-    const session = await start({ messages: [message("1", "user", "hi")] });
-    assert.equal(session.offerBotContext(context("a")).onResume, true);
-  });
-
-  test("a turn offered none records none", async () => {
-    const catalog = holding("old");
-    const session = await start({ catalog, messages });
-    await session.record(
-      answer({
-        contextTransfer: session.started({ resumed: true }).contextTransfer,
-      }),
-    );
-    assert.equal(held(catalog), undefined);
   });
 });

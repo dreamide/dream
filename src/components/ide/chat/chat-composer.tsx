@@ -324,8 +324,6 @@ export interface ChatComposerProps {
   /** The draft being written: the caller's, so it outlives this composer. */
   draft: ComposerDraft;
   permissionMode: ChatPermissionMode;
-  /** A Bot's chat: the most its permission may be. */
-  permissionLimit?: ChatPermissionMode;
   projectPath: string;
   sparklesPalette: SparklesPaletteName;
   status: ChatStatus;
@@ -368,7 +366,6 @@ export const ChatComposer = ({
   promptInputDomId,
   draft: value,
   permissionMode,
-  permissionLimit,
   projectPath,
   sparklesPalette,
   status,
@@ -930,7 +927,6 @@ export const ChatComposer = ({
                 ) : null}
 
                 <PermissionSelector
-                  limit={permissionLimit}
                   value={permissionMode}
                   onChange={onPermissionModeChange}
                 />

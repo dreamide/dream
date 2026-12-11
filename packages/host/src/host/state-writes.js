@@ -12,9 +12,6 @@ import { getPersistedStateDatabase } from "../persisted-state.js";
 import { runStateWrite as runWrite } from "../storage/state-writes.js";
 import { writeAppToken } from "./auth/app-token-store.js";
 import { writeDeviceSession } from "./auth/session-store.js";
-import { writeBotNotifications } from "./bot-notification-store.js";
-import { writeBotRuns, writeBotSchedules } from "./bot-schedule-store.js";
-import { writeBots } from "./bot-store.js";
 import {
   applyCatalogChanges,
   loadChatMessages,
@@ -113,13 +110,6 @@ export const stateWrites = {
   "hub-run": { run: startHubRun },
   /** A chat's generated title, or its last turn's end (hub-store.js). */
   "chat-housekeeping": { run: writeChatHousekeeping },
-  /** A Bot's record, with its Project and initial chat (bot-store.js). */
-  bots: { run: writeBots },
-  /** A Bot schedule, or one firing of it (bot-schedule-store.js). */
-  "bot-schedules": { run: writeBotSchedules },
-  "bot-runs": { run: writeBotRuns },
-  /** What a Bot told its user, read or shown (bot-notification-store.js). */
-  "bot-notifications": { run: writeBotNotifications },
   /** Host settings and MCP server definitions (host-settings-store.js). */
   "host-settings": { run: writeHostSettings },
   /** A chat's provider session (provider-session-store.js). */
