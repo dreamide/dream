@@ -830,6 +830,7 @@ export const SettingsWorkspace = () => {
                             setTheme(value);
                           }
                         }}
+                        size="sm"
                         value={[themeMounted ? (theme ?? "dark") : "dark"]}
                       >
                         <ToggleGroupItem value="system">

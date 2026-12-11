@@ -105,7 +105,6 @@ export function ConnectionsSettingsSection() {
           onClick={() => setSshForm({})}
           size="sm"
           type="button"
-          variant="outline"
         >
           <Plus className="size-4" />
           {sshT("add")}
