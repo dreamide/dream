@@ -50,6 +50,7 @@ import {
   useStartStandaloneChat,
 } from "../standalone-chats";
 import { SIDEBAR_COLUMN_CLASS_NAME } from "../workspace/constants";
+import { SettingsButton } from "../workspace/settings-button";
 import { ConvertChatDialog } from "./convert-chat-dialog";
 
 export interface ChatsSidebarProps {
@@ -395,6 +396,7 @@ const ChatsSidebarImpl = ({ project, shown }: ChatsSidebarProps) => {
           />
         </div>
       </ScrollArea>
+      <SettingsButton className="m-2 self-start" />
 
       {menuTarget && menuChat ? (
         <DropdownMenu

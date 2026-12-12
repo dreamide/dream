@@ -439,10 +439,7 @@ export const createDesktopHandlers = ({
       if (!relay) throw new Error("Dream Relay is unavailable.");
       const data = fields(payload);
       return relay.enableThisMachine({
-        name:
-          typeof data.name === "string" && data.name.trim()
-            ? data.name.trim()
-            : desktopDeviceName(hostname()),
+        name: typeof data.name === "string" ? data.name.trim() : "",
       });
     },
     relayDisableThisMachine: () => {

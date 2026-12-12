@@ -1,4 +1,4 @@
-import { Search, Settings } from "lucide-react";
+import { Search } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -22,25 +22,16 @@ export const IdeHeader = ({
    */
   sidebarWidthPx: number | null;
 }) => {
-  const t = useTranslations("common");
   const workspaceT = useTranslations("workspace");
   const openChatSearch = useChatSearchStore((s) => s.setOpen);
   const appReady = useIdeStore((s) => s.appReady);
   const isMacOs = useIdeStore((s) => s.isMacOs);
   const isElectron = useIdeStore((s) => s.isElectron);
-  const setSettingsOpen = useIdeStore((s) => s.setSettingsOpen);
-  const setSettingsSection = useIdeStore((s) => s.setSettingsSection);
 
   const searchChatsTitle = useShortcutTitle(
     "searchChats",
     workspaceT("searchChats"),
   );
-  const settingsTitle = useShortcutTitle("openSettings", t("settings"));
-
-  const openSettings = () => {
-    setSettingsSection("appearance");
-    setSettingsOpen(true);
-  };
 
   return (
     <header
@@ -83,24 +74,13 @@ export const IdeHeader = ({
 
         <Button
           aria-label={workspaceT("searchChats")}
-          className="size-8 text-muted-foreground hover:text-foreground [-webkit-app-region:no-drag]"
+          className="mr-2 size-8 text-muted-foreground hover:text-foreground [-webkit-app-region:no-drag]"
           onClick={() => openChatSearch(true)}
           size="icon"
           title={searchChatsTitle}
           variant="ghost"
         >
           <Search className="size-4" />
-        </Button>
-
-        <Button
-          aria-label={t("settings")}
-          className="mr-2 size-8 text-muted-foreground hover:text-foreground [-webkit-app-region:no-drag]"
-          onClick={openSettings}
-          size="icon"
-          title={settingsTitle}
-          variant="ghost"
-        >
-          <Settings className="size-4" />
         </Button>
 
         {!isMacOs && isElectron && appReady ? <WindowControls /> : null}

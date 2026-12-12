@@ -6,10 +6,12 @@ import { StatusDot } from "@/components/ui/status-dot";
 import type { ChatsActivity } from "../chat-activity";
 import { useShortcutTitle } from "../shortcuts/shortcut-keys";
 import { WorkspaceNavButton } from "./nav-button";
+import { SettingsButton } from "./settings-button";
 
 export const WorkspaceNavRail = ({ children }: PropsWithChildren) => (
   <aside className="flex w-12 shrink-0 flex-col items-center py-2">
     <div className="flex flex-col items-center gap-1">{children}</div>
+    <SettingsButton className="mt-auto" />
   </aside>
 );
 

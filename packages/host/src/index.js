@@ -58,6 +58,7 @@ export { hostOptionFlags } from "./host/options.js";
 export {
   disableLocalHostRelay,
   enableLocalHostRelay,
+  readLocalHostInfo,
 } from "./host/relay-control.js";
 export {
   getHostHome,

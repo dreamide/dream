@@ -176,7 +176,7 @@ export async function registerHostWithRelay({
  *     publicKey: string,
  *     fingerprint: string,
  *     version: string | null,
- *   }) => Promise<{ relayUrl: string, machineToken: string }>,
+ *   }) => Promise<{ relayUrl: string, machineToken: string, machine?: { name: string } }>,
  *   fetchImpl?: typeof fetch,
  * }} options
  */
@@ -206,7 +206,7 @@ export async function enableLocalHostRelay({
       mode: "relay",
       relayUrl: registered.relayUrl,
       machineToken: registered.machineToken,
-      machineName,
+      machineName: registered.machine?.name ?? machineName,
     },
     timeoutMs: 180_000,
     fetchImpl,

@@ -14,6 +14,7 @@ import {
   disableLocalHostRelay,
   enableLocalHostRelay,
   HOST_VERSION,
+  readLocalHostInfo,
   resolveStateDatabasePath,
   setBrowserBridge,
 } from "@dream/host";
@@ -54,6 +55,7 @@ import { createRelayConfig } from "./connections/relay-config.js";
 import { createRelayRoutes } from "./connections/relay-route.js";
 import {
   createDesktopHandlers,
+  desktopDeviceName,
   isHttpUrl,
   registerDesktopHandlers,
 } from "./desktop-handlers.js";
@@ -269,6 +271,32 @@ const relayConfig = createRelayConfig({
   legacyAccountFile: `${WORKSPACE_DATABASE_PATH}.relay-account.json`,
   safeStorage,
 });
+
+const defaultRelayName = () => {
+  const host = os.hostname().trim().split(".")[0] || "Computer";
+  return isDevelopment ? `${host.slice(0, 74)} (Dev)` : host.slice(0, 80);
+};
+
+// The relay owns custom labels, including edits made on another desktop.
+const localRelayMachine = async (machineId, publicKey) => {
+  const { machines, relayUrl } = await relayConfig.listMachines();
+  if (relayConfig.getConfig().relayUrl !== relayUrl) {
+    throw new Error("Dream Relay changed while looking up this machine.");
+  }
+  return machines.find((m) => m.id === machineId && m.publicKey === publicKey);
+};
+
+const upgradeRelayName = async (server) => {
+  if (!relayConfig.getConfig().configured) return;
+  const info = await readLocalHostInfo({
+    port: server.getApiServerPort(),
+    token: server.getApiSessionToken(),
+  });
+  const machine = await localRelayMachine(info.hostId, info.publicKey);
+  if (machine?.name === desktopDeviceName(os.hostname())) {
+    await relayConfig.renameMachine(info.hostId, defaultRelayName());
+  }
+};
 
 const relayRoutes = createRelayRoutes({
   getCredentials: () => relayConfig.getCredentials(),
@@ -703,8 +731,21 @@ const desktop = createDesktopHandlers({
       return enableLocalHostRelay({
         port: server.getApiServerPort(),
         token: server.getApiSessionToken(),
-        name,
-        register: (info) => relayConfig.registerMachine(info),
+        name: name || defaultRelayName(),
+        register: async (info) => {
+          if (name) return relayConfig.registerMachine(info);
+          const existing = await localRelayMachine(
+            info.machineId,
+            info.publicKey,
+          );
+          if (existing && existing.name !== desktopDeviceName(os.hostname())) {
+            return relayConfig.registerMachine({
+              ...info,
+              name: existing.name,
+            });
+          }
+          return relayConfig.registerMachine(info);
+        },
       });
     },
     disableThisMachine: async () => {
@@ -803,6 +844,9 @@ app
     // A host that could not start, nor fall back to this process, still
     // ends the launch (below), now with the window already shown.
     await hostListening;
+    void upgradeRelayName(rendererServerManager).catch((error) =>
+      console.warn("Could not update the relay machine name:", error.message),
+    );
   })
   .catch((error) => {
     console.error("Desktop startup failed:", error);

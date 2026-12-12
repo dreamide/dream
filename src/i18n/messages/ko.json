@@ -1289,6 +1289,8 @@
     "relayE2eeHint": "End-to-end encrypted. No tunnels, open ports, or pairing codes.",
     "relayThisComputerHint": "Keep this computer reachable through your relay from a browser or other desktops.",
     "openOnWeb": "Open on web",
+    "renameMachine": "{name} 이름 변경",
+    "renameMachineHint": "이 릴레이에 연결된 모든 사용자에게 새 이름이 표시됩니다.",
     "yourMachines": "Other hosts on this relay",
     "yourMachinesHint": "Other computers and servers connected to this relay appear here automatically.",
     "noOtherMachines": "No other hosts connected to this relay yet.",

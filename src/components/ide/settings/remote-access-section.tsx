@@ -136,6 +136,7 @@ export const RemoteAccessSection = () => {
   const connectHost = useIdeStore((s) => s.connectHost);
   const disconnectHost = useIdeStore((s) => s.disconnectHost);
   const upsertRelayHost = useIdeStore((s) => s.upsertRelayHost);
+  const renameHostConnection = useIdeStore((s) => s.renameHostConnection);
   const removeRelayHost = useIdeStore((s) => s.removeRelayHost);
   const setActiveHostId = useIdeStore((s) => s.setActiveHostId);
   const setSettingsOpen = useIdeStore((s) => s.setSettingsOpen);
@@ -148,6 +149,8 @@ export const RemoteAccessSection = () => {
   const [refreshError, setRefreshError] = useState<string | null>(null);
   const [connectOpen, setConnectOpen] = useState(false);
   const [copiedUrl, setCopiedUrl] = useState(false);
+  const [editing, setEditing] = useState<RelayMachineInfo | null>(null);
+  const [draftName, setDraftName] = useState("");
   const [pendingDelete, setPendingDelete] = useState<RelayMachineInfo | null>(
     null,
   );
@@ -201,7 +204,53 @@ export const RemoteAccessSection = () => {
   const localMachineId = status?.machineId ?? null;
   const displayedError = actionError ?? refreshError;
 
+  const localMachine = machines.find((m) => m.id === localMachineId);
   const otherMachines = machines.filter((m) => m.id !== localMachineId);
+
+  const renameButton = (machine: RelayMachineInfo) => (
+    <Button
+      aria-label={t("renameMachine", { name: machine.name })}
+      disabled={busy}
+      onClick={() => {
+        setActionError(null);
+        setDraftName(machine.name);
+        setEditing(machine);
+      }}
+      size="icon-sm"
+      title={t("renameMachine", { name: machine.name })}
+      type="button"
+      variant="ghost"
+    >
+      <Pencil className="size-3.5" />
+    </Button>
+  );
+
+  const saveName = (event: FormEvent) => {
+    event.preventDefault();
+    const name = draftName.trim();
+    const desktop = getDesktopApi();
+    if (!editing || !name || busy || !desktop?.relayRenameMachine) return;
+    const target = editing;
+    const rename = desktop.relayRenameMachine;
+    void run(async () => {
+      const updated = await rename(target.id, name);
+      setMachines((current) =>
+        current.map((m) => (m.id === updated.id ? updated : m)),
+      );
+      setEditing(null);
+      const saved = hostConnections.find((connection) =>
+        connection.routes.some(
+          (route) =>
+            route.kind === "relay" &&
+            route.machineId === target.id &&
+            route.relayUrl === config?.relayUrl,
+        ),
+      );
+      if (saved && saved.label === target.name) {
+        renameHostConnection(saved.id, updated.name);
+      }
+    });
+  };
 
   const connectRelayMachine = async (machine: RelayMachineInfo) => {
     if (!config?.relayUrl) return;
@@ -334,6 +383,12 @@ export const RemoteAccessSection = () => {
                     </Badge>
                   )}
                 </div>
+                {localMachine && (
+                  <div className="flex items-center gap-1 text-sm">
+                    <span className="truncate">{localMachine.name}</span>
+                    {renameButton(localMachine)}
+                  </div>
+                )}
                 <p className="mt-0.5 text-muted-foreground text-xs">
                   {t("relayThisComputerHint")}
                 </p>
@@ -490,6 +545,7 @@ export const RemoteAccessSection = () => {
                             ? sshT("disconnect")
                             : sshT("connect")}
                       </Button>
+                      {renameButton(machine)}
                       <Button
                         aria-label={sshT("remove")}
                         disabled={busy}
@@ -510,7 +566,7 @@ export const RemoteAccessSection = () => {
         </>
       )}
 
-      {displayedError ? (
+      {displayedError && !editing ? (
         <p
           className="select-text break-words text-destructive text-sm"
           role="alert"
@@ -518,6 +574,75 @@ export const RemoteAccessSection = () => {
           {displayedError}
         </p>
       ) : null}
+
+      {editing && (
+        <Dialog
+          open
+          onOpenChange={(open) => {
+            if (!open && !busy) {
+              setActionError(null);
+              setEditing(null);
+            }
+          }}
+        >
+          <DialogContent className="sm:max-w-md">
+            <form className="grid gap-4" onSubmit={saveName}>
+              <DialogHeader>
+                <DialogTitle className="break-words">
+                  {t("renameMachine", { name: editing.name })}
+                </DialogTitle>
+                <DialogDescription>{t("renameMachineHint")}</DialogDescription>
+              </DialogHeader>
+              <div className="grid gap-1.5">
+                <Label htmlFor="relay-machine-name">
+                  {t("deviceNameLabel")}
+                </Label>
+                <Input
+                  autoFocus
+                  disabled={busy}
+                  id="relay-machine-name"
+                  maxLength={80}
+                  onChange={(e) => setDraftName(e.target.value)}
+                  onFocus={(e) => e.target.select()}
+                  value={draftName}
+                />
+              </div>
+              {actionError && (
+                <p
+                  className="break-words text-destructive text-sm"
+                  role="alert"
+                >
+                  {actionError}
+                </p>
+              )}
+              <DialogFooter>
+                <Button
+                  disabled={busy}
+                  onClick={() => {
+                    setActionError(null);
+                    setEditing(null);
+                  }}
+                  type="button"
+                  variant="ghost"
+                >
+                  {t("cancel")}
+                </Button>
+                <Button
+                  disabled={
+                    busy ||
+                    !draftName.trim() ||
+                    draftName.trim() === editing.name
+                  }
+                  type="submit"
+                >
+                  {busy && <Spinner className="size-3.5" />}
+                  {t("save")}
+                </Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        </Dialog>
+      )}
 
       {connectOpen ? (
         <RelayConnectDialog

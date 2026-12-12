@@ -44,6 +44,7 @@ import { useTrayLabels } from "./tray-labels";
 import { useBrowserAgentCommands } from "./use-browser-agent-commands";
 import { watchWindowReturn } from "./window-return";
 import { SIDEBAR_WIDTH_PX } from "./workspace/constants";
+import { SettingsButton } from "./workspace/settings-button";
 
 const SettingsWorkspace = lazy(() =>
   import("./settings-workspace").then((module) => ({
@@ -439,6 +440,7 @@ export const IdeShell = () => {
                 inert={settingsOpen}
               >
                 <EmptyProjectWorkspace />
+                <SettingsButton className="absolute bottom-2 left-2" />
               </div>
             ) : null}
           </>
