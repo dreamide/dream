@@ -5,6 +5,7 @@ import {
   Ellipsis,
   FilePenLine,
   FolderInput,
+  PanelLeft,
   Pin,
   PinOff,
   SquarePen,
@@ -49,11 +50,17 @@ import {
   standaloneProjectsById,
   useStartStandaloneChat,
 } from "../standalone-chats";
-import { SIDEBAR_COLUMN_CLASS_NAME } from "../workspace/constants";
+import {
+  SIDEBAR_COLUMN_CLASS_NAME,
+  SIDEBAR_WIDTH_PX,
+} from "../workspace/constants";
+import { WorkspaceNavButton } from "../workspace/nav-button";
 import { SettingsButton } from "../workspace/settings-button";
 import { ConvertChatDialog } from "./convert-chat-dialog";
 
 export interface ChatsSidebarProps {
+  collapsed: boolean;
+  onCollapsedChange: (collapsed: boolean) => void;
   /** The standalone chat's Project on screen; its chat is the selected one. */
   project: ProjectConfig;
   /**
@@ -164,7 +171,12 @@ ChatsSidebarRow.displayName = "ChatsSidebarRow";
  * with pinned chats first. It belongs to the shell so switching chats keeps
  * its search and scroll position.
  */
-const ChatsSidebarImpl = ({ project, shown }: ChatsSidebarProps) => {
+const ChatsSidebarImpl = ({
+  collapsed,
+  onCollapsedChange,
+  project,
+  shown,
+}: ChatsSidebarProps) => {
   const t = useTranslations("projects");
   const workspaceT = useTranslations("workspace");
   const panelsT = useTranslations("panels");
@@ -206,12 +218,12 @@ const ChatsSidebarImpl = ({ project, shown }: ChatsSidebarProps) => {
   } | null>(null);
 
   useEffect(() => {
-    if (shown) return;
+    if (shown && !collapsed) return;
     setSortMenuOpen(false);
     setMenuTarget(null);
     setRenaming(null);
     setConverting(null);
-  }, [shown]);
+  }, [shown, collapsed]);
 
   const activeChatId = project.ui.activeChatId;
 
@@ -321,25 +333,65 @@ const ChatsSidebarImpl = ({ project, shown }: ChatsSidebarProps) => {
     ],
   );
 
+  const startChat = () => void startStandaloneChat(activeHostId);
+
   return (
     <nav
       aria-label={commonT("chats")}
-      className={SIDEBAR_COLUMN_CLASS_NAME}
+      className="relative isolate flex h-full flex-col overflow-hidden"
       id="chats-sidebar"
     >
-      <div className="space-y-2 p-2">
-        <div className="flex items-center gap-1">
-          <Button
-            className="min-w-0 flex-1 justify-start gap-2 px-2"
-            onClick={() => void startStandaloneChat(activeHostId)}
-            type="button"
-            variant="ghost"
+      <div
+        aria-hidden
+        className={cn(
+          SIDEBAR_COLUMN_CLASS_NAME,
+          "absolute inset-0 -z-10 motion-safe:transition-opacity motion-safe:duration-200 motion-safe:ease-in-out",
+          collapsed && "opacity-0",
+        )}
+      />
+      <div className="relative z-10 m-2 h-9 shrink-0">
+        <Button
+          aria-label={workspaceT("newChat")}
+          className={cn(
+            "absolute top-0 left-0 min-w-8 justify-start gap-2 overflow-hidden px-[7px] duration-200 ease-in-out motion-reduce:transition-none",
+            collapsed
+              ? "h-8 w-full translate-y-9 text-muted-foreground hover:text-foreground"
+              : "w-[calc(100%-2.25rem)]",
+          )}
+          onClick={startChat}
+          title={collapsed ? workspaceT("newChat") : undefined}
+          type="button"
+          variant="ghost"
+        >
+          <SquarePen className="size-4 shrink-0" />
+          <span
+            className={cn(
+              "truncate motion-safe:transition-opacity",
+              collapsed && "opacity-0",
+            )}
           >
-            <SquarePen className="size-4 shrink-0" />
-            <span className="truncate">{workspaceT("newChat")}</span>
-          </Button>
-        </div>
-        <div className="flex items-center gap-1">
+            {workspaceT("newChat")}
+          </span>
+        </Button>
+        <WorkspaceNavButton
+          aria-expanded={!collapsed}
+          className="absolute top-0 right-0 aria-expanded:bg-transparent aria-expanded:text-muted-foreground aria-expanded:hover:bg-muted aria-expanded:hover:text-foreground"
+          onClick={() => onCollapsedChange(!collapsed)}
+          title={commonT(collapsed ? "expand" : "collapse")}
+          type="button"
+        >
+          <PanelLeft className="size-4" />
+        </WorkspaceNavButton>
+      </div>
+      <div
+        className={cn(
+          "flex min-h-0 flex-1 flex-col motion-safe:transition-[opacity,visibility] motion-safe:duration-100",
+          collapsed ? "invisible opacity-0" : "motion-safe:delay-100",
+        )}
+        inert={collapsed}
+        style={{ width: SIDEBAR_WIDTH_PX }}
+      >
+        <div className="flex items-center gap-1 px-2 pb-2">
           <SearchInput
             className="min-w-0 flex-1"
             clearLabel={panelsT("clearSearch")}
@@ -380,22 +432,23 @@ const ChatsSidebarImpl = ({ project, shown }: ChatsSidebarProps) => {
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
+        <ScrollArea className="min-h-0 flex-1">
+          <div className="px-2 pt-1 pb-3">
+            <ChatHistoryList
+              activeChatId={activeChatId}
+              chats={chats}
+              emptyLabel={
+                searchQuery.trim()
+                  ? t("noMatchingChats")
+                  : t("noStandaloneChats")
+              }
+              groupOf={groupOf}
+              query={searchQuery}
+              renderChat={renderChat}
+            />
+          </div>
+        </ScrollArea>
       </div>
-
-      <ScrollArea className="min-h-0 flex-1">
-        <div className="px-2 pt-1 pb-3">
-          <ChatHistoryList
-            activeChatId={activeChatId}
-            chats={chats}
-            emptyLabel={
-              searchQuery.trim() ? t("noMatchingChats") : t("noStandaloneChats")
-            }
-            groupOf={groupOf}
-            query={searchQuery}
-            renderChat={renderChat}
-          />
-        </div>
-      </ScrollArea>
       <SettingsButton className="m-2 self-start" />
 
       {menuTarget && menuChat ? (

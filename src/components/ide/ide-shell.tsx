@@ -43,7 +43,10 @@ import { SshPromptDialog } from "./ssh/ssh-prompt-dialog";
 import { useTrayLabels } from "./tray-labels";
 import { useBrowserAgentCommands } from "./use-browser-agent-commands";
 import { watchWindowReturn } from "./window-return";
-import { SIDEBAR_WIDTH_PX } from "./workspace/constants";
+import {
+  SIDEBAR_WIDTH_PX,
+  WORKSPACE_SIDE_NAV_WIDTH_PX,
+} from "./workspace/constants";
 import { SettingsButton } from "./workspace/settings-button";
 
 const SettingsWorkspace = lazy(() =>
@@ -176,6 +179,10 @@ export const IdeShell = () => {
   const renderedProject =
     mountedProjects.find((project) => project.id === renderedActiveProjectId) ??
     null;
+  const [chatsCollapsed, setChatsCollapsed] = useState(false);
+  const chatsWidth = chatsCollapsed
+    ? WORKSPACE_SIDE_NAV_WIDTH_PX
+    : SIDEBAR_WIDTH_PX;
   const chatsViewShown =
     chatsProject !== null &&
     (renderedProject !== null
@@ -376,7 +383,7 @@ export const IdeShell = () => {
       <ChatRuntimeHost />
       <GlobalShortcuts />
       <div className="contents" inert={settingsOpen}>
-        <IdeHeader sidebarWidthPx={chatsViewShown ? SIDEBAR_WIDTH_PX : null} />
+        <IdeHeader sidebarWidthPx={chatsViewShown ? chatsWidth : null} />
       </div>
 
       <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
@@ -386,13 +393,15 @@ export const IdeShell = () => {
               <div
                 aria-hidden={!chatsViewShown}
                 className={cn(
-                  "absolute inset-y-0 left-0 z-20",
+                  "absolute inset-y-0 left-0 z-20 motion-safe:transition-[width] motion-safe:duration-200 motion-safe:ease-in-out",
                   !chatsViewShown && "hidden",
                 )}
                 inert={!chatsViewShown || settingsOpen}
-                style={{ width: SIDEBAR_WIDTH_PX }}
+                style={{ width: chatsWidth }}
               >
                 <ChatsSidebar
+                  collapsed={chatsCollapsed}
+                  onCollapsedChange={setChatsCollapsed}
                   project={chatsProject}
                   shown={chatsViewShown && !settingsOpen}
                 />
@@ -413,6 +422,8 @@ export const IdeShell = () => {
                   aria-hidden={!active}
                   className={cn(
                     "absolute inset-y-0 right-0 min-h-0 bg-surface-50 dark:bg-surface-900",
+                    isStandaloneChatProject(project) &&
+                      "motion-safe:transition-[left] motion-safe:duration-200 motion-safe:ease-in-out",
                     selected
                       ? "z-10 pointer-events-auto"
                       : // Keep inactive workspaces painted beneath the active
@@ -425,9 +436,7 @@ export const IdeShell = () => {
                   key={project.id}
                   // A standalone chat leaves room for the Chats sidebar.
                   style={{
-                    left: isStandaloneChatProject(project)
-                      ? SIDEBAR_WIDTH_PX
-                      : 0,
+                    left: isStandaloneChatProject(project) ? chatsWidth : 0,
                   }}
                 >
                   <ProjectWorkspace active={active} project={project} />

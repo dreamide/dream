@@ -11,7 +11,10 @@ import { ViewSwitcher } from "./header/view-switcher";
 import { WindowControls } from "./header/window-controls";
 import { useIdeStore } from "./ide-store";
 import { useShortcutTitle } from "./shortcuts/shortcut-keys";
-import { SIDEBAR_COLUMN_CLASS_NAME } from "./workspace/constants";
+import {
+  SIDEBAR_COLUMN_CLASS_NAME,
+  SIDEBAR_WIDTH_PX,
+} from "./workspace/constants";
 
 export const IdeHeader = ({
   sidebarWidthPx,
@@ -41,15 +44,19 @@ export const IdeHeader = ({
       {sidebarWidthPx !== null ? (
         <div
           aria-hidden
-          className={cn(SIDEBAR_COLUMN_CLASS_NAME, "absolute inset-y-0 left-0")}
+          className={cn(
+            SIDEBAR_COLUMN_CLASS_NAME,
+            "absolute inset-y-0 left-0 motion-safe:transition-[width,opacity] motion-safe:duration-200 motion-safe:ease-in-out",
+            sidebarWidthPx < SIDEBAR_WIDTH_PX && "opacity-0",
+          )}
           style={{ width: sidebarWidthPx }}
         />
       ) : null}
       <div className="relative flex h-12 items-center gap-2 [-webkit-app-region:drag]">
         <div
-          className="flex shrink-0 items-center gap-2 [-webkit-app-region:drag]"
+          className="flex shrink-0 items-center gap-2 [-webkit-app-region:drag] motion-safe:transition-[min-width] motion-safe:duration-200 motion-safe:ease-in-out"
           style={
-            sidebarWidthPx !== null ? { width: sidebarWidthPx } : undefined
+            sidebarWidthPx !== null ? { minWidth: sidebarWidthPx } : undefined
           }
         >
           <div
