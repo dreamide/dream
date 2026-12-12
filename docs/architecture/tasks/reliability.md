@@ -1,0 +1,25 @@
+# Workspace and host reliability
+
+## REL-01: Protect user data
+
+Status: implementing
+
+Relay workspace binding, host save serialization and UTF-8 signature preservation implemented. TypeScript passed, 18 focused tests passed and 2 skipped. Live machine handoff remains unverified.
+
+Scope and criteria: bind relay navigation to one machine for the lifetime of the workspace. Serialize file saves, protect dirty files during refresh, project close and quit, and offer conflict recovery without persisting drafts across restarts. Require confirmation of branch transcript writes. Use per-host MCP settings with explicit copying of definitions and destination-specific secrets. Keep secrets out of ordinary persistence.
+
+## REL-02: Synchronize workspaces
+
+Status: planned
+
+Scope and criteria: recover missed transcript changes on reset, retain failed deletes and saves, and distinguish generated drafts from host-confirmed chats. Use transactional browser writes and synchronize shared workspace changes across tabs, preserving independent focus, scroll and drafts.
+
+## REL-03: Bound long-session costs
+
+Status: planned
+
+Scope and criteria: preserve the requested transcript boundary on refresh and file encoding on save. Establish repeatable performance measurements for heavy use (10 active agents, 20 open projects and 5,000 saved chats). Assess replay memory, hidden browser lifecycle, workspace encoding and transcript serialization.
+
+Validation: use installed checks and existing tests. No new tests, dev server or push. Commit each verified batch independently. Keep unrelated edits out of commits.
+
+Recovery: docs/architecture/tasks/reliability.md, REL-01 through REL-03. Record progress below. Three-way merge and file watching follow the basic conflict workflow.

@@ -180,12 +180,11 @@ const tooLargeToEdit = () =>
     413,
   );
 
-const writeProjectFile = async ({
-  content,
-  expectedContent,
-  filePath,
-  projectPath,
-}) => {
+// Resolve aliases before serializing this host's compare-and-write operations.
+const fileWrites = new Map();
+
+const writeProjectFile = async (request) => {
+  const { content, filePath, projectPath } = request;
   // Checked before touching the disk, so an oversized save fails fast.
   if (Buffer.byteLength(content, "utf8") > PROJECT_FILE_PREVIEW_MAX_BYTES) {
     throw tooLargeToEdit();
@@ -197,6 +196,24 @@ const writeProjectFile = async ({
     filePath,
   );
 
+  const previous = fileWrites.get(realAbsolutePath);
+  const write = (async () => {
+    await previous?.catch(() => {});
+    return saveCheckedFile(realAbsolutePath, request);
+  })();
+  fileWrites.set(realAbsolutePath, write);
+  try {
+    return await write;
+  } finally {
+    if (fileWrites.get(realAbsolutePath) === write)
+      fileWrites.delete(realAbsolutePath);
+  }
+};
+
+const saveCheckedFile = async (
+  realAbsolutePath,
+  { content, expectedContent, filePath },
+) => {
   const stats = await fs.stat(realAbsolutePath);
   if (!stats.isFile()) {
     throw new RouteError(`Not a file: ${filePath}`, 400);
@@ -228,14 +245,17 @@ const writeProjectFile = async ({
 
   const lineEnding = detectProjectFileLineEnding(currentContent);
   const serializedContent = serializeProjectFileContent(content, lineEnding);
-  if (
-    Buffer.byteLength(serializedContent, "utf8") >
-    PROJECT_FILE_PREVIEW_MAX_BYTES
-  ) {
+  // TextDecoder consumes the UTF-8 signature. Restore it on disk only.
+  const bytes = currentData
+    .subarray(0, 3)
+    .equals(Buffer.from([0xef, 0xbb, 0xbf]))
+    ? `\uFEFF${serializedContent}`
+    : serializedContent;
+  if (Buffer.byteLength(bytes, "utf8") > PROJECT_FILE_PREVIEW_MAX_BYTES) {
     throw tooLargeToEdit();
   }
 
-  await fs.writeFile(realAbsolutePath, serializedContent, "utf8");
+  await fs.writeFile(realAbsolutePath, bytes, "utf8");
   return { content: serializedContent, filePath, lineEnding };
 };
 

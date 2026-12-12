@@ -89,6 +89,9 @@ export const createWebRelay = ({
   let presenceReconnectTimer: unknown = null;
   let presenceAttempt = 0;
   let initialized = false;
+  // A hydrated document owns one workspace, including when presence drops
+  // or an expired relay session is unlocked again.
+  let workspaceMachine: string | null = null;
   let authEpoch = 0;
   let closingTunnelsIntentionally = false;
 
@@ -104,7 +107,17 @@ export const createWebRelay = ({
   };
 
   const updateSnapshot = (patch: Partial<WebRelaySnapshot>) => {
-    snapshot = { ...snapshot, ...patch };
+    const next = { ...snapshot, ...patch };
+    if (next.phase === "unlocked") {
+      if (workspaceMachine && next.selectedMachineId !== workspaceMachine) {
+        next.selectedMachineId = workspaceMachine;
+      }
+      if (
+        next.machines.some((m) => m.id === next.selectedMachineId && m.online)
+      )
+        workspaceMachine = next.selectedMachineId;
+    }
+    snapshot = next;
     emit();
   };
 
@@ -120,7 +133,8 @@ export const createWebRelay = ({
     }
   };
 
-  const syncUrlToMachine = (machineId: string | null) => {
+  const syncUrlToMachine = () => {
+    const machineId = snapshot.selectedMachineId;
     const target = machineId ? `/m/${encodeURIComponent(machineId)}` : "/";
     replacePath(target);
   };
@@ -180,7 +194,7 @@ export const createWebRelay = ({
       selectedMachineId: null,
       error,
     });
-    if (clearUrl) syncUrlToMachine(null);
+    if (clearUrl) syncUrlToMachine();
   };
 
   const startPresence = () => {
@@ -212,7 +226,7 @@ export const createWebRelay = ({
           );
           const nextSelected = machines.find((m) => m.id === selectedMachineId);
           updateSnapshot({ machines, selectedMachineId });
-          syncUrlToMachine(selectedMachineId);
+          syncUrlToMachine();
           if (
             prevSelected &&
             nextSelected &&
@@ -528,7 +542,7 @@ export const createWebRelay = ({
           selectedMachineId,
           error: null,
         });
-        syncUrlToMachine(selectedMachineId);
+        syncUrlToMachine();
         startPresence();
       } catch (error) {
         if (epoch !== authEpoch) return;
@@ -588,7 +602,7 @@ export const createWebRelay = ({
         selectedMachineId,
         error: null,
       });
-      syncUrlToMachine(selectedMachineId);
+      syncUrlToMachine();
       startPresence();
     },
 
@@ -617,8 +631,12 @@ export const createWebRelay = ({
 
     selectMachine(machineId) {
       if (snapshot.selectedMachineId === machineId) return;
+      if (workspaceMachine && workspaceMachine !== machineId) {
+        window.location.assign(`/m/${encodeURIComponent(machineId)}`);
+        return;
+      }
       updateSnapshot({ selectedMachineId: machineId });
-      syncUrlToMachine(machineId);
+      syncUrlToMachine();
     },
 
     async fetch(hostId, path, init = {}) {

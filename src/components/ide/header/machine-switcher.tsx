@@ -246,11 +246,7 @@ export const MachineSwitcher = () => {
                 key={machine.id}
                 onClick={() => {
                   if (platform.webMode === "relay") {
-                    if (machine.id !== relay.selectedMachineId) {
-                      window.location.assign(
-                        `/m/${encodeURIComponent(machine.id)}`,
-                      );
-                    }
+                    webRelay.selectMachine(machine.id);
                     return;
                   }
                   setActiveHostId(machine.id);
