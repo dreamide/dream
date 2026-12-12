@@ -850,6 +850,7 @@ export const startChatTurn = async (
     ? state.projects.find((item) => item.id === config.projectId)
     : undefined;
   if (!config || !project) throw new Error(chatT("notInActiveProject"));
+  if (config.branchedFrom) await state.ensureBranchSaved(chatId);
 
   const { settings, providerModels } = state;
   const {

@@ -197,7 +197,7 @@ export const createCatalogActions = (
       );
 
       // The catalog as it landed in the store is this host's baseline.
-      catalogBaselines.adopt(hostId, get());
+      catalogBaselines.adopt(hostId, get(), catalog.chats);
       setRunning(hostId, catalog);
     });
 
@@ -237,6 +237,29 @@ export const createCatalogActions = (
         },
         hostId,
       );
+      // Resets can miss transcript events, including edits at the same count.
+      // Update unloaded counts in one pass; only read cached transcripts.
+      const counts = new Map<string, number>();
+      for (const chat of catalog.chats.filter(isRecordWithId)) {
+        if (typeof chat.messageCount === "number")
+          counts.set(chat.id, chat.messageCount);
+        if (Object.hasOwn(state.messagesByChatId, chat.id))
+          void get().applyCatalogTranscript(chat.id);
+      }
+      const after = get();
+      let changed = false;
+      const chats = after.chats.map((chat) => {
+        const messageCount = counts.get(chat.id);
+        if (
+          messageCount === undefined ||
+          messageCount === chat.messageCount ||
+          Object.hasOwn(after.messagesByChatId, chat.id)
+        )
+          return chat;
+        changed = true;
+        return { ...chat, messageCount };
+      });
+      if (changed) set({ chats });
     });
   };
 

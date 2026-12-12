@@ -293,7 +293,8 @@ export const useIdeStore = create<IdeState>((set, get) => ({
       // The home host's baseline is its catalog as loaded, taken before the
       // workspace is restored: a default chat restoring adds is new to the
       // host, and must be sent to it.
-      if (homeCatalog) catalogBaselines.adopt(LOCAL_HOST_ID, loaded);
+      if (homeCatalog)
+        catalogBaselines.adopt(LOCAL_HOST_ID, loaded, homeCatalog.chats);
       const restored = workspace.restore(
         {
           activeProjectId: loaded.activeProjectId,

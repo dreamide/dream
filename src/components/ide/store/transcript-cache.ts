@@ -27,6 +27,8 @@ interface Entry {
 
 /** The transcript actions in the store (`IdeState`). */
 export interface TranscriptActions {
+  /** Wait for the new branch's seed before reporting success or submitting. */
+  ensureBranchSaved: (chatId: string) => Promise<void>;
   retainChatTranscript: (chatId: string) => () => void;
   loadMessagesForChat: (chatId: string) => Promise<UIMessage[]>;
   loadRecentMessagesForChat: (chatId: string) => Promise<UIMessage[]>;
@@ -57,6 +59,7 @@ export const createTranscriptCache = (
   const mounted = new Map<string, number>();
   const loads = new Map<string, PendingLoad>();
   const saves = new Map<string, Promise<void>>();
+  const failedSeeds = new Set<string>();
   let clock = 0;
   let pruneScheduled = false;
 
@@ -81,6 +84,8 @@ export const createTranscriptCache = (
   const canLoad = (id: string, state: IdeState) => {
     const chat = state.chats.find((chat) => chat.id === id);
     return (
+      !saves.has(id) &&
+      !failedSeeds.has(id) &&
       chat !== undefined &&
       chat.deletedAt === null &&
       !state.streamingChatIds[id] &&
@@ -116,6 +121,7 @@ export const createTranscriptCache = (
       if (
         protectedChat(id, state) ||
         saves.has(id) ||
+        failedSeeds.has(id) ||
         (!isClosed && !entry.persisted) ||
         (!isClosed && count <= MAX_TRANSCRIPTS && bytes <= MAX_TRANSCRIPT_BYTES)
       )
@@ -166,6 +172,8 @@ export const createTranscriptCache = (
       state.projects !== previous.projects ||
       state.streamingChatIds !== previous.streamingChatIds
     ) {
+      for (const id of failedSeeds)
+        if (!state.chats.some((chat) => chat.id === id)) failedSeeds.delete(id);
       // Invalidate immediately: a close/reopen or start/stop in the same tick
       // must not make an abandoned request current again.
       for (const id of loads.keys()) {
@@ -233,6 +241,7 @@ export const createTranscriptCache = (
               page = await loadTranscriptPage(id);
               messages = page.messages;
               const oldest = previousMessages?.[0]?.id;
+              const boundary = get().transcriptPageByChatId[id]?.before;
               while (
                 oldest &&
                 page.before &&
@@ -240,6 +249,17 @@ export const createTranscriptCache = (
               ) {
                 page = await loadTranscriptPage(id, page.before);
                 messages = [...page.messages, ...messages];
+              }
+              // The last page usually overlaps the start of the window. Its
+              // extra prefix was never requested; keep the original cursor.
+              if (boundary && oldest === boundary) {
+                const start = messages.findIndex(
+                  (message) => message.id === boundary,
+                );
+                if (start > 0) {
+                  messages = messages.slice(start);
+                  page = { ...page, before: boundary };
+                }
               }
             } else messages = await loadPersistedChatMessages(id);
           } catch (error) {
@@ -323,6 +343,11 @@ export const createTranscriptCache = (
   };
 
   const actions: TranscriptActions = {
+    ensureBranchSaved: async (id) => {
+      const pending = saves.get(id);
+      if (pending) return pending;
+      if (failedSeeds.has(id)) await persistMessagesForChat(id);
+    },
     retainChatTranscript: (id) => {
       mounted.set(id, (mounted.get(id) ?? 0) + 1);
       const entry = entries.get(id);
@@ -420,23 +445,27 @@ export const createTranscriptCache = (
   ): Promise<void> => {
     if (messages) get().setMessagesForChat(id, messages);
     const snapshot = get().messagesByChatId[id];
-    if (!snapshot) return;
+    if (!snapshot) throw new Error("Missing branch transcript.");
     const partial = Boolean(get().transcriptPageByChatId[id]?.before);
     const entry = entries.get(id);
     // Serialize writes per chat so a slow older save cannot overwrite a newer
     // transcript on disk. Failed saves leave the entry dirty and protected.
     const previous = saves.get(id) ?? Promise.resolve();
     const promise = previous
+      .catch(() => undefined)
       .then(async () => {
-        if (!get().chats.some((chat) => chat.id === id)) return;
+        if (!get().chats.some((chat) => chat.id === id))
+          throw new Error("Branch no longer exists.");
         persist();
         await catalogBaselines.saveTranscript(id, snapshot, partial);
+        failedSeeds.delete(id);
         if (entry && entries.get(id) === entry && entry.messages === snapshot) {
           entry.persisted = true;
         }
       })
       .catch((error: unknown) => {
-        console.warn(`Unable to persist messages for chat ${id}.`, error);
+        if (get().chats.some((chat) => chat.id === id)) failedSeeds.add(id);
+        throw error;
       })
       .finally(() => {
         if (saves.get(id) === promise) saves.delete(id);

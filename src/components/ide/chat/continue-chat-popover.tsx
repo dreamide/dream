@@ -60,7 +60,8 @@ export const ContinueChatPopover = ({
     try {
       setSubmitting(true);
       await useIdeStore.getState().loadMessagesForChat(chat.id);
-      branchChatInWorkspace({ chatId: chat.id, messageId });
+      const branchId = branchChatInWorkspace({ chatId: chat.id, messageId });
+      await useIdeStore.getState().ensureBranchSaved(branchId);
       setOpen(false);
     } catch {
       onError(chatT("unableToCreateBranch"));

@@ -192,6 +192,14 @@ export const createCatalogSync = ({
       const changes = diff(live, encoded);
       if (isEmpty(changes)) return Promise.resolve(null);
 
+      // Keep the deleted keys until the host acknowledges the request. A
+      // newer upsert or remote event may already own the id when it fails.
+      const removedChats = new Map(
+        changes.removedChatIds.map((id) => [id, syncedChats.get(id)]),
+      );
+      const removedProjects = new Map(
+        changes.removedProjectIds.map((id) => [id, syncedProjects.get(id)]),
+      );
       remember({ chats: changes.chats, projects: changes.projects });
       forget({
         chatIds: changes.removedChatIds,
@@ -214,6 +222,12 @@ export const createCatalogSync = ({
             chatIds: changes.chats.map((chat) => chat.id),
             projectIds: changes.projects.map((project) => project.id),
           });
+          for (const [id, key] of removedChats)
+            if (key !== undefined && !syncedChats.has(id))
+              syncedChats.set(id, key);
+          for (const [id, key] of removedProjects)
+            if (key !== undefined && !syncedProjects.has(id))
+              syncedProjects.set(id, key);
           console.warn("Unable to save catalog changes.", error);
           return null;
         });
@@ -225,12 +239,15 @@ export const createCatalogSync = ({
       messages: UIMessage[],
       mergeOnly = false,
     ) =>
-      enqueue(() =>
-        api.saveCatalogTranscript({
+      enqueue(async () => {
+        const result = await api.saveCatalogTranscript({
           chatId,
           messages,
           ...(mergeOnly ? { mergeOnly } : {}),
-        }),
-      ),
+        });
+        if (!result.saved)
+          throw new Error("Host did not save the branch transcript.");
+        return result;
+      }),
   };
 };

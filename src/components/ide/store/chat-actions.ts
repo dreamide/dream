@@ -150,7 +150,11 @@ export const createChatActions = (
       ),
     );
 
-    void persistTranscript?.(branchedChat.id);
+    // The caller waits through ensureBranchSaved. Keep the synchronous id
+    // for workspace actions and handle the outer promise here as well.
+    void persistTranscript?.(branchedChat.id).catch((error: unknown) =>
+      console.warn("Unable to save chat branch.", error),
+    );
 
     return branchedChat.id;
   },

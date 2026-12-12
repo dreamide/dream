@@ -12,15 +12,21 @@ Scope and criteria: bind relay navigation to one machine for the lifetime of the
 
 Dirty file tabs survive disappearance. Project close, desktop quit, reload and navigation check drafts before teardown. Browsers use their native unload prompt. A failed save offers a draft download, and conflicts offer comparison, reload or a write conditional on the reviewed version. 59 focused tests and TypeScript passed. Native close and tray behavior still need a live check.
 
+Branches now await host transcript acknowledgement. A failed branch seed stays protected and is retried before submission. 136 catalog, chat and transcript tests passed with TypeScript.
+
 ## REL-02: Synchronize workspaces
 
-Status: planned
+Status: implementing
+
+Catalog baselines exclude generated chats, failed deletes are retried at the next save, and reconnect refreshes cached messages and unloaded counts.
 
 Scope and criteria: recover missed transcript changes on reset, retain failed deletes and saves, and distinguish generated drafts from host-confirmed chats. Use transactional browser writes and synchronize shared workspace changes across tabs, preserving independent focus, scroll and drafts.
 
 ## REL-03: Bound long-session costs
 
-Status: planned
+Status: implementing
+
+Paged refresh retains the earliest requested cursor instead of accumulating an overlapping page per update.
 
 Scope and criteria: preserve the requested transcript boundary on refresh and file encoding on save. Establish repeatable performance measurements for heavy use (10 active agents, 20 open projects and 5,000 saved chats). Assess replay memory, hidden browser lifecycle, workspace encoding and transcript serialization.
 

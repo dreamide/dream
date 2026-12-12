@@ -124,8 +124,20 @@ export const createCatalogBaselines = ({
      * that host's (`catalogStateOn`). Pass the state the catalog loaded
      * into, not one changed since: a chat added after is new to the host.
      */
-    adopt(hostId: string, from: CatalogState) {
-      sync(hostId).reset(catalogStateOn(hostId, from));
+    adopt(hostId: string, from: CatalogState, hostChats?: readonly unknown[]) {
+      const local = catalogStateOn(hostId, from);
+      // Restoring a project may create an empty chat that the host never saw.
+      const received = new Set(
+        hostChats?.map((chat) => (chat as { id?: string } | null)?.id),
+      );
+      sync(hostId).reset(
+        hostChats
+          ? {
+              ...local,
+              chats: local.chats.filter((chat) => received.has(chat.id)),
+            }
+          : local,
+      );
       baselines.add(hostId);
     },
 
