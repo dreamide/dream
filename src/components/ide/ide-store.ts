@@ -10,6 +10,7 @@ import { LOCAL_HOST_ID, setHostResolver } from "@/lib/host-routing";
 import { DEFAULT_SETTINGS } from "@/lib/ide-defaults";
 import { projectScope } from "@/lib/project-resource-cache";
 import { chatDrafts } from "./chat/chat-drafts";
+import { confirmDrafts } from "./draft-confirmation";
 import { createFileEditorSessions } from "./file-editor-session";
 import { findProjectForPath, getChatsForProject } from "./ide-state";
 import { createBrowserActions } from "./store/browser-actions";
@@ -237,6 +238,7 @@ export const useIdeStore = create<IdeState>((set, get) => ({
   // ── Actions: projects and chats ─────────────────────────────────────
   ...createProjectLifecycleActions(set, get, {
     hosts: hostReach,
+    confirmClose: (id) => confirmDrafts(fileEditorSessions, id),
     persist,
     terminals: terminalSessionOwner,
   }),

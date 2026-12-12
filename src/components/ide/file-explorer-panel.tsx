@@ -56,6 +56,7 @@ import {
   type FileEditorSnapshot,
   isImageFile,
 } from "./file-editor-session";
+import { FileRecovery } from "./file-recovery";
 import { toFileTreeGitStatus } from "./file-tree-git-status";
 import { AppShellPlaceholder, PanelResizeHandle } from "./ide-helpers";
 import { fileEditorSessions, useIdeStore } from "./ide-store";
@@ -864,12 +865,6 @@ const FileExplorerPanelImpl = ({
     [panelsT, snapshot.buffers, snapshot.tabs],
   );
 
-  const handleReloadFromDisk = useCallback(() => {
-    if (session && selectedFilePath) {
-      session.reload(selectedFilePath);
-    }
-  }, [selectedFilePath, session]);
-
   const handleSaveEditing = useCallback(async () => {
     if (session && selectedFilePath) {
       await session.save(selectedFilePath);
@@ -1209,17 +1204,14 @@ const FileExplorerPanelImpl = ({
                           </div>
                         ) : null}
                       </div>
-                      {selectedFileBuffer.status === "conflict" ? (
-                        <Button
-                          className="shrink-0"
-                          onClick={handleReloadFromDisk}
-                          size="xs"
-                          type="button"
-                          variant="outline"
-                        >
-                          {panelsT("reloadFromDisk")}
-                        </Button>
-                      ) : null}
+                      {selectedFilePath && session && (
+                        <FileRecovery
+                          key={selectedFilePath}
+                          session={session}
+                          path={selectedFilePath}
+                          buffer={selectedFileBuffer}
+                        />
+                      )}
                     </div>
                   ) : null}
                   <div className="min-h-0 flex-1">

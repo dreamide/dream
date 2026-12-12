@@ -162,8 +162,12 @@ export function createTrayMode({
      */
     handleClose(event) {
       const window = getWindow();
-      if (quitting || !window || window.isDestroyed() || closing === window)
+      if (quitting || !window || window.isDestroyed()) return;
+      if (closing === window) {
+        // The renderer may still cancel this close for unsaved drafts.
+        closing = null;
         return;
+      }
       event.preventDefault();
       if (asking) return;
       asking = true;

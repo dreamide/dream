@@ -70,7 +70,9 @@ export const createProjectLifecycleActions = (
     terminals = createTerminalSessionOwner(set, get),
     hosts = createHostReach(get),
     persist,
+    confirmClose,
   }: {
+    confirmClose?: (projectId: string) => boolean | Promise<boolean>;
     /** The Terminal session owner, which stops a Project's terminals. */
     terminals?: Pick<TerminalSessionOwner, "dropProject">;
     /** The Host reach owner, which reaches a Host before opening on it. */
@@ -211,12 +213,20 @@ export const createProjectLifecycleActions = (
   },
 
   closeProject: (projectId: string) => {
-    const state = get();
-    void commitWorkspaceRemoval(
-      set,
-      terminals,
-      workspace.closeProject(state, state.settings, projectId),
-    );
+    const close = () => {
+      const state = get();
+      void commitWorkspaceRemoval(
+        set,
+        terminals,
+        workspace.closeProject(state, state.settings, projectId),
+      );
+    };
+    const approved = confirmClose?.(projectId) ?? true;
+    if (approved === true) close();
+    else if (approved)
+      void approved.then((ok) => {
+        if (ok) close();
+      });
   },
 
   forgetClosedProject: (projectId: string) => {

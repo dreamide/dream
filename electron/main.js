@@ -350,7 +350,32 @@ const rendererUnloadGuard = createRendererUnloadGuard({
   processes: processSessionManager,
 });
 
-function reloadMainWindow(browserWindow, options) {
+let checkingDrafts = false;
+async function confirmEditorDrafts() {
+  const win = getAliveMainWindow();
+  if (
+    !win ||
+    win.webContents.isCrashed() ||
+    !isRendererNavigation(win.webContents.getURL())
+  )
+    return true;
+  if (checkingDrafts) return false;
+  checkingDrafts = true;
+  try {
+    if (trayMode.inTray()) trayMode.showWindow();
+    return await win.webContents.executeJavaScript(
+      "window.confirmEditorDrafts?.() ?? true",
+    );
+  } catch (error) {
+    console.error("Unable to check editor drafts", error);
+    return win.isDestroyed() || win.webContents.isCrashed();
+  } finally {
+    checkingDrafts = false;
+  }
+}
+
+async function reloadMainWindow(browserWindow, options) {
+  if (!(await confirmEditorDrafts())) return;
   const targetWindow =
     browserWindow && !browserWindow.isDestroyed()
       ? browserWindow
@@ -497,21 +522,15 @@ async function createMainWindow() {
 
   mainWindow.webContents.on("will-navigate", (event, url) => {
     if (isRendererNavigation(url)) {
-      browserSessionManager.hideForRendererNavigation();
-
-      // Interrupt in-app navigations/reloads long enough to tear down PTYs
-      // first; otherwise shell processes keep running after the renderer dies.
-      const held = rendererUnloadGuard.holdNavigation(() => {
-        getAliveMainWindow()
-          ?.loadURL(url)
-          .catch((error) => {
-            console.error(
-              "Failed to load renderer after stopping processes:",
-              error,
-            );
-          });
-      });
-      if (held) event.preventDefault();
+      event.preventDefault();
+      void confirmEditorDrafts()
+        .then(async (approved) => {
+          if (!approved) return;
+          browserSessionManager.hideForRendererNavigation();
+          await rendererUnloadGuard.stopProcesses();
+          await getAliveMainWindow()?.loadURL(url);
+        })
+        .catch((error) => console.error("Unable to navigate renderer", error));
       return;
     }
 
@@ -565,7 +584,19 @@ async function createMainWindow() {
   });
 
   // While remote access is enabled, closing hides the window to the tray.
-  mainWindow.on("close", (event) => trayMode.handleClose(event));
+  let closeApproved = false;
+  mainWindow.on("close", (event) => {
+    if (closeApproved || quitCleanupDone) return;
+    trayMode.handleClose(event);
+    if (event.defaultPrevented) return;
+    event.preventDefault();
+    const win = mainWindow;
+    void confirmEditorDrafts().then((approved) => {
+      if (!approved || !win || win.isDestroyed()) return;
+      closeApproved = true;
+      win.close();
+    });
+  });
 
   mainWindow.on("closed", () => {
     if (helloView && !helloView.webContents.isDestroyed()) {
@@ -864,26 +895,35 @@ electronAutoUpdater.on("before-quit-for-update", () => trayMode.markQuitting());
 // queued in the worker), and then re-trigger quit ourselves. Without this,
 // the final renderer-side persist could be lost on exit.
 let quitCleanupDone = false;
+let quitting = false;
 app.on("before-quit", (event) => {
   if (quitCleanupDone) {
     return;
   }
   event.preventDefault();
-  trayMode.markQuitting();
+  if (quitting) return;
+  quitting = true;
+  void confirmEditorDrafts().then((approved) => {
+    if (!approved) {
+      quitting = false;
+      return;
+    }
+    trayMode.markQuitting();
 
-  updateManager?.stop();
+    updateManager?.stop();
 
-  // The host, the connections, the renderer server, the save queue's
-  // flush, the database, then the workspace lock (desktop-launch.js).
-  Promise.resolve()
-    .then(() => launch.quit())
-    .catch((error) => {
-      console.error("Error during quit cleanup:", error);
-    })
-    .finally(() => {
-      quitCleanupDone = true;
-      app.quit();
-    });
+    // The host, the connections, the renderer server, the save queue's
+    // flush, the database, then the workspace lock (desktop-launch.js).
+    Promise.resolve()
+      .then(() => launch.quit())
+      .catch((error) => {
+        console.error("Error during quit cleanup:", error);
+      })
+      .finally(() => {
+        quitCleanupDone = true;
+        app.quit();
+      });
+  });
 });
 
 app.on("window-all-closed", () => {

@@ -10,6 +10,8 @@ MCP settings now target a connected host. Submitted runs use host definitions, a
 
 Scope and criteria: bind relay navigation to one machine for the lifetime of the workspace. Serialize file saves, protect dirty files during refresh, project close and quit, and offer conflict recovery without persisting drafts across restarts. Require confirmation of branch transcript writes. Use per-host MCP settings with explicit copying of definitions and destination-specific secrets. Keep secrets out of ordinary persistence.
 
+Dirty file tabs survive disappearance. Project close, desktop quit, reload and navigation check drafts before teardown. Browsers use their native unload prompt. A failed save offers a draft download, and conflicts offer comparison, reload or a write conditional on the reviewed version. 59 focused tests and TypeScript passed. Native close and tray behavior still need a live check.
+
 ## REL-02: Synchronize workspaces
 
 Status: planned

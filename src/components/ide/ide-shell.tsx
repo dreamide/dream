@@ -23,9 +23,15 @@ import { ChatRuntimeHost } from "./chat/chat-runtime-host";
 import { ChatSearchDialog } from "./chat-search-dialog";
 import { chatTurnOutcomes } from "./chat-turn-outcome";
 import { ChatsSidebar } from "./chats/chats-sidebar";
+import { DraftGuard } from "./draft-guard";
 import { EmptyProjectWorkspace } from "./empty-project-workspace";
 import { IdeHeader } from "./ide-header";
-import { hostReach, terminalSessionOwner, useIdeStore } from "./ide-store";
+import {
+  fileEditorSessions,
+  hostReach,
+  terminalSessionOwner,
+  useIdeStore,
+} from "./ide-store";
 import {
   resolveMountedProjects,
   updateRecentStandaloneChatIds,
@@ -476,6 +482,7 @@ export const IdeShell = () => {
       <AppScreenshotToast />
       {stateHydrated ? <ChatSearchDialog /> : null}
       {stateHydrated ? <OpenProjectDialog /> : null}
+      <DraftGuard sessions={fileEditorSessions} projects={projects} />
       <SshPromptDialog />
       <Toaster />
     </div>

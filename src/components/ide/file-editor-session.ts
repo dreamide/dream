@@ -115,12 +115,13 @@ export interface FileEditorSession {
   close(path: string): "closed" | "confirm";
   discardAndClose(path: string): void;
   /** Writes a dirty, writable file's draft. True only when it reached disk. */
-  save(path: string): Promise<boolean>;
+  save(path: string, reviewedDisk?: string): Promise<boolean>;
+  readDisk(path: string): Promise<string>;
   /** Saves, then closes; on failure the tab stays and shows the error. */
   saveAndClose(path: string): Promise<boolean>;
   /** Drops the file's draft and reads it from disk again. */
   reload(path: string): void;
-  /** The file is no longer on disk: its tab closes. */
+  /** Close only clean tabs when a file disappears. */
   forgetMissing(path: string): void;
 }
 
@@ -145,6 +146,9 @@ export interface FileEditorSessions {
    */
   refresh(projectId: string): void;
   /** The project is no longer open: its session and drafts go. */
+  dirty(
+    projectId?: string,
+  ): { projectId: string; path: string; session: FileEditorSession }[];
   drop(projectId: string): void;
 }
 
@@ -327,9 +331,7 @@ const createSession = (
     },
 
     open: (path, options = {}) => {
-      const replaced = options.pin
-        ? null
-        : (tabState.tabs.find((tab) => !tab.pinned)?.path ?? null);
+      const replaced = tabState.tabs.find((tab) => !tab.pinned)?.path;
       reduceTabs({ type: options.pin ? "pin" : "preview", path });
       // A preview tab another file took over is closed: forget its file.
       if (
@@ -382,30 +384,42 @@ const createSession = (
 
     discardAndClose: (path) => closeTab(path),
 
-    save: async (path) => {
+    readDisk: async (path) => {
+      const scope = deps.getProjectScope(projectId);
+      if (!scope) throw new Error("Project unavailable");
+      return (
+        await deps.api.readProjectFile(
+          { filePath: path, projectPath: scope.projectPath },
+          { hostId: scope.hostId },
+        )
+      ).content;
+    },
+    save: async (path, reviewedDisk) => {
       const scope = deps.getProjectScope(projectId);
       const buffer = buffers[path];
       if (
         !scope ||
         !buffer ||
-        buffer.status !== "dirty" ||
+        buffer.status !== (reviewedDisk === undefined ? "dirty" : "conflict") ||
         !reads[path]?.metadata?.writable
       ) {
         return false;
       }
 
       reduceBuffers({ type: "save-start", key: path });
+      const saving = buffers[path];
       emit();
       try {
         const payload = await deps.api.writeProjectFile(
           {
             content: buffer.draftContent,
-            expectedContent: buffer.diskContent,
+            expectedContent: reviewedDisk ?? buffer.diskContent,
             filePath: path,
             projectPath: scope.projectPath,
           },
           { hostId: scope.hostId },
         );
+        if (buffers[path] !== saving) return false;
         reduceBuffers({
           type: "save-success",
           key: path,
@@ -415,6 +429,7 @@ const createSession = (
         deps.onSaved?.(projectId);
         return true;
       } catch (error) {
+        if (buffers[path] !== saving) return false;
         reduceBuffers({
           // 409: the file changed on disk since it was read.
           type:
@@ -444,7 +459,19 @@ const createSession = (
       emit();
     },
 
-    forgetMissing: (path) => closeTab(path),
+    forgetMissing: (path) => {
+      const buffer = buffers[path];
+      if (buffer?.status === "saving") return;
+      if (!isBufferDirty(buffer)) return closeTab(path);
+      if (!buffer.error) {
+        reduceBuffers({
+          type: "save-failure",
+          key: path,
+          error: new Error("File no longer found on disk."),
+        });
+        emit();
+      }
+    },
 
     refresh: () => {
       const prevBuffers = buffers;
@@ -501,6 +528,17 @@ export const createFileEditorSessions = (
       return session;
     },
     refresh: (projectId) => sessions.get(projectId)?.refresh(),
+    dirty: (only) =>
+      Array.from(sessions).flatMap(([projectId, session]) =>
+        only !== undefined && projectId !== only
+          ? []
+          : Object.entries(session.getSnapshot().buffers)
+              .filter(
+                ([, buffer]) =>
+                  isBufferDirty(buffer) || buffer.status === "saving",
+              )
+              .map(([path]) => ({ projectId, path, session })),
+      ),
     drop: (projectId) => {
       sessions.delete(projectId);
     },
