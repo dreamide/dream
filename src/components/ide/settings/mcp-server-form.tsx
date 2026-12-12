@@ -83,11 +83,17 @@ const isValidUrl = (value: string) => {
  * target, so the form state initialises from `target` without effects.
  */
 export const McpServerDialog = ({
+  saving,
+  error,
+  initial,
   existingNames,
   onCancel,
   onSubmit,
   target,
 }: {
+  saving: boolean;
+  error: string | null;
+  initial?: McpServerConfig;
   existingNames: string[];
   onCancel: () => void;
   onSubmit: (input: McpServerInput) => void;
@@ -95,7 +101,9 @@ export const McpServerDialog = ({
 }) => {
   const commonT = useTranslations("common");
   const settingsT = useTranslations("settings");
-  const [form, setForm] = useState<FormState>(() => toFormState(target));
+  const [form, setForm] = useState<FormState>(() =>
+    toFormState(initial ?? target),
+  );
 
   const update = <Key extends keyof FormState>(
     key: Key,
@@ -183,6 +191,16 @@ export const McpServerDialog = ({
                 : settingsT("mcpEditServer")}
             </DialogTitle>
           </DialogHeader>
+          {initial && (
+            <p className="text-muted-foreground text-sm">
+              {settingsT("mcpCopyHint")}
+            </p>
+          )}
+          {error && (
+            <p role="alert" className="text-destructive text-sm">
+              {error}
+            </p>
+          )}
 
           <div className="grid gap-4 sm:grid-cols-[1fr_12rem]">
             <div className="space-y-2">
@@ -319,7 +337,7 @@ export const McpServerDialog = ({
             <Button onClick={onCancel} type="button" variant="outline">
               {commonT("cancel")}
             </Button>
-            <Button disabled={!canSubmit} type="submit">
+            <Button disabled={saving || !canSubmit} type="submit">
               {commonT("save")}
             </Button>
           </DialogFooter>

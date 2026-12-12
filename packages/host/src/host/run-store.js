@@ -202,6 +202,10 @@ export function mutateRunQueue(
       `UPDATE chat_runs SET status = 'interrupted', error = ?, updated_at = ? WHERE status IN (${live})`,
     ).run(HOST_STOPPED, now);
     db.exec("UPDATE chat_queues SET paused = 1");
+    // Old clients embedded credentials in receipts. Never enable additional
+    // host tools on a recovered request that carried its own server list.
+    db.exec(`UPDATE chat_runs SET request = json_set(request, '$.mcpServers', json('[]'))
+      WHERE instr(request, '"mcpServers"') > 0 AND json_array_length(request, '$.mcpServers') > 0`);
     return true;
   }
   const chat = db
@@ -219,6 +223,11 @@ export function mutateRunQueue(
       mutateRunQueue(db, operation),
     );
   if (type === "enqueue") {
+    if (request?.mcpServers?.length) {
+      throw new Error(
+        "Configure MCP servers on this host before submitting a run. Update the client to use host settings.",
+      );
+    }
     const existing = row(
       db.prepare("SELECT * FROM chat_runs WHERE id = ?").get(id),
     );

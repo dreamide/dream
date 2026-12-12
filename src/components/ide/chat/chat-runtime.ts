@@ -17,7 +17,7 @@ import { Chat } from "@ai-sdk/react";
 import { isAiSdkApproval } from "@dream/protocol/agent-turn-contract.js";
 import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import { HOST_ROUTES, routePath } from "@dream/protocol/host-routes.js";
-import { getProviderCapabilities } from "@dream/protocol/provider-capabilities.js";
+
 import { DefaultChatTransport, type FileUIPart, type UIMessage } from "ai";
 import { ApiError, apiClient } from "@/lib/api-client";
 import {
@@ -31,7 +31,7 @@ import {
 } from "@/lib/connections/runtime";
 import { resolveRequestHost } from "@/lib/host-routing";
 import { getDefaultGitGenerationModelSelection } from "@/lib/ide-defaults";
-import { resolveEffectiveMcpServers } from "@/lib/mcp-servers";
+
 import type { ProjectReference } from "@/types/ide";
 import { getActivityAttention } from "../activity-status";
 import { getChipToolKind } from "../assistant-message-tools";
@@ -916,16 +916,10 @@ export const startChatTurn = async (
     chatId,
     requestId,
     message: message as Parameters<typeof apiClient.submitChat>[0]["message"],
-    // A host that keeps settings gives the run its own MCP servers and
-    // checkpoints setting, so their secrets need not travel with it.
-    ...(hostKeepsSettings(getProjectHostId(project))
-      ? {}
-      : {
-          checkpointsEnabled: settings.changeCheckpoints,
-          mcpServers: getProviderCapabilities(activeProvider).mcp
-            ? resolveEffectiveMcpServers(settings)
-            : [],
-        }),
+    // Only the executing host supplies MCP credentials.
+    ...(!hostKeepsSettings(getProjectHostId(project))
+      ? { checkpointsEnabled: settings.changeCheckpoints }
+      : {}),
     permissionMode: config.permissionMode,
     projectId: project.id,
     projectPath: project.path,

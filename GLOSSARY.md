@@ -163,7 +163,10 @@ enabled models as Dream's renderer narrows one. The model and permissions
 are settled when the run is submitted; MCP servers when it runs, so their
 secrets are never stored with it. Dream's Settings show and change its home
 host's Host settings (`src/components/ide/store/host-settings-sync.ts`); the
-desktop offers its own once, to a home host that has none.
+desktop offers its own once, to a home host that has none. The MCP server
+editor targets one connected Host at a time. Copying opens a disabled draft
+on the destination with blank secret values, no arguments and just the URL
+origin. Runs use the executing Host's definitions.
 
 ## Hub API
 

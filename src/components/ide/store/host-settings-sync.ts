@@ -9,8 +9,7 @@
  * offers the host its own; a host that already has settings keeps them,
  * and the desktop takes them instead. A host that has none yet is not
  * followed (its defaults would replace this client's own), and takes this
- * client's next change. Other hosts are sent each run's settings with the
- * run, as before.
+ * client's next change. Remote hosts supply their own MCP servers.
  *
  * Only what changed is written: the settings that changed, and the MCP
  * servers only when the list did, so a write never carries back what this
@@ -86,7 +85,7 @@ const changesOf = (settings: AppSettings, known: Known) => {
 };
 
 /** A host's MCP servers as Settings keep them. */
-const settingsServers = (
+export const settingsServers = (
   servers: HostSettingsResponse["mcpServers"],
 ): McpServerConfig[] =>
   servers.map(
@@ -99,6 +98,7 @@ const settingsServers = (
   );
 
 interface SyncDependencies {
+  clearLegacyServers?: () => Promise<unknown>;
   api?: Pick<
     typeof apiClient,
     "hostSettings" | "importHostSettings" | "updateHostSettings"
@@ -121,6 +121,7 @@ export const startHostSettingsSync = (
   store: SettingsStore,
   { capabilities }: { capabilities: readonly string[] | undefined },
   {
+    clearLegacyServers,
     api = apiClient,
     events = getCatalogEventsClient(LOCAL_HOST_ID),
     offerOwn = getClientPlatform().kind === "desktop",
@@ -132,6 +133,7 @@ export const startHostSettingsSync = (
   // What the host is known to hold, as Settings put it: what a change is
   // measured against. Null until the first read.
   let known: Known | null = null;
+  let retireLegacy = store.getState().settings.mcpServers.length > 0;
   let stopped = false;
   // The host's values being put into Settings: not a change of this
   // client's.
@@ -151,12 +153,19 @@ export const startHostSettingsSync = (
     if (!response.initialized) {
       // Nothing to follow yet: this client's next change is the host's first.
       known ??= {
-        mcpServers: JSON.stringify([]),
+        mcpServers: JSON.stringify(seen.mcpServers),
         settings: {},
       };
       return;
     }
     keepingHosts.add(LOCAL_HOST_ID);
+    if (retireLegacy && clearLegacyServers) {
+      retireLegacy = false;
+      void clearLegacyServers().catch((error: unknown) => {
+        retireLegacy = true;
+        console.warn("Unable to clear legacy MCP settings.", error);
+      });
+    }
     applying = true;
     try {
       store.getState().setSettings((previous) => ({
@@ -310,5 +319,14 @@ export const homeHostAccepted = (
     !capabilities?.includes(HOST_SETTINGS_CAPABILITY)
   )
     return;
-  stopHome = startHostSettingsSync(homeStore, { capabilities });
+  stopHome = startHostSettingsSync(
+    homeStore,
+    { capabilities },
+    {
+      clearLegacyServers: () =>
+        getClientPlatform().workspace.saveChanges({
+          config: { "settings.mcpServers": [] },
+        }),
+    },
+  );
 };

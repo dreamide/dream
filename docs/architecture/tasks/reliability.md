@@ -6,6 +6,8 @@ Status: implementing
 
 Relay workspace binding, host save serialization and UTF-8 signature preservation implemented. TypeScript passed, 18 focused tests passed and 2 skipped. Live machine handoff remains unverified.
 
+MCP settings now target a connected host. Submitted runs use host definitions, and the workspace stops writing server values. Copy opens a disabled draft with destination-specific arguments and secrets omitted. Existing clients sending inline servers must upgrade.
+
 Scope and criteria: bind relay navigation to one machine for the lifetime of the workspace. Serialize file saves, protect dirty files during refresh, project close and quit, and offer conflict recovery without persisting drafts across restarts. Require confirmation of branch transcript writes. Use per-host MCP settings with explicit copying of definitions and destination-specific secrets. Keep secrets out of ordinary persistence.
 
 ## REL-02: Synchronize workspaces

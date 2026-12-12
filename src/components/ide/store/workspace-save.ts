@@ -71,6 +71,12 @@ export const recordLoadedWorkspace = (
   rows: recordRows(loaded.workspaceProjects ?? []),
 });
 
+const workspaceConfig = (encoded: PersistedIdeState) => {
+  const config = stateToConfig(encoded);
+  delete config["settings.mcpServers"];
+  return config;
+};
+
 /**
  * What `encoded` says, for the parts asked for: `rows` needs the whole
  * encoded state (a project's UI is checked against its chats), config and
@@ -81,7 +87,9 @@ export const recordWorkspace = (
   { rows }: { rows: boolean },
 ): Partial<WorkspaceRecord> &
   Pick<WorkspaceRecord, "config" | "savedPrompts"> => ({
-  config: recordConfig(stateToConfig(encoded)),
+  // Legacy settings may still be awaiting the desktop's first successful
+  // import. Only host settings sync may retire that old row.
+  config: recordConfig(workspaceConfig(encoded)),
   savedPrompts: JSON.stringify(encoded.savedPrompts),
   ...(rows
     ? {

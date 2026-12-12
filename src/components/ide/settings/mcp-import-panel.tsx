@@ -32,11 +32,17 @@ const describeCandidate = (candidate: McpImportCandidate) =>
  * only while open; it fetches candidates on mount.
  */
 export const McpImportDialog = ({
+  saveError,
+  saving,
+  hostId,
   existingNames,
   onCancel,
   onImport,
   projectPath,
 }: {
+  saveError: string | null;
+  saving: boolean;
+  hostId: string;
   existingNames: string[];
   onCancel: () => void;
   onImport: (servers: McpServerInput[]) => void;
@@ -58,7 +64,10 @@ export const McpImportDialog = ({
     setLoading(true);
     setError(null);
     void apiClient
-      .mcpImportCandidates({ projectPath: projectPath ?? undefined })
+      .mcpImportCandidates(
+        { projectPath: projectPath ?? undefined },
+        { hostId },
+      )
       .then((payload) => {
         if (cancelled) {
           return;
@@ -85,7 +94,7 @@ export const McpImportDialog = ({
     return () => {
       cancelled = true;
     };
-  }, [projectPath, settingsT]);
+  }, [hostId, projectPath, settingsT]);
 
   const allSelected =
     candidates.length > 0 && selected.size === candidates.length;
@@ -230,12 +239,17 @@ export const McpImportDialog = ({
           </div>
         )}
 
+        {saveError && (
+          <p role="alert" className="text-destructive text-sm">
+            {saveError}
+          </p>
+        )}
         <DialogFooter>
           <Button onClick={onCancel} type="button" variant="outline">
             {commonT("cancel")}
           </Button>
           <Button
-            disabled={loading || selectedCandidates.length === 0}
+            disabled={saving || loading || selectedCandidates.length === 0}
             onClick={handleImport}
             type="button"
           >
