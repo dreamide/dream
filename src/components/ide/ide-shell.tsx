@@ -390,10 +390,12 @@ export const IdeShell = () => {
         {!stateHydrated ? null : (
           <>
             {chatsProject ? (
+              // Match the workspace surface so the mounted Code view stays
+              // covered as the sidebar's own background fades away.
               <div
                 aria-hidden={!chatsViewShown}
                 className={cn(
-                  "absolute inset-y-0 left-0 z-20 motion-safe:transition-[width] motion-safe:duration-200 motion-safe:ease-in-out",
+                  "absolute inset-y-0 left-0 z-20 bg-surface-50 motion-safe:transition-[width] motion-safe:duration-200 motion-safe:ease-in-out dark:bg-surface-900",
                   !chatsViewShown && "hidden",
                 )}
                 inert={!chatsViewShown || settingsOpen}

@@ -428,16 +428,15 @@ export const SettingsWorkspace = () => {
         <div className="flex shrink-0 items-center gap-1">
           {isMacOs ? <div className="h-8 w-[5.25rem] shrink-0" /> : null}
           <Button
-            aria-label={chatT("back")}
-            className="size-8 text-muted-foreground hover:text-foreground [-webkit-app-region:no-drag]"
+            className="gap-2 px-3 text-sm [-webkit-app-region:no-drag]"
             onClick={() => setSettingsOpen(false)}
-            size="icon"
-            title={chatT("back")}
-            variant="ghost"
+            size="sm"
+            type="button"
+            variant="outline"
           >
             <ArrowLeft className="size-4" />
+            {commonT("back")}
           </Button>
-          <h1 className="font-semibold text-sm">{commonT("settings")}</h1>
         </div>
         <div className="h-full min-w-0 flex-1" />
         <HeaderUpdateButton />
@@ -450,6 +449,9 @@ export const SettingsWorkspace = () => {
 
       <div className="flex min-h-0 flex-1">
         <nav className="flex w-64 shrink-0 flex-col p-3">
+          <h1 className="mb-1 px-3 font-medium text-muted-foreground text-xs">
+            {commonT("settings")}
+          </h1>
           <div className="space-y-1">
             <button
               className={cn(
