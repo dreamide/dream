@@ -27,7 +27,9 @@
     "otherRoutes": "{count, plural, other {+# tuyến}}",
     "routesDescription": "Các tuyến được thử lần lượt cho đến khi một tuyến kết nối được.",
     "done": "Xong",
-    "manageMachines": "Remote & machines…"
+    "manageMachines": "Remote & machines…",
+    "savedHostsTitle": "Máy chủ đã lưu khác",
+    "savedHostsDescription": "Các máy chủ đã ghép nối hoặc đã ngắt kết nối trước đó vẫn xuất hiện trong bộ chuyển máy chủ."
   },
   "app": {
     "loadingDream": "Đang tải Dream",

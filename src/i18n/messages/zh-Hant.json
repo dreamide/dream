@@ -27,7 +27,9 @@
     "otherRoutes": "{count, plural, other {+# 條路由}}",
     "routesDescription": "依序嘗試路由，直到其中一條連線成功。",
     "done": "完成",
-    "manageMachines": "Remote & machines…"
+    "manageMachines": "Remote & machines…",
+    "savedHostsTitle": "其他已儲存的主機",
+    "savedHostsDescription": "先前配對或已中斷連線，但仍顯示在主機切換器中的主機。"
   },
   "app": {
     "loadingDream": "正在載入 Dream",

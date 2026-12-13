@@ -27,7 +27,9 @@
     "otherRoutes": "{count, plural, one {+# ruta} other {+# rutas}}",
     "routesDescription": "Las rutas se prueban en orden hasta que una conecta.",
     "done": "Listo",
-    "manageMachines": "Remote & machines…"
+    "manageMachines": "Remote & machines…",
+    "savedHostsTitle": "Otros hosts guardados",
+    "savedHostsDescription": "Hosts emparejados o desconectados anteriormente que siguen apareciendo en el selector de hosts."
   },
   "app": {
     "loadingDream": "Cargando Dream",

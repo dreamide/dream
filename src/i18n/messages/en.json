@@ -27,7 +27,9 @@
     "otherRoutes": "{count, plural, one {+# route} other {+# routes}}",
     "routesDescription": "Routes are tried in order until one connects.",
     "done": "Done",
-    "manageMachines": "Remote & machines…"
+    "manageMachines": "Remote & machines…",
+    "savedHostsTitle": "Other saved hosts",
+    "savedHostsDescription": "Previously paired or disconnected hosts that still appear in the host switcher."
   },
   "app": {
     "loadingDream": "Loading Dream",

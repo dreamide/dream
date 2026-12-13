@@ -27,7 +27,9 @@
     "otherRoutes": "{count, plural, other {+# 条路由}}",
     "routesDescription": "按顺序尝试路由，直到其中一条连接成功。",
     "done": "完成",
-    "manageMachines": "Remote & machines…"
+    "manageMachines": "Remote & machines…",
+    "savedHostsTitle": "其他已保存的主机",
+    "savedHostsDescription": "先前配对或已断开连接、但仍显示在主机切换器中的主机。"
   },
   "app": {
     "loadingDream": "正在加载 Dream",

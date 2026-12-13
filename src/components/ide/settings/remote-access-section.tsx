@@ -54,6 +54,10 @@ import { apiClient } from "@/lib/api-client";
 import { desktopErrorMessage, getDesktopApi } from "@/lib/electron";
 import type { RelayConfigState, RelayMachineInfo } from "@/types/ide";
 import { useIdeStore } from "../ide-store";
+import {
+  INITIAL_RELAY_SNAPSHOT,
+  type RelayHostsSnapshot,
+} from "../ssh/unlisted-host-connections";
 import { SettingsGroup } from "./settings-shared";
 
 const copyText = async (text: string) => {
@@ -127,7 +131,11 @@ export const CopyField = ({
   );
 };
 
-export const RemoteAccessSection = () => {
+export const RemoteAccessSection = ({
+  onRelaySnapshot,
+}: {
+  onRelaySnapshot?: (snapshot: RelayHostsSnapshot) => void;
+} = {}) => {
   const t = useTranslations("remote");
   const sshT = useTranslations("sshHosts");
   const openExternalUrl = useIdeStore((s) => s.openExternalUrl);
@@ -206,6 +214,23 @@ export const RemoteAccessSection = () => {
 
   const localMachine = machines.find((m) => m.id === localMachineId);
   const otherMachines = machines.filter((m) => m.id !== localMachineId);
+
+  useEffect(() => {
+    if (!onRelaySnapshot) return;
+    if (!config) {
+      onRelaySnapshot(INITIAL_RELAY_SNAPSHOT);
+      return;
+    }
+    onRelaySnapshot({
+      loaded: true,
+      relayUrl: config.configured ? config.relayUrl : null,
+      machineIds: config.configured
+        ? machines
+            .filter((machine) => machine.id !== localMachineId)
+            .map((machine) => machine.id)
+        : [],
+    });
+  }, [config, localMachineId, machines, onRelaySnapshot]);
 
   const renameButton = (machine: RelayMachineInfo) => (
     <Button
