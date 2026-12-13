@@ -332,3 +332,72 @@ export const savePersistedWorkspace = (
   if (failures > 5) failures = 0;
   startWrite();
 };
+
+// A new project's workspace row may arrive before its host catalog event.
+export const peerProjectRows = () =>
+  activeWorkspaceStorage?.subscribe ? loadedWorkspace.workspaceProjects : [];
+
+/** Peer notices carry no data. Flush local edits, then read the latest
+ * committed state. Repeat if edits arrived while reading it. */
+export function followWorkspacePeers(
+  flush: () => void,
+  hasEdits: () => boolean,
+  apply: (peer: PersistedWorkspace) => PersistedIdeState | undefined,
+) {
+  const storage = activeWorkspaceStorage;
+  if (!storage?.subscribe || !workspaceLoaded || typeof window === "undefined")
+    return;
+  let stopped = false;
+  let requested = false;
+  let reading = false;
+  const pull = async () => {
+    requested = true;
+    if (reading) return;
+    reading = true;
+    try {
+      while (requested && !stopped) {
+        requested = false;
+        flush();
+        while (writing) await writing;
+        if (desired) return; // Never overwrite edits waiting for a retry.
+        const revision = savedWorkspace;
+        const peer = await storage.load();
+        if (writing || revision !== savedWorkspace || hasEdits()) {
+          requested = true;
+          continue;
+        }
+        if (!revision || desired || stopped) return;
+        loadedWorkspace = peer;
+        const accepted = apply(peer);
+        if (!accepted) continue;
+        // Baseline the merged view including this tab's focus. The next
+        // scheduled save must not echo a peer's layout back to the channel.
+        const record = recordWorkspace(accepted, { rows: true });
+        for (const [key, value] of record.config) {
+          if (
+            key === "chatSort" ||
+            (key.startsWith("settings.") && key !== "settings.mcpServers")
+          )
+            revision.config.set(key, value);
+        }
+        revision.savedPrompts = record.savedPrompts;
+        for (const [key, entry] of record.rows ?? [])
+          revision.rows.set(key, entry);
+      }
+    } catch (error) {
+      console.warn("Unable to refresh browser workspace.", error);
+    } finally {
+      reading = false;
+    }
+  };
+  const refresh = () => void pull();
+  const stop = storage.subscribe(refresh);
+  // Catch a write during startup or while the tab was frozen.
+  window.addEventListener("pageshow", refresh);
+  refresh();
+  return () => {
+    stopped = true;
+    stop();
+    window.removeEventListener("pageshow", refresh);
+  };
+}

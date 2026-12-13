@@ -32,6 +32,7 @@ import { replaceHostActivity } from "./store/host-chat-activity";
 import { createHostReach } from "./store/host-reach";
 import { configureHomeHostSettings } from "./store/host-settings-sync";
 import {
+  followWorkspacePeers,
   getLoadedWorkspace,
   loadPersistedIdeState,
   savePersistedWorkspace,
@@ -59,6 +60,7 @@ import {
 } from "./store/terminal-actions";
 import { createTranscriptCache } from "./store/transcript-cache";
 import * as workspace from "./store/workspace-document";
+import { mergePeerWorkspace } from "./store/workspace-peers";
 import { createWorktreeActions } from "./store/worktree-actions";
 
 // What one store module calls in another is passed to it here, not read
@@ -69,6 +71,7 @@ const setStore: IdeStoreSet = (update) => useIdeStore.setState(update);
 
 /** Saves every slice now (the save scheduler, below). */
 const persist = () => saveScheduler.saveAll();
+let stopPeers: (() => void) | undefined;
 
 export const chatQueues = createChatQueues(apiClient);
 
@@ -319,6 +322,24 @@ export const useIdeStore = create<IdeState>((set, get) => ({
         persistenceBlocked: !workspaceLoaded,
       });
       transcriptCache.markHydrated(restored.messagesByChatId);
+      stopPeers?.();
+      stopPeers = followWorkspacePeers(
+        saveScheduler.flush,
+        () => saveScheduler.pending().size > 0,
+        (peer) => {
+          const current = get();
+          const patch = mergePeerWorkspace(
+            current,
+            peer,
+            (id) =>
+              fileEditorSessions.dirty(id).length > 0 ||
+              Boolean(current.projectTerminalSessionIds[id]?.length),
+          );
+          if (!patch) return;
+          set(patch);
+          return encodeWorkspace(get(), true);
+        },
+      );
       // Saves the local host's identity as this client's `local` connection.
       // Its catalog is already in: the local host is this app's own, so it
       // is never refused, only recorded.
@@ -397,8 +418,7 @@ useIdeStore.subscribe((state, previous) => {
  * changed in each host's catalog. Only a project or chat change needs the
  * chats encoded.
  */
-const saveSlices = (dirty: ReadonlySet<SaveSlice>) => {
-  const state = useIdeStore.getState();
+const encodeWorkspace = (state: IdeState, catalogChanged: boolean) => {
   const {
     activeProjectId,
     activeBrowserTabIdByProject,
@@ -408,13 +428,8 @@ const saveSlices = (dirty: ReadonlySet<SaveSlice>) => {
     savedPrompts,
     projects,
     settings,
-    stateHydrated,
-    persistenceBlocked,
   } = state;
-  if (!stateHydrated) return;
-
-  const catalogChanged = dirty.has("projects") || dirty.has("chats");
-  const encoded = encodePersistedState({
+  return encodePersistedState({
     ...plainPersistedFieldsOf(state),
     activeBrowserTabIdByProject,
     activeProjectId,
@@ -428,7 +443,13 @@ const saveSlices = (dirty: ReadonlySet<SaveSlice>) => {
     projects,
     settings,
   });
-
+};
+const saveSlices = (dirty: ReadonlySet<SaveSlice>) => {
+  const state = useIdeStore.getState();
+  if (!state.stateHydrated) return;
+  const { projects, chats, closedProjects, persistenceBlocked } = state;
+  const catalogChanged = dirty.has("projects") || dirty.has("chats");
+  const encoded = encodeWorkspace(state, catalogChanged);
   savePersistedWorkspace(encoded, {
     hostIds: catalogBaselines.hostIds(),
     rows: catalogChanged,

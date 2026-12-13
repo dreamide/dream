@@ -24,6 +24,8 @@ Scope and criteria: recover missed transcript changes on reset, retain failed de
 
 Workspace writes now coalesce and advance the baseline on acknowledgement. Failures retry five times with backoff and stay available for the next edit. Browser read-modify-write is transactional and merges changes against the tab's base. TypeScript and 35 workspace checks passed, including raw legacy settings round trips.
 
+Same-profile browser tabs listen on their workspace database's channel. They apply committed project order, visibility, layout, prompt and client preference changes. Focus remains local. Projects with unsaved files or open terminal sessions stay open in the affected tab. TypeScript and 213 focused tests passed. A live two-tab check remains.
+
 ## REL-03: Bound long-session costs
 
 Status: implementing

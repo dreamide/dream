@@ -617,7 +617,7 @@ const normalizeProjectStandalone = (value) => {
  * @param {unknown} value
  * @returns {ProjectUiState}
  */
-const normalizeProjectUi = (
+export const normalizeProjectUi = (
   value,
   { defaultRightPanelOpen = DEFAULT_PROJECT_UI.rightPanelOpen } = {},
 ) => {
