@@ -103,3 +103,13 @@ It is a diagnostic, not a timing assertion or an end-to-end UI latency estimate.
 file-tree model. It prints the entry count, Node version, and elapsed milliseconds
 as JSON, without a timing threshold. It uses an in-memory listing and does not
 measure filesystem or rendering time.
+
+`pnpm bench:workspace` runs two diagnostics with synthetic data. The first
+encodes a workspace with 20 open projects and 5,000 saved chats. The second
+uses an in-memory SQLite database to compare reading 40 recent messages
+with all 2,000. Both report milliseconds over 40 samples after five warmups.
+The host diagnostic also holds 10 simultaneous agent streams open at 2 MiB
+each, samples array buffer and heap growth after garbage collection, and
+measures resuming and draining all ten streams. No providers are invoked.
+Use the same Node version and idle machine when comparing runs. Browser
+rendering, network transport, and disk latency are outside these measurements.

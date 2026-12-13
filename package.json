@@ -34,6 +34,7 @@
     "scratch": "node scripts/create-scratch.mjs",
     "bench:highlight": "tsx scripts/bench-highlight.mts",
     "bench:file-tree": "tsx scripts/bench-file-tree.mts",
+    "bench:workspace": "tsx scripts/bench-workspace.mjs && node --expose-gc packages/host/scripts/bench-transcripts.mjs",
     "architecture:report": "node scripts/render-architecture-report.mjs",
     "typecheck": "tsc --noEmit",
     "format": "biome format --write .",

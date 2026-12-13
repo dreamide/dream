@@ -6,6 +6,28 @@ excluded or left pending in its task and was still open when this list was
 written. The originals are in git history:
 `git log --diff-filter=D -- docs/architecture/tasks/`.
 
+## Workspace and host reliability
+
+- Verify switching between two live relay machines and copying an MCP
+  definition between hosts with independent credentials. Older clients that
+  submit inline server definitions must upgrade. Recovered requests with
+  embedded server lists have MCP disabled. (was REL-01, reliability.md)
+- Exercise unsaved drafts through desktop quit, tray, reload, browser exit
+  and a concurrent external file change. Drafts live in memory. A download
+  preserves a copy locally. Native destination selection, three-way merge
+  and file watching remain follow-ups. Check recovery of a failed branch
+  save before sending the first follow-up turn. (was REL-01, reliability.md)
+- Verify concurrent edits, sleep and reconnect in two real browser tabs.
+  Project closure is skipped in a tab with unsaved files or open terminals.
+  Changes to the same shared field follow commit order. (was REL-02,
+  reliability.md)
+- The turn registry retains all replay bytes until each turn ends. Measure
+  longer turns before choosing a spill policy that preserves byte offsets
+  and full reattachment. The browser panel mounts only the visible tab and
+  agent-owned tabs. Measure their memory in Electron under load. Use
+  `pnpm bench:workspace` for the synthetic baseline. (was REL-03,
+  reliability.md)
+
 ## Connections & remote hosts
 
 - Personal relay follow-ups: a local CLI bridge (`dream-host proxy`) so non-JS
