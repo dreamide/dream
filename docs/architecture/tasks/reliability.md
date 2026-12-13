@@ -22,6 +22,8 @@ Catalog baselines exclude generated chats, failed deletes are retried at the nex
 
 Scope and criteria: recover missed transcript changes on reset, retain failed deletes and saves, and distinguish generated drafts from host-confirmed chats. Use transactional browser writes and synchronize shared workspace changes across tabs, preserving independent focus, scroll and drafts.
 
+Workspace writes now coalesce and advance the baseline on acknowledgement. Failures retry five times with backoff and stay available for the next edit. Browser read-modify-write is transactional and merges changes against the tab's base. TypeScript and 35 workspace checks passed, including raw legacy settings round trips.
+
 ## REL-03: Bound long-session costs
 
 Status: implementing

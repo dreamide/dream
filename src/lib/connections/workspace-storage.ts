@@ -24,9 +24,19 @@ export interface WorkspaceStorage {
   /** The workspace as stored, after every save that resolved before it. */
   load(): Promise<PersistedWorkspace>;
   /** Writes one change set; resolves once it is stored. */
-  saveChanges(changes: WorkspaceChanges): Promise<boolean>;
+  saveChanges(
+    changes: WorkspaceChanges,
+    previous?: WorkspaceBase,
+  ): Promise<boolean>;
+  /** A peer committed to this same browser profile. Read the durable state. */
+  subscribe?(notify: () => void): () => void;
   /** Removes everything this client stored (a forgotten connection). */
   clear(): Promise<void>;
+}
+
+interface WorkspaceBase {
+  rows: ReadonlyMap<string, { row: PersistedWorkspaceProject }>;
+  savedPrompts: string | null;
 }
 
 /** The stored form: what the main process keeps in its tables. */
@@ -97,6 +107,70 @@ export const applyWorkspaceChanges = (
   return { config, rows: [...rows.values()], savedPrompts };
 };
 
+// A tab sends entire rows and prompt lists. Preserve fields and prompts
+// that only a different tab changed since this tab last saw them.
+function mergeBrowserChanges(
+  stored: StoredWorkspace,
+  changes: WorkspaceChanges,
+  base?: WorkspaceBase,
+) {
+  if (!base) return changes;
+  const merged = { ...changes };
+  if (changes.savedPrompts) {
+    const before: SavedPrompt[] = JSON.parse(base.savedPrompts ?? "[]");
+    const original = new Map(before.map((p) => [p.id, JSON.stringify(p)]));
+    const next = new Map(stored.savedPrompts.map((p) => [p.id, p]));
+    const ids = new Set(changes.savedPrompts.map((p) => p.id));
+    for (const id of original.keys()) if (!ids.has(id)) next.delete(id);
+    for (const prompt of changes.savedPrompts) {
+      if (original.get(prompt.id) !== JSON.stringify(prompt))
+        next.set(prompt.id, prompt);
+    }
+    const kept = before.filter((prompt) => ids.has(prompt.id));
+    const moved = changes.savedPrompts
+      .filter((prompt) => original.has(prompt.id))
+      .some((prompt, index) => prompt.id !== kept[index]?.id);
+    const order = moved
+      ? new Set([...ids, ...next.keys()])
+      : new Set(next.keys());
+    merged.savedPrompts = Array.from(order).flatMap((id) => next.get(id) ?? []);
+  }
+  if (changes.upsertRows) {
+    const latest = new Map(stored.rows.map((r) => [rowKey(r), r]));
+    merged.upsertRows = changes.upsertRows.map((row) => {
+      const prior = base.rows.get(rowKey(row))?.row;
+      const current = latest.get(rowKey(row));
+      if (!prior || !current) return row;
+      const ui = row.ui;
+      let combined = ui;
+      if (isRecord(ui) && isRecord(current.ui) && isRecord(prior.ui)) {
+        const original = prior.ui;
+        combined = {
+          ...current.ui,
+          ...Object.fromEntries(
+            Object.entries(ui).filter(
+              ([key, value]) =>
+                JSON.stringify(value) !== JSON.stringify(original[key]),
+            ),
+          ),
+        };
+      }
+      return {
+        ...row,
+        ui: combined,
+        status: row.status === prior.status ? current.status : row.status,
+        sortOrder:
+          row.sortOrder === prior.sortOrder ? current.sortOrder : row.sortOrder,
+        lastUsedAt:
+          row.lastUsedAt === prior.lastUsedAt
+            ? current.lastUsedAt
+            : row.lastUsedAt,
+      };
+    });
+  }
+  return merged;
+}
+
 /** The raw workspace a stored one loads as (main's loadPersistedState). */
 export const workspaceFromStored = (
   stored: StoredWorkspace,
@@ -161,11 +235,7 @@ export const createIndexedDbWorkspaceStorage = ({
     return opening;
   };
 
-  const read = async (): Promise<StoredWorkspace> => {
-    const database = await open();
-    const value = await request(
-      database.transaction(STORE, "readonly").objectStore(STORE).get(KEY),
-    );
+  const decode = (value: unknown): StoredWorkspace => {
     if (!isRecord(value)) return emptyStoredWorkspace();
     return {
       config: isRecord(value.config) ? value.config : {},
@@ -174,6 +244,50 @@ export const createIndexedDbWorkspaceStorage = ({
         ? (value.savedPrompts as SavedPrompt[])
         : [],
     };
+  };
+
+  const read = async () => {
+    const database = await open();
+    return decode(
+      await request(
+        database.transaction(STORE, "readonly").objectStore(STORE).get(KEY),
+      ),
+    );
+  };
+
+  let channel: BroadcastChannel | undefined;
+  const listeners = new Set<() => void>();
+  // The read and put share a transaction across every tab. A successful
+  // request can still be rolled back, so acknowledge only on complete.
+  const write = async (changes?: WorkspaceChanges, base?: WorkspaceBase) => {
+    const database = await open();
+    await new Promise<void>((resolve, reject) => {
+      const tx = database.transaction(STORE, "readwrite");
+      tx.oncomplete = () => resolve();
+      tx.onabort = () =>
+        reject(tx.error ?? new Error("Workspace write aborted."));
+      const store = tx.objectStore(STORE);
+      if (!changes) {
+        store.clear();
+        return;
+      }
+      const prior = store.get(KEY);
+      prior.onsuccess = () => {
+        try {
+          const stored = decode(prior.result);
+          const next = applyWorkspaceChanges(
+            stored,
+            mergeBrowserChanges(stored, changes, base),
+          );
+          store.put(JSON.parse(JSON.stringify(next)), KEY);
+        } catch (error) {
+          tx.abort();
+          reject(error);
+        }
+      };
+    });
+    // The notification carries no workspace data, credentials or drafts.
+    channel?.postMessage("changed");
   };
 
   // One write at a time: each reads what the one before it wrote.
@@ -187,29 +301,28 @@ export const createIndexedDbWorkspaceStorage = ({
   return {
     load: () => serially(async () => workspaceFromStored(await read())),
 
-    saveChanges: (changes) =>
+    subscribe(notify) {
+      if (typeof BroadcastChannel === "undefined") return () => {};
+      if (!channel) {
+        channel = new BroadcastChannel(databaseName);
+        channel.onmessage = () => {
+          for (const listener of listeners) listener();
+        };
+      }
+      listeners.add(notify);
+      return () => {
+        listeners.delete(notify);
+        if (!listeners.size) {
+          channel?.close();
+          channel = undefined;
+        }
+      };
+    },
+    saveChanges: (changes, base) =>
       serially(async () => {
-        const next = applyWorkspaceChanges(await read(), changes);
-        const database = await open();
-        await request(
-          database
-            .transaction(STORE, "readwrite")
-            .objectStore(STORE)
-            .put(
-              // Structured clone: plain JSON, as the main process stores it.
-              JSON.parse(JSON.stringify(next)),
-              KEY,
-            ),
-        );
+        await write(changes, base);
         return true;
       }),
-
-    clear: () =>
-      serially(async () => {
-        const database = await open();
-        await request(
-          database.transaction(STORE, "readwrite").objectStore(STORE).clear(),
-        );
-      }),
+    clear: () => serially(() => write()),
   };
 };

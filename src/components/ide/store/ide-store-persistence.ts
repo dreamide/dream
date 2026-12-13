@@ -21,7 +21,6 @@ import {
   copyWorkspaceRecord,
   recordLoadedWorkspace,
   recordWorkspace,
-  restoreUnsent,
   takeWorkspaceChanges,
   type WorkspaceRecord,
 } from "./workspace-save";
@@ -260,23 +259,76 @@ export const loadPersistedChatMessages = async (
  * catalog baseline; any other host (not connected this session) only has
  * its rows moved.
  */
+type DesiredWorkspace = {
+  record: ReturnType<typeof recordWorkspace>;
+  hosts: ReadonlySet<string>;
+};
+let desired: DesiredWorkspace | undefined;
+let writing: Promise<void> | undefined;
+let retry: ReturnType<typeof setTimeout> | undefined;
+let failures = 0;
+
+function combine(
+  earlier: DesiredWorkspace | undefined,
+  later: DesiredWorkspace,
+): DesiredWorkspace {
+  if (!earlier || later.record.rows) return later;
+  return {
+    record: { ...later.record, rows: earlier.record.rows },
+    hosts: earlier.hosts,
+  };
+}
+
+// Keep a single latest snapshot while a write is in flight. Only a
+// successful commit advances the baseline, including when IPC returns false.
+async function drainWorkspace() {
+  while (desired && savedWorkspace) {
+    const sending: DesiredWorkspace = desired;
+    desired = undefined;
+    const before = savedWorkspace;
+    const next = copyWorkspaceRecord(before);
+    const changes = takeWorkspaceChanges(next, sending.record, sending.hosts);
+    if (!changes) continue;
+    try {
+      const storage = activeWorkspaceStorage ?? getClientPlatform().workspace;
+      if (!(await storage.saveChanges(changes, before)))
+        throw new Error("Workspace write was refused.");
+      if (savedWorkspace !== before) return;
+      savedWorkspace = next;
+      failures = 0;
+    } catch (error) {
+      if (savedWorkspace !== before) return;
+      desired = desired ? combine(sending, desired) : sending;
+      console.warn("Unable to save the Dream workspace.", error);
+      if (++failures <= 5)
+        retry = setTimeout(startWrite, 500 * 2 ** (failures - 1));
+      return;
+    }
+  }
+}
+function startWrite() {
+  if (retry) clearTimeout(retry);
+  retry = undefined;
+  if (writing) return;
+  writing = drainWorkspace().finally(() => {
+    writing = undefined;
+    if (desired && !retry && failures <= 5) startWrite();
+  });
+}
+
 export const savePersistedWorkspace = (
   encoded: PersistedIdeState,
   { hostIds, rows }: { hostIds: ReadonlySet<string>; rows: boolean },
 ) => {
   if (!workspaceLoaded || !savedWorkspace) return;
-  const record = savedWorkspace;
-  const before = copyWorkspaceRecord(record);
-  const changes = takeWorkspaceChanges(
+  const record = recordWorkspace(encoded, { rows });
+  // The raw workspace codec must still round-trip legacy records. Never
+  // copy host credentials into a live save or erase an unimported record.
+  record.config.delete("settings.mcpServers");
+  desired = combine(desired, {
     record,
-    recordWorkspace(encoded, { rows }),
-    new Set(hostIds),
-  );
-  if (!changes) return;
-  const storage = activeWorkspaceStorage ?? getClientPlatform().workspace;
-  void storage.saveChanges(changes).catch((error: unknown) => {
-    console.warn("Unable to save the Dream workspace.", error);
-    // Sent again with the next save.
-    restoreUnsent(record, changes, before);
+    hosts: hostIds,
   });
+  if (failures > 5) failures = 0;
+  startWrite();
 };
