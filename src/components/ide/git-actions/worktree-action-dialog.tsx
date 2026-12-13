@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { settingsForHost } from "@/components/ide/store/host-preferences";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -263,7 +264,9 @@ export const WorktreeActionDialog = ({
   const gitT = useTranslations("git");
   const worktreeT = useTranslations("worktrees");
   const format = useFormatter();
-  const settings = useIdeStore((s) => s.settings);
+  const settings = useIdeStore((s) =>
+    settingsForHost(s, getProjectHostId(project)),
+  );
   const { model, modelSpeed, provider, reasoningEffort } = useMemo(
     () => getDefaultGitGenerationModelSelection(settings),
     [settings],

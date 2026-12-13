@@ -131,7 +131,7 @@ export const createHostCatalogLifecycle = (
 
   return {
     accept,
-    /** Internal read seam: accept the result and apply it in the same turn. */
+    /** Verify the host before reading the defaults used to decode its catalog. */
     async read(
       hostId: string,
       apply: (catalog: Awaited<ReturnType<typeof loadCatalog>>) => void,
@@ -141,6 +141,10 @@ export const createHostCatalogLifecycle = (
       const catalog = await loadCatalog(hostId, undefined, signal);
       signal.throwIfAborted();
       accept(hostId, catalog);
+      if (hostId !== LOCAL_HOST_ID) {
+        await get().refreshRemoteSettings?.(hostId, signal);
+        signal.throwIfAborted();
+      }
       apply(catalog);
     },
     /**
@@ -151,6 +155,11 @@ export const createHostCatalogLifecycle = (
       suspended.add(hostId);
       connection(hostId).abort();
       pending.delete(hostId);
+      if (get().remoteProviders?.[hostId]) {
+        const { [hostId]: _removed, ...remoteProviders } =
+          get().remoteProviders;
+        set({ remoteProviders });
+      }
       readiness(hostId, false);
     },
     /** A new transport connection may now bring its catalog in. */

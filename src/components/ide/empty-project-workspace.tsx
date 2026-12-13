@@ -14,6 +14,7 @@ import {
 import { useTranslations } from "next-intl";
 import { useCallback, useMemo, useState } from "react";
 import dreamSvg from "@/assets/dream.svg";
+import { settingsForHost } from "@/components/ide/store/host-preferences";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -128,7 +129,7 @@ export const EmptyProjectWorkspace = () => {
   const closedProjects = useIdeStore((s) => s.closedProjects);
   const activeHostId = useIdeStore((s) => s.activeHostId);
   const chats = useIdeStore((s) => s.chats);
-  const settings = useIdeStore((s) => s.settings);
+  const settings = useIdeStore((s) => settingsForHost(s, activeHostId));
   const openProject = useIdeStore((s) => s.openProject);
   const sshHosts = useHostChoices();
   const setSettingsOpen = useIdeStore((s) => s.setSettingsOpen);

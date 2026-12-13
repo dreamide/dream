@@ -17,7 +17,7 @@ import type {
   PromptAttachmentFiles,
   PromptAttachmentState,
 } from "@/components/ai-elements/prompt-input";
-import { type ComposerDraft, serializeComposerDraft } from "./composer-draft";
+import type { ComposerDraft } from "./composer-draft";
 
 const NO_FILES: PromptAttachmentFiles = [];
 
@@ -96,16 +96,6 @@ export const createChatDrafts = () => {
         for (const file of files) URL.revokeObjectURL(file.url);
         setFiles(chatId, NO_FILES);
       }
-    },
-    /** Carries an unsent prompt to an empty chat on another host. Paths
-     * become ordinary text because picked references belong to the old folder. */
-    moveToHost(from: string, to: string) {
-      const { draft } = entryOf(from);
-      const { text } = serializeComposerDraft(draft, []);
-      write(to, { draft: { references: [], text }, history: null });
-      write(from, { draft: EMPTY_DRAFT, history: null });
-      setFiles(to, attachments.get(from) ?? NO_FILES);
-      setFiles(from, NO_FILES);
     },
     /** `chatId`'s draft; the same object until it changes. */
     get: (chatId: string): ComposerDraft => entryOf(chatId).draft,

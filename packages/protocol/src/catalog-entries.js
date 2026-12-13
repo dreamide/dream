@@ -29,6 +29,8 @@ import {
  * @property {string} path
  * @property {object | null} icon
  * @property {string} runCommand
+ * @property {boolean} [useProjectModel]
+ * @property {ChatPermissionMode} [defaultPermissionMode]
  * @property {string} browserUrl
  * @property {AiProvider} provider
  * @property {string} model
@@ -182,11 +184,15 @@ export const projectToCatalogRow = (project) => {
       icon: isRecord(project.icon) ? project.icon : null,
       modelSelection: {
         model: asString(project.model),
+        ...(project.useProjectModel ? { useProjectModel: true } : {}),
         modelSpeed: asString(project.modelSpeed, "standard"),
         provider: asString(project.provider, "openai"),
         reasoningEffort: asNullableString(project.reasoningEffort),
       },
       runCommand: asString(project.runCommand, "pnpm dev"),
+      ...(project.defaultPermissionMode
+        ? { defaultPermissionMode: project.defaultPermissionMode }
+        : {}),
       worktree: isRecord(project.worktree) ? project.worktree : null,
       standalone: isRecord(project.standalone) ? project.standalone : null,
       ...appDataOf(project),
@@ -221,6 +227,16 @@ export const projectFromRow = (row, workspace = null) => {
     provider: modelSelection.provider,
     reasoningEffort: modelSelection.reasoningEffort,
     runCommand: metadata.runCommand,
+    ...(modelSelection.useProjectModel === true
+      ? { useProjectModel: true }
+      : {}),
+    ...(metadata.defaultPermissionMode != null
+      ? {
+          defaultPermissionMode: normalizeChatPermissionMode(
+            metadata.defaultPermissionMode,
+          ),
+        }
+      : {}),
     ui: workspace ? workspace.ui : metadata.ui,
     worktree: metadata.worktree,
     standalone: metadata.standalone,

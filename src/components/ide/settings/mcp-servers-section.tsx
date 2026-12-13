@@ -14,12 +14,9 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
 import { apiClient } from "@/lib/api-client";
-import { getClientPlatform } from "@/lib/connections/platform";
-import { LOCAL_HOST_ID } from "@/lib/host-routing";
 import { createMcpServer, type McpServerInput } from "@/lib/mcp-servers";
 import type { McpServerConfig } from "@/types/ide";
 import { useIdeStore } from "../ide-store";
-import { useHostChoices } from "../ssh/use-host-choices";
 import { settingsServers } from "../store/host-settings-sync";
 import { McpImportDialog } from "./mcp-import-panel";
 import { McpServerDialog, type McpServerFormTarget } from "./mcp-server-form";
@@ -57,48 +54,30 @@ function copyDefinition(server: McpServerConfig): McpServerConfig {
   };
 }
 
-export const McpServersSection = () => {
-  const platform = getClientPlatform();
-  const choices = useHostChoices();
-  const hosts = useIdeStore((s) => s.hosts);
-  const activeHost = useIdeStore((s) => s.activeHostId);
-  const [selection, select] = useState<{ id: string; copy?: McpServerConfig }>({
-    id: activeHost,
-  });
-  const destinations: Destination[] = [
-    { id: LOCAL_HOST_ID, label: platform.homeLabel },
-    ...choices.filter((choice) => hosts[choice.id]?.loaded),
-  ];
-  const selected =
-    destinations.find((d) => d.id === selection.id) ?? destinations[0];
-  const t = useTranslations("settings");
+export const McpServersSection = ({
+  hostId,
+  destinations,
+  onHostChange,
+}: {
+  hostId: string;
+  destinations: Destination[];
+  onHostChange: (id: string) => void;
+}) => {
+  const [copy, setCopy] = useState<{ id: string; server: McpServerConfig }>();
+  useEffect(() => {
+    if (copy && hostId !== copy.id) setCopy(undefined);
+  }, [copy, hostId]);
   return (
-    <div className="space-y-4">
-      <Select
-        value={selected.id}
-        onValueChange={(id) => {
-          if (id) select({ id });
-        }}
-      >
-        <SelectTrigger aria-label={t("mcpHost")}>
-          <SelectValue>{selected.label}</SelectValue>
-        </SelectTrigger>
-        <SelectContent>
-          {destinations.map((d) => (
-            <SelectItem key={d.id} value={d.id}>
-              {d.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      <HostServers
-        key={selected.id}
-        hostId={selected.id}
-        destinations={destinations.filter((d) => d.id !== selected.id)}
-        copy={selected.id === selection.id ? selection.copy : undefined}
-        onCopy={(id, server) => select({ id, copy: copyDefinition(server) })}
-      />
-    </div>
+    <HostServers
+      key={hostId}
+      hostId={hostId}
+      destinations={destinations}
+      copy={copy?.id === hostId ? copy.server : undefined}
+      onCopy={(id, server) => {
+        setCopy({ id, server: copyDefinition(server) });
+        onHostChange(id);
+      }}
+    />
   );
 };
 

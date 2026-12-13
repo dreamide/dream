@@ -21,6 +21,7 @@ import type { CatalogActions } from "./catalog-actions";
 import type { ChatActions } from "./chat-actions";
 import type { GitWriteActions } from "./git-write-actions";
 import type { HostActions } from "./host-actions";
+import type { ProviderState, RemoteSettings } from "./host-preferences";
 import type { PanelActions } from "./panel-actions";
 import type { ProjectLifecycleActions } from "./project-lifecycle-actions";
 import type { RuntimeActions } from "./runtime-actions";
@@ -119,6 +120,8 @@ export interface IdeStateFields {
   /** Which persistent host each connection id reaches, once verified. */
   hostConnections: SavedHostConnection[];
   settings: AppSettings;
+  remoteSettings: Record<string, RemoteSettings>;
+  remoteProviders: Record<string, ProviderState>;
   messagesByChatId: Record<string, UIMessage[]>;
   transcriptPageByChatId: Record<
     string,

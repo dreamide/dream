@@ -14,6 +14,7 @@ import {
 import { useTranslations } from "next-intl";
 import { lazy, memo, Suspense, useCallback, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { settingsForHost } from "@/components/ide/store/host-preferences";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -137,7 +138,7 @@ const GitFooterActionsImpl = ({
   // The git write running for this project, from any surface.
   const gitWrite = useIdeStore((s) => s.gitWriteByProject[projectId] ?? null);
   const openExternalUrl = useIdeStore((s) => s.openExternalUrl);
-  const settings = useIdeStore((s) => s.settings);
+  const settings = useIdeStore((s) => settingsForHost(s, hostId));
   const modelSelection = useMemo(
     () => getDefaultGitGenerationModelSelection(settings),
     [settings],

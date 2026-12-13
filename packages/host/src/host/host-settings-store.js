@@ -5,6 +5,7 @@
 // A definition names its secrets' keys (`envKeys`, `headerKeys`) and never
 // their values, which live in the Host's secrets file (host-secrets.js).
 import {
+  HOST_SETTING_KEYS,
   hostSettingsOf,
   pickHostSettings,
 } from "@dream/protocol/host-settings.js";
@@ -73,6 +74,7 @@ export function readHostSettings(database) {
     });
   return {
     initialized: Object.hasOwn(stored, INITIALIZED_KEY),
+    settingKeys: Object.keys(pickHostSettings(stored)),
     mcpServers,
     settings: hostSettingsOf(stored),
   };
@@ -84,16 +86,22 @@ export function readHostSettings(database) {
  * order (definitions, see above). `importOnce`: written only when the Host
  * has never been given settings; `written` says whether it was.
  * @param {import("node:sqlite").DatabaseSync} database
- * @param {{ settings?: unknown, mcpServers?: any[], importOnce?: boolean }} change
+ * @param {{ settings?: unknown, inherit?: string[], mcpServers?: any[], importOnce?: boolean }} change
  */
 export function writeHostSettings(
   database,
-  { settings, mcpServers, importOnce = false } = {},
+  { settings, inherit = [], mcpServers, importOnce = false } = {},
 ) {
   const initialized = database
     .prepare("SELECT 1 FROM host_settings WHERE key = ?")
     .get(INITIALIZED_KEY);
   if (importOnce && initialized) return { written: false };
+  if (inherit.length) {
+    const remove = database.prepare("DELETE FROM host_settings WHERE key = ?");
+    for (const key of inherit) {
+      if (HOST_SETTING_KEYS.includes(key)) remove.run(key);
+    }
+  }
   const now = new Date().toISOString();
   const upsert = database.prepare(
     "INSERT INTO host_settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",

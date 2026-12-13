@@ -1,3 +1,4 @@
+import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import { CheckIcon, CircleAlert, ListChecks } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
@@ -13,6 +14,7 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 import { chatQueues, useIdeStore } from "../ide-store";
+import { providersForHost } from "../store/host-preferences";
 import type { ChatTodoItem, ChatTodoSummary } from "./todo-list";
 
 const statusLabels = {
@@ -122,9 +124,10 @@ function DelegatedTodoRow({
   const t = useTranslations();
   const locale = useLocale();
   const child = useIdeStore((s) => s.chats.find((chat) => chat.id === todo.id));
-  const projectPath = useIdeStore(
-    (s) => s.projects.find((project) => project.id === child?.projectId)?.path,
+  const project = useIdeStore((s) =>
+    s.projects.find((project) => project.id === child?.projectId),
   );
+  const projectPath = project?.path;
   const run = useStore(chatQueues.views, (views) =>
     views.get(todo.id)?.queue?.runs.find((r) => r.id === todo.id),
   );
@@ -159,9 +162,9 @@ function DelegatedTodoRow({
   const model = run?.model || todo.description || child?.model;
   const modelLabel = useIdeStore((s) =>
     child
-      ? (s.providerModels[child.provider].models.find(
-          (entry) => entry.id === model,
-        )?.label ?? model)
+      ? (providersForHost(s, getProjectHostId(project)).providerModels[
+          child.provider
+        ].models.find((entry) => entry.id === model)?.label ?? model)
       : model,
   );
   const detail = [modelLabel, t(statusLabels[todo.status])]

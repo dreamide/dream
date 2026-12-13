@@ -8,7 +8,6 @@ import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import { apiClient } from "@/lib/api-client";
 import { LOCAL_HOST_ID } from "@/lib/host-routing";
 import type { ProjectConfig } from "@/types/ide";
-import { chatDrafts } from "../chat/chat-drafts";
 import {
   type ChatActivityState,
   isChatRunning,
@@ -77,8 +76,6 @@ export interface StandaloneChatActions {
    */
   createStandaloneChat: (options?: {
     hostId?: string;
-    /** The empty chat whose composer is choosing a different host. */
-    fromChatId?: string;
   }) => Promise<
     | { ok: true; chatId: string | null; projectId: string }
     | { ok: false; error: unknown }
@@ -120,30 +117,9 @@ export const createStandaloneChatActions = (
   const show = (
     path: string,
     hostId: string,
-    fromChatId?: string,
     create?: (project: ProjectConfig) => ProjectConfig,
   ) => {
     const state = get();
-    const source = fromChatId
-      ? state.chats.find((chat) => chat.id === fromChatId)
-      : null;
-    if (
-      fromChatId &&
-      (!source ||
-        source.deletedAt ||
-        source.messageCount ||
-        source.branchedFrom ||
-        state.messagesByChatId[fromChatId]?.length ||
-        state.sendingChatIds[fromChatId] ||
-        isChatRunning(state, fromChatId) ||
-        !state.projects.some(
-          (project) =>
-            project.id === state.activeProjectId &&
-            isStandaloneChatProject(project) &&
-            project.ui.activeChatId === fromChatId,
-        ))
-    )
-      return { ok: false, error: null } as const;
     const removal = workspace.showStandaloneProject(
       state,
       state.settings,
@@ -154,21 +130,6 @@ export const createStandaloneChatActions = (
         keepOpen: busyStandaloneProjectIds(state),
       },
     );
-    if (source && removal.chatId && source.id !== removal.chatId) {
-      chatDrafts.moveToHost(source.id, removal.chatId);
-      removal.doc.chats = removal.doc.chats.map((chat) =>
-        chat.id === removal.chatId
-          ? {
-              ...chat,
-              model: source.model,
-              provider: source.provider,
-              modelSpeed: source.modelSpeed,
-              reasoningEffort: source.reasoningEffort,
-              permissionMode: source.permissionMode,
-            }
-          : chat,
-      );
-    }
     void commitWorkspaceRemoval(set, terminals, removal);
     return {
       ok: true,
@@ -185,19 +146,9 @@ export const createStandaloneChatActions = (
       }
 
       const state = get();
-      const draft = workspace.findStandaloneDraft(
-        state,
-        hostId,
-        ({ id }) =>
-          !options?.fromChatId ||
-          (!chatDrafts.get(id).text &&
-            !chatDrafts.get(id).references.length &&
-            !chatDrafts.files(id).length &&
-            !state.sendingChatIds[id] &&
-            !isChatRunning(state, id)),
-      );
+      const draft = workspace.findStandaloneDraft(state, hostId);
       if (draft) {
-        return show(draft.path, hostId, options?.fromChatId);
+        return show(draft.path, hostId);
       }
 
       const projectId = crypto.randomUUID();
@@ -208,7 +159,7 @@ export const createStandaloneChatActions = (
         return { error, ok: false };
       }
       const createdAt = new Date().toISOString();
-      return show(folder.path, hostId, options?.fromChatId, (project) => ({
+      return show(folder.path, hostId, (project) => ({
         ...project,
         id: projectId,
         standalone: { createdAt, kind: "chat" },

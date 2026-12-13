@@ -9,6 +9,8 @@ import type { McpServerConfig } from "./mcp-servers.js";
  */
 export interface HostSettingsResponse {
   initialized: boolean;
+  /** Settings explicitly stored on this host, excluding built-in defaults. */
+  settingKeys?: string[];
   settings: Record<string, unknown>;
   mcpServers: (McpServerConfig & {
     envKeys: string[];

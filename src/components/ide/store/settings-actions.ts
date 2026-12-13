@@ -1,3 +1,7 @@
+import {
+  getProjectHostId,
+  LOCAL_HOST_ID,
+} from "@dream/protocol/catalog-entries.js";
 import { apiClient } from "@/lib/api-client";
 import { extractCliVersion, isCliUpdateAvailable } from "@/lib/cli-version";
 import {
@@ -11,6 +15,11 @@ import {
   type CliUpgradeResult,
   type SettingsSection,
 } from "../ide-types";
+import {
+  type ProviderState,
+  providersForHost,
+  settingsForHost,
+} from "./host-preferences";
 import type {
   IdeState,
   IdeStoreGet,
@@ -25,22 +34,12 @@ import {
   reconcileSettingsWithProviderModels,
   toggleProviderModelInSettings,
 } from "./provider-model-state";
+import {
+  createRemoteSettingsActions,
+  type RemoteSettingsActions,
+} from "./remote-settings-actions";
 
 const PROVIDER_MODELS_CACHE_TTL_MS = 5 * 60 * 1000;
-
-const providerModelsRefreshPromises = new Map<string, Promise<void>>();
-const cliUpdateCheckPromises = new Map<string, Promise<void>>();
-const cliUpgradePromises = new Map<AiProvider, Promise<CliUpgradeResult>>();
-
-const setCliUpgradeRunning = (
-  set: IdeStoreSet,
-  provider: AiProvider,
-  running: boolean,
-) => {
-  set((state) => ({
-    cliUpgrades: { ...state.cliUpgrades, [provider]: running },
-  }));
-};
 
 const hasFreshProviderModels = (
   providerModels: IdeState["providerModels"],
@@ -68,16 +67,21 @@ export const settleSettings = (
   state: Pick<IdeState, "chats" | "projects">,
   settings: AppSettings,
 ): Partial<Pick<IdeState, "chats" | "projects" | "settings">> => {
+  // The home host's catalog must never rewrite a remote project's choices.
+  const local = state.projects.filter(
+    (p) => getProjectHostId(p) === LOCAL_HOST_ID,
+  );
   const settled = settleModelSelection({
     chats: state.chats,
-    projects: state.projects,
+    projects: local,
     settings,
   });
+  const moved = new Map(settled.projects.map((p) => [p.id, p]));
   return {
     settings: settled.settings,
-    ...(settled.projects === state.projects
+    ...(settled.projects === local
       ? {}
-      : { projects: settled.projects }),
+      : { projects: state.projects.map((p) => moved.get(p.id) ?? p) }),
     ...(settled.chats === state.chats ? {} : { chats: settled.chats }),
   };
 };
@@ -85,7 +89,7 @@ export const settleSettings = (
 type ProviderModels = IdeState["providerModels"];
 
 /** The settings and provider actions in the store (`IdeState`). */
-export interface SettingsActions {
+export interface SettingsActions extends RemoteSettingsActions {
   setSettings: (
     updater: AppSettings | ((prev: AppSettings) => AppSettings),
   ) => void;
@@ -98,6 +102,7 @@ export interface SettingsActions {
     enabled?: boolean,
   ) => void;
   refreshProviderModels: (options?: {
+    hostId?: string;
     force?: boolean;
     provider?: AiProvider;
   }) => Promise<void>;
@@ -105,10 +110,14 @@ export interface SettingsActions {
     updater: ProviderModels | ((prev: ProviderModels) => ProviderModels),
   ) => void;
   checkCliUpdates: (options?: {
+    hostId?: string;
     force?: boolean;
     provider?: AiProvider;
   }) => Promise<void>;
-  upgradeCli: (provider: AiProvider) => Promise<CliUpgradeResult>;
+  upgradeCli: (
+    provider: AiProvider,
+    hostId?: string,
+  ) => Promise<CliUpgradeResult>;
 }
 
 export const createSettingsActions = (
@@ -116,14 +125,43 @@ export const createSettingsActions = (
   get: IdeStoreGet,
   { api = apiClient }: StoreActionDependencies = {},
 ): SettingsActions => {
+  const fetched = new WeakMap<object, number>();
+  const providerModelsRefreshPromises = new Map<string, Promise<void>>();
+  const cliUpdateCheckPromises = new Map<string, Promise<void>>();
+  const cliUpgradePromises = new Map<string, Promise<CliUpgradeResult>>();
+  const updateProviders = (
+    hostId: string,
+    change: (current: ProviderState) => Partial<ProviderState>,
+  ) =>
+    set((state) => {
+      const current = providersForHost(state, hostId);
+      const patch = change(current);
+      return hostId === LOCAL_HOST_ID
+        ? patch
+        : {
+            remoteProviders: {
+              ...state.remoteProviders,
+              [hostId]: { ...current, ...patch },
+            },
+          };
+    });
+  const setCliUpgradeRunning = (
+    hostId: string,
+    provider: AiProvider,
+    running: boolean,
+  ) =>
+    updateProviders(hostId, (state) => ({
+      cliUpgrades: { ...state.cliUpgrades, [provider]: running },
+    }));
   // The newest model fetch started for each provider. Fetches overlap (an
   // all-provider refresh still running when an upgrade re-reads one CLI), and
   // one that started earlier can finish later; only the newest may write a
   // provider's state, so an old answer never replaces a newer one.
   let lastProviderModelsRequest = 0;
-  const newestProviderModelsRequest = new Map<AiProvider, number>();
+  const newestProviderModelsRequest = new Map<string, number>();
 
   return {
+    ...createRemoteSettingsActions(set, get, api),
     setSettings: (updater) => {
       set((state) =>
         settleSettings(
@@ -151,33 +189,50 @@ export const createSettingsActions = (
       );
     },
 
-    refreshProviderModels: async ({ force = false, provider } = {}) => {
-      if (!force && hasFreshProviderModels(get().providerModels)) {
+    refreshProviderModels: async ({
+      force = false,
+      provider,
+      hostId = LOCAL_HOST_ID,
+    } = {}) => {
+      const existing = providersForHost(get(), hostId).providerModels;
+      const requested = provider ? [provider] : ALL_PROVIDERS;
+      const fresh =
+        hostId === LOCAL_HOST_ID
+          ? hasFreshProviderModels(existing)
+          : requested.every(
+              (item) =>
+                Date.now() - (fetched.get(existing[item]) ?? 0) <
+                PROVIDER_MODELS_CACHE_TTL_MS,
+            );
+      if (!force && fresh) {
         return;
       }
 
-      const refreshKey = provider ?? "all";
+      const refreshKey = `${hostId}\0${provider ?? "all"}`;
       const existingRefreshPromise =
         providerModelsRefreshPromises.get(refreshKey);
       if (existingRefreshPromise) {
         return existingRefreshPromise;
       }
 
-      const requested = provider ? [provider] : ALL_PROVIDERS;
       lastProviderModelsRequest += 1;
       const request = lastProviderModelsRequest;
       for (const item of requested) {
-        newestProviderModelsRequest.set(item, request);
+        newestProviderModelsRequest.set(`${hostId}\0${item}`, request);
       }
       /** The requested providers no newer fetch has started for. */
       const stillNewest = () =>
         requested.filter(
-          (item) => newestProviderModelsRequest.get(item) === request,
+          (item) =>
+            newestProviderModelsRequest.get(`${hostId}\0${item}`) === request,
         );
 
       const refreshPromise = (async () => {
-        if (force || !get().providerModels.fetchedAt) {
-          set((state) => ({
+        if (
+          force ||
+          !providersForHost(get(), hostId).providerModels.fetchedAt
+        ) {
+          updateProviders(hostId, (state) => ({
             providerModels: markProviderModelsLoading(
               state.providerModels,
               provider,
@@ -186,7 +241,10 @@ export const createSettingsActions = (
         }
 
         try {
-          const payload = await api.providerModels({ force, provider });
+          const payload = await api.providerModels(
+            { force, provider },
+            { hostId, signal: AbortSignal.timeout(30_000) },
+          );
           const current = stillNewest();
           if (current.length === 0) {
             return;
@@ -198,31 +256,34 @@ export const createSettingsActions = (
               ),
               fetchedAt: payload.fetchedAt,
             },
-            get().providerModels,
+            providersForHost(get(), hostId).providerModels,
           );
 
-          set({ providerModels });
-          writeCachedProviderModels(providerModels);
+          for (const item of current)
+            fetched.set(providerModels[item], Date.now());
+          updateProviders(hostId, () => ({ providerModels }));
+          if (hostId === LOCAL_HOST_ID) {
+            writeCachedProviderModels(providerModels);
 
-          // Reconcile selected models
-          set((state) => {
-            const nextSettings = reconcileSettingsWithProviderModels(
-              state.settings,
-              providerModels,
-            );
+            // Reconcile selected models
+            set((state) => {
+              const nextSettings = reconcileSettingsWithProviderModels(
+                state.settings,
+                providerModels,
+              );
 
-            if (areModelSettingsEqual(nextSettings, state.settings)) {
-              return state;
-            }
+              if (areModelSettingsEqual(nextSettings, state.settings)) {
+                return state;
+              }
 
-            return settleSettings(state, nextSettings);
-          });
-
-          void get().checkCliUpdates({ force, provider });
+              return settleSettings(state, nextSettings);
+            });
+          }
+          void get().checkCliUpdates({ force, provider, hostId });
         } catch (error) {
           const message =
             error instanceof Error ? error.message : String(error);
-          set((state) => ({
+          updateProviders(hostId, (state) => ({
             providerModels: stillNewest().reduce(
               (providerModels, item) =>
                 getProviderModelsErrorState(providerModels, message, item),
@@ -249,8 +310,13 @@ export const createSettingsActions = (
     },
 
     // The server caches release lookups, so this is cheap to call often.
-    checkCliUpdates: async ({ force = false, provider } = {}) => {
-      const { providerModels, settings } = get();
+    checkCliUpdates: async ({
+      force = false,
+      provider,
+      hostId = LOCAL_HOST_ID,
+    } = {}) => {
+      const { providerModels } = providersForHost(get(), hostId);
+      const settings = settingsForHost(get(), hostId);
       const providers = (provider ? [provider] : ALL_PROVIDERS).filter(
         (candidate) =>
           providerModels[candidate].installed &&
@@ -260,7 +326,7 @@ export const createSettingsActions = (
         return;
       }
 
-      const checkKey = provider ?? "all";
+      const checkKey = `${hostId}\0${provider ?? "all"}`;
       const existingCheckPromise = cliUpdateCheckPromises.get(checkKey);
       if (existingCheckPromise) {
         return existingCheckPromise;
@@ -268,8 +334,11 @@ export const createSettingsActions = (
 
       const checkPromise = (async () => {
         try {
-          const payload = await api.cliUpdates({ force, providers });
-          set((state) => ({
+          const payload = await api.cliUpdates(
+            { force, providers },
+            { hostId },
+          );
+          updateProviders(hostId, (state) => ({
             cliLatestVersions: {
               ...state.cliLatestVersions,
               ...payload.latest,
@@ -286,24 +355,28 @@ export const createSettingsActions = (
       return checkPromise;
     },
 
-    upgradeCli: (provider) => {
-      const existingUpgradePromise = cliUpgradePromises.get(provider);
+    upgradeCli: (provider, hostId = LOCAL_HOST_ID) => {
+      const upgradeKey = `${hostId}\0${provider}`;
+      const existingUpgradePromise = cliUpgradePromises.get(upgradeKey);
       if (existingUpgradePromise) {
         return existingUpgradePromise;
       }
 
       const upgradePromise = (async (): Promise<CliUpgradeResult> => {
-        setCliUpgradeRunning(set, provider, true);
+        setCliUpgradeRunning(hostId, provider, true);
         try {
-          const result = await api.cliUpgrade({ provider });
+          const result = await api.cliUpgrade({ provider }, { hostId });
           if (!result.ok) {
             return { error: result.error, status: "failed" };
           }
 
           // Re-read the installed version so the card (and this result) reflect
           // what the updater actually did.
-          await get().refreshProviderModels({ force: true, provider });
-          const { cliLatestVersions, providerModels } = get();
+          await get().refreshProviderModels({ force: true, provider, hostId });
+          const { cliLatestVersions, providerModels } = providersForHost(
+            get(),
+            hostId,
+          );
           const installedVersion = providerModels[provider].version;
           return {
             status: isCliUpdateAvailable(
@@ -320,12 +393,12 @@ export const createSettingsActions = (
             status: "failed",
           };
         } finally {
-          setCliUpgradeRunning(set, provider, false);
-          cliUpgradePromises.delete(provider);
+          setCliUpgradeRunning(hostId, provider, false);
+          cliUpgradePromises.delete(upgradeKey);
         }
       })();
 
-      cliUpgradePromises.set(provider, upgradePromise);
+      cliUpgradePromises.set(upgradeKey, upgradePromise);
       return upgradePromise;
     },
   };

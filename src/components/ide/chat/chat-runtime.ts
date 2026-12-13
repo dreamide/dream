@@ -15,7 +15,10 @@
  */
 import { Chat } from "@ai-sdk/react";
 import { isAiSdkApproval } from "@dream/protocol/agent-turn-contract.js";
-import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
+import {
+  getProjectHostId,
+  LOCAL_HOST_ID,
+} from "@dream/protocol/catalog-entries.js";
 import { HOST_ROUTES, routePath } from "@dream/protocol/host-routes.js";
 
 import { DefaultChatTransport, type FileUIPart, type UIMessage } from "ai";
@@ -45,11 +48,13 @@ import {
   flushProjectPanelRefresh,
   scheduleProjectPanelRefresh,
 } from "../project-panel-refresh";
+import { PROVIDER_PRESENTATION } from "../provider-presentation";
 import { catalogBaselines } from "../store/catalog-baselines";
 import {
   HUB_API_CAPABILITY,
   hostHasCapability,
 } from "../store/host-capabilities";
+import { settingsForHost } from "../store/host-preferences";
 import { hostKeepsSettings } from "../store/host-settings-sync";
 import {
   addAskUserQuestionAnswerToMessages,
@@ -57,7 +62,7 @@ import {
 } from "./ask-user-question-answers";
 import { CHAT_STREAM_UPDATE_THROTTLE_MS } from "./chat-constants";
 import {
-  getChatModelOptions,
+  chatOptionsForHost,
   resolveChatModelSelection,
 } from "./chat-model-selection";
 import type { ChatMessageMetadata } from "./message-footer";
@@ -92,6 +97,8 @@ const FALLBACK_CHAT_MESSAGES: Record<string, string> = {
     "This chat is no longer in the active project. Switch back to this project and try again.",
   providerCliUnavailable:
     "{provider} CLI is not available. Check Settings > Providers.",
+  remoteModelUnavailable:
+    "{model} is unavailable on this host. Choose another model or update the provider CLI on the host.",
   unexpectedError:
     "An unexpected error occurred. Check the developer console for details.",
 };
@@ -852,7 +859,16 @@ export const startChatTurn = async (
   if (!config || !project) throw new Error(chatT("notInActiveProject"));
   if (config.branchedFrom) await state.ensureBranchSaved(chatId);
 
-  const { settings, providerModels } = state;
+  const hostId = getProjectHostId(project);
+  if (hostId !== LOCAL_HOST_ID) {
+    const { selectedProvider } = resolveChatModelSelection(
+      config,
+      chatOptionsForHost(state, hostId),
+    );
+    await state.refreshProviderModels({ hostId, provider: selectedProvider });
+  }
+  const current = useIdeStore.getState();
+  const settings = settingsForHost(current, hostId);
   const {
     selectedModel: activeModel,
     selectedModelOption: activeOption,
@@ -860,11 +876,20 @@ export const startChatTurn = async (
     selectedProvider: activeProvider,
     selectedReasoningEffort,
     availableModelSpeedTiers,
-  } = resolveChatModelSelection(
-    config,
-    getChatModelOptions(settings, providerModels),
-  );
+  } = resolveChatModelSelection(config, chatOptionsForHost(current, hostId));
   if (!activeModel) throw new Error(chatT("enableModelFirst"));
+  if (hostId !== LOCAL_HOST_ID && !activeOption?.installed) {
+    throw new Error(
+      chatT("providerCliUnavailable", {
+        provider: PROVIDER_PRESENTATION[activeProvider].label,
+      }),
+    );
+  }
+  if (activeOption?.unavailable) {
+    throw new Error(
+      chatT("remoteModelUnavailable", { model: activeOption.label }),
+    );
+  }
 
   const projectReferences = prompt.references;
   const selectionMetadata = {
@@ -1000,7 +1025,9 @@ const warmCommitMessagesOfSettledProjects = (
     )
       continue;
     void warmProjectCommitMessage({
-      ...getDefaultGitGenerationModelSelection(state.settings),
+      ...getDefaultGitGenerationModelSelection(
+        settingsForHost(state, getProjectHostId(project)),
+      ),
       hostId: getProjectHostId(project),
       projectPath: project.path,
     });

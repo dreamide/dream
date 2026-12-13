@@ -44,13 +44,11 @@ import {
   useChatDraft,
 } from "./chat/chat-drafts";
 import { ChatErrorBanner } from "./chat/chat-error-banner";
-import {
-  getChatModelOptions,
-  resolveChatModelSelection,
-} from "./chat/chat-model-selection";
+import { resolveChatModelSelection } from "./chat/chat-model-selection";
 import { ChatPanelHeader } from "./chat/chat-panel-header";
 import {
   useChatAutoScroll,
+  useChatModelOptions,
   useChatSession,
   useLiveTranscript,
 } from "./chat/chat-panel-hooks";
@@ -76,13 +74,11 @@ import {
 } from "./chat/transcript-window";
 import { isChatRunning } from "./chat-activity";
 import { chatTurnOutcomes, useChatTurnOutcomes } from "./chat-turn-outcome";
-import { ChatHostPicker } from "./chats/chat-host-picker";
 import { chatQueues, useIdeStore } from "./ide-store";
 import { isStandaloneChatProject } from "./project-kind";
 import { ProjectBranchFooter } from "./project-status-bar";
 import { RunSavedPromptSubmenu } from "./saved-prompts/run-saved-prompt-submenu";
 import { HostAwayNotice, useHostAway } from "./ssh/host-away-notice";
-import { useStartStandaloneChat } from "./standalone-chats";
 import { WORKSPACE_VIEWPORT_BACKGROUND } from "./workspace";
 
 const CHAT_PANEL_BACKGROUND_STYLE: CSSProperties = {
@@ -195,7 +191,6 @@ export const ChatPanel = ({
   const isTitleGenerating = useIdeStore(
     (s) => !!s.titleGeneratingChatIds[chat.id],
   );
-  const providerModels = useIdeStore((s) => s.providerModels);
   const updateChat = useIdeStore((s) => s.updateChat);
   const deleteChat = useIdeStore((s) => s.deleteChat);
   const toggleChatPinned = useIdeStore((s) => s.toggleChatPinned);
@@ -216,9 +211,9 @@ export const ChatPanel = ({
       hostId: getProjectHostId(project),
     },
   );
-  const allModelOptions = useMemo(
-    () => getChatModelOptions(settings, providerModels),
-    [providerModels, settings],
+  const allModelOptions = useChatModelOptions(
+    getProjectHostId(project),
+    hostReady && isProjectActive,
   );
   const modelSelection = useMemo(
     () => resolveChatModelSelection(chat, allModelOptions),
@@ -226,26 +221,10 @@ export const ChatPanel = ({
   );
   const { selectedModel, selectedModelOption, selectedProvider } =
     modelSelection;
-  const isProviderInstalled =
-    providerModels[selectedProvider]?.installed ?? false;
   // The chat's draft, kept beyond this panel (chat/chat-drafts.ts): a
   // message that comes back after failing to send lands in it there.
   const { draft, setDraft } = useChatDraft(chat.id);
   const attachmentState = useChatAttachmentState(chat.id);
-  const startStandaloneChat = useStartStandaloneChat();
-  const [switchingHost, setSwitchingHost] = useState(false);
-  const switchingHostRef = useRef(false);
-  const switchHost = async (hostId: string) => {
-    if (switchingHostRef.current) return;
-    switchingHostRef.current = true;
-    setSwitchingHost(true);
-    try {
-      await startStandaloneChat(hostId, chat.id);
-    } finally {
-      switchingHostRef.current = false;
-      setSwitchingHost(false);
-    }
-  };
   const [chatMenuOpen, setChatMenuOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<EditTarget | null>(null);
   const [editValue, setEditValue] = useState("");
@@ -501,8 +480,6 @@ export const ChatPanel = ({
   const handleSubmit = useCallback(
     async (prompt: PromptInputMessage) => {
       if (readOnly) return;
-      if (switchingHostRef.current)
-        throw new Error("Host selection in progress");
       handleActivateChat();
 
       // The receipt retires the draft captured before attachment conversion.
@@ -723,12 +700,9 @@ export const ChatPanel = ({
             contextWindow={contextWindow}
             contextUsage={contextUsage}
             contextUsedTokens={contextUsedTokens}
-            isActive={
-              isProjectActive && messagesLoaded && !hostAway && !switchingHost
-            }
+            isActive={isProjectActive && messagesLoaded && !hostAway}
             isProcessing={isProcessing}
             isWorking={isWorking}
-            isProviderInstalled={isProviderInstalled}
             modelId={modelId}
             modelSelection={modelSelection}
             onModelChange={(nextOption) => {
@@ -798,25 +772,7 @@ export const ChatPanel = ({
           />
         )}
 
-        <ProjectBranchFooter
-          active={isProjectActive}
-          project={project}
-          hostPicker={
-            isActive &&
-            !readOnly &&
-            isStandaloneChatProject(project) &&
-            !chat.branchedFrom &&
-            messagesLoaded &&
-            !canShowChatMenu &&
-            !isWorking ? (
-              <ChatHostPicker
-                project={project}
-                connecting={switchingHost}
-                onChange={switchHost}
-              />
-            ) : undefined
-          }
-        />
+        <ProjectBranchFooter active={isProjectActive} project={project} />
       </div>
 
       {editTarget !== null ? (

@@ -24,6 +24,8 @@ export const HOST_PROTOCOL_VERSION = 4;
  * Host titles its chats, touches them at a turn's end and removes a
  * removed chat's checkpoints itself.
  * `remote-relay`: outbound E2EE Dream Relay remote access.
+ * `host-setting-overrides`: reads identify explicitly stored settings and
+ * updates may clear those overrides independently of MCP servers.
  */
 export const HOST_CAPABILITIES = Object.freeze([
   "host-socket",
@@ -33,6 +35,7 @@ export const HOST_CAPABILITIES = Object.freeze([
   "host-settings",
   "hub-api",
   "remote-relay",
+  "host-setting-overrides",
 ]);
 
 /** The host protocol versions this app can talk to, as a client. */

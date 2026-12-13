@@ -144,6 +144,8 @@ export const useIdeStore = create<IdeState>((set, get) => ({
   savedPrompts: [],
   chats: [],
   settings: DEFAULT_SETTINGS,
+  remoteSettings: {},
+  remoteProviders: {},
   messagesByChatId: {},
   transcriptPageByChatId: {},
 

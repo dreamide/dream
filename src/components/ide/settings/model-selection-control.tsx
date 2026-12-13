@@ -23,6 +23,7 @@ import { PROVIDER_PRESENTATION } from "../provider-presentation";
 
 export interface ModelSelectionGroup {
   models: ModelOption[];
+  unavailable?: ReadonlySet<string>;
   provider: AiProvider;
 }
 
@@ -143,7 +144,11 @@ export const ModelSelectionControl = ({
                 </SelectLabel>
               ) : null}
               {group.models.map((model) => (
-                <SelectItem key={model.id} value={model.id}>
+                <SelectItem
+                  key={model.id}
+                  value={model.id}
+                  disabled={group.unavailable?.has(model.id)}
+                >
                   {model.label}
                 </SelectItem>
               ))}

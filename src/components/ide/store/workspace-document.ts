@@ -46,8 +46,11 @@ import {
   lastUsedOrdinaryProject,
   shownStandaloneChatProject,
 } from "../project-kind";
+import { type RemoteSettings, settingsForHost } from "./host-preferences";
 
 export interface WorkspaceDocument {
+  /** Provided by the live store for new chats. Never written to the workspace. */
+  remoteSettings?: Record<string, RemoteSettings>;
   /** Which Host the Machine switcher currently scopes tabs and sidebars to. */
   activeHostId: string;
   activeProjectId: string | null;
@@ -100,6 +103,12 @@ export interface HostCatalog {
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
+
+const defaultsFor = (
+  doc: WorkspaceDocument,
+  settings: AppSettings,
+  hostId: string,
+) => settingsForHost({ settings, remoteSettings: doc.remoteSettings }, hostId);
 
 const isLiveChatOf = (chat: ChatConfig, projectId: string) =>
   chat.projectId === projectId && chat.deletedAt === null;
@@ -454,7 +463,10 @@ export const settle = (
       return [];
     }
     if (!activeChatId) {
-      const chat = createDefaultChatConfig(project, settings);
+      const chat = createDefaultChatConfig(
+        project,
+        defaultsFor(doc, settings, getProjectHostId(project)),
+      );
       chats = [...chats, chat];
       chatsByProject.set(project.id, [...chatsOf(project.id), chat]);
       messagesByChatId = { ...messagesByChatId, [chat.id]: [] };
@@ -615,7 +627,9 @@ export const openProject = (
         (item) => item.id !== closedProject.id && !atDirectory(item),
       );
     } else {
-      project = withWorktree(createProjectConfig(path, settings));
+      project = withWorktree(
+        createProjectConfig(path, defaultsFor(doc, settings, hostId)),
+      );
       if (hostId !== LOCAL_HOST_ID) project = { ...project, hostId };
       project = options.create?.(project) ?? project;
       draftChatIdByProject = { ...draftChatIdByProject, [project.id]: null };
@@ -750,7 +764,7 @@ const openStandaloneProject = (
   for (const projectId of closedProjectIds) {
     next = moveProjectToClosed(next, settings, projectId);
   }
-  return openProject(next, settings, path, options);
+  return openProject(next, defaultsFor(doc, settings, hostId), path, options);
 };
 
 export const showStandaloneProject = (
@@ -774,7 +788,6 @@ export const showStandaloneProject = (
 export const findStandaloneDraft = (
   doc: WorkspaceDocument,
   hostId: string,
-  accepts?: (chat: ChatConfig) => boolean,
 ): ProjectConfig | null => {
   const chatsByProject = chatsByProjectOf(doc.chats);
   return (
@@ -792,8 +805,7 @@ export const findStandaloneDraft = (
         chat !== undefined &&
         chat.deletedAt === null &&
         chat.messageCount === 0 &&
-        (doc.messagesByChatId[chat.id]?.length ?? 0) === 0 &&
-        (accepts?.(chat) ?? true)
+        (doc.messagesByChatId[chat.id]?.length ?? 0) === 0
       );
     }) ?? null
   );
@@ -1483,9 +1495,13 @@ export const addChat = (
     };
   }
 
-  const chat = createDefaultChatConfig(project, settings, {
-    title: options.title,
-  });
+  const chat = createDefaultChatConfig(
+    project,
+    defaultsFor(doc, settings, getProjectHostId(project)),
+    {
+      title: options.title,
+    },
+  );
   return {
     chatId: chat.id,
     doc: settle(
@@ -1519,7 +1535,10 @@ export const addChatBeside = (
     return { chatId: null, doc };
   }
 
-  const chat = createDefaultChatConfig(project, settings);
+  const chat = createDefaultChatConfig(
+    project,
+    defaultsFor(doc, settings, getProjectHostId(project)),
+  );
   return {
     chatId: chat.id,
     doc: settle(

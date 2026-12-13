@@ -10,9 +10,11 @@ import {
   getOpenCodeModelName,
   groupOpenCodeModels,
 } from "@/lib/opencode-model-groups";
-import type { AiProvider } from "@/types/ide";
+import type { AiProvider, AppSettings } from "@/types/ide";
 import { useIdeStore } from "../ide-store";
 import { PROVIDER_PRESENTATION } from "../provider-presentation";
+import { providersForHost, settingsForHost } from "../store/host-preferences";
+import { toggleProviderModelInSettings } from "../store/provider-model-state";
 import { ProviderModelRow, ProviderStatusCard } from "./settings-shared";
 
 type ModelListProps = {
@@ -112,10 +114,14 @@ const GroupedModelList = ({
  * differs between Providers is read from its presentation row.
  */
 export const ProviderSettingsCard = ({
+  hostId,
+  setSettings,
   modelGroup,
   onModelGroupChange,
   provider,
 }: {
+  hostId: string;
+  setSettings: (change: (prev: AppSettings) => AppSettings) => void;
   /** The model tab chosen on a card that groups its models. */
   modelGroup?: string;
   onModelGroupChange: (group: string) => void;
@@ -125,12 +131,16 @@ export const ProviderSettingsCard = ({
   const uiT = useTranslations("ui");
   const { cardMark, groupsModels, Icon, label, runtimeLabel } =
     PROVIDER_PRESENTATION[provider];
-  const settings = useIdeStore((s) => s.settings);
-  const state = useIdeStore((s) => s.providerModels[provider]);
-  const latestVersion = useIdeStore((s) => s.cliLatestVersions[provider]);
-  const upgrading = useIdeStore((s) => s.cliUpgrades[provider] === true);
-  const setSettings = useIdeStore((s) => s.setSettings);
-  const toggleProviderModel = useIdeStore((s) => s.toggleProviderModel);
+  const settings = useIdeStore((s) => settingsForHost(s, hostId));
+  const state = useIdeStore(
+    (s) => providersForHost(s, hostId).providerModels[provider],
+  );
+  const latestVersion = useIdeStore(
+    (s) => providersForHost(s, hostId).cliLatestVersions[provider],
+  );
+  const upgrading = useIdeStore(
+    (s) => providersForHost(s, hostId).cliUpgrades[provider] === true,
+  );
   const refreshProviderModels = useIdeStore((s) => s.refreshProviderModels);
   const upgradeCli = useIdeStore((s) => s.upgradeCli);
 
@@ -152,7 +162,9 @@ export const ProviderSettingsCard = ({
       };
     });
   const toggleModel = (modelId: string, selected: boolean) =>
-    toggleProviderModel(provider, modelId, selected);
+    setSettings((previous) =>
+      toggleProviderModelInSettings(previous, provider, modelId, selected),
+    );
   const refreshLabel = settingsT("refreshProvider", { provider: label });
   const enabled = isProviderEnabled(provider, settings);
 
@@ -165,7 +177,7 @@ export const ProviderSettingsCard = ({
             aria-label={refreshLabel}
             disabled={state.loading}
             onClick={() => {
-              void refreshProviderModels({ force: true, provider });
+              void refreshProviderModels({ force: true, provider, hostId });
             }}
             size="icon-xs"
             title={refreshLabel}
@@ -194,7 +206,7 @@ export const ProviderSettingsCard = ({
       onEnabledChange={setEnabled}
       runtimeLabel={runtimeLabel}
       latestVersion={latestVersion}
-      onUpgrade={() => upgradeCli(provider)}
+      onUpgrade={() => upgradeCli(provider, hostId)}
       upgrading={upgrading}
       version={state.version}
     >

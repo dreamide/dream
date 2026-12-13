@@ -691,6 +691,14 @@ const normalizeProject = (value, settings) => {
     name: asString(value.name).trim() || getProjectName(path),
     path,
     runCommand: asString(value.runCommand, "pnpm dev"),
+    ...(value.useProjectModel === true ? { useProjectModel: true } : {}),
+    ...(value.defaultPermissionMode != null
+      ? {
+          defaultPermissionMode: normalizeChatPermissionMode(
+            value.defaultPermissionMode,
+          ),
+        }
+      : {}),
     // `previewUrl` is the pre-browser-panel name for the same field.
     browserUrl: asString(value.browserUrl, asString(value.previewUrl)),
     provider,
@@ -1085,21 +1093,24 @@ export const sanitizeProjectUiForChats = (
 };
 
 /**
- * The chat a project gets when it has none: the workspace default model,
- * speed, provider and reasoning effort (the project's own when no default
- * model is set) and the default permission mode. Both processes create
- * default chats through this, so every "new chat" looks the same.
+ * A new chat takes the project's explicit model and permission overrides
+ * independently. The host supplies the remaining defaults. A project with
+ * no host default can still use its saved model.
  * @param {ProjectConfig} project
  * @param {AppSettings} settings
  * @param {Partial<Pick<ChatConfig, "title">>} [overrides]
  * @returns {ChatConfig}
  */
 export const createDefaultChatConfig = (project, settings, overrides) => {
-  const selection = getDefaultModelSelection(settings);
+  const selection =
+    project.useProjectModel && project.model
+      ? project
+      : getDefaultModelSelection(settings);
   return createChatConfig(project, {
     model: selection.model || project.model,
     modelSpeed: selection.model ? selection.modelSpeed : project.modelSpeed,
-    permissionMode: settings.defaultPermissionMode,
+    permissionMode:
+      project.defaultPermissionMode ?? settings.defaultPermissionMode,
     provider: selection.model ? selection.provider : project.provider,
     reasoningEffort: selection.model
       ? selection.reasoningEffort

@@ -8,6 +8,8 @@ const MCP_SERVERS_MAX = 100;
 export const hostSettingsWriteSchema = z.object({
   /** Host settings by name (@dream/protocol/host-settings.js); others are kept. */
   settings: z.record(z.string(), z.unknown()).optional(),
+  /** Remove only the named overrides before applying settings. */
+  inherit: z.array(z.string().max(100)).max(100).optional(),
   /** Every MCP server, in order, secrets included: the list replaces the Host's. */
   mcpServers: z
     .array(mcpServerConfigSchema)

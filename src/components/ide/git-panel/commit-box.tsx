@@ -1,7 +1,9 @@
+import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import { Undo2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { type KeyboardEvent, memo, useCallback, useMemo, useRef } from "react";
 import { Shimmer } from "@/components/ai-elements/shimmer";
+import { settingsForHost } from "@/components/ide/store/host-preferences";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
@@ -47,7 +49,12 @@ const GitCommitBoxImpl = ({
   const panelsT = useTranslations("panels");
   // An agent is changing the project's files, here or from another client.
   const isProjectRunning = useIdeStore((s) => isAgentRunningIn(s, projectId));
-  const settings = useIdeStore((s) => s.settings);
+  const settings = useIdeStore((s) =>
+    settingsForHost(
+      s,
+      getProjectHostId(s.projects.find((p) => p.id === projectId)),
+    ),
+  );
   const generation = useMemo(
     () => getDefaultGitGenerationModelSelection(settings),
     [settings],

@@ -62,6 +62,10 @@ export const watchHostCatalog = (
       return;
     }
     const state = store.getState();
+    if (event.kind === "hostSettings") {
+      void state.refreshRemoteSettings?.(hostId);
+      return;
+    }
     if (event.kind === "queue" && typeof event.chatId === "string") {
       // Older Hosts send only the changed Chat.
       void queues.refresh(event.chatId, hostId);

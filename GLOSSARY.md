@@ -161,10 +161,15 @@ else its Project's, else the Host settings'. A model from
 the chat, the Project or the Host settings is narrowed to the Host's
 enabled models as Dream's renderer narrows one. The model and permissions
 are settled when the run is submitted; MCP servers when it runs, so their
-secrets are never stored with it. Dream's Settings show and change its home
-host's Host settings (`src/components/ide/store/host-settings-sync.ts`); the
-desktop offers its own once, to a home host that has none. The MCP server
-editor targets one connected Host at a time. Copying opens a disabled draft
+secrets are never stored with it. Dream's Settings follow the home host
+(`src/components/ide/store/host-settings-sync.ts`). The desktop offers its
+own settings once to a home host that has none. Providers and MCP share
+a host picker. Each remote host's stored run preferences override the
+home defaults for that connection (`store/host-preferences.ts`). Hosts with
+`host-setting-overrides` report the keys they store so a client can inherit
+the rest and reset overrides without touching MCP. Older initialized hosts
+provide a complete snapshot. CLI inventories, authentication and MCP
+servers belong to the executing host. Copying opens a disabled draft
 on the destination with blank secret values, no arguments and just the URL
 origin. Runs use the executing Host's definitions.
 
@@ -287,8 +292,9 @@ which one is active. A chat is **soft-deleted** when `deletedAt` is set.
 A **draft chat** is an empty chat a project shows again on "new chat"
 instead of creating another (`draftChatIdByProject`); a chat stops being
 one once it has messages. A **default chat** is the chat a project gets
-when it has none, built by `createDefaultChatConfig` in the codec from the
-workspace's default model.
+when it has none, built by `createDefaultChatConfig` in the codec. New
+chats inherit the host's effective defaults unless the project specifies
+its own model (including speed and effort) or default permission mode.
 
 Older code calls this a _thread_; the chat runtime calls a running one a
 _session_; _remote conversation_ is the provider's id for it (see Provider
@@ -1293,10 +1299,11 @@ system, the keychain command, the clock and `fetch`, with an instance over
 the real ones.
 
 **Settling the model selection** (`settleModelSelection` in
-`packages/protocol/src/model-selection.js`) keeps every open project and its
-chats on a model the settings offer, and the defaults on a picked model.
-It is pure, and runs on every write of settings (`settleSettings` in
-`store/settings-actions.ts`) and on hydration, never in an effect.
+`packages/protocol/src/model-selection.js`) keeps open home projects and
+their chats on models offered by the home settings. It runs on writes
+and hydration (`settleSettings` in `store/settings-actions.ts`). A home
+catalog refresh leaves remote choices intact. Remote chats resolve their
+choices against the project's host in `chat/chat-model-selection.ts`.
 
 ## Desktop bridge
 

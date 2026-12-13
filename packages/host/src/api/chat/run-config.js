@@ -166,6 +166,7 @@ export const resolveRunRequest = (
   const permissionMode = [
     request.permissionMode,
     chat?.permissionMode,
+    project?.defaultPermissionMode,
     settings.defaultPermissionMode,
   ].find((mode) => PERMISSION_MODES.includes(mode));
   return {

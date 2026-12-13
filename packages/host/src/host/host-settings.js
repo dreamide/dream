@@ -66,6 +66,7 @@ export function createHostSettings({ bus, secrets }) {
       result = await writeStored(
         {
           importOnce,
+          inherit: change.inherit,
           // Definitions only: the values stay in this process.
           mcpServers: servers?.map(({ env, headers, ...server }) => ({
             ...server,
@@ -94,9 +95,11 @@ export function createHostSettings({ bus, secrets }) {
      * @param {{ secrets?: boolean }} [options]
      */
     async read({ secrets: shown = false } = {}) {
-      const { initialized, mcpServers, settings } = await readStored();
+      const { initialized, mcpServers, settings, settingKeys } =
+        await readStored();
       return {
         initialized,
+        settingKeys,
         mcpServers: mcpServers.map((definition) => {
           const server = withSecrets(definition);
           return shown ? server : { ...server, env: {}, headers: {} };
@@ -108,7 +111,7 @@ export function createHostSettings({ bus, secrets }) {
     /**
      * Sets the `settings` named (others are kept) and, when `mcpServers`
      * is a list, the Host's MCP servers, secrets included.
-     * @param {{ settings?: object, mcpServers?: any[] }} change
+     * @param {{ settings?: object, inherit?: string[], mcpServers?: any[] }} change
      * @param {{ origin?: string | null }} [options]
      */
     update: (change, options) => serial(() => write(change, options)),

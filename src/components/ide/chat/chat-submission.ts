@@ -24,6 +24,10 @@
  * submitter (store/chat-submitter.ts), which stash and saved-prompt actions
  * send through.
  */
+import {
+  getProjectHostId,
+  LOCAL_HOST_ID,
+} from "@dream/protocol/catalog-entries.js";
 import type { FileUIPart } from "ai";
 import { projectScope } from "@/lib/project-resource-cache";
 import type { ProjectReference } from "@/types/ide";
@@ -32,9 +36,10 @@ import { useIdeStore } from "../ide-store";
 import { PROVIDER_PRESENTATION } from "../provider-presentation";
 import { isHostAway } from "../ssh/host-away";
 import { setChatSubmitter } from "../store/chat-submitter";
+import { providersForHost } from "../store/host-preferences";
 import { chatDrafts } from "./chat-drafts";
 import {
-  getChatModelOptions,
+  chatOptionsForHost,
   resolveChatModelSelection,
 } from "./chat-model-selection";
 import {
@@ -137,11 +142,13 @@ const refusalOf = (
       "host-away",
       chatT("hostNotConnected", { host: away.label }),
     );
-  const { selectedModel, selectedProvider } = resolveChatModelSelection(
-    chat,
-    getChatModelOptions(state.settings, state.providerModels),
-  );
-  if (!state.providerModels[selectedProvider]?.installed)
+  const hostId = getProjectHostId(project);
+  const { selectedModel, selectedProvider, selectedModelOption } =
+    resolveChatModelSelection(chat, chatOptionsForHost(state, hostId));
+  const provider = providersForHost(state, hostId).providerModels[
+    selectedProvider
+  ];
+  if (!provider.installed && (hostId === LOCAL_HOST_ID || provider.error))
     return refused(
       "provider-unavailable",
       chatT("providerCliUnavailable", {
@@ -149,6 +156,11 @@ const refusalOf = (
       }),
     );
   if (!selectedModel) return refused("no-model", chatT("enableModelFirst"));
+  if (selectedModelOption?.unavailable)
+    return refused(
+      "no-model",
+      chatT("remoteModelUnavailable", { model: selectedModelOption.label }),
+    );
   return null;
 };
 
@@ -173,7 +185,7 @@ const withSkills = async (
     return { ...draft, skills: [] };
   const { selectedProvider } = resolveChatModelSelection(
     chat,
-    getChatModelOptions(state.settings, state.providerModels),
+    chatOptionsForHost(state, getProjectHostId(project)),
   );
   if (!providerSupportsSkills(selectedProvider))
     return { ...draft, skills: [] };

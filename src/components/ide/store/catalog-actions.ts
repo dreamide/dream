@@ -19,6 +19,7 @@ import { chatTurnOutcomes } from "../chat-turn-outcome";
 import { catalogBaselines } from "./catalog-baselines";
 import { createHostCatalogLifecycle } from "./host-catalog-lifecycle";
 import { replaceHostActivity, setHostFlag } from "./host-chat-activity";
+import { settingsForHost } from "./host-preferences";
 import { getLoadedWorkspace, peerProjectRows } from "./ide-store-persistence";
 import type { IdeStoreGet, IdeStoreSet } from "./ide-store-types";
 import { commitWorkspaceRemoval } from "./project-runtime-state";
@@ -76,7 +77,7 @@ export const createCatalogActions = (
     if (!state.stateHydrated) return;
     const removal = workspace.applyCatalogChanges(
       state,
-      state.settings,
+      settingsForHost(state, hostId),
       hostId,
       changes,
     );
@@ -160,7 +161,13 @@ export const createCatalogActions = (
           void commitWorkspaceRemoval(
             set,
             terminals,
-            workspace.adoptProject(state, state.settings, hostId, id, keptRow),
+            workspace.adoptProject(
+              state,
+              settingsForHost(state, hostId),
+              hostId,
+              id,
+              keptRow,
+            ),
           );
         }
         persist();
@@ -216,10 +223,15 @@ export const createCatalogActions = (
       void commitWorkspaceRemoval(
         set,
         terminals,
-        workspace.loadHostCatalog(state, state.settings, hostId, {
-          catalog,
-          workspaceProjects: getLoadedWorkspace().workspaceProjects,
-        }),
+        workspace.loadHostCatalog(
+          state,
+          settingsForHost(state, hostId),
+          hostId,
+          {
+            catalog,
+            workspaceProjects: getLoadedWorkspace().workspaceProjects,
+          },
+        ),
       );
 
       // The catalog as it landed in the store is this host's baseline.

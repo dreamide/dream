@@ -1,3 +1,4 @@
+import { LOCAL_HOST_ID } from "@dream/protocol/catalog-entries.js";
 import type { ChatStatus, LanguageModelUsage } from "ai";
 import {
   FolderGit2,
@@ -71,6 +72,7 @@ import type {
   ReasoningEffort,
 } from "@/types/ide";
 import { PromptAttachments } from "../chat";
+import { useIdeStore } from "../ide-store";
 import { MaterialFileIcon, MaterialFolderIcon } from "../material-file-icon";
 import { projectResourceKey, useProjectResource } from "../project-resources";
 import { ProviderIcon } from "../provider-presentation";
@@ -298,7 +300,6 @@ export interface ChatComposerProps {
    * show it. Defaults to `isProcessing`, which waits for the turn's stream.
    */
   isWorking?: boolean;
-  isProviderInstalled: boolean;
   modelId: string;
   /** The model, effort and speed the pickers show, and what they offer. */
   modelSelection: ChatModelSelection;
@@ -348,7 +349,6 @@ export const ChatComposer = ({
   isActive,
   isProcessing,
   isWorking = isProcessing,
-  isProviderInstalled,
   modelId,
   modelSelection,
   footerActions,
@@ -538,6 +538,7 @@ export const ChatComposer = ({
       [catalog, commit, draft, onPromptKeyDown],
     );
 
+  const { allModelOptions, selectedModelOption } = modelSelection;
   const handleComposerSubmit = useCallback(
     async (prompt: PromptInputMessage) => {
       const sent = serializeComposerDraft(
@@ -555,7 +556,6 @@ export const ChatComposer = ({
   );
 
   const controls = getModelSelectionControls(modelSelection);
-  const { allModelOptions } = modelSelection;
 
   const getSkillBadge = (skill: ProviderSkill) => {
     if (skill.kind === "command") {
@@ -734,12 +734,29 @@ export const ChatComposer = ({
           >
             <div className="overflow-hidden rounded-lg border border-surface-300 bg-surface-50 shadow-md dark:border-surface-700 dark:bg-surface-900 [&:has(>[data-chat-queue])>form]:mt-0">
               {topSlot}
+              {selectedModelOption?.unavailable && (
+                <p
+                  className="px-3 py-2 text-xs text-muted-foreground"
+                  role="status"
+                >
+                  {chatT("remoteModelUnavailable", {
+                    model: selectedModelOption.label,
+                  })}
+                </p>
+              )}
               <PromptInput
                 attachmentState={attachmentState}
                 clearOnSubmit="immediate"
                 id={promptInputDomId}
                 className="relative z-10 -mx-px -mt-px w-[calc(100%+2px)] overflow-hidden rounded-lg border border-surface-300 bg-background dark:border-surface-700 [&_[data-slot=input-group]]:h-auto [&_[data-slot=input-group]]:flex-wrap [&_[data-slot=input-group]]:py-1.5 [&_[data-slot=input-group]]:rounded-none [&_[data-slot=input-group]]:border-0 [&_[data-slot=input-group]]:bg-transparent [&_[data-slot=input-group]]:shadow-none [&_[data-slot=input-group]]:backdrop-blur-none [&_[data-slot=input-group]]:ring-0 [&_[data-slot=input-group]]:focus-within:ring-0 [&_[data-slot=input-group]]:focus-within:border-0"
                 onSubmit={handleComposerSubmit}
+                onSubmitCapture={(event) => {
+                  // Enter can submit even with a disabled send button. Keep
+                  // the draft and attachments until a usable model is picked.
+                  if (!selectedModelOption?.unavailable) return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                }}
               >
                 <PromptInputBody>
                   <PromptAttachments />
@@ -791,7 +808,10 @@ export const ChatComposer = ({
                     <ChatComposerSubmitButton
                       isActive={isActive}
                       isProcessing={isProcessing}
-                      isProviderInstalled={isProviderInstalled}
+                      isProviderInstalled={
+                        !!selectedModelOption?.installed &&
+                        !selectedModelOption.unavailable
+                      }
                       onStop={onStop}
                       promptText={value.text}
                       selectedModel={modelSelection.selectedModel}
@@ -804,6 +824,15 @@ export const ChatComposer = ({
 
               <div className="flex items-center px-2 py-1.5">
                 <Select
+                  onOpenChange={(open) => {
+                    if (!open || hostId === LOCAL_HOST_ID) return;
+                    for (const provider of new Set(
+                      allModelOptions.map((option) => option.provider),
+                    ))
+                      void useIdeStore
+                        .getState()
+                        .refreshProviderModels({ hostId, provider });
+                  }}
                   onValueChange={(value) => {
                     if (typeof value !== "string") return;
                     const nextOption = findModelOption(
@@ -844,6 +873,7 @@ export const ChatComposer = ({
                       {allModelOptions.map((option) => (
                         <SelectItem
                           className="text-xs"
+                          disabled={option.unavailable}
                           key={`${option.provider}:${option.id}`}
                           value={option.id}
                         >
@@ -950,7 +980,11 @@ export const ChatComposer = ({
                   ) : null
                 ) : (
                   <div className="ml-auto flex items-center gap-1">
-                    <UsageLimitsPopover provider={selectedProvider} />
+                    <UsageLimitsPopover
+                      key={`${hostId}:${selectedProvider}`}
+                      hostId={hostId}
+                      provider={selectedProvider}
+                    />
                     <Context
                       maxTokens={contextWindow}
                       modelId={modelId}

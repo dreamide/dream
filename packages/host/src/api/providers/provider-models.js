@@ -29,7 +29,6 @@ import {
 
 const OPENAI_CODEX_CHATGPT_MODELS_URL =
   "https://chatgpt.com/backend-api/codex/models";
-const CODEX_CLIENT_VERSION = "1.0.0";
 
 const dedupeAndSort = (models) => {
   return dedupeModelOptions(models)
@@ -136,7 +135,12 @@ const createOpenAiModelOptionsFromCodexEntries = (entries) =>
     return isVisibleOpenAiModelOption(model) ? [model] : [];
   });
 
-const fetchOpenAiModelsWithCodexChatgpt = async (accessToken) => {
+const fetchOpenAiModelsWithCodexChatgpt = async (accessToken, cliVersion) => {
+  // The catalog gates models by the version of the CLI that runs the turn.
+  const clientVersion = cliVersion?.match(/\b\d+\.\d+\.\d+(?:-[\w.-]+)?/)?.[0];
+  if (!clientVersion) {
+    return { error: "Could not determine the installed Codex CLI version." };
+  }
   const cachedModels = await readCodexModelsCache();
   const cachedModelsById = new Map(
     cachedModels
@@ -147,7 +151,7 @@ const fetchOpenAiModelsWithCodexChatgpt = async (accessToken) => {
       .filter(([id]) => id),
   );
   const url = new URL(OPENAI_CODEX_CHATGPT_MODELS_URL);
-  url.searchParams.set("client_version", CODEX_CLIENT_VERSION);
+  url.searchParams.set("client_version", clientVersion);
   const response = await fetch(url.toString(), {
     headers: {
       Authorization: `Bearer ${accessToken}`,
@@ -219,7 +223,7 @@ export const readProviderModels = async ({
     version: cliVersion,
   });
   try {
-    const result = await read();
+    const result = await read(cliVersion);
     if (!Array.isArray(result)) return unavailable(result.error);
     if (result.length === 0) return unavailable(emptyError);
     return {
@@ -239,12 +243,12 @@ export const fetchOpenAiModels = ({ force = false } = {}) =>
     failedError: "Unable to fetch Codex models.",
     isInstalled: () => isCliCommandAvailable("codex"),
     notInstalledError: "Codex CLI is not installed or not available on PATH.",
-    read: async () => {
+    read: async (cliVersion) => {
       const accessToken = await readCodexAccessToken();
       if (!accessToken) {
         return { error: "Run `codex login` to fetch Codex models." };
       }
-      return fetchOpenAiModelsWithCodexChatgpt(accessToken);
+      return fetchOpenAiModelsWithCodexChatgpt(accessToken, cliVersion);
     },
     version: () => getCliVersion("codex", { force }),
   });

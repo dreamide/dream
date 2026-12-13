@@ -195,7 +195,6 @@ export const IdeShell = () => {
       ? isStandaloneChatProject(renderedProject)
       : chatsProject.id === activeProjectId);
   const settingsOpen = useIdeStore((s) => s.settingsOpen);
-  const settingsSection = useIdeStore((s) => s.settingsSection);
 
   const hydrate = useIdeStore((s) => s.hydrate);
   const setIsMacOs = useIdeStore((s) => s.setIsMacOs);
@@ -341,14 +340,6 @@ export const IdeShell = () => {
     );
     return () => window.clearInterval(interval);
   }, [appReady, checkCliUpdates]);
-
-  // Auto-refresh models when settings panel opens
-  useEffect(() => {
-    if (!settingsOpen || settingsSection !== "providers") {
-      return;
-    }
-    void refreshProviderModels();
-  }, [refreshProviderModels, settingsOpen, settingsSection]);
 
   // Check for updates whenever the settings panel opens
   useEffect(() => {

@@ -229,6 +229,9 @@ export interface ProjectConfig {
   path: string;
   runCommand: string;
   browserUrl: string;
+  /** New chats inherit the host unless the project explicitly overrides it. */
+  useProjectModel?: boolean;
+  defaultPermissionMode?: ChatPermissionMode;
   provider: AiProvider;
   model: string;
   modelSpeed: ModelSpeed;

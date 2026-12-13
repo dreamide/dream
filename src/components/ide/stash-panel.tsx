@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { memo, useCallback, useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 import type { PromptInputMessage } from "@/components/ai-elements/prompt-input";
+import { settingsForHost } from "@/components/ide/store/host-preferences";
 import { Switch } from "@/components/ui/switch";
 import { getDefaultModelSelection } from "@/lib/ide-defaults";
 import { DEFAULT_SPARKLES_PALETTE } from "@/lib/sparkles-palettes";
@@ -18,9 +19,9 @@ import type {
 import { ChatComposer } from "./chat/chat-composer";
 import {
   type ChatPanelModelOption,
-  getChatModelOptions,
   resolveChatModelSelection,
 } from "./chat/chat-model-selection";
+import { useChatModelOptions } from "./chat/chat-panel-hooks";
 import type { ComposerDraft } from "./chat/composer-draft";
 import type { ChatTodoSummary } from "./chat/todo-list";
 import { chatAcceptsMessage } from "./chat-activity";
@@ -29,6 +30,7 @@ import { AppShellPlaceholder } from "./ide-helpers";
 import { useIdeStore } from "./ide-store";
 import { RightPanelExpandButton } from "./right-panel-expand-button";
 import { RightPanelHeaderIconButton } from "./right-panel-header-icon-button";
+import { useHostAway } from "./ssh/host-away-notice";
 
 const EMPTY_TODO_SUMMARY: ChatTodoSummary = {
   completedCount: 0,
@@ -48,22 +50,12 @@ export interface StashPanelProps {
   project: ProjectConfig;
 }
 
-const useStashModelOptions = () => {
-  const settings = useIdeStore((state) => state.settings);
-  const providerModels = useIdeStore((state) => state.providerModels);
-  return useMemo(
-    () => getChatModelOptions(settings, providerModels),
-    [providerModels, settings],
-  );
-};
-
 const EMPTY_DRAFT: ComposerDraft = { references: [], text: "" };
 
 const StashItemComposer = ({
   allModelOptions,
   hostId,
   isActive,
-  isProviderInstalled,
   item,
   onDelete,
   onSubmit,
@@ -75,7 +67,6 @@ const StashItemComposer = ({
   /** The project's Host (`getProjectHostId`). */
   hostId: string;
   isActive: boolean;
-  isProviderInstalled: boolean;
   item: StashItem;
   onDelete: () => void;
   onSubmit: () => string | null;
@@ -148,7 +139,6 @@ const StashItemComposer = ({
       hostId={hostId}
       isActive={isActive && canSubmit}
       isProcessing={false}
-      isProviderInstalled={isProviderInstalled}
       modelId=""
       modelSelection={selection}
       onDelete={onDelete}
@@ -203,12 +193,16 @@ const StashDraftComposer = ({
   onSubmit: (item: Omit<StashItem, "createdAt" | "id" | "updatedAt">) => void;
   project: ProjectConfig;
 }) => {
-  const settings = useIdeStore((state) => state.settings);
-  const providerModels = useIdeStore((state) => state.providerModels);
-  const defaultSelection = getDefaultModelSelection(settings);
+  const settings = useIdeStore((s) =>
+    settingsForHost(s, getProjectHostId(project)),
+  );
+  const defaultSelection =
+    project.useProjectModel && project.model
+      ? project
+      : getDefaultModelSelection(settings);
   const [draft, setDraft] = useState<ComposerDraft>(EMPTY_DRAFT);
   const [permissionMode, setPermissionMode] = useState<ChatPermissionMode>(
-    settings.defaultPermissionMode,
+    project.defaultPermissionMode ?? settings.defaultPermissionMode,
   );
   const [provider, setProvider] = useState(
     defaultSelection.model ? defaultSelection.provider : project.provider,
@@ -227,8 +221,6 @@ const StashDraftComposer = ({
     { model, modelSpeed, provider, reasoningEffort },
     allModelOptions,
   );
-  const isProviderInstalled =
-    providerModels[selection.selectedProvider]?.installed ?? false;
 
   const handleSubmit = useCallback(
     async (prompt: PromptInputMessage) => {
@@ -272,7 +264,6 @@ const StashDraftComposer = ({
       hostId={getProjectHostId(project)}
       isActive={isActive}
       isProcessing={false}
-      isProviderInstalled={isProviderInstalled}
       modelId=""
       modelSelection={selection}
       onModelChange={(nextOption) => {
@@ -309,8 +300,11 @@ const StashPanelImpl = ({
 }: StashPanelProps) => {
   const commonT = useTranslations("common");
   const stashT = useTranslations("stash");
-  const allModelOptions = useStashModelOptions();
-  const providerModels = useIdeStore((state) => state.providerModels);
+  const away = useHostAway(project);
+  const allModelOptions = useChatModelOptions(
+    getProjectHostId(project),
+    active && !away,
+  );
   const stashItems = useIdeStore(
     (state) =>
       state.projects.find((entry) => entry.id === project.id)?.ui.stashItems ??
@@ -353,9 +347,6 @@ const StashPanelImpl = ({
               <StashItemComposer
                 allModelOptions={allModelOptions}
                 isActive={active}
-                isProviderInstalled={
-                  providerModels[item.provider]?.installed ?? false
-                }
                 item={item}
                 key={item.id}
                 onDelete={() => deleteStashItem(project.id, item.id)}

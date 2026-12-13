@@ -11,7 +11,8 @@
     "project-kinds",
     "host-settings",
     "hub-api",
-    "remote-relay"
+    "remote-relay",
+    "host-setting-overrides"
   ],
   "routes": {
     "POST /api/host/shutdown": {
@@ -2031,6 +2032,14 @@
             },
             "additionalProperties": {}
           },
+          "inherit": {
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
           "mcpServers": {
             "maxItems": 100,
             "type": "array",
@@ -3350,6 +3359,14 @@
             "type": "string"
           },
           "additionalProperties": {}
+        },
+        "inherit": {
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 100
+          }
         },
         "mcpServers": {
           "maxItems": 100,
@@ -4986,7 +5003,7 @@
     "types/host-directories.ts#HostDirectoriesResponse": "export interface HostDirectoriesResponse { path: string; parent: string | null; home: string; separator: string; directories: HostDirectoryEntry[]; truncated: boolean; }",
     "types/host-directories.ts#ChatFolderResponse": "export interface ChatFolderResponse { path: string; }",
     "types/host-directories.ts#ChatFolderConvertResponse": "export interface ChatFolderConvertResponse { path: string; project: { name?: unknown; }; }",
-    "types/host-settings.ts#HostSettingsResponse": "export interface HostSettingsResponse { initialized: boolean; settings: Record<string, unknown>; mcpServers: (McpServerConfig & { envKeys: string[]; headerKeys: string[]; secretsMissing: boolean; })[]; }",
+    "types/host-settings.ts#HostSettingsResponse": "export interface HostSettingsResponse { initialized: boolean; settingKeys?: string[]; settings: Record<string, unknown>; mcpServers: (McpServerConfig & { envKeys: string[]; headerKeys: string[]; secretsMissing: boolean; })[]; }",
     "types/host-socket.ts#HostSocketEnvelope": "export interface HostSocketEnvelope { channel: string; type: string; }",
     "types/host-socket.ts#TerminalDataMessage": "export type TerminalDataMessage = { channel: \"terminal\"; type: \"data\"; } & TerminalDataEvent;",
     "types/host-socket.ts#TerminalStatusMessage": "export type TerminalStatusMessage = { channel: \"terminal\"; type: \"status\"; } & TerminalStatusEvent;",

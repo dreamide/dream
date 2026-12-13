@@ -55,35 +55,25 @@ import { APP_LOCALES, type AppLocale, LOCALE_LABELS } from "@/i18n/config";
 import { forgetHomeConnection } from "@/lib/connections/forget";
 import { getClientPlatform } from "@/lib/connections/platform";
 import { webRelay } from "@/lib/connections/relay-web";
-import { getModelOptionsForProvider } from "@/lib/ide-defaults";
 import { terminalClient } from "@/lib/terminal-client";
 import { ACCENT_COLORS, BASE_COLORS, useUiStore } from "@/lib/ui-store";
 import { cn } from "@/lib/utils";
-import type {
-  AccentColor,
-  AiProvider,
-  BaseColor,
-  TerminalShellOption,
-} from "@/types/ide";
+import type { AccentColor, BaseColor, TerminalShellOption } from "@/types/ide";
 import packageJson from "../../../package.json";
-import { PERMISSION_MODE_OPTIONS } from "./chat/permission-selector";
 import { HeaderUpdateButton } from "./header/update-button";
 import { WindowControls } from "./header/window-controls";
 import { useIdeStore } from "./ide-store";
-import { ALL_PROVIDERS } from "./ide-types";
 import { playNotificationSound } from "./notification-sound";
 import { SavedPromptsSettingsSection } from "./saved-prompts/saved-prompts-settings-section";
 import {
   formatDeletedDate,
   McpIcon,
-  McpServersSection,
-  ModelSelectionControl,
   SettingsControlRow,
   SettingsGroup,
   SettingsSwitchRow,
 } from "./settings";
+import { HostSettingsPanel } from "./settings/host-settings-panel";
 import { KeyboardShortcutsSection } from "./settings/keyboard-shortcuts-section";
-import { ProviderSettingsCard } from "./settings/provider-settings-card";
 import { SettingsVersionButton } from "./settings/settings-version-button";
 import { SharingAccessSection } from "./settings/sharing-access-section";
 import { SkillsSettingsSection } from "./skills/skills-settings-section";
@@ -151,7 +141,9 @@ const findTerminalShellOption = (
 };
 
 export const SettingsWorkspace = () => {
-  const chatT = useTranslations("chat");
+  const [settingsHostId, setSettingsHostId] = useState(
+    () => useIdeStore.getState().activeHostId,
+  );
   const commonT = useTranslations("common");
   const localeT = useTranslations("locale");
   const settingsT = useTranslations("settings");
@@ -171,7 +163,6 @@ export const SettingsWorkspace = () => {
   const settingsSection = useIdeStore((s) => s.settingsSection);
   const isMacOs = useIdeStore((s) => s.isMacOs);
   const isElectron = useIdeStore((s) => s.isElectron);
-  const providerModels = useIdeStore((s) => s.providerModels);
   const chats = useIdeStore((s) => s.chats);
   const projects = useIdeStore((s) => s.projects);
   const closedProjects = useIdeStore((s) => s.closedProjects);
@@ -271,67 +262,6 @@ export const SettingsWorkspace = () => {
     terminalShellOptions[0] ??
     null;
 
-  // The model tab chosen on each card that groups its models, kept while
-  // other sections are shown.
-  const [providerModelGroups, setProviderModelGroups] = useState<
-    Partial<Record<AiProvider, string>>
-  >({});
-
-  const groupedDefaultModelOptions = useMemo(
-    () =>
-      ALL_PROVIDERS.map((provider) => ({
-        models: getModelOptionsForProvider(
-          provider,
-          settings,
-          providerModels[provider].models,
-        ),
-        provider,
-      })).filter((group) => group.models.length > 0),
-    [providerModels, settings],
-  );
-
-  // Settling keeps the defaults on a picked model, but as they were spelt
-  // ("Opus"), while the options carry normalized ids ("opus"); so a default
-  // can still match no option here.
-  const selectedDefaultModel = useMemo(() => {
-    const enabledModelIds = groupedDefaultModelOptions.flatMap((group) =>
-      group.models.map((model) => model.id),
-    );
-
-    if (enabledModelIds.includes(settings.defaultModel)) {
-      return settings.defaultModel;
-    }
-
-    return enabledModelIds[0] ?? "";
-  }, [groupedDefaultModelOptions, settings.defaultModel]);
-  const selectedGitGenerationModel = useMemo(() => {
-    const enabledModelIds = groupedDefaultModelOptions.flatMap((group) =>
-      group.models.map((model) => model.id),
-    );
-
-    if (enabledModelIds.includes(settings.defaultGitGenerationModel)) {
-      return settings.defaultGitGenerationModel;
-    }
-
-    if (enabledModelIds.includes(settings.defaultModel)) {
-      return settings.defaultModel;
-    }
-
-    return enabledModelIds[0] ?? "";
-  }, [
-    groupedDefaultModelOptions,
-    settings.defaultGitGenerationModel,
-    settings.defaultModel,
-  ]);
-
-  const selectedPermissionOption =
-    PERMISSION_MODE_OPTIONS.find(
-      (option) => option.value === settings.defaultPermissionMode,
-    ) ?? PERMISSION_MODE_OPTIONS[0];
-
-  const installedProviderCount = ALL_PROVIDERS.filter(
-    (provider) => providerModels[provider].installed,
-  ).length;
   const projectsById = useMemo(
     () =>
       new Map(
@@ -645,109 +575,9 @@ export const SettingsWorkspace = () => {
             >
               {settingsSection === "appearance" ? (
                 <div className="space-y-8">
-                  <SettingsGroup label={settingsT("models")}>
-                    <SettingsControlRow
-                      controlClassName="md:w-[34rem]"
-                      description={settingsT(
-                        "defaultModelForNewChatsDescription",
-                      )}
-                      label={settingsT("defaultModelForNewChats")}
-                    >
-                      <ModelSelectionControl
-                        groups={groupedDefaultModelOptions}
-                        id="default-model"
-                        onChange={(next) =>
-                          setSettings((previous) => ({
-                            ...previous,
-                            defaultModel: next.model,
-                            defaultModelSpeed: next.modelSpeed,
-                            defaultReasoningEffort: next.reasoningEffort,
-                          }))
-                        }
-                        value={{
-                          model: selectedDefaultModel,
-                          modelSpeed: settings.defaultModelSpeed,
-                          reasoningEffort: settings.defaultReasoningEffort,
-                        }}
-                      />
-                    </SettingsControlRow>
-
-                    <SettingsControlRow
-                      controlClassName="w-auto md:w-auto"
-                      description={settingsT(
-                        "defaultPermissionModeDescription",
-                      )}
-                      label={settingsT("defaultPermissionMode")}
-                    >
-                      <Select
-                        onValueChange={(value) => {
-                          const option = PERMISSION_MODE_OPTIONS.find(
-                            (item) => item.value === value,
-                          );
-                          if (!option) {
-                            return;
-                          }
-                          setSettings((previous) => ({
-                            ...previous,
-                            defaultPermissionMode: option.value,
-                          }));
-                        }}
-                        value={settings.defaultPermissionMode}
-                      >
-                        <SelectTrigger
-                          className="w-full md:w-48"
-                          id="default-permission-mode"
-                        >
-                          <SelectValue>
-                            <span className="flex items-center gap-2">
-                              <selectedPermissionOption.icon className="size-4 shrink-0" />
-                              {chatT(selectedPermissionOption.label)}
-                            </span>
-                          </SelectValue>
-                        </SelectTrigger>
-                        <SelectContent>
-                          {PERMISSION_MODE_OPTIONS.map((option) => (
-                            <SelectItem key={option.value} value={option.value}>
-                              <span className="flex items-center gap-2">
-                                <option.icon className="size-4 shrink-0" />
-                                {chatT(option.label)}
-                              </span>
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </SettingsControlRow>
-
-                    <SettingsControlRow
-                      controlClassName="md:w-[34rem]"
-                      description={settingsT(
-                        "defaultModelForCommitsDescription",
-                      )}
-                      label={settingsT("defaultModelForCommits")}
-                    >
-                      <ModelSelectionControl
-                        groups={groupedDefaultModelOptions}
-                        id="default-git-generation-model"
-                        onChange={(next) =>
-                          setSettings((previous) => ({
-                            ...previous,
-                            defaultGitGenerationModel: next.model,
-                            defaultGitGenerationModelSpeed: next.modelSpeed,
-                            defaultGitGenerationReasoningEffort:
-                              next.reasoningEffort,
-                          }))
-                        }
-                        value={{
-                          model: selectedGitGenerationModel,
-                          modelSpeed: settings.defaultGitGenerationModelSpeed,
-                          reasoningEffort:
-                            settings.defaultGitGenerationReasoningEffort,
-                        }}
-                      />
-                    </SettingsControlRow>
-                  </SettingsGroup>
-
-                  <SettingsGroup label={commonT("general")}>
+                  <SettingsGroup
+                    label={`${commonT("general")} · ${settingsT("allHosts")}`}
+                  >
                     <SettingsControlRow
                       controlClassName="md:w-[34rem]"
                       description={localeT("description")}
@@ -941,17 +771,6 @@ export const SettingsWorkspace = () => {
                       }
                     />
                     <SettingsSwitchRow
-                      checked={settings.changeCheckpoints}
-                      description={settingsT("changeCheckpointsDescription")}
-                      label={settingsT("changeCheckpoints")}
-                      onCheckedChange={(checked) =>
-                        setSettings((previous) => ({
-                          ...previous,
-                          changeCheckpoints: checked,
-                        }))
-                      }
-                    />
-                    <SettingsSwitchRow
                       checked={settings.chatNotifications}
                       description={settingsT("chatNotificationsDescription")}
                       label={settingsT("chatNotifications")}
@@ -1003,54 +822,17 @@ export const SettingsWorkspace = () => {
                 </div>
               ) : null}
 
-              {settingsSection === "providers" ? (
-                <div className="space-y-4">
-                  <div className="flex items-start justify-between gap-4">
-                    <div className="space-y-1">
-                      <h3 className="font-medium text-base">
-                        {commonT("providers")}
-                      </h3>
-                      {providerModels.fetchedAt ? (
-                        <p className="text-muted-foreground text-xs">
-                          {settingsT("lastChecked", {
-                            date: new Date(
-                              providerModels.fetchedAt,
-                            ).toLocaleString(),
-                          })}
-                        </p>
-                      ) : null}
-                    </div>
-                  </div>
-
-                  {installedProviderCount === 0 ? (
-                    <p className="rounded-md px-3 py-2 text-muted-foreground text-sm">
-                      {settingsT("installProviders")}
-                    </p>
-                  ) : null}
-
-                  <div className="grid gap-3">
-                    {ALL_PROVIDERS.map((provider) => (
-                      <ProviderSettingsCard
-                        key={provider}
-                        modelGroup={providerModelGroups[provider]}
-                        onModelGroupChange={(group) =>
-                          setProviderModelGroups((previous) => ({
-                            ...previous,
-                            [provider]: group,
-                          }))
-                        }
-                        provider={provider}
-                      />
-                    ))}
-                  </div>
-                </div>
-              ) : null}
-
               {settingsSection === "shortcuts" ? (
                 <KeyboardShortcutsSection />
               ) : null}
 
-              {settingsSection === "mcp" ? <McpServersSection /> : null}
+              {settingsSection === "providers" || settingsSection === "mcp" ? (
+                <HostSettingsPanel
+                  hostId={settingsHostId}
+                  onHostChange={setSettingsHostId}
+                  section={settingsSection}
+                />
+              ) : null}
 
               {settingsSection === "prompts" ? (
                 <SavedPromptsSettingsSection />

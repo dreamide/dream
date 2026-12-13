@@ -1,7 +1,4 @@
-import {
-  getConnectedProviders,
-  getModelOptionsForProvider,
-} from "@/lib/ide-defaults";
+import { LOCAL_HOST_ID } from "@dream/protocol/catalog-entries.js";
 import { getModelReasoningEfforts, getModelSpeedTiers } from "@/lib/models";
 import type {
   AiProvider,
@@ -16,16 +13,23 @@ import {
   normalizeReasoningEffort,
   REASONING_EFFORT_OPTIONS,
 } from "../ide-types";
+import {
+  hostModelGroups,
+  providersForHost,
+  settingsForHost,
+} from "../store/host-preferences";
 import type { IdeState } from "../store/ide-store-types";
 
 /** A model the composer's picker offers. */
 export interface ChatPanelModelOption {
   contextWindow?: number;
   id: string;
+  installed: boolean;
   label: string;
   provider: AiProvider;
   reasoningEfforts: ReasoningEffort[];
   speedTiers: ModelSpeed[];
+  unavailable?: boolean;
 }
 
 export interface ChatModelSelection {
@@ -53,20 +57,28 @@ export type ChatModelChoice = Pick<
 export const getChatModelOptions = (
   settings: AppSettings,
   providerModels: IdeState["providerModels"],
+  remote = false,
 ): ChatPanelModelOption[] =>
-  getConnectedProviders(settings).flatMap((provider) =>
-    getModelOptionsForProvider(
-      provider,
-      settings,
-      providerModels[provider].models,
-    ).map((model) => ({
-      contextWindow: model.contextWindow,
-      id: model.id,
-      label: model.label,
-      provider,
-      reasoningEfforts: model.reasoningEfforts ?? [],
-      speedTiers: model.speedTiers ?? [],
-    })),
+  hostModelGroups(settings, providerModels, remote).flatMap(
+    ({ provider, models, installed, unavailable }) => {
+      return models.map((model) => ({
+        contextWindow: model.contextWindow,
+        id: model.id,
+        installed,
+        label: model.label,
+        provider,
+        reasoningEfforts: model.reasoningEfforts ?? [],
+        speedTiers: model.speedTiers ?? [],
+        unavailable: unavailable?.has(model.id),
+      }));
+    },
+  );
+
+export const chatOptionsForHost = (state: IdeState, hostId: string) =>
+  getChatModelOptions(
+    settingsForHost(state, hostId),
+    providersForHost(state, hostId).providerModels,
+    hostId !== LOCAL_HOST_ID,
   );
 
 /**
