@@ -1,4 +1,3 @@
-import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -12,24 +11,15 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { LOCAL_HOST_ID } from "@/lib/host-routing";
 import {
   getDefaultGitGenerationModelSelection,
   getDefaultModelSelection,
-  getProviderForModel,
 } from "@/lib/ide-defaults";
 import type { AiProvider, AppSettings } from "@/types/ide";
-import { PERMISSION_MODE_OPTIONS } from "../chat/permission-selector";
+import { PermissionSelector } from "../chat/permission-selector";
 import { useIdeStore } from "../ide-store";
 import { ALL_PROVIDERS } from "../ide-types";
-import { isOrdinaryProject } from "../project-kind";
 import {
   ModelSelectionControl,
   SettingsControlRow,
@@ -53,7 +43,6 @@ export function ProviderPreferences({
   homeLabel: string;
 }) {
   const commonT = useTranslations("common");
-  const chatT = useTranslations("chat");
   const settingsT = useTranslations("settings");
   const local = hostId === LOCAL_HOST_ID;
   const settings = useIdeStore((s) => settingsForHost(s, hostId));
@@ -65,15 +54,6 @@ export function ProviderPreferences({
   const refreshSettings = useIdeStore((s) => s.refreshRemoteSettings);
   const update = useIdeStore((s) => s.changeRemoteSettings);
   const setLocal = useIdeStore((s) => s.setSettings);
-  const projects = useIdeStore((s) => s.projects);
-  const folders = projects.filter(
-    (p) => getProjectHostId(p) === hostId && isOrdinaryProject(p),
-  );
-  const updateProject = useIdeStore((s) => s.updateProject);
-  const [projectId, setProjectId] = useState("");
-  const project = folders.find((p) => p.id === projectId);
-  const permission =
-    project?.defaultPermissionMode ?? settings.defaultPermissionMode;
   const [confirmReset, setConfirmReset] = useState(false);
   const setSettings = (change: (previous: AppSettings) => AppSettings) => {
     if (local) setLocal(change);
@@ -94,10 +74,6 @@ export function ProviderPreferences({
   const selectedDefaultModel = getDefaultModelSelection(settings).model;
   const selectedGitGenerationModel =
     getDefaultGitGenerationModelSelection(settings).model;
-  const selectedPermissionOption =
-    PERMISSION_MODE_OPTIONS.find((option) => option.value === permission) ??
-    PERMISSION_MODE_OPTIONS[0];
-
   const installedProviderCount = ALL_PROVIDERS.filter(
     (provider) => providerModels[provider].installed,
   ).length;
@@ -122,15 +98,8 @@ export function ProviderPreferences({
   const hasOverrides = remote && Object.keys(remote.overrides).length > 0;
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-2 text-muted-foreground text-sm">
-        <span>
-          {local
-            ? settingsT("homeDefaults")
-            : settingsT(hasOverrides ? "hostOverrides" : "hostInherits", {
-                home: homeLabel,
-              })}
-        </span>
-        {hasOverrides && remote.canInherit && (
+      {hasOverrides && remote.canInherit && (
+        <div className="flex justify-end">
           <Button
             size="sm"
             variant="outline"
@@ -139,8 +108,8 @@ export function ProviderPreferences({
           >
             {settingsT("inheritDefaults")}
           </Button>
-        )}
-      </div>
+        </div>
+      )}
       <AlertDialog open={confirmReset} onOpenChange={setConfirmReset}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -162,66 +131,7 @@ export function ProviderPreferences({
         aria-busy={remote?.saving}
         className="space-y-7"
       >
-        <SettingsGroup label={settingsT("models")}>
-          {folders.length > 0 && (
-            <div className="flex flex-wrap items-center gap-3 px-4 py-3">
-              <span className="font-medium text-sm">
-                {settingsT("newChatsIn")}
-              </span>
-              <Select
-                value={project?.id ?? "host"}
-                onValueChange={(value) =>
-                  setProjectId(value === "host" ? "" : (value ?? ""))
-                }
-              >
-                <SelectTrigger
-                  aria-label={settingsT("newChatsIn")}
-                  className="max-w-xs"
-                >
-                  <SelectValue>
-                    {project?.name ?? settingsT("hostDefaults")}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="host">
-                    {settingsT("hostDefaults")}
-                  </SelectItem>
-                  {folders.map((folder) => (
-                    <SelectItem key={folder.id} value={folder.id}>
-                      <span className="flex min-w-0 flex-col">
-                        <span>{folder.name}</span>
-                        <span className="max-w-72 truncate text-muted-foreground text-xs">
-                          {folder.path}
-                        </span>
-                      </span>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {project &&
-                (project.useProjectModel || project.defaultPermissionMode) && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() =>
-                      updateProject(project.id, (current) => ({
-                        ...current,
-                        useProjectModel: undefined,
-                        defaultPermissionMode: undefined,
-                        model: selectedDefaultModel,
-                        provider:
-                          getProviderForModel(selectedDefaultModel, settings) ??
-                          current.provider,
-                        modelSpeed: settings.defaultModelSpeed,
-                        reasoningEffort: settings.defaultReasoningEffort,
-                      }))
-                    }
-                  >
-                    {settingsT("useHostDefaults")}
-                  </Button>
-                )}
-            </div>
-          )}
+        <SettingsGroup label={settingsT("defaults")}>
           <SettingsControlRow
             controlClassName="md:w-[34rem]"
             description={settingsT("defaultModelForNewChatsDescription")}
@@ -231,31 +141,18 @@ export function ProviderPreferences({
               groups={groupedDefaultModelOptions}
               id="default-model"
               onChange={(next) =>
-                project
-                  ? updateProject(project.id, (current) => ({
-                      ...current,
-                      ...next,
-                      useProjectModel: true,
-                      provider:
-                        getProviderForModel(next.model, settings) ??
-                        current.provider,
-                    }))
-                  : setSettings((previous) => ({
-                      ...previous,
-                      defaultModel: next.model,
-                      defaultModelSpeed: next.modelSpeed,
-                      defaultReasoningEffort: next.reasoningEffort,
-                    }))
+                setSettings((previous) => ({
+                  ...previous,
+                  defaultModel: next.model,
+                  defaultModelSpeed: next.modelSpeed,
+                  defaultReasoningEffort: next.reasoningEffort,
+                }))
               }
-              value={
-                project?.useProjectModel
-                  ? project
-                  : {
-                      model: selectedDefaultModel,
-                      modelSpeed: settings.defaultModelSpeed,
-                      reasoningEffort: settings.defaultReasoningEffort,
-                    }
-              }
+              value={{
+                model: selectedDefaultModel,
+                modelSpeed: settings.defaultModelSpeed,
+                reasoningEffort: settings.defaultReasoningEffort,
+              }}
             />
           </SettingsControlRow>
 
@@ -264,53 +161,18 @@ export function ProviderPreferences({
             description={settingsT("defaultPermissionModeDescription")}
             label={settingsT("defaultPermissionMode")}
           >
-            <Select
-              onValueChange={(value) => {
-                const option = PERMISSION_MODE_OPTIONS.find(
-                  (item) => item.value === value,
-                );
-                if (!option) {
-                  return;
-                }
-                if (project) {
-                  updateProject(project.id, (current) => ({
-                    ...current,
-                    defaultPermissionMode: option.value,
-                  }));
-                  return;
-                }
+            <PermissionSelector
+              fieldId="default-permission-mode"
+              value={settings.defaultPermissionMode}
+              onChange={(defaultPermissionMode) =>
                 setSettings((previous) => ({
                   ...previous,
-                  defaultPermissionMode: option.value,
-                }));
-              }}
-              value={permission}
-            >
-              <SelectTrigger
-                className="w-full md:w-48"
-                id="default-permission-mode"
-              >
-                <SelectValue>
-                  <span className="flex items-center gap-2">
-                    <selectedPermissionOption.icon className="size-4 shrink-0" />
-                    {chatT(selectedPermissionOption.label)}
-                  </span>
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {PERMISSION_MODE_OPTIONS.map((option) => (
-                  <SelectItem key={option.value} value={option.value}>
-                    <span className="flex items-center gap-2">
-                      <option.icon className="size-4 shrink-0" />
-                      {chatT(option.label)}
-                    </span>
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+                  defaultPermissionMode,
+                }))
+              }
+            />
           </SettingsControlRow>
-        </SettingsGroup>
-        <SettingsGroup label={settingsT("mcpHost")}>
+
           <SettingsControlRow
             controlClassName="md:w-[34rem]"
             description={settingsT("defaultModelForCommitsDescription")}

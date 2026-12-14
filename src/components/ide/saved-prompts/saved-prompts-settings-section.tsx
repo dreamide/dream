@@ -1,4 +1,3 @@
-import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import {
   ArrowDown,
   ArrowUp,
@@ -15,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { SavedPrompt } from "@/types/ide";
 import { useIdeStore } from "../ide-store";
+import { isProjectOnHost } from "../project-kind";
 import { CreateSkillDialog } from "../skills/create-skill-dialog";
 import { SavedPromptDialog } from "./saved-prompt-dialog";
 
@@ -28,8 +28,13 @@ type DialogState =
  * Run prompt menu in a chat's composer, not from here. The list sits on the
  * left; the selected prompt's text is shown on the right.
  */
-export const SavedPromptsSettingsSection = () => {
+export const SavedPromptsSettingsSection = ({
+  skillHostId,
+}: {
+  skillHostId: string | null;
+}) => {
   const t = useTranslations("savedPrompts");
+  const settingsT = useTranslations("settings");
   const commonT = useTranslations("common");
   const skillsT = useTranslations("skills");
   const savedPrompts = useIdeStore((state) => state.savedPrompts);
@@ -67,7 +72,12 @@ export const SavedPromptsSettingsSection = () => {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="space-y-1">
-          <h3 className="font-medium text-base">{t("title")}</h3>
+          <h3 className="font-medium text-base">
+            {t("title")}{" "}
+            <span className="font-normal text-muted-foreground text-xs">
+              · {settingsT("allHosts")}
+            </span>
+          </h3>
           <p className="text-muted-foreground text-sm">{t("description")}</p>
         </div>
         <Button
@@ -136,6 +146,7 @@ export const SavedPromptsSettingsSection = () => {
                     <Button
                       aria-label={skillsT("saveAsSkill")}
                       className="text-muted-foreground hover:text-foreground"
+                      disabled={!skillHostId}
                       onClick={() => setSkillSource(savedPrompt)}
                       size="icon-sm"
                       title={skillsT("saveAsSkill")}
@@ -221,7 +232,7 @@ export const SavedPromptsSettingsSection = () => {
           }}
         />
       ) : null}
-      {skillSource ? (
+      {skillSource && skillHostId ? (
         <CreateSkillDialog
           initialValue={{
             body: skillSource.prompt,
@@ -229,9 +240,13 @@ export const SavedPromptsSettingsSection = () => {
             name: skillSource.name,
             userInvocationOnly: true,
           }}
-          hostId={getProjectHostId(activeProject)}
+          hostId={skillHostId}
           onClose={() => setSkillSource(null)}
-          projectPath={activeProject?.path ?? null}
+          projectPath={
+            activeProject && isProjectOnHost(activeProject, skillHostId)
+              ? activeProject.path
+              : null
+          }
         />
       ) : null}
     </div>

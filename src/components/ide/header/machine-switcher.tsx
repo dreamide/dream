@@ -55,9 +55,14 @@ const ACTIVITY_PRIORITY: Record<Exclude<ActivitySummary, null>, number> = {
 /**
  * Top-bar Machine Switcher: scopes Code tabs and Chats to the active
  * machine while surfacing live status and background activity dots for all
- * other machines.
+ * other machines. Settings supplies its own selection so inspecting a
+ * different host leaves the underlying workspace and project in place.
  */
-export const MachineSwitcher = () => {
+export const MachineSwitcher = ({
+  selection,
+}: {
+  selection?: { hostId: string; onChange: (id: string) => void };
+}) => {
   const sshT = useTranslations("sshHosts");
   const t = useTranslations("connections");
   const remoteT = useTranslations("remote");
@@ -186,7 +191,7 @@ export const MachineSwitcher = () => {
   const activeMachineId =
     platform.kind === "web" && relay.selectedMachineId
       ? relay.selectedMachineId
-      : activeHostId;
+      : (selection?.hostId ?? activeHostId);
   const activeMachine =
     machines.find((m) => m.id === activeMachineId) ?? machines[0];
 
@@ -234,7 +239,7 @@ export const MachineSwitcher = () => {
         ) : null}
         <ChevronDown className="size-3 shrink-0 text-muted-foreground" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-60">
+      <DropdownMenuContent align={selection ? "end" : "start"} className="w-60">
         <DropdownMenuGroup>
           <DropdownMenuLabel>{t("hosts")}</DropdownMenuLabel>
           {machines.map((machine) => {
@@ -249,7 +254,7 @@ export const MachineSwitcher = () => {
                     webRelay.selectMachine(machine.id);
                     return;
                   }
-                  setActiveHostId(machine.id);
+                  (selection?.onChange ?? setActiveHostId)(machine.id);
                 }}
               >
                 <span className="relative flex shrink-0 items-center">

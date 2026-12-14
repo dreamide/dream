@@ -59,7 +59,7 @@ export interface ChatActions {
     chatId: string,
     updater: (chat: ChatConfig) => ChatConfig,
   ) => void;
-  archiveInactiveChats: () => number;
+  archiveInactiveChats: (projectIds?: ReadonlySet<string>) => number;
   toggleChatPinned: (chatId: string) => void;
   deleteChat: (chatId: string) => void;
   permanentlyDeleteChats: (chatIds: string[]) => void;
@@ -253,7 +253,7 @@ export const createChatActions = (
     persist();
   },
 
-  archiveInactiveChats: () => {
+  archiveInactiveChats: (projectIds) => {
     const state = get();
     const days = state.settings.archiveChatsAfterDays;
     if (!Number.isInteger(days) || days < 1) {
@@ -264,6 +264,7 @@ export const createChatActions = (
     const chatIds = state.chats
       .filter((chat) => {
         if (
+          (projectIds && !projectIds.has(chat.projectId)) ||
           chat.deletedAt !== null ||
           chat.pinned ||
           isChatRunning(state, chat.id) ||

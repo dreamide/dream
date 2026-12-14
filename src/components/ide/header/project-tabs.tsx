@@ -12,7 +12,6 @@ import {
 } from "@/lib/sparkles-palettes";
 import { useUiStore } from "@/lib/ui-store";
 import { cn } from "@/lib/utils";
-import type { ProjectIconInfo } from "@/types/ide";
 import { useIdeStore } from "../ide-store";
 import {
   isOrdinaryProject,
@@ -23,6 +22,7 @@ import { type StandardTabItem, StandardTabs } from "../standard-tabs";
 import { useProjectEditorDestinations } from "../use-open-project-folder";
 import { ProjectActionsMenu } from "./project-actions-menu";
 import {
+  type ProjectEditChanges,
   ProjectEditDialog,
   type ProjectEditTarget,
 } from "./project-edit-dialog";
@@ -176,6 +176,9 @@ export const ProjectTabs = () => {
   );
   const [editTarget, setEditTarget] = useState<ProjectEditTarget | null>(null);
   const [editValue, setEditValue] = useState("");
+  const editingProject = projects.find(
+    (project) => project.id === editTarget?.id,
+  );
 
   useProjectIconScanner({
     appReady,
@@ -193,7 +196,7 @@ export const ProjectTabs = () => {
   }, []);
 
   const handleEditSubmit = useCallback(
-    (icon: ProjectIconInfo | null) => {
+    (changes: ProjectEditChanges) => {
       const nextName = editValue.trim();
       if (!editTarget || !nextName) {
         return;
@@ -201,8 +204,8 @@ export const ProjectTabs = () => {
 
       updateProject(editTarget.id, (current) => ({
         ...current,
+        ...changes,
         name: nextName,
-        icon,
       }));
 
       closeEditDialog();
@@ -379,17 +382,16 @@ export const ProjectTabs = () => {
         ) : null}
       </div>
 
-      <ProjectEditDialog
-        key={editTarget?.id ?? "closed"}
-        project={
-          projects.find((project) => project.id === editTarget?.id) ?? null
-        }
-        onClose={closeEditDialog}
-        onSubmit={handleEditSubmit}
-        onValueChange={setEditValue}
-        target={editTarget}
-        value={editValue}
-      />
+      {editingProject && (
+        <ProjectEditDialog
+          key={editingProject.id}
+          project={editingProject}
+          onClose={closeEditDialog}
+          onSubmit={handleEditSubmit}
+          onValueChange={setEditValue}
+          value={editValue}
+        />
+      )}
     </>
   );
 };

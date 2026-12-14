@@ -17,9 +17,12 @@ export const PERMISSION_MODE_OPTIONS = [
 ] as const;
 
 export function PermissionSelector({
+  fieldId,
   value,
   onChange,
 }: {
+  /** Use a labelled form field in settings and the compact button in chat. */
+  fieldId?: string;
   value: ChatPermissionMode;
   onChange: (value: ChatPermissionMode) => void;
 }) {
@@ -40,19 +43,33 @@ export function PermissionSelector({
       }}
     >
       <SelectTrigger
+        id={fieldId}
         aria-label={`${t("permissions")}: ${t(selected.label)}`}
-        className="h-7 w-auto shrink-0 gap-1 border-none bg-transparent px-2 text-xs font-medium text-muted-foreground shadow-none hover:bg-accent hover:text-foreground data-[popup-open]:bg-transparent dark:bg-transparent dark:hover:bg-surface-900 dark:data-[popup-open]:bg-transparent"
-        showChevron={false}
+        className={
+          fieldId
+            ? "w-full md:w-48"
+            : "h-7 w-auto shrink-0 gap-1 border-none bg-transparent px-2 text-xs font-medium text-muted-foreground shadow-none hover:bg-accent hover:text-foreground data-[popup-open]:bg-transparent dark:bg-transparent dark:hover:bg-surface-900 dark:data-[popup-open]:bg-transparent"
+        }
+        showChevron={!!fieldId}
         title={t("permissions")}
       >
         <Icon className="size-3.5 shrink-0" />
-        <span>{t(selected.label)}</span>
+        <span className={fieldId ? "flex-1 text-left" : undefined}>
+          {t(selected.label)}
+        </span>
       </SelectTrigger>
-      <SelectContent className="text-xs" side="top">
+      <SelectContent
+        className={fieldId ? undefined : "text-xs"}
+        side={fieldId ? "bottom" : "top"}
+      >
         <SelectGroup>
-          <SelectLabel>{t("permissions")}</SelectLabel>
+          {!fieldId && <SelectLabel>{t("permissions")}</SelectLabel>}
           {PERMISSION_MODE_OPTIONS.map(({ value, label, icon: OptionIcon }) => (
-            <SelectItem className="text-xs" key={value} value={value}>
+            <SelectItem
+              className={fieldId ? undefined : "text-xs"}
+              key={value}
+              value={value}
+            >
               <span className="flex items-center gap-1.5">
                 <OptionIcon className="size-3.5 shrink-0" />
                 <span>{t(label)}</span>

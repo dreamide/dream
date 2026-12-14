@@ -55,15 +55,18 @@ import { APP_LOCALES, type AppLocale, LOCALE_LABELS } from "@/i18n/config";
 import { forgetHomeConnection } from "@/lib/connections/forget";
 import { getClientPlatform } from "@/lib/connections/platform";
 import { webRelay } from "@/lib/connections/relay-web";
+import { LOCAL_HOST_ID } from "@/lib/host-routing";
 import { terminalClient } from "@/lib/terminal-client";
 import { ACCENT_COLORS, BASE_COLORS, useUiStore } from "@/lib/ui-store";
 import { cn } from "@/lib/utils";
 import type { AccentColor, BaseColor, TerminalShellOption } from "@/types/ide";
 import packageJson from "../../../package.json";
+import { MachineSwitcher } from "./header/machine-switcher";
 import { HeaderUpdateButton } from "./header/update-button";
 import { WindowControls } from "./header/window-controls";
 import { useIdeStore } from "./ide-store";
 import { playNotificationSound } from "./notification-sound";
+import { isProjectOnHost } from "./project-kind";
 import { SavedPromptsSettingsSection } from "./saved-prompts/saved-prompts-settings-section";
 import {
   formatDeletedDate,
@@ -72,12 +75,15 @@ import {
   SettingsGroup,
   SettingsSwitchRow,
 } from "./settings";
-import { HostSettingsPanel } from "./settings/host-settings-panel";
 import { KeyboardShortcutsSection } from "./settings/keyboard-shortcuts-section";
+import { McpServersSection } from "./settings/mcp-servers-section";
+import { ProviderPreferences } from "./settings/provider-preferences";
 import { SettingsVersionButton } from "./settings/settings-version-button";
 import { SharingAccessSection } from "./settings/sharing-access-section";
 import { SkillsSettingsSection } from "./skills/skills-settings-section";
+import { HostAwayNotice, useHostAway } from "./ssh/host-away-notice";
 import { SshHostsSettingsSection } from "./ssh/ssh-hosts-settings-section";
+import { useHostChoices } from "./ssh/use-host-choices";
 import { standaloneProjectsEmptiedBy } from "./store/workspace-document";
 import { WORKSPACE_VIEWPORT_BACKGROUND } from "./workspace";
 
@@ -141,9 +147,14 @@ const findTerminalShellOption = (
 };
 
 export const SettingsWorkspace = () => {
-  const [settingsHostId, setSettingsHostId] = useState(
+  const [selectedHostId, setSettingsHostId] = useState(
     () => useIdeStore.getState().activeHostId,
   );
+  // Removing a connection in Settings also removes it from the switcher.
+  const hostChoices = useHostChoices();
+  const selectedHost = hostChoices.find((host) => host.id === selectedHostId);
+  const settingsHostId = selectedHost?.id ?? LOCAL_HOST_ID;
+  const away = useHostAway({ hostId: settingsHostId });
   const commonT = useTranslations("common");
   const localeT = useTranslations("locale");
   const settingsT = useTranslations("settings");
@@ -161,6 +172,11 @@ export const SettingsWorkspace = () => {
   const settings = useIdeStore((s) => s.settings);
   const settingsOpen = useIdeStore((s) => s.settingsOpen);
   const settingsSection = useIdeStore((s) => s.settingsSection);
+  const localOnly =
+    settingsSection === "appearance" ||
+    settingsSection === "shortcuts" ||
+    settingsSection === "connections";
+  const showAway = away && !localOnly && settingsSection !== "prompts";
   const isMacOs = useIdeStore((s) => s.isMacOs);
   const isElectron = useIdeStore((s) => s.isElectron);
   const chats = useIdeStore((s) => s.chats);
@@ -265,23 +281,24 @@ export const SettingsWorkspace = () => {
   const projectsById = useMemo(
     () =>
       new Map(
-        [...projects, ...closedProjects].map((project) => [
-          project.id,
-          project,
-        ]),
+        [...projects, ...closedProjects]
+          .filter((project) => isProjectOnHost(project, settingsHostId))
+          .map((project) => [project.id, project]),
       ),
-    [closedProjects, projects],
+    [closedProjects, projects, settingsHostId],
   );
   const deletedChats = useMemo(
     () =>
       [...chats]
-        .filter((chat) => chat.deletedAt !== null)
+        .filter(
+          (chat) => chat.deletedAt !== null && projectsById.has(chat.projectId),
+        )
         .sort(
           (left, right) =>
             Date.parse(right.deletedAt ?? "") -
             Date.parse(left.deletedAt ?? ""),
         ),
-    [chats],
+    [chats, projectsById],
   );
   const selectedDeletedChatIdSet = useMemo(
     () => new Set(selectedDeletedChatIds),
@@ -339,7 +356,7 @@ export const SettingsWorkspace = () => {
     else deleteSelectedChats();
   };
   const handleArchiveInactiveChats = () => {
-    archiveInactiveChats();
+    archiveInactiveChats(new Set(projectsById.keys()));
   };
 
   return (
@@ -370,6 +387,9 @@ export const SettingsWorkspace = () => {
         </div>
         <div className="h-full min-w-0 flex-1" />
         <HeaderUpdateButton />
+        <MachineSwitcher
+          selection={{ hostId: settingsHostId, onChange: setSettingsHostId }}
+        />
         {!isMacOs && isElectron ? (
           <WindowControls />
         ) : (
@@ -573,11 +593,16 @@ export const SettingsWorkspace = () => {
                   : "space-y-4 pb-12",
               )}
             >
+              {localOnly && settingsHostId !== LOCAL_HOST_ID ? (
+                <span className="inline-flex items-center gap-1.5 text-muted-foreground text-xs">
+                  <Monitor className="size-3.5" />
+                  {settingsT("localOnly")}
+                </span>
+              ) : null}
+              {showAway ? <HostAwayNotice away={away} /> : null}
               {settingsSection === "appearance" ? (
                 <div className="space-y-8">
-                  <SettingsGroup
-                    label={`${commonT("general")} · ${settingsT("allHosts")}`}
-                  >
+                  <SettingsGroup label={commonT("general")}>
                     <SettingsControlRow
                       controlClassName="md:w-[34rem]"
                       description={localeT("description")}
@@ -826,19 +851,34 @@ export const SettingsWorkspace = () => {
                 <KeyboardShortcutsSection />
               ) : null}
 
-              {settingsSection === "providers" || settingsSection === "mcp" ? (
-                <HostSettingsPanel
+              {settingsSection === "providers" && !away ? (
+                <ProviderPreferences
+                  key={settingsHostId}
+                  hostId={settingsHostId}
+                  homeLabel={platform.homeLabel}
+                />
+              ) : null}
+
+              {settingsSection === "mcp" && !away ? (
+                <McpServersSection
                   hostId={settingsHostId}
                   onHostChange={setSettingsHostId}
-                  section={settingsSection}
                 />
               ) : null}
 
               {settingsSection === "prompts" ? (
-                <SavedPromptsSettingsSection />
+                <SavedPromptsSettingsSection
+                  key={settingsHostId}
+                  skillHostId={away ? null : settingsHostId}
+                />
               ) : null}
 
-              {settingsSection === "skills" ? <SkillsSettingsSection /> : null}
+              {settingsSection === "skills" && !away ? (
+                <SkillsSettingsSection
+                  key={settingsHostId}
+                  hostId={settingsHostId}
+                />
+              ) : null}
 
               {settingsSection === "connections" &&
               platform.kind === "desktop" ? (
@@ -848,7 +888,7 @@ export const SettingsWorkspace = () => {
                 </div>
               ) : null}
 
-              {settingsSection === "chats" ? (
+              {settingsSection === "chats" && !away ? (
                 <div className="space-y-8">
                   <div className="space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1033,6 +1073,11 @@ export const SettingsWorkspace = () => {
                         >
                           <Archive className="size-4" />
                           {settingsT("archiveNow")}
+                          {hostChoices.length > 0 && (
+                            <span className="max-w-36 truncate">
+                              · {selectedHost?.label ?? platform.homeLabel}
+                            </span>
+                          )}
                         </Button>
                       </div>
                     </SettingsControlRow>

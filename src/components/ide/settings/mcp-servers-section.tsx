@@ -14,9 +14,12 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
 import { apiClient } from "@/lib/api-client";
+import { getClientPlatform } from "@/lib/connections/platform";
+import { LOCAL_HOST_ID } from "@/lib/host-routing";
 import { createMcpServer, type McpServerInput } from "@/lib/mcp-servers";
 import type { McpServerConfig } from "@/types/ide";
 import { useIdeStore } from "../ide-store";
+import { useHostChoices } from "../ssh/use-host-choices";
 import { settingsServers } from "../store/host-settings-sync";
 import { McpImportDialog } from "./mcp-import-panel";
 import { McpServerDialog, type McpServerFormTarget } from "./mcp-server-form";
@@ -56,13 +59,18 @@ function copyDefinition(server: McpServerConfig): McpServerConfig {
 
 export const McpServersSection = ({
   hostId,
-  destinations,
   onHostChange,
 }: {
   hostId: string;
-  destinations: Destination[];
   onHostChange: (id: string) => void;
 }) => {
+  const hosts = useIdeStore((s) => s.hosts);
+  const destinations = [
+    { id: LOCAL_HOST_ID, label: getClientPlatform().homeLabel },
+    ...useHostChoices(),
+  ].filter(
+    (d) => d.id !== hostId && (d.id === LOCAL_HOST_ID || hosts[d.id]?.loaded),
+  );
   const [copy, setCopy] = useState<{ id: string; server: McpServerConfig }>();
   useEffect(() => {
     if (copy && hostId !== copy.id) setCopy(undefined);

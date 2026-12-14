@@ -14,9 +14,17 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
 import { apiClient } from "@/lib/api-client";
-import type { ProjectConfig, ProjectIconInfo } from "@/types/ide";
+import type { ProjectConfig } from "@/types/ide";
+import {
+  type ProjectChatChanges,
+  ProjectChatDefaults,
+} from "./project-chat-defaults";
 import { normalizeProjectIconResponse } from "./project-icon";
 import { ProjectTabIcon } from "./project-tab-icon";
+
+export type ProjectEditChanges = ProjectChatChanges &
+  Partial<Pick<ProjectConfig, "icon">>;
+
 export type ProjectEditTarget = {
   id: string;
   name: string;
@@ -26,52 +34,30 @@ export const ProjectEditDialog = ({
   onClose,
   onSubmit,
   onValueChange,
-  target,
   project,
   value,
 }: {
   onClose: () => void;
-  onSubmit: (icon: ProjectIconInfo | null) => void;
+  onSubmit: (changes: ProjectEditChanges) => void;
   onValueChange: (value: string) => void;
-  target: ProjectEditTarget | null;
-  project: ProjectConfig | null;
+  project: ProjectConfig;
   value: string;
 }) => {
   const commonT = useTranslations("common");
   const projectsT = useTranslations("projects");
-  const [selectedIcon, setSelectedIcon] = useState<ProjectIconInfo | null>(
-    project?.icon?.source === "custom" ? project.icon : null,
-  );
-  const [automaticIcon, setAutomaticIcon] = useState<ProjectIconInfo | null>(
-    project?.icon?.source !== "custom" ? (project?.icon ?? null) : null,
-  );
+  // Keep edits local until Save. Only changed fields replace live project data.
+  const [changes, setChanges] = useState<ProjectEditChanges>({});
+  const draft = { ...project, ...changes };
+  const updateDraft = (patch: ProjectEditChanges) =>
+    setChanges((previous) => ({ ...previous, ...patch }));
   const iconInputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!project || saving || uploading) return;
-    setSaving(true);
-    setError(null);
-    try {
-      if (selectedIcon) {
-        onSubmit(selectedIcon);
-        return;
-      }
-      const payload = await apiClient.projectIcon(
-        { projectPath: project.path },
-        { hostId: getProjectHostId(project) },
-      );
-      onSubmit(normalizeProjectIconResponse(payload.icon));
-    } catch {
-      setError(projectsT("iconSaveFailed"));
-    } finally {
-      setSaving(false);
-    }
+    if (!uploading) onSubmit(changes);
   };
   const resetIcon = async () => {
-    if (!project) return;
     setUploading(true);
     setError(null);
     try {
@@ -79,8 +65,7 @@ export const ProjectEditDialog = ({
         { projectPath: project.path },
         { hostId: getProjectHostId(project) },
       );
-      setAutomaticIcon(normalizeProjectIconResponse(payload.icon));
-      setSelectedIcon(null);
+      updateDraft({ icon: normalizeProjectIconResponse(payload.icon) });
     } catch {
       setError(projectsT("iconSaveFailed"));
     } finally {
@@ -107,11 +92,13 @@ export const ProjectEditDialog = ({
       const context = canvas.getContext("2d");
       if (!context) throw new Error("Unable to process image");
       context.drawImage(image, 0, 0, canvas.width, canvas.height);
-      setSelectedIcon({
-        path: canvas.toDataURL("image/png"),
-        mimeType: "image/png",
-        source: "custom",
-        mtimeMs: Date.now(),
+      updateDraft({
+        icon: {
+          path: canvas.toDataURL("image/png"),
+          mimeType: "image/png",
+          source: "custom",
+          mtimeMs: Date.now(),
+        },
       });
     } catch {
       setError(projectsT("iconSaveFailed"));
@@ -127,7 +114,7 @@ export const ProjectEditDialog = ({
           onClose();
         }
       }}
-      open={target !== null}
+      open
     >
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-xl sm:p-8">
         <form className="space-y-6" onSubmit={handleSubmit}>
@@ -160,7 +147,7 @@ export const ProjectEditDialog = ({
                 event.target.value = "";
                 if (file) void uploadIcon(file);
               }}
-              disabled={saving || uploading}
+              disabled={uploading}
             />
             <div className="flex items-center gap-2">
               <button
@@ -170,22 +157,20 @@ export const ProjectEditDialog = ({
                 title={projectsT("changeIcon")}
                 aria-busy={uploading}
                 className="group relative flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-lg border bg-muted text-muted-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
-                disabled={saving || uploading}
+                disabled={uploading}
                 onClick={() => iconInputRef.current?.click()}
               >
                 {uploading ? (
                   <Spinner className="size-5" />
-                ) : project ? (
+                ) : (
                   <ProjectTabIcon
                     hostId={getProjectHostId(project)}
                     className="size-8"
-                    icon={selectedIcon ?? automaticIcon}
+                    icon={draft.icon}
                     projectName={project.name}
                     projectPath={project.path}
                     fallback={<Folder className="size-6" />}
                   />
-                ) : (
-                  <Folder className="size-6" />
                 )}
                 <span
                   aria-hidden="true"
@@ -194,7 +179,7 @@ export const ProjectEditDialog = ({
                   <Pencil className="size-4" />
                 </span>
               </button>
-              {selectedIcon ? (
+              {draft.icon?.source === "custom" ? (
                 <Button
                   type="button"
                   variant="ghost"
@@ -202,7 +187,7 @@ export const ProjectEditDialog = ({
                   className="text-muted-foreground"
                   aria-label={projectsT("resetIcon")}
                   title={projectsT("resetIcon")}
-                  disabled={saving || uploading}
+                  disabled={uploading}
                   onClick={() => void resetIcon()}
                 >
                   <X className="size-4" />
@@ -215,12 +200,13 @@ export const ProjectEditDialog = ({
               </p>
             ) : null}
           </div>
+          <ProjectChatDefaults project={draft} onChange={updateDraft} />
           <DialogFooter>
             <Button onClick={onClose} type="button" variant="outline">
               {commonT("cancel")}
             </Button>
             <Button
-              disabled={saving || uploading || value.trim().length === 0}
+              disabled={uploading || value.trim().length === 0}
               type="submit"
             >
               {commonT("save")}

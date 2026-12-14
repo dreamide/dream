@@ -1,4 +1,3 @@
-import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import { FolderOpen, Package, Plus, RotateCw } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -9,6 +8,7 @@ import { SearchInput } from "@/components/ui/search-input";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { LOCAL_HOST_ID } from "@/lib/host-routing";
 import { cn } from "@/lib/utils";
 import type { AiProvider, ProviderSkill } from "@/types/ide";
 import { useProviderSkills } from "../chat/use-provider-skills";
@@ -36,12 +36,12 @@ const skillKey = (skill: ProviderSkill) =>
 
 /**
  * Settings > Skills: the personal, plugin and built-in skills each agent CLI
- * loads on the home Host, read the way that CLI reads it. Project skills
+ * loads on the selected Host, read the way that CLI reads it. Project skills
  * belong to a project and show in its composer, not here. Skills live on
  * disk (or in the provider's own config), so this page lists and scaffolds
  * them rather than storing them.
  */
-export const SkillsSettingsSection = () => {
+export const SkillsSettingsSection = ({ hostId }: { hostId: string }) => {
   const t = useTranslations("skills");
   const [provider, setProvider] = useState<AiProvider>("anthropic");
   const [pendingToggle, setPendingToggle] = useState<string | null>(null);
@@ -57,7 +57,6 @@ export const SkillsSettingsSection = () => {
   const listScrollRef = useRef<HTMLDivElement>(null);
   const detailScrollRef = useRef<HTMLDivElement>(null);
 
-  const hostId = getProjectHostId(null);
   const openLocalPath = useOpenLocalPath();
 
   const { skills, errors, isLoading, refresh } = useProviderSkills({
@@ -406,7 +405,7 @@ export const SkillsSettingsSection = () => {
                       <Badge variant="outline">{t("disabled")}</Badge>
                     ) : null}
                   </div>
-                  {selectedSkill.directory ? (
+                  {hostId === LOCAL_HOST_ID && selectedSkill.directory ? (
                     <Button
                       onClick={() => openFolder(selectedSkill)}
                       size="sm"
