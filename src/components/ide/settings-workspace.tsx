@@ -17,6 +17,7 @@ import { useTranslations } from "next-intl";
 import { useTheme } from "next-themes";
 import {
   type CSSProperties,
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -83,6 +84,10 @@ import { SharingAccessSection } from "./settings/sharing-access-section";
 import { SkillsSettingsSection } from "./skills/skills-settings-section";
 import { HostAwayNotice, useHostAway } from "./ssh/host-away-notice";
 import { SshHostsSettingsSection } from "./ssh/ssh-hosts-settings-section";
+import {
+  INITIAL_RELAY_SNAPSHOT,
+  type RelayHostsSnapshot,
+} from "./ssh/unlisted-host-connections";
 import { useHostChoices } from "./ssh/use-host-choices";
 import { standaloneProjectsEmptiedBy } from "./store/workspace-document";
 import { WORKSPACE_VIEWPORT_BACKGROUND } from "./workspace";
@@ -113,6 +118,32 @@ const getShellExecutableName = (value: string) => {
   const command = match?.[1] ?? match?.[2] ?? match?.[3] ?? "";
   return command.split(/[\\/]/).pop()?.toLowerCase() ?? "";
 };
+
+function DesktopConnectionsSettings({ appVersion }: { appVersion: string }) {
+  const [relaySnapshot, setRelaySnapshot] = useState<RelayHostsSnapshot>(
+    INITIAL_RELAY_SNAPSHOT,
+  );
+  const handleRelaySnapshot = useCallback((next: RelayHostsSnapshot) => {
+    setRelaySnapshot((previous) =>
+      previous.loaded === next.loaded &&
+      previous.relayUrl === next.relayUrl &&
+      previous.machineIds.length === next.machineIds.length &&
+      previous.machineIds.every((id, index) => id === next.machineIds[index])
+        ? previous
+        : next,
+    );
+  }, []);
+
+  return (
+    <div className="space-y-8">
+      <SharingAccessSection
+        appVersion={appVersion}
+        onRelaySnapshot={handleRelaySnapshot}
+      />
+      <SshHostsSettingsSection relaySnapshot={relaySnapshot} />
+    </div>
+  );
+}
 
 const findTerminalShellOption = (
   options: TerminalShellOption[],
@@ -882,10 +913,7 @@ export const SettingsWorkspace = () => {
 
               {settingsSection === "connections" &&
               platform.kind === "desktop" ? (
-                <div className="space-y-8">
-                  <SharingAccessSection appVersion={appVersion} />
-                  <SshHostsSettingsSection />
-                </div>
+                <DesktopConnectionsSettings appVersion={appVersion} />
               ) : null}
 
               {settingsSection === "chats" && !away ? (

@@ -27,7 +27,9 @@
     "otherRoutes": "{count, plural, other {+#개 경로}}",
     "routesDescription": "연결될 때까지 경로를 순서대로 시도합니다.",
     "done": "완료",
-    "manageMachines": "Remote & machines…"
+    "manageMachines": "Remote & machines…",
+    "savedHostsTitle": "기타 저장된 호스트",
+    "savedHostsDescription": "호스트 전환기에 계속 표시되는 이전에 페어링되었거나 연결 해제된 호스트입니다."
   },
   "app": {
     "loadingDream": "Dream 로드 중",

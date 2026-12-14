@@ -13,6 +13,7 @@ import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 import { hostFetch } from "@/lib/connections/host-endpoint";
 import { LOCAL_HOST_ID } from "@/lib/host-routing";
+import type { RelayHostsSnapshot } from "../ssh/unlisted-host-connections";
 import { AppTokensSection } from "./app-tokens-section";
 import { RemoteAccessSection } from "./remote-access-section";
 
@@ -50,7 +51,13 @@ const useHostVersion = () => {
   return version;
 };
 
-export function SharingAccessSection({ appVersion }: { appVersion: string }) {
+export function SharingAccessSection({
+  appVersion,
+  onRelaySnapshot,
+}: {
+  appVersion: string;
+  onRelaySnapshot?: (snapshot: RelayHostsSnapshot) => void;
+}) {
   const t = useTranslations("sharing");
   const hostVersion = useHostVersion();
   const relation =
@@ -70,7 +77,7 @@ export function SharingAccessSection({ appVersion }: { appVersion: string }) {
           })}
         </p>
       )}
-      <RemoteAccessSection />
+      <RemoteAccessSection onRelaySnapshot={onRelaySnapshot} />
       <AppTokensSection />
     </div>
   );
