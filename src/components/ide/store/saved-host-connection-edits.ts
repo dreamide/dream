@@ -380,10 +380,15 @@ export const createSavedHostConnectionEdits = (
       const existingRoute = existing?.routes.find(
         (route) => route.id === relayRoute.id,
       );
+      // Adding relay as a fallback must not replace a direct host's name.
+      // An absent label lets the host switcher follow edits to its SSH alias.
+      const label = existing?.routes.some((route) => route.kind !== "relay")
+        ? existing.label
+        : machine.name;
       if (
         existing &&
         existingRoute?.kind === "relay" &&
-        existing.label === machine.name &&
+        existing.label === label &&
         existing.fingerprint ===
           (existing.fingerprint ?? machine.fingerprint) &&
         existingRoute.relayUrl === relayRoute.relayUrl &&
@@ -404,7 +409,7 @@ export const createSavedHostConnectionEdits = (
       const nextConnection: SavedHostConnection = existing
         ? {
             ...existing,
-            label: machine.name,
+            label,
             fingerprint: existing.fingerprint ?? machine.fingerprint,
             routes,
           }
@@ -440,6 +445,7 @@ export const createSavedHostConnectionEdits = (
       const remainingRoutes = existing.routes.filter(
         (route) => !(route.kind === "relay" && route.machineId === machineId),
       );
+      if (remainingRoutes.length === existing.routes.length) return;
       if (remainingRoutes.length > 0) {
         await actions.setHostRoutes(existing.id, remainingRoutes);
         return;

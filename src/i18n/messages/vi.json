@@ -1,9 +1,12 @@
 {
   "connections": {
-    "hosts": "Máy chủ từ xa",
-    "description": "Các máy tính bạn có thể mở dự án.",
+    "hosts": "Máy chủ",
+    "description": "Thêm máy chủ qua SSH. Các máy chủ trên relay của bạn sẽ tự động xuất hiện.",
     "pair": "Ghép đôi máy chủ",
-    "empty": "Thêm máy chủ SSH hoặc ghép nối với máy chủ HTTPS.",
+    "empty": "Chưa có máy chủ từ xa.",
+    "relay": "Relay",
+    "removeFromRelay": "Xóa khỏi relay",
+    "removeRouteHint": "Các tuyến kết nối khác và dự án trên máy chủ này sẽ vẫn còn trong Dream.",
     "active": "Tuyến đang dùng",
     "idle": "Chờ",
     "connecting": "Đang kết nối",

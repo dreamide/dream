@@ -1,9 +1,12 @@
 {
   "connections": {
-    "hosts": "Remote-Hosts",
-    "description": "Computer, auf denen du Projekte öffnen kannst.",
+    "hosts": "Hosts",
+    "description": "Füge einen Host über SSH hinzu. Hosts auf deinem Relay erscheinen automatisch.",
     "pair": "Host koppeln",
-    "empty": "Füge einen SSH-Host hinzu oder kopple einen HTTPS-Host.",
+    "empty": "Noch keine Remote-Hosts.",
+    "relay": "Relay",
+    "removeFromRelay": "Vom Relay entfernen",
+    "removeRouteHint": "Die anderen Routen und Projekte dieses Hosts bleiben in Dream erhalten.",
     "active": "Aktive Route",
     "idle": "Inaktiv",
     "connecting": "Verbindung wird hergestellt",

@@ -362,7 +362,7 @@ export interface ProjectUiState {
   stashItems: StashItem[];
 }
 
-/** An SSH host the user has added (Settings > SSH hosts). */
+/** An SSH host the user has added (Settings > Connections > Hosts). */
 export interface SshHostConfig {
   /** The app's id for the host; projects and requests are routed by it. */
   id: string;

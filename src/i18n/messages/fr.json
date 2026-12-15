@@ -1,9 +1,12 @@
 {
   "connections": {
-    "hosts": "Hôtes distants",
-    "description": "Ordinateurs sur lesquels vous pouvez ouvrir des projets.",
+    "hosts": "Hôtes",
+    "description": "Ajoutez un hôte via SSH. Les hôtes de votre relais apparaissent automatiquement.",
     "pair": "Associer un hôte",
-    "empty": "Ajoutez un hôte SSH ou associez un hôte HTTPS.",
+    "empty": "Aucun hôte distant pour le moment.",
+    "relay": "Relais",
+    "removeFromRelay": "Retirer du relais",
+    "removeRouteHint": "Les autres routes et les projets de cet hôte resteront dans Dream.",
     "active": "Route active",
     "idle": "Inactif",
     "connecting": "Connexion",

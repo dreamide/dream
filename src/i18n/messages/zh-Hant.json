@@ -1,9 +1,12 @@
 {
   "connections": {
-    "hosts": "遠端主機",
-    "description": "可以開啟專案的電腦。",
+    "hosts": "主機",
+    "description": "透過 SSH 新增主機。中繼伺服器上的主機會自動顯示。",
     "pair": "配對主機",
-    "empty": "新增 SSH 主機，或與 HTTPS 主機配對。",
+    "empty": "目前沒有遠端主機。",
+    "relay": "中繼",
+    "removeFromRelay": "從中繼移除",
+    "removeRouteHint": "此主機的其他連線路徑和專案將保留在 Dream 中。",
     "active": "目前路由",
     "idle": "閒置",
     "connecting": "正在連線",

@@ -1,9 +1,12 @@
 {
   "connections": {
-    "hosts": "원격 호스트",
-    "description": "프로젝트를 열 수 있는 컴퓨터입니다.",
+    "hosts": "호스트",
+    "description": "SSH로 호스트를 추가하세요. 릴레이의 호스트는 자동으로 표시됩니다.",
     "pair": "호스트 페어링",
-    "empty": "SSH 호스트를 추가하거나 HTTPS 호스트와 페어링하세요.",
+    "empty": "아직 원격 호스트가 없습니다.",
+    "relay": "릴레이",
+    "removeFromRelay": "릴레이에서 제거",
+    "removeRouteHint": "이 호스트의 다른 경로와 프로젝트는 Dream에 유지됩니다.",
     "active": "사용 중인 경로",
     "idle": "대기 중",
     "connecting": "연결 중",

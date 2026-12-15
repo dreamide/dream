@@ -1,11 +1,4 @@
-/**
- * Settings > Connections > Remote access:
- *   1. Optional self-hosted relay connection (Relay URL + API key)
- *   2. One switch for this computer's outbound E2EE relay connection, with
- *      a copyable URL and 1-click "Open on web" button
- *   3. Other hosts connected to the same relay (auto-discovered, 1-click
- *      connect into the Machine Switcher)
- */
+/** Desktop relay configuration and discovery, shared by Remote access and Hosts. */
 
 import { readRemoteAccess } from "@dream/protocol/remote-access-view.js";
 import type { RemoteAccessStatus } from "@dream/protocol/types/remote-access.js";
@@ -14,17 +7,21 @@ import {
   Copy,
   ExternalLink,
   Laptop,
-  Monitor,
   Pencil,
   PlugZap,
   RefreshCw,
   Server,
   ShieldCheck,
-  Trash2,
   Unplug,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { type FormEvent, useCallback, useEffect, useState } from "react";
+import {
+  type FormEvent,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -54,10 +51,7 @@ import { apiClient } from "@/lib/api-client";
 import { desktopErrorMessage, getDesktopApi } from "@/lib/electron";
 import type { RelayConfigState, RelayMachineInfo } from "@/types/ide";
 import { useIdeStore } from "../ide-store";
-import {
-  INITIAL_RELAY_SNAPSHOT,
-  type RelayHostsSnapshot,
-} from "../ssh/unlisted-host-connections";
+import { ConnectionsSettingsSection } from "../ssh/connections-settings-section";
 import { SettingsGroup } from "./settings-shared";
 
 const copyText = async (text: string) => {
@@ -131,23 +125,13 @@ export const CopyField = ({
   );
 };
 
-export const RemoteAccessSection = ({
-  onRelaySnapshot,
-}: {
-  onRelaySnapshot?: (snapshot: RelayHostsSnapshot) => void;
-} = {}) => {
+export const RelayAndHostsSettings = () => {
   const t = useTranslations("remote");
   const sshT = useTranslations("sshHosts");
   const openExternalUrl = useIdeStore((s) => s.openExternalUrl);
-  const hosts = useIdeStore((s) => s.hosts);
   const hostConnections = useIdeStore((s) => s.hostConnections);
-  const connectHost = useIdeStore((s) => s.connectHost);
-  const disconnectHost = useIdeStore((s) => s.disconnectHost);
-  const upsertRelayHost = useIdeStore((s) => s.upsertRelayHost);
   const renameHostConnection = useIdeStore((s) => s.renameHostConnection);
   const removeRelayHost = useIdeStore((s) => s.removeRelayHost);
-  const setActiveHostId = useIdeStore((s) => s.setActiveHostId);
-  const setSettingsOpen = useIdeStore((s) => s.setSettingsOpen);
 
   const [config, setConfig] = useState<RelayConfigState | null>(null);
   const [status, setStatus] = useState<RemoteAccessStatus | null>(null);
@@ -163,7 +147,9 @@ export const RemoteAccessSection = ({
     null,
   );
 
+  const refreshId = useRef(0);
   const refreshAll = useCallback(async () => {
+    const request = ++refreshId.current;
     const desktop = getDesktopApi();
     try {
       const [cfg, remoteStatus] = await Promise.all([
@@ -171,16 +157,23 @@ export const RemoteAccessSection = ({
           Promise.resolve({ configured: false, relayUrl: "" }),
         apiClient.remoteAccess({}).catch(() => null),
       ]);
-      setConfig(cfg);
-      setStatus(remoteStatus);
-      if (cfg.configured && desktop?.relayListMachines) {
-        const listed = await desktop.relayListMachines();
-        setMachines(listed.machines);
-      } else {
-        setMachines([]);
+      // A relay change and a background refresh can overlap. Never pair
+      // one server's machine list with another server's address.
+      let listed: RelayMachineInfo[] = [];
+      try {
+        if (cfg.configured && desktop?.relayListMachines) {
+          listed = (await desktop.relayListMachines()).machines;
+        }
+      } finally {
+        if (request === refreshId.current) {
+          setConfig(cfg);
+          setStatus(remoteStatus);
+          setMachines(listed);
+          setRefreshError(null);
+        }
       }
-      setRefreshError(null);
     } catch (reason) {
+      if (request !== refreshId.current) return;
       setMachines([]);
       setRefreshError(desktopErrorMessage(reason));
     }
@@ -213,42 +206,11 @@ export const RemoteAccessSection = ({
   const displayedError = actionError ?? refreshError;
 
   const localMachine = machines.find((m) => m.id === localMachineId);
-  const otherMachines = machines.filter((m) => m.id !== localMachineId);
-
-  useEffect(() => {
-    if (!onRelaySnapshot) return;
-    if (!config) {
-      onRelaySnapshot(INITIAL_RELAY_SNAPSHOT);
-      return;
-    }
-    onRelaySnapshot({
-      loaded: true,
-      relayUrl: config.configured ? config.relayUrl : null,
-      machineIds: config.configured
-        ? machines
-            .filter((machine) => machine.id !== localMachineId)
-            .map((machine) => machine.id)
-        : [],
-    });
-  }, [config, localMachineId, machines, onRelaySnapshot]);
-
-  const renameButton = (machine: RelayMachineInfo) => (
-    <Button
-      aria-label={t("renameMachine", { name: machine.name })}
-      disabled={busy}
-      onClick={() => {
-        setActionError(null);
-        setDraftName(machine.name);
-        setEditing(machine);
-      }}
-      size="icon-sm"
-      title={t("renameMachine", { name: machine.name })}
-      type="button"
-      variant="ghost"
-    >
-      <Pencil className="size-3.5" />
-    </Button>
-  );
+  const renameMachine = (machine: RelayMachineInfo) => {
+    setActionError(null);
+    setDraftName(machine.name);
+    setEditing(machine);
+  };
 
   const saveName = (event: FormEvent) => {
     event.preventDefault();
@@ -277,56 +239,42 @@ export const RemoteAccessSection = ({
     });
   };
 
-  const connectRelayMachine = async (machine: RelayMachineInfo) => {
-    if (!config?.relayUrl) return;
-    const connectionId = upsertRelayHost(machine, config.relayUrl);
-    const ok = await connectHost(connectionId);
-    if (ok) {
-      setActiveHostId(connectionId);
-      setSettingsOpen(false);
-    }
-  };
-
-  if (!config) {
-    return (
-      <div className="flex items-center gap-2 py-4 text-muted-foreground text-sm">
-        <Spinner className="size-4" />
-        <span>{t("statusChecking")}</span>
-      </div>
-    );
-  }
-
   return (
-    <div className="space-y-6">
-      {!config.configured ? (
-        <SettingsGroup>
-          <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-4">
-            <div className="flex min-w-0 flex-1 items-start gap-3">
-              <div className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted">
-                <ShieldCheck className="size-4 text-foreground" />
-              </div>
-              <div className="min-w-0 space-y-1">
-                <div className="font-medium text-sm">
-                  {t("relayConnectTitle")}
-                </div>
-                <p className="text-muted-foreground text-xs">
-                  {t("relayE2eeHint")}
-                </p>
-              </div>
-            </div>
-            <Button
-              disabled={busy}
-              onClick={() => setConnectOpen(true)}
-              size="sm"
-              type="button"
-            >
-              <PlugZap className="size-3.5" />
-              {t("relayConnectAction")}
-            </Button>
+    <>
+      <div className="space-y-4">
+        {!config ? (
+          <div className="flex items-center gap-2 py-4 text-muted-foreground text-sm">
+            <Spinner className="size-4" />
+            <span>{t("statusChecking")}</span>
           </div>
-        </SettingsGroup>
-      ) : (
-        <>
+        ) : !config.configured ? (
+          <SettingsGroup>
+            <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-4">
+              <div className="flex min-w-0 flex-1 items-start gap-3">
+                <div className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted">
+                  <ShieldCheck className="size-4 text-foreground" />
+                </div>
+                <div className="min-w-0 space-y-1">
+                  <div className="font-medium text-sm">
+                    {t("relayConnectTitle")}
+                  </div>
+                  <p className="text-muted-foreground text-xs">
+                    {t("relayE2eeHint")}
+                  </p>
+                </div>
+              </div>
+              <Button
+                disabled={busy}
+                onClick={() => setConnectOpen(true)}
+                size="sm"
+                type="button"
+              >
+                <PlugZap className="size-3.5" />
+                {t("relayConnectAction")}
+              </Button>
+            </div>
+          </SettingsGroup>
+        ) : (
           <SettingsGroup>
             <div className="flex flex-wrap items-center gap-3 px-4 py-3">
               <Server className="size-4 shrink-0 text-muted-foreground" />
@@ -411,7 +359,19 @@ export const RemoteAccessSection = ({
                 {localMachine && (
                   <div className="flex items-center gap-1 text-sm">
                     <span className="truncate">{localMachine.name}</span>
-                    {renameButton(localMachine)}
+                    <Button
+                      aria-label={t("renameMachine", {
+                        name: localMachine.name,
+                      })}
+                      disabled={busy}
+                      onClick={() => renameMachine(localMachine)}
+                      size="icon-sm"
+                      title={t("renameMachine", { name: localMachine.name })}
+                      type="button"
+                      variant="ghost"
+                    >
+                      <Pencil className="size-3.5" />
+                    </Button>
                   </div>
                 )}
                 <p className="mt-0.5 text-muted-foreground text-xs">
@@ -485,120 +445,25 @@ export const RemoteAccessSection = ({
               </div>
             ) : null}
           </SettingsGroup>
+        )}
 
-          <div className="space-y-3">
-            <div className="space-y-1">
-              <h4 className="font-medium text-sm">{t("yourMachines")}</h4>
-              <p className="text-muted-foreground text-xs">
-                {t("yourMachinesHint")}
-              </p>
-            </div>
-            <SettingsGroup>
-              {otherMachines.length === 0 ? (
-                <p className="px-4 py-6 text-center text-muted-foreground text-sm">
-                  {t("noOtherMachines")}
-                </p>
-              ) : (
-                otherMachines.map((machine) => {
-                  const connectionId =
-                    hostConnections.find(
-                      (c) => c.hostId === machine.id || c.id === machine.id,
-                    )?.id ?? machine.id;
-                  const runtime = hosts[connectionId];
-                  const state = runtime?.state ?? "idle";
-                  const live =
-                    state === "connected" || state === "reconnecting";
-                  const connecting = state === "connecting";
-                  return (
-                    <div
-                      className="flex items-center gap-3 px-4 py-3"
-                      key={machine.id}
-                    >
-                      <span className="relative flex shrink-0 items-center">
-                        <Monitor className="size-4 text-muted-foreground" />
-                        <StatusDot
-                          className="-right-0.5 -bottom-0.5 absolute size-1.5"
-                          color={machine.online ? "green" : "neutral"}
-                          pulse={false}
-                        />
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate font-medium text-sm">
-                          {machine.name}
-                        </div>
-                        <div className="text-muted-foreground text-xs">
-                          {machine.online
-                            ? t("machineOnline")
-                            : t("machineOffline")}{" "}
-                          · {machine.platform}
-                        </div>
-                        {runtime?.error ? (
-                          <div
-                            className="mt-1 select-text whitespace-pre-wrap break-words text-destructive text-xs"
-                            role="alert"
-                          >
-                            {runtime.error}
-                          </div>
-                        ) : null}
-                      </div>
-                      <Button
-                        aria-busy={connecting}
-                        disabled={
-                          busy || connecting || (!live && !machine.online)
-                        }
-                        onClick={() =>
-                          void run(() =>
-                            live
-                              ? disconnectHost(connectionId)
-                              : connectRelayMachine(machine),
-                          )
-                        }
-                        size="sm"
-                        type="button"
-                        variant="outline"
-                      >
-                        {connecting ? (
-                          <Spinner className="size-3.5" />
-                        ) : live ? (
-                          <Unplug className="size-3.5" />
-                        ) : (
-                          <PlugZap className="size-3.5" />
-                        )}
-                        {connecting
-                          ? sshT("stateConnecting")
-                          : live
-                            ? sshT("disconnect")
-                            : sshT("connect")}
-                      </Button>
-                      {renameButton(machine)}
-                      <Button
-                        aria-label={sshT("remove")}
-                        disabled={busy}
-                        onClick={() => setPendingDelete(machine)}
-                        size="icon-sm"
-                        title={sshT("remove")}
-                        type="button"
-                        variant="ghost"
-                      >
-                        <Trash2 className="size-3.5" />
-                      </Button>
-                    </div>
-                  );
-                })
-              )}
-            </SettingsGroup>
-          </div>
-        </>
-      )}
-
-      {displayedError && !editing ? (
-        <p
-          className="select-text break-words text-destructive text-sm"
-          role="alert"
-        >
-          {displayedError}
-        </p>
-      ) : null}
+        {displayedError && !editing ? (
+          <p
+            className="select-text break-words text-destructive text-sm"
+            role="alert"
+          >
+            {displayedError}
+          </p>
+        ) : null}
+      </div>
+      <ConnectionsSettingsSection
+        relayUrl={config?.configured ? config.relayUrl : null}
+        loading={!config && !refreshError}
+        machines={machines.filter((machine) => machine.id !== localMachineId)}
+        relayBusy={busy}
+        onRenameMachine={renameMachine}
+        onRemoveMachine={setPendingDelete}
+      />
 
       {editing && (
         <Dialog
@@ -669,7 +534,7 @@ export const RemoteAccessSection = ({
         </Dialog>
       )}
 
-      {connectOpen ? (
+      {connectOpen && config ? (
         <RelayConnectDialog
           defaultRelayUrl={config.relayUrl}
           isChange={config.configured}
@@ -730,7 +595,7 @@ export const RemoteAccessSection = ({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </>
   );
 };
 

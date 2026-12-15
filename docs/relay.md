@@ -180,8 +180,8 @@ server {
    key** (`DREAM_RELAY_KEY`). Dream validates the credentials and stores them
    encrypted in your OS keychain (`safeStorage`).
 4. Toggle **Allow remote access** on to keep this computer reachable through
-   your relay, or click **Connect** beside any other online host listed under
-   **Other hosts on this relay**.
+   your relay. Under **Hosts**, click **Connect** beside another online host.
+   If you already use SSH for that host, both methods appear in the same row.
 
 ## Connecting from a browser
 
@@ -290,7 +290,8 @@ ws.close();
 
 ## Key rotation and revocation
 
-- **Revoking one host**: Remove it in Desktop **Settings > Connections** (or
+- **Revoking one host**: In Desktop **Settings > Connections > Hosts**, open
+  the host's **More** menu and choose **Remove from relay** (or
   `DELETE /relay/machines/<machineId>` with `Authorization: Bearer <DREAM_RELAY_KEY>`).
   Its `/relay/ws/host` socket is closed immediately with code `4401`, and its
   `machineToken` is deleted. Other hosts are unaffected.

@@ -686,12 +686,12 @@ with the reason.
 
 Desktop only; a browser client does not have it. Groups three sections:
 **Remote access** (`src/components/ide/settings/remote-access-section.tsx`,
-optional self-hosted relay URL + API key, this computer's outbound relay
-switch, and other hosts discovered on the same relay), **App tokens**
+optional self-hosted relay URL + API key and this computer's outbound relay
+switch), **Hosts** (`src/components/ide/ssh/connections-settings-section.tsx`,
+one entry per remote host across SSH targets, machines discovered on the
+relay and saved connections), and **App tokens**
 (`src/components/ide/settings/app-tokens-section.tsx`, scoped bearer
-credentials for this host's Hub API and MCP endpoint), and **SSH hosts**
-(`src/components/ide/ssh/connections-settings-section.tsx`, direct OpenSSH
-connections to remote servers). Dream never changes another machine's sharing;
+credentials for this host's Hub API and MCP endpoint). Dream never changes another machine's sharing;
 that is done on that machine (its own Dream, or `dream-host remote`).
 
 ## Connection runtime

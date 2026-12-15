@@ -1,9 +1,12 @@
 {
   "connections": {
-    "hosts": "リモートホスト",
-    "description": "プロジェクトを開けるコンピューター。",
+    "hosts": "ホスト",
+    "description": "SSH でホストを追加できます。リレー上のホストは自動的に表示されます。",
     "pair": "ホストをペアリング",
-    "empty": "SSH ホストを追加するか、HTTPS ホストとペアリングしてください。",
+    "empty": "リモートホストはまだありません。",
+    "relay": "リレー",
+    "removeFromRelay": "リレーから削除",
+    "removeRouteHint": "このホストの他のルートとプロジェクトは Dream に残ります。",
     "active": "使用中の経路",
     "idle": "待機中",
     "connecting": "接続中",

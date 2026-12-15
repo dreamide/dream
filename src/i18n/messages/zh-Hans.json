@@ -1,9 +1,12 @@
 {
   "connections": {
-    "hosts": "远程主机",
-    "description": "可以打开项目的计算机。",
+    "hosts": "主机",
+    "description": "通过 SSH 添加主机。中继服务器上的主机会自动显示。",
     "pair": "配对主机",
-    "empty": "添加 SSH 主机，或与 HTTPS 主机配对。",
+    "empty": "暂无远程主机。",
+    "relay": "中继",
+    "removeFromRelay": "从中继移除",
+    "removeRouteHint": "此主机的其他连接路径和项目将保留在 Dream 中。",
     "active": "当前路由",
     "idle": "空闲",
     "connecting": "正在连接",

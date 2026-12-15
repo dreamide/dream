@@ -1,39 +1,33 @@
 # Desktop connections
 
-In Settings > Connections, choose **Add host**, then **SSH host**, or **Pairing code** and enter
-the host's HTTPS address and a code created on the host (Settings > Connections >
-**Pair a device**, or `dream-host pair`). The code works once and expires after ten
-minutes. The host must run a version with native identity proof
-support, and its HTTPS certificate must be trusted by the desktop's Node runtime.
-Tailscale Serve's HTTPS origin works as a direct route; no Dream account is needed.
+In **Settings > Connections**, use **Remote access** to configure your
+[personal relay](relay.md) and choose whether to share this computer.
+**Hosts** lists other machines discovered on the relay alongside SSH targets
+and saved connections, including previously paired HTTPS hosts.
 
-For an **SSH host**, enter what you would type after `ssh`: an alias from your SSH
+For SSH, choose **Add host** and enter an alias from your SSH
 config, or `user@host`. Dream uses your own OpenSSH, keys and config. When it connects,
 it installs the host of its own version in `~/.dream/host/versions/` there (or uploads
 it, when that machine cannot download) and runs it; nothing needs installing first.
 The name is optional and defaults to the target.
 
-Each verified host has one entry. Adding another route to the same authenticated
-host merges it into that entry and keeps the existing project, chat and workspace
-IDs. Edit that entry and use **Add SSH route** or **Add HTTPS route** to pin the new
-route to that host before pairing or loading its catalog. SSH routes can be edited;
-editing an HTTPS route requires a fresh pairing code. Re-pairing the same origin
-replaces its old desktop credential. A new origin gets its own device grant.
+Each verified host has one entry with its connection methods and a single
+**Connect** or **Disconnect** button. Dream keeps existing project, chat and
+workspace IDs when it recognizes the same host through another route.
+An offline relay listing still allows connections over SSH or HTTPS.
 
-Routes are tried from top to bottom. In the entry's edit dialog, arrow buttons
-change their preference.
-The current route and failures appear beside each route. A healthy fallback
+Dream tries saved routes in preference order. A healthy fallback
 continues serving while a preferred route proves identity, authorization and
 catalog readiness. Transient failures back off; revoked grants and incompatible
 hosts stay blocked until explicit reconnection or pairing. Route changes recover
 catalogs and turn observers without resubmitting writes.
 
-Remove a route with its trash button; at least one route must remain. Removing
+Use the host's **More** menu to edit an SSH target, rename a machine on the
+relay, or remove a route. **Remove from relay** revokes the machine's relay
+registration for all clients. Other saved routes stay available. Removing
 an SSH route closes its forward and leaves the host running. Removing
 the whole connection removes its projects from this workspace using the existing
-host-removal behavior. It does not delete the host's catalog. Local home hosts
-always use their local route while this desktop hosts or attaches to them;
-additional verified routes can be inspected, edited and removed on that entry.
+host-removal behavior. It does not delete the host's catalog.
 
 Device credentials stay in the main process, encrypted by Electron safeStorage
 in a private file beside the desktop's workspace database. They are not in

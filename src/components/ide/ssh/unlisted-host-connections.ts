@@ -1,6 +1,13 @@
-import { sshHostOf } from "@dream/desktop-shared/routes-to-dial.js";
+import {
+  connectionOfSshHost,
+  sshHostOf,
+} from "@dream/desktop-shared/routes-to-dial.js";
 import { LOCAL_HOST_ID } from "@/lib/host-routing";
-import type { SavedHostConnection, SshHostConfig } from "@/types/ide";
+import type {
+  RelayMachineInfo,
+  SavedHostConnection,
+  SshHostConfig,
+} from "@/types/ide";
 
 export interface RelayHostsSnapshot {
   loaded: boolean;
@@ -22,10 +29,8 @@ export interface UnlistedSavedHost {
 }
 
 /**
- * Saved remote connections that appear in the host switcher (`listHostChoices`)
- * yet are not currently represented under SSH hosts or active Relay machines in
- * Settings > Connections (for example legacy paired HTTPS hosts, or relay hosts
- * from a disconnected or changed relay).
+ * Saved hosts without a configured SSH target or current relay listing.
+ * Keep these manageable even after switching or disconnecting relays.
  */
 export function listUnlistedHostConnections(
   connections: readonly SavedHostConnection[],
@@ -81,4 +86,55 @@ export function listUnlistedHostConnections(
   }
 
   return results;
+}
+
+interface SettingsHost {
+  id: string;
+  label: string;
+  connection?: SavedHostConnection;
+  machine?: RelayMachineInfo;
+}
+
+/** Group by workspace connection id, matching relay discovery by persistent host identity. */
+export function listSettingsHosts(
+  connections: readonly SavedHostConnection[],
+  sshHosts: readonly SshHostConfig[],
+  machines: readonly RelayMachineInfo[],
+  relayUrl: string | null,
+  loading: boolean,
+) {
+  const rows = new Map<string, SettingsHost>();
+  for (const ssh of sshHosts) {
+    const connection = connectionOfSshHost(connections, ssh.id) ?? undefined;
+    const id = connection?.id ?? ssh.id;
+    if (id === LOCAL_HOST_ID || rows.has(id)) continue;
+    rows.set(id, {
+      id,
+      label: connection?.label || ssh.label || ssh.target,
+      connection,
+    });
+  }
+
+  for (const machine of machines) {
+    const connection = connections.find(
+      (host) => host.hostId === machine.id || host.id === machine.id,
+    );
+    const id = connection?.id ?? machine.id;
+    if (id === LOCAL_HOST_ID) continue;
+    rows.set(id, {
+      id,
+      label: rows.get(id)?.label || machine.name,
+      connection,
+      machine,
+    });
+  }
+
+  for (const saved of listUnlistedHostConnections(connections, sshHosts, {
+    loaded: !loading,
+    relayUrl,
+    machineIds: machines.map((machine) => machine.id),
+  })) {
+    if (!rows.has(saved.id)) rows.set(saved.id, saved);
+  }
+  return [...rows.values()];
 }

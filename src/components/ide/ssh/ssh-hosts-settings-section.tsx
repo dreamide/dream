@@ -186,5 +186,3 @@ export const SshHostDialog = ({
     </Dialog>
   );
 };
-
-export { ConnectionsSettingsSection as SshHostsSettingsSection } from "./connections-settings-section";
