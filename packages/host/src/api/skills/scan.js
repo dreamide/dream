@@ -24,6 +24,13 @@ const SKIPPED_DIRECTORIES = new Set([
   "assets",
 ]);
 
+/**
+ * Whether a CLI-reported path is inside a `.trash` folder: a deleted or
+ * replaced skill that the CLI's own scan still finds. Takes either slash style.
+ */
+export const isTrashedSkillPath = (filePath) =>
+  filePath.split(/[\\/]/).includes(".trash");
+
 export const getHomeDirectory = () =>
   process.env.DREAM_SKILLS_HOME ||
   process.env.HOME ||

@@ -12,6 +12,7 @@ import {
   initializeGrokAcp,
   spawnGrokAcp,
 } from "../providers/grok-acp.js";
+import { isTrashedSkillPath } from "../skills/scan.js";
 
 const READ_TIMEOUT_MS = 30_000;
 
@@ -60,14 +61,22 @@ export const toGrokCatalogSkill = (entry) => {
   };
 };
 
-/** Splits Grok's advertised list into its commands and its skills. */
+/**
+ * Splits Grok's advertised list into its commands and its skills. Trashed
+ * skills are in neither.
+ */
 export const splitGrokCommands = (advertised) => {
   const entries = (Array.isArray(advertised) ? advertised : []).filter(hasName);
   return {
     commands: entries
       .filter((entry) => !skillPathOf(entry))
       .map(toGrokAgentCommand),
-    skills: entries.filter(skillPathOf).map(toGrokCatalogSkill),
+    skills: entries
+      .filter((entry) => {
+        const skillPath = skillPathOf(entry);
+        return skillPath && !isTrashedSkillPath(skillPath);
+      })
+      .map(toGrokCatalogSkill),
   };
 };
 

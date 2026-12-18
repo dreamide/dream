@@ -13,6 +13,7 @@ import {
   collectProjectAncestors,
   dedupeSkillsByName,
   getHomeDirectory,
+  isTrashedSkillPath,
   scanSkillRoot,
   sortSkills,
 } from "./scan.js";
@@ -77,6 +78,9 @@ export const parseOpenCodeDebugSkills = (text, { home, projectPath } = {}) => {
       continue;
     }
     const location = asString(raw?.location);
+    if (isTrashedSkillPath(location)) {
+      continue;
+    }
     const isFile = location.length > 0 && location !== "<built-in>";
     skills.push({
       argumentHint: undefined,

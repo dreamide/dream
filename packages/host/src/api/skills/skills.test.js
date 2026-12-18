@@ -338,6 +338,25 @@ test("parseOpenCodeDebugSkills classifies built-ins, user and project skills", (
   assert.equal(byName.local.source, "opencode");
 });
 
+test("parseOpenCodeDebugSkills skips trashed copies, keeping the live one", () => {
+  const live = "/root/.claude/skills/docs/SKILL.md";
+  const skills = parseOpenCodeDebugSkills(
+    JSON.stringify([
+      {
+        location: "/root/.claude/skills/.trash/1-a/docs/SKILL.md",
+        name: "docs",
+      },
+      { location: live, name: "docs" },
+      { location: "/root/.claude/skills/.trash/1-a/old/SKILL.md", name: "old" },
+    ]),
+    { home: "/root" },
+  );
+  assert.deepEqual(
+    skills.map((skill) => [skill.name, skill.path]),
+    [["docs", live]],
+  );
+});
+
 test("dedupeSkillsByName keeps the first occurrence case-insensitively", () => {
   const result = dedupeSkillsByName([
     { name: "Deploy", scope: "user" },

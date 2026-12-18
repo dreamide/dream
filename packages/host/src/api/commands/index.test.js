@@ -133,6 +133,25 @@ test("Grok's skills are the entries backed by a SKILL.md", () => {
   );
 });
 
+test("Grok's trashed skills are neither skills nor commands", () => {
+  const { commands, skills } = splitGrokCommands([
+    {
+      _meta: { path: "/root/.claude/skills/.trash/1-a/docs/SKILL.md" },
+      name: "docs",
+    },
+    {
+      _meta: { path: "C:\\me\\.claude\\skills\\.trash\\1-a\\pdf\\SKILL.md" },
+      name: "pdf",
+    },
+    { _meta: { path: "/root/.claude/skills/tdd/SKILL.md" }, name: "tdd" },
+  ]);
+  assert.deepEqual(commands, []);
+  assert.deepEqual(
+    skills.map((skill) => skill.name),
+    ["tdd"],
+  );
+});
+
 test("Claude's commands are what it lists that its skill list does not", async () => {
   const catalog = await readClaudeCatalog({
     projectPath: "/work",
