@@ -1,8 +1,13 @@
-import { Check, CircleArrowUp } from "lucide-react";
+import { Check, ChevronRight, CircleArrowUp } from "lucide-react";
 import { useTranslations } from "next-intl";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
 import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
@@ -33,6 +38,7 @@ export const ProviderStatusCard = ({
   onEnabledChange,
   onUpgrade,
   runtimeLabel,
+  summary,
   upgrading = false,
   version,
 }: {
@@ -49,10 +55,13 @@ export const ProviderStatusCard = ({
   onEnabledChange: (enabled: boolean) => void;
   onUpgrade?: () => Promise<CliUpgradeResult>;
   runtimeLabel: string;
+  summary: ReactNode;
   upgrading?: boolean;
   version: string | null;
 }) => {
   const uiT = useTranslations("ui");
+  const [expanded, setExpanded] = useState(!summary);
+  const canExpand = installed && enabled;
   const displayVersion = extractCliVersion(version);
   const updateVersion =
     enabled &&
@@ -89,22 +98,40 @@ export const ProviderStatusCard = ({
     }
   };
 
+  const title = (
+    <span className="flex items-center gap-2 font-medium text-sm">
+      {icon ??
+        (logoSrc ? (
+          <img
+            alt=""
+            aria-hidden="true"
+            className="size-4 shrink-0 dark:invert"
+            src={logoSrc}
+          />
+        ) : null)}
+      {label}
+    </span>
+  );
+
   return (
-    <div className="rounded-lg border border-surface-200 bg-white p-4 dark:border-surface-800 dark:bg-surface-950">
-      <div className="flex items-start justify-between gap-4">
+    <Collapsible
+      className="rounded-lg border border-surface-200 bg-white p-4 dark:border-surface-800 dark:bg-surface-950"
+      onOpenChange={setExpanded}
+      open={canExpand && expanded}
+    >
+      <div className="relative flex items-start justify-between gap-4">
         <div className="min-w-0 space-y-1">
-          <div className="flex items-center gap-2">
-            {icon ??
-              (logoSrc ? (
-                <img
-                  alt=""
-                  aria-hidden="true"
-                  className="size-4 shrink-0 dark:invert"
-                  src={logoSrc}
-                />
-              ) : null)}
-            <p className="font-medium text-sm">{label}</p>
-          </div>
+          {canExpand ? (
+            <CollapsibleTrigger className="group flex cursor-pointer items-center gap-1.5 rounded-sm outline-none after:absolute after:inset-0 focus-visible:ring-2 focus-visible:ring-ring">
+              {title}
+              <ChevronRight
+                aria-hidden
+                className="size-4 text-muted-foreground transition-transform group-hover:text-foreground group-aria-expanded:rotate-90"
+              />
+            </CollapsibleTrigger>
+          ) : (
+            title
+          )}
           <p className="flex flex-wrap items-center gap-2 text-muted-foreground text-sm">
             {runtimeLabel}
             {displayVersion ? (
@@ -118,7 +145,7 @@ export const ProviderStatusCard = ({
                 // status badge; on hover only the border brightens. While
                 // updating it is unclickable but keeps full color: the spinner
                 // is the only sign the update is running.
-                className="cursor-pointer border-primary-border hover:border-primary hover:bg-primary-surface disabled:opacity-100"
+                className="relative cursor-pointer border-primary-border hover:border-primary hover:bg-primary-surface disabled:opacity-100"
                 disabled={upgrading}
                 onClick={() => void handleUpgrade()}
                 size={upgrading ? "icon-xs" : "xs"}
@@ -137,7 +164,7 @@ export const ProviderStatusCard = ({
             ) : null}
           </p>
         </div>
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="relative flex shrink-0 items-center gap-2">
           <div className="flex size-6 items-center justify-center">
             {loading ? <Spinner className="size-3.5" /> : action}
           </div>
@@ -156,12 +183,11 @@ export const ProviderStatusCard = ({
         </p>
       ) : null}
 
-      {children && installed && enabled ? (
-        <div className="mt-4 max-h-[min(34vh,22rem)] overflow-y-auto pr-1">
-          {children}
-        </div>
-      ) : null}
-    </div>
+      {canExpand && !expanded ? summary : null}
+      <CollapsibleContent className="mt-4 max-h-[min(34vh,22rem)] overflow-y-auto pr-1">
+        {children}
+      </CollapsibleContent>
+    </Collapsible>
   );
 };
 

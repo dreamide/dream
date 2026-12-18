@@ -131,7 +131,7 @@ export function ProviderPreferences({
         aria-busy={remote?.saving}
         className="space-y-7"
       >
-        <SettingsGroup label={settingsT("defaults")}>
+        <SettingsGroup label={settingsT("models")}>
           <SettingsControlRow
             controlClassName="@2xl:w-3/5"
             description={settingsT("defaultModelForNewChatsDescription")}
@@ -239,6 +239,11 @@ export function ProviderPreferences({
                 hostId={hostId}
                 setSettings={setSettings}
                 key={provider}
+                selectedModels={
+                  groupedDefaultModelOptions.find(
+                    (group) => group.provider === provider,
+                  )?.models ?? []
+                }
                 modelGroup={providerModelGroups[provider]}
                 onModelGroupChange={(group) =>
                   setProviderModelGroups((previous) => ({

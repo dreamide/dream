@@ -1,9 +1,10 @@
 import { RotateCw } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useMemo } from "react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { getModelsForProvider, isProviderEnabled } from "@/lib/ide-defaults";
+import { isProviderEnabled } from "@/lib/ide-defaults";
 import type { ModelOption } from "@/lib/models";
 import {
   DEFAULT_OPENCODE_MODEL_GROUP,
@@ -17,16 +18,51 @@ import { providersForHost, settingsForHost } from "../store/host-preferences";
 import { toggleProviderModelInSettings } from "../store/provider-model-state";
 import { ProviderModelRow, ProviderStatusCard } from "./settings-shared";
 
+const ModelBadges = ({
+  models,
+  grouped,
+}: {
+  models: ModelOption[];
+  grouped: boolean;
+}) => {
+  const groups = grouped
+    ? groupOpenCodeModels(models)
+    : [{ id: "models", label: null, models }];
+
+  return (
+    <div className="mt-3 space-y-3">
+      {groups.map((group) => (
+        <div key={group.id}>
+          {group.label && (
+            <h4 className="mb-1.5 font-medium text-muted-foreground text-xs">
+              {group.id === "opencode-go" ? "Opencode GO" : group.label}
+            </h4>
+          )}
+          <div className="flex flex-wrap gap-1.5">
+            {group.models.map((model) => (
+              <Badge key={model.id} variant="secondary" className="max-w-full">
+                <span className="truncate" title={model.label}>
+                  {grouped ? getOpenCodeModelName(model) : model.label}
+                </span>
+              </Badge>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+};
+
 type ModelListProps = {
   models: ModelOption[];
   onSelectedChange: (modelId: string, selected: boolean) => void;
-  selectedModels: string[];
+  selectedModelIds: ReadonlySet<string>;
 };
 
 const ModelList = ({
   models,
   onSelectedChange,
-  selectedModels,
+  selectedModelIds,
 }: ModelListProps) => {
   const settingsT = useTranslations("settings");
 
@@ -43,7 +79,7 @@ const ModelList = ({
       key={model.id}
       label={model.label}
       onSelectedChange={(selected) => onSelectedChange(model.id, selected)}
-      selected={selectedModels.includes(model.id)}
+      selected={selectedModelIds.has(model.id)}
     />
   ));
 };
@@ -54,7 +90,7 @@ const GroupedModelList = ({
   models,
   onGroupChange,
   onSelectedChange,
-  selectedModels,
+  selectedModelIds,
 }: ModelListProps & {
   group: string | undefined;
   onGroupChange: (group: string) => void;
@@ -99,7 +135,7 @@ const GroupedModelList = ({
               onSelectedChange={(selected) =>
                 onSelectedChange(model.id, selected)
               }
-              selected={selectedModels.includes(model.id)}
+              selected={selectedModelIds.has(model.id)}
             />
           ))}
         </TabsContent>
@@ -115,12 +151,14 @@ const GroupedModelList = ({
  */
 export const ProviderSettingsCard = ({
   hostId,
+  selectedModels,
   setSettings,
   modelGroup,
   onModelGroupChange,
   provider,
 }: {
   hostId: string;
+  selectedModels: ModelOption[];
   setSettings: (change: (prev: AppSettings) => AppSettings) => void;
   /** The model tab chosen on a card that groups its models. */
   modelGroup?: string;
@@ -144,9 +182,9 @@ export const ProviderSettingsCard = ({
   const refreshProviderModels = useIdeStore((s) => s.refreshProviderModels);
   const upgradeCli = useIdeStore((s) => s.upgradeCli);
 
-  const selectedModels = useMemo(
-    () => getModelsForProvider(provider, settings),
-    [provider, settings],
+  const selectedModelIds = useMemo(
+    () => new Set(selectedModels.map((model) => model.id)),
+    [selectedModels],
   );
 
   const setEnabled = (enabled: boolean) =>
@@ -205,6 +243,11 @@ export const ProviderSettingsCard = ({
       loading={state.loading}
       onEnabledChange={setEnabled}
       runtimeLabel={runtimeLabel}
+      summary={
+        selectedModels.length > 0 ? (
+          <ModelBadges models={selectedModels} grouped={groupsModels} />
+        ) : null
+      }
       latestVersion={latestVersion}
       onUpgrade={() => upgradeCli(provider, hostId)}
       upgrading={upgrading}
@@ -217,13 +260,13 @@ export const ProviderSettingsCard = ({
             models={state.models}
             onGroupChange={onModelGroupChange}
             onSelectedChange={toggleModel}
-            selectedModels={selectedModels}
+            selectedModelIds={selectedModelIds}
           />
         ) : (
           <ModelList
             models={state.models}
             onSelectedChange={toggleModel}
-            selectedModels={selectedModels}
+            selectedModelIds={selectedModelIds}
           />
         )}
       </div>
