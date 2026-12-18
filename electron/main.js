@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 import "./load-env.js";
 import { existsSync, mkdirSync } from "node:fs";
 import { readdir, rm, writeFile } from "node:fs/promises";
@@ -11,10 +12,7 @@ import {
 import {
   configureHostDataDirectory,
   createHost,
-  disableLocalHostRelay,
-  enableLocalHostRelay,
   HOST_VERSION,
-  readLocalHostInfo,
   resolveStateDatabasePath,
   setBrowserBridge,
 } from "@dream/host";
@@ -55,7 +53,6 @@ import { createRelayConfig } from "./connections/relay-config.js";
 import { createRelayRoutes } from "./connections/relay-route.js";
 import {
   createDesktopHandlers,
-  desktopDeviceName,
   isHttpUrl,
   registerDesktopHandlers,
 } from "./desktop-handlers.js";
@@ -187,7 +184,12 @@ const launch = createDesktopLaunch({
   exit: (code) => process.exit(code),
   // Created below, after the home host; used only once the host runs.
   getConnections: () => desktopConnections,
-  hosts: { createHomeHostAttachment, createHost, withInProcessFallback },
+  hosts: {
+    createHomeHostAttachment: (options) =>
+      createHomeHostAttachment({ ...options, independent: true }),
+    createHost,
+    withInProcessFallback,
+  },
   isDevelopment,
   paths: {
     appDir: __dirname,
@@ -271,32 +273,6 @@ const relayConfig = createRelayConfig({
   legacyAccountFile: `${WORKSPACE_DATABASE_PATH}.relay-account.json`,
   safeStorage,
 });
-
-const defaultRelayName = () => {
-  const host = os.hostname().trim().split(".")[0] || "Computer";
-  return isDevelopment ? `${host.slice(0, 74)} (Dev)` : host.slice(0, 80);
-};
-
-// The relay owns custom labels, including edits made on another desktop.
-const localRelayMachine = async (machineId, publicKey) => {
-  const { machines, relayUrl } = await relayConfig.listMachines();
-  if (relayConfig.getConfig().relayUrl !== relayUrl) {
-    throw new Error("Dream Relay changed while looking up this machine.");
-  }
-  return machines.find((m) => m.id === machineId && m.publicKey === publicKey);
-};
-
-const upgradeRelayName = async (server) => {
-  if (!relayConfig.getConfig().configured) return;
-  const info = await readLocalHostInfo({
-    port: server.getApiServerPort(),
-    token: server.getApiSessionToken(),
-  });
-  const machine = await localRelayMachine(info.hostId, info.publicKey);
-  if (machine?.name === desktopDeviceName(os.hostname())) {
-    await relayConfig.renameMachine(info.hostId, defaultRelayName());
-  }
-};
 
 const relayRoutes = createRelayRoutes({
   getCredentials: () => relayConfig.getCredentials(),
@@ -482,6 +458,20 @@ async function configureRendererProxy(webContents) {
   }
 }
 
+function openHostManager() {
+  const args = app.isPackaged ? [] : [path.join(__dirname, "entry.js")];
+  const child = spawn(process.execPath, [...args, "--host-manager"], {
+    detached: true,
+    stdio: "ignore",
+    windowsHide: true,
+    env: { ...process.env, DREAM_DB_PATH: resolveStateDatabasePath() },
+  });
+  child.once("error", (error) =>
+    dialog.showErrorBox("Could not open Dream Host Manager", error.message),
+  );
+  child.unref();
+}
+
 async function createMainWindow() {
   mainWindow = new BrowserWindow({
     backgroundColor: themes.windowBackground(nativeTheme.shouldUseDarkColors),
@@ -514,7 +504,12 @@ async function createMainWindow() {
   });
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (isHttpUrl(url)) {
+    if (
+      (url === "dream://host-manager" || url === "dream://host-manager/") &&
+      isRendererNavigation(mainWindow.webContents.getURL())
+    ) {
+      openHostManager();
+    } else if (isHttpUrl(url)) {
       shell.openExternal(url);
     }
     return { action: "deny" };
@@ -583,11 +578,11 @@ async function createMainWindow() {
     browserSessionManager.applyState();
   });
 
-  // While remote access is enabled, closing hides the window to the tray.
+  // Only an in-process host needs the IDE to stay alive for sharing.
   let closeApproved = false;
   mainWindow.on("close", (event) => {
     if (closeApproved || quitCleanupDone) return;
-    trayMode.handleClose(event);
+    if (currentHostMode() === "in-process") trayMode.handleClose(event);
     if (event.defaultPrevented) return;
     event.preventDefault();
     const win = mainWindow;
@@ -682,7 +677,7 @@ ipcMain.on(DESKTOP_SYNC_CHANNELS.hostMode, (event) => {
   event.returnValue = currentHostMode();
 });
 
-// Keeping the desktop up in the tray for remote access (desktop-tray.js).
+// In-process fallback only. A detached host has its own lifetime.
 const trayMode = createTrayMode({
   buildMenu: (items) => Menu.buildFromTemplate(items),
   // Asked at each close, of the home host the window is using.
@@ -741,52 +736,12 @@ const desktop = createDesktopHandlers({
     },
     disconnect: async () => {
       relayRoutes.closeAll("Disconnected from Dream Relay.");
-      const server = launch.rendererServer();
-      if (server) {
-        await disableLocalHostRelay({
-          port: server.getApiServerPort(),
-          token: server.getApiSessionToken(),
-          clearCredentials: true,
-          timeoutMs: 10_000,
-        });
-      }
       return relayConfig.disconnect();
     },
     listMachines: () => relayConfig.listMachines(),
     renameMachine: (machineId, name) =>
       relayConfig.renameMachine(machineId, name),
     deleteMachine: (machineId) => relayConfig.deleteMachine(machineId),
-    enableThisMachine: async ({ name }) => {
-      const server = launch.rendererServer();
-      if (!server) throw new Error("Local host is not running yet.");
-      return enableLocalHostRelay({
-        port: server.getApiServerPort(),
-        token: server.getApiSessionToken(),
-        name: name || defaultRelayName(),
-        register: async (info) => {
-          if (name) return relayConfig.registerMachine(info);
-          const existing = await localRelayMachine(
-            info.machineId,
-            info.publicKey,
-          );
-          if (existing && existing.name !== desktopDeviceName(os.hostname())) {
-            return relayConfig.registerMachine({
-              ...info,
-              name: existing.name,
-            });
-          }
-          return relayConfig.registerMachine(info);
-        },
-      });
-    },
-    disableThisMachine: async () => {
-      const server = launch.rendererServer();
-      if (!server) throw new Error("Local host is not running yet.");
-      return disableLocalHostRelay({
-        port: server.getApiServerPort(),
-        token: server.getApiSessionToken(),
-      });
-    },
   },
   sendToRenderer,
   sshConfigHosts: () => readSshConfigHosts(),
@@ -875,9 +830,6 @@ app
     // A host that could not start, nor fall back to this process, still
     // ends the launch (below), now with the window already shown.
     await hostListening;
-    void upgradeRelayName(rendererServerManager).catch((error) =>
-      console.warn("Could not update the relay machine name:", error.message),
-    );
   })
   .catch((error) => {
     console.error("Desktop startup failed:", error);

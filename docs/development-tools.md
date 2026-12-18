@@ -2,11 +2,10 @@
 
 ## Run alongside the installed app
 
-In Settings > Connections, choose **Change** (or **Set up**) on Connection,
-and choose different Local port and HTTPS port values in each app,
-then click Save (or Turn on). For example, use local port `5411`
-and HTTPS port `8443` in development if the installed app uses `5410` and `443`.
-Leaving Local port empty chooses an available port and saves it.
+Use a separate `DREAM_DB_PATH` for development. **Settings > Connections >
+Manage local host…** opens the manager for that database. Restart the
+development host there to pick up host code changes after any active work
+finishes. Restarting the IDE reuses a running detached host.
 
 Each app's host runs in its own process, beside its state database: with
 `DREAM_DB_PATH=dev.db`, its run record and log are under `dev.db.host/run/p1/`

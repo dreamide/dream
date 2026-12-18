@@ -29,6 +29,10 @@ import { readConnectRequest } from "@dream/desktop-shared/routes-to-dial.js";
  * @property {unknown} webContents
  */
 
+const sharingMoved = () => {
+  throw new Error("Use Dream Host Manager to change local sharing.");
+};
+
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
 /** @param {unknown} bytes */
@@ -435,17 +439,10 @@ export const createDesktopHandlers = ({
       if (!relay) throw new Error("Dream Relay is unavailable.");
       return relay.listMachines();
     },
-    relayEnableThisMachine: (/** @type {unknown} */ payload) => {
-      if (!relay) throw new Error("Dream Relay is unavailable.");
-      const data = fields(payload);
-      return relay.enableThisMachine({
-        name: typeof data.name === "string" ? data.name.trim() : "",
-      });
-    },
-    relayDisableThisMachine: () => {
-      if (!relay) throw new Error("Dream Relay is unavailable.");
-      return relay.disableThisMachine();
-    },
+    // Older renderers may still attempt to publish on sign-in. Never let
+    // that legacy request change host state.
+    relayEnableThisMachine: sharingMoved,
+    relayDisableThisMachine: sharingMoved,
     relayRenameMachine: (/** @type {unknown} */ payload) => {
       if (!relay) throw new Error("Dream Relay is unavailable.");
       const { machineId, name } = fields(payload);

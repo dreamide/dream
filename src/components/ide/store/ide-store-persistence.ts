@@ -10,7 +10,7 @@ import {
 } from "@dream/desktop-shared/persisted-state-codec.js";
 import type { CatalogResponse } from "@dream/protocol/types/catalog.js";
 import type { UIMessage } from "ai";
-import { apiClient } from "@/lib/api-client";
+import { ApiError, apiClient } from "@/lib/api-client";
 import { getClientPlatform } from "@/lib/connections/platform";
 import { connectionSupervisor } from "@/lib/connections/runtime";
 import type { WorkspaceStorage } from "@/lib/connections/workspace-storage";
@@ -160,18 +160,27 @@ const snapshotCatalog = (workspace: PersistedWorkspace): CatalogResponse => ({
 });
 
 /**
- * The home host's catalog at startup. On the desktop it is this app's own
- * host, so the load waits for it (and is retried). A browser client's is
- * across the network: when it cannot be had (offline, not paired) the
- * workspace still opens, from the snapshot, and `null` says the catalog
- * is still to come.
+ * An offline detached host can join later, just like a browser client’s
+ * home host. Keep retrying genuine catalog or workspace read failures.
  */
 const loadHomeCatalog = async (
   workspace: PersistedWorkspace,
 ): Promise<CatalogResponse | null> => {
   const platform = getClientPlatform();
   if (platform.kind === "desktop") {
-    return loadCatalog(LOCAL_HOST_ID, STARTUP_LOAD_TIMEOUT_MS);
+    try {
+      return await loadCatalog(LOCAL_HOST_ID, STARTUP_LOAD_TIMEOUT_MS);
+    } catch (error) {
+      const status = connectionSupervisor.get(LOCAL_HOST_ID).status;
+      if (
+        platform.desktop?.hostMode === "detached" &&
+        error instanceof ApiError &&
+        error.status === 503 &&
+        (status === "offline" || status === "reconnecting")
+      )
+        return null;
+      throw error;
+    }
   }
   let catalog: CatalogResponse;
   try {

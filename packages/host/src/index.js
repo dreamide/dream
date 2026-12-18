@@ -56,9 +56,11 @@ export { createHost } from "./host/index.js";
 export { getKindFolderRoot } from "./host/managed-folders.js";
 export { hostOptionFlags } from "./host/options.js";
 export {
+  callLocalHostRoute,
   disableLocalHostRelay,
   enableLocalHostRelay,
   readLocalHostInfo,
+  registerHostWithRelay,
 } from "./host/relay-control.js";
 export {
   getHostHome,

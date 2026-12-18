@@ -53,8 +53,8 @@
  * @property {() => Promise<void>} close stops serving, at quit
  *   (desktop-launch.js `quit`, a daemon's shutdown). A host in this process
  *   stops its processes and listeners, flushes its writes and releases its
- *   state lock; an attachment closes the edge listener and stops its host
- *   only if a desktop started it.
+ *   state lock; an attachment closes the edge listener. An independent host
+ *   keeps running.
  */
 
 /**

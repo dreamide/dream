@@ -1,9 +1,9 @@
 # Run the host
 
 `dream-host` is Dream's host: the process that owns projects, chats, agent
-CLIs, terminals and git, for Dream's desktop and browser clients. The desktop
-runs one for you; run it yourself to keep agents working without the desktop
-window, on a headless machine, or under your own service manager.
+CLIs, terminals and git, for Dream's desktop and browser clients. The IDE
+starts a local host by default. You can also run one on a headless machine
+or under your own service manager.
 
 The runtime includes Node, the host, database migrations, terminal support
 and the browser client. Agent CLIs and their credentials must already be
@@ -69,21 +69,28 @@ The table is generated from the host's own option list
 | `--remote-origin` | `DREAM_HOST_REMOTE_ORIGINS` | none | The public origin(s) the reverse proxy serves the remote port at. Repeat the flag, or separate them with commas. |
 | `--trust-forwarded-host` | `DREAM_HOST_TRUST_FORWARDED_HOST` | `false` | Let the reverse proxy name the host in X-Forwarded-Host. |
 | `--client-dir` | `DREAM_HOST_CLIENT_DIR` | the runtime's browser client | The browser client the host serves to paired devices. |
-| `--owner` | `DREAM_HOST_OWNER` | `user` | Who started the host: user, or desktop for the host a desktop starts and stops itself. |
+| `--owner` | `DREAM_HOST_OWNER` | `user` | Who manages the host: user for an external service or CLI, desktop for the bundled Host Manager. |
 | `--diagnostics` | `DREAM_HOST_DIAGNOSTICS` | `false` | Serve terminal flow-control diagnostics (development). |
 
 
 `dream-host` reads no `.env` file: give it variables in its environment.
 
-## The desktop's host
+## Dream Host Manager
 
-The desktop uses the host running on its own data, whoever started it, and
-otherwise starts one:
+Open **Settings > Connections > Manage local host…**, launch the Dream
+executable with `--host-manager`, or run `pnpm host:manager` in this checkout.
+The manager opens independently of the IDE. Closing its window puts it
+in the tray where available. Quitting either app leaves the detached host
+running. An idle host shuts down after an hour by default. Running agents,
+terminals, connected clients and enabled remote access keep it alive.
 
-- **A host the desktop started** runs in its own process and stops when you
-  quit Dream. Restarting Dream restarts it.
-- **A host you started** with `dream-host` on the desktop's data is used as it
-  is and keeps running when you quit Dream. Restart it where it runs.
+The IDE attaches to a running host on its database. To use only remote
+machines, clear **Start the local host when Dream opens** and stop the local
+host when its work is done. You can start it again in Host Manager. Stop
+and restart interrupt local agents and terminals. For hosts started with
+`dream-host` or a service manager, use that same tool to stop or restart them.
+
+## Run the local host yourself
 
 To run the desktop's host yourself, give it the desktop's data directory:
 
@@ -94,12 +101,11 @@ dream-host serve --data-dir "<desktop data directory>" --idle-timeout 0
 The desktop data directory is `~/Library/Application Support/dreamide` on macOS,
 `%APPDATA%\dreamide` on Windows, and `~/.config/dreamide` on Linux. A desktop
 started with `DREAM_DB_PATH` uses that database: pass the same path as
-`--database`. Start it before the desktop, or quit the desktop first: one host
-runs per database.
+`--database`. Stop any bundled host in Host Manager first. Only one host
+can use a database at a time.
 
 `DREAM_HOST_MODE=in-process` in the desktop's environment runs the host inside
-the app instead; `auto` (or unset) does the above. The desktop always has a host
-of its own.
+the app. This fallback shares the IDE's lifetime.
 
 ## Remote access
 
@@ -178,8 +184,9 @@ HTTP's.
 
 ### App tokens
 
-An App token is an app's own credential. Make one while the host runs, or
-in Settings > Connections:
+An App token is an app's own credential. Manage tokens with the CLI or API.
+For the bundled host, add `--home "<absolute path to the database>.host"`
+to each command, for example `dream-host token list --home "/path/to/dream.db.host"`.
 
 ```sh
 dream-host token create --name "Notes app"   # printed once: dapp.<id>.<secret>

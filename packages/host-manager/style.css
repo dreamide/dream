@@ -1,0 +1,137 @@
+:root {
+  color-scheme: light dark;
+  font:
+    14px / 1.45 system-ui,
+    sans-serif;
+  --surface: light-dark(#fff, #222326);
+  --line: light-dark(#e1e2e5, #3b3c41);
+  --secondary: light-dark(#60656e, #b1b5be);
+  color: light-dark(#202125, #f6f6f7);
+  background: light-dark(#f6f7f9, #18191c);
+}
+body {
+  margin: 22px;
+}
+[hidden],
+p:empty,
+.actions:not(:has(button:not([hidden]))) {
+  display: none;
+}
+.row,
+.actions,
+.preference {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.row {
+  justify-content: space-between;
+}
+h1,
+h2 {
+  margin: 0;
+  font-size: 20px;
+  letter-spacing: -0.025em;
+}
+h2,
+strong {
+  font-size: 15px;
+  font-weight: 600;
+}
+section {
+  background: var(--surface);
+  margin: 14px 0;
+  padding: 17px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+}
+span,
+label,
+p,
+footer {
+  font-size: 13px;
+}
+span,
+p,
+footer,
+.quiet {
+  color: var(--secondary);
+}
+span {
+  flex-shrink: 0;
+}
+p,
+strong {
+  overflow-wrap: anywhere;
+}
+p {
+  margin: 6px 0 0;
+}
+.online {
+  color: light-dark(#10724c, #67d6ac);
+}
+.online::before {
+  content: "●";
+  font-size: 10px;
+  padding-right: 6px;
+}
+[role="alert"] {
+  color: light-dark(#b52136, #ff9c9c);
+}
+label {
+  display: grid;
+  gap: 4px;
+  margin-top: 12px;
+  font-weight: 500;
+}
+.preference {
+  border-top: 1px solid var(--line);
+  padding-top: 13px;
+  margin-top: 15px;
+}
+input,
+button {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: inherit;
+  border-radius: 7px;
+  font: inherit;
+  padding: 7px 10px;
+}
+input {
+  min-width: 0;
+}
+input[type="checkbox"] {
+  margin: 0;
+  width: 15px;
+  height: 15px;
+}
+.actions,
+form button {
+  margin-top: 14px;
+  flex-wrap: wrap;
+}
+button {
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.quiet {
+  border-color: transparent;
+  background: transparent;
+}
+.primary {
+  color: var(--surface);
+  background: light-dark(#222326, #f6f6f7);
+  border-color: transparent;
+}
+button:hover {
+  background: var(--line);
+}
+.primary:hover {
+  background: var(--secondary);
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}

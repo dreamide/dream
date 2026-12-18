@@ -112,13 +112,18 @@ export const MachineSwitcher = ({
     const list: MachineEntry[] = [];
     if (platform.kind === "desktop") {
       const ready = homeConnection.status === "ready";
+      const connecting = homeConnection.status === "connecting";
       list.push({
         id: LOCAL_HOST_ID,
         label: sshT("localMachine"),
         isLocal: true,
-        dotColor: ready ? "green" : "amber",
-        dotPulse: !ready,
-        statusText: ready ? t("ready") : t("connecting"),
+        dotColor: ready ? "green" : connecting ? "amber" : "neutral",
+        dotPulse: connecting,
+        statusText: ready
+          ? t("ready")
+          : connecting
+            ? t("connecting")
+            : remoteT("machineOffline"),
         activity: activityFor(LOCAL_HOST_ID),
       });
     }

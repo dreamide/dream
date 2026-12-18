@@ -279,7 +279,7 @@ export function createDesktopLaunch({
     // while it does (renderer-server.js says what the window waits on).
     await rendererServer.start();
     const hostListening = rendererServer.whenHostListening();
-    // Remote access as the user left it (Settings > Connections), once the
+    // Remote access as the host saved it, once the
     // host listens. Never holds the window up: its setup can wait on
     // Tailscale.
     hostListening.then(

@@ -622,18 +622,14 @@ and SSH settings go only when no saved route still uses them.
 
 ## Home host
 
-The host a client's `local` connection reaches. On the desktop it is the host
-running on the desktop's database, found from its state lock whoever started
-it, or else one the desktop starts (`createHomeHostAttachment` in
-`electron/desktop-host.js`: `dream-host serve --owner desktop` in its own
-process); with `DREAM_HOST_MODE=in-process` it is the host inside the app
-(route `local`). The desktop manages only its own process: a host a desktop
-started is stopped when it quits and replaced when its version differs; a
-host the user started with `dream-host` is attached to and left running. The
-attachment verifies the state database owner and the existing host identity
-before forwarding requests. In a browser it is the
-paired host serving the page (route `origin`), pinned like any address.
-Projects without a `hostId` live on the home host. A desktop always has one.
+The host a client's `local` connection reaches. The desktop attaches to the
+host on its state database after verifying the lock owner and host identity.
+When none is running, the desktop starts a detached host by default. With
+manual startup the edge still forwards remote requests and the workspace
+opens with local project snapshots until the host comes online. Quitting
+the desktop closes the edge and leaves the detached host running. In a
+browser the home host is the paired host serving the page (route
+`origin`), pinned like any address. Projects without a `hostId` live here.
 
 The **home host interface** (`HomeHost`, `packages/host/src/host/home-host.js`) is
 what the desktop launch holds as its home host: `mode` (`detached` or
@@ -662,8 +658,8 @@ window loads at once, and the renderer's server holds `/api` requests and
 socket upgrades until the host listens (`whenHostListening`); in
 development the window waits for Vite and the host both, since Vite's proxy
 cannot hold a request. A host that cannot start, nor fall back to the
-desktop's process, still ends the launch. The catalog then loads as it
-always has: the window's first catalog read waits for the host.
+desktop's process, still ends the launch. Manual startup lets the edge
+listen without starting a local host.
 
 The order around `start()` is `electron/desktop-launch.js`'s, built with
 Electron's parts passed in: before it, the workspace database, its lock, the
@@ -679,20 +675,24 @@ environment variable each, resolved flag, then variable, then a setting the
 host saved (remote access), then the default, with the source of each value
 kept. `dream-host help` and the table in `docs/host-service.md` come from it.
 Options belong in documentation, not the app. Remote access set by
-`--remote-port` reports where it came from, and Settings shows it read-only
-with the reason.
+`--remote-port` reports where it came from, and Host Manager shows it read-only.
+
+## Dream Host Manager
+
+The separately launched tray app in `packages/host-manager` (`@dream/local-host-manager`).
+It shares daemon discovery and launch code with the IDE (`local.js`).
+It manages the bundled daemon, shows its status and logs, and controls
+relay sharing. Manual startup is recorded by `<state database>.manual-start`.
+The manager leaves process control for externally started hosts to the
+service or CLI that runs them.
 
 ## Connections settings page
 
-Desktop only; a browser client does not have it. Groups three sections:
-**Remote access** (`src/components/ide/settings/remote-access-section.tsx`,
-optional self-hosted relay URL + API key and this computer's outbound relay
-switch), **Hosts** (`src/components/ide/ssh/connections-settings-section.tsx`,
-one entry per remote host across SSH targets, machines discovered on the
-relay and saved connections), and **App tokens**
-(`src/components/ide/settings/app-tokens-section.tsx`, scoped bearer
-credentials for this host's Hub API and MCP endpoint). Dream never changes another machine's sharing;
-that is done on that machine (its own Dream, or `dream-host remote`).
+Desktop only. **Hosts** (`src/components/ide/ssh/connections-settings-section.tsx`)
+lists the local host, SSH targets, hosts discovered on a personal relay and
+saved connections. The local row opens Host Manager. The client's relay
+sign-in (`src/components/ide/settings/relay-and-hosts-settings.tsx`) is
+independent of the host's own registration.
 
 ## Connection runtime
 
@@ -781,7 +781,7 @@ The desktop's API port when its home host runs in another process
 (`electron/desktop-host.js`): it forwards the home host's HTTP/streams and
 socket, replacing the desktop token with the host's token. SSH forwarding and
 browser tool execution stay in the desktop. Closing the edge detaches its
-clients; host turns and terminals keep running in a host the user started. A
+clients; host turns and terminals keep running in a detached host. A
 fresh desktop discovers surviving terminals for its known projects.
 
 Users can keep a host running without the desktop under their own service
@@ -797,7 +797,7 @@ with relay URL validation in `packages/protocol/src/relay-url.js`). By default,
 remote access uses an optional, self-hosted personal relay (`mode: "relay"`):
 the host stores its relay URL and per-machine `machineToken` beside its state
 database and keeps one outbound E2EE WebSocket open to the relay. Configured in
-Settings > Connections on desktop, or with `dream-host remote on --relay <url>`
+Dream Host Manager or with `dream-host remote on --relay <url>`
 on a headless machine (`DREAM_RELAY_URL` / `DREAM_RELAY_KEY`). The host reports
 one **phase** (`off`, `checking`, `ready` or `notReady`), the address to show
 and any start-up options that lock it (`lockedBy`); Settings,
@@ -826,7 +826,7 @@ Socket tickets are bound to the principal that asked for them.
 An app's own credential on one host (`packages/host/src/host/auth/host-auth.js`,
 stored by `app-token-store.js`): `dapp.<id>.<secret>`, sent as a bearer
 token to either listener. Made by the local operator or a `manage` caller,
-with `dream-host token create`, in Settings > Connections, or by an
+with `dream-host token create`, via the API, or by an
 **app pairing**: a pairing code made with a Grant, which the app exchanges
 for its token instead of a session. The host keeps only a verifier, records
 its last use, and ends it on revocation or at its optional expiry, closing

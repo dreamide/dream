@@ -1,0 +1,11 @@
+{
+  "name": "@dream/local-host-manager",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Local Dream host management for the bundled Electron runtime.",
+  "type": "module",
+  "exports": {
+    "./local": "./local.js",
+    ".": "./main.js"
+  }
+}

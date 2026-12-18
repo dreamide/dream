@@ -1,11 +1,14 @@
 # Desktop connections
 
-In **Settings > Connections**, use **Remote access** to configure your
-[personal relay](relay.md) and choose whether to share this computer.
-**Hosts** lists other machines discovered on the relay alongside SSH targets
-and saved connections, including previously paired HTTPS hosts.
+**Settings > Connections** lists the local host, SSH targets, hosts on your
+[personal relay](relay.md) and saved connections, including paired HTTPS hosts.
+**Connect to relay** lets the IDE discover machines. Signing in, switching
+relays and disconnecting leave this computer's sharing settings alone.
 
-For SSH, choose **Add host** and enter an alias from your SSH
+Choose **Manage local host…** to open [Dream Host Manager](host-service.md#dream-host-manager).
+Use it to share this computer or change whether the host starts with the IDE.
+
+For SSH, choose **Add SSH host** and enter an alias from your SSH
 config, or `user@host`. Dream uses your own OpenSSH, keys and config. When it connects,
 it installs the host of its own version in `~/.dream/host/versions/` there (or uploads
 it, when that machine cannot download) and runs it; nothing needs installing first.

@@ -204,7 +204,7 @@ export const HOST_OPTIONS = Object.freeze([
     default: "user",
     defaultText: "user",
     description:
-      "Who started the host: user, or desktop for the host a desktop starts and stops itself.",
+      "Who manages the host: user for an external service or CLI, desktop for the bundled Host Manager.",
   },
   {
     name: "diagnostics",

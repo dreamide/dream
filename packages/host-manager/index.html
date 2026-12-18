@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; form-action 'none'; base-uri 'none'">
+    <title>Dream Host Manager</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="renderer.js" defer></script>
+  </head>
+  <body>
+    <header class="row">
+      <h1>Local host</h1>
+      <button type="button" data-action="status" class="quiet">Refresh</button>
+    </header>
+    <p id="error" role="alert" hidden></p>
+    <main hidden>
+      <section>
+        <div class="row">
+          <strong id="name"></strong>
+          <span id="state"></span>
+        </div>
+        <p id="details"></p>
+        <div class="actions">
+          <button type="button" data-action="start" class="primary">Start host</button>
+          <button type="button" data-action="restart">Restart</button>
+          <button type="button" data-action="stop">Stop host</button>
+          <button type="button" data-action="logs" class="quiet">Show log file</button>
+        </div>
+        <label class="preference"><input id="automatic" type="checkbox"> Start the local host when Dream opens</label>
+      </section>
+      <section id="sharing">
+        <div class="row"><h2>Remote access</h2><span id="phase"></span></div>
+        <p id="description"></p>
+        <p id="address"></p>
+        <p id="problem" role="alert"></p>
+        <div class="actions">
+          <button type="button" class="primary" data-action="enable">Share this computer</button>
+          <button type="button" data-action="disable">Stop sharing</button>
+          <button type="button" data-action="web">Open in browser</button>
+          <button type="button" data-action="forget" class="quiet">Forget relay</button>
+        </div>
+        <form hidden>
+          <label>Computer name<input name="computer" maxlength="80" required></label>
+          <label>Relay URL<input name="relay" placeholder="https://relay.example.com" required></label>
+          <label>Relay API key<input name="key" type="password" autocomplete="off" required></label>
+          <button class="primary" type="submit">Share this computer</button>
+        </form>
+      </section>
+      <footer>Closing Dream or Host Manager leaves the host running. An idle host can shut down automatically.</footer>
+    </main>
+  </body>
+</html>

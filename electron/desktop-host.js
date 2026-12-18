@@ -6,21 +6,17 @@
 // host is this desktop's (its database owner and identity) and forwards to
 // it.
 //
-// The desktop manages only its own process: a host a desktop started
-// (`--owner desktop`) is stopped when the desktop quits, and replaced when
-// it runs another version or in development (where edits do not bump the
-// version); a host the user started is attached to and left running.
+// An independent attachment only disconnects. A session-owned attachment
+// manages the lifetime and version of the daemon it launches.
 
 import { existsSync, watch } from "node:fs";
 import path from "node:path";
 import {
   API_SESSION_TOKEN_HEADER,
   ensureDaemon,
-  getHostHome,
   getRunDirectory,
   HOST_SOCKET_PATH,
   hostIdentityFileFor,
-  hostOptionFlags,
   isProxiedHostSocketPath,
   loadHostIdentity,
   NO_PROCESS_SESSIONS,
@@ -35,9 +31,12 @@ import {
 } from "@dream/host";
 import { isStateLockHeld, readStateLockRecord } from "@dream/host/storage";
 import {
-  HOST_PROTOCOL_VERSION,
-  SUPPORTED_HOST_PROTOCOLS,
-} from "@dream/protocol/host-protocol.js";
+  childHostHome,
+  findRunningHost,
+  startLocalHost,
+  startsWithDream,
+} from "@dream/local-host-manager/local";
+import { HOST_PROTOCOL_VERSION } from "@dream/protocol/host-protocol.js";
 import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
 import {
   hostProtocolProblem,
@@ -111,61 +110,10 @@ export const registerEdgeRoutes = (
   });
 };
 
-/** The host home of the desktop's own host, beside its database. */
-export const childHostHome = (stateDatabasePath) => `${stateDatabasePath}.host`;
-
-const probeAnyProtocol = (runDirectory) =>
-  probeDaemon(runDirectory, { protocolVersion: null });
-
-const fallbackRunDirectories = (home) => {
-  const directories = [getRunDirectory(home, HOST_PROTOCOL_VERSION)];
-  for (
-    let protocol = SUPPORTED_HOST_PROTOCOLS.max;
-    protocol >= SUPPORTED_HOST_PROTOCOLS.min;
-    protocol -= 1
-  ) {
-    directories.push(getRunDirectory(home, protocol));
-  }
-  return directories;
-};
-
-/**
- * The host running on `stateDatabasePath`, found from the database alone:
- * its state lock's record names its run directory (`dream-host serve`
- * writes it). A host from before that record named it is looked for where
- * hosts used to run: the default host home and the desktop's own.
- *
- * Resolves with null when no host holds the database; with
- * `{ unreachable: true, holder }` when one does that cannot be reached here
- * (the host inside another desktop's process); otherwise with where it runs
- * and who started it.
- * @param {string} stateDatabasePath
- * @param {{ env?: NodeJS.ProcessEnv, probe?: (runDirectory: string) => Promise<any> }} [options]
- */
-export async function findRunningHost(
-  stateDatabasePath,
-  { env = process.env, probe = probeAnyProtocol } = {},
-) {
-  if (!isStateLockHeld(stateDatabasePath)) return null;
-  const holder = readStateLockRecord(stateDatabasePath);
-  const candidates = [
-    holder?.runDirectory,
-    ...fallbackRunDirectories(childHostHome(stateDatabasePath)),
-    ...fallbackRunDirectories(path.resolve(getHostHome(env))),
-  ].filter(
-    (candidate, index, all) => candidate && all.indexOf(candidate) === index,
-  );
-  for (const runDirectory of candidates) {
-    const record = await probe(runDirectory);
-    if (!record || (holder && record.pid !== holder.pid)) continue;
-    const owner =
-      record.owner ??
-      holder?.owner ??
-      (holder?.kind === "desktop" ? "desktop" : "user");
-    return { owner, record, runDirectory };
-  }
-  return { holder, unreachable: true };
-}
+export {
+  childHostHome,
+  findRunningHost,
+} from "@dream/local-host-manager/local";
 
 /**
  * The edge to a home host in another process. Only the owner of this
@@ -174,7 +122,7 @@ export async function findRunningHost(
  *   stateDatabasePath: string,
  *   resolveRemoteHost: (hostId: string) => unknown,
  *   getRunDirectory: () => string | null,
- *   start: () => Promise<void>,
+ *   start: () => Promise<void | boolean>,
  *   stop?: () => Promise<void>,
  *   shutdownMessage: string,
  *   unavailableMessage: string,
@@ -249,7 +197,9 @@ function createHostAttachment({
     }
     if (checking?.key === key) return checking.promise;
     const promise = (async () => {
-      const running = await probeAnyProtocol(runDirectory);
+      const running = await probeDaemon(runDirectory, {
+        protocolVersion: null,
+      });
       if (!running || JSON.stringify(running) !== key) {
         throw new Error(unavailableMessage);
       }
@@ -323,10 +273,13 @@ function createHostAttachment({
     startRemoteAccess: async () => {},
     async listen({ apiToken, port }) {
       if (server) throw new Error("The desktop edge is already listening.");
-      await start();
-      await verify();
+      const available = await start();
+      if (available !== false) await verify();
       const app = new Hono();
-      app.onError((error, c) => c.text(error.message, 503));
+      app.onError((error, c) => {
+        c.header("X-Dream-Host-Offline", "1");
+        return c.text(error.message, 503);
+      });
       registerEdgeRoutes(app, {
         apiToken,
         onEndpointError: invalidateVerified,
@@ -352,7 +305,7 @@ function createHostAttachment({
 
 /**
  * The desktop's home host: the one running on its database, whoever started
- * it, or else one it starts. Stops at close only a host a desktop started.
+ * it, or else one it starts unless manual start is enabled.
  * @param {{
  *   dataDirectory: string,
  *   stateDatabasePath: string,
@@ -360,6 +313,7 @@ function createHostAttachment({
  *   version: string | null,
  *   clientDirectory: string,
  *   diagnosticsEnabled?: boolean,
+ *   independent?: boolean,
  *   replaceDesktopHost?: boolean,
  *   env?: NodeJS.ProcessEnv,
  *   log?: (message: string) => void,
@@ -380,6 +334,7 @@ export function createHomeHostAttachment({
   clientDirectory,
   diagnosticsEnabled = false,
   env = process.env,
+  independent = false,
   replaceDesktopHost = env.NODE_ENV === "development",
   log = (message) => console.log(`[host] ${message}`),
   ensure = ensureDaemon,
@@ -392,26 +347,15 @@ export function createHomeHostAttachment({
 
   /** Starts the desktop's own host. */
   const startOwn = async () => {
-    const runDirectory = getRunDirectory(home, HOST_PROTOCOL_VERSION);
-    let started;
-    try {
-      started = await ensure({
-        // The window's own binary runs the host as Node.
-        env: { ...env, ELECTRON_RUN_AS_NODE: "1" },
-        flags: hostOptionFlags({
-          clientDir: clientDirectory,
-          database: stateDatabasePath,
-          dataDir: dataDirectory,
-          diagnostics: diagnosticsEnabled,
-          owner: "desktop",
-        }),
-        home,
-        runDirectory,
-      });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      throw new Error(error?.log ? `${message} See ${error.log}.` : message);
-    }
+    const started = await startLocalHost({
+      stateDatabasePath,
+      clientDirectory,
+      dataDirectory,
+      diagnosticsEnabled,
+      env,
+      ensure,
+    });
+    const { runDirectory } = started;
     current = { owned: true, runDirectory };
     log(
       `${started.reused ? "Attached to" : "Started"} this desktop's host ${started.record.pid} on 127.0.0.1:${started.record.port}; its log is ${path.join(runDirectory, "host.log")}.`,
@@ -427,6 +371,21 @@ export function createHomeHostAttachment({
       throw new Error(
         `Another Dream host (${who}) is using this desktop's data and cannot be reached from here. Quit it, or run it with \`dream-host serve\` so this desktop can attach to it.`,
       );
+    }
+    if (independent) {
+      if (found) {
+        current = { owned: false, runDirectory: found.runDirectory };
+      } else if (startsWithDream(stateDatabasePath)) {
+        await startOwn();
+      } else {
+        // Keep the edge available for remote hosts and for a later local start.
+        current = {
+          owned: false,
+          runDirectory: getRunDirectory(home, HOST_PROTOCOL_VERSION),
+        };
+        return false;
+      }
+      return true;
     }
     if (found?.owner === "desktop") {
       // A desktop's own host, left by one that did not stop it (a crash, or
@@ -466,18 +425,16 @@ export function createHomeHostAttachment({
   return createHostAttachment({
     getRunDirectory: () => current?.runDirectory ?? null,
     resolveRemoteHost,
-    shutdownMessage: "Restart Dream to start its host again.",
-    async start() {
-      await start();
-    },
+    shutdownMessage: "Start the local host in Dream Host Manager.",
+    start,
     async stop() {
-      if (!current?.owned) return;
+      if (independent || !current?.owned) return;
       const result = await stopDaemon(current.runDirectory);
       if (result.running) log(`The host ${result.pid} did not stop.`);
     },
     stateDatabasePath,
     unavailableMessage:
-      "This desktop's host is not running. Restart Dream to start it again.",
+      "The local host is offline. Start it in Dream Host Manager.",
   });
 }
 

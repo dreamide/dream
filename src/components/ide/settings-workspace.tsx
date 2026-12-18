@@ -75,11 +75,11 @@ import {
   SettingsGroup,
   SettingsSwitchRow,
 } from "./settings";
+import { ConnectionsSettings } from "./settings/connections-settings";
 import { KeyboardShortcutsSection } from "./settings/keyboard-shortcuts-section";
 import { McpServersSection } from "./settings/mcp-servers-section";
 import { ProviderPreferences } from "./settings/provider-preferences";
 import { SettingsVersionButton } from "./settings/settings-version-button";
-import { SharingAccessSection } from "./settings/sharing-access-section";
 import { SkillsSettingsSection } from "./skills/skills-settings-section";
 import { HostAwayNotice, useHostAway } from "./ssh/host-away-notice";
 import { useHostChoices } from "./ssh/use-host-choices";
@@ -492,7 +492,7 @@ export const SettingsWorkspace = () => {
                 {settingsT("mcpServers")}
               </span>
             </button>
-            {/* The hosts this desktop uses, and its own sharing. */}
+            {/* The hosts this desktop uses. */}
             {platform.kind === "desktop" ? (
               <button
                 className={cn(
@@ -881,7 +881,7 @@ export const SettingsWorkspace = () => {
 
               {settingsSection === "connections" &&
               platform.kind === "desktop" ? (
-                <SharingAccessSection appVersion={appVersion} />
+                <ConnectionsSettings appVersion={appVersion} />
               ) : null}
 
               {settingsSection === "chats" && !away ? (

@@ -17,6 +17,9 @@ importers:
       '@dream/host':
         specifier: workspace:*
         version: link:packages/host
+      '@dream/local-host-manager':
+        specifier: workspace:*
+        version: link:packages/host-manager
       '@dream/protocol':
         specifier: workspace:*
         version: link:packages/protocol
@@ -363,6 +366,8 @@ importers:
       esbuild:
         specifier: ^0.28.2
         version: 0.28.2
+
+  packages/host-manager: {}
 
   packages/linux-service: {}
 

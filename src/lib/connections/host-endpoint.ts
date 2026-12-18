@@ -80,6 +80,13 @@ export const reportHostResponse = (
   response: Response,
   reason = "",
 ) => {
+  if (
+    response.status === 503 &&
+    response.headers.get("X-Dream-Host-Offline") === "1"
+  ) {
+    connectionSupervisor.report(hostId, "unreachable", reason || null);
+    return;
+  }
   if (response.status === 401) {
     connectionSupervisor.report(
       hostId,

@@ -1,15 +1,15 @@
 // Which host mode a desktop launch ends up in.
 //
 //   detached    the default: the host running on this desktop's database,
-//               whoever started it, or one the desktop starts and stops
+//               whoever started it, or one the desktop starts automatically
 //               (desktop-host.js)
 //   in-process  the host inside Electron's main process (the escape hatch,
 //               and the only choice while the workspace shares the state
 //               database's writer)
 //
 // DREAM_HOST_MODE (`auto` or `in-process`) chooses; `auto` and `desktop`,
-// like leaving it unset, choose the default. The desktop always has a host
-// of its own: a desktop with none (the former `remote` mode) is not offered.
+// like leaving it unset, choose the default. A detached host can be offline at startup.
+// Its edge still serves remote connections.
 
 const ENV_MODES = new Set(["auto", "desktop", "in-process"]);
 
@@ -29,7 +29,7 @@ export function resolveDesktopHostMode({ envMode, workspaceSeparate }) {
   }
   if (requested === "remote") {
     throw new Error(
-      "DREAM_HOST_MODE=remote was removed: the desktop always runs a host of its own. Add other hosts in Settings > Connections.",
+      "DREAM_HOST_MODE=remote was removed: the desktop no longer always runs a host. Turn off automatic startup in Dream Host Manager.",
     );
   }
   if (requested && !ENV_MODES.has(requested)) {

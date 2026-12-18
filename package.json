@@ -13,6 +13,7 @@
     "electron:dev:update": "node scripts/prepare-electron-dev-app.mjs && cross-env NODE_ENV=development ELECTRON_DISABLE_SECURITY_WARNINGS=true DREAM_ENABLE_DEV_UPDATES=1 DREAM_DEV_UPDATE_CURRENT_VERSION=0.1.0 electron electron/main.js",
     "dev:update": "pnpm electron:dev:update",
     "db:generate": "drizzle-kit generate",
+    "host:manager": "electron electron/entry.js --host-manager",
     "host": "node packages/host/src/host/dream-host.js",
     "host:install-dev": "node scripts/install-dev-host.mjs",
     "ssh-host-check": "node scripts/ssh-host-check.mjs",
@@ -44,6 +45,7 @@
     "@anthropic-ai/claude-agent-sdk": "0.3.283",
     "@dream/desktop-shared": "workspace:*",
     "@dream/host": "workspace:*",
+    "@dream/local-host-manager": "workspace:*",
     "@dream/protocol": "workspace:*",
     "@hono/node-server": "^2.1.4",
     "@modelcontextprotocol/sdk": "^1.32.1",
@@ -143,7 +145,7 @@
     "vitest": "^5.0.3",
     "zustand": "^5.0.15"
   },
-  "main": "electron/main.js",
+  "main": "electron/entry.js",
   "build": {
     "appId": "ai.dreamdream.dream",
     "productName": "Dream",

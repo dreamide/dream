@@ -180,13 +180,23 @@ server {
 ## Connecting Dream Desktop
 
 1. Open **Settings > Connections**.
-2. Under **Remote access**, click **Connect to relay**.
-3. Enter your **Relay URL** (for example `https://relay.example.com`) and **API
-   key** (`DREAM_RELAY_KEY`). Dream validates the credentials and stores them
-   encrypted in your OS keychain (`safeStorage`).
-4. Toggle **Allow remote access** on to keep this computer reachable through
-   your relay. Under **Hosts**, click **Connect** beside another online host.
-   If you already use SSH for that host, both methods appear in the same row.
+2. Under **Hosts**, click **Connect to relay**.
+3. Enter your relay URL and API key (`DREAM_RELAY_KEY`). Dream validates
+   them and saves the key using Electron's encrypted credential storage.
+4. Click **Connect** beside an online host. If you already use SSH for
+   that host, both methods appear in the same row.
+
+## Sharing this computer
+
+Open **Manage local host…** beside **Local**. In Dream Host Manager, start
+the host if needed. Under **Remote access**, enter a name, relay URL and API
+key for the first registration. Choose **Share this computer**. The host
+keeps its own machine token and can reconnect without the IDE. Anyone with
+the relay API key can run commands on a shared host.
+
+Use **Stop sharing** in Host Manager to take this computer offline on the
+relay. You can then **Forget relay** to clear the saved machine token.
+Disconnecting the IDE from the relay only signs out that client.
 
 ## Connecting from a browser
 

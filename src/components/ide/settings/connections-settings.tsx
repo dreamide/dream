@@ -5,8 +5,7 @@ import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 import { hostFetch } from "@/lib/connections/host-endpoint";
 import { LOCAL_HOST_ID } from "@/lib/host-routing";
-import { AppTokensSection } from "./app-tokens-section";
-import { RelayAndHostsSettings } from "./remote-access-section";
+import { RelayAndHostsSettings } from "./relay-and-hosts-settings";
 
 /** -1, 0 or 1 as version `a` is older, the same as or newer than `b`. */
 const compareVersions = (a: string, b: string) => {
@@ -42,7 +41,7 @@ const useHostVersion = () => {
   return version;
 };
 
-export function SharingAccessSection({ appVersion }: { appVersion: string }) {
+export function ConnectionsSettings({ appVersion }: { appVersion: string }) {
   const t = useTranslations("sharing");
   const hostVersion = useHostVersion();
   const relation =
@@ -50,10 +49,6 @@ export function SharingAccessSection({ appVersion }: { appVersion: string }) {
 
   return (
     <div className="space-y-6">
-      <div className="space-y-1">
-        <h3 className="font-medium text-base">{t("title")}</h3>
-        <p className="text-muted-foreground text-sm">{t("description")}</p>
-      </div>
       {relation === 0 ? null : (
         <p className="rounded-md border border-warning-border bg-warning-surface px-3 py-2 text-sm text-warning-foreground">
           {t(relation < 0 ? "hostOlder" : "hostNewer", {
@@ -63,7 +58,6 @@ export function SharingAccessSection({ appVersion }: { appVersion: string }) {
         </p>
       )}
       <RelayAndHostsSettings />
-      <AppTokensSection />
     </div>
   );
 }

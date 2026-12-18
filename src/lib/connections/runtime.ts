@@ -1,9 +1,8 @@
 /**
  * The client's connection runtime: its one supervisor, started once at
- * startup. A browser client's home host is judged by its own requests and
- * probed whenever the page comes back; a desktop's hosts are judged by
- * their owners (the in-process local host is ready while the app runs; an
- * SSH host follows the main process's status events, host-actions.ts).
+ * startup. A detached local host and a browser client's home host
+ * are judged by requests. An in-process host is always ready, and SSH
+ * follows main-process status events.
  */
 import { LOCAL_HOST_ID } from "../host-routing";
 import { getClientPlatform } from "./platform";
@@ -57,7 +56,10 @@ export const startConnectionRuntime = ({
   if (started || typeof window === "undefined") return;
   started = true;
   const platform = getClientPlatform();
-  if (platform.kind === "desktop") {
+  if (
+    platform.kind === "desktop" &&
+    platform.desktop?.hostMode !== "detached"
+  ) {
     connectionSupervisor.set(LOCAL_HOST_ID, "ready");
   } else {
     connectionSupervisor.judgeByRequests(LOCAL_HOST_ID);

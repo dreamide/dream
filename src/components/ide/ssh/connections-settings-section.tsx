@@ -5,6 +5,8 @@ import {
 } from "@dream/desktop-shared/routes-to-dial.js";
 import {
   Ellipsis,
+  ExternalLink,
+  Laptop,
   Pencil,
   Plug,
   PlugZap,
@@ -36,7 +38,9 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Spinner } from "@/components/ui/spinner";
 import { StatusDot, type StatusDotColor } from "@/components/ui/status-dot";
-import { desktopErrorMessage } from "@/lib/electron";
+import { useConnectionState } from "@/lib/connections/use-connection-state";
+import { desktopErrorMessage, getDesktopApi } from "@/lib/electron";
+import { LOCAL_HOST_ID } from "@/lib/host-routing";
 import type {
   HostConnectionState,
   HostRoute,
@@ -82,6 +86,7 @@ interface RelayActions {
 export function ConnectionsSettingsSection({
   relayUrl,
   machines,
+  onConnectRelay,
   loading,
   relayBusy,
   onRenameMachine,
@@ -89,12 +94,14 @@ export function ConnectionsSettingsSection({
 }: RelayActions & {
   relayUrl: string | null;
   machines: RelayMachineInfo[];
+  onConnectRelay?: () => void;
   loading: boolean;
 }) {
   const t = useTranslations("connections");
   const sshT = useTranslations("sshHosts");
   const remoteT = useTranslations("remote");
-  const commonT = useTranslations("common");
+  const local = useConnectionState(LOCAL_HOST_ID);
+  const localReady = local.status === "ready";
   const hostConnections = useIdeStore((state) => state.hostConnections);
   const sshHosts = useIdeStore((state) => state.settings.sshHosts);
   const hosts = useIdeStore((state) => state.hosts);
@@ -160,6 +167,18 @@ export function ConnectionsSettingsSection({
           <h3 className="font-medium text-base">{t("hosts")}</h3>
           <p className="text-muted-foreground text-sm">{t("description")}</p>
         </div>
+        {onConnectRelay && (
+          <Button
+            size="sm"
+            type="button"
+            variant="outline"
+            onClick={onConnectRelay}
+            disabled={relayBusy}
+          >
+            <PlugZap />
+            {remoteT("relayConnectAction")}
+          </Button>
+        )}
         <Button
           disabled={busy}
           onClick={() => setSshForm({})}
@@ -167,7 +186,7 @@ export function ConnectionsSettingsSection({
           type="button"
         >
           <Plus className="size-4" />
-          {t("addHost")}
+          {sshT("add")}
         </Button>
       </div>
       {error && (
@@ -177,11 +196,36 @@ export function ConnectionsSettingsSection({
       )}
 
       <SettingsGroup>
-        {!rows.length && (
-          <p className="px-4 py-3 text-muted-foreground text-sm">
-            {loading ? commonT("loading") : t("empty")}
-          </p>
-        )}
+        <div className="flex flex-wrap items-center gap-3 px-4 py-3">
+          <Laptop className="size-4 shrink-0 text-muted-foreground" />
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+            <span className="font-medium text-sm">{sshT("localMachine")}</span>
+            <Badge variant="outline" className="gap-1.5">
+              <StatusDot
+                color={localReady ? "green" : "neutral"}
+                pulse={local.status === "connecting"}
+              />
+              {localReady
+                ? t("ready")
+                : local.status === "connecting"
+                  ? t("connecting")
+                  : remoteT("machineOffline")}
+            </Badge>
+          </div>
+          {getDesktopApi()?.hostMode === "detached" && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() =>
+                window.open("dream://host-manager", "_blank", "noopener")
+              }
+            >
+              {t("manageLocal")}
+              <ExternalLink className="size-3.5" />
+            </Button>
+          )}
+        </div>
         {rows.map(({ id, label, connection, machine }) => {
           const runtime = hosts[id];
           const state = runtime?.state ?? "idle";

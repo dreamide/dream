@@ -1,5 +1,5 @@
 // Shared local-host relay orchestration used by both `dream-host remote`
-// (remote-cli.js) and the desktop main process (electron/main.js).
+// (remote-cli.js) and Dream Host Manager (packages/host-manager/control.js).
 //
 // Keeps host-identity reading, relay machine registration, enabling outbound
 // relay access, and disabling/clearing saved credentials in one tested place.
