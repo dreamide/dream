@@ -3,6 +3,7 @@ import {
   ArrowUp,
   Check,
   Copy,
+  Ellipsis,
   Package,
   Pencil,
   Plus,
@@ -11,6 +12,12 @@ import {
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import type { SavedPrompt } from "@/types/ide";
 import { useIdeStore } from "../ide-store";
@@ -58,16 +65,6 @@ export const SavedPromptsSettingsSection = ({
     savedPrompts[0] ??
     null;
 
-  // Deleting asks for a second click on the same button.
-  const handleDelete = (savedPrompt: SavedPrompt) => {
-    if (pendingDeleteId !== savedPrompt.id) {
-      setPendingDeleteId(savedPrompt.id);
-      return;
-    }
-    deleteSavedPrompt(savedPrompt.id);
-    setPendingDeleteId(null);
-  };
-
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -99,6 +96,7 @@ export const SavedPromptsSettingsSection = ({
           <ul className="min-w-0 space-y-1 border-r p-2">
             {savedPrompts.map((savedPrompt, index) => {
               const isSelected = savedPrompt.id === selectedPrompt?.id;
+              const confirmingDelete = pendingDeleteId === savedPrompt.id;
               return (
                 <li
                   className={cn(
@@ -143,59 +141,62 @@ export const SavedPromptsSettingsSection = ({
                     >
                       <ArrowDown className="size-4" />
                     </Button>
-                    <Button
-                      aria-label={skillsT("saveAsSkill")}
-                      className="text-muted-foreground hover:text-foreground"
-                      disabled={!skillHostId}
-                      onClick={() => setSkillSource(savedPrompt)}
-                      size="icon-sm"
-                      title={skillsT("saveAsSkill")}
-                      type="button"
-                      variant="ghost"
+                    <DropdownMenu
+                      onOpenChange={(open) => {
+                        if (!open) setPendingDeleteId(null);
+                      }}
                     >
-                      <Package className="size-4" />
-                    </Button>
-                    <Button
-                      aria-label={commonT("edit")}
-                      className="text-muted-foreground hover:text-foreground"
-                      onClick={() => setDialog({ mode: "edit", savedPrompt })}
-                      size="icon-sm"
-                      title={commonT("edit")}
-                      type="button"
-                      variant="ghost"
-                    >
-                      <Pencil className="size-4" />
-                    </Button>
-                    <Button
-                      aria-label={commonT("delete")}
-                      className={
-                        pendingDeleteId === savedPrompt.id
-                          ? undefined
-                          : "text-muted-foreground hover:text-foreground"
-                      }
-                      onBlur={() =>
-                        setPendingDeleteId((current) =>
-                          current === savedPrompt.id ? null : current,
-                        )
-                      }
-                      onClick={() => handleDelete(savedPrompt)}
-                      size={
-                        pendingDeleteId === savedPrompt.id ? "sm" : "icon-sm"
-                      }
-                      title={commonT("delete")}
-                      type="button"
-                      variant={
-                        pendingDeleteId === savedPrompt.id
-                          ? "destructive"
-                          : "ghost"
-                      }
-                    >
-                      {pendingDeleteId === savedPrompt.id ? (
-                        t("deleteConfirm")
-                      ) : (
-                        <Trash2 className="size-4" />
-                      )}
-                    </Button>
+                      <DropdownMenuTrigger
+                        render={
+                          <Button
+                            aria-label={`${commonT("more")} · ${savedPrompt.name}`}
+                            className="text-muted-foreground hover:text-foreground"
+                            size="icon-sm"
+                            variant="ghost"
+                          />
+                        }
+                      >
+                        <Ellipsis className="size-4" />
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent
+                        align="end"
+                        className="w-auto min-w-40"
+                      >
+                        <DropdownMenuItem
+                          disabled={!skillHostId}
+                          onClick={() => setSkillSource(savedPrompt)}
+                        >
+                          <Package />
+                          {skillsT("saveAsSkill")}
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          onClick={() =>
+                            setDialog({ mode: "edit", savedPrompt })
+                          }
+                        >
+                          <Pencil />
+                          {commonT("edit")}
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          closeOnClick={confirmingDelete}
+                          onBlur={() => setPendingDeleteId(null)}
+                          onClick={() => {
+                            if (confirmingDelete) {
+                              deleteSavedPrompt(savedPrompt.id);
+                              setPendingDeleteId(null);
+                            } else {
+                              setPendingDeleteId(savedPrompt.id);
+                            }
+                          }}
+                          variant="destructive"
+                        >
+                          <Trash2 />
+                          {confirmingDelete
+                            ? t("deleteConfirm")
+                            : commonT("delete")}
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                   </div>
                 </li>
               );
