@@ -71,6 +71,7 @@ import {
   McpIcon,
   SettingsControlRow,
   SettingsGroup,
+  SettingsSectionHeader,
   SettingsSwitchRow,
 } from "./settings";
 import { ConnectionsSettings } from "./settings/connections-settings";
@@ -720,38 +721,31 @@ export const SettingsWorkspace = () => {
               {settingsSection === "chats" && !away ? (
                 <div className="space-y-8">
                   <div className="space-y-4">
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div className="space-y-1">
-                        <h3 className="font-medium text-base">
-                          {settingsT("archivedChats")}
-                        </h3>
-                        <p className="text-muted-foreground text-sm">
-                          {settingsT("archivedChatCount", {
-                            count: deletedChats.length,
-                          })}
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <Button
-                          disabled={selectedDeletedChatIds.length === 0}
-                          onClick={handleRestoreSelectedChats}
-                          type="button"
-                          variant="outline"
-                        >
-                          <RotateCcw className="size-4" />
-                          {commonT("restore")}
-                        </Button>
-                        <Button
-                          disabled={selectedDeletedChatIds.length === 0}
-                          onClick={handlePermanentlyDeleteSelectedChats}
-                          type="button"
-                          variant="destructive"
-                        >
-                          <Trash2 className="size-4" />
-                          {commonT("delete")}
-                        </Button>
-                      </div>
-                    </div>
+                    <SettingsSectionHeader
+                      title={settingsT("archivedChats")}
+                      description={settingsT("archivedChatCount", {
+                        count: deletedChats.length,
+                      })}
+                    >
+                      <Button
+                        disabled={selectedDeletedChatIds.length === 0}
+                        onClick={handleRestoreSelectedChats}
+                        type="button"
+                        variant="outline"
+                      >
+                        <RotateCcw className="size-4" />
+                        {commonT("restore")}
+                      </Button>
+                      <Button
+                        disabled={selectedDeletedChatIds.length === 0}
+                        onClick={handlePermanentlyDeleteSelectedChats}
+                        type="button"
+                        variant="destructive"
+                      >
+                        <Trash2 className="size-4" />
+                        {commonT("delete")}
+                      </Button>
+                    </SettingsSectionHeader>
 
                     <AlertDialog
                       onOpenChange={setConfirmingChatDeletion}

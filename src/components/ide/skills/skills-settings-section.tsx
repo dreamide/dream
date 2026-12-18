@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 import type { AiProvider, ProviderSkill } from "@/types/ide";
 import { useProviderSkills } from "../chat/use-provider-skills";
 import { PROVIDER_PRESENTATION, ProviderIcon } from "../provider-presentation";
+import { SettingsSectionHeader } from "../settings/settings-shared";
 import { useOpenLocalPath } from "../ssh/use-open-local-path";
 import { ClaudeSkillLinksPanel } from "./claude-skill-links-panel";
 import { CreateSkillDialog } from "./create-skill-dialog";
@@ -189,39 +190,33 @@ export const SkillsSettingsSection = ({ hostId }: { hostId: string }) => {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
-      <div className="flex shrink-0 items-center gap-3">
-        <div className="min-w-0 flex-1 space-y-1">
-          <h3 className="font-medium text-base">{t("title")}</h3>
-          <p className="text-muted-foreground text-sm">{t("description")}</p>
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
-          <Button
-            disabled={isLoading}
-            onClick={() => {
-              setActionError(null);
-              void refresh();
-            }}
-            size="sm"
-            type="button"
-            variant="outline"
-          >
-            {isLoading ? (
-              <Spinner className="size-4" />
-            ) : (
-              <RotateCw className="size-4" />
-            )}
-            {t("refresh")}
-          </Button>
-          <Button
-            onClick={() => setShowCreateDialog(true)}
-            size="sm"
-            type="button"
-          >
-            <Plus className="size-4" />
-            {t("newSkill")}
-          </Button>
-        </div>
-      </div>
+      <SettingsSectionHeader title={t("title")} description={t("description")}>
+        <Button
+          disabled={isLoading}
+          onClick={() => {
+            setActionError(null);
+            void refresh();
+          }}
+          size="sm"
+          type="button"
+          variant="outline"
+        >
+          {isLoading ? (
+            <Spinner className="size-4" />
+          ) : (
+            <RotateCw className="size-4" />
+          )}
+          {t("refresh")}
+        </Button>
+        <Button
+          onClick={() => setShowCreateDialog(true)}
+          size="sm"
+          type="button"
+        >
+          <Plus className="size-4" />
+          {t("newSkill")}
+        </Button>
+      </SettingsSectionHeader>
 
       <div className="flex shrink-0 flex-wrap items-center gap-3">
         <Tabs

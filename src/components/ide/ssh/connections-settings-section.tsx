@@ -48,7 +48,10 @@ import type {
   SshHostConfig,
 } from "@/types/ide";
 import { useIdeStore } from "../ide-store";
-import { SettingsGroup } from "../settings/settings-shared";
+import {
+  SettingsGroup,
+  SettingsSectionHeader,
+} from "../settings/settings-shared";
 import {
   EMPTY_HOST_FORM,
   type HostFormValues,
@@ -162,11 +165,7 @@ export function ConnectionsSettingsSection({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0 flex-1 basis-56 space-y-1">
-          <h3 className="font-medium text-base">{t("hosts")}</h3>
-          <p className="text-muted-foreground text-sm">{t("description")}</p>
-        </div>
+      <SettingsSectionHeader title={t("hosts")} description={t("description")}>
         {onConnectRelay && (
           <Button
             size="sm"
@@ -188,7 +187,7 @@ export function ConnectionsSettingsSection({
           <Plus className="size-4" />
           {sshT("add")}
         </Button>
-      </div>
+      </SettingsSectionHeader>
       {error && (
         <p className="break-words text-destructive text-sm" role="alert">
           {error}

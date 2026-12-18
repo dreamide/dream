@@ -23,6 +23,7 @@ import { useHostChoices } from "../ssh/use-host-choices";
 import { settingsServers } from "../store/host-settings-sync";
 import { McpImportDialog } from "./mcp-import-panel";
 import { McpServerDialog, type McpServerFormTarget } from "./mcp-server-form";
+import { SettingsSectionHeader } from "./settings-shared";
 
 type McpDialog =
   | { kind: "form"; target: McpServerFormTarget }
@@ -226,33 +227,28 @@ function HostServers({
           {error}
         </p>
       )}
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0 flex-1 space-y-1">
-          <h3 className="font-medium text-base">{settingsT("mcpServers")}</h3>
-          <p className="text-muted-foreground text-sm">
-            {settingsT("mcpServersDescription")}
-          </p>
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
-          <Button
-            onClick={() => setDialog({ kind: "import" })}
-            size="sm"
-            type="button"
-            variant="outline"
-          >
-            <Download className="size-4" />
-            {settingsT("mcpImport")}
-          </Button>
-          <Button
-            onClick={() => setDialog({ kind: "form", target: "new" })}
-            size="sm"
-            type="button"
-          >
-            <Plus className="size-4" />
-            {settingsT("mcpAddServer")}
-          </Button>
-        </div>
-      </div>
+      <SettingsSectionHeader
+        title={settingsT("mcpServers")}
+        description={settingsT("mcpServersDescription")}
+      >
+        <Button
+          onClick={() => setDialog({ kind: "import" })}
+          size="sm"
+          type="button"
+          variant="outline"
+        >
+          <Download className="size-4" />
+          {settingsT("mcpImport")}
+        </Button>
+        <Button
+          onClick={() => setDialog({ kind: "form", target: "new" })}
+          size="sm"
+          type="button"
+        >
+          <Plus className="size-4" />
+          {settingsT("mcpAddServer")}
+        </Button>
+      </SettingsSectionHeader>
 
       {servers.length === 0 ? (
         <div className="flex min-h-[200px] items-center justify-center rounded-md border border-dashed">

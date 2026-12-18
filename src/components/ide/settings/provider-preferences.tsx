@@ -24,6 +24,7 @@ import {
   ModelSelectionControl,
   SettingsControlRow,
   SettingsGroup,
+  SettingsSectionHeader,
   SettingsSwitchRow,
 } from "../settings";
 import { hostHasCapability } from "../store/host-capabilities";
@@ -210,21 +211,17 @@ export function ProviderPreferences({
         </SettingsGroup>
 
         <div className="space-y-4">
-          <div className="flex items-start justify-between gap-4">
-            <div className="space-y-1">
-              <h3 className="font-medium text-base">{commonT("providers")}</h3>
-              <p className="text-muted-foreground text-sm">
-                {settingsT("hostLogin")}
-              </p>
-              {providerModels.fetchedAt ? (
-                <p className="text-muted-foreground text-xs">
-                  {settingsT("lastChecked", {
+          <SettingsSectionHeader
+            title={commonT("providers")}
+            description={settingsT("hostLogin")}
+            detail={
+              providerModels.fetchedAt
+                ? settingsT("lastChecked", {
                     date: new Date(providerModels.fetchedAt).toLocaleString(),
-                  })}
-                </p>
-              ) : null}
-            </div>
-          </div>
+                  })
+                : undefined
+            }
+          />
 
           {installedProviderCount === 0 &&
           !ALL_PROVIDERS.some((id) => providerModels[id].loading) ? (

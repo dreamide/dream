@@ -22,6 +22,7 @@ import { cn } from "@/lib/utils";
 import type { SavedPrompt } from "@/types/ide";
 import { useIdeStore } from "../ide-store";
 import { isProjectOnHost } from "../project-kind";
+import { SettingsSectionHeader } from "../settings/settings-shared";
 import { CreateSkillDialog } from "../skills/create-skill-dialog";
 import { SavedPromptDialog } from "./saved-prompt-dialog";
 
@@ -67,16 +68,17 @@ export const SavedPromptsSettingsSection = ({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="space-y-1">
-          <h3 className="font-medium text-base">
+      <SettingsSectionHeader
+        title={
+          <>
             {t("title")}{" "}
             <span className="font-normal text-muted-foreground text-xs">
               · {settingsT("allHosts")}
             </span>
-          </h3>
-          <p className="text-muted-foreground text-sm">{t("description")}</p>
-        </div>
+          </>
+        }
+        description={t("description")}
+      >
         <Button
           onClick={() => setDialog({ mode: "create" })}
           size="sm"
@@ -85,7 +87,7 @@ export const SavedPromptsSettingsSection = ({
           <Plus className="size-4" />
           {t("newPrompt")}
         </Button>
-      </div>
+      </SettingsSectionHeader>
 
       {savedPrompts.length === 0 ? (
         <div className="flex min-h-[200px] items-center justify-center rounded-lg border border-dashed border-surface-200 p-4 text-center dark:border-surface-800">

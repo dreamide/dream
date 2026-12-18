@@ -223,6 +223,31 @@ export const ProviderModelRow = ({
   </button>
 );
 
+export const SettingsSectionHeader = ({
+  title,
+  description,
+  detail,
+  children,
+}: {
+  title: ReactNode;
+  description: string;
+  detail?: string;
+  children?: ReactNode;
+}) => (
+  <div className="flex shrink-0 items-center gap-3">
+    <div className="min-w-0 flex-1 space-y-1 wrap-anywhere">
+      <h3 className="font-medium text-base">{title}</h3>
+      <p className="text-muted-foreground text-sm">{description}</p>
+      {detail && <p className="text-muted-foreground text-xs">{detail}</p>}
+    </div>
+    {children && (
+      <div className="flex max-w-[65%] shrink-0 flex-wrap items-center justify-end gap-2">
+        {children}
+      </div>
+    )}
+  </div>
+);
+
 export const SettingsGroup = ({
   children,
   label,

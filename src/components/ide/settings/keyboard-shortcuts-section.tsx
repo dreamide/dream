@@ -30,7 +30,7 @@ import { cn } from "@/lib/utils";
 import { useIdeStore } from "../ide-store";
 import { ShortcutKeys } from "../shortcuts/shortcut-keys";
 import { useKeyPlatform } from "../shortcuts/shortcuts";
-import { SettingsGroup } from "./settings-shared";
+import { SettingsGroup, SettingsSectionHeader } from "./settings-shared";
 
 const EMPTY_OVERRIDES: Record<string, string | null> = {};
 
@@ -329,34 +329,28 @@ export const KeyboardShortcutsSection = () => {
 
   return (
     <div className="space-y-8">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="space-y-1">
-          <h3 className="font-medium text-base">{t("title")}</h3>
-          <p className="text-muted-foreground text-sm">{t("description")}</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <SearchInput
-            className="w-64"
-            clearLabel={t("clearSearch")}
-            onValueChange={setQuery}
-            placeholder={t("searchPlaceholder")}
-            value={query}
-          />
-          <Button
-            disabled={!hasCustomizations}
-            onClick={() => {
-              setEditingId(null);
-              setSettings((previous) => ({ ...previous, keybindings: {} }));
-            }}
-            size="sm"
-            type="button"
-            variant="outline"
-          >
-            <RotateCcw className="size-4" />
-            {t("resetAll")}
-          </Button>
-        </div>
-      </div>
+      <SettingsSectionHeader title={t("title")} description={t("description")}>
+        <SearchInput
+          className="w-32 @2xl:w-64 @lg:w-40 min-w-0"
+          clearLabel={t("clearSearch")}
+          onValueChange={setQuery}
+          placeholder={t("searchPlaceholder")}
+          value={query}
+        />
+        <Button
+          disabled={!hasCustomizations}
+          onClick={() => {
+            setEditingId(null);
+            setSettings((previous) => ({ ...previous, keybindings: {} }));
+          }}
+          size="sm"
+          type="button"
+          variant="outline"
+        >
+          <RotateCcw className="size-4" />
+          {t("resetAll")}
+        </Button>
+      </SettingsSectionHeader>
 
       {groups.map((group) => (
         <SettingsGroup
