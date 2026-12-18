@@ -189,12 +189,12 @@ export const SkillsSettingsSection = ({ hostId }: { hostId: string }) => {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
-        <div className="space-y-1">
+      <div className="flex shrink-0 items-center gap-3">
+        <div className="min-w-0 flex-1 space-y-1">
           <h3 className="font-medium text-base">{t("title")}</h3>
           <p className="text-muted-foreground text-sm">{t("description")}</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           <Button
             disabled={isLoading}
             onClick={() => {
