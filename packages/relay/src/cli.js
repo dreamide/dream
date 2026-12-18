@@ -2,12 +2,27 @@
 // @ts-check
 import os from "node:os";
 import path from "node:path";
-import { config as loadDotenv } from "dotenv";
-import {
-  MIN_RELAY_KEY_LENGTH,
-  startRelayServer,
-  validateRelayKey,
-} from "./server.js";
+import { runServiceCommand } from "@dream/linux-service";
+
+// Service management works even when the relay credentials have been removed.
+const [command, ...args] = process.argv.slice(2);
+if (command === "service") {
+  process.exit(runServiceCommand("dream-relay", import.meta.filename, args));
+}
+if (command !== undefined) {
+  const help = ["--help", "-h", "help"].includes(command);
+  const output = help ? process.stdout : process.stderr;
+  output.write(`Usage: dream-relay [command]
+
+  (no command)  Start Dream Relay
+  service       Linux system service: install [--dry-run], uninstall
+`);
+  process.exit(help ? 0 : 2);
+}
+
+const { config: loadDotenv } = await import("dotenv");
+const { MIN_RELAY_KEY_LENGTH, startRelayServer, validateRelayKey } =
+  await import("./server.js");
 
 const envCandidates = [
   path.resolve(process.cwd(), ".env"),

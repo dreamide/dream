@@ -10,6 +10,7 @@
 //            line. The only command that prints the token.
 //   status   Print whether a host is running (no token); exit 3 if not.
 //   stop     Ask the running host to shut down.
+//   service  Install or uninstall the Linux user service.
 //   version  Print the runtime's version and update contract.
 //   help     The commands and every option.
 //   remote, pair, devices, revoke
@@ -24,6 +25,7 @@ import { closeSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { runServiceCommand } from "@dream/linux-service";
 import { HOST_PROTOCOL_VERSION } from "@dream/protocol/host-protocol.js";
 import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
 import { requestHostInfo } from "@dream/protocol/host-verification.js";
@@ -488,6 +490,7 @@ Commands:
   ensure      Reuse the running host, or start one in the background
   status      Whether a host is running (exit 3 if not)
   stop        Stop the running host
+  service     Linux user service: install [--dry-run], uninstall
   version     The runtime's version and update contract
   remote      Remote access: status, on [--relay url] [--key key] [--name name], off, check
   pair        A pairing code [--scopes view,operate,manage] [--name name]
@@ -530,6 +533,12 @@ export async function runDaemonCli(
   argv,
   { env = process.env, stdout = process.stdout, stderr = process.stderr } = {},
 ) {
+  if (argv[0] === "service") {
+    return runServiceCommand("dream-host", CLI_ENTRY, argv.slice(1), {
+      stdout,
+      stderr,
+    });
+  }
   let parsed;
   try {
     parsed = parseArgs({
@@ -571,11 +580,9 @@ export async function runDaemonCli(
   const command = COMMANDS[name];
   if (!command) {
     stderr.write(
-      name === "service"
-        ? "`dream-host service` was removed: run `dream-host serve` under your own service manager (see Run the host in Dream's docs).\n"
-        : name === "login"
-          ? "`dream-host login` was removed: run `dream-host remote on --relay <url> --key <key>` (or set DREAM_RELAY_URL and DREAM_RELAY_KEY).\n"
-          : COMMAND_SUMMARY.split("\n\nOptions")[0].concat("\n"),
+      name === "login"
+        ? "`dream-host login` was removed: run `dream-host remote on --relay <url> --key <key>` (or set DREAM_RELAY_URL and DREAM_RELAY_KEY).\n"
+        : COMMAND_SUMMARY.split("\n\nOptions")[0].concat("\n"),
     );
     return 2;
   }

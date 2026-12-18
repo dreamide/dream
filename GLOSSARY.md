@@ -784,9 +784,10 @@ browser tool execution stay in the desktop. Closing the edge detaches its
 clients; host turns and terminals keep running in a host the user started. A
 fresh desktop discovers surviving terminals for its known projects.
 
-Keeping a host running without the desktop is the user's: `dream-host serve`
-under their own service manager (`docs/host-service.md`). Dream manages no
-services.
+Users can keep a host running without the desktop under their own service
+manager (`docs/host-service.md`). On Linux, `dream-host service` manages the
+user's systemd unit and `dream-relay service` manages the system unit
+(`packages/linux-service`). The desktop never installs or removes either.
 
 ## Remote access
 

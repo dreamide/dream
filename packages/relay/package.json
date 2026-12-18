@@ -20,6 +20,7 @@
     "test": "vitest run --root ../.. packages/relay"
   },
   "dependencies": {
+    "@dream/linux-service": "workspace:*",
     "@dream/protocol": "workspace:*",
     "@hono/node-server": "^2.1.4",
     "dotenv": "^17.4.2",

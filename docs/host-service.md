@@ -231,26 +231,30 @@ path to `dream-host` and add the variables your agent CLIs need.
 
 ### Linux (systemd, per user)
 
-`~/.config/systemd/user/dream-host.service`:
-
-```ini
-[Unit]
-Description=Dream host
-
-[Service]
-ExecStart=%h/.local/bin/dream-host serve --idle-timeout 0
-Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
-Restart=on-failure
-
-[Install]
-WantedBy=default.target
-```
+Run these commands as the user who owns the projects and agent credentials.
+Stop any foreground or detached host using the same data before installing.
 
 ```sh
-systemctl --user daemon-reload
-systemctl --user enable --now dream-host
-loginctl enable-linger "$USER"   # start at boot, not only at login
+dream-host service install --dry-run  # preview the unit
+dream-host service install            # enable and start it
+systemctl --user status dream-host
+loginctl enable-linger "$USER"        # optional, start at boot before login
 ```
+
+Dream writes `dream-host.service` under `$XDG_CONFIG_HOME/systemd/user`
+(normally `~/.config/systemd/user`). The unit runs the current runtime's
+`serve --idle-timeout 0` and restarts on failure. Use
+`systemctl --user edit dream-host` to set additional environment variables.
+To switch runtimes, uninstall the unit and install it with the new version.
+
+To stop, disable and remove the service while keeping your host data:
+
+```sh
+dream-host service uninstall
+```
+
+`service add` and `service remove` are aliases for install and uninstall.
+For a relay server, see [the relay service commands](relay.md#linux-systemd-service).
 
 ### macOS (launchd)
 
@@ -298,14 +302,15 @@ These examples have not all been run on every OS; check the host answers with
 
 ## Update
 
-Install the new version (above), then restart the host: `dream-host stop`
-and start it again, or restart the unit or task. A version whose storage
-format changed needs the same version of Dream's desktop.
+Install the new version (above). For a Linux service installed by Dream, run
+`dream-host service uninstall` followed by `dream-host service install` with
+the new runtime. Otherwise restart the host, unit or task. A version whose
+storage format changed needs the same version of Dream's desktop.
 
 ## Remove a service from Dream 0.30 or 0.31
 
-Those versions could install the host as a service themselves; Dream no
-longer manages services. To remove one:
+On Linux, a current `dream-host service uninstall` also recognizes the
+default user unit from these versions. To remove one manually:
 
 - Linux: `systemctl --user disable --now dream-host`, then delete
   `~/.config/systemd/user/dream-host.service`.

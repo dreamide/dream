@@ -101,27 +101,32 @@ DREAM_RELAY_TRUST_PROXY=1
 
 *(The server refuses to start if the placeholder above is left unedited.)*
 
-Example `/etc/systemd/system/dream-relay.service`:
+From the checkout, preview the unit, then install and start it:
 
-```ini
-[Unit]
-Description=Dream personal relay
-Wants=network-online.target
-After=network-online.target
-
-[Service]
-Type=simple
-User=dream-relay
-StateDirectory=dream-relay
-WorkingDirectory=/opt/dream
-EnvironmentFile=/etc/dream-relay/env
-ExecStart=/usr/bin/node packages/relay/src/cli.js
-Restart=on-failure
-RestartSec=3
-
-[Install]
-WantedBy=multi-user.target
+```sh
+node packages/relay/src/cli.js service install --dry-run
+sudo node packages/relay/src/cli.js service install
+systemctl status dream-relay
 ```
+
+The command creates `/etc/systemd/system/dream-relay.service`, reloads
+systemd and enables the relay at boot. It uses the Node executable and
+checkout from the install command. Both must be accessible to the
+`dream-relay` account. The unit reads `/etc/dream-relay/env` at startup
+and restarts on failure. The key stays out of the unit.
+
+To stop, disable and remove the service, including the unit from the
+previous manual setup guide:
+
+```sh
+sudo node packages/relay/src/cli.js service uninstall
+```
+
+This keeps the service account, configuration and database. If the
+`dream-relay` executable is on your PATH, you can use
+`sudo dream-relay service install` and `sudo dream-relay service uninstall`.
+The aliases `service add`
+and `service remove` work with either invocation.
 
 ### TLS reverse proxy
 

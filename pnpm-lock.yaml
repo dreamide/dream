@@ -314,6 +314,9 @@ importers:
       '@anthropic-ai/claude-agent-sdk':
         specifier: 0.3.283
         version: 0.3.283(@anthropic-ai/sdk@0.104.2(zod@4.6.5))(@modelcontextprotocol/sdk@1.32.1(supports-color@7.2.0)(zod@4.6.5))(zod@4.6.5)
+      '@dream/linux-service':
+        specifier: workspace:*
+        version: link:../linux-service
       '@hono/node-server':
         specifier: ^2.1.4
         version: 2.1.4(hono@4.13.13)
@@ -361,6 +364,8 @@ importers:
         specifier: ^0.28.2
         version: 0.28.2
 
+  packages/linux-service: {}
+
   packages/protocol:
     dependencies:
       zod:
@@ -369,6 +374,9 @@ importers:
 
   packages/relay:
     dependencies:
+      '@dream/linux-service':
+        specifier: workspace:*
+        version: link:../linux-service
       '@dream/protocol':
         specifier: workspace:*
         version: link:../protocol
