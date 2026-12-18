@@ -17,6 +17,7 @@ export const SettingsButton = ({ className }: { className?: string }) => {
 
   return (
     <WorkspaceNavButton
+      aria-haspopup="dialog"
       aria-label={t("settings")}
       className={className}
       onClick={openSettings}

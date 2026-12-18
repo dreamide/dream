@@ -11,29 +11,19 @@ import { useShortcut, useShortcutDispatcher } from "./shortcuts";
 export const GlobalShortcuts = () => {
   useShortcutDispatcher();
 
-  const settingsOpen = useIdeStore((state) => state.settingsOpen);
   const setSettingsOpen = useIdeStore((state) => state.setSettingsOpen);
   const openChatSearch = useChatSearchStore((state) => state.setOpen);
 
-  useShortcut("openSettings", () => setSettingsOpen(true), !settingsOpen);
+  useShortcut("openSettings", () => setSettingsOpen(true));
   useShortcut("searchChats", () => openChatSearch(true));
   useShortcut("openProject", showOpenProjectDialog);
   const startStandaloneChat = useStartStandaloneChat();
   useShortcut(
     "newStandaloneChat",
     () => void startStandaloneChat(useIdeStore.getState().activeHostId),
-    !settingsOpen,
   );
-  useShortcut(
-    "nextProject",
-    () => useIdeStore.getState().cycleProject(1),
-    !settingsOpen,
-  );
-  useShortcut(
-    "previousProject",
-    () => useIdeStore.getState().cycleProject(-1),
-    !settingsOpen,
-  );
+  useShortcut("nextProject", () => useIdeStore.getState().cycleProject(1));
+  useShortcut("previousProject", () => useIdeStore.getState().cycleProject(-1));
 
   return null;
 };

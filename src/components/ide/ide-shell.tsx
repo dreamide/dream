@@ -10,6 +10,7 @@ import {
 import { useShallow } from "zustand/react/shallow";
 import { AppLoadingScreen } from "@/components/dream-loading-screen";
 import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
 import { Toaster } from "@/components/ui/sonner";
 import { dismissBootScreen } from "@/lib/boot-screen";
 import { getDesktopApi, hasDesktopApi, reloadApp } from "@/lib/electron";
@@ -195,6 +196,7 @@ export const IdeShell = () => {
       ? isStandaloneChatProject(renderedProject)
       : chatsProject.id === activeProjectId);
   const settingsOpen = useIdeStore((s) => s.settingsOpen);
+  const setSettingsOpen = useIdeStore((s) => s.setSettingsOpen);
 
   const hydrate = useIdeStore((s) => s.hydrate);
   const setIsMacOs = useIdeStore((s) => s.setIsMacOs);
@@ -379,9 +381,7 @@ export const IdeShell = () => {
       {!appReady && <AppLoadingScreen />}
       <ChatRuntimeHost />
       <GlobalShortcuts />
-      <div className="contents" inert={settingsOpen}>
-        <IdeHeader sidebarWidthPx={chatsViewShown ? chatsWidth : null} />
-      </div>
+      <IdeHeader sidebarWidthPx={chatsViewShown ? chatsWidth : null} />
 
       <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
         {!stateHydrated ? null : (
@@ -395,26 +395,25 @@ export const IdeShell = () => {
                   "absolute inset-y-0 left-0 z-20 bg-surface-50 motion-safe:transition-[width] motion-safe:duration-200 motion-safe:ease-in-out dark:bg-surface-900",
                   !chatsViewShown && "hidden",
                 )}
-                inert={!chatsViewShown || settingsOpen}
+                inert={!chatsViewShown}
                 style={{ width: chatsWidth }}
               >
                 <ChatsSidebar
                   collapsed={chatsCollapsed}
                   onCollapsedChange={setChatsCollapsed}
                   project={chatsProject}
-                  shown={chatsViewShown && !settingsOpen}
+                  shown={chatsViewShown}
                 />
               </div>
             ) : null}
             {mountedProjects.map((project) => {
               // Keep the outgoing surface painted while React prepares the
               // incoming workspace, then reveal and activate it atomically.
-              const selected = project.id === renderedActiveProjectId;
               // Project workspaces stay mounted so switching back is instant,
               // but only the visible surface owns shortcuts and native
               // webviews. (Chats run in the chat runtime, not in these
               // panels.)
-              const active = selected && !settingsOpen;
+              const active = project.id === renderedActiveProjectId;
 
               return (
                 <div
@@ -423,7 +422,7 @@ export const IdeShell = () => {
                     "absolute inset-y-0 right-0 min-h-0 bg-surface-50 dark:bg-surface-900",
                     isStandaloneChatProject(project) &&
                       "motion-safe:transition-[left] motion-safe:duration-200 motion-safe:ease-in-out",
-                    selected
+                    active
                       ? "z-10 pointer-events-auto"
                       : // Keep inactive workspaces painted beneath the active
                         // one. Hiding or moving them offscreen makes Chromium
@@ -443,10 +442,7 @@ export const IdeShell = () => {
               );
             })}
             {!renderedActiveProjectId ? (
-              <div
-                className="absolute inset-0 z-20 bg-surface-50 p-3 dark:bg-surface-900"
-                inert={settingsOpen}
-              >
+              <div className="absolute inset-0 z-20 bg-surface-50 p-3 dark:bg-surface-900">
                 <EmptyProjectWorkspace />
                 <SettingsButton className="absolute bottom-2 left-2" />
               </div>
@@ -455,18 +451,13 @@ export const IdeShell = () => {
         )}
       </div>
 
-      {/* Settings is a full-window workspace layered above the titlebar and
-          every other surface; everything beneath stays mounted but inert. */}
-      {stateHydrated && settingsOpen ? (
-        <div
-          className="absolute inset-0 z-40 min-h-0 bg-surface-50 dark:bg-surface-900"
-          data-app-view="settings"
-        >
+      <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
+        {stateHydrated && settingsOpen ? (
           <Suspense fallback={null}>
             <SettingsWorkspace />
           </Suspense>
-        </div>
-      ) : null}
+        ) : null}
+      </Dialog>
 
       <PersistenceBlockedBanner />
       <ConnectionBanner />

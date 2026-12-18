@@ -225,14 +225,14 @@ export const SettingsControlRow = ({
   description: ReactNode;
   label: string;
 }) => (
-  <div className="flex flex-col gap-3 px-4 py-3 md:flex-row md:items-center md:justify-between md:gap-8">
+  <div className="flex flex-col gap-3 px-4 py-3 @2xl:flex-row @2xl:items-center @2xl:justify-between @2xl:gap-6">
     <div className="min-w-0 space-y-0.5">
       <Label className="font-medium text-sm">{label}</Label>
       <div className="text-muted-foreground text-sm">{description}</div>
     </div>
     <div
       className={cn(
-        "flex w-full justify-start md:w-96 md:shrink-0 md:justify-end",
+        "flex w-full justify-start @2xl:w-72 @2xl:shrink-0 @2xl:justify-end",
         controlClassName,
       )}
     >
@@ -253,7 +253,7 @@ export const SettingsSwitchRow = ({
   onCheckedChange: (checked: boolean) => void;
 }) => (
   <SettingsControlRow
-    controlClassName="w-auto md:w-auto"
+    controlClassName="w-auto @2xl:w-auto"
     description={description}
     label={label}
   >

@@ -133,7 +133,7 @@ export function ProviderPreferences({
       >
         <SettingsGroup label={settingsT("defaults")}>
           <SettingsControlRow
-            controlClassName="md:w-[34rem]"
+            controlClassName="@2xl:w-3/5"
             description={settingsT("defaultModelForNewChatsDescription")}
             label={settingsT("defaultModelForNewChats")}
           >
@@ -157,7 +157,7 @@ export function ProviderPreferences({
           </SettingsControlRow>
 
           <SettingsControlRow
-            controlClassName="w-auto md:w-auto"
+            controlClassName="w-auto @2xl:w-auto"
             description={settingsT("defaultPermissionModeDescription")}
             label={settingsT("defaultPermissionMode")}
           >
@@ -174,7 +174,7 @@ export function ProviderPreferences({
           </SettingsControlRow>
 
           <SettingsControlRow
-            controlClassName="md:w-[34rem]"
+            controlClassName="@2xl:w-3/5"
             description={settingsT("defaultModelForCommitsDescription")}
             label={settingsT("defaultModelForCommits")}
           >

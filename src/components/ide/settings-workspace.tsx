@@ -1,6 +1,5 @@
 import {
   Archive,
-  ArrowLeft,
   Bot,
   Keyboard,
   MessageSquareText,
@@ -12,16 +11,11 @@ import {
   Settings,
   Sun,
   Trash2,
+  X,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useTheme } from "next-themes";
-import {
-  type CSSProperties,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -34,6 +28,11 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import {
+  DialogClose,
+  DialogContent,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -63,7 +62,6 @@ import type { AccentColor, BaseColor, TerminalShellOption } from "@/types/ide";
 import packageJson from "../../../package.json";
 import { MachineSwitcher } from "./header/machine-switcher";
 import { HeaderUpdateButton } from "./header/update-button";
-import { WindowControls } from "./header/window-controls";
 import { useIdeStore } from "./ide-store";
 import { playNotificationSound } from "./notification-sound";
 import { isProjectOnHost } from "./project-kind";
@@ -84,7 +82,6 @@ import { SkillsSettingsSection } from "./skills/skills-settings-section";
 import { HostAwayNotice, useHostAway } from "./ssh/host-away-notice";
 import { useHostChoices } from "./ssh/use-host-choices";
 import { standaloneProjectsEmptiedBy } from "./store/workspace-document";
-import { WORKSPACE_VIEWPORT_BACKGROUND } from "./workspace";
 
 const getAccentColorSwatch = (color: AccentColor) =>
   color === "black-white"
@@ -101,12 +98,6 @@ const BASE_COLOR_SWATCHES: Record<BaseColor, string> = {
 
 const getBaseColorSwatch = (color: BaseColor) => BASE_COLOR_SWATCHES[color];
 const appVersion = packageJson.version;
-// Matches the chat transcript's top fade (see chat-panel.tsx).
-const SETTINGS_CONTENT_TOP_FADE_STYLE: CSSProperties = {
-  background: `linear-gradient(to bottom, ${WORKSPACE_VIEWPORT_BACKGROUND} 0%, transparent 100%)`,
-  height: 24,
-};
-
 const getShellExecutableName = (value: string) => {
   const match = value.trim().match(/^(?:"([^"]+)"|'([^']+)'|(\S+))/);
   const command = match?.[1] ?? match?.[2] ?? match?.[3] ?? "";
@@ -169,21 +160,17 @@ export const SettingsWorkspace = () => {
   const getColorLabel = (color: AccentColor | BaseColor) =>
     uiT(`colors.${color === "black-white" ? "blackWhite" : color}`);
   const settings = useIdeStore((s) => s.settings);
-  const settingsOpen = useIdeStore((s) => s.settingsOpen);
   const settingsSection = useIdeStore((s) => s.settingsSection);
   const localOnly =
     settingsSection === "appearance" ||
     settingsSection === "shortcuts" ||
     settingsSection === "connections";
   const showAway = away && !localOnly && settingsSection !== "prompts";
-  const isMacOs = useIdeStore((s) => s.isMacOs);
-  const isElectron = useIdeStore((s) => s.isElectron);
   const chats = useIdeStore((s) => s.chats);
   const projects = useIdeStore((s) => s.projects);
   const closedProjects = useIdeStore((s) => s.closedProjects);
 
   const setSettings = useIdeStore((s) => s.setSettings);
-  const setSettingsOpen = useIdeStore((s) => s.setSettingsOpen);
   const setSettingsSection = useIdeStore((s) => s.setSettingsSection);
   const archiveInactiveChats = useIdeStore((s) => s.archiveInactiveChats);
   const permanentlyDeleteChats = useIdeStore((s) => s.permanentlyDeleteChats);
@@ -195,31 +182,6 @@ export const SettingsWorkspace = () => {
   const setBaseColor = useUiStore((s) => s.setBaseColor);
   const { setTheme, theme } = useTheme();
   const [themeMounted, setThemeMounted] = useState(false);
-  const workspaceRef = useRef<HTMLElement>(null);
-
-  // Escape exits settings, unless it was meant for a nested overlay (dialogs,
-  // selects and menus portal outside this workspace and handle it themselves).
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented) {
-        return;
-      }
-      const target = event.target;
-      const workspace = workspaceRef.current;
-      if (
-        target instanceof Node &&
-        target !== document.body &&
-        !workspace?.contains(target)
-      ) {
-        return;
-      }
-      setSettingsOpen(false);
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [setSettingsOpen]);
-
   const [terminalShellOptions, setTerminalShellOptions] = useState<
     TerminalShellOption[]
   >([]);
@@ -232,10 +194,6 @@ export const SettingsWorkspace = () => {
   }, []);
 
   useEffect(() => {
-    if (!settingsOpen) {
-      return;
-    }
-
     let cancelled = false;
 
     const loadTerminalShells = async () => {
@@ -270,7 +228,7 @@ export const SettingsWorkspace = () => {
     return () => {
       cancelled = true;
     };
-  }, [setSettings, settingsOpen]);
+  }, [setSettings]);
 
   const selectedTerminalShell =
     findTerminalShellOption(terminalShellOptions, settings.shellPath) ??
@@ -358,180 +316,65 @@ export const SettingsWorkspace = () => {
     archiveInactiveChats(new Set(projectsById.keys()));
   };
 
+  const sections = [
+    { id: "appearance", icon: Settings, label: commonT("general") },
+    { id: "providers", icon: Bot, label: commonT("providers") },
+    { id: "shortcuts", icon: Keyboard, label: shortcutsT("title") },
+    { id: "prompts", icon: MessageSquareText, label: promptsT("title") },
+    { id: "skills", icon: Package, label: skillsT("title") },
+    { id: "mcp", icon: McpIcon, label: settingsT("mcpServers") },
+    { id: "connections", icon: Server, label: settingsT("connections") },
+    { id: "chats", icon: Archive, label: settingsT("archivedChats") },
+  ] as const;
+
   return (
-    <section
-      aria-label={commonT("settings")}
-      ref={workspaceRef}
-      // No `-webkit-app-region` here: it is inherited, and Chromium does not
-      // clip drag regions to a scroll container, so `no-drag` on an ancestor
-      // of the scrolling content let content scrolled up under the header
-      // cover its drag region.
-      className="flex h-full min-h-0 flex-col overflow-hidden bg-surface-50 text-foreground dark:bg-surface-900"
-    >
-      {/* Settings replaces the app titlebar, so it provides its own drag
-          region and window controls. */}
-      <header className="flex h-12 shrink-0 flex-row items-center pl-3 [-webkit-app-region:drag]">
-        <div className="flex shrink-0 items-center gap-1">
-          {isMacOs ? <div className="h-8 w-[5.25rem] shrink-0" /> : null}
-          <Button
-            className="gap-2 px-3 text-sm [-webkit-app-region:no-drag]"
-            onClick={() => setSettingsOpen(false)}
-            size="sm"
-            type="button"
-            variant="outline"
-          >
-            <ArrowLeft className="size-4" />
-            {commonT("back")}
-          </Button>
-        </div>
-        <div className="h-full min-w-0 flex-1" />
+    <DialogContent className="flex h-[min(86dvh,48rem)] flex-col gap-0 overflow-hidden bg-surface-50 p-0 text-foreground sm:max-w-[min(92vw,66rem)] dark:bg-surface-900">
+      <header className="flex shrink-0 items-center gap-2 py-3 pr-3 pl-5">
+        <DialogTitle className="mr-auto truncate text-base">
+          {commonT("settings")}
+        </DialogTitle>
         <HeaderUpdateButton />
         <MachineSwitcher
           selection={{ hostId: settingsHostId, onChange: setSettingsHostId }}
         />
-        {!isMacOs && isElectron ? (
-          <WindowControls />
-        ) : (
-          <div className="w-2 shrink-0" />
-        )}
+        <DialogClose
+          aria-label={commonT("close")}
+          render={<Button size="icon-sm" variant="ghost" />}
+        >
+          <X />
+        </DialogClose>
       </header>
 
-      <div className="flex min-h-0 flex-1">
-        <nav className="flex w-64 shrink-0 flex-col p-3">
-          <h1 className="mb-1 px-3 font-medium text-muted-foreground text-xs">
-            {commonT("settings")}
-          </h1>
-          <div className="space-y-1">
-            <button
-              className={cn(
-                "w-full rounded-md border border-transparent px-3 py-2 text-left font-medium text-sm outline-none transition-colors focus-visible:border-ring",
-                settingsSection === "appearance"
-                  ? "font-semibold text-foreground"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-              onClick={() => setSettingsSection("appearance")}
-              type="button"
-            >
-              <span className="flex items-center gap-2">
-                <Settings className="size-4" />
-                {commonT("general")}
-              </span>
-            </button>
-            <button
-              className={cn(
-                "w-full rounded-md border border-transparent px-3 py-2 text-left font-medium text-sm outline-none transition-colors focus-visible:border-ring",
-                settingsSection === "providers"
-                  ? "font-semibold text-foreground"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-              onClick={() => setSettingsSection("providers")}
-              type="button"
-            >
-              <span className="flex items-center gap-2">
-                <Bot className="size-4" />
-                {commonT("providers")}
-              </span>
-            </button>
-            <button
-              className={cn(
-                "w-full rounded-md border border-transparent px-3 py-2 text-left font-medium text-sm outline-none transition-colors focus-visible:border-ring",
-                settingsSection === "shortcuts"
-                  ? "font-semibold text-foreground"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-              onClick={() => setSettingsSection("shortcuts")}
-              type="button"
-            >
-              <span className="flex items-center gap-2">
-                <Keyboard className="size-4" />
-                {shortcutsT("title")}
-              </span>
-            </button>
-            <button
-              className={cn(
-                "w-full rounded-md border border-transparent px-3 py-2 text-left font-medium text-sm outline-none transition-colors focus-visible:border-ring",
-                settingsSection === "prompts"
-                  ? "font-semibold text-foreground"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-              onClick={() => setSettingsSection("prompts")}
-              type="button"
-            >
-              <span className="flex items-center gap-2">
-                <MessageSquareText className="size-4" />
-                {promptsT("title")}
-              </span>
-            </button>
-            <button
-              className={cn(
-                "w-full rounded-md border border-transparent px-3 py-2 text-left font-medium text-sm outline-none transition-colors focus-visible:border-ring",
-                settingsSection === "skills"
-                  ? "font-semibold text-foreground"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-              onClick={() => setSettingsSection("skills")}
-              type="button"
-            >
-              <span className="flex items-center gap-2">
-                <Package className="size-4" />
-                {skillsT("title")}
-              </span>
-            </button>
-            <button
-              className={cn(
-                "w-full rounded-md border border-transparent px-3 py-2 text-left font-medium text-sm outline-none transition-colors focus-visible:border-ring",
-                settingsSection === "mcp"
-                  ? "font-semibold text-foreground"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-              onClick={() => setSettingsSection("mcp")}
-              type="button"
-            >
-              <span className="flex items-center gap-2">
-                <McpIcon className="size-4" />
-                {settingsT("mcpServers")}
-              </span>
-            </button>
-            {/* The hosts this desktop uses. */}
-            {platform.kind === "desktop" ? (
+      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+        <nav
+          aria-label={commonT("settings")}
+          className="flex shrink-0 items-center gap-1 overflow-auto p-2 md:w-56 md:flex-col md:items-stretch md:p-3"
+        >
+          {sections.map(({ id, icon: Icon, label }) =>
+            id === "connections" && platform.kind !== "desktop" ? null : (
               <button
+                key={id}
+                aria-current={settingsSection === id ? "page" : undefined}
                 className={cn(
-                  "w-full rounded-md border border-transparent px-3 py-2 text-left font-medium text-sm outline-none transition-colors focus-visible:border-ring",
-                  settingsSection === "connections"
-                    ? "font-semibold text-foreground"
-                    : "text-muted-foreground hover:text-foreground",
+                  "flex shrink-0 items-center gap-2 rounded-md px-3 py-2 text-left font-medium text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring max-md:whitespace-nowrap",
+                  settingsSection === id
+                    ? "bg-surface-200/70 text-foreground dark:bg-surface-800"
+                    : "text-muted-foreground hover:bg-muted hover:text-foreground",
                 )}
-                onClick={() => setSettingsSection("connections")}
+                onClick={() => setSettingsSection(id)}
                 type="button"
               >
-                <span className="flex items-center gap-2">
-                  <Server className="size-4" />
-                  {settingsT("connections")}
-                </span>
+                <Icon className="size-4 shrink-0" />
+                {label}
               </button>
-            ) : null}
-            <button
-              className={cn(
-                "w-full rounded-md border border-transparent px-3 py-2 text-left font-medium text-sm outline-none transition-colors focus-visible:border-ring",
-                settingsSection === "chats"
-                  ? "font-semibold text-foreground"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-              onClick={() => setSettingsSection("chats")}
-              type="button"
-            >
-              <span className="flex items-center gap-2">
-                <Archive className="size-4" />
-                {settingsT("archivedChats")}
-              </span>
-            </button>
-          </div>
+            ),
+          )}
           {platform.kind === "web" ? (
-            <div className="mt-auto grid gap-2 px-3 py-2 text-xs">
+            <div className="flex shrink-0 items-center gap-2 px-3 text-xs md:mt-auto md:grid md:py-2">
               <span className="font-medium text-foreground text-sm">
                 {remoteT("deviceTitle")}
               </span>
-              <span className="text-muted-foreground">
+              <span className="max-w-72 text-muted-foreground">
                 {remoteT("deviceDescription", { host: platform.homeLabel })}
               </span>
               <Button
@@ -559,8 +402,8 @@ export const SettingsWorkspace = () => {
           ) : null}
           <div
             className={cn(
-              "px-3 py-2 font-mono text-muted-foreground text-xs",
-              platform.kind === "desktop" && "mt-auto",
+              "shrink-0 px-3 py-2 font-mono text-muted-foreground text-xs",
+              platform.kind === "desktop" && "md:mt-auto",
             )}
           >
             {platform.kind === "desktop" ? (
@@ -571,25 +414,18 @@ export const SettingsWorkspace = () => {
           </div>
         </nav>
 
-        <div className="relative min-h-0 min-w-0 flex-1">
-          {/* Same top fade as the chat transcript, so content scrolling
-              under the header dissolves instead of cutting off. The right
-              inset keeps the scrollbar uncovered. Viewport-fitted sections
-              scroll inside their own panes, so they do not need the fade. */}
-          {settingsSection === "skills" ? null : (
-            <div
-              aria-hidden
-              className="pointer-events-none absolute top-0 right-3 left-0 z-10"
-              style={SETTINGS_CONTENT_TOP_FADE_STYLE}
-            />
-          )}
-          <div className="h-full overflow-y-auto">
+        <div className="@container relative min-h-0 min-w-0 flex-1">
+          <div
+            aria-hidden
+            className="pointer-events-none absolute top-0 right-3 left-0 z-10 h-4 bg-linear-to-b from-surface-50 to-transparent md:h-6 dark:from-surface-900"
+          />
+          <div className="h-full overflow-y-auto" key={settingsSection}>
             <div
               className={cn(
-                "mx-auto w-full max-w-5xl p-3 pt-6",
+                "p-4 md:p-6",
                 settingsSection === "skills"
-                  ? "flex h-full min-h-[32rem] flex-col pb-4"
-                  : "space-y-4 pb-12",
+                  ? "flex h-full min-h-[32rem] flex-col"
+                  : "space-y-4",
               )}
             >
               {localOnly && settingsHostId !== LOCAL_HOST_ID ? (
@@ -603,7 +439,6 @@ export const SettingsWorkspace = () => {
                 <div className="space-y-8">
                   <SettingsGroup label={commonT("general")}>
                     <SettingsControlRow
-                      controlClassName="md:w-[34rem]"
                       description={localeT("description")}
                       label={commonT("language")}
                     >
@@ -616,7 +451,7 @@ export const SettingsWorkspace = () => {
                         }
                         value={settings.locale}
                       >
-                        <SelectTrigger className="w-full md:w-72">
+                        <SelectTrigger className="w-full">
                           <SelectValue>
                             {LOCALE_LABELS[settings.locale]}
                           </SelectValue>
@@ -651,7 +486,7 @@ export const SettingsWorkspace = () => {
                       >
                         <SelectTrigger
                           aria-label={settingsT("shellPath")}
-                          className="w-full md:w-72"
+                          className="w-full"
                         >
                           <SelectValue>
                             {selectedTerminalShell?.label ??
@@ -705,7 +540,6 @@ export const SettingsWorkspace = () => {
                     </SettingsControlRow>
 
                     <SettingsControlRow
-                      controlClassName="md:w-[34rem]"
                       description={themeT("baseColorDescription")}
                       label={themeT("baseColor")}
                     >
@@ -737,11 +571,10 @@ export const SettingsWorkspace = () => {
                     </SettingsControlRow>
 
                     <SettingsControlRow
-                      controlClassName="md:w-[34rem]"
                       description={themeT("accentColorDescription")}
                       label={themeT("accentColor")}
                     >
-                      <div className="grid grid-cols-9 gap-2">
+                      <div className="grid grid-cols-6 gap-2 @min-[22rem]:grid-cols-9">
                         {ACCENT_COLORS.map((color) => {
                           const selected = accentColor === color;
 
@@ -1025,7 +858,7 @@ export const SettingsWorkspace = () => {
 
                   <SettingsGroup>
                     <SettingsControlRow
-                      controlClassName="md:w-[34rem]"
+                      controlClassName="@2xl:w-auto"
                       description={settingsT("archiveInactiveChatsDescription")}
                       label={settingsT("archiveChatsAfterDays")}
                     >
@@ -1084,6 +917,6 @@ export const SettingsWorkspace = () => {
           </div>
         </div>
       </div>
-    </section>
+    </DialogContent>
   );
 };
