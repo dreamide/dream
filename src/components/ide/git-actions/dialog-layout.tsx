@@ -1,8 +1,19 @@
 import { Check } from "lucide-react";
+import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
-import { DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
+import { ActionError } from "../action-error";
 
 export type NextStepOption<Value extends string> = {
   disabled?: boolean;
@@ -134,9 +145,70 @@ export const DialogMetricRow = ({
   </div>
 );
 
-export const ActionError = ({ error }: { error: string | null }) =>
-  error ? (
-    <div className="rounded-md border border-destructive-border bg-destructive-surface-muted px-3 py-2 text-destructive text-sm">
-      {error}
-    </div>
-  ) : null;
+export const removalName = (chunks: ReactNode) => (
+  <span className="break-all font-medium text-foreground">{chunks}</span>
+);
+
+export function GitRemovalDialog({
+  children,
+  title,
+  description,
+  working,
+  worktreeRemoved,
+  canRemove,
+  onClose,
+  onRemove,
+  removeLabel,
+  error,
+}: {
+  children: ReactNode;
+  title: string;
+  description: ReactNode;
+  working: boolean;
+  worktreeRemoved: boolean;
+  canRemove: boolean;
+  onClose: () => void;
+  onRemove: () => void;
+  removeLabel: string;
+  error: string | null;
+}) {
+  const commonT = useTranslations("common");
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open && !working) onClose();
+      }}
+    >
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
+        </DialogHeader>
+        {!worktreeRemoved && children}
+        <ActionError error={error} announce />
+        <DialogFooter>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={working}
+            onClick={onClose}
+          >
+            {worktreeRemoved ? commonT("close") : commonT("cancel")}
+          </Button>
+          {!worktreeRemoved && (
+            <Button
+              disabled={working || !canRemove}
+              onClick={onRemove}
+              type="button"
+              variant="destructive"
+            >
+              {working && <Spinner className="size-4" />}
+              {removeLabel}
+            </Button>
+          )}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

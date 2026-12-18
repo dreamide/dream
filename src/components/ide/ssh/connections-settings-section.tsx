@@ -16,16 +16,6 @@ import {
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -47,6 +37,7 @@ import type {
   RelayMachineInfo,
   SshHostConfig,
 } from "@/types/ide";
+import { ConfirmationDialog } from "../confirmation-dialog";
 import { useIdeStore } from "../ide-store";
 import {
   SettingsGroup,
@@ -375,37 +366,25 @@ export function ConnectionsSettingsSection({
         />
       )}
 
-      <AlertDialog
+      <ConfirmationDialog
         onOpenChange={(open) => {
           if (!open) setPendingRemove(null);
         }}
         open={!!pendingRemove}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {sshT("removeTitle", { name: pendingRemove?.label ?? "" })}
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              {pendingRemove?.routeOnly
-                ? t("removeRouteHint")
-                : sshT("removeDescription")}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{sshT("cancel")}</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => {
-                if (pendingRemove) void run(() => remove(pendingRemove));
-                setPendingRemove(null);
-              }}
-              variant="destructive"
-            >
-              {sshT("remove")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        title={sshT("removeTitle", { name: pendingRemove?.label ?? "" })}
+        description={
+          pendingRemove?.routeOnly
+            ? t("removeRouteHint")
+            : sshT("removeDescription")
+        }
+        cancelLabel={sshT("cancel")}
+        confirmLabel={sshT("remove")}
+        variant="destructive"
+        onConfirm={() => {
+          if (pendingRemove) void run(() => remove(pendingRemove));
+          setPendingRemove(null);
+        }}
+      />
     </div>
   );
 }

@@ -13,7 +13,6 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -25,7 +24,6 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Spinner } from "@/components/ui/spinner";
 import { useProjectGitStatus } from "@/hooks/use-project-git-status";
 import { cn } from "@/lib/utils";
 import type { ProjectConfig } from "@/types/ide";
@@ -33,6 +31,7 @@ import { BranchSwitcher } from "./branch-switcher";
 import { GitFooterActions } from "./git-panel/footer-actions";
 import { OpenInEditorIcon } from "./header/open-in-editor-icon";
 import { useIdeStore } from "./ide-store";
+import { PendingSubmitFooter } from "./pending-submit-footer";
 import { isStandaloneChatProject } from "./project-kind";
 import { ProjectHostLabel } from "./ssh/project-host-label";
 import { useProjectEditorDestinations } from "./use-open-project-folder";
@@ -49,7 +48,6 @@ const CreateWorktreeDialog = ({
   open: boolean;
   project: ProjectConfig;
 }) => {
-  const commonT = useTranslations("common");
   const worktreeT = useTranslations("worktrees");
   const createWorktreeProject = useIdeStore((s) => s.createWorktreeProject);
   const [branchName, setBranchName] = useState("");
@@ -112,26 +110,12 @@ const CreateWorktreeDialog = ({
 
           {error ? <p className="text-destructive text-sm">{error}</p> : null}
 
-          <DialogFooter>
-            <Button
-              disabled={submitting}
-              onClick={() => onOpenChange(false)}
-              type="button"
-              variant="ghost"
-            >
-              {commonT("cancel")}
-            </Button>
-            <Button disabled={!canSubmit} type="submit">
-              {submitting ? (
-                <>
-                  <Spinner className="size-3.5" />
-                  <span>{worktreeT("createWorktree")}</span>
-                </>
-              ) : (
-                worktreeT("createWorktree")
-              )}
-            </Button>
-          </DialogFooter>
+          <PendingSubmitFooter
+            pending={submitting}
+            canSubmit={canSubmit}
+            onCancel={() => onOpenChange(false)}
+            label={worktreeT("createWorktree")}
+          />
         </form>
       </DialogContent>
     </Dialog>

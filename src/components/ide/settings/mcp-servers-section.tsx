@@ -23,7 +23,7 @@ import { useHostChoices } from "../ssh/use-host-choices";
 import { settingsServers } from "../store/host-settings-sync";
 import { McpImportDialog } from "./mcp-import-panel";
 import { McpServerDialog, type McpServerFormTarget } from "./mcp-server-form";
-import { SettingsSectionHeader } from "./settings-shared";
+import { SettingsEmptyState, SettingsSectionHeader } from "./settings-shared";
 
 type McpDialog =
   | { kind: "form"; target: McpServerFormTarget }
@@ -251,11 +251,7 @@ function HostServers({
       </SettingsSectionHeader>
 
       {servers.length === 0 ? (
-        <div className="flex min-h-[200px] items-center justify-center rounded-md border border-dashed">
-          <p className="text-muted-foreground text-sm">
-            {settingsT("mcpNoServers")}
-          </p>
-        </div>
+        <SettingsEmptyState>{settingsT("mcpNoServers")}</SettingsEmptyState>
       ) : (
         <div className="overflow-hidden rounded-md border bg-white dark:bg-surface-950">
           <Table>

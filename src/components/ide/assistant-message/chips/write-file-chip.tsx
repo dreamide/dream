@@ -420,7 +420,12 @@ export const WriteFileChip = ({
     fetchedGitDiffCode !== null && displayDiffCode === fetchedGitDiffCode;
   const canExpand =
     !isApprovalRequested &&
-    (hasError || displayDiffCode !== null || content !== null || hasOutput);
+    (hasError ||
+      displayDiffCode !== null ||
+      content !== null ||
+      hasOutput ||
+      !!projectRelativeFilePath ||
+      !!currentGitDiffError);
   const displayFilename =
     filename === "file" && isRunning ? uiT("writing") : filename;
   const { canOpen: canOpenFile, open: handleOpenFile } = useOpenProjectFile(
@@ -446,7 +451,7 @@ export const WriteFileChip = ({
     getWriteFileStateLabel(parsedDiff, mode, previousContent) ??
     getChangeStateLabel(changeStatus);
   const writeDiffStats = getDiffStats(parsedDiff);
-  const showFileDetails = expanded && !isApprovalRequested;
+  const showFileDetails = expanded && canExpand;
   const shouldLoadGitDiff =
     !isRunning &&
     !diffCode &&
@@ -555,15 +560,13 @@ export const WriteFileChip = ({
         )}
       >
         <ChipButton
-          className={cn(
-            canExpand && "cursor-pointer",
-            (isRunning || isApprovalRequested) && "animate-pulse",
-          )}
+          pending={isRunning || isApprovalRequested}
           hasError={hasError}
-          onClick={() => canExpand && setExpanded(!expanded)}
+          canExpand={canExpand}
+          expanded={expanded}
+          onExpandedChange={setExpanded}
           aria-label={displayFilename}
           tone="violet"
-          type="button"
         >
           <PenLineIcon className="size-3.5 shrink-0" />
           {!isRunning ? (

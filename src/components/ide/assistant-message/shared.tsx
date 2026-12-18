@@ -298,8 +298,6 @@ export const ChipContent = ({
 );
 export const CHIP_DETAIL_HEADER_CLASSES =
   "shrink-0 border-0 bg-transparent px-3 py-2 text-[12px]";
-export const RUN_COMMAND_HEADER_CLASSES =
-  "shrink-0 border-0 bg-transparent px-3 pt-2 pb-1 text-[12px]";
 export const CHIP_ENTER_ANIMATION_CLASS = "animate-[chip-enter_0.3s_ease-out]";
 export const CHIP_BUTTON_BASE_CLASSES =
   "inline-flex items-center gap-1.5 overflow-hidden rounded-full border px-2.5 py-1 text-xs transition-colors";
@@ -311,11 +309,22 @@ export const CHIP_SUBTEXT_CLASSES = "opacity-70";
 export const CHIP_ERROR_SUBTEXT_CLASSES = "text-destructive-muted";
 
 export const ChipButton = ({
+  canExpand,
+  pending,
+  expanded,
+  onExpandedChange,
   className,
   hasError = false,
   tone,
   ...props
-}: ComponentProps<"button"> & {
+}: Omit<
+  ComponentProps<"button">,
+  "aria-expanded" | "disabled" | "onClick" | "type"
+> & {
+  canExpand: boolean;
+  pending: boolean;
+  expanded: boolean;
+  onExpandedChange: (expanded: boolean) => void;
   hasError?: boolean;
   tone?: ChipTone;
 }) => {
@@ -324,10 +333,16 @@ export const ChipButton = ({
     <button
       className={cn(
         CHIP_BUTTON_BASE_CLASSES,
+        canExpand && "cursor-pointer",
         animate && CHIP_ENTER_ANIMATION_CLASS,
+        pending && "animate-pulse",
         tone ? getChipToneClasses(tone, hasError) : undefined,
         className,
       )}
+      aria-expanded={canExpand ? expanded : undefined}
+      disabled={!canExpand}
+      type="button"
+      onClick={() => onExpandedChange(!expanded)}
       {...props}
     />
   );

@@ -13,12 +13,13 @@ import type {
   ProjectGitStatusResponse,
   ReasoningEffort,
 } from "@/types/ide";
+import { ActionError } from "../action-error";
 import {
   type CommitAction,
   useCommitDraft,
   useCommitDraftErrorText,
 } from "./commit-draft";
-import { ActionError, DialogMetricRow, GitDialogHeader } from "./dialog-layout";
+import { DialogMetricRow, GitDialogHeader } from "./dialog-layout";
 import { GitChangesDeltaSummary } from "./summary";
 
 /** Commits a worktree's changes, in a dialog (git-actions/commit-draft.ts). */
@@ -172,7 +173,7 @@ export const CommitDialog = ({
             </div>
           </div>
 
-          <ActionError error={error} />
+          <ActionError announce error={error} />
 
           <div className="flex justify-end gap-2">
             <Button

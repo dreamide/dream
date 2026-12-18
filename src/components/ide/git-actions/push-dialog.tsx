@@ -15,9 +15,10 @@ import type {
   ProjectGitPushPreviewResponse,
   ProjectGitStatusResponse,
 } from "@/types/ide";
+import { ActionError } from "../action-error";
 import { useIdeStore } from "../ide-store";
 import { GitCommitList } from "./commit-list";
-import { ActionError, DialogMetricRow, GitDialogHeader } from "./dialog-layout";
+import { DialogMetricRow, GitDialogHeader } from "./dialog-layout";
 
 export const PushDialog = ({
   branch,
@@ -210,7 +211,7 @@ export const PushDialog = ({
             <div className="text-destructive text-sm">{previewError}</div>
           ) : null}
 
-          <ActionError error={error} />
+          <ActionError announce error={error} />
 
           <div className="flex justify-end">
             <Button

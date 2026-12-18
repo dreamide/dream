@@ -15,16 +15,6 @@ import { useTranslations } from "next-intl";
 import { useCallback, useMemo, useState } from "react";
 import dreamSvg from "@/assets/dream.svg";
 import { settingsForHost } from "@/components/ide/store/host-preferences";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Empty,
@@ -38,6 +28,7 @@ import { SearchInput } from "@/components/ui/search-input";
 import { getClientPlatform } from "@/lib/connections/platform";
 import { getConnectedProviders } from "@/lib/ide-defaults";
 import type { ProjectConfig } from "@/types/ide";
+import { ConfirmationDialog } from "./confirmation-dialog";
 import { ProjectTabIcon } from "./header/project-tab-icon";
 import { useIdeStore } from "./ide-store";
 import { ALL_PROVIDERS } from "./ide-types";
@@ -413,35 +404,21 @@ export const EmptyProjectWorkspace = () => {
           </div>
         ) : null}
       </EmptyContent>
-      <AlertDialog
+      <ConfirmationDialog
         onOpenChange={(open) => {
           if (!open) setPendingRemove(null);
         }}
         open={pendingRemove !== null}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {emptyT("removeRecentTitle", { name: pendingRemove?.name ?? "" })}
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              {emptyT("removeRecentDescription")}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{commonT("cancel")}</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => {
-                if (pendingRemove) forgetClosedProject(pendingRemove.id);
-                setPendingRemove(null);
-              }}
-              variant="destructive"
-            >
-              {emptyT("removeRecent")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        title={emptyT("removeRecentTitle", { name: pendingRemove?.name ?? "" })}
+        description={emptyT("removeRecentDescription")}
+        cancelLabel={commonT("cancel")}
+        confirmLabel={emptyT("removeRecent")}
+        variant="destructive"
+        onConfirm={() => {
+          if (pendingRemove) forgetClosedProject(pendingRemove.id);
+          setPendingRemove(null);
+        }}
+      />
     </Empty>
   );
 };

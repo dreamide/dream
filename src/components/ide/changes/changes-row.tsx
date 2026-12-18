@@ -13,6 +13,7 @@ import type {
   ProjectGitDiffResponse,
   ProjectGitStatusEntry,
 } from "@/types/ide";
+import { ActionError } from "../action-error";
 import {
   DIFF_RENDER_CHANGED_LINE_LIMIT,
   IdeDiffViewer,
@@ -117,9 +118,7 @@ const DeletedImagePreview = ({
   if (error) {
     return (
       <div className="p-4">
-        <div className="rounded-md border border-destructive-border bg-destructive-surface-muted px-3 py-2 text-destructive text-sm">
-          {error}
-        </div>
+        <ActionError error={error} />
       </div>
     );
   }
@@ -179,9 +178,7 @@ const ExpandedDiffBody = ({
   if (diffError) {
     return (
       <div className="px-4 py-4">
-        <div className="rounded-md border border-destructive-border bg-destructive-surface-muted px-3 py-2 text-destructive text-sm">
-          {diffError}
-        </div>
+        <ActionError error={diffError} />
       </div>
     );
   }

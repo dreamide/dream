@@ -358,6 +358,13 @@ network, platform, provider or a person looking at the running app.
 
 ### In-app UI checks
 
+- Check sending browser and diff feedback through a live provider during a
+  disconnect, including draft recovery in the newly created chat. The renderer
+  fixture verified busy state, keyboard handling and reuse of the chat ID.
+  (was UI-04, shared-ui.md)
+- Exercise the branch deletion failure after a real worktree removal in a
+  disposable checkout. The shared dialog displayed only Close in the fixture
+  for that state. (was UI-09, shared-ui.md)
 - Settings > Connections in a desktop window, both themes: the SSH host form,
   Pair a computer's code view, Revoke all with several clients, and the
   version notice. (was DH-11, DH-12, DH-18, DH-19 and DH-21,

@@ -1,5 +1,5 @@
 import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
-import { ChevronsDownUp, ChevronsUpDown, Columns2, Rows3 } from "lucide-react";
+import { ChevronsDownUp, ChevronsUpDown } from "lucide-react";
 import { useTranslations } from "next-intl";
 import {
   memo,
@@ -9,27 +9,19 @@ import {
   useReducer,
   useState,
 } from "react";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useProjectGitStatus } from "@/hooks/use-project-git-status";
 import type { ProjectGitStatusEntry } from "@/types/ide";
+import { ActionError } from "../action-error";
 import { ChangesRow, type DiffViewMode } from "../changes";
 import {
   changesViewReducer,
   EMPTY_CHANGES_VIEW,
   visibleChanges as listVisibleChanges,
 } from "../changes/changes-view";
+import { ConfirmationDialog } from "../confirmation-dialog";
+import { DiffViewModeToggle } from "../diff-view-mode-toggle";
 import { AppShellPlaceholder } from "../ide-helpers";
 import { useIdeStore } from "../ide-store";
 import { gitDiffResourceKey, useProjectResource } from "../project-resources";
@@ -283,33 +275,7 @@ const GitChangesImpl = ({
           </Button>
         ) : null}
 
-        <ToggleGroup
-          aria-label={`${panelsT("unifiedDiff")} / ${panelsT("splitDiff")}`}
-          onValueChange={(groupValue) => {
-            // Pressing the selected item would clear the group; one mode is always chosen.
-            const [value] = groupValue;
-            if (value === "unified" || value === "split") {
-              setDiffViewMode(value);
-            }
-          }}
-          size="sm"
-          value={[diffViewMode]}
-        >
-          <ToggleGroupItem
-            aria-label={panelsT("unifiedDiff")}
-            title={panelsT("unifiedDiff")}
-            value="unified"
-          >
-            <Rows3 />
-          </ToggleGroupItem>
-          <ToggleGroupItem
-            aria-label={panelsT("splitDiff")}
-            title={panelsT("splitDiff")}
-            value="split"
-          >
-            <Columns2 />
-          </ToggleGroupItem>
-        </ToggleGroup>
+        <DiffViewModeToggle mode={diffViewMode} onChange={setDiffViewMode} />
 
         <WordWrapToggle
           onPressedChange={handleWordWrapChange}
@@ -330,11 +296,7 @@ const GitChangesImpl = ({
       ) : null}
 
       <div className="min-h-0 flex-1 overflow-auto px-3 pb-3">
-        {statusError ? (
-          <div className="rounded-md border border-destructive-border bg-destructive-surface-muted px-3 py-2 text-destructive text-sm">
-            {statusError}
-          </div>
-        ) : null}
+        <ActionError error={statusError} />
 
         {!statusError && (!statusLoading || hasStaleGitStatus) && !isRepo ? (
           <AppShellPlaceholder message={panelsT("notGitRepository")} />
@@ -382,33 +344,19 @@ const GitChangesImpl = ({
         ) : null}
       </div>
 
-      <AlertDialog
+      <ConfirmationDialog
         onOpenChange={setConfirmRevertAllOpen}
         open={confirmRevertAllOpen}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {panelsT("revertAllChangesTitle")}
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              {panelsT("revertAllChangesDescription")}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{commonT("cancel")}</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => {
-                setConfirmRevertAllOpen(false);
-                handleRevertAllChanges();
-              }}
-              variant="destructive"
-            >
-              {panelsT("revertAllChanges")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        title={panelsT("revertAllChangesTitle")}
+        description={panelsT("revertAllChangesDescription")}
+        cancelLabel={commonT("cancel")}
+        confirmLabel={panelsT("revertAllChanges")}
+        variant="destructive"
+        onConfirm={() => {
+          setConfirmRevertAllOpen(false);
+          handleRevertAllChanges();
+        }}
+      />
     </div>
   );
 };

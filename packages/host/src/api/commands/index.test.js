@@ -133,7 +133,7 @@ test("Grok's skills are the entries backed by a SKILL.md", () => {
   );
 });
 
-test("Grok's trashed skills are neither skills nor commands", () => {
+test("Grok's hidden/trashed skills are neither skills nor commands", () => {
   const { commands, skills } = splitGrokCommands([
     {
       _meta: { path: "/root/.claude/skills/.trash/1-a/docs/SKILL.md" },
@@ -142,6 +142,12 @@ test("Grok's trashed skills are neither skills nor commands", () => {
     {
       _meta: { path: "C:\\me\\.claude\\skills\\.trash\\1-a\\pdf\\SKILL.md" },
       name: "pdf",
+    },
+    {
+      _meta: {
+        path: "C:\\me\\.claude\\skills\\synced\\acct\\.staging\\32604\\.replaced-32604-abc\\SKILL.md",
+      },
+      name: "android-widget-builder",
     },
     { _meta: { path: "/root/.claude/skills/tdd/SKILL.md" }, name: "tdd" },
   ]);

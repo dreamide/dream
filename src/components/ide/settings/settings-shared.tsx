@@ -8,6 +8,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
+import { Empty, EmptyDescription } from "@/components/ui/empty";
 import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
@@ -221,6 +222,12 @@ export const ProviderModelRow = ({
       />
     ) : null}
   </button>
+);
+
+export const SettingsEmptyState = ({ children }: { children: ReactNode }) => (
+  <Empty className="min-h-[200px] border border-surface-200 p-4 dark:border-surface-800">
+    <EmptyDescription>{children}</EmptyDescription>
+  </Empty>
 );
 
 export const SettingsSectionHeader = ({

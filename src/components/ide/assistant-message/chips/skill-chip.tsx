@@ -2,16 +2,7 @@ import { PackageIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 import type { BundledLanguage } from "shiki";
-import {
-  CodeBlock,
-  CodeBlockActions,
-  CodeBlockCopyButton,
-  CodeBlockFilename,
-  CodeBlockHeader,
-  CodeBlockTitle,
-} from "@/components/ai-elements/code-block";
 import type { ToolPart } from "@/components/ai-elements/tool";
-import { cn } from "@/lib/utils";
 import {
   describeSkill,
   getToolCallSource,
@@ -26,9 +17,9 @@ import {
   ChipButton,
   ChipContent,
   isString,
-  RUN_COMMAND_HEADER_CLASSES,
   type ToolApprovalHandler,
 } from "../shared";
+import { ToolCodePanel } from "../tool-output";
 
 export const SkillChip = ({
   defaultExpanded = false,
@@ -79,14 +70,12 @@ export const SkillChip = ({
       <div className="flex items-center gap-2">
         <ChipButton
           aria-label={ariaLabel}
-          className={cn(
-            canExpand && "cursor-pointer",
-            (isRunning || isApprovalRequested) && "animate-pulse",
-          )}
+          pending={isRunning || isApprovalRequested}
           hasError={hasError}
-          onClick={() => canExpand && setExpanded(!expanded)}
+          canExpand={canExpand}
+          expanded={expanded}
+          onExpandedChange={setExpanded}
           tone="sky"
-          type="button"
         >
           <PackageIcon className="size-3.5 shrink-0" />
           <span
@@ -120,47 +109,28 @@ export const SkillChip = ({
       ) : null}
       {expanded && canExpand ? (
         <ChipContent hasError={hasError} tone="sky">
-          <div className="overflow-hidden rounded-md border bg-background">
-            {args !== null ? (
-              <CodeBlock
-                className="max-h-64 flex flex-col rounded-none border-0 [&>div:last-child]:min-h-0 [&>div:last-child]:flex-1 [&_pre]:text-xs"
-                code={args}
-                language="log"
-                style={{ contentVisibility: "visible" }}
-              >
-                <CodeBlockHeader className={RUN_COMMAND_HEADER_CLASSES}>
-                  <CodeBlockTitle>
-                    <CodeBlockFilename>
-                      {assistantT("parameters")}
-                    </CodeBlockFilename>
-                  </CodeBlockTitle>
-                  <CodeBlockActions>
-                    <CodeBlockCopyButton className="h-7 w-7 [&_svg]:size-3" />
-                  </CodeBlockActions>
-                </CodeBlockHeader>
-              </CodeBlock>
-            ) : null}
-            {args !== null && hasResult ? <div className="border-t" /> : null}
-            {hasResult ? (
-              <CodeBlock
-                className="max-h-96 flex flex-col rounded-none border-0 [&>div:last-child]:min-h-0 [&>div:last-child]:flex-1 [&_pre]:text-xs"
-                code={resultCode}
-                language={resultLanguage}
-                style={{ contentVisibility: "visible" }}
-              >
-                <CodeBlockHeader className={RUN_COMMAND_HEADER_CLASSES}>
-                  <CodeBlockTitle>
-                    <CodeBlockFilename>
-                      {hasError ? assistantT("error") : assistantT("result")}
-                    </CodeBlockFilename>
-                  </CodeBlockTitle>
-                  <CodeBlockActions>
-                    <CodeBlockCopyButton className="h-7 w-7 [&_svg]:size-3" />
-                  </CodeBlockActions>
-                </CodeBlockHeader>
-              </CodeBlock>
-            ) : null}
-          </div>
+          <ToolCodePanel
+            input={
+              args !== null
+                ? {
+                    code: args,
+                    label: assistantT("parameters"),
+                    language: "log",
+                  }
+                : null
+            }
+            output={
+              hasResult
+                ? {
+                    code: resultCode,
+                    label: hasError
+                      ? assistantT("error")
+                      : assistantT("result"),
+                    language: resultLanguage,
+                  }
+                : null
+            }
+          />
         </ChipContent>
       ) : null}
     </div>

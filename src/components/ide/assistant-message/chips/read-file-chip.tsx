@@ -11,7 +11,6 @@ import {
 } from "@/components/ai-elements/code-block";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
 import {
   describeRead,
   getToolCallSource,
@@ -90,15 +89,13 @@ export const ReadFileChip = ({
   return (
     <div className={expanded ? "w-full" : undefined}>
       <ChipButton
-        className={cn(
-          canExpand && "cursor-pointer",
-          isRunning && "animate-pulse",
-        )}
+        pending={isRunning}
         hasError={hasError}
-        onClick={() => canExpand && setExpanded(!expanded)}
+        canExpand={canExpand}
+        expanded={expanded}
+        onExpandedChange={setExpanded}
         aria-label={displayFilename}
         tone="emerald"
-        type="button"
       >
         <EyeIcon className="size-3.5 shrink-0" />
         {!isRunning ? (
@@ -117,7 +114,7 @@ export const ReadFileChip = ({
           </>
         ) : null}
       </ChipButton>
-      {expanded ? (
+      {expanded && canExpand ? (
         <ChipContent hasError={hasError} tone="emerald">
           {hasError ? (
             <pre className="max-h-80 overflow-auto whitespace-pre-wrap rounded-md bg-destructive-surface p-3 text-destructive text-xs">

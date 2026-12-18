@@ -10,14 +10,6 @@ import { useTranslations } from "next-intl";
 import { memo, useEffect, useId, useState } from "react";
 import type { BundledLanguage } from "shiki";
 import {
-  CodeBlock,
-  CodeBlockActions,
-  CodeBlockCopyButton,
-  CodeBlockFilename,
-  CodeBlockHeader,
-  CodeBlockTitle,
-} from "@/components/ai-elements/code-block";
-import {
   Reasoning,
   ReasoningContent,
   ReasoningTrigger,
@@ -45,10 +37,10 @@ import {
   getStringFromPaths,
   isRecord,
   isString,
-  RUN_COMMAND_HEADER_CLASSES,
   StreamingMessageResponse,
   type ToolApprovalHandler,
 } from "./shared";
+import { ToolCodePanel } from "./tool-output";
 
 const getGenericToolOutputCode = (part: ToolLikePart) => {
   const hasError = isString(part.errorText) && part.errorText.length > 0;
@@ -72,39 +64,6 @@ const getGenericToolOutputCode = (part: ToolLikePart) => {
       ? ("log" as BundledLanguage)
       : ("json" as BundledLanguage),
   };
-};
-
-const GenericToolCodeSection = ({
-  code,
-  label,
-  language,
-  maxHeightClassName,
-}: {
-  code: string;
-  label: string;
-  language: BundledLanguage;
-  maxHeightClassName: string;
-}) => {
-  return (
-    <CodeBlock
-      className={cn(
-        maxHeightClassName,
-        "flex flex-col rounded-none border-0 [&>div:last-child]:min-h-0 [&>div:last-child]:flex-1 [&_pre]:text-xs",
-      )}
-      code={code}
-      language={language}
-      style={{ contentVisibility: "visible" }}
-    >
-      <CodeBlockHeader className={RUN_COMMAND_HEADER_CLASSES}>
-        <CodeBlockTitle>
-          <CodeBlockFilename>{label}</CodeBlockFilename>
-        </CodeBlockTitle>
-        <CodeBlockActions>
-          <CodeBlockCopyButton className="h-7 w-7 [&_svg]:size-3" />
-        </CodeBlockActions>
-      </CodeBlockHeader>
-    </CodeBlock>
-  );
 };
 
 type AskUserQuestionOption = {
@@ -591,8 +550,7 @@ const GenericToolChip = ({
     (isCompleted || state === "approval-responded");
   const canExpand =
     canExpandAskUserQuestion ||
-    (!isAskUserQuestion &&
-      (hasParameters || hasOutput || state === "approval-requested"));
+    (!isAskUserQuestion && (hasParameters || hasOutput));
 
   useEffect(() => {
     if (isCompleted && (!isAskUserQuestion || hasAskUserQuestionSummary)) {
@@ -613,14 +571,12 @@ const GenericToolChip = ({
       <div className="flex items-center gap-2">
         <ChipButton
           aria-label={formatToolName(toolName)}
-          className={cn(
-            canExpand && "cursor-pointer",
-            isRunning && "animate-pulse",
-          )}
+          pending={isRunning}
           hasError={hasError}
-          onClick={() => canExpand && setExpanded(!expanded)}
+          canExpand={canExpand}
+          expanded={expanded}
+          onExpandedChange={setExpanded}
           tone={tone}
-          type="button"
         >
           <ToolIcon className="size-3.5 shrink-0" />
           <span className="max-w-56 truncate font-medium">
@@ -659,33 +615,30 @@ const GenericToolChip = ({
         </ActionApproval>
       ) : null}
 
-      {expanded ? (
+      {expanded && canExpand ? (
         <ChipContent hasError={hasError} tone={tone}>
           {hasAskUserQuestionSummary ? (
             <AskUserQuestionSummary items={askUserQuestionSummary} />
-          ) : parametersCode !== null || outputCode !== null ? (
-            <div className="overflow-hidden rounded-md border bg-background">
-              {parametersCode !== null ? (
-                <GenericToolCodeSection
-                  code={parametersCode}
-                  label={assistantT("parameters")}
-                  language="json"
-                  maxHeightClassName="max-h-64"
-                />
-              ) : null}
-              {parametersCode !== null && outputCode !== null ? (
-                <div className="border-t" />
-              ) : null}
-              {outputCode !== null ? (
-                <GenericToolCodeSection
-                  code={outputCode.code}
-                  label={assistantT(outputCode.labelKey)}
-                  language={outputCode.language}
-                  maxHeightClassName="max-h-96"
-                />
-              ) : null}
-            </div>
-          ) : null}
+          ) : (
+            <ToolCodePanel
+              input={
+                parametersCode !== null
+                  ? {
+                      code: parametersCode,
+                      label: assistantT("parameters"),
+                      language: "json",
+                    }
+                  : null
+              }
+              output={
+                outputCode && {
+                  code: outputCode.code,
+                  label: assistantT(outputCode.labelKey),
+                  language: outputCode.language,
+                }
+              }
+            />
+          )}
         </ChipContent>
       ) : null}
     </div>

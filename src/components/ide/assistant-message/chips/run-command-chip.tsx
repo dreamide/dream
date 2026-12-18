@@ -1,16 +1,7 @@
 import { TerminalIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useState } from "react";
-import {
-  CodeBlock,
-  CodeBlockActions,
-  CodeBlockCopyButton,
-  CodeBlockFilename,
-  CodeBlockHeader,
-  CodeBlockTitle,
-} from "@/components/ai-elements/code-block";
 import type { ToolPart } from "@/components/ai-elements/tool";
-import { cn } from "@/lib/utils";
 import {
   describeCommand,
   getToolCallSource,
@@ -26,10 +17,10 @@ import {
   getCommandWithoutShellPrefix,
   isString,
   JsonBlock,
-  RUN_COMMAND_HEADER_CLASSES,
   stripAnsiSequences,
   type ToolApprovalHandler,
 } from "../shared";
+import { ToolCodePanel } from "../tool-output";
 
 export const RunCommandChip = ({
   defaultExpanded = false,
@@ -57,7 +48,8 @@ export const RunCommandChip = ({
   const hasRawOutput = output != null;
   const approvalId = part.approval?.id;
   const canExpand =
-    !isApprovalRequested && (hasError || hasRawOutput || command !== null);
+    !isApprovalRequested &&
+    (hasError || hasRawOutput || !!command || !!commandOutput);
 
   useEffect(() => {
     if (defaultExpanded) {
@@ -78,18 +70,16 @@ export const RunCommandChip = ({
     <div className={expanded || isApprovalRequested ? "w-full" : undefined}>
       <div className="flex items-center gap-2">
         <ChipButton
-          className={cn(
-            canExpand && "cursor-pointer",
-            (isRunning || isApprovalRequested) && "animate-pulse",
-          )}
+          pending={isRunning || isApprovalRequested}
           hasError={hasError}
-          onClick={() => canExpand && setExpanded(!expanded)}
+          canExpand={canExpand}
+          expanded={expanded}
+          onExpandedChange={setExpanded}
           aria-label={
             displayLabel ??
             (isRunning ? assistantT("running") : assistantT("command"))
           }
           tone="lime"
-          type="button"
         >
           <TerminalIcon className="size-3.5 shrink-0" />
           {!isRunning ? (
@@ -139,7 +129,7 @@ export const RunCommandChip = ({
           </span>
         </ActionApproval>
       ) : null}
-      {expanded ? (
+      {expanded && canExpand ? (
         <ChipContent hasError={hasError} tone="lime">
           {hasError ? (
             <pre className="max-h-80 overflow-auto whitespace-pre-wrap rounded-md bg-destructive-surface p-3 text-destructive text-xs">
@@ -147,47 +137,27 @@ export const RunCommandChip = ({
             </pre>
           ) : null}
           {command || commandOutput ? (
-            <div className="overflow-hidden rounded-md border bg-background">
-              {command ? (
-                <CodeBlock
-                  className="rounded-none border-0 [&_pre]:text-xs"
-                  code={displayCommand ?? command}
-                  language="bash"
-                  style={{ contentVisibility: "visible" }}
-                >
-                  <CodeBlockHeader className={RUN_COMMAND_HEADER_CLASSES}>
-                    <CodeBlockTitle>
-                      <CodeBlockFilename>
-                        {assistantT("command")}
-                      </CodeBlockFilename>
-                    </CodeBlockTitle>
-                    <CodeBlockActions>
-                      <CodeBlockCopyButton className="h-7 w-7 [&_svg]:size-3" />
-                    </CodeBlockActions>
-                  </CodeBlockHeader>
-                </CodeBlock>
-              ) : null}
-              {command && commandOutput ? <div className="border-t" /> : null}
-              {commandOutput ? (
-                <CodeBlock
-                  className="max-h-96 flex flex-col rounded-none border-0 [&>div:last-child]:min-h-0 [&>div:last-child]:flex-1 [&_pre]:text-xs"
-                  code={commandOutput}
-                  language="log"
-                  style={{ contentVisibility: "visible" }}
-                >
-                  <CodeBlockHeader className={RUN_COMMAND_HEADER_CLASSES}>
-                    <CodeBlockTitle>
-                      <CodeBlockFilename>
-                        {assistantT("output")}
-                      </CodeBlockFilename>
-                    </CodeBlockTitle>
-                    <CodeBlockActions>
-                      <CodeBlockCopyButton className="h-7 w-7 [&_svg]:size-3" />
-                    </CodeBlockActions>
-                  </CodeBlockHeader>
-                </CodeBlock>
-              ) : null}
-            </div>
+            <ToolCodePanel
+              input={
+                command
+                  ? {
+                      code: displayCommand ?? command,
+                      label: assistantT("command"),
+                      language: "bash",
+                      unbounded: true,
+                    }
+                  : null
+              }
+              output={
+                commandOutput
+                  ? {
+                      code: commandOutput,
+                      label: assistantT("output"),
+                      language: "log",
+                    }
+                  : null
+              }
+            />
           ) : hasRawOutput ? (
             <JsonBlock value={output} />
           ) : null}

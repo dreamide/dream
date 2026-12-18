@@ -22,7 +22,10 @@ import { cn } from "@/lib/utils";
 import type { SavedPrompt } from "@/types/ide";
 import { useIdeStore } from "../ide-store";
 import { isProjectOnHost } from "../project-kind";
-import { SettingsSectionHeader } from "../settings/settings-shared";
+import {
+  SettingsEmptyState,
+  SettingsSectionHeader,
+} from "../settings/settings-shared";
 import { CreateSkillDialog } from "../skills/create-skill-dialog";
 import { SavedPromptDialog } from "./saved-prompt-dialog";
 
@@ -90,9 +93,7 @@ export const SavedPromptsSettingsSection = ({
       </SettingsSectionHeader>
 
       {savedPrompts.length === 0 ? (
-        <div className="flex min-h-[200px] items-center justify-center rounded-lg border border-dashed border-surface-200 p-4 text-center dark:border-surface-800">
-          <p className="text-muted-foreground text-sm">{t("emptyShort")}</p>
-        </div>
+        <SettingsEmptyState>{t("emptyShort")}</SettingsEmptyState>
       ) : (
         <div className="grid min-h-[480px] grid-cols-[minmax(0,24rem)_minmax(0,1fr)] overflow-hidden rounded-lg border border-surface-200 bg-white dark:border-surface-800 dark:bg-surface-950">
           <ul className="min-w-0 space-y-1 border-r p-2">

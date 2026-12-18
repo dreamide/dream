@@ -27,6 +27,7 @@ import type {
   ProjectGitStatusResponse,
   ReasoningEffort,
 } from "@/types/ide";
+import { ActionError } from "../action-error";
 import {
   cachedPullRequestDetails,
   generatePullRequestDetails,
@@ -34,7 +35,6 @@ import {
 import { useIdeStore } from "../ide-store";
 import type { CreatePullRequestAction } from "./branch-actions";
 import {
-  ActionError,
   DialogMetricRow,
   GitDialogHeader,
   NextStepSelector,
@@ -370,7 +370,7 @@ export const CreatePrDialog = ({
             />
           </div>
 
-          <ActionError error={error ?? branchError} />
+          <ActionError announce error={error ?? branchError} />
 
           <div className="flex flex-wrap items-center gap-4">
             <label

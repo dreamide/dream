@@ -27,6 +27,7 @@ import type {
   ProjectGitStatusEntry,
   ProjectWorktreeInfo,
 } from "@/types/ide";
+import { ActionError } from "../action-error";
 import {
   DIFF_RENDER_CHANGED_LINE_LIMIT,
   IdeDiffViewer,
@@ -39,7 +40,7 @@ import {
   branchDeleteBlockedKey,
 } from "./branch-delete-summary";
 import { CommitDialog } from "./commit-dialog";
-import { ActionError, DialogMetricRow, GitDialogHeader } from "./dialog-layout";
+import { DialogMetricRow, GitDialogHeader } from "./dialog-layout";
 import { InfoLine } from "./info-line";
 import { GitChangesDeltaSummary } from "./summary";
 import {
@@ -770,7 +771,7 @@ export const WorktreeActionDialog = ({
                   </ul>
                 </div>
               ) : (
-                <ActionError error={error} />
+                <ActionError announce error={error} />
               )}
             </div>
 

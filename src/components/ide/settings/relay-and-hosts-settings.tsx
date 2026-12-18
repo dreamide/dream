@@ -8,16 +8,6 @@ import {
   useRef,
   useState,
 } from "react";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -33,6 +23,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { desktopErrorMessage, getDesktopApi } from "@/lib/electron";
 import { LOCAL_HOST_ID } from "@/lib/host-routing";
 import type { RelayConfigState, RelayMachineInfo } from "@/types/ide";
+import { ConfirmationDialog } from "../confirmation-dialog";
 import { useIdeStore } from "../ide-store";
 import { ConnectionsSettingsSection } from "../ssh/connections-settings-section";
 import { SettingsGroup } from "./settings-shared";
@@ -301,42 +292,28 @@ export const RelayAndHostsSettings = () => {
         />
       ) : null}
 
-      <AlertDialog
+      <ConfirmationDialog
         onOpenChange={(open) => {
           if (!open) setPendingDelete(null);
         }}
         open={pendingDelete !== null}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {sshT("removeTitle", { name: pendingDelete?.name ?? "" })}
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              {t("removeMachineDescription")}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t("cancel")}</AlertDialogCancel>
-            <AlertDialogAction
-              disabled={busy}
-              onClick={() => {
-                const target = pendingDelete;
-                setPendingDelete(null);
-                if (!target) return;
-                void run(async () => {
-                  await getDesktopApi()?.relayDeleteMachine?.(target.id);
-                  await removeRelayHost(target.id);
-                  await refreshAll();
-                });
-              }}
-              variant="destructive"
-            >
-              {sshT("remove")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        title={sshT("removeTitle", { name: pendingDelete?.name ?? "" })}
+        description={t("removeMachineDescription")}
+        cancelLabel={t("cancel")}
+        confirmLabel={sshT("remove")}
+        disabled={busy}
+        variant="destructive"
+        onConfirm={() => {
+          const target = pendingDelete;
+          setPendingDelete(null);
+          if (!target) return;
+          void run(async () => {
+            await getDesktopApi()?.relayDeleteMachine?.(target.id);
+            await removeRelayHost(target.id);
+            await refreshAll();
+          });
+        }}
+      />
     </>
   );
 };

@@ -24,12 +24,35 @@ const SKIPPED_DIRECTORIES = new Set([
   "assets",
 ]);
 
+const isHiddenSegment = (segment) =>
+  segment.startsWith(".") && segment !== "." && segment !== "..";
+
 /**
- * Whether a CLI-reported path is inside a `.trash` folder: a deleted or
- * replaced skill that the CLI's own scan still finds. Takes either slash style.
+ * Whether a CLI-reported SKILL.md path passes through a hidden directory
+ * inside its `skills` root (such as `.trash`, `.staging`, or `.replaced-*`):
+ * deleted or staging artifacts that a CLI's own scan still finds. Takes either
+ * slash style.
  */
-export const isTrashedSkillPath = (filePath) =>
-  filePath.split(/[\\/]/).includes(".trash");
+export const isHiddenSkillPath = (filePath) => {
+  if (!filePath) {
+    return false;
+  }
+  const segments = filePath.split(/[\\/]/).filter(Boolean);
+  const directories =
+    segments[segments.length - 1]?.toLowerCase() ===
+    SKILL_FILE_NAME.toLowerCase()
+      ? segments.slice(0, -1)
+      : segments;
+  if (directories.includes(".trash") || directories.includes(".staging")) {
+    return true;
+  }
+  for (let i = directories.length - 2; i >= 0; i -= 1) {
+    if (directories[i].toLowerCase() === "skills") {
+      return directories.slice(i + 1).some(isHiddenSegment);
+    }
+  }
+  return false;
+};
 
 export const getHomeDirectory = () =>
   process.env.DREAM_SKILLS_HOME ||

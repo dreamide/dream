@@ -1,7 +1,6 @@
 import { FolderIcon, SearchIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useState } from "react";
-import { cn } from "@/lib/utils";
 import {
   describeList,
   getToolCallSource,
@@ -79,15 +78,13 @@ export const ListFilesChip = ({
   return (
     <div className={expanded ? "w-full" : undefined}>
       <ChipButton
-        className={cn(
-          canExpand && "cursor-pointer",
-          isRunning && "animate-pulse",
-        )}
+        pending={isRunning}
         hasError={hasError}
-        onClick={() => canExpand && setExpanded(!expanded)}
+        canExpand={canExpand}
+        expanded={expanded}
+        onExpandedChange={setExpanded}
         aria-label={displayLabel}
         tone="amber"
-        type="button"
       >
         <Icon className="size-3.5 shrink-0" />
         {!isRunning ? (
@@ -110,7 +107,7 @@ export const ListFilesChip = ({
           </>
         ) : null}
       </ChipButton>
-      {expanded ? (
+      {expanded && canExpand ? (
         <ChipContent hasError={hasError} tone="amber">
           {hasError ? (
             <pre className="max-h-80 overflow-auto whitespace-pre-wrap rounded-md bg-destructive-surface p-3 text-destructive text-xs">

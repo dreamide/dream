@@ -1,14 +1,6 @@
 import { ActivityIcon, CircleStopIcon, ListChecksIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
-import {
-  CodeBlock,
-  CodeBlockActions,
-  CodeBlockCopyButton,
-  CodeBlockFilename,
-  CodeBlockHeader,
-  CodeBlockTitle,
-} from "@/components/ai-elements/code-block";
 import type { ToolPart } from "@/components/ai-elements/tool";
 import { cn } from "@/lib/utils";
 import {
@@ -23,8 +15,8 @@ import {
   ChipButton,
   ChipContent,
   isString,
-  RUN_COMMAND_HEADER_CLASSES,
 } from "../shared";
+import { ToolCodePanel } from "../tool-output";
 
 const ACTIONS = {
   kill: { Icon: CircleStopIcon, labelKey: "stopTask" },
@@ -72,15 +64,13 @@ export const ManageTaskChip = ({
   return (
     <div className={expanded ? "w-full" : undefined}>
       <ChipButton
-        className={cn(
-          canExpand && "cursor-pointer",
-          isRunning && "animate-pulse",
-        )}
+        pending={isRunning}
         hasError={hasError}
-        onClick={() => canExpand && setExpanded(!expanded)}
+        canExpand={canExpand}
+        expanded={expanded}
+        onExpandedChange={setExpanded}
         aria-label={taskId ? `${label} ${taskId}` : label}
         tone="amber"
-        type="button"
       >
         <Icon className="size-3.5 shrink-0" />
         <span className="font-medium">{label}</span>
@@ -104,25 +94,13 @@ export const ManageTaskChip = ({
       </ChipButton>
       {expanded && canExpand ? (
         <ChipContent hasError={hasError} tone="amber">
-          <div className="overflow-hidden rounded-md border bg-background">
-            <CodeBlock
-              className="max-h-96 flex flex-col rounded-none border-0 [&>div:last-child]:min-h-0 [&>div:last-child]:flex-1 [&_pre]:text-xs"
-              code={resultCode}
-              language="log"
-              style={{ contentVisibility: "visible" }}
-            >
-              <CodeBlockHeader className={RUN_COMMAND_HEADER_CLASSES}>
-                <CodeBlockTitle>
-                  <CodeBlockFilename>
-                    {hasError ? assistantT("error") : assistantT("result")}
-                  </CodeBlockFilename>
-                </CodeBlockTitle>
-                <CodeBlockActions>
-                  <CodeBlockCopyButton className="h-7 w-7 [&_svg]:size-3" />
-                </CodeBlockActions>
-              </CodeBlockHeader>
-            </CodeBlock>
-          </div>
+          <ToolCodePanel
+            output={{
+              code: resultCode,
+              label: hasError ? assistantT("error") : assistantT("result"),
+              language: "log",
+            }}
+          />
         </ChipContent>
       ) : null}
     </div>

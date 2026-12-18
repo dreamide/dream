@@ -16,16 +16,6 @@ import {
 import { useTranslations } from "next-intl";
 import { useTheme } from "next-themes";
 import { useEffect, useMemo, useState } from "react";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -60,6 +50,7 @@ import { ACCENT_COLORS, BASE_COLORS, useUiStore } from "@/lib/ui-store";
 import { cn } from "@/lib/utils";
 import type { AccentColor, BaseColor, TerminalShellOption } from "@/types/ide";
 import packageJson from "../../../package.json";
+import { ConfirmationDialog } from "./confirmation-dialog";
 import { MachineSwitcher } from "./header/machine-switcher";
 import { HeaderUpdateButton } from "./header/update-button";
 import { useIdeStore } from "./ide-store";
@@ -747,34 +738,18 @@ export const SettingsWorkspace = () => {
                       </Button>
                     </SettingsSectionHeader>
 
-                    <AlertDialog
+                    <ConfirmationDialog
                       onOpenChange={setConfirmingChatDeletion}
                       open={confirmingChatDeletion}
-                    >
-                      <AlertDialogContent>
-                        <AlertDialogHeader>
-                          <AlertDialogTitle>
-                            {settingsT("deleteChatsTitle", {
-                              count: selectedDeletedChatIds.length,
-                            })}
-                          </AlertDialogTitle>
-                          <AlertDialogDescription>
-                            {settingsT("deleteChatsFilesDescription")}
-                          </AlertDialogDescription>
-                        </AlertDialogHeader>
-                        <AlertDialogFooter>
-                          <AlertDialogCancel>
-                            {commonT("cancel")}
-                          </AlertDialogCancel>
-                          <AlertDialogAction
-                            onClick={deleteSelectedChats}
-                            variant="destructive"
-                          >
-                            {commonT("delete")}
-                          </AlertDialogAction>
-                        </AlertDialogFooter>
-                      </AlertDialogContent>
-                    </AlertDialog>
+                      title={settingsT("deleteChatsTitle", {
+                        count: selectedDeletedChatIds.length,
+                      })}
+                      description={settingsT("deleteChatsFilesDescription")}
+                      cancelLabel={commonT("cancel")}
+                      confirmLabel={commonT("delete")}
+                      onConfirm={deleteSelectedChats}
+                      variant="destructive"
+                    />
 
                     {deletedChats.length === 0 ? (
                       <div className="flex min-h-[280px] items-center justify-center rounded-md border border-surface-200 dark:border-surface-800">

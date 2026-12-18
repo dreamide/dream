@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import { CodeBlock } from "@/components/ai-elements/code-block";
 import { MessageResponse } from "@/components/ai-elements/message";
 import type { ToolPart } from "@/components/ai-elements/tool";
-import { cn } from "@/lib/utils";
 import {
   describeAgent,
   getToolCallSource,
@@ -20,6 +19,7 @@ import {
   isString,
   JsonBlock,
 } from "../shared";
+import { ToolOutputError, ToolOutputSection } from "../tool-output";
 
 export const AgentChip = ({
   defaultExpanded = false,
@@ -54,15 +54,13 @@ export const AgentChip = ({
   return (
     <div className={expanded ? "w-full" : undefined}>
       <ChipButton
-        className={cn(
-          canExpand && "cursor-pointer",
-          isRunning && "animate-pulse",
-        )}
+        pending={isRunning}
         hasError={hasError}
-        onClick={() => canExpand && setExpanded(!expanded)}
+        canExpand={canExpand}
+        expanded={expanded}
+        onExpandedChange={setExpanded}
         aria-label={displayDescription}
         tone="slate"
-        type="button"
       >
         <BotIcon className="size-3.5 shrink-0" />
         <span className="max-w-56 truncate font-medium">
@@ -82,39 +80,28 @@ export const AgentChip = ({
           </span>
         ) : null}
       </ChipButton>
-      {expanded ? (
+      {expanded && canExpand ? (
         <ChipContent hasError={hasError} tone="slate">
           {hasInput ? (
-            <div className="space-y-2 rounded-md bg-surface-50 dark:bg-surface-900 p-3">
-              <h4 className="font-medium text-muted-foreground text-xs uppercase tracking-wide">
-                {assistantT("parameters")}
-              </h4>
+            <ToolOutputSection title={assistantT("parameters")}>
               <div className="rounded-md bg-surface-50 dark:bg-surface-900">
                 <CodeBlock
                   code={JSON.stringify(part.input, null, 2)}
                   language="json"
                 />
               </div>
-            </div>
+            </ToolOutputSection>
           ) : null}
           {hasError ? (
-            <div className="space-y-2 rounded-md bg-destructive-surface-muted p-3">
-              <h4 className="font-medium text-destructive text-xs uppercase tracking-wide">
-                {assistantT("result")}
-              </h4>
-              <pre className="max-h-80 overflow-auto whitespace-pre-wrap text-destructive text-xs">
-                {part.errorText}
-              </pre>
-            </div>
+            <ToolOutputError title={assistantT("result")}>
+              {part.errorText}
+            </ToolOutputError>
           ) : outputText ? (
-            <div className="space-y-2 rounded-md bg-surface-50 dark:bg-surface-900 p-3">
-              <h4 className="font-medium text-muted-foreground text-xs uppercase tracking-wide">
-                {assistantT("result")}
-              </h4>
+            <ToolOutputSection title={assistantT("result")}>
               <div className="rounded-md border bg-background p-3 text-foreground">
                 <MessageResponse>{outputText}</MessageResponse>
               </div>
-            </div>
+            </ToolOutputSection>
           ) : hasRawOutput ? (
             <JsonBlock value={part.output} />
           ) : null}

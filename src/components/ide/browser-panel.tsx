@@ -9,6 +9,7 @@ import {
   ExternalLink,
   Globe,
   HardDrive,
+  type LucideIcon,
   Minus,
   MousePointerClick,
   Plus,
@@ -26,6 +27,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -54,6 +56,38 @@ import { useIdeStore } from "./ide-store";
 import { RightPanelExpandButton } from "./right-panel-expand-button";
 import { RightPanelHeaderIconButton } from "./right-panel-header-icon-button";
 import { type StandardTabItem, StandardTabs } from "./standard-tabs";
+
+function BrowserToolbarButton({
+  label,
+  icon: Icon,
+  disabled,
+  onClick,
+  zoom = false,
+}: {
+  label: string;
+  icon: LucideIcon;
+  disabled?: boolean;
+  onClick: () => void;
+  zoom?: boolean;
+}) {
+  return (
+    <Button
+      type="button"
+      size="icon-xs"
+      variant="ghost"
+      aria-label={label}
+      title={label}
+      disabled={disabled}
+      onClick={onClick}
+      className={cn(
+        "rounded text-muted-foreground focus-visible:inset-ring-2 focus-visible:inset-ring-ring dark:hover:bg-surface-800",
+        zoom && "size-7",
+      )}
+    >
+      <Icon className={zoom ? "size-3.5" : "size-4"} />
+    </Button>
+  );
+}
 
 const EMPTY_BROWSER_TABS: BrowserTabState[] = [];
 const EMPTY_TAB_IDS: string[] = [];
@@ -869,56 +903,28 @@ const BrowserPanelImpl = ({
       </div>
 
       <div className="flex items-center gap-0.5 border-surface-200 border-b bg-surface-50 px-1.5 py-2 dark:border-surface-800 dark:bg-surface-900">
-        <button
-          className={cn(
-            "rounded p-1 transition-colors",
-            activeTab?.canGoBack
-              ? "text-muted-foreground hover:bg-muted hover:text-foreground"
-              : "text-surface-400 dark:text-surface-600",
-          )}
+        <BrowserToolbarButton
+          label={browserT("goBack")}
+          icon={ArrowLeft}
           disabled={!activeTab?.canGoBack}
           onClick={handleGoBack}
-          title={browserT("goBack")}
-          type="button"
-        >
-          <ArrowLeft className="size-4" />
-        </button>
+        />
 
-        <button
-          className={cn(
-            "rounded p-1 transition-colors",
-            activeTab?.canGoForward
-              ? "text-muted-foreground hover:bg-muted hover:text-foreground"
-              : "text-surface-400 dark:text-surface-600",
-          )}
+        <BrowserToolbarButton
+          label={browserT("goForward")}
+          icon={ArrowRight}
           disabled={!activeTab?.canGoForward}
           onClick={handleGoForward}
-          title={browserT("goForward")}
-          type="button"
-        >
-          <ArrowRight className="size-4" />
-        </button>
+        />
 
-        <button
-          className={cn(
-            "rounded p-1 transition-colors",
-            activeTab
-              ? "text-muted-foreground hover:bg-muted hover:text-foreground"
-              : "text-surface-400 dark:text-surface-600",
-          )}
-          disabled={!activeTab}
-          onClick={handleRefresh}
-          title={
+        <BrowserToolbarButton
+          label={
             isBrowserLoading ? browserT("stopLoading") : browserT("refresh")
           }
-          type="button"
-        >
-          {isBrowserLoading ? (
-            <X className="size-4" />
-          ) : (
-            <RotateCw className="size-4" />
-          )}
-        </button>
+          icon={isBrowserLoading ? X : RotateCw}
+          disabled={!activeTab}
+          onClick={handleRefresh}
+        />
 
         <div className="group relative mx-1.5 flex-1">
           <Input
@@ -1030,37 +1036,28 @@ const BrowserPanelImpl = ({
             >
               <span className="min-w-0 flex-1">{browserT("zoom")}</span>
               <div className="flex items-center overflow-hidden rounded-md border border-surface-200 dark:border-surface-800">
-                <button
-                  aria-label={browserT("zoomOut")}
-                  className="flex size-7 items-center justify-center text-muted-foreground hover:bg-muted hover:text-foreground"
+                <BrowserToolbarButton
+                  label={browserT("zoomOut")}
+                  icon={Minus}
+                  zoom
                   onClick={handleZoomOut}
-                  title={browserT("zoomOut")}
-                  type="button"
-                >
-                  <Minus className="size-3.5" />
-                </button>
+                />
                 <div className="min-w-14 border-surface-200 border-x px-2 text-center text-muted-foreground dark:border-surface-800">
                   {browserZoomPercent}
                 </div>
-                <button
-                  aria-label={browserT("zoomIn")}
-                  className="flex size-7 items-center justify-center text-muted-foreground hover:bg-muted hover:text-foreground"
+                <BrowserToolbarButton
+                  label={browserT("zoomIn")}
+                  icon={Plus}
+                  zoom
                   onClick={handleZoomIn}
-                  title={browserT("zoomIn")}
-                  type="button"
-                >
-                  <Plus className="size-3.5" />
-                </button>
+                />
               </div>
-              <button
-                aria-label={browserT("resetZoom")}
-                className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+              <BrowserToolbarButton
+                label={browserT("resetZoom")}
+                icon={RotateCcw}
+                zoom
                 onClick={handleResetZoom}
-                title={browserT("resetZoom")}
-                type="button"
-              >
-                <RotateCcw className="size-3.5" />
-              </button>
+              />
             </div>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={handleClearCookies}>

@@ -1,14 +1,5 @@
 import { useTranslations } from "next-intl";
 import { useState } from "react";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Spinner } from "@/components/ui/spinner";
 import { useBranchDeletePreview } from "@/hooks/use-branch-delete-preview";
 import { getApiErrorMessage } from "@/lib/api-client";
@@ -18,6 +9,7 @@ import {
   branchDeleteBlockedKey,
   confirmedHeadFor,
 } from "./branch-delete-summary";
+import { GitRemovalDialog, removalName } from "./dialog-layout";
 import { InfoLine } from "./info-line";
 
 /**
@@ -43,7 +35,6 @@ export const DeleteBranchDialog = ({
   projectPath: string;
 }) => {
   const branchT = useTranslations("branches");
-  const commonT = useTranslations("common");
   const worktreeT = useTranslations("worktrees");
   const forgetWorktree = useIdeStore((s) => s.forgetWorktree);
   const purgeWorktreeProject = useIdeStore((s) => s.purgeWorktreeProject);
@@ -122,81 +113,42 @@ export const DeleteBranchDialog = ({
   };
 
   return (
-    <Dialog
-      onOpenChange={(open) => {
-        if (!open && !working) {
-          onClose();
-        }
-      }}
-      open
+    <GitRemovalDialog
+      title={branchT("deleteBranch")}
+      description={branchT.rich("deleteBranchDescription", {
+        name: branchName,
+        strong: removalName,
+      })}
+      working={working}
+      worktreeRemoved={worktreeRemoved}
+      canRemove={canDelete}
+      onClose={onClose}
+      onRemove={() => void handleConfirm()}
+      removeLabel={
+        worktreePath
+          ? worktreeT("removeWorktreeAndBranch")
+          : preview && preview.unmergedCount !== 0
+            ? branchT("deleteAnyway")
+            : branchT("deleteBranch")
+      }
+      error={previewError ?? error}
     >
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>{branchT("deleteBranch")}</DialogTitle>
-          <DialogDescription>
-            {branchT.rich("deleteBranchDescription", {
-              name: branchName,
-              strong: (chunks) => (
-                <span className="break-all font-medium text-foreground">
-                  {chunks}
-                </span>
-              ),
-            })}
-          </DialogDescription>
-        </DialogHeader>
-
-        <div className="min-w-0 space-y-3">
-          {loading ? (
-            <Spinner className="size-4 text-muted-foreground" />
-          ) : null}
-          {blockedReason ? (
-            <InfoLine tone="warning">
-              {branchT(branchDeleteBlockedKey(blockedReason))}
-            </InfoLine>
-          ) : null}
-          {worktreePath && !blockedReason && !worktreeRemoved ? (
-            <InfoLine tone="warning">
-              <span className="break-all">
-                {branchT("branchInWorktree", { path: worktreePath })}
-              </span>
-            </InfoLine>
-          ) : null}
-          {preview && !worktreeRemoved ? (
-            <BranchDeleteSummary preview={preview} />
-          ) : null}
-          {previewError || error ? (
-            <p className="min-w-0 whitespace-pre-wrap break-words rounded-md border border-destructive-border bg-destructive-surface px-3 py-2 text-destructive text-sm">
-              {previewError ?? error}
-            </p>
-          ) : null}
-        </div>
-
-        <DialogFooter>
-          <Button
-            disabled={working}
-            onClick={onClose}
-            type="button"
-            variant="outline"
-          >
-            {worktreeRemoved ? commonT("close") : commonT("cancel")}
-          </Button>
-          {worktreeRemoved ? null : (
-            <Button
-              disabled={!canDelete || working}
-              onClick={() => void handleConfirm()}
-              type="button"
-              variant="destructive"
-            >
-              {working ? <Spinner className="size-4" /> : null}
-              {worktreePath
-                ? worktreeT("removeWorktreeAndBranch")
-                : preview && preview.unmergedCount !== 0
-                  ? branchT("deleteAnyway")
-                  : branchT("deleteBranch")}
-            </Button>
-          )}
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+      <div className="min-w-0 space-y-3">
+        {loading ? <Spinner className="size-4 text-muted-foreground" /> : null}
+        {blockedReason ? (
+          <InfoLine tone="warning">
+            {branchT(branchDeleteBlockedKey(blockedReason))}
+          </InfoLine>
+        ) : null}
+        {worktreePath && !blockedReason ? (
+          <InfoLine tone="warning">
+            <span className="break-all">
+              {branchT("branchInWorktree", { path: worktreePath })}
+            </span>
+          </InfoLine>
+        ) : null}
+        {preview ? <BranchDeleteSummary preview={preview} /> : null}
+      </div>
+    </GitRemovalDialog>
   );
 };

@@ -2,14 +2,6 @@ import { WrenchIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 import type { BundledLanguage } from "shiki";
-import {
-  CodeBlock,
-  CodeBlockActions,
-  CodeBlockCopyButton,
-  CodeBlockFilename,
-  CodeBlockHeader,
-  CodeBlockTitle,
-} from "@/components/ai-elements/code-block";
 import type { ToolPart } from "@/components/ai-elements/tool";
 import { cn } from "@/lib/utils";
 import {
@@ -25,8 +17,8 @@ import {
   ChipContent,
   isRecord,
   isString,
-  RUN_COMMAND_HEADER_CLASSES,
 } from "../shared";
+import { ToolCodePanel } from "../tool-output";
 
 export const TaskOutputChip = ({
   defaultExpanded = false,
@@ -70,15 +62,13 @@ export const TaskOutputChip = ({
   return (
     <div className={expanded ? "w-full" : undefined}>
       <ChipButton
-        className={cn(
-          canExpand && "cursor-pointer",
-          isRunning && "animate-pulse",
-        )}
+        pending={isRunning}
         hasError={hasError}
-        onClick={() => canExpand && setExpanded(!expanded)}
+        canExpand={canExpand}
+        expanded={expanded}
+        onExpandedChange={setExpanded}
         aria-label={assistantT("taskOutput")}
         tone="cyan"
-        type="button"
       >
         <WrenchIcon className="size-3.5 shrink-0" />
         {!isRunning ? (
@@ -100,53 +90,30 @@ export const TaskOutputChip = ({
           </>
         ) : null}
       </ChipButton>
-      {expanded ? (
+      {expanded && canExpand ? (
         <ChipContent hasError={hasError} tone="cyan">
-          {parametersCode !== null || resultCode !== null ? (
-            <div className="overflow-hidden rounded-md border bg-background">
-              {parametersCode !== null ? (
-                <CodeBlock
-                  className="max-h-64 flex flex-col rounded-none border-0 [&>div:last-child]:min-h-0 [&>div:last-child]:flex-1 [&_pre]:text-xs"
-                  code={parametersCode}
-                  language="json"
-                  style={{ contentVisibility: "visible" }}
-                >
-                  <CodeBlockHeader className={RUN_COMMAND_HEADER_CLASSES}>
-                    <CodeBlockTitle>
-                      <CodeBlockFilename>
-                        {assistantT("parameters")}
-                      </CodeBlockFilename>
-                    </CodeBlockTitle>
-                    <CodeBlockActions>
-                      <CodeBlockCopyButton className="h-7 w-7 [&_svg]:size-3" />
-                    </CodeBlockActions>
-                  </CodeBlockHeader>
-                </CodeBlock>
-              ) : null}
-              {parametersCode !== null && resultCode !== null ? (
-                <div className="border-t" />
-              ) : null}
-              {resultCode !== null ? (
-                <CodeBlock
-                  className="max-h-96 flex flex-col rounded-none border-0 [&>div:last-child]:min-h-0 [&>div:last-child]:flex-1 [&_pre]:text-xs"
-                  code={resultCode}
-                  language={resultLanguage}
-                  style={{ contentVisibility: "visible" }}
-                >
-                  <CodeBlockHeader className={RUN_COMMAND_HEADER_CLASSES}>
-                    <CodeBlockTitle>
-                      <CodeBlockFilename>
-                        {hasError ? assistantT("error") : assistantT("result")}
-                      </CodeBlockFilename>
-                    </CodeBlockTitle>
-                    <CodeBlockActions>
-                      <CodeBlockCopyButton className="h-7 w-7 [&_svg]:size-3" />
-                    </CodeBlockActions>
-                  </CodeBlockHeader>
-                </CodeBlock>
-              ) : null}
-            </div>
-          ) : null}
+          <ToolCodePanel
+            input={
+              parametersCode !== null
+                ? {
+                    code: parametersCode,
+                    label: assistantT("parameters"),
+                    language: "json",
+                  }
+                : null
+            }
+            output={
+              resultCode !== null
+                ? {
+                    code: resultCode,
+                    label: hasError
+                      ? assistantT("error")
+                      : assistantT("result"),
+                    language: resultLanguage,
+                  }
+                : null
+            }
+          />
         </ChipContent>
       ) : null}
     </div>

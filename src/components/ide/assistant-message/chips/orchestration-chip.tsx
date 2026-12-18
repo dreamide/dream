@@ -99,13 +99,13 @@ export function OrchestrationChip({
     >
       <div className="flex items-center gap-2">
         <ChipButton
-          type="button"
           tone="slate"
           hasError={hasError}
-          aria-expanded={expanded && hasDetails}
-          disabled={!hasDetails}
-          className={cn("max-w-full", running && "animate-pulse")}
-          onClick={() => setExpanded(!expanded)}
+          className="max-w-full"
+          pending={running}
+          canExpand={hasDetails}
+          expanded={expanded}
+          onExpandedChange={setExpanded}
         >
           <Icon className="size-3.5 shrink-0" />
           <span className="shrink-0 font-medium">{label}</span>

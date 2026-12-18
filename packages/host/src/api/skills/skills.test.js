@@ -17,6 +17,7 @@ import { parseOpenCodeDebugSkills } from "./opencode-skills.js";
 import {
   collectProjectAncestors,
   dedupeSkillsByName,
+  isHiddenSkillPath,
   scanCommandRoot,
   scanSkillRoot,
 } from "./scan.js";
@@ -338,8 +339,9 @@ test("parseOpenCodeDebugSkills classifies built-ins, user and project skills", (
   assert.equal(byName.local.source, "opencode");
 });
 
-test("parseOpenCodeDebugSkills skips trashed copies, keeping the live one", () => {
+test("parseOpenCodeDebugSkills skips trashed and staged copies, keeping live ones", () => {
   const live = "/root/.claude/skills/docs/SKILL.md";
+  const syncedLive = "/root/.claude/skills/synced/account-1/pdf/SKILL.md";
   const skills = parseOpenCodeDebugSkills(
     JSON.stringify([
       {
@@ -348,13 +350,63 @@ test("parseOpenCodeDebugSkills skips trashed copies, keeping the live one", () =
       },
       { location: live, name: "docs" },
       { location: "/root/.claude/skills/.trash/1-a/old/SKILL.md", name: "old" },
+      {
+        location:
+          "C:\\Users\\mike\\.claude\\skills\\synced\\acct\\.staging\\32604\\.replaced-32604-abc\\SKILL.md",
+        name: "android-widget-builder",
+      },
+      {
+        location: "/root/.claude/skills/.replaced-123/stale/SKILL.md",
+        name: "stale",
+      },
+      { location: syncedLive, name: "pdf" },
     ]),
     { home: "/root" },
   );
   assert.deepEqual(
     skills.map((skill) => [skill.name, skill.path]),
-    [["docs", live]],
+    [
+      ["docs", live],
+      ["pdf", syncedLive],
+    ],
   );
+});
+
+test("isHiddenSkillPath flags hidden directories under a skills root without rejecting dot-parents", () => {
+  assert.equal(
+    isHiddenSkillPath("/root/.claude/skills/.trash/1-a/docs/SKILL.md"),
+    true,
+  );
+  assert.equal(
+    isHiddenSkillPath(
+      "C:\\Users\\me\\.claude\\skills\\synced\\acct\\.staging\\32604\\.replaced-32604-abc\\SKILL.md",
+    ),
+    true,
+  );
+  assert.equal(
+    isHiddenSkillPath("/root/.claude/skills/.replaced-123/SKILL.md"),
+    true,
+  );
+  assert.equal(
+    isHiddenSkillPath("/root/.claude/skills/.trash/1-a/skills/SKILL.md"),
+    true,
+  );
+  assert.equal(isHiddenSkillPath("/root/.claude/skills/tdd/SKILL.md"), false);
+  assert.equal(
+    isHiddenSkillPath("/home/user/skills/.claude/skills/tdd/SKILL.md"),
+    false,
+  );
+  assert.equal(
+    isHiddenSkillPath("/root/.claude/skills/skills/SKILL.md"),
+    false,
+  );
+  assert.equal(
+    isHiddenSkillPath("/root/.claude/skills/next.js/SKILL.md"),
+    false,
+  );
+  assert.equal(isHiddenSkillPath("C:\\grok\\bundled\\resume\\SKILL.md"), false);
+  assert.equal(isHiddenSkillPath("<built-in>"), false);
+  assert.equal(isHiddenSkillPath(""), false);
 });
 
 test("dedupeSkillsByName keeps the first occurrence case-insensitively", () => {

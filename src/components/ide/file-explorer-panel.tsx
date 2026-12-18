@@ -50,6 +50,7 @@ import {
   getProjectFileRawUrl,
 } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
+import { ActionError } from "./action-error";
 import { isBufferDirty } from "./file-buffers";
 import {
   EMPTY_FILE_EDITOR_SNAPSHOT,
@@ -1155,9 +1156,7 @@ const FileExplorerPanelImpl = ({
               </div>
             ) : fileError ? (
               <div className="p-3">
-                <div className="rounded-md border border-destructive-border bg-destructive-surface-muted px-3 py-2 text-destructive text-sm">
-                  {fileError}
-                </div>
+                <ActionError error={fileError} announce />
               </div>
             ) : fileLoading &&
               (selectedFileIsImage

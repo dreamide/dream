@@ -16,7 +16,6 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -33,6 +32,7 @@ import { cn } from "@/lib/utils";
 import { branchDeleteBlockedKey } from "./git-actions/branch-delete-summary";
 import { DeleteBranchDialog } from "./git-actions/delete-branch-dialog";
 import { useIdeStore } from "./ide-store";
+import { PendingSubmitFooter } from "./pending-submit-footer";
 
 const normalizeBranchName = (value: string) => value.trim();
 
@@ -57,7 +57,6 @@ const BranchSwitcherImpl = ({
   projectPath,
 }: BranchSwitcherProps) => {
   const branchT = useTranslations("branches");
-  const commonT = useTranslations("common");
   const projectHostId = useIdeStore((s) =>
     getProjectHostId(s.projects.find((project) => project.id === projectId)),
   );
@@ -427,26 +426,12 @@ const BranchSwitcherImpl = ({
               <div className="text-destructive text-sm">{error}</div>
             ) : null}
 
-            <DialogFooter>
-              <Button
-                disabled={switching}
-                onClick={() => setCreateBranchOpen(false)}
-                type="button"
-                variant="ghost"
-              >
-                {commonT("cancel")}
-              </Button>
-              <Button disabled={!canSubmitCreateBranch} type="submit">
-                {switching ? (
-                  <>
-                    <Spinner className="size-3.5" />
-                    <span>{branchT("createAndCheckoutBranch")}</span>
-                  </>
-                ) : (
-                  branchT("createAndCheckoutBranch")
-                )}
-              </Button>
-            </DialogFooter>
+            <PendingSubmitFooter
+              pending={switching}
+              canSubmit={canSubmitCreateBranch}
+              onCancel={() => setCreateBranchOpen(false)}
+              label={branchT("createAndCheckoutBranch")}
+            />
           </form>
         </DialogContent>
       </Dialog>

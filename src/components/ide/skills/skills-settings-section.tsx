@@ -13,7 +13,10 @@ import { cn } from "@/lib/utils";
 import type { AiProvider, ProviderSkill } from "@/types/ide";
 import { useProviderSkills } from "../chat/use-provider-skills";
 import { PROVIDER_PRESENTATION, ProviderIcon } from "../provider-presentation";
-import { SettingsSectionHeader } from "../settings/settings-shared";
+import {
+  SettingsEmptyState,
+  SettingsSectionHeader,
+} from "../settings/settings-shared";
 import { useOpenLocalPath } from "../ssh/use-open-local-path";
 import { ClaudeSkillLinksPanel } from "./claude-skill-links-panel";
 import { CreateSkillDialog } from "./create-skill-dialog";
@@ -265,11 +268,9 @@ export const SkillsSettingsSection = ({ hostId }: { hostId: string }) => {
       ) : null}
 
       {skills.length === 0 ? (
-        <div className="flex min-h-[200px] flex-1 items-center justify-center rounded-lg border border-dashed border-surface-200 p-4 text-center dark:border-surface-800">
-          <p className="text-muted-foreground text-sm">
-            {isLoading ? t("loading") : t("empty")}
-          </p>
-        </div>
+        <SettingsEmptyState>
+          {isLoading ? t("loading") : t("empty")}
+        </SettingsEmptyState>
       ) : (
         <div className="flex min-h-0 flex-1 overflow-hidden rounded-lg border border-surface-200 bg-white dark:border-surface-800 dark:bg-surface-950">
           {/* Independent list and detail panes fit the remaining viewport height

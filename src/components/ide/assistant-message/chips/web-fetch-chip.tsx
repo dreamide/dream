@@ -4,7 +4,6 @@ import { useEffect, useMemo, useState } from "react";
 import { CodeBlock } from "@/components/ai-elements/code-block";
 import { MessageResponse } from "@/components/ai-elements/message";
 import type { ToolPart } from "@/components/ai-elements/tool";
-import { cn } from "@/lib/utils";
 import {
   describeWebFetch,
   getToolCallSource,
@@ -21,6 +20,7 @@ import {
   JsonBlock,
   type ToolApprovalHandler,
 } from "../shared";
+import { ToolOutputError, ToolOutputSection } from "../tool-output";
 
 const getDisplayUrl = (url: string | null) => {
   if (!url) {
@@ -78,8 +78,7 @@ export const WebFetchChip = ({
   const outputLength = formatTextLength(outputText);
   const hasRawOutput = part.output != null;
   const approvalId = part.approval?.id;
-  const canExpand =
-    isApprovalRequested || hasError || hasRawOutput || isRecord(part.input);
+  const canExpand = hasError || hasRawOutput || isRecord(part.input);
 
   useEffect(() => {
     if (defaultExpanded) {
@@ -92,14 +91,12 @@ export const WebFetchChip = ({
       <div className="flex items-center gap-2">
         <ChipButton
           aria-label={label ? `${fallbackLabel} ${label}` : fallbackLabel}
-          className={cn(
-            canExpand && "cursor-pointer",
-            (isRunning || isApprovalRequested) && "animate-pulse",
-          )}
+          pending={isRunning || isApprovalRequested}
           hasError={hasError}
-          onClick={() => canExpand && setExpanded(!expanded)}
+          canExpand={canExpand}
+          expanded={expanded}
+          onExpandedChange={setExpanded}
           tone="indigo"
-          type="button"
         >
           <GlobeIcon className="size-3.5 shrink-0" />
           {label ? (
@@ -134,13 +131,10 @@ export const WebFetchChip = ({
           </span>
         </ActionApproval>
       ) : null}
-      {expanded ? (
+      {expanded && canExpand ? (
         <ChipContent hasError={hasError} tone="indigo">
           {isRecord(part.input) ? (
-            <div className="space-y-2 rounded-md bg-surface-50 dark:bg-surface-900 p-3">
-              <h4 className="font-medium text-muted-foreground text-xs uppercase tracking-wide">
-                {assistantT("parameters")}
-              </h4>
+            <ToolOutputSection title={assistantT("parameters")}>
               <div className="rounded-md bg-surface-50 dark:bg-surface-900">
                 <CodeBlock
                   code={JSON.stringify(part.input, null, 2)}
@@ -150,26 +144,18 @@ export const WebFetchChip = ({
               {prompt ? (
                 <p className="text-muted-foreground text-xs">{prompt}</p>
               ) : null}
-            </div>
+            </ToolOutputSection>
           ) : null}
           {hasError ? (
-            <div className="space-y-2 rounded-md bg-destructive-surface-muted p-3">
-              <h4 className="font-medium text-destructive text-xs uppercase tracking-wide">
-                {assistantT("error")}
-              </h4>
-              <pre className="max-h-80 overflow-auto whitespace-pre-wrap text-destructive text-xs">
-                {part.errorText}
-              </pre>
-            </div>
+            <ToolOutputError title={assistantT("error")}>
+              {part.errorText}
+            </ToolOutputError>
           ) : outputText ? (
-            <div className="space-y-2 rounded-md bg-surface-50 dark:bg-surface-900 p-3">
-              <h4 className="font-medium text-muted-foreground text-xs uppercase tracking-wide">
-                {assistantT("result")}
-              </h4>
+            <ToolOutputSection title={assistantT("result")}>
               <div className="max-h-96 overflow-auto rounded-md border bg-background p-3 text-foreground">
                 <MessageResponse>{outputText}</MessageResponse>
               </div>
-            </div>
+            </ToolOutputSection>
           ) : hasRawOutput ? (
             <JsonBlock value={part.output} />
           ) : null}

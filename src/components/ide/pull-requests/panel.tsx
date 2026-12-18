@@ -7,14 +7,12 @@ import {
   ChevronsUpDown,
   CircleX,
   Clock3,
-  Columns2,
   ExternalLink,
   File,
   GitBranch,
   GitMerge,
   type LucideIcon,
   Pencil,
-  Rows3,
 } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import {
@@ -41,13 +39,13 @@ import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { Messages } from "@/i18n/messages";
 import { type ProjectScope, projectScope } from "@/lib/project-resource-cache";
 import { cn } from "@/lib/utils";
 import type { ProjectConfig, ProjectGitStatusEntry } from "@/types/ide";
 import type { DiffViewMode } from "../changes";
 import { FileChangeHeader } from "../changes/file-change-header";
+import { DiffViewModeToggle } from "../diff-view-mode-toggle";
 import { IdeDiffViewer } from "../diff-viewer";
 import { GitPanelHeaderActions } from "../git-panel/header-actions";
 import { AppShellPlaceholder } from "../ide-helpers";
@@ -859,33 +857,7 @@ function Files(props: SectionProps) {
         <span className="min-w-0 flex-1 text-sm font-medium">
           {t("common.files")}
         </span>
-        <ToggleGroup
-          aria-label={`${panelsT("unifiedDiff")} / ${panelsT("splitDiff")}`}
-          onValueChange={(groupValue) => {
-            // Pressing the selected item would clear the group; one mode is always chosen.
-            const [value] = groupValue;
-            if (value === "unified" || value === "split") {
-              setMode(value);
-            }
-          }}
-          size="sm"
-          value={[mode]}
-        >
-          <ToggleGroupItem
-            aria-label={panelsT("unifiedDiff")}
-            title={panelsT("unifiedDiff")}
-            value="unified"
-          >
-            <Rows3 />
-          </ToggleGroupItem>
-          <ToggleGroupItem
-            aria-label={panelsT("splitDiff")}
-            title={panelsT("splitDiff")}
-            value="split"
-          >
-            <Columns2 />
-          </ToggleGroupItem>
-        </ToggleGroup>
+        <DiffViewModeToggle mode={mode} onChange={setMode} />
         <Button
           aria-label={expandTitle}
           title={expandTitle}

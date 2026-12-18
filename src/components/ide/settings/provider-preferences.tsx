@@ -1,15 +1,5 @@
 import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useState } from "react";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { LOCAL_HOST_ID } from "@/lib/host-routing";
 import {
@@ -18,6 +8,7 @@ import {
 } from "@/lib/ide-defaults";
 import type { AiProvider, AppSettings } from "@/types/ide";
 import { PermissionSelector } from "../chat/permission-selector";
+import { ConfirmationDialog } from "../confirmation-dialog";
 import { useIdeStore } from "../ide-store";
 import { ALL_PROVIDERS } from "../ide-types";
 import {
@@ -111,22 +102,15 @@ export function ProviderPreferences({
           </Button>
         </div>
       )}
-      <AlertDialog open={confirmReset} onOpenChange={setConfirmReset}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{settingsT("inheritDefaults")}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {settingsT("inheritConfirm", { home: homeLabel })}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{commonT("cancel")}</AlertDialogCancel>
-            <AlertDialogAction onClick={() => void update(hostId, "inherit")}>
-              {settingsT("inheritDefaults")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmationDialog
+        open={confirmReset}
+        onOpenChange={setConfirmReset}
+        title={settingsT("inheritDefaults")}
+        description={settingsT("inheritConfirm", { home: homeLabel })}
+        cancelLabel={commonT("cancel")}
+        confirmLabel={settingsT("inheritDefaults")}
+        onConfirm={() => void update(hostId, "inherit")}
+      />
       <div
         inert={remote?.saving}
         aria-busy={remote?.saving}

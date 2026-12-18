@@ -3,7 +3,6 @@ import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 import { CodeBlock } from "@/components/ai-elements/code-block";
 import type { ToolPart } from "@/components/ai-elements/tool";
-import { cn } from "@/lib/utils";
 import {
   describeMcp,
   getToolName,
@@ -21,6 +20,7 @@ import {
   JsonBlock,
   type ToolApprovalHandler,
 } from "../shared";
+import { ToolOutputError, ToolOutputSection } from "../tool-output";
 
 export const McpToolChip = ({
   defaultExpanded = false,
@@ -45,8 +45,7 @@ export const McpToolChip = ({
   const isApprovalRequested = state === "approval-requested";
   const hasRawOutput = part.output != null;
   const approvalId = part.approval?.id;
-  const canExpand =
-    isApprovalRequested || hasError || hasRawOutput || isRecord(part.input);
+  const canExpand = hasError || hasRawOutput || isRecord(part.input);
 
   useEffect(() => {
     if (defaultExpanded) {
@@ -59,14 +58,12 @@ export const McpToolChip = ({
       <div className="flex items-center gap-2">
         <ChipButton
           aria-label={label}
-          className={cn(
-            canExpand && "cursor-pointer",
-            (isRunning || isApprovalRequested) && "animate-pulse",
-          )}
+          pending={isRunning || isApprovalRequested}
           hasError={hasError}
-          onClick={() => canExpand && setExpanded(!expanded)}
+          canExpand={canExpand}
+          expanded={expanded}
+          onExpandedChange={setExpanded}
           tone="teal"
-          type="button"
         >
           <NetworkIcon className="size-3.5 shrink-0" />
           {mcpInfo ? (
@@ -94,35 +91,24 @@ export const McpToolChip = ({
           <span>{assistantT("allowTool", { tool: label })}</span>
         </ActionApproval>
       ) : null}
-      {expanded ? (
+      {expanded && canExpand ? (
         <ChipContent hasError={hasError} tone="teal">
           {isRecord(part.input) ? (
-            <div className="space-y-2 rounded-md bg-surface-50 dark:bg-surface-900 p-3">
-              <h4 className="font-medium text-muted-foreground text-xs uppercase tracking-wide">
-                {assistantT("parameters")}
-              </h4>
+            <ToolOutputSection title={assistantT("parameters")}>
               <div className="rounded-md bg-surface-50 dark:bg-surface-900">
                 <CodeBlock
                   code={JSON.stringify(part.input, null, 2)}
                   language="json"
                 />
               </div>
-            </div>
+            </ToolOutputSection>
           ) : null}
           {hasError ? (
-            <div className="space-y-2 rounded-md bg-destructive-surface-muted p-3">
-              <h4 className="font-medium text-destructive text-xs uppercase tracking-wide">
-                {assistantT("error")}
-              </h4>
-              <pre className="max-h-80 overflow-auto whitespace-pre-wrap text-destructive text-xs">
-                {part.errorText}
-              </pre>
-            </div>
+            <ToolOutputError title={assistantT("error")}>
+              {part.errorText}
+            </ToolOutputError>
           ) : hasRawOutput ? (
-            <div className="space-y-2 rounded-md bg-surface-50 dark:bg-surface-900 p-3">
-              <h4 className="font-medium text-muted-foreground text-xs uppercase tracking-wide">
-                {assistantT("result")}
-              </h4>
+            <ToolOutputSection title={assistantT("result")}>
               {isString(part.output) ? (
                 <pre className="max-h-96 overflow-auto whitespace-pre-wrap rounded-md border bg-background p-3 text-foreground text-xs">
                   {part.output}
@@ -130,7 +116,7 @@ export const McpToolChip = ({
               ) : (
                 <JsonBlock value={part.output} />
               )}
-            </div>
+            </ToolOutputSection>
           ) : null}
         </ChipContent>
       ) : null}
