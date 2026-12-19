@@ -95,7 +95,7 @@ export const SavedPromptsSettingsSection = ({
       {savedPrompts.length === 0 ? (
         <SettingsEmptyState>{t("emptyShort")}</SettingsEmptyState>
       ) : (
-        <div className="grid min-h-[480px] grid-cols-[minmax(0,24rem)_minmax(0,1fr)] overflow-hidden rounded-lg border border-surface-200 bg-white dark:border-surface-800 dark:bg-surface-950">
+        <div className="grid min-h-[480px] grid-cols-[clamp(12rem,40%,18rem)_minmax(0,1fr)] overflow-hidden rounded-lg border border-surface-200 bg-white dark:border-surface-800 dark:bg-surface-950">
           <ul className="min-w-0 space-y-1 border-r p-2">
             {savedPrompts.map((savedPrompt, index) => {
               const isSelected = savedPrompt.id === selectedPrompt?.id;

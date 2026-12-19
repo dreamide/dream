@@ -441,13 +441,15 @@ function HostRouteMenu({
           const routeOnly = routes.length > 1;
           return (
             <DropdownMenuGroup key={route.id}>
-              <DropdownMenuLabel className="truncate" title={title}>
-                {title}
-              </DropdownMenuLabel>
+              {route.kind !== "ssh" && (
+                <DropdownMenuLabel className="truncate" title={title}>
+                  {title}
+                </DropdownMenuLabel>
+              )}
               {ssh && (
                 <DropdownMenuItem onClick={() => onEditSsh(ssh)}>
                   <Pencil />
-                  {sshT("editHost")}
+                  {commonT("edit")}
                 </DropdownMenuItem>
               )}
               <DropdownMenuItem

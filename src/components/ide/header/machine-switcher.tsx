@@ -1,12 +1,5 @@
 import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
-import {
-  Check,
-  ChevronDown,
-  Laptop,
-  Lock,
-  Server,
-  Settings2,
-} from "lucide-react";
+import { Check, Laptop, Lock, Server, Settings2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useMemo } from "react";
 import { Button } from "@/components/ui/button";
@@ -242,9 +235,11 @@ export const MachineSwitcher = ({
             color={ACTIVITY_COLOR[backgroundActivity]}
           />
         ) : null}
-        <ChevronDown className="size-3 shrink-0 text-muted-foreground" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align={selection ? "end" : "start"} className="w-60">
+      <DropdownMenuContent
+        align={selection ? "end" : "start"}
+        className="w-auto min-w-44 max-w-60"
+      >
         <DropdownMenuGroup>
           <DropdownMenuLabel>{t("hosts")}</DropdownMenuLabel>
           {machines.map((machine) => {
@@ -252,8 +247,9 @@ export const MachineSwitcher = ({
             const selected = machine.id === activeMachine.id;
             return (
               <DropdownMenuItem
-                className="flex items-center gap-2.5 py-2"
+                aria-description={machine.statusText}
                 key={machine.id}
+                title={`${machine.label} · ${machine.statusText}`}
                 onClick={() => {
                   if (platform.webMode === "relay") {
                     webRelay.selectMachine(machine.id);
@@ -270,14 +266,7 @@ export const MachineSwitcher = ({
                     pulse={machine.dotPulse}
                   />
                 </span>
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="truncate font-medium text-sm">
-                    {machine.label}
-                  </span>
-                  <span className="truncate text-muted-foreground text-xs">
-                    {machine.statusText}
-                  </span>
-                </span>
+                <span className="min-w-0 flex-1 truncate">{machine.label}</span>
                 {machine.activity && !selected ? (
                   <StatusDot
                     className="size-2 shrink-0"
