@@ -8,10 +8,23 @@ import {
 const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
 
 export class AcpConnection {
-  constructor(child, label = "Agent") {
+  constructor(
+    child,
+    label = "Agent",
+    {
+      defaultTimeoutMs = DEFAULT_REQUEST_TIMEOUT_MS,
+      formatSpawnError,
+      onClose,
+      onActivity,
+    } = {},
+  ) {
     this.label = label;
     this.child = child;
+    this.defaultTimeoutMs = defaultTimeoutMs;
+    this.onClose = onClose ?? null;
+    this.onActivity = onActivity ?? null;
     this.closed = false;
+    this.stopping = false;
     this.nextId = 1;
     this.pending = new Map();
     this.stderr = "";
@@ -20,31 +33,53 @@ export class AcpConnection {
     this.reader = readline.createInterface({ input: child.stdout });
 
     this.reader.on("line", (line) => this.handleLine(line));
-    child.stderr.on("data", (chunk) => {
+    child.stderr?.on("data", (chunk) => {
       this.stderr = `${this.stderr}${chunk.toString()}`.slice(
         -MAX_AGENT_CLI_STDERR_CHARS,
       );
     });
-    child.on("error", (error) => this.failPending(error));
+    child.stdin?.on("error", (error) => this.handleClosed(error));
+    child.on("error", (error) => {
+      const formatted = formatSpawnError
+        ? new Error(formatSpawnError(error))
+        : error;
+      this.handleClosed(formatted);
+    });
     child.on("close", (code) => {
-      this.closed = true;
-      this.reader.close();
       const detail = this.stderr.trim();
-      this.failPending(
-        new Error(
-          detail ||
-            (code === 0
-              ? `${this.label} ACP connection closed.`
-              : formatAgentCliExitMessage(this.label, code)),
-        ),
+      this.handleClosed(
+        this.stopping
+          ? null
+          : new Error(
+              detail ||
+                (code === 0
+                  ? `${this.label} ACP connection closed.`
+                  : formatAgentCliExitMessage(this.label, code)),
+            ),
       );
     });
   }
 
+  get pendingCount() {
+    return this.pending.size;
+  }
+
+  handleClosed(error) {
+    if (this.closed) return;
+    this.closed = true;
+    this.reader.close();
+    const closeError =
+      error ?? new Error(`${this.label} ACP connection closed.`);
+    this.failPending(closeError);
+    this.onClose?.(closeError);
+  }
+
   handleLine(line) {
+    const trimmed = line.trim();
+    if (!trimmed) return;
     let message;
     try {
-      message = JSON.parse(line);
+      message = JSON.parse(trimmed);
     } catch {
       return;
     }
@@ -53,7 +88,7 @@ export class AcpConnection {
       const pending = this.pending.get(message.id);
       if (!pending) return;
       this.pending.delete(message.id);
-      clearTimeout(pending.timer);
+      if (pending.timer !== null) clearTimeout(pending.timer);
       if (message.error) {
         pending.reject(
           new Error(
@@ -65,6 +100,7 @@ export class AcpConnection {
       } else {
         pending.resolve(message.result ?? {});
       }
+      this.onActivity?.();
       return;
     }
 
@@ -86,11 +122,9 @@ export class AcpConnection {
         );
       }
       const result = await this.onRequest(message.method, message.params ?? {});
-      this.write({ jsonrpc: "2.0", id: message.id, result: result ?? {} });
+      this.write({ id: message.id, jsonrpc: "2.0", result: result ?? {} });
     } catch (error) {
       this.write({
-        jsonrpc: "2.0",
-        id: message.id,
         error: {
           code: -32603,
           message:
@@ -98,30 +132,49 @@ export class AcpConnection {
               ? error.message
               : `${this.label} ACP request failed.`,
         },
+        id: message.id,
+        jsonrpc: "2.0",
       });
     }
   }
 
   write(message) {
-    if (this.closed || !this.child.stdin.writable) return;
+    if (this.closed || !this.child.stdin?.writable) return false;
     this.child.stdin.write(`${JSON.stringify(message)}\n`);
+    return true;
   }
 
-  request(method, params, timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS) {
+  /**
+   * Sends a JSON-RPC request. Pass `timeoutMs: null` (or `0`) for long-lived
+   * requests such as `session/prompt` that wait on background tasks.
+   */
+  request(method, params, timeoutMs = this.defaultTimeoutMs) {
     if (this.closed) {
       return Promise.reject(
         new Error(`${this.label} ACP connection is closed.`),
       );
     }
 
+    this.onActivity?.();
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.pending.delete(id);
-        reject(new Error(`${this.label} ACP ${method} request timed out.`));
-      }, timeoutMs);
+      const timer =
+        typeof timeoutMs === "number" && timeoutMs > 0
+          ? setTimeout(() => {
+              this.pending.delete(id);
+              reject(
+                new Error(`${this.label} ACP ${method} request timed out.`),
+              );
+              this.onActivity?.();
+            }, timeoutMs)
+          : null;
       this.pending.set(id, { reject, resolve, timer });
-      this.write({ jsonrpc: "2.0", id, method, params });
+      if (!this.write({ id, jsonrpc: "2.0", method, params })) {
+        this.pending.delete(id);
+        if (timer !== null) clearTimeout(timer);
+        reject(new Error(`${this.label} ACP server is not running.`));
+        this.onActivity?.();
+      }
     });
   }
 
@@ -131,20 +184,19 @@ export class AcpConnection {
 
   failPending(error) {
     for (const pending of this.pending.values()) {
-      clearTimeout(pending.timer);
+      if (pending.timer !== null) clearTimeout(pending.timer);
       pending.reject(error);
     }
     this.pending.clear();
   }
 
-  close() {
-    if (this.closed) return;
-    this.closed = true;
-    this.reader.close();
-    this.failPending(new Error(`${this.label} ACP connection closed.`));
+  async close() {
+    if (this.closed || this.stopping) return;
+    this.stopping = true;
     // Kill the whole tree: on Windows a CLI launched through a .cmd shim runs
     // as cmd.exe -> powershell -> node, and killing cmd.exe alone would leave
     // the agent running.
-    void stopChildProcess(this.child);
+    await stopChildProcess(this.child);
+    this.handleClosed(null);
   }
 }

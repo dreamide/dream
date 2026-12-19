@@ -1,18 +1,15 @@
-// The Antigravity (`agy`) translator over a shared persistent `agy acp`
-// process (antigravity-acp-client.js).
-//
-// Using the shared ACP server instead of spawning one-shot `agy -p` runs per
-// turn avoids server restarts between consecutive turns, eliminates
-// stream-json head-of-line blocking during active background tasks/timers,
-// streams mid-turn prose, thoughts, tool calls and reactive wakeup turns in
-// real time, and supports clean `session/cancel` without losing streamed work.
+// The Antigravity (`agy`) Provider adapter over `acp-stream.js` and the
+// shared persistent `agy acp` process (`antigravity-acp-client.js`).
 
 import { randomUUID } from "node:crypto";
-import path from "node:path";
 import { getToolKindForName } from "@dream/protocol/tool-call.js";
 import { resolveAntigravityEffort } from "../providers/antigravity-cli.js";
-import { choosePermissionOption } from "./acp-stream.js";
-import { streamAgentTurn } from "./agent-turn.js";
+import {
+  createAcpSessionBridge,
+  flattenAcpContent,
+  isWorkspaceEditPath,
+  streamAcpResponse,
+} from "./acp-stream.js";
 import { getAntigravityAcpClient } from "./antigravity-acp-client.js";
 import {
   ANTIGRAVITY_QUESTION_TOOL,
@@ -20,11 +17,7 @@ import {
   readAntigravityQuestionResponse,
 } from "./antigravity-questions.js";
 import { getMessageFileParts } from "./attachment-content.js";
-import {
-  boundForContextWindow,
-  buildTurnPrompt,
-  getLatestUserMessage,
-} from "./turn-prompt.js";
+import { getLatestUserMessage } from "./turn-prompt.js";
 
 // Antigravity CLI hard-truncates USER_INPUT from the tail at 192,000 UTF-8
 // bytes (including its `<USER_REQUEST>\n` wrapper), which silently drops the
@@ -50,7 +43,6 @@ const ANTIGRAVITY_PROMPT_FORM = {
 // settles cleanly, closes open parts, and lets the host persist all streamed
 // text, tool calls, and `remoteConversationId`.
 const CANCEL_GRACE_MS = 600;
-
 const IMAGE_DATA_URL_PATTERN = /^data:(image\/[a-z0-9.+-]+);base64,(.+)$/i;
 
 const isRecord = (value) =>
@@ -58,9 +50,7 @@ const isRecord = (value) =>
 
 const getFirstString = (...values) => {
   for (const value of values) {
-    if (typeof value === "string" && value.trim()) {
-      return value;
-    }
+    if (typeof value === "string" && value.trim()) return value;
   }
   return null;
 };
@@ -82,9 +72,7 @@ export const normalizeAntigravityToolName = (rawName, kind) => {
     typeof rawName === "string"
       ? rawName.replace(/^default_api:/, "").trim()
       : "";
-  if (cleaned) {
-    return cleaned;
-  }
+  if (cleaned) return cleaned;
   const normalizedKind = String(kind ?? "").toLowerCase();
   if (normalizedKind === "execute") return "run_command";
   if (normalizedKind === "read") return "read_file";
@@ -118,9 +106,7 @@ export const normalizeAntigravityToolInput = (toolName, toolCall) => {
 
   if (params.DirectoryPath !== undefined && !normalized.directory) {
     normalized.directory = params.DirectoryPath;
-    if (!normalized.path) {
-      normalized.path = params.DirectoryPath;
-    }
+    if (!normalized.path) normalized.path = params.DirectoryPath;
   }
   if (params.Target !== undefined && normalized.old_string === undefined) {
     normalized.old_string = params.Target;
@@ -164,40 +150,14 @@ export const normalizeAntigravityToolInput = (toolName, toolCall) => {
 
 export const extractAntigravityToolOutput = (toolCall, toolName) => {
   const rawOutput = toolCall?.rawOutput;
-  if (typeof rawOutput === "string") {
-    return rawOutput;
-  }
+  if (typeof rawOutput === "string") return rawOutput;
   if (isRecord(rawOutput)) {
-    if (typeof rawOutput.output === "string") {
-      return rawOutput.output;
-    }
-    if (typeof rawOutput.text === "string") {
-      return rawOutput.text;
-    }
+    if (typeof rawOutput.output === "string") return rawOutput.output;
+    if (typeof rawOutput.text === "string") return rawOutput.text;
   }
-  if (Array.isArray(toolCall?.content)) {
-    const parts = toolCall.content.flatMap((entry) => {
-      if (entry?.type === "content" && entry.content?.type === "text") {
-        return [entry.content.text];
-      }
-      if (entry?.type === "diff") {
-        return [
-          {
-            newText: entry.newText,
-            oldText: entry.oldText ?? null,
-            path: entry.path,
-            type: "diff",
-          },
-        ];
-      }
-      return [];
-    });
-    if (parts.length === 1) return parts[0];
-    if (parts.length > 1) return parts;
-  }
-  if (rawOutput !== undefined) {
-    return rawOutput;
-  }
+  const flattened = flattenAcpContent(toolCall?.content);
+  if (flattened !== null) return flattened;
+  if (rawOutput !== undefined) return rawOutput;
   if (toolName === "schedule") {
     const input = toolCall?.input ?? toolCall?.rawInput ?? toolCall?.args;
     if (isRecord(input) && typeof input.DurationSeconds === "number") {
@@ -210,9 +170,7 @@ export const extractAntigravityToolOutput = (toolCall, toolName) => {
 
 const extractAntigravityToolError = (toolCall, toolName) => {
   const rawOutput = toolCall?.rawOutput;
-  if (typeof rawOutput === "string" && rawOutput.trim()) {
-    return rawOutput;
-  }
+  if (typeof rawOutput === "string" && rawOutput.trim()) return rawOutput;
   if (isRecord(rawOutput)) {
     const detail = getFirstString(
       rawOutput.error?.message,
@@ -220,9 +178,7 @@ const extractAntigravityToolError = (toolCall, toolName) => {
       rawOutput.message,
       rawOutput.output,
     );
-    if (detail) {
-      return detail;
-    }
+    if (detail) return detail;
   }
   if (Array.isArray(toolCall?.content)) {
     const text = toolCall.content
@@ -230,9 +186,7 @@ const extractAntigravityToolError = (toolCall, toolName) => {
       .map((entry) => entry.content.text)
       .join("\n")
       .trim();
-    if (text) {
-      return text;
-    }
+    if (text) return text;
   }
   if (toolCall?.status === "cancelled") {
     return `${toolCall?.title || toolName} was cancelled.`;
@@ -241,14 +195,10 @@ const extractAntigravityToolError = (toolCall, toolName) => {
 };
 
 export const normalizeAntigravityAcpUsage = (usage) => {
-  if (!isRecord(usage)) {
-    return null;
-  }
+  if (!isRecord(usage)) return null;
   const inputTokens = toFiniteNumber(usage.inputTokens);
   const outputTokens = toFiniteNumber(usage.outputTokens);
-  if (inputTokens === undefined && outputTokens === undefined) {
-    return null;
-  }
+  if (inputTokens === undefined && outputTokens === undefined) return null;
   return {
     cacheReadTokens: toFiniteNumber(usage.cachedReadTokens) ?? 0,
     inputTokens: inputTokens ?? 0,
@@ -261,52 +211,17 @@ export const normalizeAntigravityAcpUsage = (usage) => {
 // STATUS_DLL_INIT_FAILED (-1073741502) on Windows. Keep `full-access` in
 // `default` mode and auto-approve every `session/request_permission` in the
 // bridge instead.
-const mapPermissionModeToAcpMode = (permissionMode) => {
-  if (permissionMode === "auto-accept-edits") {
-    return "accept-edits";
-  }
-  return "default";
-};
-
-const isWorkspaceEdit = (toolCall, projectPath) => {
-  if (getToolKindForName(toolCall.toolName) !== "write") {
-    return false;
-  }
-  const paths = [
-    ...(toolCall.locations ?? []).map((location) => location?.path),
-    toolCall.input?.path,
-    toolCall.input?.filePath,
-  ].filter((value) => typeof value === "string" && value.length > 0);
-  return (
-    paths.length > 0 &&
-    paths.every((filePath) => {
-      const relative = path.relative(
-        projectPath,
-        path.resolve(projectPath, filePath),
-      );
-      return (
-        relative !== ".." &&
-        !relative.startsWith(`..${path.sep}`) &&
-        !path.isAbsolute(relative)
-      );
-    })
-  );
-};
+const mapPermissionModeToAcpMode = (permissionMode) =>
+  permissionMode === "auto-accept-edits" ? "accept-edits" : "default";
 
 const extractLatestUserImageBlocks = (messages) => {
   const latestUserMessage = getLatestUserMessage(messages);
-  if (!latestUserMessage) {
-    return [];
-  }
+  if (!latestUserMessage) return [];
   const blocks = [];
   for (const part of getMessageFileParts(latestUserMessage)) {
-    if (typeof part.url !== "string") {
-      continue;
-    }
+    if (typeof part.url !== "string") continue;
     const match = IMAGE_DATA_URL_PATTERN.exec(part.url);
-    if (!match) {
-      continue;
-    }
+    if (!match) continue;
     blocks.push({
       data: match[2],
       mimeType: match[1].toLowerCase(),
@@ -316,9 +231,180 @@ const extractLatestUserImageBlocks = (messages) => {
   return blocks;
 };
 
+const handleAntigravityElicitation = async ({ params, signal, turn }) => {
+  if (signal?.aborted) return { action: "cancel" };
+  const questions = parseAntigravityQuestions(params);
+  if (!questions.length) return { action: "decline" };
+
+  const toolCallId =
+    params.toolCallId && !turn.hasStartedTool(params.toolCallId)
+      ? params.toolCallId
+      : randomUUID();
+  const response = await turn.approval({
+    input: { questions },
+    signal,
+    title: params.message,
+    toolCallId,
+    toolName: ANTIGRAVITY_QUESTION_TOOL,
+  });
+  if (signal?.aborted || !response.approved) {
+    turn.toolOutput(toolCallId, null);
+    return { action: "cancel" };
+  }
+
+  const result = readAntigravityQuestionResponse(questions, response.reason);
+  if (!result) {
+    turn.toolError(toolCallId, "Invalid question response.");
+    return { action: "decline" };
+  }
+  turn.toolOutput(toolCallId, { answers: result.answers });
+  return { action: "accept", content: result.content };
+};
+
+export const antigravityAcpAdapter = {
+  buildPromptBlocks: ({ messages, prompt }) => [
+    { text: prompt, type: "text" },
+    ...extractLatestUserImageBlocks(messages),
+  ],
+  cancelGraceMs: CANCEL_GRACE_MS,
+  configureSession: async (
+    client,
+    { model, permissionMode, reasoningEffort, sessionId, sessionState },
+  ) => {
+    const targetModeId = mapPermissionModeToAcpMode(permissionMode);
+    if (sessionState?.modes?.currentModeId !== targetModeId) {
+      await client.request("session/set_mode", {
+        modeId: targetModeId,
+        sessionId,
+      });
+    }
+    const trimmedModel = typeof model === "string" ? model.trim() : "";
+    if (trimmedModel && sessionState?.models?.currentModelId !== trimmedModel) {
+      await client.request("session/set_model", {
+        modelId: trimmedModel,
+        sessionId,
+      });
+    }
+    const effectiveEffort = resolveAntigravityEffort(model, reasoningEffort);
+    if (effectiveEffort) {
+      await client.request("session/set_config_option", {
+        configId: "thought_level",
+        sessionId,
+        value: effectiveEffort,
+      });
+    }
+  },
+  defaultToolTitle: (toolCall) => toolCall.toolName,
+  errorToolStatuses: ["failed", "error", "cancelled"],
+  extractToolError: extractAntigravityToolError,
+  extractToolOutput: extractAntigravityToolOutput,
+  getContextWindow: (_init, model) => resolveAntigravityContextWindow(model),
+  getToolName: (toolCall) =>
+    normalizeAntigravityToolName(toolCall?.name, toolCall?.kind),
+  getUsage: (promptResult) => normalizeAntigravityAcpUsage(promptResult?.usage),
+  isWorkspaceEdit: (toolCall, projectPath) =>
+    getToolKindForName(toolCall.toolName) === "write" &&
+    isWorkspaceEditPath(toolCall, projectPath),
+  label: "Antigravity",
+  normalizeToolInput: normalizeAntigravityToolInput,
+  onRequest: ({ method, params, signal, turn }) => {
+    if (method === "elicitation/create") {
+      return handleAntigravityElicitation({ params, signal, turn });
+    }
+    return Promise.reject(
+      new Error(`Unsupported Antigravity ACP request: ${method}`),
+    );
+  },
+  onToolUpdate: (turn, toolCall) => {
+    if (
+      toolCall.toolName === "update_steps" ||
+      getToolKindForName(toolCall.toolName) === "todo"
+    ) {
+      turn.todosFromTool({ input: toolCall.input, name: toolCall.toolName });
+    }
+  },
+  promptForm: ANTIGRAVITY_PROMPT_FORM,
+  promptTimeoutMs: null,
+  provider: "antigravity",
+  reportSessionBeforeConfigure: true,
+  shouldEmitTool: (_toolCall, toolName) =>
+    toolName !== ANTIGRAVITY_QUESTION_TOOL,
+  acquireSession: async ({
+    life,
+    preparedAttachments,
+    projectPath,
+    resumeSessionId,
+  }) => {
+    const client = await getAntigravityAcpClient();
+    if (life.aborted) return null;
+
+    const additionalDirectories = preparedAttachments?.directory
+      ? [preparedAttachments.directory]
+      : [];
+
+    let sessionId = null;
+    let resumed = false;
+    let freshReason = null;
+    let sessionState = null;
+
+    if (resumeSessionId) {
+      if (
+        client.hasSession(resumeSessionId) &&
+        additionalDirectories.length === 0
+      ) {
+        sessionId = resumeSessionId;
+        resumed = true;
+      } else {
+        try {
+          sessionState = await client.request("session/resume", {
+            cwd: projectPath,
+            mcpServers: [],
+            sessionId: resumeSessionId,
+            ...(additionalDirectories.length > 0
+              ? { additionalDirectories }
+              : {}),
+          });
+          if (life.aborted) return null;
+          sessionId = sessionState?.sessionId || resumeSessionId;
+          resumed = true;
+          client.markKnownSession(sessionId);
+        } catch (error) {
+          sessionId = null;
+          freshReason = `Antigravity could not resume the saved session: ${
+            error instanceof Error ? error.message : String(error)
+          }`;
+        }
+      }
+    }
+
+    if (!sessionId) {
+      sessionState = await client.request("session/new", {
+        cwd: projectPath,
+        mcpServers: [],
+        ...(additionalDirectories.length > 0 ? { additionalDirectories } : {}),
+      });
+      if (life.aborted) return null;
+      sessionId = sessionState?.sessionId;
+      if (!sessionId) {
+        throw new Error("Antigravity did not return a session id.");
+      }
+      client.markKnownSession(sessionId);
+    }
+
+    return {
+      connection: client,
+      freshReason,
+      initializeResult: client.getInitializeResult(),
+      resumed,
+      sessionId,
+      sessionState,
+    };
+  },
+};
+
 /**
- * Translates Antigravity ACP `session/update` notifications and permission
- * requests onto an Agent turn. Exported for unit testing.
+ * Translates Antigravity ACP `session/update` notifications, permission
+ * requests, and elicitations onto an Agent turn.
  */
 export const createAntigravitySessionBridge = ({
   approvalSignal,
@@ -326,424 +412,26 @@ export const createAntigravitySessionBridge = ({
   projectPath,
   turn,
 }) => {
-  const toolCalls = new Map();
-  let contextWindow;
-
-  const ensureToolStarted = (toolCall) => {
-    const toolCallId = toolCall?.toolCallId;
-    if (!toolCallId) {
-      return null;
-    }
-    const previous = toolCalls.get(toolCallId) ?? {};
-    const merged = { ...previous, ...toolCall };
-    toolCalls.set(toolCallId, merged);
-
-    const toolName = normalizeAntigravityToolName(merged.name, merged.kind);
-    const input = normalizeAntigravityToolInput(toolName, merged);
-    merged.toolName = toolName;
-    merged.input = input;
-
-    // The elicitation request supplies the renderable input and answer IDs.
-    if (!previous.started && toolName !== ANTIGRAVITY_QUESTION_TOOL) {
-      turn.toolStart({
-        input,
-        title: merged.title || toolName,
-        toolCallId,
-        toolName,
-      });
-      merged.started = true;
-    }
-    if (
-      toolName === "update_steps" ||
-      getToolKindForName(toolName) === "todo"
-    ) {
-      turn.todosFromTool({ input, name: toolName });
-    }
-    return merged;
-  };
-
-  const handleToolUpdate = (toolCall) => {
-    const merged = ensureToolStarted(toolCall);
-    if (!merged?.toolCallId || merged.toolName === ANTIGRAVITY_QUESTION_TOOL) {
-      return;
-    }
-    const status = String(merged.status ?? "").toLowerCase();
-    if (status === "failed" || status === "error" || status === "cancelled") {
-      turn.toolError(
-        merged.toolCallId,
-        extractAntigravityToolError(merged, merged.toolName),
-      );
-      return;
-    }
-    if (status === "completed") {
-      turn.toolOutput(
-        merged.toolCallId,
-        extractAntigravityToolOutput(merged, merged.toolName),
-      );
-    }
-  };
-
-  const handleUpdate = (params) => {
-    const update = params?.update;
-    if (!isRecord(update)) {
-      return;
-    }
-    if (update.sessionUpdate === "agent_message_chunk") {
-      const text = update.content?.text;
-      if (typeof text === "string" && text.length > 0) {
-        turn.text(text);
-      }
-      return;
-    }
-    if (update.sessionUpdate === "agent_thought_chunk") {
-      const thought = update.content?.text;
-      if (typeof thought === "string" && thought.length > 0) {
-        turn.reasoning(thought);
-      }
-      return;
-    }
-    if (update.sessionUpdate === "plan") {
-      turn.todos(update.entries);
-      return;
-    }
-    if (update.sessionUpdate === "usage_update") {
-      const size = toFiniteNumber(update.size);
-      if (size && size > 0) {
-        contextWindow = size;
-      }
-      return;
-    }
-    if (
-      update.sessionUpdate === "tool_call" ||
-      update.sessionUpdate === "tool_call_update"
-    ) {
-      handleToolUpdate(update);
-    }
-  };
-
-  const handlePermissionRequest = async (params) => {
-    if (approvalSignal?.aborted) {
-      return { outcome: { outcome: "cancelled" } };
-    }
-    const toolCall = ensureToolStarted(params?.toolCall ?? {});
-    const toolCallId = toolCall?.toolCallId;
-    if (!toolCallId) {
-      return { outcome: { outcome: "cancelled" } };
-    }
-
-    const options = Array.isArray(params?.options) ? params.options : [];
-    const autoApprove =
-      permissionMode === "full-access" ||
-      (permissionMode === "auto-accept-edits" &&
-        isWorkspaceEdit(toolCall, projectPath));
-
-    if (autoApprove) {
-      const optionId = choosePermissionOption(options, true, "once");
-      return optionId
-        ? { outcome: { optionId, outcome: "selected" } }
-        : { outcome: { outcome: "cancelled" } };
-    }
-
-    const response = await turn.approval({
-      input: toolCall.input,
-      request: {
-        input: toolCall.input,
-        options,
-        toolName: toolCall.toolName,
-      },
-      signal: approvalSignal,
-      title: toolCall.title || toolCall.toolName,
-      toolCallId,
-      toolName: toolCall.toolName,
-    });
-
-    if (approvalSignal?.aborted) {
-      return { outcome: { outcome: "cancelled" } };
-    }
-    const optionId = choosePermissionOption(
-      options,
-      response.approved,
-      response.scope,
-    );
-    return optionId
-      ? { outcome: { optionId, outcome: "selected" } }
-      : { outcome: { outcome: "cancelled" } };
-  };
-
-  const handleElicitation = async (params) => {
-    if (approvalSignal?.aborted) {
-      return { action: "cancel" };
-    }
-    const questions = parseAntigravityQuestions(params);
-    if (!questions.length) {
-      return { action: "decline" };
-    }
-
-    const toolCallId =
-      params.toolCallId && !turn.hasStartedTool(params.toolCallId)
-        ? params.toolCallId
-        : randomUUID();
-    const response = await turn.approval({
-      input: { questions },
-      signal: approvalSignal,
-      title: params.message,
-      toolCallId,
-      toolName: ANTIGRAVITY_QUESTION_TOOL,
-    });
-    if (approvalSignal?.aborted || !response.approved) {
-      turn.toolOutput(toolCallId, null);
-      return { action: "cancel" };
-    }
-
-    const result = readAntigravityQuestionResponse(questions, response.reason);
-    if (!result) {
-      turn.toolError(toolCallId, "Invalid question response.");
-      return { action: "decline" };
-    }
-    turn.toolOutput(toolCallId, { answers: result.answers });
-    return { action: "accept", content: result.content };
-  };
-
-  return {
-    getContextWindow: () => contextWindow,
-    handleElicitation,
-    handlePermissionRequest,
-    handleUpdate,
-  };
-};
-
-export const streamAntigravityResponse = async (options) => {
-  const {
-    abortSignal,
-    messages = [],
-    model,
-    modelSpeed,
-    permissionMode = "ask",
+  const bridge = createAcpSessionBridge({
+    adapter: antigravityAcpAdapter,
+    approvalSignal,
+    permissionMode,
     projectPath,
-    projectReferencesPrompt,
-    reasoningEffort,
-    resumeSessionId = null,
-    sessionHandoff = null,
-    responseMessageMetadata,
-    skillSlashCommand,
-  } = options;
-
-  return streamAgentTurn({
-    abortSignal,
-    label: "Antigravity",
-    messages,
-    model,
-    modelSpeed,
-    projectPath,
-    provider: "antigravity",
-    responseMessageMetadata,
-    prepareAttachments: true,
-    execute: async (turn, life, preparedAttachments) => {
-      const approvalController = new AbortController();
-      let client = null;
-      let sessionId = null;
-      let unregisterSession = null;
-      let resolveCancelGrace = null;
-      let cancelGraceTimer = null;
-
-      life.defer(() => {
-        if (cancelGraceTimer !== null) {
-          clearTimeout(cancelGraceTimer);
-          cancelGraceTimer = null;
-        }
-        unregisterSession?.();
-        unregisterSession = null;
-        approvalController.abort();
-      });
-
-      life.onAbort(() => {
-        approvalController.abort();
-        if (client && sessionId && !client.isClosed()) {
-          client.notify("session/cancel", { sessionId });
-        }
-        if (cancelGraceTimer === null) {
-          cancelGraceTimer = setTimeout(() => {
-            cancelGraceTimer = null;
-            resolveCancelGrace?.();
-          }, CANCEL_GRACE_MS);
-          cancelGraceTimer.unref?.();
-        }
-      });
-
-      if (life.aborted) {
-        return;
-      }
-
-      client = await getAntigravityAcpClient();
-      if (life.aborted) {
-        return;
-      }
-
-      const additionalDirectories = preparedAttachments?.directory
-        ? [preparedAttachments.directory]
-        : [];
-
-      let resumed = false;
-      let freshReason = null;
-      let sessionState = null;
-
-      if (resumeSessionId) {
-        if (
-          client.hasSession(resumeSessionId) &&
-          additionalDirectories.length === 0
-        ) {
-          sessionId = resumeSessionId;
-          resumed = true;
-        } else {
-          try {
-            sessionState = await client.request("session/resume", {
-              cwd: projectPath,
-              mcpServers: [],
-              sessionId: resumeSessionId,
-              ...(additionalDirectories.length > 0
-                ? { additionalDirectories }
-                : {}),
-            });
-            if (life.aborted) {
-              return;
-            }
-            sessionId = sessionState?.sessionId || resumeSessionId;
-            resumed = true;
-            client.markKnownSession(sessionId);
-          } catch (error) {
-            sessionId = null;
-            freshReason = `Antigravity could not resume the saved session: ${
-              error instanceof Error ? error.message : String(error)
-            }`;
-          }
-        }
-      }
-
-      if (!sessionId) {
-        sessionState = await client.request("session/new", {
-          cwd: projectPath,
-          mcpServers: [],
-          ...(additionalDirectories.length > 0
-            ? { additionalDirectories }
-            : {}),
-        });
-        if (life.aborted) {
-          return;
-        }
-        sessionId = sessionState?.sessionId;
-        if (!sessionId) {
-          throw new Error("Antigravity did not return a session id.");
-        }
-        client.markKnownSession(sessionId);
-      }
-
-      // Report the session immediately so Dream records `remoteConversationId`
-      // even if the user stops the turn mid-stream.
-      turn.session(sessionId, {
-        reason: freshReason,
-        resumed,
-      });
-
-      const targetModeId = mapPermissionModeToAcpMode(permissionMode);
-      if (sessionState?.modes?.currentModeId !== targetModeId) {
-        await client.request("session/set_mode", {
-          modeId: targetModeId,
-          sessionId,
-        });
-        if (life.aborted) {
-          return;
-        }
-      }
-
-      const trimmedModel = typeof model === "string" ? model.trim() : "";
-      if (
-        trimmedModel &&
-        sessionState?.models?.currentModelId !== trimmedModel
-      ) {
-        await client.request("session/set_model", {
-          modelId: trimmedModel,
-          sessionId,
-        });
-        if (life.aborted) {
-          return;
-        }
-      }
-
-      const effectiveEffort = resolveAntigravityEffort(model, reasoningEffort);
-      if (effectiveEffort) {
-        await client.request("session/set_config_option", {
-          configId: "thought_level",
-          sessionId,
-          value: effectiveEffort,
-        });
-        if (life.aborted) {
-          return;
-        }
-      }
-
-      const finalPrompt = buildTurnPrompt({
-        currentTurnAttachments: preparedAttachments?.promptText ?? null,
-        form: {
-          ...ANTIGRAVITY_PROMPT_FORM,
-          bound: boundForContextWindow(
-            resolveAntigravityContextWindow(model),
-            ANTIGRAVITY_RECONSTRUCTED_PROMPT_BOUND,
-          ),
-        },
-        messages,
-        projectPath,
-        projectReferencesPrompt,
-        resumed,
-        sessionHandoff,
-        skillSlashCommand,
-      });
-
-      const promptBlocks = [
-        { text: finalPrompt, type: "text" },
-        ...extractLatestUserImageBlocks(messages),
-      ];
-
-      if (life.aborted) {
-        return;
-      }
-
-      const bridge = createAntigravitySessionBridge({
-        approvalSignal: approvalController.signal,
-        permissionMode,
-        projectPath,
-        turn,
-      });
-
-      unregisterSession = client.registerSession(sessionId, {
-        onElicitation: bridge.handleElicitation,
-        onPermissionRequest: bridge.handlePermissionRequest,
-        onUpdate: bridge.handleUpdate,
-      });
-
-      const cancelGracePromise = new Promise((resolve) => {
-        resolveCancelGrace = () => resolve({ stopReason: "cancelled" });
-      });
-
-      const promptPromise = client.request(
-        "session/prompt",
-        { prompt: promptBlocks, sessionId },
-        null,
-      );
-      // Avoid unhandled rejection if cancel grace resolves before a late error.
-      promptPromise.catch(() => {});
-
-      const promptResult = await Promise.race([
-        promptPromise,
-        cancelGracePromise,
-      ]);
-
-      const usage = normalizeAntigravityAcpUsage(promptResult?.usage);
-      if (usage) {
-        turn.usage(
-          usage,
-          bridge.getContextWindow() ?? resolveAntigravityContextWindow(model),
-        );
-      }
-    },
+    turn,
   });
+  return {
+    getContextWindow: bridge.getContextWindow,
+    handleElicitation: (params) =>
+      handleAntigravityElicitation({ params, signal: approvalSignal, turn }),
+    handlePermissionRequest: bridge.handlePermissionRequest,
+    handleUpdate: bridge.handleUpdate,
+  };
 };
+
+export const streamAntigravityResponse = (options) =>
+  streamAcpResponse({
+    ...options,
+    adapter: antigravityAcpAdapter,
+    messages: options.messages ?? [],
+    permissionMode: options.permissionMode ?? "ask",
+  });

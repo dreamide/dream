@@ -1,22 +1,13 @@
-// Shared persistent `agy acp` JSON-RPC process for the Dream host.
+// Shared persistent `agy acp` multiplexed client over `AcpConnection`.
 //
 // Antigravity's one-shot `--output-format stream-json` CLI boots a fresh
-// language server per turn (injecting server-restart notices into every
-// resumed conversation) and head-of-line blocks stdout whenever a background
-// tool (`schedule`, backgrounded `run_command`, subagents) is active.
-//
-// Running a single shared `agy acp` process per host solves both: sessions
-// stay warm across consecutive turns with no server restarts, concurrent chats
-// multiplex by `sessionId`, and `session/update` streams text, thoughts, tool
-// updates, permissions, and reactive wakeups live without head-of-line blocks.
+// language server per turn and head-of-line blocks stdout whenever a
+// background tool is active. Multiplexing sessions over one persistent
+// `AcpConnection` keeps sessions warm across turns and streams concurrent
+// chats live by `sessionId`.
 
 import { spawn } from "node:child_process";
-import readline from "node:readline";
-import { stopChildProcess } from "../../process-tree.js";
-import {
-  formatAgentCliExitMessage,
-  MAX_AGENT_CLI_STDERR_CHARS,
-} from "../providers/agent-cli-run.js";
+import { AcpConnection } from "../providers/acp-connection.js";
 import {
   getAntigravityCliSpawnErrorMessage,
   resolveAntigravityCliLaunch,
@@ -54,6 +45,7 @@ const scheduleIdleShutdown = () => {
 export const createAntigravityAcpClient = async ({
   launch: providedLaunch,
   onClosed,
+  onIdleChange,
   spawnProcess = spawn,
 } = {}) => {
   const launch = providedLaunch ?? (await resolveAntigravityCliLaunch());
@@ -72,266 +64,100 @@ export const createAntigravityAcpClient = async ({
     throw new Error(getAntigravityCliSpawnErrorMessage(error));
   }
 
-  let closed = false;
-  let stopping = false;
-  let nextId = 1;
-  let stderrBuffer = "";
   let initializeResult = null;
-  const pending = new Map();
   const activeSessions = new Map();
   const knownSessions = new Set();
-  const reader = readline.createInterface({ input: child.stdout });
 
-  const appendStderr = (text) => {
-    stderrBuffer = `${stderrBuffer}${text}`.slice(-MAX_AGENT_CLI_STDERR_CHARS);
+  const notifyIdleState = () => {
+    if (!onIdleChange || connection.closed) return;
+    onIdleChange(activeSessions.size === 0 && connection.pendingCount === 0);
   };
 
-  const writeMessage = (message) => {
-    if (closed || !child.stdin?.writable) {
-      throw new Error("Antigravity ACP server is not running.");
-    }
-    child.stdin.write(`${JSON.stringify(message)}\n`);
-  };
-
-  const failPending = (error) => {
-    for (const entry of pending.values()) {
-      if (entry.timer !== null) {
-        clearTimeout(entry.timer);
+  const connection = new AcpConnection(child, "Antigravity", {
+    defaultTimeoutMs: DEFAULT_CONTROL_REQUEST_TIMEOUT_MS,
+    formatSpawnError: getAntigravityCliSpawnErrorMessage,
+    onActivity: notifyIdleState,
+    onClose: (closeError) => {
+      knownSessions.clear();
+      for (const handlers of activeSessions.values()) {
+        for (const handler of handlers) {
+          handler.onClose?.(closeError);
+        }
       }
-      entry.reject(error);
+      activeSessions.clear();
+      onClosed?.(client);
+    },
+  });
+
+  connection.onNotification = (method, params) => {
+    if (method !== "session/update") return;
+    const sessionId =
+      typeof params?.sessionId === "string" ? params.sessionId : null;
+    const handlers = sessionId ? activeSessions.get(sessionId) : null;
+    if (!handlers) return;
+    for (const handler of [...handlers]) {
+      handler.onUpdate?.(params);
     }
-    pending.clear();
   };
 
-  const handleClosed = (error) => {
-    if (closed) {
-      return;
+  connection.onRequest = async (method, params) => {
+    const sessionId =
+      typeof params?.sessionId === "string" ? params.sessionId : null;
+    const handlers = sessionId ? activeSessions.get(sessionId) : null;
+    const handler = handlers ? [...handlers].at(-1) : null;
+    if (handler?.onRequest) {
+      return handler.onRequest(method, params);
     }
-    closed = true;
-    reader.close();
-    knownSessions.clear();
-    const closeError = error ?? new Error("Antigravity ACP connection closed.");
-    failPending(closeError);
-    for (const handlers of activeSessions.values()) {
-      for (const handler of handlers) {
-        handler.onClose?.(closeError);
-      }
-    }
-    activeSessions.clear();
-    onClosed?.(client);
-  };
-
-  const handleIncomingRequest = async (message) => {
-    try {
-      const sessionId =
-        typeof message.params?.sessionId === "string"
-          ? message.params.sessionId
-          : null;
-      const handlers = sessionId ? activeSessions.get(sessionId) : null;
-      const handler = handlers ? [...handlers].at(-1) : null;
-      let result;
-      if (message.method === "session/request_permission") {
-        result = (await handler?.onPermissionRequest?.(message.params)) ?? {
+    if (method === "session/request_permission") {
+      return (
+        (await handler?.onPermissionRequest?.(params)) ?? {
           outcome: { outcome: "cancelled" },
-        };
-      } else if (message.method === "elicitation/create") {
-        result = (await handler?.onElicitation?.(message.params)) ?? {
+        }
+      );
+    }
+    if (method === "elicitation/create") {
+      return (
+        (await handler?.onElicitation?.(params)) ?? {
           action: "cancel",
-        };
-      } else {
-        throw new Error(
-          `Unsupported Antigravity ACP request: ${message.method}`,
-        );
-      }
-      if (!closed && child.stdin?.writable) {
-        writeMessage({ id: message.id, jsonrpc: "2.0", result });
-      }
-    } catch (error) {
-      if (!closed && child.stdin?.writable) {
-        writeMessage({
-          error: {
-            code: -32603,
-            message:
-              error instanceof Error
-                ? error.message
-                : "Antigravity ACP request failed.",
-          },
-          id: message.id,
-          jsonrpc: "2.0",
-        });
-      }
-    }
-  };
-
-  const handleLine = (line) => {
-    const trimmed = line.trim();
-    if (!trimmed) {
-      return;
-    }
-    let message;
-    try {
-      message = JSON.parse(trimmed);
-    } catch {
-      return;
-    }
-
-    if (message.id !== undefined && !message.method) {
-      const entry = pending.get(message.id);
-      if (!entry) {
-        return;
-      }
-      pending.delete(message.id);
-      if (entry.timer !== null) {
-        clearTimeout(entry.timer);
-      }
-      if (message.error) {
-        entry.reject(
-          new Error(
-            message.error.message ||
-              message.error.data?.message ||
-              JSON.stringify(message.error),
-          ),
-        );
-      } else {
-        entry.resolve(message.result ?? {});
-      }
-      return;
-    }
-
-    if (message.method && message.id !== undefined) {
-      void handleIncomingRequest(message);
-      return;
-    }
-
-    if (message.method === "session/update") {
-      const params = message.params ?? {};
-      const sessionId =
-        typeof params.sessionId === "string" ? params.sessionId : null;
-      const handlers = sessionId ? activeSessions.get(sessionId) : null;
-      if (!handlers) {
-        return;
-      }
-      for (const handler of [...handlers]) {
-        handler.onUpdate?.(params);
-      }
-    }
-  };
-
-  /**
-   * Sends a JSON-RPC request. Pass `timeoutMs: null` (or `0`) for long-lived
-   * turns (`session/prompt`) that wait on background tasks or timers.
-   */
-  const request = (
-    method,
-    params,
-    timeoutMs = DEFAULT_CONTROL_REQUEST_TIMEOUT_MS,
-  ) => {
-    if (closed) {
-      return Promise.reject(new Error("Antigravity ACP connection is closed."));
-    }
-    cancelIdleShutdown();
-    const id = nextId++;
-    return new Promise((resolve, reject) => {
-      const finish = (fn, value) => {
-        if (activeSessions.size === 0 && pending.size === 0 && !closed) {
-          scheduleIdleShutdown();
         }
-        fn(value);
-      };
-      const timer =
-        typeof timeoutMs === "number" && timeoutMs > 0
-          ? setTimeout(() => {
-              pending.delete(id);
-              finish(
-                reject,
-                new Error(`Antigravity ACP ${method} request timed out.`),
-              );
-            }, timeoutMs)
-          : null;
-      pending.set(id, {
-        reject: (err) => finish(reject, err),
-        resolve: (val) => finish(resolve, val),
-        timer,
-      });
-      try {
-        writeMessage({ id, jsonrpc: "2.0", method, params });
-      } catch (error) {
-        pending.delete(id);
-        if (timer !== null) {
-          clearTimeout(timer);
-        }
-        finish(reject, error);
-      }
-    });
-  };
-
-  const notify = (method, params) => {
-    if (closed || !child.stdin?.writable) {
-      return;
+      );
     }
-    writeMessage({ jsonrpc: "2.0", method, params });
+    throw new Error(`Unsupported Antigravity ACP request: ${method}`);
   };
 
   const client = {
     getActiveSessionCount: () => activeSessions.size,
     getInitializeResult: () => initializeResult,
     hasSession: (sessionId) => knownSessions.has(sessionId),
-    isClosed: () => closed,
+    isClosed: () => connection.closed,
     markKnownSession: (sessionId) => {
       if (typeof sessionId === "string" && sessionId.trim()) {
         knownSessions.add(sessionId.trim());
       }
     },
-    notify,
+    notify: (method, params) => connection.notify(method, params),
     registerSession: (sessionId, handler) => {
-      cancelIdleShutdown();
       knownSessions.add(sessionId);
       const handlers = activeSessions.get(sessionId) ?? new Set();
       handlers.add(handler);
       activeSessions.set(sessionId, handlers);
+      notifyIdleState();
 
       return () => {
         handlers.delete(handler);
         if (handlers.size === 0) {
           activeSessions.delete(sessionId);
-          if (activeSessions.size === 0) {
-            scheduleIdleShutdown();
-          }
+          notifyIdleState();
         }
       };
     },
-    request,
-    stop: async () => {
-      if (closed || stopping) {
-        return;
-      }
-      stopping = true;
-      await stopChildProcess(child);
-      handleClosed(null);
-    },
+    request: (method, params, timeoutMs = DEFAULT_CONTROL_REQUEST_TIMEOUT_MS) =>
+      connection.request(method, params, timeoutMs),
+    stop: () => connection.close(),
   };
 
-  reader.on("line", handleLine);
-  child.stderr?.on("data", (chunk) => appendStderr(chunk.toString()));
-  child.stdin?.on("error", (error) => handleClosed(error));
-  child.once("error", (error) => {
-    handleClosed(new Error(getAntigravityCliSpawnErrorMessage(error)));
-  });
-  child.once("close", (code) => {
-    handleClosed(
-      stopping
-        ? null
-        : new Error(
-            stderrBuffer.trim() ||
-              (code === 0
-                ? "Antigravity ACP connection closed."
-                : formatAgentCliExitMessage("Antigravity", code)),
-          ),
-    );
-  });
-
   try {
-    initializeResult = await request("initialize", {
+    initializeResult = await client.request("initialize", {
       clientCapabilities: { elicitation: { form: true } },
       clientInfo: { name: "dream", version: "1" },
       protocolVersion: 1,
@@ -353,25 +179,37 @@ export const getAntigravityAcpClient = async () => {
     return sharedClient;
   }
   if (!sharedClientPromise) {
-    sharedClientPromise = createAntigravityAcpClient({
+    let createdPromise;
+    createdPromise = createAntigravityAcpClient({
       onClosed: (client) => {
-        cancelIdleShutdown();
         if (sharedClient === client) {
+          cancelIdleShutdown();
           sharedClient = null;
         }
-        sharedClientPromise = null;
+        if (sharedClientPromise === createdPromise) {
+          sharedClientPromise = null;
+        }
+      },
+      onIdleChange: (idle) => {
+        if (idle) scheduleIdleShutdown();
+        else cancelIdleShutdown();
       },
     })
       .then((client) => {
-        sharedClient = client;
-        scheduleIdleShutdown();
+        if (sharedClientPromise === createdPromise) {
+          sharedClient = client;
+          scheduleIdleShutdown();
+        }
         return client;
       })
       .catch((error) => {
-        sharedClient = null;
-        sharedClientPromise = null;
+        if (sharedClientPromise === createdPromise) {
+          sharedClient = null;
+          sharedClientPromise = null;
+        }
         throw error;
       });
+    sharedClientPromise = createdPromise;
   }
   return sharedClientPromise;
 };

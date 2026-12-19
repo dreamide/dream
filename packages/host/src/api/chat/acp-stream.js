@@ -1,7 +1,7 @@
 // The ACP (Agent Client Protocol) translator: one implementation for every
-// provider that speaks ACP, with the provider-specific policy behind the
-// `adapter` seam (Grok today). ACP session updates become calls
-// on the agent turn.
+// provider that speaks ACP (Grok Build and Antigravity), with per-provider
+// policy behind the `adapter` seam. ACP session updates, permission requests,
+// and custom requests become calls on the agent turn.
 import path from "node:path";
 import { getModelContextWindow } from "@dream/protocol/model-options.js";
 import { getOrchestrationToolName } from "@dream/protocol/tool-call.js";
@@ -19,6 +19,9 @@ const getFirstString = (...values) => {
   }
   return null;
 };
+
+const toFiniteNumber = (value) =>
+  typeof value === "number" && Number.isFinite(value) ? value : undefined;
 
 export const getDreamToolName = (toolCall) => {
   const kind = String(toolCall?.kind ?? "").toLowerCase();
@@ -41,7 +44,7 @@ export const normalizeToolInput = (toolName, toolCall) => {
   const firstLocation = Array.isArray(toolCall?.locations)
     ? toolCall.locations[0]
     : null;
-  const path = getFirstString(
+  const filePath = getFirstString(
     rawInput.path,
     rawInput.filePath,
     rawInput.file_path,
@@ -55,16 +58,15 @@ export const normalizeToolInput = (toolName, toolCall) => {
 
   return {
     ...rawInput,
-    ...(path ? { filePath: path, path } : {}),
+    ...(filePath ? { filePath, path: filePath } : {}),
     ...(toolName === "runCommand" && command ? { command } : {}),
   };
 };
 
-const extractToolOutput = (toolCall) => {
-  if (toolCall?.rawOutput !== undefined) return toolCall.rawOutput;
-  if (!Array.isArray(toolCall?.content)) return null;
-
-  const parts = toolCall.content.flatMap((entry) => {
+/** Flattens ACP `content` text and diff entries into Dream's tool output shape. */
+export const flattenAcpContent = (content) => {
+  if (!Array.isArray(content)) return null;
+  const parts = content.flatMap((entry) => {
     if (entry?.type === "content" && entry.content?.type === "text") {
       return [entry.content.text];
     }
@@ -80,10 +82,18 @@ const extractToolOutput = (toolCall) => {
     }
     return [];
   });
-
-  if (parts.length === 1) return parts[0];
-  return parts;
+  if (parts.length === 0) return null;
+  return parts.length === 1 ? parts[0] : parts;
 };
+
+const extractToolOutput = (toolCall) => {
+  if (toolCall?.rawOutput !== undefined) return toolCall.rawOutput;
+  return flattenAcpContent(toolCall?.content) ?? [];
+};
+
+const extractToolError = (toolCall, _toolName, label) =>
+  getFirstString(toolCall?.rawOutput?.message, toolCall?.rawOutput) ||
+  `${toolCall?.title || `${label} tool`} failed.`;
 
 export const choosePermissionOption = (options, approved, scope) => {
   const preferredKinds = approved
@@ -103,11 +113,10 @@ export const choosePermissionOption = (options, approved, scope) => {
   return null;
 };
 
-// Only grant edit requests with known paths inside the active workspace.
-const isWorkspaceEdit = (toolCall, projectPath) => {
-  if (toolCall.toolName !== "writeFile") return false;
+/** True when `toolCall` only touches known paths inside `projectPath`. */
+export const isWorkspaceEditPath = (toolCall, projectPath) => {
   const paths = [
-    ...(toolCall.locations ?? []).map((location) => location.path),
+    ...(toolCall.locations ?? []).map((location) => location?.path),
     toolCall.input?.path,
     toolCall.input?.filePath,
   ].filter((value) => typeof value === "string" && value.length > 0);
@@ -125,6 +134,169 @@ const isWorkspaceEdit = (toolCall, projectPath) => {
       );
     })
   );
+};
+
+const defaultIsWorkspaceEdit = (toolCall, projectPath) =>
+  toolCall.toolName === "writeFile" &&
+  isWorkspaceEditPath(toolCall, projectPath);
+
+/**
+ * Translates ACP `session/update` notifications and `session/request_permission`
+ * requests onto an Agent turn using `adapter`'s policy hooks.
+ */
+export const createAcpSessionBridge = ({
+  adapter,
+  approvalSignal,
+  isAborted = () => Boolean(approvalSignal?.aborted),
+  isActiveSession = () => true,
+  permissionMode = "ask",
+  projectPath,
+  turn,
+}) => {
+  const { label } = adapter;
+  const resolveToolName = adapter.getToolName ?? getDreamToolName;
+  const resolveToolInput = adapter.normalizeToolInput ?? normalizeToolInput;
+  const resolveToolOutput = adapter.extractToolOutput ?? extractToolOutput;
+  const resolveToolError =
+    adapter.extractToolError ??
+    ((toolCall, toolName) => extractToolError(toolCall, toolName, label));
+  const shouldEmitTool = adapter.shouldEmitTool ?? (() => true);
+  const checkWorkspaceEdit = adapter.isWorkspaceEdit ?? defaultIsWorkspaceEdit;
+  const errorStatuses = adapter.errorToolStatuses ?? ["failed"];
+
+  const toolCalls = new Map();
+  let dynamicContextWindow;
+
+  const ensureToolStarted = (toolCall) => {
+    const toolCallId = toolCall?.toolCallId;
+    if (!toolCallId) return null;
+    const previous = toolCalls.get(toolCallId) ?? {};
+    const merged = { ...previous, ...toolCall };
+    toolCalls.set(toolCallId, merged);
+    merged.toolName = resolveToolName(merged);
+    merged.input = resolveToolInput(merged.toolName, merged);
+    if (!previous.started && shouldEmitTool(merged, merged.toolName)) {
+      turn.toolStart({
+        input: merged.input,
+        title:
+          merged.title || adapter.defaultToolTitle?.(merged) || `${label} tool`,
+        toolCallId,
+        toolName: merged.toolName,
+      });
+      merged.started = true;
+    }
+    adapter.onToolUpdate?.(turn, merged);
+    return merged;
+  };
+
+  const handleToolUpdate = (toolCall) => {
+    const merged = ensureToolStarted(toolCall);
+    if (!merged?.toolCallId || !shouldEmitTool(merged, merged.toolName)) return;
+    const status = String(merged.status ?? "").toLowerCase();
+    if (errorStatuses.includes(status)) {
+      turn.toolError(
+        merged.toolCallId,
+        resolveToolError(merged, merged.toolName),
+      );
+      return;
+    }
+    if (status === "completed") {
+      turn.toolOutput(
+        merged.toolCallId,
+        resolveToolOutput(merged, merged.toolName),
+      );
+    }
+  };
+
+  const handleUpdate = (params) => {
+    if (!isActiveSession(params)) return;
+    const update = params?.update;
+    if (!isRecord(update)) return;
+
+    if (update.sessionUpdate === "agent_message_chunk") {
+      const text = update.content?.text;
+      if (typeof text === "string" && text.length > 0) turn.text(text);
+      return;
+    }
+    if (update.sessionUpdate === "agent_thought_chunk") {
+      const thought = update.content?.text;
+      if (typeof thought === "string" && thought.length > 0)
+        turn.reasoning(thought);
+      return;
+    }
+    if (update.sessionUpdate === "plan") {
+      turn.todos(update.entries);
+      return;
+    }
+    if (update.sessionUpdate === "usage_update") {
+      const size = toFiniteNumber(update.size);
+      if (size && size > 0) dynamicContextWindow = size;
+      return;
+    }
+    if (
+      update.sessionUpdate === "tool_call" ||
+      update.sessionUpdate === "tool_call_update"
+    ) {
+      handleToolUpdate(update);
+    }
+  };
+
+  const handlePermissionRequest = async (params) => {
+    if (approvalSignal?.aborted || !isActiveSession(params)) {
+      return { outcome: { outcome: "cancelled" } };
+    }
+    const toolCall = ensureToolStarted(params?.toolCall ?? {});
+    const toolCallId = toolCall?.toolCallId;
+    if (!toolCallId) {
+      return { outcome: { outcome: "cancelled" } };
+    }
+
+    const options = Array.isArray(params?.options) ? params.options : [];
+    const autoApprove =
+      permissionMode === "full-access" ||
+      (permissionMode === "auto-accept-edits" &&
+        checkWorkspaceEdit(toolCall, projectPath));
+    if (autoApprove) {
+      const optionId = choosePermissionOption(options, true, "once");
+      return optionId
+        ? { outcome: { optionId, outcome: "selected" } }
+        : { outcome: { outcome: "cancelled" } };
+    }
+
+    const response = await turn.approval({
+      input: toolCall.input,
+      request: {
+        input: toolCall.input,
+        options,
+        toolName: toolCall.toolName,
+      },
+      signal: approvalSignal,
+      title:
+        toolCall.title ||
+        adapter.defaultToolTitle?.(toolCall) ||
+        `${label} tool`,
+      toolCallId,
+      toolName: toolCall.toolName,
+    });
+
+    if (isAborted()) {
+      return { outcome: { outcome: "cancelled" } };
+    }
+    const optionId = choosePermissionOption(
+      options,
+      response.approved,
+      response.scope,
+    );
+    return optionId
+      ? { outcome: { optionId, outcome: "selected" } }
+      : { outcome: { outcome: "cancelled" } };
+  };
+
+  return {
+    getContextWindow: () => dynamicContextWindow,
+    handlePermissionRequest,
+    handleUpdate,
+  };
 };
 
 export const streamAcpResponse = ({
@@ -163,157 +335,26 @@ export const streamAcpResponse = ({
       let loadingSession = false;
       let loadedSession = false;
       let sessionState;
+      let initializeResult = null;
+      let unregisterSession = null;
+      let resolveCancelGrace = null;
+      let cancelGraceTimer = null;
       const approvalController = new AbortController();
-      const toolCalls = new Map();
 
-      const ensureToolStarted = (toolCall) => {
-        const toolCallId = toolCall?.toolCallId;
-        if (!toolCallId) return null;
-        const previous = toolCalls.get(toolCallId) ?? {};
-        const merged = { ...previous, ...toolCall };
-        toolCalls.set(toolCallId, merged);
-        merged.toolName = getDreamToolName(merged);
-        merged.input = normalizeToolInput(merged.toolName, merged);
-        if (!previous.started) {
-          turn.toolStart({
-            input: merged.input,
-            title: merged.title || `${label} tool`,
-            toolCallId,
-            toolName: merged.toolName,
-          });
-          merged.started = true;
-        }
-        return merged;
-      };
-
-      const handleToolUpdate = (toolCall) => {
-        const merged = ensureToolStarted(toolCall);
-        if (!merged?.toolCallId) return;
-        if (merged.status === "failed") {
-          turn.toolError(
-            merged.toolCallId,
-            getFirstString(merged.rawOutput?.message, merged.rawOutput) ||
-              `${merged.title || `${label} tool`} failed.`,
-          );
-          return;
-        }
-        if (merged.status === "completed") {
-          turn.toolOutput(merged.toolCallId, extractToolOutput(merged));
-        }
-      };
-
-      const handleSessionUpdate = (params) => {
-        if (loadingSession || params?.sessionId !== sessionId) return;
-        const update = params?.update;
-        if (!isRecord(update)) return;
-
-        if (update.sessionUpdate === "agent_message_chunk") {
-          turn.text(update.content?.text);
-          return;
-        }
-        if (update.sessionUpdate === "agent_thought_chunk") {
-          turn.reasoning(update.content?.text);
-          return;
-        }
-        if (update.sessionUpdate === "plan") {
-          turn.todos(update.entries);
-          return;
-        }
-        if (
-          update.sessionUpdate === "tool_call" ||
-          update.sessionUpdate === "tool_call_update"
-        ) {
-          handleToolUpdate(update);
-        }
-      };
-
-      const handlePermissionRequest = async (params) => {
-        if (
-          approvalController.signal.aborted ||
-          loadingSession ||
-          params?.sessionId !== sessionId
-        ) {
-          return { outcome: { outcome: "cancelled" } };
-        }
-        const toolCall = ensureToolStarted(params?.toolCall ?? {});
-        const toolCallId = toolCall?.toolCallId;
-        if (!toolCallId) {
-          return { outcome: { outcome: "cancelled" } };
-        }
-
-        const options = Array.isArray(params?.options) ? params.options : [];
-        const autoApprove =
-          permissionMode === "full-access" ||
-          (permissionMode === "auto-accept-edits" &&
-            isWorkspaceEdit(toolCall, projectPath));
-        if (autoApprove) {
-          const optionId = choosePermissionOption(options, true, "once");
-          return optionId
-            ? { outcome: { optionId, outcome: "selected" } }
-            : { outcome: { outcome: "cancelled" } };
-        }
-
-        const response = await turn.approval({
-          input: toolCall.input,
-          request: {
-            input: toolCall.input,
-            options,
-            toolName: toolCall.toolName,
-          },
-          signal: approvalController.signal,
-          title: toolCall.title || `${label} tool`,
-          toolCallId,
-          toolName: toolCall.toolName,
-        });
-
-        if (life.aborted) {
-          return { outcome: { outcome: "cancelled" } };
-        }
-        const optionId = choosePermissionOption(
-          options,
-          response.approved,
-          response.scope,
-        );
-        return optionId
-          ? { outcome: { optionId, outcome: "selected" } }
-          : { outcome: { outcome: "cancelled" } };
-      };
-
-      // When the turn ends: pending approvals are cancelled, then the
-      // connection (and its agent process) is closed.
-      life.defer(() => connection?.close());
-      life.defer(() => approvalController.abort());
-
-      // Stop cancels the session's prompt and closes the connection 250 ms
-      // later if the agent has not answered; before a session exists it
-      // closes the connection at once. The turn ends when the request in
-      // flight returns or fails, and each step checks for Stop before the
-      // next one.
-      life.onAbort(() => {
-        approvalController.abort();
-        if (!connection) return;
-        if (sessionId) {
-          connection.notify("session/cancel", { sessionId });
-          setTimeout(() => connection?.close(), 250);
-          return;
-        }
-        connection.close();
-      });
-
-      if (life.aborted) return;
-      connection = await adapter.spawn({
+      const bridge = createAcpSessionBridge({
+        adapter,
+        approvalSignal: approvalController.signal,
+        isAborted: () => life.aborted || approvalController.signal.aborted,
+        isActiveSession: (params) =>
+          !loadingSession && params?.sessionId === sessionId,
         permissionMode,
-        cwd: projectPath,
-        model,
-        reasoningEffort,
+        projectPath,
+        turn,
       });
-      if (life.aborted) return;
-      connection.onNotification = (method, params) => {
-        if (method === "session/update") handleSessionUpdate(params);
-      };
-      connection.onRequest = (method, params) => {
+
+      const handleRequest = (method, params) => {
         if (method === "session/request_permission") {
-          return handlePermissionRequest(params);
+          return bridge.handlePermissionRequest(params);
         }
         return (
           adapter.onRequest?.({
@@ -329,67 +370,148 @@ export const streamAcpResponse = ({
         );
       };
 
-      const initializeResult = await connection.request("initialize", {
-        protocolVersion: 1,
-        clientCapabilities: {},
-        clientInfo: { name: "dream", version: "1" },
+      const isPersistent = typeof adapter.acquireSession === "function";
+
+      life.defer(() => {
+        if (cancelGraceTimer !== null) {
+          clearTimeout(cancelGraceTimer);
+          cancelGraceTimer = null;
+        }
+        unregisterSession?.();
+        unregisterSession = null;
+        if (!isPersistent) connection?.close();
+        approvalController.abort();
       });
-      if (life.aborted) return;
-      await adapter.authenticate(connection, initializeResult);
+
+      life.onAbort(() => {
+        approvalController.abort();
+        if (!connection) return;
+        if (isPersistent) {
+          if (sessionId && !connection.isClosed?.()) {
+            connection.notify("session/cancel", { sessionId });
+          }
+          if (cancelGraceTimer === null) {
+            cancelGraceTimer = setTimeout(() => {
+              cancelGraceTimer = null;
+              resolveCancelGrace?.();
+            }, adapter.cancelGraceMs ?? 600);
+            cancelGraceTimer.unref?.();
+          }
+          return;
+        }
+        if (sessionId) {
+          connection.notify("session/cancel", { sessionId });
+          setTimeout(() => connection?.close(), 250);
+          return;
+        }
+        connection.close();
+      });
+
       if (life.aborted) return;
 
       let freshReason = null;
-      if (
-        resumeSessionId &&
-        !initializeResult?.agentCapabilities?.loadSession
-      ) {
-        freshReason = `${label} cannot load a saved session.`;
-      } else if (resumeSessionId) {
-        sessionId = resumeSessionId;
-        loadingSession = true;
-        try {
-          sessionState = await connection.request(
-            "session/load",
-            { cwd: projectPath, mcpServers: acpMcpServers, sessionId },
-            60_000,
-          );
+      if (isPersistent) {
+        const acquired = await adapter.acquireSession({
+          acpMcpServers,
+          life,
+          model,
+          permissionMode,
+          preparedAttachments,
+          projectPath,
+          reasoningEffort,
+          resumeSessionId,
+        });
+        if (!acquired || life.aborted) return;
+        connection = acquired.connection;
+        sessionId = acquired.sessionId;
+        sessionState = acquired.sessionState;
+        loadedSession = acquired.resumed;
+        freshReason = acquired.freshReason;
+        initializeResult = acquired.initializeResult ?? null;
+      } else {
+        connection = await adapter.spawn({
+          cwd: projectPath,
+          model,
+          permissionMode,
+          reasoningEffort,
+        });
+        if (life.aborted) return;
+        connection.onNotification = (method, params) => {
+          if (method === "session/update") bridge.handleUpdate(params);
+        };
+        connection.onRequest = handleRequest;
+
+        initializeResult = await connection.request("initialize", {
+          clientCapabilities: {},
+          clientInfo: { name: "dream", version: "1" },
+          protocolVersion: 1,
+        });
+        if (life.aborted) return;
+        await adapter.authenticate(connection, initializeResult);
+        if (life.aborted) return;
+
+        if (
+          resumeSessionId &&
+          !initializeResult?.agentCapabilities?.loadSession
+        ) {
+          freshReason = `${label} cannot load a saved session.`;
+        } else if (resumeSessionId) {
+          sessionId = resumeSessionId;
+          loadingSession = true;
+          try {
+            sessionState = await connection.request(
+              "session/load",
+              { cwd: projectPath, mcpServers: acpMcpServers, sessionId },
+              60_000,
+            );
+            if (life.aborted) return;
+            loadedSession = true;
+          } catch (error) {
+            sessionId = null;
+            freshReason = `${label} could not load the saved session: ${
+              error instanceof Error ? error.message : String(error)
+            }`;
+          } finally {
+            loadingSession = false;
+          }
+        }
+
+        if (!sessionId) {
+          const session = await connection.request("session/new", {
+            cwd: projectPath,
+            mcpServers: acpMcpServers,
+          });
           if (life.aborted) return;
-          loadedSession = true;
-        } catch (error) {
-          sessionId = null;
-          freshReason = `${label} could not load the saved session: ${
-            error instanceof Error ? error.message : String(error)
-          }`;
-        } finally {
-          loadingSession = false;
+          sessionId = session?.sessionId;
+          sessionState = session;
+        }
+        if (!sessionId) {
+          throw new Error(`${label} did not return a session id.`);
         }
       }
 
-      if (!sessionId) {
-        const session = await connection.request("session/new", {
-          cwd: projectPath,
-          mcpServers: acpMcpServers,
+      if (adapter.reportSessionBeforeConfigure) {
+        turn.session(sessionId, {
+          reason: freshReason,
+          resumed: loadedSession,
         });
-        if (life.aborted) return;
-        sessionId = session?.sessionId;
-        sessionState = session;
-      }
-      if (!sessionId) {
-        throw new Error(`${label} did not return a session id.`);
       }
 
       await adapter.configureSession?.(connection, {
-        sessionId,
-        sessionState,
         model,
         permissionMode,
+        reasoningEffort,
+        sessionId,
+        sessionState,
       });
       if (life.aborted) return;
 
-      turn.session(sessionId, {
-        resumed: loadedSession,
-        reason: freshReason,
-      });
+      if (!adapter.reportSessionBeforeConfigure) {
+        turn.session(sessionId, {
+          reason: freshReason,
+          resumed: loadedSession,
+        });
+      }
 
       const sessionError =
         agentCommand &&
@@ -404,20 +526,23 @@ export const streamAcpResponse = ({
         adapterContextWindow ??
         (model ? getModelContextWindow(model) : undefined);
 
-      // An Agent command is the bare `/name args`, which the agent runs only
-      // when it is the whole prompt. A `$skill` mention becomes the agent's
-      // own `/name` slash command, which it only recognizes at the start of
-      // the prompt.
+      const promptForm = adapter.promptForm ?? {
+        label,
+        runtimeDescription: `You are ${label} running inside the Dream desktop IDE with native project tools.`,
+        systemPrompt:
+          "Complete the user's request using the active project when relevant.",
+      };
+
       const prompt = agentCommand
         ? formatAgentCommand(agentCommand)
         : buildTurnPrompt({
             currentTurnAttachments: preparedAttachments?.promptText ?? null,
             form: {
-              bound: boundForContextWindow(promptContextWindow),
-              label,
-              runtimeDescription: `You are ${label} running inside the Dream desktop IDE with native project tools.`,
-              systemPrompt:
-                "Complete the user's request using the active project when relevant.",
+              ...promptForm,
+              bound: boundForContextWindow(
+                promptContextWindow,
+                promptForm.bound,
+              ),
             },
             messages,
             projectPath,
@@ -427,12 +552,44 @@ export const streamAcpResponse = ({
             skillSlashCommand,
           });
 
-      const promptResult = await connection.request(
+      const promptBlocks = adapter.buildPromptBlocks
+        ? adapter.buildPromptBlocks({ messages, prompt })
+        : [{ text: prompt, type: "text" }];
+
+      if (life.aborted) return;
+
+      if (isPersistent && typeof connection.registerSession === "function") {
+        unregisterSession = connection.registerSession(sessionId, {
+          onRequest: handleRequest,
+          onUpdate: bridge.handleUpdate,
+        });
+      }
+
+      const promptTimeout =
+        "promptTimeoutMs" in adapter ? adapter.promptTimeoutMs : 30 * 60_000;
+      const promptPromise = connection.request(
         "session/prompt",
-        { prompt: [{ text: prompt, type: "text" }], sessionId },
-        30 * 60_000,
+        { prompt: promptBlocks, sessionId },
+        promptTimeout,
       );
-      turn.usage(adapter.getUsage?.(promptResult), adapterContextWindow);
+
+      let promptResult;
+      if (isPersistent) {
+        // Avoid unhandled rejection if cancel grace resolves before a late error.
+        promptPromise.catch(() => {});
+        const cancelGracePromise = new Promise((resolve) => {
+          resolveCancelGrace = () => resolve({ stopReason: "cancelled" });
+        });
+        promptResult = await Promise.race([promptPromise, cancelGracePromise]);
+      } else {
+        promptResult = await promptPromise;
+      }
+
+      const usage = adapter.getUsage?.(promptResult);
+      const resolvedWindow = bridge.getContextWindow() ?? adapterContextWindow;
+      if (usage || !isPersistent) {
+        turn.usage(usage, resolvedWindow);
+      }
     },
   });
 };
