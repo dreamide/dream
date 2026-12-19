@@ -3,9 +3,17 @@
 // reasoning efforts and speed tiers a model offers, how a model id is
 // labelled, and how fetched options are normalized and deduplicated.
 
-import { normalizeModelSpeed } from "./model-selection.js";
+import {
+  getConnectedProviders,
+  getModelsForProvider,
+  isReasoningEffort,
+  normalizeModelIdFor,
+  normalizeModelSpeed,
+  normalizeProvider,
+} from "./model-selection.js";
 
 /** @typedef {import("./provider-capabilities.js").AiProvider} AiProvider */
+/** @typedef {import("./model-selection.js").ModelSettings} ModelSettings */
 /** @typedef {import("./model-selection.js").ModelSpeed} ModelSpeed */
 /** @typedef {import("./model-selection.js").ReasoningEffort} ReasoningEffort */
 
@@ -541,4 +549,179 @@ export const getModelContextWindow = (modelId) => {
     }
   }
   return DEFAULT_CONTEXT_WINDOW;
+};
+
+/**
+ * A selectable model option paired with its Provider and optional dynamic
+ * capabilities.
+ * @typedef {object} ProviderModelOption
+ * @property {AiProvider} provider
+ * @property {string} id
+ * @property {ReasoningEffort[]} [reasoningEfforts]
+ * @property {ModelSpeed[]} [speedTiers]
+ */
+
+/**
+ * @typedef {object} ModelChoiceInput
+ * @property {AiProvider | string} provider
+ * @property {string} model
+ * @property {ModelSpeed | unknown} modelSpeed
+ * @property {ReasoningEffort | null | unknown} reasoningEffort
+ */
+
+/**
+ * Dynamic capabilities from `option` when reported, else the static
+ * Protocol fallback for that Provider and model id.
+ * @param {ProviderModelOption | null | undefined} option
+ * @returns {{ reasoningEfforts: ReasoningEffort[], speedTiers: ModelSpeed[] }}
+ */
+export const resolveModelOptionCapabilities = (option) => {
+  if (!option) {
+    return { reasoningEfforts: [], speedTiers: [] };
+  }
+  return {
+    reasoningEfforts: option.reasoningEfforts?.length
+      ? option.reasoningEfforts
+      : getModelReasoningEfforts(option.provider, option.id),
+    speedTiers: option.speedTiers?.length
+      ? option.speedTiers
+      : getModelSpeedTiers(option.provider, option.id),
+  };
+};
+
+/**
+ * @param {unknown} value
+ * @param {readonly ModelSpeed[]} availableSpeedTiers
+ * @returns {ModelSpeed}
+ */
+export const narrowModelSpeed = (value, availableSpeedTiers) => {
+  const normalized = normalizeModelSpeed(value);
+  return availableSpeedTiers.length > 0 &&
+    availableSpeedTiers.includes(normalized)
+    ? normalized
+    : "standard";
+};
+
+/**
+ * Resolves `value` to a concrete effort supported by the model, or `null`
+ * when the model offers no reasoning control. Callers persisting to settings
+ * normalize `"medium"` to `null` via `normalizeReasoningEffort`.
+ * @param {unknown} value
+ * @param {readonly ReasoningEffort[]} availableReasoningEfforts
+ * @returns {ReasoningEffort | null}
+ */
+export const narrowReasoningEffort = (value, availableReasoningEfforts) => {
+  if (availableReasoningEfforts.length === 0) {
+    return null;
+  }
+  if (isReasoningEffort(value) && availableReasoningEfforts.includes(value)) {
+    return value;
+  }
+  return availableReasoningEfforts.includes("medium")
+    ? "medium"
+    : availableReasoningEfforts[0];
+};
+
+/**
+ * Finds the option matching `modelId` (respecting provider-specific id
+ * aliases). When multiple Providers offer the same model id,
+ * `preferredProvider` breaks the tie.
+ * @template {ProviderModelOption} Option
+ * @param {readonly Option[]} options
+ * @param {string} modelId
+ * @param {AiProvider | string} [preferredProvider]
+ * @returns {Option | undefined}
+ */
+export const findModelOption = (options, modelId, preferredProvider) => {
+  const matching = options.filter(
+    (option) =>
+      option.id === modelId ||
+      normalizeModelIdFor(option.provider, option.id) ===
+        normalizeModelIdFor(option.provider, modelId),
+  );
+  if (matching.length === 0) return undefined;
+  if (preferredProvider) {
+    const preferred = normalizeProvider(preferredProvider);
+    const byProvider = matching.find((option) => option.provider === preferred);
+    if (byProvider) return byProvider;
+  }
+  return matching[0];
+};
+
+/**
+ * Narrows a saved model choice against the offered `options`, returning the
+ * matched option (or the first offered one), its resolved speed and concrete
+ * reasoning effort, and the capabilities that produced them.
+ * @template {ProviderModelOption} Option
+ * @param {ModelChoiceInput} choice
+ * @param {readonly Option[]} options
+ * @returns {{
+ *   option: Option | undefined,
+ *   provider: AiProvider,
+ *   model: string,
+ *   modelSpeed: ModelSpeed,
+ *   reasoningEffort: ReasoningEffort | null,
+ *   availableModelSpeedTiers: ModelSpeed[],
+ *   availableReasoningEfforts: ReasoningEffort[],
+ * }}
+ */
+export const narrowModelSelection = (choice, options) => {
+  const provider = normalizeProvider(choice.provider);
+  const wanted = normalizeModelIdFor(provider, choice.model ?? "");
+  const option =
+    options.find(
+      (candidate) =>
+        candidate.provider === provider &&
+        normalizeModelIdFor(candidate.provider, candidate.id) === wanted,
+    ) ?? options[0];
+  const selectedProvider = option?.provider ?? provider;
+  const selectedModel = option?.id ?? "";
+  const capabilities = resolveModelOptionCapabilities(
+    option ?? { id: selectedModel, provider: selectedProvider },
+  );
+  return {
+    availableModelSpeedTiers: capabilities.speedTiers,
+    availableReasoningEfforts: capabilities.reasoningEfforts,
+    model: selectedModel,
+    modelSpeed: narrowModelSpeed(choice.modelSpeed, capabilities.speedTiers),
+    option,
+    provider: selectedProvider,
+    reasoningEffort: narrowReasoningEffort(
+      choice.reasoningEffort,
+      capabilities.reasoningEfforts,
+    ),
+  };
+};
+
+/**
+ * Narrows `choice` to the models enabled by `settings`; leaves `choice`
+ * unchanged when no models are enabled.
+ * @param {{
+ *   provider: AiProvider | string,
+ *   model: string,
+ *   modelSpeed: ModelSpeed,
+ *   reasoningEffort: ReasoningEffort | null,
+ * }} choice
+ * @param {ModelSettings} settings
+ * @returns {{
+ *   provider: AiProvider,
+ *   model: string,
+ *   modelSpeed: ModelSpeed,
+ *   reasoningEffort: ReasoningEffort | null,
+ * }}
+ */
+export const narrowModelChoice = (choice, settings) => {
+  const options = getConnectedProviders(settings).flatMap((provider) =>
+    getModelsForProvider(provider, settings).map((id) => ({ id, provider })),
+  );
+  if (options.length === 0) {
+    return /** @type {any} */ (choice);
+  }
+  const narrowed = narrowModelSelection(choice, options);
+  return {
+    model: narrowed.model,
+    modelSpeed: narrowed.modelSpeed,
+    provider: narrowed.provider,
+    reasoningEffort: narrowed.reasoningEffort,
+  };
 };

@@ -20,23 +20,16 @@ import {
   getProviderForModel,
   getSelectedModels,
   isProviderEnabled,
-  isReasoningEffort,
   normalizeClaudeCodeModelId,
   normalizeDefaultModelSettings,
   settleModelSelection,
   withSelectedModels,
 } from "@dream/protocol/model-selection.js";
-import {
-  createModelOption,
-  type ModelOption,
-  normalizeModelSpeed,
-} from "@/lib/models";
+import { createModelOption, type ModelOption } from "@/lib/models";
 import type {
   AiProvider,
   AppSettings,
-  ModelSpeed,
   ProjectConfig,
-  ReasoningEffort,
   SavedPrompt,
   StashItem,
 } from "@/types/ide";
@@ -147,36 +140,6 @@ export const createSavedPrompt = (
     name: values.name.trim(),
     updatedAt: timestamp,
   };
-};
-
-export const resolveModelSpeedForModel = (
-  value: unknown,
-  availableModelSpeedTiers: ModelSpeed[],
-): ModelSpeed => {
-  const normalized = normalizeModelSpeed(value);
-
-  return availableModelSpeedTiers.length > 0 &&
-    availableModelSpeedTiers.includes(normalized)
-    ? normalized
-    : "standard";
-};
-
-export const resolveReasoningEffortForModel = (
-  value: unknown,
-  availableReasoningEfforts: ReasoningEffort[],
-): ReasoningEffort | null => {
-  if (availableReasoningEfforts.length === 0) {
-    return null;
-  }
-
-  const selected =
-    isReasoningEffort(value) && availableReasoningEfforts.includes(value)
-      ? value
-      : availableReasoningEfforts.includes("medium")
-        ? "medium"
-        : (availableReasoningEfforts[0] ?? null);
-
-  return selected === "medium" ? null : selected;
 };
 
 export const getModelOptionsForProvider = (

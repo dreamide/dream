@@ -7,10 +7,7 @@ import { useTranslations } from "next-intl";
 import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import {
-  getDefaultModelSelection,
-  getProviderForModel,
-} from "@/lib/ide-defaults";
+import { getDefaultModelSelection } from "@/lib/ide-defaults";
 import type { ProjectConfig } from "@/types/ide";
 import { PermissionSelector } from "../chat/permission-selector";
 import { useIdeStore } from "../ide-store";
@@ -97,14 +94,14 @@ export function ProjectChatDefaults({
           value={{
             model: selection.model,
             modelSpeed: selection.modelSpeed,
+            provider: selection.provider,
             reasoningEffort: selection.reasoningEffort,
           }}
           onChange={(next) =>
             onChange({
               ...next,
               useProjectModel: true,
-              provider:
-                getProviderForModel(next.model, settings) ?? selection.provider,
+              provider: next.provider ?? selection.provider,
             })
           }
         />

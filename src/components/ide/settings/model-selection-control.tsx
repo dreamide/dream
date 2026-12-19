@@ -1,3 +1,4 @@
+import { normalizeReasoningEffort } from "@dream/protocol/model-selection.js";
 import { useTranslations } from "next-intl";
 import {
   Select,
@@ -9,13 +10,11 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
-  resolveModelSpeedForModel,
-  resolveReasoningEffortForModel,
-} from "@/lib/ide-defaults";
-import {
-  getModelReasoningEfforts,
-  getModelSpeedTiers,
+  findModelOption,
   type ModelOption,
+  narrowModelSpeed,
+  narrowReasoningEffort,
+  resolveModelOptionCapabilities,
 } from "@/lib/models";
 import type { AiProvider, ModelSpeed, ReasoningEffort } from "@/types/ide";
 import { MODEL_SPEED_OPTIONS, REASONING_EFFORT_OPTIONS } from "../ide-types";
@@ -30,37 +29,11 @@ export interface ModelSelectionGroup {
 export interface ModelSelectionValue {
   model: string;
   modelSpeed: ModelSpeed;
+  /** Optional provider hint for breaking ties across providers. */
+  provider?: AiProvider;
   /** `null` is the model's default (medium). */
   reasoningEffort: ReasoningEffort | null;
 }
-
-const findModelEntry = (groups: ModelSelectionGroup[], modelId: string) => {
-  for (const group of groups) {
-    const model = group.models.find((item) => item.id === modelId);
-    if (model) {
-      return { model, provider: group.provider };
-    }
-  }
-
-  return null;
-};
-
-const getModelCapabilities = (
-  entry: ReturnType<typeof findModelEntry>,
-): { reasoningEfforts: ReasoningEffort[]; speedTiers: ModelSpeed[] } => {
-  if (!entry) {
-    return { reasoningEfforts: [], speedTiers: [] };
-  }
-
-  return {
-    reasoningEfforts: entry.model.reasoningEfforts?.length
-      ? entry.model.reasoningEfforts
-      : getModelReasoningEfforts(entry.provider, entry.model.id),
-    speedTiers: entry.model.speedTiers?.length
-      ? entry.model.speedTiers
-      : getModelSpeedTiers(entry.provider, entry.model.id),
-  };
-};
 
 /**
  * Model picker with the effort and speed selects the chosen model supports.
@@ -83,39 +56,45 @@ export const ModelSelectionControl = ({
   const modelT = useTranslations("models");
   const settingsT = useTranslations("settings");
 
-  const selectedEntry = findModelEntry(groups, value.model);
-  const capabilities = getModelCapabilities(selectedEntry);
+  const flatOptions = groups.flatMap((group) =>
+    group.models.map((model) => ({ ...model, provider: group.provider })),
+  );
+  const selectedEntry = findModelOption(
+    flatOptions,
+    value.model,
+    value.provider,
+  );
+  const capabilities = resolveModelOptionCapabilities(selectedEntry);
   const reasoningEffortOptions = REASONING_EFFORT_OPTIONS.filter((option) =>
     capabilities.reasoningEfforts.includes(option.value),
   );
   const modelSpeedOptions = MODEL_SPEED_OPTIONS.filter((option) =>
     capabilities.speedTiers.includes(option.value),
   );
-  const selectedReasoningEffort =
-    capabilities.reasoningEfforts.length > 0
-      ? (resolveReasoningEffortForModel(
-          value.reasoningEffort,
-          capabilities.reasoningEfforts,
-        ) ?? "medium")
-      : null;
-  const selectedModelSpeed = resolveModelSpeedForModel(
+  const selectedReasoningEffort = narrowReasoningEffort(
+    value.reasoningEffort,
+    capabilities.reasoningEfforts,
+  );
+  const selectedModelSpeed = narrowModelSpeed(
     value.modelSpeed,
     capabilities.speedTiers,
   );
 
   const handleModelChange = (model: string) => {
-    const nextCapabilities = getModelCapabilities(
-      findModelEntry(groups, model),
-    );
+    const nextEntry = findModelOption(flatOptions, model, value.provider);
+    const nextCapabilities = resolveModelOptionCapabilities(nextEntry);
     onChange({
       model,
-      modelSpeed: resolveModelSpeedForModel(
+      modelSpeed: narrowModelSpeed(
         value.modelSpeed,
         nextCapabilities.speedTiers,
       ),
-      reasoningEffort: resolveReasoningEffortForModel(
-        value.reasoningEffort,
-        nextCapabilities.reasoningEfforts,
+      provider: nextEntry?.provider ?? value.provider,
+      reasoningEffort: normalizeReasoningEffort(
+        narrowReasoningEffort(
+          value.reasoningEffort,
+          nextCapabilities.reasoningEfforts,
+        ),
       ),
     });
   };
@@ -132,7 +111,7 @@ export const ModelSelectionControl = ({
           id={id}
         >
           <SelectValue placeholder={settingsT("enableModelFirst")}>
-            {selectedEntry?.model.label}
+            {selectedEntry?.label}
           </SelectValue>
         </SelectTrigger>
         <SelectContent className="min-w-72">
@@ -145,7 +124,7 @@ export const ModelSelectionControl = ({
               ) : null}
               {group.models.map((model) => (
                 <SelectItem
-                  key={model.id}
+                  key={`${group.provider}:${model.id}`}
                   value={model.id}
                   disabled={group.unavailable?.has(model.id)}
                 >
@@ -162,8 +141,7 @@ export const ModelSelectionControl = ({
           onValueChange={(effort) =>
             onChange({
               ...value,
-              reasoningEffort:
-                effort === "medium" ? null : (effort as ReasoningEffort),
+              reasoningEffort: normalizeReasoningEffort(effort),
             })
           }
           value={selectedReasoningEffort}

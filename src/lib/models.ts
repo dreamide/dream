@@ -1,6 +1,7 @@
 import {
   createModelOption,
   dedupeModelOptions,
+  findModelOption,
   formatModelIdLabel,
   getModelContextWindow,
   getModelDisplayLabel,
@@ -8,8 +9,12 @@ import {
   getModelSpeedTiers,
   isVisibleOpenAiModelOption,
   type ModelOption,
+  narrowModelSelection,
+  narrowModelSpeed,
+  narrowReasoningEffort,
   normalizeModelSpeed,
   normalizeModelSpeedTiers,
+  resolveModelOptionCapabilities,
 } from "@dream/protocol/model-options.js";
 import type { ModelSpeed, ReasoningEffort } from "@/types/ide";
 
@@ -19,6 +24,7 @@ export type { ModelSpeed, ReasoningEffort };
 export {
   createModelOption,
   dedupeModelOptions,
+  findModelOption,
   formatModelIdLabel,
   getModelContextWindow,
   getModelDisplayLabel,
@@ -26,8 +32,12 @@ export {
   getModelSpeedTiers,
   isVisibleOpenAiModelOption,
   type ModelOption,
+  narrowModelSelection,
+  narrowModelSpeed,
+  narrowReasoningEffort,
   normalizeModelSpeed,
   normalizeModelSpeedTiers,
+  resolveModelOptionCapabilities,
 };
 
 /**

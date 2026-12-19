@@ -19,23 +19,20 @@ import {
   DEFAULT_HOST_SETTINGS,
   PERMISSION_MODES,
 } from "@dream/protocol/host-settings.js";
-import {
-  getModelReasoningEfforts,
-  getModelSpeedTiers,
-} from "@dream/protocol/model-options.js";
+import { narrowModelChoice } from "@dream/protocol/model-options.js";
 import {
   DEFAULT_PROVIDER,
-  getConnectedProviders,
   getDefaultModelSelection,
   getModelsForProvider,
   getProviderForModel,
   isReasoningEffort,
-  normalizeModelIdFor,
   normalizeModelSpeed,
   normalizeProvider,
 } from "@dream/protocol/model-selection.js";
 import { PROVIDER_CAPABILITIES } from "@dream/protocol/provider-capabilities.js";
 import { capByCeiling } from "../../host/auth/grants.js";
+
+export { narrowModelChoice };
 
 /**
  * @typedef {{
@@ -46,46 +43,6 @@ import { capByCeiling } from "../../host/auth/grants.js";
 
 const nonEmpty = (value) =>
   typeof value === "string" && value.trim().length > 0;
-
-/**
- * `choice` narrowed to the models `settings` enables, as the renderer
- * narrows a chat's (see above); as it is when none is enabled.
- * @param {ModelChoice} choice
- * @param {any} settings
- * @returns {ModelChoice}
- */
-export const narrowModelChoice = (choice, settings) => {
-  const options = getConnectedProviders(settings).flatMap((provider) =>
-    getModelsForProvider(provider, settings).map((id) => ({ id, provider })),
-  );
-  if (options.length === 0) return choice;
-  const provider = normalizeProvider(choice.provider);
-  const wanted = normalizeModelIdFor(provider, choice.model);
-  const option =
-    options.find(
-      (candidate) => candidate.provider === provider && candidate.id === wanted,
-    ) ?? options[0];
-  const speeds = getModelSpeedTiers(option.provider, option.id);
-  const modelSpeed = normalizeModelSpeed(choice.modelSpeed);
-  const efforts = getModelReasoningEfforts(option.provider, option.id);
-  return {
-    model: option.id,
-    modelSpeed:
-      speeds.length > 0 && speeds.includes(modelSpeed)
-        ? modelSpeed
-        : "standard",
-    provider: option.provider,
-    reasoningEffort:
-      efforts.length === 0
-        ? null
-        : isReasoningEffort(choice.reasoningEffort) &&
-            efforts.includes(choice.reasoningEffort)
-          ? choice.reasoningEffort
-          : efforts.includes("medium")
-            ? "medium"
-            : efforts[0],
-  };
-};
 
 /** A saved choice (a chat's or a Project's), or null when it has no model. */
 const savedChoice = (source) =>

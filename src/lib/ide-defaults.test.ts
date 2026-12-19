@@ -8,8 +8,6 @@ import {
   getProviderForModel,
   normalizeClaudeCodeModelId,
   normalizeDefaultModelSettings,
-  resolveModelSpeedForModel,
-  resolveReasoningEffortForModel,
 } from "@/lib/ide-defaults";
 import type { AppSettings } from "@/types/ide";
 
@@ -92,26 +90,6 @@ test("getPreferredDefaultModel resolves claude aliases for the anthropic list", 
 
   // "Claude-Opus" normalizes to "opus", which is connected.
   assert.equal(getPreferredDefaultModel(settings), "opus");
-});
-
-test("resolveModelSpeedForModel only honors speeds the model supports", () => {
-  assert.equal(resolveModelSpeedForModel("fast", ["standard", "fast"]), "fast");
-  assert.equal(resolveModelSpeedForModel("fast", []), "standard");
-  assert.equal(
-    resolveModelSpeedForModel("warp", ["standard", "fast"]),
-    "standard",
-  );
-});
-
-test("resolveReasoningEffortForModel picks supported efforts and hides medium", () => {
-  const efforts = ["low", "medium", "high"] as const;
-
-  assert.equal(resolveReasoningEffortForModel("high", [...efforts]), "high");
-  // medium is the implicit default and is represented as null
-  assert.equal(resolveReasoningEffortForModel("medium", [...efforts]), null);
-  assert.equal(resolveReasoningEffortForModel("bogus", [...efforts]), null);
-  assert.equal(resolveReasoningEffortForModel("bogus", ["low", "high"]), "low");
-  assert.equal(resolveReasoningEffortForModel("high", []), null);
 });
 
 test("normalizeDefaultModelSettings repairs stale defaults", () => {
