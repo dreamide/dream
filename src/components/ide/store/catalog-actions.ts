@@ -20,7 +20,10 @@ import { catalogBaselines } from "./catalog-baselines";
 import { createHostCatalogLifecycle } from "./host-catalog-lifecycle";
 import { replaceHostActivity, setHostFlag } from "./host-chat-activity";
 import { settingsForHost } from "./host-preferences";
-import { getLoadedWorkspace, peerProjectRows } from "./ide-store-persistence";
+import {
+  getLoadedWorkspace,
+  workspacePersistence,
+} from "./ide-store-persistence";
 import type { IdeStoreGet, IdeStoreSet } from "./ide-store-types";
 import { commitWorkspaceRemoval } from "./project-runtime-state";
 import {
@@ -28,7 +31,6 @@ import {
   type TerminalSessionOwner,
 } from "./terminal-actions";
 import * as workspace from "./workspace-document";
-import { mergePeerWorkspace } from "./workspace-peers";
 
 /** The host catalog actions in the store (`IdeState`). */
 export interface CatalogActions {
@@ -84,28 +86,17 @@ export const createCatalogActions = (
     void commitWorkspaceRemoval(set, terminals, removal);
 
     // IndexedDB notification and catalog delivery are independent. Apply
-    // any already received open rows for projects just introduced here.
-    const rows = peerProjectRows();
-    if (rows.length && changes.projects?.length) {
-      const prior = new Set(
-        [...state.projects, ...state.closedProjects].map((p) => p.id),
-      );
-      const added = rows.filter(
-        (row) =>
-          row.hostId === hostId &&
-          row.status === "open" &&
-          !prior.has(row.projectId),
-      );
-      if (added.length) {
-        const next = get();
-        const patch = mergePeerWorkspace(
-          next,
-          { workspaceProjects: rows },
-          () => true,
-          new Set(added.map((row) => row.projectId)),
-        );
-        if (patch) set(patch);
-      }
+    // any already received open rows for projects just introduced here and
+    // rebase them so the next scheduled save does not echo them back.
+    if (changes.projects?.length) {
+      workspacePersistence.applyPeerRowsForNewProjects({
+        applyPatch: set,
+        getState: get,
+        hostId,
+        priorProjectIds: new Set(
+          [...state.projects, ...state.closedProjects].map((p) => p.id),
+        ),
+      });
     }
 
     // The host has these now; they are not this window's to send back.

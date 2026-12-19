@@ -26,7 +26,7 @@ export interface WorkspaceStorage {
   /** Writes one change set; resolves once it is stored. */
   saveChanges(
     changes: WorkspaceChanges,
-    previous?: WorkspaceBase,
+    previous?: WorkspaceBaseline,
   ): Promise<boolean>;
   /** A peer committed to this same browser profile. Read the durable state. */
   subscribe?(notify: () => void): () => void;
@@ -34,9 +34,13 @@ export interface WorkspaceStorage {
   clear(): Promise<void>;
 }
 
-interface WorkspaceBase {
-  rows: ReadonlyMap<string, { row: PersistedWorkspaceProject }>;
-  savedPrompts: string | null;
+/**
+ * Storage-neutral snapshot of what this client last saw stored, used by
+ * multi-tab browser storage to merge concurrent row and prompt edits.
+ */
+export interface WorkspaceBaseline {
+  rows: readonly PersistedWorkspaceProject[];
+  savedPrompts: readonly SavedPrompt[];
 }
 
 /** The stored form: what the main process keeps in its tables. */
@@ -109,15 +113,15 @@ export const applyWorkspaceChanges = (
 
 // A tab sends entire rows and prompt lists. Preserve fields and prompts
 // that only a different tab changed since this tab last saw them.
-function mergeBrowserChanges(
+export function mergeBrowserChanges(
   stored: StoredWorkspace,
   changes: WorkspaceChanges,
-  base?: WorkspaceBase,
-) {
+  base?: WorkspaceBaseline,
+): WorkspaceChanges {
   if (!base) return changes;
   const merged = { ...changes };
   if (changes.savedPrompts) {
-    const before: SavedPrompt[] = JSON.parse(base.savedPrompts ?? "[]");
+    const before = base.savedPrompts;
     const original = new Map(before.map((p) => [p.id, JSON.stringify(p)]));
     const next = new Map(stored.savedPrompts.map((p) => [p.id, p]));
     const ids = new Set(changes.savedPrompts.map((p) => p.id));
@@ -136,9 +140,10 @@ function mergeBrowserChanges(
     merged.savedPrompts = Array.from(order).flatMap((id) => next.get(id) ?? []);
   }
   if (changes.upsertRows) {
+    const priorRows = new Map(base.rows.map((row) => [rowKey(row), row]));
     const latest = new Map(stored.rows.map((r) => [rowKey(r), r]));
     merged.upsertRows = changes.upsertRows.map((row) => {
-      const prior = base.rows.get(rowKey(row))?.row;
+      const prior = priorRows.get(rowKey(row));
       const current = latest.get(rowKey(row));
       if (!prior || !current) return row;
       const ui = row.ui;
@@ -205,15 +210,25 @@ const request = <T>(operation: IDBRequest<T>) =>
     operation.onerror = () => reject(operation.error);
   });
 
+export interface PeerBroadcastChannel {
+  onmessage: ((event: MessageEvent) => void) | null;
+  postMessage(message: unknown): void;
+  close(): void;
+}
+
 /**
  * A browser client's workspace in IndexedDB. Writes are applied one at a
  * time in the order they were made, each in its own transaction, so a
  * load sees every save that resolved before it.
  */
 export const createIndexedDbWorkspaceStorage = ({
+  broadcastChannel = typeof BroadcastChannel !== "undefined"
+    ? (name: string) => new BroadcastChannel(name)
+    : undefined,
   databaseName = "dream-workspace",
   indexedDb = globalThis.indexedDB,
 }: {
+  broadcastChannel?: (name: string) => PeerBroadcastChannel;
   databaseName?: string;
   indexedDb?: IDBFactory;
 } = {}): WorkspaceStorage => {
@@ -255,11 +270,14 @@ export const createIndexedDbWorkspaceStorage = ({
     );
   };
 
-  let channel: BroadcastChannel | undefined;
+  let channel: PeerBroadcastChannel | undefined;
   const listeners = new Set<() => void>();
   // The read and put share a transaction across every tab. A successful
   // request can still be rolled back, so acknowledge only on complete.
-  const write = async (changes?: WorkspaceChanges, base?: WorkspaceBase) => {
+  const write = async (
+    changes?: WorkspaceChanges,
+    base?: WorkspaceBaseline,
+  ) => {
     const database = await open();
     await new Promise<void>((resolve, reject) => {
       const tx = database.transaction(STORE, "readwrite");
@@ -302,9 +320,9 @@ export const createIndexedDbWorkspaceStorage = ({
     load: () => serially(async () => workspaceFromStored(await read())),
 
     subscribe(notify) {
-      if (typeof BroadcastChannel === "undefined") return () => {};
+      if (!broadcastChannel) return () => {};
       if (!channel) {
-        channel = new BroadcastChannel(databaseName);
+        channel = broadcastChannel(databaseName);
         channel.onmessage = () => {
           for (const listener of listeners) listener();
         };

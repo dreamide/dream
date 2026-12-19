@@ -23,7 +23,6 @@ import {
   copyWorkspaceRecord,
   recordLoadedWorkspace,
   recordWorkspace,
-  restoreUnsent,
   takeWorkspaceChanges,
 } from "./workspace-save";
 
@@ -223,7 +222,7 @@ test("a host this window has not loaded only has its rows moved, never removed",
   assert.equal(closed?.removeRows, undefined);
 });
 
-test("changes that failed to send are sent again by the next save", async () => {
+test("changes taken against a copy leave the baseline intact on failure", async () => {
   const db = await open();
   const a = project("a");
   db.saveWhole(encode([a]));
@@ -234,13 +233,12 @@ test("changes that failed to send are sent again by the next save", async () => 
     LOCAL,
   );
 
-  const before = copyWorkspaceRecord(record);
+  const attempt = copyWorkspaceRecord(record);
   const next = recordWorkspace(encode([a], { chatSort: "createdAsc" }), {
     rows: true,
   });
-  const failed = takeWorkspaceChanges(record, next, LOCAL);
+  const failed = takeWorkspaceChanges(attempt, next, LOCAL);
   assert.ok(failed);
-  restoreUnsent(record, failed, before);
 
   assert.deepEqual(takeWorkspaceChanges(record, next, LOCAL), failed);
 });

@@ -17,10 +17,12 @@ import {
   stateToConfig,
   workspaceRowsOf,
 } from "@dream/desktop-shared/persisted-state-codec.js";
+import type { WorkspaceBaseline } from "@/lib/connections/workspace-storage";
 import type {
   PersistedIdeState,
   PersistedWorkspace,
   PersistedWorkspaceProject,
+  SavedPrompt,
   WorkspaceChanges,
 } from "@/types/ide";
 
@@ -30,6 +32,8 @@ export interface WorkspaceRecord {
   config: Map<string, string>;
   /** JSON of the saved prompts; null when unknown. */
   savedPrompts: string | null;
+  /** Structured saved prompts for storage-neutral baselines. */
+  savedPromptItems: SavedPrompt[];
   /** `hostId\0projectId` -> the row and its JSON. */
   rows: Map<string, { json: string; row: PersistedWorkspaceProject }>;
 }
@@ -60,16 +64,20 @@ const recordConfig = (config: Record<string, unknown>) =>
 /** What the main process loaded: the baseline the first save is against. */
 export const recordLoadedWorkspace = (
   loaded: PersistedWorkspace,
-): WorkspaceRecord => ({
-  config: recordConfig(
-    // The loaded top-level fields and settings, raw: what config holds.
-    stateToConfig(loaded as unknown as PersistedIdeState),
-  ),
-  savedPrompts: Array.isArray(loaded.savedPrompts)
-    ? JSON.stringify(loaded.savedPrompts)
-    : null,
-  rows: recordRows(loaded.workspaceProjects ?? []),
-});
+): WorkspaceRecord => {
+  const prompts = Array.isArray(loaded.savedPrompts)
+    ? (loaded.savedPrompts as SavedPrompt[])
+    : null;
+  return {
+    config: recordConfig(
+      // The loaded top-level fields and settings, raw: what config holds.
+      stateToConfig(loaded as unknown as PersistedIdeState),
+    ),
+    savedPrompts: prompts ? JSON.stringify(prompts) : null,
+    savedPromptItems: prompts ?? [],
+    rows: recordRows(loaded.workspaceProjects ?? []),
+  };
+};
 
 /**
  * What `encoded` says, for the parts asked for: `rows` needs the whole
@@ -80,9 +88,10 @@ export const recordWorkspace = (
   encoded: PersistedIdeState,
   { rows }: { rows: boolean },
 ): Partial<WorkspaceRecord> &
-  Pick<WorkspaceRecord, "config" | "savedPrompts"> => ({
+  Pick<WorkspaceRecord, "config" | "savedPrompts" | "savedPromptItems"> => ({
   config: recordConfig(stateToConfig(encoded)),
   savedPrompts: JSON.stringify(encoded.savedPrompts),
+  savedPromptItems: encoded.savedPrompts,
   ...(rows
     ? {
         rows: recordRows(
@@ -94,9 +103,9 @@ export const recordWorkspace = (
 
 /**
  * The changes from `previous` to `next`, or null when there are none.
- * `previous` is updated to `next` for what is sent (the caller restores it
- * with `restoreUnsent` if the send fails). Absent parts of `next` are not
- * compared.
+ * `previous` is updated to `next` for what is sent (callers copy `previous`
+ * with `copyWorkspaceRecord` before calling so failed writes keep the prior
+ * baseline intact). Absent parts of `next` are not compared.
  */
 export const takeWorkspaceChanges = (
   previous: WorkspaceRecord,
@@ -120,8 +129,10 @@ export const takeWorkspaceChanges = (
     next.savedPrompts !== null &&
     next.savedPrompts !== previous.savedPrompts
   ) {
-    changes.savedPrompts = JSON.parse(next.savedPrompts);
+    const parsed = JSON.parse(next.savedPrompts) as SavedPrompt[];
+    changes.savedPrompts = parsed;
     previous.savedPrompts = next.savedPrompts;
+    previous.savedPromptItems = parsed;
   }
 
   if (next.rows) {
@@ -164,38 +175,20 @@ export const takeWorkspaceChanges = (
   return Object.keys(changes).length > 0 ? changes : null;
 };
 
-/**
- * Undoes what `takeWorkspaceChanges` recorded for `changes`, after they
- * failed to send, so the next save sends them again.
- */
-export const restoreUnsent = (
-  previous: WorkspaceRecord,
-  changes: WorkspaceChanges,
-  before: WorkspaceRecord,
-) => {
-  for (const key of Object.keys(changes.config ?? {})) {
-    const json = before.config.get(key);
-    if (json === undefined) previous.config.delete(key);
-    else previous.config.set(key, json);
-  }
-  if (changes.savedPrompts) previous.savedPrompts = before.savedPrompts;
-  for (const row of [
-    ...(changes.upsertRows ?? []),
-    ...(changes.moveRows ?? []),
-    ...(changes.removeRows ?? []),
-  ]) {
-    const key = rowKey(row);
-    const entry = before.rows.get(key);
-    if (entry) previous.rows.set(key, entry);
-    else previous.rows.delete(key);
-  }
-};
-
-/** A copy to restore from (`restoreUnsent`). */
+/** A shallow copy so a write only advances the baseline once committed. */
 export const copyWorkspaceRecord = (
   record: WorkspaceRecord,
 ): WorkspaceRecord => ({
   config: new Map(record.config),
   savedPrompts: record.savedPrompts,
+  savedPromptItems: record.savedPromptItems,
   rows: new Map(record.rows),
+});
+
+/** Storage-neutral view of `record` for crossing the `WorkspaceStorage` seam. */
+export const workspaceBaselineOf = (
+  record: WorkspaceRecord,
+): WorkspaceBaseline => ({
+  rows: Array.from(record.rows.values(), (entry) => entry.row),
+  savedPrompts: record.savedPromptItems,
 });

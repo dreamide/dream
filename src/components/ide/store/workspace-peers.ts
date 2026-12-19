@@ -13,6 +13,23 @@ import { settle } from "./workspace-document";
 const equal = (a: unknown, b: unknown) =>
   JSON.stringify(a) === JSON.stringify(b);
 
+// Host-owned settings have their own event stream and authority; SSH hosts
+// are desktop-only. Shared by peer merging and baseline rebasing so the two
+// never drift.
+const PEER_EXCLUDED_SETTING_KEYS = new Set<string>([
+  ...HOST_SETTING_KEYS,
+  "mcpServers",
+  "sshHosts",
+]);
+
+export const isPeerSharedSettingKey = (key: string) =>
+  !PEER_EXCLUDED_SETTING_KEYS.has(key);
+
+export const isPeerSharedConfigKey = (key: string) =>
+  key === "chatSort" ||
+  (key.startsWith("settings.") &&
+    isPeerSharedSettingKey(key.slice("settings.".length)));
+
 // Catalog membership belongs to each host. Tabs share workspace placement
 // for projects already in that catalog. Selection, drafts, scroll, the
 // browser and terminal sessions stay local to the tab.
@@ -31,18 +48,13 @@ export function mergePeerWorkspace(
     !equal(state.savedPrompts, incoming.savedPrompts)
   )
     patch.savedPrompts = incoming.savedPrompts;
-  // Host-owned settings have their own event stream and authority.
-  const excluded = new Set<string>([
-    ...HOST_SETTING_KEYS,
-    "mcpServers",
-    "sshHosts",
-  ]);
   const settings = {
     ...state.settings,
     ...Object.fromEntries(
       Object.entries(incoming.settings).filter(
         ([key]) =>
-          !excluded.has(key) && Object.hasOwn(peer.settings ?? {}, key),
+          isPeerSharedSettingKey(key) &&
+          Object.hasOwn(peer.settings ?? {}, key),
       ),
     ),
   };

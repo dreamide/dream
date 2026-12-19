@@ -5,24 +5,37 @@ import {
 import {
   createEmptyPersistedState,
   decodePersistedState,
+  encodePersistedState,
   mergeWorkspaceAndCatalog,
   normalizeSshHosts,
+  plainPersistedFieldsOf,
 } from "@dream/desktop-shared/persisted-state-codec.js";
 import type { CatalogResponse } from "@dream/protocol/types/catalog.js";
 import type { UIMessage } from "ai";
 import { ApiError, apiClient } from "@/lib/api-client";
-import { getClientPlatform } from "@/lib/connections/platform";
+import {
+  type ClientPlatform,
+  getClientPlatform,
+} from "@/lib/connections/platform";
 import { connectionSupervisor } from "@/lib/connections/runtime";
 import type { WorkspaceStorage } from "@/lib/connections/workspace-storage";
 import { LOCAL_HOST_ID } from "@/lib/host-routing";
 import { SHOWN_PROJECT_KINDS } from "@/lib/host-socket";
-import type { PersistedIdeState, PersistedWorkspace } from "@/types/ide";
+import type {
+  PersistedIdeState,
+  PersistedWorkspace,
+  PersistedWorkspaceProject,
+  WorkspaceChanges,
+} from "@/types/ide";
+import type { IdeState } from "./ide-store-types";
+import { isPeerSharedConfigKey, mergePeerWorkspace } from "./workspace-peers";
 import {
   copyWorkspaceRecord,
   recordLoadedWorkspace,
   recordWorkspace,
   takeWorkspaceChanges,
   type WorkspaceRecord,
+  workspaceBaselineOf,
 } from "./workspace-save";
 
 // Where persisted state lives. The client's workspace (config, saved
@@ -43,58 +56,33 @@ const STATE_LOAD_TIMEOUT_MS = 8000;
  */
 const STARTUP_LOAD_TIMEOUT_MS = 30_000;
 const STARTUP_LOAD_ATTEMPTS = 3;
+const MAX_SAVE_RETRIES = 5;
+const RETRY_BASE_MS = 500;
 
-/**
- * Whether this window loaded the workspace. Until it has, it saves nothing:
- * a window that could not load holds defaults, and saving them would
- * overwrite the user's settings and projects with them.
- */
-let workspaceLoaded = false;
+export interface PersistenceTimers {
+  setTimeout(fn: () => void, ms: number): ReturnType<typeof setTimeout>;
+  clearTimeout(id: ReturnType<typeof setTimeout>): void;
+}
 
-const withTimeout = async <T>(
-  promise: Promise<T>,
-  timeoutMs: number,
-  message: string,
-): Promise<T> => {
-  let timeoutId: ReturnType<typeof setTimeout> | null = null;
-
-  try {
-    return await Promise.race([
-      promise,
-      new Promise<T>((_resolve, reject) => {
-        timeoutId = setTimeout(() => reject(new Error(message)), timeoutMs);
-      }),
-    ]);
-  } finally {
-    if (timeoutId !== null) {
-      clearTimeout(timeoutId);
-    }
-  }
-};
-
-/** The workspace as loaded, for merging SSH hosts' catalogs later. */
-let loadedWorkspace: PersistedWorkspace = { workspaceProjects: [] };
-export const getLoadedWorkspace = () => loadedWorkspace;
-
-/**
- * What the main process holds of the workspace, as of this window's last
- * save (the load at first): what the next save is compared against.
- */
-let savedWorkspace: WorkspaceRecord | null = null;
-/** The storage that loaded this session's workspace, pinned for its saves. */
-let activeWorkspaceStorage: WorkspaceStorage | null = null;
-
-/** `hostId`'s catalog, raw. */
-export const loadCatalog = (
-  hostId: string = LOCAL_HOST_ID,
-  timeoutMs: number = STATE_LOAD_TIMEOUT_MS,
-  signal?: AbortSignal,
-): Promise<CatalogResponse> =>
-  withTimeout(
-    apiClient.catalog({ kinds: SHOWN_PROJECT_KINDS }, { hostId, signal }),
-    timeoutMs,
-    `Timed out loading the catalog of host ${hostId}.`,
-  );
+export interface WorkspacePersistenceDeps {
+  getPlatform?: () => Pick<
+    ClientPlatform,
+    "desktop" | "homeLabel" | "homeRoute" | "kind" | "workspace"
+  >;
+  loadCatalog?: (
+    hostId: string,
+    timeoutMs: number,
+    signal?: AbortSignal,
+  ) => Promise<CatalogResponse>;
+  supervisor?: Pick<typeof connectionSupervisor, "get" | "set">;
+  timers?: PersistenceTimers;
+  onPageShow?: (listener: () => void) => () => void;
+  startupAttempts?: number;
+  startupTimeoutMs?: number;
+  stateLoadTimeoutMs?: number;
+  retryBaseMs?: number;
+  maxRetries?: number;
+}
 
 /** What a window starts from. */
 export interface StartupState {
@@ -115,32 +103,102 @@ export interface StartupState {
 }
 
 /**
- * The workspace (from the main process) merged with the local host's
- * catalog, decoded once with the shared codec. The workspace loads first:
- * the main process answers it only after pending writes have landed, so
- * the catalog read that follows sees them too. SSH hosts' projects join
- * when their hosts connect (connectHost).
+ * Encodes the workspace slice of live IDE state for persistence. Only a
+ * project or chat change needs the chats encoded (a project's UI is checked
+ * against them).
  */
-export const loadPersistedIdeState = async (): Promise<StartupState> => {
-  for (let attempt = 1; attempt <= STARTUP_LOAD_ATTEMPTS; attempt += 1) {
-    try {
-      const loaded = await loadOnce();
-      workspaceLoaded = true;
-      return { ...loaded, workspaceLoaded };
-    } catch (error) {
-      console.warn(
-        `Unable to load persisted Dream state (attempt ${attempt} of ${STARTUP_LOAD_ATTEMPTS}).`,
-        error,
-      );
+export const encodeIdeWorkspace = (
+  state: IdeState,
+  catalogChanged: boolean,
+): PersistedIdeState => {
+  const {
+    activeProjectId,
+    activeBrowserTabIdByProject,
+    browserTabsByProject,
+    chats,
+    closedProjects,
+    savedPrompts,
+    projects,
+    settings,
+  } = state;
+  return encodePersistedState({
+    ...plainPersistedFieldsOf(state),
+    activeBrowserTabIdByProject,
+    activeProjectId,
+    savedPrompts,
+    browserTabsByProject,
+    // Config and saved prompts do not depend on chats.
+    chats: catalogChanged ? chats : [],
+    closedProjects,
+    // Message bodies have their own per-chat persistence path.
+    messagesByChatId: {},
+    projects,
+    settings,
+  }) as PersistedIdeState;
+};
+
+const defaultTimers: PersistenceTimers = {
+  clearTimeout: (id) => clearTimeout(id),
+  setTimeout: (fn, ms) => setTimeout(fn, ms),
+};
+
+const defaultOnPageShow = (listener: () => void) => {
+  if (typeof window === "undefined") return () => {};
+  window.addEventListener("pageshow", listener);
+  return () => window.removeEventListener("pageshow", listener);
+};
+
+const withTimeout = async <T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  message: string,
+  timers: PersistenceTimers = defaultTimers,
+): Promise<T> => {
+  let timeoutId: ReturnType<typeof setTimeout> | null = null;
+
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<T>((_resolve, reject) => {
+        timeoutId = timers.setTimeout(
+          () => reject(new Error(message)),
+          timeoutMs,
+        );
+      }),
+    ]);
+  } finally {
+    if (timeoutId !== null) {
+      timers.clearTimeout(timeoutId);
     }
   }
-  // Shown empty, and never saved: the user's data is still on disk for the
-  // next start.
-  return {
-    homeCatalog: null,
-    state: createEmptyPersistedState(),
-    workspaceLoaded: false,
-  };
+};
+
+/** `hostId`'s catalog, raw. */
+export const loadCatalog = (
+  hostId: string = LOCAL_HOST_ID,
+  timeoutMs: number = STATE_LOAD_TIMEOUT_MS,
+  signal?: AbortSignal,
+): Promise<CatalogResponse> =>
+  withTimeout(
+    apiClient.catalog({ kinds: SHOWN_PROJECT_KINDS }, { hostId, signal }),
+    timeoutMs,
+    `Timed out loading the catalog of host ${hostId}.`,
+  );
+
+export const loadPersistedChatMessages = async (
+  chatId: string,
+): Promise<UIMessage[]> => {
+  try {
+    // The route client sends it to the host of the chat's project.
+    return await withTimeout(
+      apiClient.catalogTranscript({ chatId }),
+      STATE_LOAD_TIMEOUT_MS,
+      `Timed out loading messages for chat ${chatId}.`,
+    );
+  } catch (error) {
+    console.warn(`Unable to load messages for chat ${chatId}.`, error);
+    throw error;
+  }
 };
 
 /**
@@ -159,66 +217,158 @@ const snapshotCatalog = (workspace: PersistedWorkspace): CatalogResponse => ({
     .map((entry) => ({ ...entry.snapshot, id: entry.projectId })),
 });
 
-/**
- * An offline detached host can join later, just like a browser client’s
- * home host. Keep retrying genuine catalog or workspace read failures.
- */
-const loadHomeCatalog = async (
-  workspace: PersistedWorkspace,
-): Promise<CatalogResponse | null> => {
-  const platform = getClientPlatform();
-  if (platform.kind === "desktop") {
-    try {
-      return await loadCatalog(LOCAL_HOST_ID, STARTUP_LOAD_TIMEOUT_MS);
-    } catch (error) {
-      const status = connectionSupervisor.get(LOCAL_HOST_ID).status;
-      if (
-        platform.desktop?.hostMode === "detached" &&
-        error instanceof ApiError &&
-        error.status === 503 &&
-        (status === "offline" || status === "reconnecting")
-      )
-        return null;
-      throw error;
-    }
-  }
-  let catalog: CatalogResponse;
-  try {
-    catalog = await loadCatalog(LOCAL_HOST_ID, STATE_LOAD_TIMEOUT_MS);
-  } catch (error) {
-    console.warn("The home host's catalog is not available yet.", error);
-    return null;
-  }
-  // Whose catalog this is, before any of it is shown: the origin may now
-  // serve another host than the one this client paired with.
-  const { error } = acceptHostDescriptor(
-    normalizeHostConnections(workspace.hostConnections),
-    {
-      connectionId: LOCAL_HOST_ID,
-      descriptor: catalog.host,
-      homeRoute: platform.homeRoute,
-      labelOf: () => platform.homeLabel,
-    },
-  );
-  if (error) {
-    connectionSupervisor.set(LOCAL_HOST_ID, "incompatible", error);
-    return null;
-  }
-  return catalog;
+type DesiredWorkspace = {
+  record: ReturnType<typeof recordWorkspace>;
+  hosts: ReadonlySet<string>;
 };
 
-const loadOnce = async (): Promise<{
-  homeCatalog: CatalogResponse | null;
-  state: PersistedIdeState;
-}> => {
-  const storage = getClientPlatform().workspace;
-  activeWorkspaceStorage = storage;
-  {
+function combineDesired(
+  earlier: DesiredWorkspace | undefined,
+  later: DesiredWorkspace,
+): DesiredWorkspace {
+  if (!earlier || later.record.rows) return later;
+  return {
+    record: { ...later.record, rows: earlier.record.rows },
+    hosts: earlier.hosts,
+  };
+}
+
+/**
+ * Applies only the fields `changes` actually committed from `committed` onto
+ * `current`, preserving any concurrent peer-row rebases on unrelated keys.
+ */
+function mergeCommittedChanges(
+  current: WorkspaceRecord,
+  committed: WorkspaceRecord,
+  changes: WorkspaceChanges,
+): WorkspaceRecord {
+  const merged = copyWorkspaceRecord(current);
+  for (const key of Object.keys(changes.config ?? {})) {
+    const json = committed.config.get(key);
+    if (json !== undefined) merged.config.set(key, json);
+  }
+  if (changes.savedPrompts !== undefined) {
+    merged.savedPrompts = committed.savedPrompts;
+    merged.savedPromptItems = committed.savedPromptItems;
+  }
+  for (const row of [
+    ...(changes.upsertRows ?? []),
+    ...(changes.moveRows ?? []),
+  ]) {
+    const key = `${row.hostId}\0${row.projectId}`;
+    const entry = committed.rows.get(key);
+    if (entry) merged.rows.set(key, entry);
+  }
+  for (const row of changes.removeRows ?? []) {
+    merged.rows.delete(`${row.hostId}\0${row.projectId}`);
+  }
+  return merged;
+}
+
+export interface WorkspacePersistence {
+  load(): Promise<StartupState>;
+  save(
+    encoded: PersistedIdeState,
+    options: { hostIds: ReadonlySet<string>; rows: boolean },
+  ): void;
+  flushPending(): Promise<void>;
+  getLoadedWorkspace(): PersistedWorkspace;
+  peerProjectRows(): PersistedWorkspaceProject[];
+  followPeers(
+    flush: () => void,
+    hasEdits: () => boolean,
+    apply: (peer: PersistedWorkspace) => PersistedIdeState | undefined,
+  ): (() => void) | undefined;
+  applyPeerRowsForNewProjects(options: {
+    hostId: string;
+    priorProjectIds: ReadonlySet<string>;
+    getState: () => IdeState;
+    applyPatch: (patch: Partial<IdeState>) => void;
+  }): boolean;
+  dispose(): void;
+}
+
+export function createWorkspacePersistence(
+  deps: WorkspacePersistenceDeps = {},
+): WorkspacePersistence {
+  const getPlatform = deps.getPlatform ?? getClientPlatform;
+  const fetchCatalog = deps.loadCatalog ?? loadCatalog;
+  const supervisor = deps.supervisor ?? connectionSupervisor;
+  const timers = deps.timers ?? defaultTimers;
+  const onPageShow = deps.onPageShow ?? defaultOnPageShow;
+  const startupAttempts = deps.startupAttempts ?? STARTUP_LOAD_ATTEMPTS;
+  const startupTimeoutMs = deps.startupTimeoutMs ?? STARTUP_LOAD_TIMEOUT_MS;
+  const stateLoadTimeoutMs = deps.stateLoadTimeoutMs ?? STATE_LOAD_TIMEOUT_MS;
+  const retryBaseMs = deps.retryBaseMs ?? RETRY_BASE_MS;
+  const maxRetries = deps.maxRetries ?? MAX_SAVE_RETRIES;
+
+  let workspaceLoaded = false;
+  let loadedWorkspace: PersistedWorkspace = { workspaceProjects: [] };
+  let savedWorkspace: WorkspaceRecord | null = null;
+  let activeWorkspaceStorage: WorkspaceStorage | null = null;
+  let loadGeneration = 0;
+
+  let desired: DesiredWorkspace | undefined;
+  let writing: Promise<void> | undefined;
+  let retry: ReturnType<typeof setTimeout> | undefined;
+  let failures = 0;
+  let stopPeers: (() => void) | undefined;
+
+  const loadHomeCatalog = async (
+    workspace: PersistedWorkspace,
+  ): Promise<CatalogResponse | null> => {
+    const platform = getPlatform();
+    if (platform.kind === "desktop") {
+      try {
+        return await fetchCatalog(LOCAL_HOST_ID, startupTimeoutMs);
+      } catch (error) {
+        const status = supervisor.get(LOCAL_HOST_ID).status;
+        if (
+          platform.desktop?.hostMode === "detached" &&
+          error instanceof ApiError &&
+          error.status === 503 &&
+          (status === "offline" || status === "reconnecting")
+        )
+          return null;
+        throw error;
+      }
+    }
+    let catalog: CatalogResponse;
+    try {
+      catalog = await fetchCatalog(LOCAL_HOST_ID, stateLoadTimeoutMs);
+    } catch (error) {
+      console.warn("The home host's catalog is not available yet.", error);
+      return null;
+    }
+    const { error } = acceptHostDescriptor(
+      normalizeHostConnections(workspace.hostConnections),
+      {
+        connectionId: LOCAL_HOST_ID,
+        descriptor: catalog.host,
+        homeRoute: platform.homeRoute,
+        labelOf: () => platform.homeLabel,
+      },
+    );
+    if (error) {
+      supervisor.set(LOCAL_HOST_ID, "incompatible", error);
+      return null;
+    }
+    return catalog;
+  };
+
+  const loadOnce = async (): Promise<{
+    homeCatalog: CatalogResponse | null;
+    state: PersistedIdeState;
+  }> => {
+    const storage = getPlatform().workspace;
+    activeWorkspaceStorage = storage;
     const workspace = await withTimeout(
       storage.load(),
-      STARTUP_LOAD_TIMEOUT_MS,
+      startupTimeoutMs,
       "Timed out loading persisted Dream state.",
+      timers,
     );
+    loadGeneration += 1;
     loadedWorkspace = workspace;
     savedWorkspace = recordLoadedWorkspace(workspace);
     const loadedCatalog = await loadHomeCatalog(workspace);
@@ -241,172 +391,244 @@ const loadOnce = async (): Promise<{
       }),
     );
     return { homeCatalog: loadedCatalog, state };
+  };
+
+  // Keep a single latest snapshot while a write is in flight. Only a
+  // successful commit advances the baseline, including when IPC returns false.
+  async function drainWorkspace() {
+    while (desired && savedWorkspace) {
+      const sending: DesiredWorkspace = desired;
+      desired = undefined;
+      const generation = loadGeneration;
+      const before = savedWorkspace;
+      const next = copyWorkspaceRecord(before);
+      const changes = takeWorkspaceChanges(next, sending.record, sending.hosts);
+      if (!changes) continue;
+      try {
+        const storage = activeWorkspaceStorage ?? getPlatform().workspace;
+        if (!(await storage.saveChanges(changes, workspaceBaselineOf(before))))
+          throw new Error("Workspace write was refused.");
+        if (generation !== loadGeneration || !savedWorkspace) return;
+        savedWorkspace =
+          savedWorkspace === before
+            ? next
+            : mergeCommittedChanges(savedWorkspace, next, changes);
+        failures = 0;
+      } catch (error) {
+        if (generation !== loadGeneration) return;
+        desired = desired ? combineDesired(sending, desired) : sending;
+        console.warn("Unable to save the Dream workspace.", error);
+        if (++failures <= maxRetries)
+          retry = timers.setTimeout(
+            startWrite,
+            retryBaseMs * 2 ** (failures - 1),
+          );
+        return;
+      }
+    }
   }
-};
 
-export const loadPersistedChatMessages = async (
-  chatId: string,
-): Promise<UIMessage[]> => {
-  try {
-    // The route client sends it to the host of the chat's project.
-    return await withTimeout(
-      apiClient.catalogTranscript({ chatId }),
-      STATE_LOAD_TIMEOUT_MS,
-      `Timed out loading messages for chat ${chatId}.`,
-    );
-  } catch (error) {
-    console.warn(`Unable to load messages for chat ${chatId}.`, error);
-    throw error;
+  function startWrite() {
+    if (retry) timers.clearTimeout(retry);
+    retry = undefined;
+    if (writing) return;
+    writing = drainWorkspace().finally(() => {
+      writing = undefined;
+      if (desired && !retry && failures <= maxRetries) startWrite();
+    });
   }
-};
 
-/**
- * Saves what changed in the workspace part of `encoded` to the main
- * process: config keys, saved prompts and, with `rows`, a row per project
- * (`encoded` must then hold the chats: a project's UI is checked against
- * them). Rows describe each of `hostIds` completely, the hosts with a
- * catalog baseline; any other host (not connected this session) only has
- * its rows moved.
- */
-type DesiredWorkspace = {
-  record: ReturnType<typeof recordWorkspace>;
-  hosts: ReadonlySet<string>;
-};
-let desired: DesiredWorkspace | undefined;
-let writing: Promise<void> | undefined;
-let retry: ReturnType<typeof setTimeout> | undefined;
-let failures = 0;
+  const rebasePeerRecord = (
+    revision: WorkspaceRecord,
+    accepted: PersistedIdeState,
+    onlyRowProjectIds?: ReadonlySet<string>,
+  ): WorkspaceRecord => {
+    const next = copyWorkspaceRecord(revision);
+    const record = recordWorkspace(accepted, { rows: true });
+    if (!onlyRowProjectIds) {
+      for (const [key, value] of record.config) {
+        if (isPeerSharedConfigKey(key)) next.config.set(key, value);
+      }
+      next.savedPrompts = record.savedPrompts;
+      next.savedPromptItems = record.savedPromptItems;
+    }
+    for (const [key, entry] of record.rows ?? []) {
+      if (!onlyRowProjectIds || onlyRowProjectIds.has(entry.row.projectId)) {
+        next.rows.set(key, entry);
+      }
+    }
+    return next;
+  };
 
-function combine(
-  earlier: DesiredWorkspace | undefined,
-  later: DesiredWorkspace,
-): DesiredWorkspace {
-  if (!earlier || later.record.rows) return later;
   return {
-    record: { ...later.record, rows: earlier.record.rows },
-    hosts: earlier.hosts,
+    async load() {
+      for (let attempt = 1; attempt <= startupAttempts; attempt += 1) {
+        try {
+          const loaded = await loadOnce();
+          workspaceLoaded = true;
+          return { ...loaded, workspaceLoaded };
+        } catch (error) {
+          console.warn(
+            `Unable to load persisted Dream state (attempt ${attempt} of ${startupAttempts}).`,
+            error,
+          );
+        }
+      }
+      return {
+        homeCatalog: null,
+        state: createEmptyPersistedState(),
+        workspaceLoaded: false,
+      };
+    },
+
+    save(encoded, { hostIds, rows }) {
+      if (!workspaceLoaded || !savedWorkspace) return;
+      const record = recordWorkspace(encoded, { rows });
+      // The raw workspace codec must still round-trip legacy records. Never
+      // copy host credentials into a live save or erase an unimported record.
+      record.config.delete("settings.mcpServers");
+      desired = combineDesired(desired, {
+        record,
+        hosts: hostIds,
+      });
+      if (failures > maxRetries) failures = 0;
+      startWrite();
+    },
+
+    async flushPending() {
+      while (writing) await writing;
+    },
+
+    getLoadedWorkspace: () => loadedWorkspace,
+
+    peerProjectRows: () =>
+      activeWorkspaceStorage?.subscribe
+        ? loadedWorkspace.workspaceProjects
+        : [],
+
+    followPeers(flush, hasEdits, apply) {
+      const storage = activeWorkspaceStorage;
+      if (!storage?.subscribe || !workspaceLoaded) return;
+      stopPeers?.();
+      let stopped = false;
+      let requested = false;
+      let reading = false;
+      const pull = async () => {
+        requested = true;
+        if (reading) return;
+        reading = true;
+        try {
+          while (requested && !stopped) {
+            requested = false;
+            flush();
+            while (writing) await writing;
+            if (desired) return; // Never overwrite edits waiting for a retry.
+            const revision = savedWorkspace;
+            const generation = loadGeneration;
+            const peer = await storage.load();
+            if (
+              writing ||
+              generation !== loadGeneration ||
+              revision !== savedWorkspace ||
+              hasEdits()
+            ) {
+              requested = true;
+              continue;
+            }
+            if (!revision || desired || stopped) return;
+            loadedWorkspace = peer;
+            const accepted = apply(peer);
+            if (!accepted) continue;
+            // Baseline the merged view including this tab's focus. The next
+            // scheduled save must not echo a peer's layout back to the channel.
+            if (
+              !writing &&
+              !desired &&
+              !stopped &&
+              savedWorkspace === revision
+            ) {
+              savedWorkspace = rebasePeerRecord(revision, accepted);
+            }
+          }
+        } catch (error) {
+          console.warn("Unable to refresh browser workspace.", error);
+        } finally {
+          reading = false;
+        }
+      };
+      const refresh = () => void pull();
+      const stopStorage = storage.subscribe(refresh);
+      // Catch a write during startup or while the tab was frozen.
+      const stopPageShow = onPageShow(refresh);
+      refresh();
+      const stop = () => {
+        stopped = true;
+        stopStorage();
+        stopPageShow();
+      };
+      stopPeers = stop;
+      return stop;
+    },
+
+    applyPeerRowsForNewProjects({
+      hostId,
+      priorProjectIds,
+      getState,
+      applyPatch,
+    }) {
+      if (!activeWorkspaceStorage?.subscribe) return false;
+      const rows = loadedWorkspace.workspaceProjects;
+      if (!rows.length) return false;
+      const added = rows.filter(
+        (row) =>
+          row.hostId === hostId &&
+          row.status === "open" &&
+          !priorProjectIds.has(row.projectId),
+      );
+      if (!added.length) return false;
+      const addedIds = new Set(added.map((row) => row.projectId));
+      const patch = mergePeerWorkspace(
+        getState(),
+        { workspaceProjects: rows },
+        () => true,
+        addedIds,
+      );
+      if (!patch) return false;
+      applyPatch(patch);
+      // Rebase the adopted rows so the next scheduled save does not echo the
+      // peer's open layout back into browser storage.
+      if (savedWorkspace) {
+        savedWorkspace = rebasePeerRecord(
+          savedWorkspace,
+          encodeIdeWorkspace(getState(), true),
+          addedIds,
+        );
+      }
+      return true;
+    },
+
+    dispose() {
+      if (retry) timers.clearTimeout(retry);
+      retry = undefined;
+      stopPeers?.();
+      stopPeers = undefined;
+    },
   };
 }
 
-// Keep a single latest snapshot while a write is in flight. Only a
-// successful commit advances the baseline, including when IPC returns false.
-async function drainWorkspace() {
-  while (desired && savedWorkspace) {
-    const sending: DesiredWorkspace = desired;
-    desired = undefined;
-    const before = savedWorkspace;
-    const next = copyWorkspaceRecord(before);
-    const changes = takeWorkspaceChanges(next, sending.record, sending.hosts);
-    if (!changes) continue;
-    try {
-      const storage = activeWorkspaceStorage ?? getClientPlatform().workspace;
-      if (!(await storage.saveChanges(changes, before)))
-        throw new Error("Workspace write was refused.");
-      if (savedWorkspace !== before) return;
-      savedWorkspace = next;
-      failures = 0;
-    } catch (error) {
-      if (savedWorkspace !== before) return;
-      desired = desired ? combine(sending, desired) : sending;
-      console.warn("Unable to save the Dream workspace.", error);
-      if (++failures <= 5)
-        retry = setTimeout(startWrite, 500 * 2 ** (failures - 1));
-      return;
-    }
-  }
-}
-function startWrite() {
-  if (retry) clearTimeout(retry);
-  retry = undefined;
-  if (writing) return;
-  writing = drainWorkspace().finally(() => {
-    writing = undefined;
-    if (desired && !retry && failures <= 5) startWrite();
-  });
-}
+/** Default renderer persistence instance. */
+export const workspacePersistence = createWorkspacePersistence();
 
+export const getLoadedWorkspace = () =>
+  workspacePersistence.getLoadedWorkspace();
+export const loadPersistedIdeState = () => workspacePersistence.load();
 export const savePersistedWorkspace = (
   encoded: PersistedIdeState,
-  { hostIds, rows }: { hostIds: ReadonlySet<string>; rows: boolean },
-) => {
-  if (!workspaceLoaded || !savedWorkspace) return;
-  const record = recordWorkspace(encoded, { rows });
-  // The raw workspace codec must still round-trip legacy records. Never
-  // copy host credentials into a live save or erase an unimported record.
-  record.config.delete("settings.mcpServers");
-  desired = combine(desired, {
-    record,
-    hosts: hostIds,
-  });
-  if (failures > 5) failures = 0;
-  startWrite();
-};
-
-// A new project's workspace row may arrive before its host catalog event.
-export const peerProjectRows = () =>
-  activeWorkspaceStorage?.subscribe ? loadedWorkspace.workspaceProjects : [];
-
-/** Peer notices carry no data. Flush local edits, then read the latest
- * committed state. Repeat if edits arrived while reading it. */
-export function followWorkspacePeers(
+  options: { hostIds: ReadonlySet<string>; rows: boolean },
+) => workspacePersistence.save(encoded, options);
+export const peerProjectRows = () => workspacePersistence.peerProjectRows();
+export const followWorkspacePeers = (
   flush: () => void,
   hasEdits: () => boolean,
   apply: (peer: PersistedWorkspace) => PersistedIdeState | undefined,
-) {
-  const storage = activeWorkspaceStorage;
-  if (!storage?.subscribe || !workspaceLoaded || typeof window === "undefined")
-    return;
-  let stopped = false;
-  let requested = false;
-  let reading = false;
-  const pull = async () => {
-    requested = true;
-    if (reading) return;
-    reading = true;
-    try {
-      while (requested && !stopped) {
-        requested = false;
-        flush();
-        while (writing) await writing;
-        if (desired) return; // Never overwrite edits waiting for a retry.
-        const revision = savedWorkspace;
-        const peer = await storage.load();
-        if (writing || revision !== savedWorkspace || hasEdits()) {
-          requested = true;
-          continue;
-        }
-        if (!revision || desired || stopped) return;
-        loadedWorkspace = peer;
-        const accepted = apply(peer);
-        if (!accepted) continue;
-        // Baseline the merged view including this tab's focus. The next
-        // scheduled save must not echo a peer's layout back to the channel.
-        const record = recordWorkspace(accepted, { rows: true });
-        for (const [key, value] of record.config) {
-          if (
-            key === "chatSort" ||
-            (key.startsWith("settings.") && key !== "settings.mcpServers")
-          )
-            revision.config.set(key, value);
-        }
-        revision.savedPrompts = record.savedPrompts;
-        for (const [key, entry] of record.rows ?? [])
-          revision.rows.set(key, entry);
-      }
-    } catch (error) {
-      console.warn("Unable to refresh browser workspace.", error);
-    } finally {
-      reading = false;
-    }
-  };
-  const refresh = () => void pull();
-  const stop = storage.subscribe(refresh);
-  // Catch a write during startup or while the tab was frozen.
-  window.addEventListener("pageshow", refresh);
-  refresh();
-  return () => {
-    stopped = true;
-    stop();
-    window.removeEventListener("pageshow", refresh);
-  };
-}
+) => workspacePersistence.followPeers(flush, hasEdits, apply);
