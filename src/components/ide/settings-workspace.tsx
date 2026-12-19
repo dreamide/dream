@@ -320,7 +320,7 @@ export const SettingsWorkspace = () => {
   ] as const;
 
   return (
-    <DialogContent className="flex h-[min(86dvh,48rem)] flex-col gap-0 overflow-hidden bg-surface-50 p-0 text-foreground sm:max-w-[min(92vw,66rem)] dark:bg-surface-900">
+    <DialogContent className="flex h-[min(86dvh,48rem)] flex-col gap-0 overflow-hidden bg-surface-50 p-0 text-foreground sm:max-w-[min(92vw,1200px)] dark:bg-surface-900">
       <header className="flex shrink-0 items-center gap-2 py-3 pr-3 pl-5">
         <DialogTitle className="mr-auto truncate text-base">
           {commonT("settings")}
