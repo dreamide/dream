@@ -557,15 +557,9 @@ export async function runDaemonCli(
         // Remote access commands (remote-cli.js).
         relay: { type: "string" },
         key: { type: "string" },
-        "https-port": { type: "string" },
         json: { type: "boolean" },
         name: { type: "string" },
-        origin: { type: "string" },
         scopes: { type: "string" },
-        tailscale: { type: "boolean" },
-        cloudflare: { type: "boolean" },
-        // Accepted for scripts written when Dream could run cloudflared.
-        external: { type: "boolean" },
       },
     });
   } catch (error) {

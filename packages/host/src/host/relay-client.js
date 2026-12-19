@@ -256,7 +256,7 @@ export function createRelayRemoteAccess({
       problem = {
         code: "needs-login",
         message:
-          "Connect this host to a relay first (Settings > Connections, or `dream-host remote on --relay <url> --key <key>`).",
+          "Connect this host to a relay first (Dream Host Manager, or `dream-host remote on --relay <url> --key <key>`).",
         url: null,
       };
       checkedAt = now();
@@ -445,7 +445,7 @@ export function createRelayRemoteAccess({
           problem = {
             code: "needs-login",
             message:
-              "Relay URL and machine token are required. Run `dream-host remote on --relay <url> --key <key>` or connect in Settings > Connections.",
+              "Relay URL and machine token are required. Run `dream-host remote on --relay <url> --key <key>` or connect in Dream Host Manager.",
             url: null,
             refused: true,
           };

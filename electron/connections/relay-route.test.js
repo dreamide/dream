@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { createHost } from "@dream/host";
+import { createHost, enableLocalHostRelay } from "@dream/host";
 import { afterEach, describe, expect, it } from "vitest";
 import { startRelayServer } from "../../packages/relay/src/server.js";
 import { createDesktopHostConnections } from "./desktop-connections.js";
@@ -56,27 +56,12 @@ describe("Desktop relay-route through route-supervisor", () => {
     });
     expect(connected).toEqual({ configured: true, relayUrl: relay.origin });
 
-    const registered = await config.registerMachine({
-      machineId: desc.hostId,
+    await enableLocalHostRelay({
+      apiKey: TEST_RELAY_KEY,
       name: "Remote Box",
-      platform: process.platform,
-      publicKey: desc.publicKey,
-      fingerprint: desc.fingerprint,
-      version: desc.version,
-    });
-
-    await fetch(`http://127.0.0.1:${localPort}/api/remote/access/enable`, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "x-dream-api-token": "tok",
-      },
-      body: JSON.stringify({
-        mode: "relay",
-        relayUrl: relay.origin,
-        machineToken: registered.machineToken,
-        machineName: "Remote Box",
-      }),
+      port: localPort,
+      relayUrl: relay.origin,
+      token: "tok",
     });
 
     // Desktop connects via route-supervisor over the `relay` route.

@@ -37,8 +37,10 @@ import { normalizeRelayUrl, parseRelayUrl } from "@dream/protocol/relay-url.js";
 import { readRemoteAccess } from "@dream/protocol/remote-access-view.js";
 import {
   callLocalHostRoute,
-  readLocalHostInfo,
-  registerHostWithRelay,
+  checkLocalHostRelay,
+  disableLocalHostRelay,
+  enableLocalHostRelay,
+  readLocalHostRemoteAccess,
 } from "./relay-control.js";
 
 const SCOPES = new Set(["view", "operate", "manage"]);
@@ -185,13 +187,17 @@ export async function runRemoteCommand({
     case "remote": {
       const action = args[0] ?? "status";
       let status;
-      if (action === "status") status = await call(HOST_ROUTES.remoteAccess);
-      else if (action === "check")
-        status = await call(HOST_ROUTES.remoteAccessCheck);
-      else if (action === "off")
-        status = await call(HOST_ROUTES.remoteAccessDisable);
-      else if (action === "on") {
-        const current = await call(HOST_ROUTES.remoteAccess);
+      if (action === "status") {
+        status = await readLocalHostRemoteAccess(record);
+      } else if (action === "check") {
+        status = await checkLocalHostRelay(record);
+      } else if (action === "off") {
+        status = await disableLocalHostRelay({
+          ...record,
+          timeoutMs: 180_000,
+        });
+      } else if (action === "on") {
+        const current = await readLocalHostRemoteAccess(record);
         const explicitRelay =
           typeof values.relay === "string" && values.relay.trim()
             ? values.relay.trim()
@@ -223,9 +229,9 @@ export async function runRemoteCommand({
               `Using saved relay ${current.relayUrl}; pass --relay to switch relays.`,
             );
           }
-          status = await call(HOST_ROUTES.remoteAccessEnable, {
-            mode: "relay",
-            ...(machineName ? { machineName } : {}),
+          status = await enableLocalHostRelay({
+            ...record,
+            ...(machineName ? { name: machineName } : {}),
           });
         } else {
           const rawRelayUrl = explicitRelay || envRelay || current.relayUrl;
@@ -255,25 +261,17 @@ export async function runRemoteCommand({
 
           const resolvedName =
             machineName || current.machineName || os.hostname();
-          let machineToken;
           try {
-            const hostInfo = await readLocalHostInfo(record);
-            machineToken = await registerHostWithRelay({
-              relayUrl,
+            status = await enableLocalHostRelay({
+              ...record,
               apiKey,
-              hostInfo,
-              machineName: resolvedName,
+              name: resolvedName,
+              relayUrl,
             });
           } catch (error) {
             print(error instanceof Error ? error.message : String(error));
             return 1;
           }
-          status = await call(HOST_ROUTES.remoteAccessEnable, {
-            mode: "relay",
-            relayUrl,
-            machineToken,
-            machineName: resolvedName,
-          });
         }
       } else {
         print(

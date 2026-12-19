@@ -1,8 +1,9 @@
 // Shared local-host relay orchestration used by both `dream-host remote`
 // (remote-cli.js) and Dream Host Manager (packages/host-manager/control.js).
 //
-// Keeps host-identity reading, relay machine registration, enabling outbound
-// relay access, and disabling/clearing saved credentials in one tested place.
+// Keeps host-identity reading, remote-access status, relay machine
+// registration, enabling/reconnecting outbound relay access, and
+// disabling/clearing saved credentials in one tested module.
 
 import os from "node:os";
 import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
@@ -79,6 +80,54 @@ export async function readLocalHostInfo({ port, token, fetchImpl = fetch }) {
 }
 
 /**
+ * Reads the current remote-access status from a running local host.
+ * @param {{
+ *   port: number,
+ *   token: string,
+ *   timeoutMs?: number,
+ *   fetchImpl?: typeof fetch,
+ * }} options
+ */
+export async function readLocalHostRemoteAccess({
+  port,
+  token,
+  timeoutMs = 30_000,
+  fetchImpl = fetch,
+}) {
+  return callLocalHostRoute({
+    port,
+    token,
+    route: HOST_ROUTES.remoteAccess,
+    timeoutMs,
+    fetchImpl,
+  });
+}
+
+/**
+ * Retries/checks the outbound relay connection on a running local host.
+ * @param {{
+ *   port: number,
+ *   token: string,
+ *   timeoutMs?: number,
+ *   fetchImpl?: typeof fetch,
+ * }} options
+ */
+export async function checkLocalHostRelay({
+  port,
+  token,
+  timeoutMs = 180_000,
+  fetchImpl = fetch,
+}) {
+  return callLocalHostRoute({
+    port,
+    token,
+    route: HOST_ROUTES.remoteAccessCheck,
+    timeoutMs,
+    fetchImpl,
+  });
+}
+
+/**
  * Registers a host's identity with a Dream Relay server using a relay API key
  * and returns the issued per-machine token.
  * @param {{
@@ -106,6 +155,7 @@ export async function registerHostWithRelay({
   try {
     response = await fetchImpl(`${relayUrl}/relay/machines/register`, {
       method: "POST",
+      redirect: "error",
       headers: {
         "content-type": "application/json",
         authorization: `Bearer ${apiKey}`,
@@ -127,7 +177,7 @@ export async function registerHostWithRelay({
   }
   if (response.status === 401 || response.status === 403) {
     throw new Error(
-      `Relay rejected the API key (${response.status}). Check --key or DREAM_RELAY_KEY.`,
+      `Relay rejected the API key (${response.status}). Check your relay API key.`,
     );
   }
   if (!response.ok) {
@@ -163,20 +213,16 @@ export async function registerHostWithRelay({
 }
 
 /**
- * Registers a running local host with a relay (using `register`) and enables
- * outbound relay access on the host.
+ * Enables outbound relay access on a running local host. When `relayUrl` and
+ * `apiKey` are supplied, registers the host first; when omitted, reconnects
+ * using the host's saved relay credentials.
  * @param {{
  *   port: number,
  *   token: string,
  *   name?: string,
- *   register: (payload: {
- *     machineId: string,
- *     name: string,
- *     platform: string,
- *     publicKey: string,
- *     fingerprint: string,
- *     version: string | null,
- *   }) => Promise<{ relayUrl: string, machineToken: string, machine?: { name: string } }>,
+ *   relayUrl?: string,
+ *   apiKey?: string,
+ *   timeoutMs?: number,
  *   fetchImpl?: typeof fetch,
  * }} options
  */
@@ -184,19 +230,40 @@ export async function enableLocalHostRelay({
   port,
   token,
   name,
-  register,
+  relayUrl,
+  apiKey,
+  timeoutMs = 180_000,
   fetchImpl = fetch,
 }) {
+  const trimmedName =
+    typeof name === "string" && name.trim() ? name.trim() : "";
+
+  if (!relayUrl && !apiKey) {
+    return callLocalHostRoute({
+      port,
+      token,
+      route: HOST_ROUTES.remoteAccessEnable,
+      body: {
+        mode: "relay",
+        ...(trimmedName ? { machineName: trimmedName } : {}),
+      },
+      timeoutMs,
+      fetchImpl,
+    });
+  }
+
+  if (!relayUrl || !apiKey) {
+    throw new Error("Both relayUrl and apiKey are required to register.");
+  }
+
   const hostInfo = await readLocalHostInfo({ port, token, fetchImpl });
-  const machineName =
-    typeof name === "string" && name.trim() ? name.trim() : os.hostname();
-  const registered = await register({
-    machineId: hostInfo.hostId,
-    name: machineName,
-    platform: hostInfo.platform ?? process.platform,
-    publicKey: hostInfo.publicKey,
-    fingerprint: hostInfo.fingerprint,
-    version: hostInfo.version ?? null,
+  const machineName = trimmedName || os.hostname();
+  const machineToken = await registerHostWithRelay({
+    relayUrl,
+    apiKey,
+    hostInfo,
+    machineName,
+    fetchImpl,
   });
   return callLocalHostRoute({
     port,
@@ -204,11 +271,11 @@ export async function enableLocalHostRelay({
     route: HOST_ROUTES.remoteAccessEnable,
     body: {
       mode: "relay",
-      relayUrl: registered.relayUrl,
-      machineToken: registered.machineToken,
-      machineName: registered.machine?.name ?? machineName,
+      relayUrl,
+      machineToken,
+      machineName,
     },
-    timeoutMs: 180_000,
+    timeoutMs,
     fetchImpl,
   });
 }

@@ -9,6 +9,7 @@ import { createRelayRemoteAccess } from "./relay-client.js";
 import {
   disableLocalHostRelay,
   enableLocalHostRelay,
+  readLocalHostRemoteAccess,
   registerHostWithRelay,
 } from "./relay-control.js";
 
@@ -44,24 +45,11 @@ describe("local host relay control & credential lifecycle", () => {
     const relayFile = path.join(tmpDir, "relay-access.json");
 
     const enabled = await enableLocalHostRelay({
-      port,
-      token: "local-secret",
+      apiKey: TEST_RELAY_KEY,
       name: "Workstation",
-      register: async (info) => ({
-        relayUrl: relay.origin,
-        machineToken: await registerHostWithRelay({
-          relayUrl: relay.origin,
-          apiKey: TEST_RELAY_KEY,
-          hostInfo: {
-            hostId: info.machineId,
-            platform: info.platform,
-            publicKey: info.publicKey,
-            fingerprint: info.fingerprint,
-            version: info.version,
-          },
-          machineName: info.name,
-        }),
-      }),
+      port,
+      relayUrl: relay.origin,
+      token: "local-secret",
     });
 
     expect(enabled.phase).toBe("ready");
@@ -79,6 +67,16 @@ describe("local host relay control & credential lifecycle", () => {
       JSON.parse(readFileSync(relayFile, "utf8")).machineToken,
     ).toBeTruthy();
 
+    // Reconnecting without relayUrl/apiKey reuses the saved machineToken.
+    const reconnected = await enableLocalHostRelay({
+      port,
+      token: "local-secret",
+    });
+    expect(reconnected.phase).toBe("ready");
+    expect(
+      (await readLocalHostRemoteAccess({ port, token: "local-secret" })).phase,
+    ).toBe("ready");
+
     // Disconnecting with clearCredentials wipes machineToken on disk via logout().
     const loggedOut = await disableLocalHostRelay({
       port,
@@ -88,6 +86,29 @@ describe("local host relay control & credential lifecycle", () => {
     expect(loggedOut.phase).toBe("off");
     expect(loggedOut.configured).toBe(false);
     expect(JSON.parse(readFileSync(relayFile, "utf8")).machineToken).toBeNull();
+  });
+
+  it("refuses redirects and returns neutral 401/403 wording when registering", async () => {
+    let seenInit = null;
+    await expect(
+      registerHostWithRelay({
+        apiKey: "bad-key",
+        fetchImpl: async (_url, init) => {
+          seenInit = init;
+          return new Response("Unauthorized", { status: 401 });
+        },
+        hostInfo: {
+          fingerprint: "fp",
+          hostId: "h1",
+          publicKey: "pub",
+        },
+        machineName: "Box",
+        relayUrl: "https://relay.example.com",
+      }),
+    ).rejects.toThrow(
+      "Relay rejected the API key (401). Check your relay API key.",
+    );
+    expect(seenInit?.redirect).toBe("error");
   });
 
   it("supersedes queued connects immediately when logout/disable runs and reports invalid relay URLs distinctly", async () => {

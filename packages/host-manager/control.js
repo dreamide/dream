@@ -2,15 +2,13 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import {
-  callLocalHostRoute,
   disableLocalHostRelay,
   enableLocalHostRelay,
   hostIdentityFileFor,
   loadHostIdentity,
-  registerHostWithRelay,
+  readLocalHostRemoteAccess,
   stopRunningDaemon,
 } from "@dream/host";
-import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
 import { matchesPinnedIdentity } from "@dream/protocol/host-verification.js";
 import { requireRelayUrl } from "@dream/protocol/relay-url.js";
 import { readRemoteAccess } from "@dream/protocol/remote-access-view.js";
@@ -44,10 +42,9 @@ export function localHostControl(options, { confirmStop, showLog, openWeb }) {
   };
 
   const readAccess = (record) =>
-    callLocalHostRoute({
+    readLocalHostRemoteAccess({
       port: record.port,
       token: record.token,
-      route: HOST_ROUTES.remoteAccess,
       timeoutMs: 5000,
     });
 
@@ -121,12 +118,7 @@ export function localHostControl(options, { confirmStop, showLog, openWeb }) {
         clearCredentials: action === "forget",
       });
     } else if (action === "enable" && view.configured) {
-      result = await callLocalHostRoute({
-        ...endpoint,
-        route: HOST_ROUTES.remoteAccessEnable,
-        body: { mode: "relay" },
-        timeoutMs: 180000,
-      });
+      result = await enableLocalHostRelay(endpoint);
     } else if (action === "register" && !access.enabled) {
       const relayUrl = requireRelayUrl(payload.relayUrl, {
         allowImplicitHttps: true,
@@ -135,16 +127,9 @@ export function localHostControl(options, { confirmStop, showLog, openWeb }) {
       if (!apiKey) throw new Error("Enter the relay API key.");
       result = await enableLocalHostRelay({
         ...endpoint,
+        apiKey,
         name: payload.name.trim().slice(0, 80),
-        register: async (hostInfo) => ({
-          relayUrl,
-          machineToken: await registerHostWithRelay({
-            relayUrl,
-            apiKey,
-            hostInfo: { ...hostInfo, hostId: hostInfo.machineId },
-            machineName: hostInfo.name,
-          }),
-        }),
+        relayUrl,
       });
     } else {
       throw new Error("That action is unavailable. Refresh the host status.");

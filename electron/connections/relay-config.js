@@ -266,35 +266,6 @@ export function createRelayConfig({
       };
     },
 
-    /**
-     * Registers a machine with the configured relay.
-     * @param {{
-     *   machineId: string,
-     *   name: string,
-     *   platform: string,
-     *   publicKey: string,
-     *   fingerprint: string,
-     *   version?: string | null,
-     * }} info
-     */
-    async registerMachine(info) {
-      const current = requireConfigured();
-      const data = await requestJson(
-        current.relayUrl,
-        "/relay/machines/register",
-        {
-          method: "POST",
-          headers: { authorization: `Bearer ${current.apiKey}` },
-          body: JSON.stringify(info),
-        },
-      );
-      return {
-        relayUrl: current.relayUrl,
-        machine: data.machine,
-        machineToken: String(data.machineToken),
-      };
-    },
-
     /** @param {string} machineId @param {string} name */
     async renameMachine(machineId, name) {
       const current = requireConfigured();
