@@ -11,7 +11,10 @@ import {
   withSelectedModels,
 } from "@/lib/ide-defaults";
 import type { IdeState } from "./ide-store-types";
-import { DEFAULT_PROVIDER_MODELS } from "./provider-model-state";
+import {
+  DEFAULT_PROVIDER_MODELS,
+  toggleProviderModelInSettings,
+} from "./provider-model-state";
 import { createSettingsActions } from "./settings-actions";
 
 const createTestStore = () => {
@@ -46,7 +49,11 @@ const createTestStore = () => {
 test("unpicking a model moves the projects and chats on it", () => {
   const { store } = createTestStore();
 
-  store.getState().toggleProviderModel("openai", "gpt-b", false);
+  store
+    .getState()
+    .setSettings((prev) =>
+      toggleProviderModelInSettings(prev, "openai", "gpt-b", false),
+    );
 
   const state = store.getState();
   expect(state.settings.openAiSelectedModels).toEqual(["gpt-a"]);

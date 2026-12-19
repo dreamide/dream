@@ -1,41 +1,54 @@
 /**
- * Dream's Settings and its home host's Host settings (run defaults and MCP
- * servers, @dream/protocol/host-settings.js) as one: on a home host that
- * keeps them, Settings show the host's values, every change to them is
- * written to the host, and a change another client makes reaches this one
- * through the catalog channel (a `hostSettings` event, then a read).
+ * Unified client-side Host settings module:
+ *  - Home host synchronization (debounced write, one-time desktop import,
+ *    legacy MCP server retirement, and catalog `hostSettings` event pulls)
+ *  - Remote host run-preference overrides (fail-closed initial read,
+ *    serialized updates, legacy first-write snapshot seeding, `"inherit"`)
+ *  - Per-Host MCP server reads and compare-and-swap updates with `CLIENT_ID`
+ *    origin and timeout/capability guards
  *
- * The first time the desktop meets a home host that keeps settings, it
- * offers the host its own; a host that already has settings keeps them,
- * and the desktop takes them instead. A host that has none yet is not
- * followed (its defaults would replace this client's own), and takes this
- * client's next change. Remote hosts supply their own MCP servers.
- *
- * Only what changed is written: the settings that changed, and the MCP
- * servers only when the list did, so a write never carries back what this
- * client could not read (a server's secret the host does not have).
+ * One diff helper (`diffHostSettings`) over `@dream/protocol/host-settings.js`
+ * drives both local and remote updates; callers ask `hostSettingsStatus` and
+ * `updateHostSettings(hostId, ...)` instead of branching on local vs remote.
  */
 
-import { HOST_SETTING_KEYS } from "@dream/protocol/host-settings.js";
+import { pickHostSettings } from "@dream/protocol/host-settings.js";
 import type { HostSettingsResponse } from "@dream/protocol/types/host-settings.js";
-import { apiClient } from "@/lib/api-client";
+import { type ApiClient, apiClient } from "@/lib/api-client";
 import { getCatalogEventsClient } from "@/lib/catalog-events";
 import { CLIENT_ID } from "@/lib/client-id";
 import { getClientPlatform } from "@/lib/connections/platform";
 import { LOCAL_HOST_ID } from "@/lib/host-routing";
 import type { AppSettings, McpServerConfig } from "@/types/ide";
+import {
+  HOST_SETTINGS_CAPABILITY,
+  hostHasCapability,
+} from "./host-capabilities";
+import {
+  type RemoteSettings,
+  remotePreferences,
+  settingsForHost,
+} from "./host-preferences";
+import type { IdeState, IdeStoreGet, IdeStoreSet } from "./ide-store-types";
 
-/** The capability a host that keeps settings advertises. */
-export const HOST_SETTINGS_CAPABILITY = "host-settings";
+export { HOST_SETTINGS_CAPABILITY };
 
-/** The hosts whose runs take their settings from the host. */
-const keepingHosts = new Set<string>();
+const HOST_SETTINGS_TIMEOUT_MS = 15_000;
+
+/** Home host initialization tracking (a home host starts uninitialized until seeded). */
+const keepingHomeHosts = new Set<string>();
 
 /**
  * Whether runs on `hostId` take their MCP servers and checkpoints setting
  * from the host, so a submission leaves them out.
  */
-export const hostKeepsSettings = (hostId: string) => keepingHosts.has(hostId);
+export const hostKeepsSettings = (
+  hostId: string,
+  hasCapability = hostHasCapability,
+) =>
+  hostId === LOCAL_HOST_ID
+    ? keepingHomeHosts.has(LOCAL_HOST_ID)
+    : hasCapability(hostId, HOST_SETTINGS_CAPABILITY);
 
 interface SettingsStore {
   getState: () => {
@@ -56,12 +69,26 @@ interface Known {
 const knownOf = (settings: AppSettings): Known => ({
   mcpServers: JSON.stringify(settings.mcpServers),
   settings: Object.fromEntries(
-    HOST_SETTING_KEYS.filter((key) => key in settings).map((key) => [
+    Object.entries(pickHostSettings(settings)).map(([key, value]) => [
       key,
-      JSON.stringify((settings as unknown as Record<string, unknown>)[key]),
+      JSON.stringify(value),
     ]),
   ),
 });
+
+/** Host-setting keys whose values differ between `before` and `after`. */
+export const diffHostSettings = (
+  before: object,
+  after: object,
+): Record<string, unknown> => {
+  const prev = pickHostSettings(before as Record<string, unknown>);
+  const next = pickHostSettings(after as Record<string, unknown>);
+  return Object.fromEntries(
+    Object.entries(next).filter(
+      ([key, value]) => JSON.stringify(value) !== JSON.stringify(prev[key]),
+    ),
+  );
+};
 
 /** What differs between `next` and `known`, as a write carries it. */
 const changesOf = (settings: AppSettings, known: Known) => {
@@ -69,18 +96,14 @@ const changesOf = (settings: AppSettings, known: Known) => {
   const changed = Object.keys(next.settings).filter(
     (key) => next.settings[key] !== known.settings[key],
   );
+  const picked = pickHostSettings(settings);
   return {
     mcpServers:
       next.mcpServers === known.mcpServers ? undefined : settings.mcpServers,
     settings:
       changed.length === 0
         ? undefined
-        : Object.fromEntries(
-            changed.map((key) => [
-              key,
-              (settings as unknown as Record<string, unknown>)[key],
-            ]),
-          ),
+        : Object.fromEntries(changed.map((key) => [key, picked[key]])),
   };
 };
 
@@ -97,12 +120,262 @@ export const settingsServers = (
     }) => server,
   );
 
+const combineSignal = (signal?: AbortSignal) => {
+  const timeout = AbortSignal.timeout(HOST_SETTINGS_TIMEOUT_MS);
+  return signal ? AbortSignal.any([signal, timeout]) : timeout;
+};
+
+export type HostSettingsApi = Pick<
+  ApiClient,
+  "hostSettings" | "importHostSettings" | "updateHostSettings"
+>;
+
+export interface HostSettingsStatus {
+  supported: boolean;
+  loading: boolean;
+  error?: string;
+  saving: boolean;
+  canInherit: boolean;
+  hasOverrides: boolean;
+}
+
+/** UI-facing status for editing `hostId`'s run preferences. */
+export const hostSettingsStatus = (
+  state: Pick<IdeState, "remoteSettings">,
+  hostId: string,
+  hasCapability = hostHasCapability,
+): HostSettingsStatus => {
+  if (hostId === LOCAL_HOST_ID) {
+    return {
+      canInherit: false,
+      hasOverrides: false,
+      loading: false,
+      saving: false,
+      supported: true,
+    };
+  }
+  if (!hasCapability(hostId, HOST_SETTINGS_CAPABILITY)) {
+    return {
+      canInherit: false,
+      hasOverrides: false,
+      loading: false,
+      saving: false,
+      supported: false,
+    };
+  }
+  const remote = state.remoteSettings[hostId];
+  return {
+    canInherit: Boolean(remote?.canInherit),
+    error: remote?.error,
+    hasOverrides: Boolean(remote && Object.keys(remote.overrides).length > 0),
+    loading: !remote,
+    saving: Boolean(remote?.saving),
+    supported: true,
+  };
+};
+
+/** Reads `hostId`'s MCP servers through the Host settings route. */
+export const loadHostMcpServers = async (
+  hostId: string,
+  {
+    api = apiClient,
+    hasCapability = hostHasCapability,
+    signal,
+  }: {
+    api?: Pick<ApiClient, "hostSettings">;
+    hasCapability?: (hostId: string, capability: string) => boolean;
+    signal?: AbortSignal;
+  } = {},
+): Promise<McpServerConfig[]> => {
+  if (
+    hostId !== LOCAL_HOST_ID &&
+    !hasCapability(hostId, HOST_SETTINGS_CAPABILITY)
+  ) {
+    throw new Error("This host does not support Host settings.");
+  }
+  const response = await api.hostSettings(
+    {},
+    { hostId, signal: combineSignal(signal) },
+  );
+  return settingsServers(response.mcpServers);
+};
+
+export type MutateMcpServersResult =
+  | { status: "updated"; servers: McpServerConfig[] }
+  | { status: "conflict"; servers: McpServerConfig[] };
+
+/**
+ * Updates `hostId`'s MCP servers with optimistic concurrency against
+ * `expectedServers`, tagging the write with `CLIENT_ID` so the home sync
+ * loop does not self-echo.
+ */
+export const mutateHostMcpServers = async (
+  hostId: string,
+  expectedServers: readonly McpServerConfig[],
+  updater: (servers: McpServerConfig[]) => McpServerConfig[],
+  {
+    api = apiClient,
+    hasCapability = hostHasCapability,
+    signal,
+  }: {
+    api?: Pick<ApiClient, "hostSettings" | "updateHostSettings">;
+    hasCapability?: (hostId: string, capability: string) => boolean;
+    signal?: AbortSignal;
+  } = {},
+): Promise<MutateMcpServersResult> => {
+  if (
+    hostId !== LOCAL_HOST_ID &&
+    !hasCapability(hostId, HOST_SETTINGS_CAPABILITY)
+  ) {
+    throw new Error("This host does not support Host settings.");
+  }
+  const current = await api.hostSettings(
+    {},
+    { hostId, signal: combineSignal(signal) },
+  );
+  const currentServers = settingsServers(current.mcpServers);
+  if (JSON.stringify(currentServers) !== JSON.stringify(expectedServers)) {
+    return { servers: currentServers, status: "conflict" };
+  }
+  const result = await api.updateHostSettings(
+    { mcpServers: updater([...currentServers]), origin: CLIENT_ID },
+    { hostId, signal: combineSignal(signal) },
+  );
+  return { servers: settingsServers(result.mcpServers), status: "updated" };
+};
+
+export interface HostSettingsActions {
+  refreshRemoteSettings: (
+    hostId: string,
+    signal?: AbortSignal,
+  ) => Promise<void>;
+  changeRemoteSettings: (
+    hostId: string,
+    update: ((settings: AppSettings) => AppSettings) | "inherit",
+  ) => Promise<void>;
+  /** Updates run preferences for either the home host or a remote host. */
+  updateHostSettings: (
+    hostId: string,
+    update: ((settings: AppSettings) => AppSettings) | "inherit",
+  ) => Promise<void>;
+}
+
+export const createHostSettingsActions = (
+  set: IdeStoreSet,
+  get: IdeStoreGet,
+  {
+    api = apiClient,
+    hasCapability = hostHasCapability,
+  }: {
+    api?: Pick<ApiClient, "hostSettings" | "updateHostSettings">;
+    hasCapability?: (hostId: string, capability: string) => boolean;
+  } = {},
+): HostSettingsActions => {
+  const generations = new Map<string, number>();
+  const next = (id: string) => {
+    const generation = (generations.get(id) ?? 0) + 1;
+    generations.set(id, generation);
+    return generation;
+  };
+  const put = (id: string, value: RemoteSettings) =>
+    set((state) => ({
+      remoteSettings: { ...state.remoteSettings, [id]: value },
+    }));
+  const writes = new Map<string, Promise<void>>();
+
+  const refreshRemoteSettings = async (
+    hostId: string,
+    signal?: AbortSignal,
+  ) => {
+    if (
+      hostId === LOCAL_HOST_ID ||
+      !hasCapability(hostId, HOST_SETTINGS_CAPABILITY)
+    )
+      return;
+    const writing = writes.get(hostId);
+    if (writing) await writing;
+    const generation = next(hostId);
+    try {
+      const result = await api.hostSettings(
+        {},
+        { hostId, signal: combineSignal(signal) },
+      );
+      if (!signal?.aborted && generation === generations.get(hostId))
+        put(hostId, remotePreferences(result));
+    } catch (error) {
+      if (!signal?.aborted && generation === generations.get(hostId))
+        put(hostId, {
+          ...(get().remoteSettings[hostId] ?? {
+            // A failed initial read must not grant the home's permissions.
+            overrides: { defaultPermissionMode: "ask" },
+            canInherit: false,
+          }),
+          error: String(error),
+        });
+    }
+  };
+
+  const changeRemoteSettings: HostSettingsActions["changeRemoteSettings"] =
+    async (hostId, update) => {
+      const current = get().remoteSettings[hostId];
+      if (
+        !current ||
+        current.saving ||
+        hostId === LOCAL_HOST_ID ||
+        !get().hosts[hostId]?.loaded
+      )
+        return;
+      const before = settingsForHost(get(), hostId);
+      const inherit = update === "inherit";
+      if (inherit && !current.canInherit) return;
+      const previous = pickHostSettings(before);
+      const changes = inherit ? {} : diffHostSettings(before, update(before));
+      if (!inherit && !Object.keys(changes).length) return;
+      next(hostId);
+      put(hostId, { ...current, error: undefined, saving: true });
+      // Legacy hosts return a full snapshot after their first write. Seed
+      // their other preferences too so they do not revert to built-in defaults.
+      const firstLegacyWrite =
+        !current.canInherit && !Object.keys(current.overrides).length;
+      const write = api
+        .updateHostSettings(
+          {
+            origin: CLIENT_ID,
+            ...(inherit
+              ? { inherit: Object.keys(current.overrides) }
+              : {
+                  settings: firstLegacyWrite
+                    ? { ...previous, ...changes }
+                    : changes,
+                }),
+          },
+          { hostId },
+        )
+        .then(
+          (result) => put(hostId, remotePreferences(result)),
+          (error: unknown) => put(hostId, { ...current, error: String(error) }),
+        )
+        .finally(() => writes.delete(hostId));
+      writes.set(hostId, write);
+      await write;
+    };
+
+  return {
+    changeRemoteSettings,
+    refreshRemoteSettings,
+    updateHostSettings: async (hostId, update) => {
+      if (hostId === LOCAL_HOST_ID) {
+        if (typeof update === "function") get().setSettings(update);
+        return;
+      }
+      await changeRemoteSettings(hostId, update);
+    },
+  };
+};
+
 interface SyncDependencies {
   clearLegacyServers?: () => Promise<unknown>;
-  api?: Pick<
-    typeof apiClient,
-    "hostSettings" | "importHostSettings" | "updateHostSettings"
-  >;
+  api?: HostSettingsApi;
   events?: Pick<
     ReturnType<typeof getCatalogEventsClient>,
     "onEvent" | "onReset"
@@ -158,7 +431,7 @@ export const startHostSettingsSync = (
       };
       return;
     }
-    keepingHosts.add(LOCAL_HOST_ID);
+    keepingHomeHosts.add(LOCAL_HOST_ID);
     if (retireLegacy && clearLegacyServers) {
       retireLegacy = false;
       void clearLegacyServers().catch((error: unknown) => {
@@ -229,7 +502,7 @@ export const startHostSettingsSync = (
       .then(
         () => {
           // A host given its first settings is followed from now on.
-          if (!keepingHosts.has(LOCAL_HOST_ID)) readAgain = true;
+          if (!keepingHomeHosts.has(LOCAL_HOST_ID)) readAgain = true;
         },
         (error: unknown) => {
           console.warn("Unable to save the home host's settings.", error);
@@ -265,16 +538,7 @@ export const startHostSettingsSync = (
       try {
         await api.importHostSettings({
           mcpServers: store.getState().settings.mcpServers,
-          settings: Object.fromEntries(
-            HOST_SETTING_KEYS.filter(
-              (key) => key in store.getState().settings,
-            ).map((key) => [
-              key,
-              (store.getState().settings as unknown as Record<string, unknown>)[
-                key
-              ],
-            ]),
-          ),
+          settings: pickHostSettings(store.getState().settings),
           origin: CLIENT_ID,
         });
       } catch (error) {
@@ -289,7 +553,7 @@ export const startHostSettingsSync = (
 
   return () => {
     stopped = true;
-    keepingHosts.delete(LOCAL_HOST_ID);
+    keepingHomeHosts.delete(LOCAL_HOST_ID);
     if (pending) clearTimeout(pending);
     removeSubscription();
     removeEvents();

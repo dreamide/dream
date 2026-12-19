@@ -5,6 +5,9 @@
 /** The capability of a Host with the Hub API, which titles its own chats. */
 export const HUB_API_CAPABILITY = "hub-api";
 
+/** The capability of a Host that keeps its own run settings and MCP servers. */
+export const HOST_SETTINGS_CAPABILITY = "host-settings";
+
 const capabilitiesByHost = new Map<string, ReadonlySet<string>>();
 
 /** Records what `hostId`'s accepted catalog says it can do. */

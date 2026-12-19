@@ -1,4 +1,9 @@
 import {
+  MCP_SERVER_NAME_PATTERN,
+  normalizeMcpServer as normalizeProtocolMcpServer,
+  normalizeMcpServerList as normalizeProtocolMcpServerList,
+} from "@dream/protocol/mcp-servers.js";
+import {
   PROVIDER_CAPABILITIES,
   PROVIDER_IDS,
 } from "@dream/protocol/provider-capabilities.js";
@@ -9,7 +14,8 @@ import type {
   McpServerTransport,
 } from "@/types/ide";
 
-export const MCP_SERVER_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
+export { MCP_SERVER_NAME_PATTERN };
+
 const KEY_VALUE_KEY_PATTERN = /^[A-Za-z_][A-Za-z0-9_-]*$/;
 const MCP_TRANSPORTS: McpServerTransport[] = ["stdio", "http", "sse"];
 
@@ -36,28 +42,6 @@ export const isMcpServerTransport = (
   typeof value === "string" &&
   MCP_TRANSPORTS.includes(value as McpServerTransport);
 
-const normalizeStringRecord = (raw: unknown): Record<string, string> => {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
-    return {};
-  }
-  const result: Record<string, string> = {};
-  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
-    if (
-      typeof key === "string" &&
-      key.length > 0 &&
-      typeof value === "string"
-    ) {
-      result[key] = value;
-    }
-  }
-  return result;
-};
-
-const normalizeStringArray = (raw: unknown): string[] =>
-  Array.isArray(raw)
-    ? raw.filter((value): value is string => typeof value === "string")
-    : [];
-
 export const normalizeBooleanRecord = (
   raw: unknown,
 ): Record<string, boolean> => {
@@ -73,62 +57,45 @@ export const normalizeBooleanRecord = (
   return result;
 };
 
-export const normalizeMcpServer = (raw: unknown): McpServerConfig | null => {
-  if (!raw || typeof raw !== "object") {
-    return null;
-  }
-  const record = raw as Record<string, unknown>;
-  const id = typeof record.id === "string" ? record.id.trim() : "";
-  const name = typeof record.name === "string" ? record.name.trim() : "";
-  if (
-    !id ||
-    !isValidMcpServerName(name) ||
-    !isMcpServerTransport(record.transport)
-  ) {
-    return null;
-  }
-  const transport = record.transport;
-  const command =
-    typeof record.command === "string" ? record.command.trim() : "";
-  const url = typeof record.url === "string" ? record.url.trim() : "";
-  if (transport === "stdio" && !command) {
-    return null;
-  }
-  if (transport !== "stdio" && !url) {
-    return null;
+export const normalizeMcpServer = (raw: unknown): McpServerConfig | null =>
+  normalizeProtocolMcpServer(raw) as McpServerConfig | null;
+
+export const normalizeMcpServerList = (raw: unknown): McpServerConfig[] =>
+  normalizeProtocolMcpServerList(raw) as McpServerConfig[];
+
+/**
+ * Builds a disabled draft when copying an MCP server between Hosts. Never
+ * copies secret env/header values, command arguments, signed URL paths, or
+ * embedded URL credentials.
+ */
+export const copyMcpServerDefinition = (
+  server: McpServerConfig,
+): McpServerConfig => {
+  const blankValues = (record: Record<string, string>) =>
+    Object.fromEntries(Object.keys(record).map((key) => [key, ""]));
+  let url = "";
+  if (server.url) {
+    try {
+      const parsed = new URL(server.url);
+      if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+        url = parsed.origin;
+      }
+    } catch {
+      /* Enter the URL on the destination. */
+    }
   }
   return {
-    args: transport === "stdio" ? normalizeStringArray(record.args) : [],
-    command: transport === "stdio" ? command : "",
-    createdAt:
-      typeof record.createdAt === "string" && record.createdAt
-        ? record.createdAt
-        : new Date(0).toISOString(),
-    enabled: typeof record.enabled === "boolean" ? record.enabled : true,
-    env: transport === "stdio" ? normalizeStringRecord(record.env) : {},
-    headers: transport === "stdio" ? {} : normalizeStringRecord(record.headers),
-    id,
-    name,
-    transport,
-    url: transport === "stdio" ? "" : url,
+    args: [],
+    command: server.command.trim().split(/\s/)[0] ?? "",
+    createdAt: "",
+    enabled: false,
+    env: blankValues(server.env),
+    headers: blankValues(server.headers),
+    id: "",
+    name: server.name,
+    transport: server.transport,
+    url,
   };
-};
-
-export const normalizeMcpServerList = (raw: unknown): McpServerConfig[] => {
-  if (!Array.isArray(raw)) {
-    return [];
-  }
-  const seen = new Set<string>();
-  const result: McpServerConfig[] = [];
-  for (const entry of raw) {
-    const server = normalizeMcpServer(entry);
-    if (!server || seen.has(server.id)) {
-      continue;
-    }
-    seen.add(server.id);
-    result.push(server);
-  }
-  return result;
 };
 
 export type McpServerInput = Omit<McpServerConfig, "id" | "createdAt">;

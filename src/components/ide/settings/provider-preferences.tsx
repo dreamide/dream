@@ -18,13 +18,12 @@ import {
   SettingsSectionHeader,
   SettingsSwitchRow,
 } from "../settings";
-import { hostHasCapability } from "../store/host-capabilities";
 import {
   hostModelGroups,
   providersForHost,
   settingsForHost,
 } from "../store/host-preferences";
-import { HOST_SETTINGS_CAPABILITY } from "../store/host-settings-sync";
+import { hostSettingsStatus } from "../store/host-settings-sync";
 import { ProviderSettingsCard } from "./provider-settings-card";
 
 export function ProviderPreferences({
@@ -41,15 +40,13 @@ export function ProviderPreferences({
   const providerModels = useIdeStore(
     (s) => providersForHost(s, hostId).providerModels,
   );
-  const remote = useIdeStore((s) => s.remoteSettings[hostId]);
+  const status = useIdeStore((s) => hostSettingsStatus(s, hostId));
   const refresh = useIdeStore((s) => s.refreshProviderModels);
   const refreshSettings = useIdeStore((s) => s.refreshRemoteSettings);
-  const update = useIdeStore((s) => s.changeRemoteSettings);
-  const setLocal = useIdeStore((s) => s.setSettings);
+  const updateHostSettings = useIdeStore((s) => s.updateHostSettings);
   const [confirmReset, setConfirmReset] = useState(false);
   const setSettings = (change: (previous: AppSettings) => AppSettings) => {
-    if (local) setLocal(change);
-    else void update(hostId, change);
+    void updateHostSettings(hostId, change);
   };
   useEffect(() => {
     void refresh({ hostId });
@@ -70,32 +67,31 @@ export function ProviderPreferences({
     (provider) => providerModels[provider].installed,
   ).length;
 
-  if (!local && !hostHasCapability(hostId, HOST_SETTINGS_CAPABILITY))
+  if (!status.supported)
     return (
       <p className="text-muted-foreground text-sm">
         {settingsT("hostSettingsUnsupported")}
       </p>
     );
-  if (!local && !remote) return <p>{commonT("loading")}</p>;
-  if (remote?.error)
+  if (status.loading) return <p>{commonT("loading")}</p>;
+  if (status.error)
     return (
       <div role="alert" className="flex items-center gap-3 text-sm">
-        {remote.error}
+        {status.error}
         <Button variant="outline" onClick={() => void refreshSettings(hostId)}>
           {commonT("refresh")}
         </Button>
       </div>
     );
 
-  const hasOverrides = remote && Object.keys(remote.overrides).length > 0;
   return (
     <div className="space-y-5">
-      {hasOverrides && remote.canInherit && (
+      {status.hasOverrides && status.canInherit && (
         <div className="flex justify-end">
           <Button
             size="sm"
             variant="outline"
-            disabled={remote.saving}
+            disabled={status.saving}
             onClick={() => setConfirmReset(true)}
           >
             {settingsT("inheritDefaults")}
@@ -109,11 +105,11 @@ export function ProviderPreferences({
         description={settingsT("inheritConfirm", { home: homeLabel })}
         cancelLabel={commonT("cancel")}
         confirmLabel={settingsT("inheritDefaults")}
-        onConfirm={() => void update(hostId, "inherit")}
+        onConfirm={() => void updateHostSettings(hostId, "inherit")}
       />
       <div
-        inert={remote?.saving}
-        aria-busy={remote?.saving}
+        inert={status.saving}
+        aria-busy={status.saving}
         className="space-y-7"
       >
         <SettingsGroup label={settingsT("models")}>

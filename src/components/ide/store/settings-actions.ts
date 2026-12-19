@@ -20,6 +20,10 @@ import {
   providersForHost,
   settingsForHost,
 } from "./host-preferences";
+import {
+  createHostSettingsActions,
+  type HostSettingsActions,
+} from "./host-settings-sync";
 import type {
   IdeState,
   IdeStoreGet,
@@ -32,12 +36,7 @@ import {
   getProviderModelsFromResponse,
   markProviderModelsLoading,
   reconcileSettingsWithProviderModels,
-  toggleProviderModelInSettings,
 } from "./provider-model-state";
-import {
-  createRemoteSettingsActions,
-  type RemoteSettingsActions,
-} from "./remote-settings-actions";
 
 const PROVIDER_MODELS_CACHE_TTL_MS = 5 * 60 * 1000;
 
@@ -89,18 +88,13 @@ export const settleSettings = (
 type ProviderModels = IdeState["providerModels"];
 
 /** The settings and provider actions in the store (`IdeState`). */
-export interface SettingsActions extends RemoteSettingsActions {
+export interface SettingsActions extends HostSettingsActions {
   setSettings: (
     updater: AppSettings | ((prev: AppSettings) => AppSettings),
   ) => void;
   setSettingsOpen: (open: boolean) => void;
   setSettingsSection: (section: SettingsSection) => void;
   setModelSearchQuery: (query: string) => void;
-  toggleProviderModel: (
-    provider: AiProvider,
-    model: string,
-    enabled?: boolean,
-  ) => void;
   refreshProviderModels: (options?: {
     hostId?: string;
     force?: boolean;
@@ -161,7 +155,7 @@ export const createSettingsActions = (
   const newestProviderModelsRequest = new Map<string, number>();
 
   return {
-    ...createRemoteSettingsActions(set, get, api),
+    ...createHostSettingsActions(set, get, { api }),
     setSettings: (updater) => {
       set((state) =>
         settleSettings(
@@ -174,20 +168,6 @@ export const createSettingsActions = (
     setSettingsOpen: (open) => set({ settingsOpen: open }),
     setSettingsSection: (section) => set({ settingsSection: section }),
     setModelSearchQuery: (query) => set({ modelSearchQuery: query }),
-
-    toggleProviderModel: (provider, model, enabled) => {
-      set((state) =>
-        settleSettings(
-          state,
-          toggleProviderModelInSettings(
-            state.settings,
-            provider,
-            model,
-            enabled,
-          ),
-        ),
-      );
-    },
 
     refreshProviderModels: async ({
       force = false,

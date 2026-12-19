@@ -13,14 +13,22 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
-import { apiClient } from "@/lib/api-client";
+import { getCatalogEventsClient } from "@/lib/catalog-events";
+import { CLIENT_ID } from "@/lib/client-id";
 import { getClientPlatform } from "@/lib/connections/platform";
 import { LOCAL_HOST_ID } from "@/lib/host-routing";
-import { createMcpServer, type McpServerInput } from "@/lib/mcp-servers";
+import {
+  copyMcpServerDefinition,
+  createMcpServer,
+  type McpServerInput,
+} from "@/lib/mcp-servers";
 import type { McpServerConfig } from "@/types/ide";
 import { useIdeStore } from "../ide-store";
 import { useHostChoices } from "../ssh/use-host-choices";
-import { settingsServers } from "../store/host-settings-sync";
+import {
+  loadHostMcpServers,
+  mutateHostMcpServers,
+} from "../store/host-settings-sync";
 import { McpImportDialog } from "./mcp-import-panel";
 import { McpServerDialog, type McpServerFormTarget } from "./mcp-server-form";
 import { SettingsEmptyState, SettingsSectionHeader } from "./settings-shared";
@@ -30,33 +38,6 @@ type McpDialog =
   | { kind: "import" };
 
 type Destination = { id: string; label: string };
-
-// Never copy tokens, command arguments, signed paths or URL credentials.
-function copyDefinition(server: McpServerConfig): McpServerConfig {
-  const keys = (record: Record<string, string>) =>
-    Object.fromEntries(Object.keys(record).map((key) => [key, ""]));
-  let url = "";
-  if (server.url) {
-    try {
-      const parsed = new URL(server.url);
-      if (["https:", "http:"].includes(parsed.protocol)) url = parsed.origin;
-    } catch {
-      /* Enter the URL on the destination. */
-    }
-  }
-  return {
-    id: "",
-    createdAt: "",
-    name: server.name,
-    transport: server.transport,
-    enabled: false,
-    command: server.command.trim().split(/\s/)[0],
-    args: [],
-    url,
-    headers: keys(server.headers),
-    env: keys(server.env),
-  };
-}
 
 export const McpServersSection = ({
   hostId,
@@ -83,7 +64,7 @@ export const McpServersSection = ({
       destinations={destinations}
       copy={copy?.id === hostId ? copy.server : undefined}
       onCopy={(id, server) => {
-        setCopy({ id, server: copyDefinition(server) });
+        setCopy({ id, server: copyMcpServerDefinition(server) });
         onHostChange(id);
       }}
     />
@@ -109,18 +90,26 @@ function HostServers({
   const [revision, refresh] = useState(0);
   useEffect(() => {
     void revision;
-    let current = true;
+    const controller = new AbortController();
     setError(null);
-    void apiClient
-      .hostSettings({}, { hostId })
-      .then((response) => {
-        if (current) setLoaded(settingsServers(response.mcpServers));
-      })
-      .catch((cause: unknown) => {
-        if (current) setError(String(cause));
-      });
+    const load = () =>
+      void loadHostMcpServers(hostId, { signal: controller.signal })
+        .then((servers) => {
+          if (!controller.signal.aborted) setLoaded(servers);
+        })
+        .catch((cause: unknown) => {
+          if (!controller.signal.aborted) setError(String(cause));
+        });
+    load();
+    const events = getCatalogEventsClient(hostId);
+    const stopEvent = events.onEvent((event) => {
+      if (event.kind === "hostSettings" && event.origin !== CLIENT_ID) load();
+    });
+    const stopReset = events.onReset(load);
     return () => {
-      current = false;
+      controller.abort();
+      stopEvent();
+      stopReset();
     };
   }, [hostId, revision]);
   const activeProjectPath = useIdeStore(
@@ -165,22 +154,13 @@ function HostServers({
     if (saving) return;
     setSaving(true);
     setError(null);
-    void apiClient
-      .hostSettings({}, { hostId })
-      .then(async (current) => {
-        if (
-          JSON.stringify(settingsServers(current.mcpServers)) !==
-          JSON.stringify(servers)
-        ) {
-          setLoaded(settingsServers(current.mcpServers));
+    void mutateHostMcpServers(hostId, servers, updater)
+      .then((outcome) => {
+        setLoaded(outcome.servers);
+        if (outcome.status === "conflict") {
           setError(settingsT("mcpChanged"));
           return;
         }
-        const result = await apiClient.updateHostSettings(
-          { mcpServers: updater(servers) },
-          { hostId },
-        );
-        setLoaded(settingsServers(result.mcpServers));
         closeDialog();
       })
       .catch((cause: unknown) => setError(String(cause)))

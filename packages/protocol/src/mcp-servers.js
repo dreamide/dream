@@ -1,7 +1,7 @@
 // An MCP server's configuration, as a Host keeps it and a client sends it:
 // a repair of anything shaped like one, and of a list of them (invalid
 // entries dropped, ids unique).
-const MCP_SERVER_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
+export const MCP_SERVER_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
 const MCP_TRANSPORTS = new Set(["stdio", "http", "sse"]);
 
 const isRecord = (value) =>

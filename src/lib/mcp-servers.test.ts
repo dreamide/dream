@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import {
+  copyMcpServerDefinition,
   describeMcpServerTarget,
   formatKeyValueLines,
   normalizeBooleanRecord,
@@ -169,4 +170,49 @@ test("describeMcpServerTarget summarizes command or url", () => {
     ),
     "https://x.dev/mcp",
   );
+});
+
+test("copyMcpServerDefinition strips secrets, args, paths, and credentials and starts disabled", () => {
+  const stdio = copyMcpServerDefinition(
+    createServer({
+      args: ["--token", "secret"],
+      command: "npx extra-arg",
+      enabled: true,
+      env: { API_KEY: "super-secret" },
+    }),
+  );
+  assert.deepEqual(stdio, {
+    args: [],
+    command: "npx",
+    createdAt: "",
+    enabled: false,
+    env: { API_KEY: "" },
+    headers: {},
+    id: "",
+    name: "filesystem",
+    transport: "stdio",
+    url: "",
+  });
+
+  const http = copyMcpServerDefinition(
+    createServer({
+      command: "",
+      enabled: true,
+      headers: { Authorization: "Bearer secret" },
+      transport: "http",
+      url: "https://user:pass@mcp.example.com:8443/private/path?token=123",
+    }),
+  );
+  assert.equal(http.url, "https://mcp.example.com:8443");
+  assert.deepEqual(http.headers, { Authorization: "" });
+  assert.equal(http.enabled, false);
+
+  const nonHttp = copyMcpServerDefinition(
+    createServer({
+      command: "",
+      transport: "sse",
+      url: "javascript:alert(1)",
+    }),
+  );
+  assert.equal(nonHttp.url, "");
 });
