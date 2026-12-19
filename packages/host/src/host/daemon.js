@@ -95,13 +95,14 @@ const readAppVersion = () => {
  * record whose process is gone or that does not answer is ignored. By default
  * requires this runtime's own protocol version; pass `{ protocolVersion: null }`
  * to accept a daemon speaking another protocol (still verified against its
- * record's PID and protocol version).
+ * record's PID and protocol version). Pass `{ withInfo: true }` to receive
+ * `{ info, record }` from the same `/api/host-info` round-trip.
  * @param {string} runDirectory
- * @param {{ protocolVersion?: number | null }} [options]
+ * @param {{ protocolVersion?: number | null, withInfo?: boolean }} [options]
  */
 export async function probeDaemon(
   runDirectory,
-  { protocolVersion = HOST_PROTOCOL_VERSION } = {},
+  { protocolVersion = HOST_PROTOCOL_VERSION, withInfo = false } = {},
 ) {
   const record = readHostRecord(runDirectory);
   if (!record || !isProcessAlive(record.pid)) return null;
@@ -125,7 +126,7 @@ export async function probeDaemon(
     ) {
       return null;
     }
-    return record;
+    return withInfo ? { info, record } : record;
   } catch {
     return null;
   }

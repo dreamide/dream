@@ -1,18 +1,22 @@
-// The IDE and manager discover the same daemon by the database it owns.
+// Local-host runtime lifecycle and identity-pinned verification shared by
+// the desktop IDE (electron/desktop-host.js) and Dream Host Manager
+// (packages/host-manager/src/control.js).
+
 import { existsSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import {
-  ensureDaemon,
-  getHostHome,
-  getRunDirectory,
-  hostOptionFlags,
-  probeDaemon,
-} from "@dream/host";
-import { isStateLockHeld, readStateLockRecord } from "@dream/host/storage";
 import {
   HOST_PROTOCOL_VERSION,
   SUPPORTED_HOST_PROTOCOLS,
 } from "@dream/protocol/host-protocol.js";
+import {
+  hostProtocolProblem,
+  matchesPinnedIdentity,
+} from "@dream/protocol/host-verification.js";
+import { isStateLockHeld, readStateLockRecord } from "../storage/state-lock.js";
+import { ensureDaemon, probeDaemon } from "./daemon.js";
+import { hostIdentityFileFor, loadHostIdentity } from "./identity.js";
+import { hostOptionFlags } from "./options.js";
+import { getHostHome, getRunDirectory } from "./run-directory.js";
 
 /** The host home of the desktop's own host, beside its database. */
 export const childHostHome = (stateDatabasePath) => `${stateDatabasePath}.host`;
@@ -72,12 +76,15 @@ export async function findRunningHost(
 
 // Opting out is per database and independent of any relay registration.
 const manualStartFile = (database) => `${database}.manual-start`;
+
 export const startsWithDream = (database) =>
   !existsSync(manualStartFile(database));
+
 export function setStartsWithDream(database, enabled) {
   if (enabled) rmSync(manualStartFile(database), { force: true });
   else writeFileSync(manualStartFile(database), "", { flag: "a", mode: 0o600 });
 }
+
 export async function startLocalHost({
   stateDatabasePath,
   clientDirectory,
@@ -91,8 +98,7 @@ export async function startLocalHost({
   let started;
   try {
     started = await ensure({
-      // The window's own binary runs the host as Node.
-      env: { ...env, ELECTRON_RUN_AS_NODE: "1" },
+      env,
       flags: hostOptionFlags({
         clientDir: clientDirectory,
         database: stateDatabasePath,
@@ -108,4 +114,89 @@ export async function startLocalHost({
     throw new Error(error?.log ? `${message} See ${error.log}.` : message);
   }
   return { ...started, runDirectory };
+}
+
+/**
+ * Verifies a running local host at `runDirectory` owns `stateDatabasePath`,
+ * speaks a supported protocol, and matches this machine's pinned identity
+ * (including public key) in a single `/api/host-info` round-trip.
+ * @param {{
+ *   stateDatabasePath: string,
+ *   runDirectory: string,
+ *   expectedRecordKey?: string | null,
+ *   expectedIdentity?: { hostId: string, fingerprint: string, publicKey: string } | null,
+ *   requireTerminalDiscovery?: boolean,
+ *   unavailableMessage?: string,
+ *   probe?: typeof probeDaemon,
+ * }} options
+ */
+export async function verifyPinnedLocalHost({
+  stateDatabasePath,
+  runDirectory,
+  expectedRecordKey = null,
+  expectedIdentity = null,
+  requireTerminalDiscovery = false,
+  unavailableMessage = "The local host is offline.",
+  probe = probeDaemon,
+}) {
+  const probed = await probe(runDirectory, {
+    protocolVersion: null,
+    withInfo: true,
+  });
+  if (!probed) throw new Error(unavailableMessage);
+  const running = probed.record ?? probed;
+  const info = probed.info ?? null;
+  if (expectedRecordKey && JSON.stringify(running) !== expectedRecordKey) {
+    throw new Error(unavailableMessage);
+  }
+  const holder = readStateLockRecord(stateDatabasePath);
+  if (!holder) {
+    throw new Error(
+      "The host does not own this desktop's state database. Check its --data-dir and --database options.",
+    );
+  }
+  if (holder.pid !== running.pid) {
+    throw new Error(
+      "The host uses a different state database. Start it with this desktop's --data-dir and --database.",
+    );
+  }
+  const identityFile = hostIdentityFileFor(stateDatabasePath);
+  if (!existsSync(identityFile)) {
+    throw new Error(
+      "The desktop's host identity is missing. Attach to the host using the original desktop data directory and database.",
+    );
+  }
+  const identity = expectedIdentity ?? loadHostIdentity(identityFile);
+  if (!info) throw new Error("The host refused attachment.");
+
+  const problem = hostProtocolProblem(info.hostProtocolVersion);
+  if (problem) throw new Error(problem);
+  if (
+    requireTerminalDiscovery &&
+    !info.capabilities?.includes("terminal-discovery")
+  ) {
+    throw new Error(
+      "Update and restart the host before attaching this desktop; it does not support terminal discovery.",
+    );
+  }
+  // Stricter than a route's pin: the local identity always has a fingerprint,
+  // and the process and public key must match as well.
+  if (
+    info.pid !== running.pid ||
+    !matchesPinnedIdentity(identity, info) ||
+    info.publicKey !== identity.publicKey
+  ) {
+    throw new Error(
+      "The host is a different host. Restore the original host data and identity before attaching.",
+    );
+  }
+  return {
+    endpoint: {
+      baseUrl: `http://127.0.0.1:${running.port}`,
+      token: running.token,
+    },
+    identity,
+    info,
+    record: running,
+  };
 }

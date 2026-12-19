@@ -9,40 +9,29 @@
 // An independent attachment only disconnects. A session-owned attachment
 // manages the lifetime and version of the daemon it launches.
 
-import { existsSync, watch } from "node:fs";
+import { watch } from "node:fs";
 import path from "node:path";
 import {
   API_SESSION_TOKEN_HEADER,
   ensureDaemon,
-  getRunDirectory,
+  findRunningHost,
   HOST_SOCKET_PATH,
-  hostIdentityFileFor,
   isProxiedHostSocketPath,
-  loadHostIdentity,
   NO_PROCESS_SESSIONS,
-  probeDaemon,
   readHostRecord,
   registerBrowserToolCallRoutes,
   registerEndpointProxyRoutes,
   registerHostProxyRoutes,
   registerRoute,
   serveApp,
-  stopRunningDaemon,
-} from "@dream/host";
-import { isStateLockHeld, readStateLockRecord } from "@dream/host/storage";
-import {
-  childHostHome,
-  findRunningHost,
   startLocalHost,
   startsWithDream,
-} from "@dream/local-host-manager/local";
+  stopRunningDaemon,
+  verifyPinnedLocalHost,
+} from "@dream/host";
+import { isStateLockHeld } from "@dream/host/storage";
 import { HOST_PROTOCOL_VERSION } from "@dream/protocol/host-protocol.js";
 import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
-import {
-  hostProtocolProblem,
-  matchesPinnedIdentity,
-  requestHostInfo,
-} from "@dream/protocol/host-verification.js";
 import { upgradeWebSocket } from "@hono/node-server";
 import { Hono } from "hono";
 
@@ -110,11 +99,6 @@ export const registerEdgeRoutes = (
   });
 };
 
-export {
-  childHostHome,
-  findRunningHost,
-} from "@dream/local-host-manager/local";
-
 /**
  * The edge to a home host in another process. Only the owner of this
  * desktop's database and identity may be its home host.
@@ -122,20 +106,23 @@ export {
  *   stateDatabasePath: string,
  *   resolveRemoteHost: (hostId: string) => unknown,
  *   getRunDirectory: () => string | null,
+ *   rediscover?: () => Promise<string | null>,
  *   start: () => Promise<void | boolean>,
  *   stop?: () => Promise<void>,
  *   shutdownMessage: string,
  *   unavailableMessage: string,
  * }} options
  *   `getRunDirectory`: where the host's run record is now (it can change
- *   when `start` finds another host). `start`: brings the host up, or
- *   finds it, before the edge listens. `stop`: run when the edge closes.
+ *   when `start` or `rediscover` finds another host). `start`: brings the
+ *   host up, or finds it, before the edge listens. `stop`: run when the edge
+ *   closes.
  * @returns {import("@dream/host").HomeHost}
  */
 function createHostAttachment({
   stateDatabasePath,
   resolveRemoteHost,
   getRunDirectory: currentRunDirectory,
+  rediscover,
   start,
   stop = async () => {},
   shutdownMessage,
@@ -173,8 +160,16 @@ function createHostAttachment({
   };
 
   const verify = async ({ force = false } = {}) => {
-    const runDirectory = currentRunDirectory();
-    if (!runDirectory) {
+    let runDirectory = currentRunDirectory();
+    let record = runDirectory ? readHostRecord(runDirectory) : null;
+    if (!record && rediscover) {
+      const discovered = await rediscover();
+      if (discovered) {
+        runDirectory = discovered;
+        record = readHostRecord(runDirectory);
+      }
+    }
+    if (!runDirectory || !record) {
       verified = null;
       throw new Error(unavailableMessage);
     }
@@ -182,11 +177,6 @@ function createHostAttachment({
       return verified.endpoint;
     }
     watchRunDirectory(runDirectory);
-    const record = readHostRecord(runDirectory);
-    if (!record) {
-      verified = null;
-      throw new Error(unavailableMessage);
-    }
     const key = JSON.stringify(record);
     if (
       !force &&
@@ -197,64 +187,17 @@ function createHostAttachment({
     }
     if (checking?.key === key) return checking.promise;
     const promise = (async () => {
-      const running = await probeDaemon(runDirectory, {
-        protocolVersion: null,
+      const result = await verifyPinnedLocalHost({
+        expectedIdentity: identity,
+        expectedRecordKey: key,
+        requireTerminalDiscovery: true,
+        runDirectory,
+        stateDatabasePath,
+        unavailableMessage,
       });
-      if (!running || JSON.stringify(running) !== key) {
-        throw new Error(unavailableMessage);
-      }
-      const holder = readStateLockRecord(stateDatabasePath);
-      if (!holder) {
-        throw new Error(
-          "The host does not own this desktop's state database. Check its --data-dir and --database options.",
-        );
-      }
-      if (holder.pid !== running.pid) {
-        throw new Error(
-          "The host uses a different state database. Start it with this desktop's --data-dir and --database.",
-        );
-      }
-      const identityFile = hostIdentityFileFor(stateDatabasePath);
-      if (!existsSync(identityFile)) {
-        throw new Error(
-          "The desktop's host identity is missing. Attach to the host using the original desktop data directory and database.",
-        );
-      }
-      // Pin before awaiting the descriptor: concurrent requests during a
-      // restart must all compare against the same local identity.
-      identity ??= loadHostIdentity(identityFile);
-      const expected = identity;
-      const endpoint = {
-        baseUrl: `http://127.0.0.1:${running.port}`,
-        token: running.token,
-      };
-      const response = await requestHostInfo({
-        baseUrl: endpoint.baseUrl,
-        headers: { [API_SESSION_TOKEN_HEADER]: endpoint.token },
-      });
-      if (!response.ok) throw new Error("The host refused attachment.");
-      const info = await response.json();
-      const problem = hostProtocolProblem(info.hostProtocolVersion);
-      if (problem) throw new Error(problem);
-      if (!info.capabilities?.includes("terminal-discovery")) {
-        throw new Error(
-          "Update and restart the host before attaching this desktop; it does not support terminal discovery.",
-        );
-      }
-      // Stricter than a route's pin: the local identity always has a
-      // fingerprint, and the process and public key must match as well.
-      if (
-        info.pid !== running.pid ||
-        !matchesPinnedIdentity(expected, info) ||
-        info.publicKey !== expected.publicKey
-      ) {
-        throw new Error(
-          "The host is a different host. Restore the original host data and identity before attaching.",
-        );
-      }
-      identity = expected;
-      verified = { endpoint, key, runDirectory };
-      return endpoint;
+      identity = result.identity;
+      verified = { endpoint: result.endpoint, key, runDirectory };
+      return result.endpoint;
     })();
     checking = { key, promise };
     try {
@@ -341,7 +284,6 @@ export function createHomeHostAttachment({
   find = findRunningHost,
   stopDaemon = stopRunningDaemon,
 }) {
-  const home = childHostHome(stateDatabasePath);
   /** @type {{ runDirectory: string, owned: boolean } | null} */
   let current = null;
 
@@ -362,6 +304,15 @@ export function createHomeHostAttachment({
     );
   };
 
+  const rediscover = independent
+    ? async () => {
+        const found = await find(stateDatabasePath, { env });
+        if (!found || found.unreachable) return null;
+        current = { owned: false, runDirectory: found.runDirectory };
+        return found.runDirectory;
+      }
+    : undefined;
+
   const start = async () => {
     const found = await find(stateDatabasePath, { env });
     if (found?.unreachable) {
@@ -378,11 +329,9 @@ export function createHomeHostAttachment({
       } else if (startsWithDream(stateDatabasePath)) {
         await startOwn();
       } else {
-        // Keep the edge available for remote hosts and for a later local start.
-        current = {
-          owned: false,
-          runDirectory: getRunDirectory(home, HOST_PROTOCOL_VERSION),
-        };
+        // Keep the edge available for remote hosts and for a later local start
+        // (whether started from Host Manager or an external `dream-host serve`).
+        current = null;
         return false;
       }
       return true;
@@ -424,6 +373,7 @@ export function createHomeHostAttachment({
 
   return createHostAttachment({
     getRunDirectory: () => current?.runDirectory ?? null,
+    rediscover,
     resolveRemoteHost,
     shutdownMessage: "Start the local host in Dream Host Manager.",
     start,

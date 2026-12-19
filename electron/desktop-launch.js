@@ -74,6 +74,7 @@ export function createDesktopLaunch({
   env,
   appName,
   version,
+  independent = false,
   isDevelopment,
   paths,
   getConnections,
@@ -196,7 +197,8 @@ export function createDesktopLaunch({
           hosts.withInProcessFallback({
             attached: hosts.createHomeHostAttachment({
               ...hostOptions,
-              replaceDesktopHost: isDevelopment,
+              independent,
+              ...(independent ? {} : { replaceDesktopHost: isDevelopment }),
               stateDatabasePath,
             }),
             createInProcess: createInProcessHost,

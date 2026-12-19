@@ -40,6 +40,7 @@ import {
   configureApplicationMenu,
   toggleWebContentsDevToolsDetached,
 } from "./app-menu.js";
+import { APP_USER_DATA_DIR_NAME, resolveDesktopAppPaths } from "./app-paths.js";
 import {
   captureAppScreenshot,
   isAppScreenshotShortcut,
@@ -88,10 +89,12 @@ import {
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const appIconFileName = process.platform === "win32" ? "icon.ico" : "icon.png";
-const appIconPath = app.isPackaged
-  ? path.join(process.resourcesPath, appIconFileName)
-  : path.join(__dirname, "..", "public", appIconFileName);
+const ROOT_DIR = path.join(__dirname, "..");
+const {
+  clientDirectory: APP_CLIENT_DIRECTORY,
+  dataDirectory: APP_USER_DATA_PATH,
+  icon: appIconPath,
+} = resolveDesktopAppPaths({ app, rootDir: ROOT_DIR });
 
 const isDevelopment = process.env.NODE_ENV === "development";
 const devInspectionEnabled = isDevelopment && !app.isPackaged;
@@ -118,11 +121,6 @@ if (process.env.DREAM_IGNORE_GPU_BLOCKLIST === "1") {
 }
 const APP_NAME = "Dream";
 const APP_ID = "ai.dreamdream.dream";
-const APP_USER_DATA_DIR_NAME = "dreamide";
-const APP_USER_DATA_PATH = path.join(
-  app.getPath("appData"),
-  APP_USER_DATA_DIR_NAME,
-);
 const APP_SESSION_DATA_ROOT = path.join(
   app.getPath("temp"),
   APP_USER_DATA_DIR_NAME,
@@ -185,15 +183,15 @@ const launch = createDesktopLaunch({
   // Created below, after the home host; used only once the host runs.
   getConnections: () => desktopConnections,
   hosts: {
-    createHomeHostAttachment: (options) =>
-      createHomeHostAttachment({ ...options, independent: true }),
+    createHomeHostAttachment,
     createHost,
     withInProcessFallback,
   },
+  independent: true,
   isDevelopment,
   paths: {
     appDir: __dirname,
-    clientDirectory: path.join(__dirname, "..", "dist"),
+    clientDirectory: APP_CLIENT_DIRECTORY,
     dataDirectory: APP_USER_DATA_PATH,
   },
   persistence: {

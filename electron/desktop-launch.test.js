@@ -201,6 +201,7 @@ describe("createDesktopLaunch", () => {
       clientDirectory: "/app/dist",
       dataDirectory: "/data",
       diagnosticsEnabled: true,
+      independent: false,
       replaceDesktopHost: false,
       resolveRemoteHost: expect.any(Function),
       stateDatabasePath: STATE_DB,
@@ -218,6 +219,7 @@ describe("createDesktopLaunch", () => {
     // it keeps a writer of its own.
     prepared.host.options.createInProcess();
     const {
+      independent: _independent,
       replaceDesktopHost: _replaceDesktopHost,
       stateDatabasePath: _,
       ...shared

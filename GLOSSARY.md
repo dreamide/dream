@@ -680,7 +680,8 @@ Options belong in documentation, not the app. Remote access set by
 ## Dream Host Manager
 
 The separately launched tray app in `packages/host-manager` (`@dream/local-host-manager`).
-It shares daemon discovery and launch code with the IDE (`local.js`).
+It shares daemon discovery, pinned verification and launch code with the IDE
+through `@dream/host` (`packages/host/src/host/local.js`).
 It manages the bundled daemon, shows its status and logs, and controls
 relay sharing. Manual startup is recorded by `<state database>.manual-start`.
 The manager leaves process control for externally started hosts to the
@@ -688,11 +689,11 @@ service or CLI that runs them.
 
 ## Connections settings page
 
-Desktop only. **Hosts** (`src/components/ide/ssh/connections-settings-section.tsx`)
+Desktop only. **Hosts** (`src/components/ide/settings/connections-settings.tsx`,
+driven by `src/components/ide/ssh/connections-settings-controller.ts`)
 lists the local host, SSH targets, hosts discovered on a personal relay and
-saved connections. The local row opens Host Manager. The client's relay
-sign-in (`src/components/ide/settings/relay-and-hosts-settings.tsx`) is
-independent of the host's own registration.
+saved connections, alongside the client's relay sign-in (independent of the
+host's own registration). The local row opens Host Manager.
 
 ## Connection runtime
 

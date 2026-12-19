@@ -53,6 +53,14 @@ export {
   loadHostIdentity,
 } from "./host/identity.js";
 export { createHost } from "./host/index.js";
+export {
+  childHostHome,
+  findRunningHost,
+  setStartsWithDream,
+  startLocalHost,
+  startsWithDream,
+  verifyPinnedLocalHost,
+} from "./host/local.js";
 export { getKindFolderRoot } from "./host/managed-folders.js";
 export { hostOptionFlags } from "./host/options.js";
 export {

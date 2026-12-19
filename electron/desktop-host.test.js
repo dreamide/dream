@@ -7,13 +7,16 @@ import os from "node:os";
 import path from "node:path";
 import {
   API_SESSION_TOKEN_HEADER,
+  childHostHome,
   ensureDaemon,
+  findRunningHost,
   getRunDirectory,
   HOST_VERSION,
   hostIdentityFileFor,
   hostOptionFlags,
   loadHostIdentity,
   probeDaemon,
+  setStartsWithDream,
   stopRunningDaemon,
 } from "@dream/host";
 import {
@@ -28,9 +31,7 @@ import {
 } from "@dream/protocol/host-protocol.js";
 import { afterAll, afterEach, expect, test } from "vitest";
 import {
-  childHostHome,
   createHomeHostAttachment,
-  findRunningHost,
   withInProcessFallback,
 } from "./desktop-host.js";
 
@@ -454,5 +455,49 @@ test("a custom database in the same data directory gets its own host identity", 
     await devEdge.close();
     await defaultEdge.close();
     await stopRunningDaemon(devRun);
+  }
+});
+
+test("independent manual-start stays offline until an external daemon starts, then attaches and leaves it running", {
+  timeout: 120_000,
+}, async () => {
+  setStartsWithDream(stateDatabasePath, false);
+  const edge = createHomeHostAttachment({
+    clientDirectory: path.join(dataDirectory, "client"),
+    dataDirectory,
+    env,
+    independent: true,
+    log: () => {},
+    resolveRemoteHost: () => null,
+    stateDatabasePath,
+    version,
+  });
+  try {
+    const port = await edge.listen({ apiToken: "edge-token", port: 0 });
+    const offline = await fetch(`http://127.0.0.1:${port}/api/host-info`, {
+      headers: { [API_SESSION_TOKEN_HEADER]: "edge-token" },
+    });
+    expect(offline.status).toBe(503);
+    expect(offline.headers.get("X-Dream-Host-Offline")).toBe("1");
+
+    // User later starts `dream-host serve` in the default host home (not childHostHome).
+    const { record } = await ensureDaemon({
+      env,
+      flags: hostOptionFlags({
+        dataDir: dataDirectory,
+        database: stateDatabasePath,
+        owner: "user",
+      }),
+      home: userHome,
+    });
+
+    const info = await hostInfo(port);
+    expect(info.pid).toBe(record.pid);
+
+    await edge.close();
+    expect((await probeDaemon(userRun))?.pid).toBe(record.pid);
+  } finally {
+    setStartsWithDream(stateDatabasePath, true);
+    await edge.close().catch(() => {});
   }
 });
