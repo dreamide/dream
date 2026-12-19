@@ -1,8 +1,4 @@
-import { Search } from "lucide-react";
-import { useTranslations } from "next-intl";
-import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { useChatSearchStore } from "./chat-search";
 import { HistoryNavButtons } from "./header/history-nav-buttons";
 import { MachineSwitcher } from "./header/machine-switcher";
 import { ProjectTabs } from "./header/project-tabs";
@@ -10,7 +6,6 @@ import { HeaderUpdateButton } from "./header/update-button";
 import { ViewSwitcher } from "./header/view-switcher";
 import { WindowControls } from "./header/window-controls";
 import { useIdeStore } from "./ide-store";
-import { useShortcutTitle } from "./shortcuts/shortcut-keys";
 import {
   SIDEBAR_COLUMN_CLASS_NAME,
   SIDEBAR_WIDTH_PX,
@@ -25,16 +20,10 @@ export const IdeHeader = ({
    */
   sidebarWidthPx: number | null;
 }) => {
-  const workspaceT = useTranslations("workspace");
-  const openChatSearch = useChatSearchStore((s) => s.setOpen);
   const appReady = useIdeStore((s) => s.appReady);
   const isMacOs = useIdeStore((s) => s.isMacOs);
   const isElectron = useIdeStore((s) => s.isElectron);
-
-  const searchChatsTitle = useShortcutTitle(
-    "searchChats",
-    workspaceT("searchChats"),
-  );
+  const showWindowControls = !isMacOs && isElectron && appReady;
 
   return (
     <header
@@ -52,7 +41,12 @@ export const IdeHeader = ({
           style={{ width: sidebarWidthPx }}
         />
       ) : null}
-      <div className="relative flex h-12 items-center gap-2 [-webkit-app-region:drag]">
+      <div
+        className={cn(
+          "relative flex h-12 items-center gap-2 [-webkit-app-region:drag]",
+          !showWindowControls && "pr-3",
+        )}
+      >
         <div
           className="flex shrink-0 items-center gap-2 [-webkit-app-region:drag] motion-safe:transition-[min-width] motion-safe:duration-200 motion-safe:ease-in-out"
           style={
@@ -79,18 +73,7 @@ export const IdeHeader = ({
 
         <MachineSwitcher />
 
-        <Button
-          aria-label={workspaceT("searchChats")}
-          className="mr-2 size-8 text-muted-foreground hover:text-foreground [-webkit-app-region:no-drag]"
-          onClick={() => openChatSearch(true)}
-          size="icon"
-          title={searchChatsTitle}
-          variant="ghost"
-        >
-          <Search className="size-4" />
-        </Button>
-
-        {!isMacOs && isElectron && appReady ? <WindowControls /> : null}
+        {showWindowControls ? <WindowControls /> : null}
       </div>
     </header>
   );
