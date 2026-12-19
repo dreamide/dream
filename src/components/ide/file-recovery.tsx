@@ -1,5 +1,5 @@
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -32,20 +32,17 @@ export function FileRecovery({
 }) {
   const t = useTranslations("panels");
   const common = useTranslations("common");
-  const [disk, setDisk] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [reading, setReading] = useState(false);
-  async function compare() {
-    setReading(true);
-    setError(null);
-    try {
-      setDisk(await session.readDisk(path));
-    } catch (e) {
-      setError(String(e));
-    } finally {
-      setReading(false);
-    }
-  }
+  const snapshot = useSyncExternalStore(
+    session.subscribe,
+    session.getSnapshot,
+    session.getSnapshot,
+  );
+  const review = snapshot.conflicts[path];
+  const reading = review?.status === "loading";
+  const saving = buffer.status === "saving";
+  const disk = review?.status === "ready" ? review.diskContent : null;
+  const error = review?.status === "failed" ? String(review.error) : null;
+
   return (
     <div className="flex flex-wrap justify-end gap-1">
       <Button
@@ -59,8 +56,8 @@ export function FileRecovery({
         <Button
           size="xs"
           variant="outline"
-          disabled={reading}
-          onClick={() => void compare()}
+          disabled={reading || saving}
+          onClick={() => void session.reviewConflict(path)}
         >
           {t("compareDisk")}
         </Button>
@@ -69,7 +66,7 @@ export function FileRecovery({
       <Dialog
         open={disk !== null}
         onOpenChange={(open) => {
-          if (!open) setDisk(null);
+          if (!open && !saving) session.dismissConflictReview(path);
         }}
       >
         <DialogContent className="sm:max-w-[90vw]">
@@ -89,17 +86,24 @@ export function FileRecovery({
             ))}
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setDisk(null)}>
+            <Button
+              disabled={saving}
+              variant="outline"
+              onClick={() => session.dismissConflictReview(path)}
+            >
               {common("cancel")}
             </Button>
-            <Button variant="outline" onClick={() => session.reload(path)}>
+            <Button
+              disabled={saving}
+              variant="outline"
+              onClick={() => session.reload(path)}
+            >
               {t("reloadFromDisk")}
             </Button>
             <Button
+              disabled={saving || reading}
               variant="destructive"
-              onClick={() => {
-                if (disk !== null) void session.save(path, disk);
-              }}
+              onClick={() => void session.overwriteConflict(path)}
             >
               {t("overwriteDisk")}
             </Button>

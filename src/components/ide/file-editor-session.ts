@@ -2,18 +2,11 @@
  * The Files panel's open files, one session per project, outside React.
  *
  * A session owns a project's file tabs, the buffer of each open text file
- * (what is on disk and the unsaved draft), how each was read, and a pending
- * reveal for the editor. It reads a file when its tab is showing, writes it
- * on save, forgets it when its tab closes, and keeps unsaved drafts through
- * a refresh. Panels are views: they render a session's snapshot and call its
- * actions, so a panel that remounts (its host went away and came back)
- * finds its drafts where it left them.
- *
- * This module knows nothing of the store. The store creates the sessions,
- * opens files through `openProjectFile` (which resolves the path and calls
- * the project's session), and tells the sessions when a project's files
- * changed on disk (`refresh`) or when a project stopped being open (`drop`).
- * Errors are kept as thrown, for the panel to put into words.
+ * (what is on disk and the unsaved draft), how each was read, conflict
+ * review state for 409 write conflicts, and a pending reveal for the editor.
+ * `FileEditorSessions` coordinates dirty queries, batch saving (including
+ * awaiting in-flight saves), and close confirmation across sessions without
+ * module-level globals.
  */
 import { type ApiClient, ApiError } from "@/lib/api-client";
 import type { ProjectScope } from "@/lib/project-resource-cache";
@@ -70,6 +63,13 @@ export interface OpenFileRead {
   error: unknown;
 }
 
+/** Disk comparison state for a buffer in `conflict` status. */
+export interface FileConflictReview {
+  status: "loading" | "ready" | "failed";
+  diskContent: string | null;
+  error: unknown;
+}
+
 /** A position for the editor of one open file to select and scroll to. */
 export interface FileReveal extends ProjectFilePosition {
   path: string;
@@ -86,6 +86,8 @@ export interface FileEditorSnapshot {
   buffers: FileBuffersState;
   /** Keyed by path: each open text file's read. */
   reads: Readonly<Record<string, OpenFileRead>>;
+  /** Keyed by path: active 409 disk-comparison state. */
+  conflicts: Readonly<Record<string, FileConflictReview>>;
   reveal: FileReveal | null;
 }
 
@@ -95,6 +97,27 @@ export interface OpenFileOptions {
   position?: ProjectFilePosition;
   /** With a position: move keyboard focus into the editor too. */
   focus?: boolean;
+}
+
+export interface DirtyEditorFile {
+  projectId: string;
+  path: string;
+  session: FileEditorSession;
+  status: "dirty" | "saving" | "conflict";
+}
+
+export interface SaveDirtyResult {
+  savedAll: boolean;
+  hasConflicts: boolean;
+  remaining: DirtyEditorFile[];
+}
+
+export interface DraftCloseRequest {
+  projectId?: string;
+  files: DirtyEditorFile[];
+  saveAll(): Promise<SaveDirtyResult>;
+  discard(): void;
+  cancel(): void;
 }
 
 export interface FileEditorSession {
@@ -115,8 +138,13 @@ export interface FileEditorSession {
   close(path: string): "closed" | "confirm";
   discardAndClose(path: string): void;
   /** Writes a dirty, writable file's draft. True only when it reached disk. */
-  save(path: string, reviewedDisk?: string): Promise<boolean>;
-  readDisk(path: string): Promise<string>;
+  save(path: string): Promise<boolean>;
+  /** Reads the current disk content of a conflicted file into `conflicts[path]`. */
+  reviewConflict(path: string): Promise<boolean>;
+  /** Dismisses the conflict-review comparison for `path`. */
+  dismissConflictReview(path: string): void;
+  /** Overwrites disk with the draft after reviewing `conflicts[path]`. */
+  overwriteConflict(path: string): Promise<boolean>;
   /** Saves, then closes; on failure the tab stays and shows the error. */
   saveAndClose(path: string): Promise<boolean>;
   /** Drops the file's draft and reads it from disk again. */
@@ -140,21 +168,34 @@ export interface FileEditorSessionDependencies {
 export interface FileEditorSessions {
   /** The project's session, created on first use. */
   session(projectId: string): FileEditorSession;
+  /** Subscribes to changes across any session or active close confirmation. */
+  subscribe(listener: () => void): () => void;
   /**
    * The project's files changed on disk: files without unsaved changes are
    * read again when shown; drafts stay.
    */
   refresh(projectId: string): void;
+  dirty(projectId?: string): DirtyEditorFile[];
+  /** Awaits in-flight saves and writes every dirty buffer in scope. */
+  saveDirty(projectId?: string): Promise<SaveDirtyResult>;
+  /** Registers the UI adapter that prompts when closing with unsaved drafts. */
+  setCloseConfirmer(
+    show: ((request: DraftCloseRequest | null) => void) | null,
+  ): () => void;
+  /**
+   * Confirms closing `projectId` (or all open projects). Returns `true`
+   * immediately when clean, `false` when another prompt is already open or no
+   * confirmer is mounted, or resolves once the user saves, discards, or cancels.
+   */
+  confirmClose(projectId?: string): boolean | Promise<boolean>;
   /** The project is no longer open: its session and drafts go. */
-  dirty(
-    projectId?: string,
-  ): { projectId: string; path: string; session: FileEditorSession }[];
   drop(projectId: string): void;
 }
 
 export const EMPTY_FILE_EDITOR_SNAPSHOT: FileEditorSnapshot = {
   activePath: null,
   buffers: {},
+  conflicts: {},
   reads: {},
   reveal: null,
   tabs: [],
@@ -175,29 +216,40 @@ const metadataEqual = (a: FileMetadata | null, b: FileMetadata | null) =>
     a.readOnlyReason === b.readOnlyReason &&
     a.writable === b.writable);
 
+type InternalSession = FileEditorSession & {
+  refresh(): void;
+  waitForSaving(path: string): Promise<boolean> | undefined;
+};
+
 const createSession = (
   projectId: string,
   deps: FileEditorSessionDependencies,
-): FileEditorSession & { refresh(): void } => {
+  onAnyChange: () => void,
+): InternalSession => {
   let tabState: FileTabsState = EMPTY_FILE_TABS;
   let buffers: FileBuffersState = {};
   let reads: Readonly<Record<string, OpenFileRead>> = {};
+  let conflicts: Readonly<Record<string, FileConflictReview>> = {};
   let reveal: FileReveal | null = null;
   let revealCount = 0;
   let snapshot = EMPTY_FILE_EDITOR_SNAPSHOT;
   const listeners = new Set<() => void>();
   // The read under way for each path; a result for any other is stale.
   const pendingReads = new Map<string, symbol>();
+  const pendingConflictReads = new Map<string, symbol>();
+  const savingPromises = new Map<string, Promise<boolean>>();
 
   const emit = () => {
     snapshot = {
       activePath: tabState.activePath,
       buffers,
+      conflicts,
       reads,
       reveal,
       tabs: tabState.tabs,
     };
     for (const listener of listeners) listener();
+    onAnyChange();
   };
 
   const reduceBuffers = (action: FileBufferAction) => {
@@ -208,9 +260,19 @@ const createSession = (
     reads = { ...reads, [path]: read };
   };
 
+  const setConflict = (path: string, review: FileConflictReview) => {
+    conflicts = { ...conflicts, [path]: review };
+  };
+
+  const clearConflict = (path: string) => {
+    pendingConflictReads.delete(path);
+    conflicts = omit(conflicts, path);
+  };
+
   /** Drops what is held for a file; a read under way for it is ignored. */
   const forget = (path: string) => {
     pendingReads.delete(path);
+    clearConflict(path);
     reduceBuffers({ type: "invalidate", key: path });
     reads = omit(reads, path);
   };
@@ -322,7 +384,120 @@ const createSession = (
     emit();
   };
 
-  const session: FileEditorSession & { refresh(): void } = {
+  const reviewConflict = async (path: string): Promise<boolean> => {
+    const scope = deps.getProjectScope(projectId);
+    if (!scope) {
+      setConflict(path, {
+        diskContent: null,
+        error: new Error("Project unavailable"),
+        status: "failed",
+      });
+      emit();
+      return false;
+    }
+    const token = Symbol(`conflict:${path}`);
+    pendingConflictReads.set(path, token);
+    setConflict(path, {
+      diskContent: conflicts[path]?.diskContent ?? null,
+      error: null,
+      status: "loading",
+    });
+    emit();
+    try {
+      const payload = await deps.api.readProjectFile(
+        { filePath: path, projectPath: scope.projectPath },
+        { hostId: scope.hostId },
+      );
+      if (pendingConflictReads.get(path) !== token) return false;
+      pendingConflictReads.delete(path);
+      setConflict(path, {
+        diskContent: payload.content,
+        error: null,
+        status: "ready",
+      });
+      emit();
+      return true;
+    } catch (error) {
+      if (pendingConflictReads.get(path) !== token) return false;
+      pendingConflictReads.delete(path);
+      setConflict(path, {
+        diskContent: null,
+        error,
+        status: "failed",
+      });
+      emit();
+      return false;
+    }
+  };
+
+  const writeBuffer = (
+    path: string,
+    expectedContent: string,
+    expectedStatus: "dirty" | "conflict",
+  ): Promise<boolean> => {
+    const scope = deps.getProjectScope(projectId);
+    const buffer = buffers[path];
+    if (
+      !scope ||
+      !buffer ||
+      buffer.status !== expectedStatus ||
+      !reads[path]?.metadata?.writable
+    ) {
+      return Promise.resolve(false);
+    }
+
+    reduceBuffers({ type: "save-start", key: path });
+    const saving = buffers[path];
+    emit();
+
+    const promise = (async () => {
+      try {
+        const payload = await deps.api.writeProjectFile(
+          {
+            content: buffer.draftContent,
+            expectedContent,
+            filePath: path,
+            projectPath: scope.projectPath,
+          },
+          { hostId: scope.hostId },
+        );
+        if (buffers[path] !== saving) return false;
+        clearConflict(path);
+        reduceBuffers({
+          type: "save-success",
+          key: path,
+          content: payload.content,
+        });
+        emit();
+        deps.onSaved?.(projectId);
+        return true;
+      } catch (error) {
+        if (buffers[path] !== saving) return false;
+        const isConflict = error instanceof ApiError && error.status === 409;
+        reduceBuffers({
+          // 409: the file changed on disk since it was read.
+          type: isConflict ? "save-conflict" : "save-failure",
+          key: path,
+          error,
+        });
+        emit();
+        // On a second 409 during overwrite, refresh the compared disk view so
+        // the user never sees stale disk content.
+        if (isConflict && expectedStatus === "conflict" && conflicts[path]) {
+          void reviewConflict(path);
+        }
+        return false;
+      }
+    })();
+
+    const tracked = promise.finally(() => {
+      if (savingPromises.get(path) === tracked) savingPromises.delete(path);
+    });
+    savingPromises.set(path, tracked);
+    return tracked;
+  };
+
+  const session: InternalSession = {
     getSnapshot: () => snapshot,
 
     subscribe: (listener) => {
@@ -384,64 +559,26 @@ const createSession = (
 
     discardAndClose: (path) => closeTab(path),
 
-    readDisk: async (path) => {
-      const scope = deps.getProjectScope(projectId);
-      if (!scope) throw new Error("Project unavailable");
-      return (
-        await deps.api.readProjectFile(
-          { filePath: path, projectPath: scope.projectPath },
-          { hostId: scope.hostId },
-        )
-      ).content;
-    },
-    save: async (path, reviewedDisk) => {
-      const scope = deps.getProjectScope(projectId);
+    save: (path) => {
       const buffer = buffers[path];
-      if (
-        !scope ||
-        !buffer ||
-        buffer.status !== (reviewedDisk === undefined ? "dirty" : "conflict") ||
-        !reads[path]?.metadata?.writable
-      ) {
-        return false;
-      }
+      if (!buffer) return Promise.resolve(false);
+      return writeBuffer(path, buffer.diskContent, "dirty");
+    },
 
-      reduceBuffers({ type: "save-start", key: path });
-      const saving = buffers[path];
+    reviewConflict,
+
+    dismissConflictReview: (path) => {
+      if (!conflicts[path] && !pendingConflictReads.has(path)) return;
+      clearConflict(path);
       emit();
-      try {
-        const payload = await deps.api.writeProjectFile(
-          {
-            content: buffer.draftContent,
-            expectedContent: reviewedDisk ?? buffer.diskContent,
-            filePath: path,
-            projectPath: scope.projectPath,
-          },
-          { hostId: scope.hostId },
-        );
-        if (buffers[path] !== saving) return false;
-        reduceBuffers({
-          type: "save-success",
-          key: path,
-          content: payload.content,
-        });
-        emit();
-        deps.onSaved?.(projectId);
-        return true;
-      } catch (error) {
-        if (buffers[path] !== saving) return false;
-        reduceBuffers({
-          // 409: the file changed on disk since it was read.
-          type:
-            error instanceof ApiError && error.status === 409
-              ? "save-conflict"
-              : "save-failure",
-          key: path,
-          error,
-        });
-        emit();
-        return false;
+    },
+
+    overwriteConflict: (path) => {
+      const review = conflicts[path];
+      if (review?.status !== "ready" || review.diskContent === null) {
+        return Promise.resolve(false);
       }
+      return writeBuffer(path, review.diskContent, "conflict");
     },
 
     saveAndClose: async (path) => {
@@ -472,6 +609,8 @@ const createSession = (
         emit();
       }
     },
+
+    waitForSaving: (path) => savingPromises.get(path),
 
     refresh: () => {
       const prevBuffers = buffers;
@@ -517,30 +656,127 @@ const createSession = (
 export const createFileEditorSessions = (
   deps: FileEditorSessionDependencies,
 ): FileEditorSessions => {
-  const sessions = new Map<string, ReturnType<typeof createSession>>();
+  const sessions = new Map<string, InternalSession>();
+  const listeners = new Set<() => void>();
+  let confirmer: ((request: DraftCloseRequest | null) => void) | null = null;
+  let pendingClose: {
+    projectId?: string;
+    finish: (approved: boolean) => void;
+    request: DraftCloseRequest;
+  } | null = null;
+
+  const notify = () => {
+    if (pendingClose) {
+      pendingClose.request.files = dirty(pendingClose.projectId);
+    }
+    for (const listener of listeners) listener();
+  };
+
+  const dirty = (only?: string): DirtyEditorFile[] =>
+    Array.from(sessions).flatMap(([projectId, session]) =>
+      only !== undefined && projectId !== only
+        ? []
+        : Object.entries(session.getSnapshot().buffers)
+            .filter(
+              ([, buffer]) =>
+                isBufferDirty(buffer) || buffer.status === "saving",
+            )
+            .map(([path, buffer]) => ({
+              path,
+              projectId,
+              session,
+              status: buffer.status as "dirty" | "saving" | "conflict",
+            })),
+    );
+
+  const saveDirty = async (projectId?: string): Promise<SaveDirtyResult> => {
+    const targets = dirty(projectId);
+    for (const target of targets) {
+      const internal = sessions.get(target.projectId);
+      if (!internal) continue;
+      const inFlight = internal.waitForSaving(target.path);
+      if (inFlight) {
+        await inFlight;
+        continue;
+      }
+      if (internal.getSnapshot().buffers[target.path]?.status === "dirty") {
+        await internal.save(target.path);
+      }
+    }
+    const remaining = dirty(projectId);
+    return {
+      hasConflicts: remaining.some((file) => file.status === "conflict"),
+      remaining,
+      savedAll: remaining.length === 0,
+    };
+  };
+
   return {
     session: (projectId) => {
       let session = sessions.get(projectId);
       if (!session) {
-        session = createSession(projectId, deps);
+        session = createSession(projectId, deps, notify);
         sessions.set(projectId, session);
       }
       return session;
     },
+
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+
     refresh: (projectId) => sessions.get(projectId)?.refresh(),
-    dirty: (only) =>
-      Array.from(sessions).flatMap(([projectId, session]) =>
-        only !== undefined && projectId !== only
-          ? []
-          : Object.entries(session.getSnapshot().buffers)
-              .filter(
-                ([, buffer]) =>
-                  isBufferDirty(buffer) || buffer.status === "saving",
-              )
-              .map(([path]) => ({ projectId, path, session })),
-      ),
+
+    dirty,
+
+    saveDirty,
+
+    setCloseConfirmer(show) {
+      confirmer = show;
+      return () => {
+        if (confirmer === show) confirmer = null;
+        if (pendingClose) {
+          const active = pendingClose;
+          pendingClose = null;
+          active.finish(false);
+        }
+      };
+    },
+
+    confirmClose(projectId) {
+      const files = dirty(projectId);
+      if (!files.length) return true;
+      if (!confirmer || pendingClose) return false;
+      const show = confirmer;
+      return new Promise<boolean>((resolve) => {
+        const finish = (approved: boolean) => {
+          if (pendingClose?.finish === finish) pendingClose = null;
+          show(null);
+          resolve(approved);
+        };
+        const request: DraftCloseRequest = {
+          cancel: () => finish(false),
+          discard: () => finish(true),
+          files,
+          projectId,
+          saveAll: async () => {
+            const result = await saveDirty(projectId);
+            if (result.savedAll) finish(true);
+            else {
+              request.files = result.remaining;
+              notify();
+            }
+            return result;
+          },
+        };
+        pendingClose = { finish, projectId, request };
+        show(request);
+      });
+    },
+
     drop: (projectId) => {
-      sessions.delete(projectId);
+      if (sessions.delete(projectId)) notify();
     },
   };
 };

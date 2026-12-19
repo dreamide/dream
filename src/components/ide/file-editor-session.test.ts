@@ -415,3 +415,119 @@ test("reads and writes go to the session's own Project Host, whatever shares its
     { hostId: "local", name: "readProjectFile" },
   ]);
 });
+
+test("reviewConflict reads disk with stale cancellation, refreshes on a second 409, and clears on overwrite", async () => {
+  const { control, disk, session } = createHarness({ "a.ts": "v1" });
+  session.open("a.ts");
+  await flush();
+  session.edit("a.ts", "local-draft");
+
+  // First save hits 409 conflict.
+  control.writeStatus = 409;
+  disk.set("a.ts", "v2-disk");
+  expect(await session.save("a.ts")).toBe(false);
+  expect(session.getSnapshot().buffers["a.ts"]?.status).toBe("conflict");
+
+  // Dismissing cancels a slow in-flight conflict read.
+  const slowRead = deferred<void>();
+  control.readGate.set("a.ts", slowRead.promise);
+  const canceledRead = session.reviewConflict("a.ts");
+  session.dismissConflictReview("a.ts");
+  slowRead.resolve();
+  control.readGate.delete("a.ts");
+  expect(await canceledRead).toBe(false);
+  expect(session.getSnapshot().conflicts["a.ts"]).toBeUndefined();
+
+  // Review loads v2-disk; overwrite hitting a second 409 refreshes to v3-disk.
+  expect(await session.reviewConflict("a.ts")).toBe(true);
+  expect(session.getSnapshot().conflicts["a.ts"]).toMatchObject({
+    diskContent: "v2-disk",
+    status: "ready",
+  });
+
+  disk.set("a.ts", "v3-disk");
+  control.writeStatus = 409;
+  expect(await session.overwriteConflict("a.ts")).toBe(false);
+  await flush();
+  expect(session.getSnapshot().conflicts["a.ts"]).toMatchObject({
+    diskContent: "v3-disk",
+    status: "ready",
+  });
+
+  // Overwriting against the fresh v3-disk succeeds and clears conflict state.
+  control.writeStatus = null;
+  expect(await session.overwriteConflict("a.ts")).toBe(true);
+  expect(session.getSnapshot().conflicts["a.ts"]).toBeUndefined();
+  expect(session.getSnapshot().buffers["a.ts"]?.status).toBe("clean");
+  expect(disk.get("a.ts")).toBe("local-draft");
+});
+
+test("saveDirty awaits in-flight saves and reports remaining conflicts", async () => {
+  const { control, disk, session, sessions } = createHarness({
+    "a.ts": "a",
+    "b.ts": "b",
+  });
+  session.open("a.ts", { pin: true });
+  await flush();
+  session.open("b.ts", { pin: true });
+  await flush();
+  session.edit("a.ts", "a-draft");
+  session.edit("b.ts", "b-draft");
+
+  // Put b.ts in conflict.
+  control.writeStatus = 409;
+  expect(await session.save("b.ts")).toBe(false);
+  control.writeStatus = null;
+
+  const result = await sessions.saveDirty(PROJECT_ID);
+  expect(result.savedAll).toBe(false);
+  expect(result.hasConflicts).toBe(true);
+  expect(result.remaining.map((f) => [f.path, f.status])).toEqual([
+    ["b.ts", "conflict"],
+  ]);
+  expect(disk.get("a.ts")).toBe("a-draft");
+});
+
+test("confirmClose prompts once, updates live files, and resolves on saveAll, discard, or cancel", async () => {
+  const { disk, session, sessions } = createHarness({ "a.ts": "a" });
+  expect(sessions.confirmClose(PROJECT_ID)).toBe(true);
+
+  session.open("a.ts");
+  await flush();
+  session.edit("a.ts", "a-edited");
+
+  // Without a mounted confirmer, close is refused safely.
+  expect(sessions.confirmClose(PROJECT_ID)).toBe(false);
+
+  let active: import("./file-editor-session").DraftCloseRequest | null = null;
+  const stop = sessions.setCloseConfirmer((req) => {
+    active = req;
+  });
+
+  const first = sessions.confirmClose(PROJECT_ID);
+  expect(active).not.toBeNull();
+  // Re-entrant confirm while prompt is open returns false.
+  expect(sessions.confirmClose(PROJECT_ID)).toBe(false);
+
+  // Cancel resolves false.
+  const firstRequest = active as
+    | import("./file-editor-session").DraftCloseRequest
+    | null;
+  if (!firstRequest) throw new Error("Expected active close request");
+  firstRequest.cancel();
+  expect(await first).toBe(false);
+  expect(active).toBeNull();
+
+  // SaveAll saves dirty drafts and resolves true.
+  const second = sessions.confirmClose(PROJECT_ID);
+  const secondRequest = active as
+    | import("./file-editor-session").DraftCloseRequest
+    | null;
+  if (!secondRequest) throw new Error("Expected second close request");
+  const saved = await secondRequest.saveAll();
+  expect(saved.savedAll).toBe(true);
+  expect(await second).toBe(true);
+  expect(disk.get("a.ts")).toBe("a-edited");
+
+  stop();
+});

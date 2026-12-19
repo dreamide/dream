@@ -117,6 +117,7 @@ const pairingIdentity = (payload, fallbackName) => {
  * @param {(options: { chooseSavePath: (fileName: string) => Promise<string | null>, copyPng: (png: Uint8Array) => Promise<void>, webContents: unknown }) => Promise<{ status: string, filePath?: string }>} deps.captureAppScreenshot
  * @param {{ setLabels: (payload: unknown) => void }} [deps.trayMode] The
  *   tray that keeps the desktop up for remote access (desktop-tray.js).
+ * @param {{ answer: (requestId: unknown, outcome: unknown) => void }} [deps.confirmDrafts]
  */
 export const createDesktopHandlers = ({
   browserSessions,
@@ -137,6 +138,7 @@ export const createDesktopHandlers = ({
   systemPrefersDark,
   themes,
   trayMode,
+  confirmDrafts,
 }) => {
   /**
    * Electron 44 removed clipboard.writeImage; images go through the
@@ -324,6 +326,10 @@ export const createDesktopHandlers = ({
     },
     windowReload: () => {
       reloadWindow();
+    },
+    answerConfirmEditorDrafts: (/** @type {unknown} */ payload) => {
+      const { requestId, outcome } = fields(payload);
+      confirmDrafts?.answer(requestId, outcome);
     },
 
     pickProjectDirectory: async () => {

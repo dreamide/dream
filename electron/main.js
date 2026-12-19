@@ -327,6 +327,23 @@ const rendererUnloadGuard = createRendererUnloadGuard({
 });
 
 let checkingDrafts = false;
+let nextDraftCheckId = 0;
+/** @type {Map<number, { acknowledge: () => void, resolve: (approved: boolean) => void }>} */
+const pendingDraftChecks = new Map();
+
+const confirmDraftsBridge = {
+  answer(requestId, outcome) {
+    const entry = pendingDraftChecks.get(requestId);
+    if (!entry) return;
+    if (outcome === "pending") {
+      entry.acknowledge();
+      return;
+    }
+    pendingDraftChecks.delete(requestId);
+    entry.resolve(Boolean(outcome));
+  },
+};
+
 async function confirmEditorDrafts() {
   const win = getAliveMainWindow();
   if (
@@ -337,12 +354,39 @@ async function confirmEditorDrafts() {
     return true;
   if (checkingDrafts) return false;
   checkingDrafts = true;
+  const requestId = ++nextDraftCheckId;
   try {
     if (trayMode.inTray()) trayMode.showWindow();
-    return await win.webContents.executeJavaScript(
-      "window.confirmEditorDrafts?.() ?? true",
-    );
+    return await new Promise((resolve) => {
+      const ackTimer = setTimeout(() => {
+        pendingDraftChecks.delete(requestId);
+        resolve(true);
+      }, 500);
+      const cleanup = () => {
+        clearTimeout(ackTimer);
+        win.off("closed", onClosed);
+        win.webContents.off("render-process-gone", onClosed);
+      };
+      const finish = (approved) => {
+        cleanup();
+        resolve(approved);
+      };
+      const onClosed = () => {
+        pendingDraftChecks.delete(requestId);
+        finish(true);
+      };
+      pendingDraftChecks.set(requestId, {
+        acknowledge: () => clearTimeout(ackTimer),
+        resolve: finish,
+      });
+      win.once("closed", onClosed);
+      win.webContents.once("render-process-gone", onClosed);
+      sendToRenderer(desktopChannel("onConfirmEditorDrafts"), {
+        requestId,
+      });
+    });
   } catch (error) {
+    pendingDraftChecks.delete(requestId);
     console.error("Unable to check editor drafts", error);
     return win.isDestroyed() || win.webContents.isCrashed();
   } finally {
@@ -712,6 +756,7 @@ const trayMode = createTrayMode({
 const desktop = createDesktopHandlers({
   browserSessions: browserSessionManager,
   captureAppScreenshot,
+  confirmDrafts: confirmDraftsBridge,
   editors: { detect: detectAvailableEditors, open: openProjectInEditor },
   electron: { ClipboardItem, clipboard, dialog, Notification, shell },
   files: {

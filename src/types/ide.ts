@@ -776,6 +776,13 @@ export interface DesktopApi {
   windowMaximize: () => Promise<void>;
   windowClose: () => Promise<void>;
   windowReload: () => void;
+  onConfirmEditorDrafts: (
+    listener: (payload: { requestId: number }) => void,
+  ) => () => void;
+  answerConfirmEditorDrafts: (
+    requestId: number,
+    outcome: boolean | "pending",
+  ) => void;
 
   pickProjectDirectory: () => Promise<string | null>;
 

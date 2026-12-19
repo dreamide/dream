@@ -10,12 +10,11 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { getClientPlatform } from "@/lib/connections/platform";
-import {
-  confirmDrafts,
-  type DraftRequest,
-  listenForDrafts,
-} from "./draft-confirmation";
-import type { FileEditorSessions } from "./file-editor-session";
+import { getDesktopApi } from "@/lib/electron";
+import type {
+  DraftCloseRequest,
+  FileEditorSessions,
+} from "./file-editor-session";
 
 export function DraftGuard({
   sessions,
@@ -24,26 +23,48 @@ export function DraftGuard({
   sessions: FileEditorSessions;
   projects: readonly { id: string; path: string }[];
 }) {
-  const [request, setRequest] = useState<DraftRequest | null>(null);
+  const [request, setRequest] = useState<DraftCloseRequest | null>(null);
+  const [files, setFiles] = useState<DraftCloseRequest["files"]>([]);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const t = useTranslations("panels");
   const common = useTranslations("common");
+
   useEffect(() => {
-    const remove = listenForDrafts((req) => {
+    const stopConfirmer = sessions.setCloseConfirmer((next) => {
       setFailed(false);
-      setRequest(req);
+      setRequest(next);
+      setFiles(next ? [...next.files] : []);
     });
-    if (getClientPlatform().kind === "desktop") {
-      const host = window as Window & {
-        confirmEditorDrafts?: () => boolean | Promise<boolean>;
-      };
-      host.confirmEditorDrafts = () => confirmDrafts(sessions);
+    const stopChanges = sessions.subscribe(() => {
+      setRequest((current) => {
+        if (!current) return null;
+        setFiles([...current.files]);
+        return current;
+      });
+    });
+
+    const desktop =
+      getClientPlatform().kind === "desktop" ? getDesktopApi() : null;
+    if (desktop?.onConfirmEditorDrafts) {
+      const stopDesktop = desktop.onConfirmEditorDrafts(({ requestId }) => {
+        const result = sessions.confirmClose();
+        if (typeof result === "boolean") {
+          desktop.answerConfirmEditorDrafts(requestId, result);
+          return;
+        }
+        desktop.answerConfirmEditorDrafts(requestId, "pending");
+        void result.then((approved) => {
+          desktop.answerConfirmEditorDrafts(requestId, approved);
+        });
+      });
       return () => {
-        delete host.confirmEditorDrafts;
-        remove();
+        stopDesktop();
+        stopChanges();
+        stopConfirmer();
       };
     }
+
     const warn = (event: BeforeUnloadEvent) => {
       if (!sessions.dirty().length) return;
       event.preventDefault();
@@ -52,32 +73,28 @@ export function DraftGuard({
     window.addEventListener("beforeunload", warn);
     return () => {
       window.removeEventListener("beforeunload", warn);
-      remove();
+      stopChanges();
+      stopConfirmer();
     };
   }, [sessions]);
+
   if (!request) return null;
-  const finish = (approved: boolean) => {
-    setRequest(null);
-    request.finish(approved);
-  };
+
   const save = async () => {
     setBusy(true);
-    for (const { session, path } of request.files) {
-      if (session.getSnapshot().buffers[path]?.status === "dirty")
-        await session.save(path);
-    }
+    const result = await request.saveAll();
     setBusy(false);
-    if (!sessions.dirty(request.projectId).length) finish(true);
-    else {
+    if (!result.savedAll) {
       setFailed(true);
-      setRequest({ ...request, files: sessions.dirty(request.projectId) });
+      setFiles(result.remaining);
     }
   };
+
   return (
     <AlertDialog
       open
       onOpenChange={(open) => {
-        if (!open && !busy) finish(false);
+        if (!open && !busy) request.cancel();
       }}
     >
       <AlertDialogContent>
@@ -88,7 +105,7 @@ export function DraftGuard({
           </AlertDialogDescription>
         </AlertDialogHeader>
         <ul className="max-h-60 overflow-auto break-all font-mono text-xs">
-          {request.files.map(({ projectId, path }) => (
+          {files.map(({ projectId, path }) => (
             <li key={JSON.stringify([projectId, path])}>
               {projects.find((p) => p.id === projectId)?.path ?? projectId}/
               {path}
@@ -104,14 +121,14 @@ export function DraftGuard({
           <Button
             disabled={busy}
             variant="outline"
-            onClick={() => finish(false)}
+            onClick={() => request.cancel()}
           >
             {common("cancel")}
           </Button>
           <Button
             disabled={busy}
             variant="destructive"
-            onClick={() => finish(true)}
+            onClick={() => request.discard()}
           >
             {t("dontSave")}
           </Button>

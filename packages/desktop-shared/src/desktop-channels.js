@@ -69,6 +69,15 @@ export const DESKTOP_METHODS =
     windowMaximize: { channel: "window:maximize", kind: "invoke", params: [] },
     windowClose: { channel: "window:close", kind: "invoke", params: [] },
     windowReload: { channel: "window:reload", kind: "send", params: [] },
+    onConfirmEditorDrafts: {
+      channel: "window:confirm-editor-drafts",
+      kind: "subscribe",
+    },
+    answerConfirmEditorDrafts: {
+      channel: "window:confirm-editor-drafts-answer",
+      kind: "send",
+      params: ["requestId", "outcome"],
+    },
 
     pickProjectDirectory: {
       channel: "projects:pick-directory",

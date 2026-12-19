@@ -98,6 +98,15 @@ const SENT = [
   ["windowMaximize", [], ["invoke", "window:maximize"]],
   ["windowClose", [], ["invoke", "window:close"]],
   ["windowReload", [], ["send", "window:reload", undefined]],
+  [
+    "answerConfirmEditorDrafts",
+    [1, true],
+    [
+      "send",
+      "window:confirm-editor-drafts-answer",
+      { outcome: true, requestId: 1 },
+    ],
+  ],
   ["pickProjectDirectory", [], ["invoke", "projects:pick-directory"]],
   ["loadState", [], ["invoke", "state:load"]],
   ["relayGetConfig", [], ["invoke", "relay:get-config"]],
@@ -197,6 +206,7 @@ const SENT = [
 const SUBSCRIBED = [
   ["onAppScreenshotRequested", "app:screenshot-requested"],
   ["onNotificationClicked", "notifications:clicked"],
+  ["onConfirmEditorDrafts", "window:confirm-editor-drafts"],
   ["onHostStatus", "hosts:status"],
   ["onHostPrompt", "hosts:prompt"],
   ["onBrowserError", "browser:error"],
