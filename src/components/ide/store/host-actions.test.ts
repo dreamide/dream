@@ -12,12 +12,8 @@ import {
   DEFAULT_SETTINGS,
 } from "@/lib/ide-defaults";
 import type { HostConnectionState, SavedHostConnection } from "@/types/ide";
-import { catalogBaselines } from "./catalog-baselines";
+import { createCatalogActions, HostIdentityError } from "./catalog-actions";
 import { connectionStatusOf, createHostActions } from "./host-actions";
-import {
-  createHostCatalogLifecycle,
-  HostIdentityError,
-} from "./host-catalog-lifecycle";
 import { replaceHostActivity } from "./host-chat-activity";
 import type { IdeState } from "./ide-store-types";
 import {
@@ -43,15 +39,10 @@ vi.mock("@/lib/electron", () => ({
   getDesktopApi: () => desktop,
 }));
 
-// The hosts a test's catalog load gave a baseline, forgotten after it.
-const adopted = new Set<string>();
-
 afterEach(() => {
   desktop.connectHost.mockClear();
   desktop.disconnectHost.mockClear();
   desktop.getHostState.mockReset();
-  for (const hostId of adopted) catalogBaselines.forget(hostId);
-  adopted.clear();
 });
 
 const host = (id: string) => ({
@@ -69,21 +60,39 @@ const createTestStore = ({
 }: {
   dropProject?: TerminalSessionOwner["dropProject"];
 } = {}) => {
-  const loadHostCatalog = vi.fn(async (hostId: string) => {
-    catalogBaselines.adopt(hostId, {
-      chats: [],
-      closedProjects: [],
-      projects: [],
-    });
-    adopted.add(hostId);
-  });
-  const reloadCatalog = vi.fn(async () => {});
+  const registeredMaps = Object.fromEntries(
+    [
+      ...BROWSER_TAB_KEYED_STATE,
+      ...CHAT_KEYED_STATE,
+      ...PROJECT_KEYED_PERSISTED_STATE,
+      ...PROJECT_KEYED_RUNTIME_STATE,
+      ...TERMINAL_SESSION_KEYED_STATE,
+    ].map((key) => [key, {}]),
+  );
+  const loadHostCatalog = vi.fn(async (_hostId: string) => ({
+    chats: [],
+    projects: [],
+    runningChatIds: [],
+  }));
+  const reloadCatalog = vi.fn(async (_hostId: string) => ({
+    chats: [],
+    projects: [],
+    runningChatIds: [],
+  }));
   const persist = vi.fn();
   const store = createStore<IdeState>(
     () =>
       ({
+        ...registeredMaps,
+        activeProjectId: null,
         bumpProjectGitRefreshKey: () => {},
+        chats: [],
+        closedProjects: [],
+        hostAwaitingApprovalChatIds: {},
+        hostConnections: [],
+        hostRunningChatIds: {},
         hosts: {},
+        messagesByChatId: {},
         projects: [],
         setSettings: (
           updater: (settings: IdeState["settings"]) => IdeState["settings"],
@@ -92,12 +101,26 @@ const createTestStore = ({
           ...DEFAULT_SETTINGS,
           sshHosts: [host("a"), host("b"), host("c"), host("d")],
         },
+        stateHydrated: true,
       }) as unknown as IdeState,
   );
-  const catalogs = createHostCatalogLifecycle(store.setState, store.getState, {
-    load: loadHostCatalog,
-    reload: reloadCatalog,
+  const hostCatalog = createCatalogActions(store.setState, store.getState, {
+    getPlatform: () => ({
+      homeLabel: "Local",
+      homeRoute: { id: "local", kind: "local" },
+    }),
+    loadCatalog: async (hostId = "local") =>
+      hostCatalog.baselines.hasBaseline(hostId)
+        ? reloadCatalog(hostId)
+        : loadHostCatalog(hostId),
+    persist,
+    persistence: {
+      applyPeerRowsForNewProjects: () => false,
+      getLoadedWorkspace: () => ({ workspaceProjects: [] }),
+    },
+    terminals: { dropProject: async () => {} },
   });
+  const catalogs = hostCatalog.lifecycle;
   const terminals = createTerminalSessionOwner(store.setState, store.getState);
   const hosts = createHostActions(store.setState, store.getState, {
     catalogs,

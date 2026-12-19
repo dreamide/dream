@@ -1,68 +1,75 @@
+import type { CatalogResponse } from "@dream/protocol/types/catalog.js";
 import { expect, test, vi } from "vitest";
 import { createStore } from "zustand/vanilla";
 import { createConnectionRecovery } from "@/lib/connections/recovery";
 import { createConnectionSupervisor } from "@/lib/connections/supervisor";
 import { DEFAULT_SETTINGS } from "@/lib/ide-defaults";
 import { reattachChatStreams } from "../chat/chat-runtime";
-import { followConnections } from "./connection-follow";
 import {
-  createHostCatalogLifecycle,
+  createCatalogActions,
   type HostCatalogLifecycle,
   HostIdentityError,
-} from "./host-catalog-lifecycle";
-import { loadCatalog } from "./ide-store-persistence";
+} from "./catalog-actions";
+import { followConnections } from "./connection-follow";
 import type { IdeState } from "./ide-store-types";
+import {
+  BROWSER_TAB_KEYED_STATE,
+  CHAT_KEYED_STATE,
+  PROJECT_KEYED_PERSISTED_STATE,
+  PROJECT_KEYED_RUNTIME_STATE,
+  TERMINAL_SESSION_KEYED_STATE,
+} from "./project-runtime-state";
 
 vi.mock("../chat/chat-runtime", () => ({ reattachChatStreams: vi.fn() }));
-// No host has a baseline here, so a refresh loads afresh; only the read is
-// replaced.
-vi.mock("./ide-store-persistence", () => ({
-  loadCatalog: vi.fn(),
-}));
-vi.mock("@/lib/connections/platform", () => ({
-  getClientPlatform: () => ({
-    homeRoute: { id: "local", kind: "local" },
-    homeLabel: "Local",
-  }),
-}));
+
+const registeredMaps = Object.fromEntries(
+  [
+    ...BROWSER_TAB_KEYED_STATE,
+    ...CHAT_KEYED_STATE,
+    ...PROJECT_KEYED_PERSISTED_STATE,
+    ...PROJECT_KEYED_RUNTIME_STATE,
+    ...TERMINAL_SESSION_KEYED_STATE,
+  ].map((key) => [key, {}]),
+);
 
 test("recovery rejects a delayed old catalog through the production catalog lifecycle", async () => {
-  const reads: Array<(value: Awaited<ReturnType<typeof loadCatalog>>) => void> =
-    [];
-  vi.mocked(loadCatalog).mockImplementation(
-    () =>
-      new Promise((resolve) => {
-        reads.push(resolve);
-      }),
-  );
-  const accepted: string[] = [];
+  vi.mocked(reattachChatStreams).mockClear();
+  const reads: Array<(value: CatalogResponse) => void> = [];
   const store = createStore<IdeState>(
     () =>
       ({
-        stateHydrated: true,
-        hosts: {},
-        hostConnections: [],
-        settings: DEFAULT_SETTINGS,
-        projects: [],
-        closedProjects: [],
+        ...registeredMaps,
+        activeProjectId: null,
         chats: [],
+        closedProjects: [],
+        hostAwaitingApprovalChatIds: {},
+        hostConnections: [],
+        hostRunningChatIds: {},
+        hosts: {},
+        messagesByChatId: {},
+        projects: [],
+        settings: DEFAULT_SETTINGS,
+        stateHydrated: true,
       }) as unknown as IdeState,
   );
-  const catalogs: HostCatalogLifecycle = createHostCatalogLifecycle(
-    store.setState,
-    store.getState,
-    {
-      load: (hostId) =>
-        catalogs.read(hostId, (catalog) => {
-          accepted.push(String(catalog.projects[0].name));
-        }),
-      reload: async () => {
-        throw new Error("No host has a baseline here.");
-      },
+  const hostCatalog = createCatalogActions(store.setState, store.getState, {
+    getPlatform: () => ({
+      homeLabel: "Local",
+      homeRoute: { id: "local", kind: "local" },
+    }),
+    loadCatalog: () =>
+      new Promise<CatalogResponse>((resolve) => {
+        reads.push(resolve);
+      }),
+    persist: () => {},
+    persistence: {
+      applyPeerRowsForNewProjects: () => false,
+      getLoadedWorkspace: () => ({ workspaceProjects: [] }),
     },
-  );
+    terminals: { dropProject: async () => {} },
+  });
   const recovery = createConnectionRecovery(createConnectionSupervisor());
-  const stop = followConnections(store, catalogs, { recovery });
+  const stop = followConnections(store, hostCatalog.lifecycle, { recovery });
   try {
     const event = { reason: "online" as const, hiddenMs: 0 };
     const old = recovery.resume(event);
@@ -71,15 +78,19 @@ test("recovery rejects a delayed old catalog through the production catalog life
     await vi.waitFor(() => expect(reads).toHaveLength(2));
     const catalog = (name: string) =>
       ({
-        projects: [{ id: "p", name }],
         chats: [],
+        projects: [{ id: "p", name, path: `/work/${name}` }],
         runningChatIds: [],
-      }) as unknown as Awaited<ReturnType<typeof loadCatalog>>;
+      }) as unknown as CatalogResponse;
     reads[1](catalog("Fresh"));
     await fresh;
     reads[0](catalog("Old"));
     await old;
-    expect(accepted).toEqual(["Fresh"]);
+    expect(
+      [...store.getState().projects, ...store.getState().closedProjects].map(
+        (p) => p.name,
+      ),
+    ).toEqual(["Fresh"]);
     expect(reattachChatStreams).toHaveBeenCalledExactlyOnceWith("local");
   } finally {
     stop();
@@ -106,9 +117,12 @@ test("a drop-and-reconnect marks the host stale and recovers once while skipping
   );
   const catalogs = {
     accept: vi.fn(),
+    forget: vi.fn(),
+    hasBaseline: vi.fn(() => false),
     read: vi.fn(),
     refresh,
     resume: vi.fn(),
+    setIdentityRefusedHandler: vi.fn(),
     suspend: vi.fn(),
   } as unknown as HostCatalogLifecycle;
   const supervisor = createConnectionSupervisor();
@@ -119,8 +133,6 @@ test("a drop-and-reconnect marks the host stale and recovers once while skipping
     recovery,
   });
   try {
-    // Drop marks the host stale, and returning to ready triggers one recovery
-    // (catalog refresh + stream reattach).
     supervisor.set("box", "reconnecting");
     supervisor.set("box", "ready");
     await vi.waitFor(() =>
@@ -128,8 +140,6 @@ test("a drop-and-reconnect marks the host stale and recovers once while skipping
     );
     expect(refresh).toHaveBeenCalledTimes(1);
 
-    // While an explicit connectHost owns `box`, supervisor becoming ready does
-    // not fire a competing recovery, and markFresh clears the stale flag.
     refresh.mockClear();
     activeConnect = true;
     supervisor.set("box", "offline");
@@ -153,6 +163,7 @@ test("an identity error during remote host reconnect recovery invokes refuse", a
   const store = createStore<IdeState>(
     () =>
       ({
+        ...registeredMaps,
         stateHydrated: true,
         hosts: {
           box: { error: null, loaded: true, state: "connected" },
@@ -164,18 +175,27 @@ test("an identity error during remote host reconnect recovery invokes refuse", a
         chats: [],
       }) as unknown as IdeState,
   );
-  const catalogs = {
-    accept: vi.fn(),
-    read: vi.fn(),
-    refresh: vi.fn(async () => {
-      throw identityError;
+  const hostCatalog = createCatalogActions(store.setState, store.getState, {
+    getPlatform: () => ({
+      homeLabel: "Local",
+      homeRoute: { id: "local", kind: "local" },
     }),
-    resume: vi.fn(),
-    suspend: vi.fn(),
-  } as unknown as HostCatalogLifecycle;
+    loadCatalog: async () => {
+      throw identityError;
+    },
+    persist: () => {},
+    persistence: {
+      applyPeerRowsForNewProjects: () => false,
+      getLoadedWorkspace: () => ({ workspaceProjects: [] }),
+    },
+    terminals: { dropProject: async () => {} },
+  });
   const supervisor = createConnectionSupervisor();
   const recovery = createConnectionRecovery(supervisor);
-  const stop = followConnections(store, catalogs, { recovery, refuse });
+  const stop = followConnections(store, hostCatalog.lifecycle, {
+    recovery,
+    refuse,
+  });
   try {
     supervisor.set("box", "reconnecting");
     supervisor.set("box", "ready");

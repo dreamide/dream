@@ -25,9 +25,11 @@ import type {
   SavedHostConnection,
   SshHostConfig,
 } from "@/types/ide";
-import { catalogBaselines } from "./catalog-baselines";
+import {
+  type HostCatalogLifecycle,
+  HostIdentityError,
+} from "./catalog-actions";
 import { forgetHostCapabilities } from "./host-capabilities";
-import { HostIdentityError } from "./host-catalog-lifecycle";
 import {
   reassignHostActivity,
   replaceHostActivity,
@@ -45,11 +47,15 @@ import * as workspace from "./workspace-document";
 
 /**
  * Tears down every renderer-side per-host registry when a Host is forgotten or
- * merged into another connection id: baselines, capabilities, catalog
- * events, terminals, host socket, and connection supervisor state.
+ * merged into another connection id: catalog lifecycle & baselines,
+ * capabilities, catalog events, terminals, host socket, and connection
+ * supervisor state.
  */
-export const forgetHostRuntime = (hostId: string) => {
-  catalogBaselines.forget(hostId);
+export const forgetHostRuntime = (
+  hostId: string,
+  catalogs?: Pick<HostCatalogLifecycle, "forget">,
+) => {
+  catalogs?.forget(hostId);
   forgetHostCapabilities(hostId);
   forgetCatalogEventsClient(hostId);
   terminalClient.forgetHost(hostId);
@@ -134,11 +140,13 @@ export const createSavedHostConnectionEdits = (
   set: IdeStoreSet,
   get: IdeStoreGet,
   {
+    catalogs,
     invalidateConnection,
     persist,
     reconnect,
     terminals,
   }: {
+    catalogs?: Pick<HostCatalogLifecycle, "forget">;
     invalidateConnection: (id: string) => void;
     /** Saves every slice now (the save scheduler in ide-store.ts). */
     persist: () => void;
@@ -316,7 +324,7 @@ export const createSavedHostConnectionEdits = (
           hostId,
         );
         // Out of this window only: the host's catalog is not told.
-        forgetHostRuntime(hostId);
+        forgetHostRuntime(hostId, catalogs);
         set((state) => {
           const { [hostId]: _removed, ...hosts } = state.hosts;
           const removed = applyWorkspaceRemoval(

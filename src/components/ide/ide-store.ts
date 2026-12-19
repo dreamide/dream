@@ -3,6 +3,7 @@ import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import { create } from "zustand";
 import { apiClient } from "@/lib/api-client";
 import { createChatQueues } from "@/lib/chat-queue";
+import { setHomeConnectionForgetHandler } from "@/lib/connections/forget";
 import { LOCAL_HOST_ID, setHostResolver } from "@/lib/host-routing";
 import { DEFAULT_SETTINGS } from "@/lib/ide-defaults";
 import { projectScope } from "@/lib/project-resource-cache";
@@ -12,10 +13,6 @@ import { createFileEditorSessions } from "./file-editor-session";
 import { findProjectForPath, getChatsForProject } from "./ide-state";
 import { createBrowserActions } from "./store/browser-actions";
 import { createCatalogActions } from "./store/catalog-actions";
-import {
-  catalogBaselines,
-  setCatalogConflictHandler,
-} from "./store/catalog-baselines";
 import { createChatActions } from "./store/chat-actions";
 import { followConnections } from "./store/connection-follow";
 import { createGitWriteActions } from "./store/git-write-actions";
@@ -73,12 +70,6 @@ let stopPeers: (() => void) | undefined;
 
 export const chatQueues = createChatQueues(apiClient);
 
-const transcriptCache = createTranscriptCache(
-  () => useIdeStore.getState(),
-  (state) => useIdeStore.setState(state),
-  persist,
-);
-
 const fileEditorSessionDeps = {
   api: apiClient,
   getProjectScope: (projectId: string) => {
@@ -103,13 +94,22 @@ export const terminalSessionOwner = createTerminalSessionOwner(
 );
 
 /**
- * The hosts' catalogs in this window: applying them, and their readiness
- * (store/catalog-actions.ts).
+ * The hosts' catalogs in this window: applying them, their baselines, and
+ * their readiness (store/catalog-actions.ts).
  */
 const hostCatalog = createCatalogActions(setStore, getStore, {
   persist,
   terminals: terminalSessionOwner,
 });
+export const hostCatalogBaselines = hostCatalog.baselines;
+
+const transcriptCache = createTranscriptCache(
+  () => useIdeStore.getState(),
+  (state) => useIdeStore.setState(state),
+  persist,
+  (chatId, messages, mergeOnly) =>
+    hostCatalog.baselines.saveTranscript(chatId, messages, mergeOnly),
+);
 
 /** SSH and paired hosts' connections (store/host-actions.ts). */
 const hostConnections = createHostActions(setStore, getStore, {
@@ -247,7 +247,7 @@ export const useIdeStore = create<IdeState>((set, get) => ({
   }),
   ...createWorktreeActions(set, get, {
     catalog: hostCatalog,
-    ensureProject: catalogBaselines.ensureProject,
+    ensureProject: hostCatalog.baselines.ensureProject,
     persistTranscript: transcriptCache.persistMessagesForChat,
     terminals: terminalSessionOwner,
   }),
@@ -297,7 +297,7 @@ export const useIdeStore = create<IdeState>((set, get) => ({
       // workspace is restored: a default chat restoring adds is new to the
       // host, and must be sent to it.
       if (homeCatalog)
-        catalogBaselines.adopt(LOCAL_HOST_ID, loaded, homeCatalog.chats);
+        hostCatalog.baselines.adopt(LOCAL_HOST_ID, loaded, homeCatalog.chats);
       const restored = workspace.restore(
         {
           activeProjectId: loaded.activeProjectId,
@@ -419,12 +419,12 @@ const saveSlices = (dirty: ReadonlySet<SaveSlice>) => {
   const catalogChanged = dirty.has("projects") || dirty.has("chats");
   const encoded = encodeIdeWorkspace(state, catalogChanged);
   savePersistedWorkspace(encoded, {
-    hostIds: catalogBaselines.hostIds(),
+    hostIds: hostCatalog.baselines.hostIds(),
     rows: catalogChanged,
   });
   // A window that could not read the workspace sends its hosts nothing.
   if (catalogChanged && !persistenceBlocked) {
-    catalogBaselines.push(encoded, { chats, closedProjects, projects });
+    hostCatalog.baselines.push(encoded, { chats, closedProjects, projects });
   }
 };
 
@@ -442,11 +442,7 @@ if (typeof window !== "undefined") {
 // Which host a request is for (host-routing.ts): the host of the project the
 // request names, by id, by one of its chats or terminals, or by path.
 const TERMINAL_SESSION_PROJECT = /^__(?:project|browser)_terminal__:([^:]+)/;
-// A project a host refused (it already has one at that path) becomes the
-// host's project.
-setCatalogConflictHandler((hostId, conflicts) => {
-  void hostCatalog.adoptHostProjects(hostId, conflicts);
-});
+setHomeConnectionForgetHandler((hostId) => hostCatalog.forget(hostId));
 
 setHostResolver((hint) => {
   const state = useIdeStore.getState();

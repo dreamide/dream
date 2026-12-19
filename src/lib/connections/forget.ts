@@ -15,12 +15,23 @@
  */
 
 import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
+import { forgetCatalogEventsClient } from "../catalog-events";
 import { LOCAL_HOST_ID } from "../host-routing";
 import { forgetHostSocketClient } from "../host-socket";
+import { terminalClient } from "../terminal-client";
 import { hostFetch } from "./host-endpoint";
 import { getClientPlatform } from "./platform";
 import { webRelay } from "./relay-web";
-import { connectionSupervisor } from "./runtime";
+import { connectionRecovery, connectionSupervisor } from "./runtime";
+
+let onHomeForgotten: ((hostId: string) => void) | undefined;
+
+/** Registers store-side cleanup (catalog lifecycle, baselines, capabilities) for home sign-out. */
+export const setHomeConnectionForgetHandler = (
+  handler: ((hostId: string) => void) | undefined,
+) => {
+  onHomeForgotten = handler;
+};
 
 /**
  * Signs this browser client out of its home host and clears what it kept.
@@ -54,8 +65,12 @@ export const forgetHomeConnection = async (): Promise<boolean> => {
       // Unreachable: cleared locally all the same.
     }
   }
+  onHomeForgotten?.(LOCAL_HOST_ID);
+  forgetCatalogEventsClient(LOCAL_HOST_ID);
+  terminalClient.forgetHost(LOCAL_HOST_ID);
   forgetHostSocketClient(LOCAL_HOST_ID);
   await platform.workspace.clear();
+  connectionRecovery.markFresh(LOCAL_HOST_ID);
   connectionSupervisor.forget(LOCAL_HOST_ID);
   connectionSupervisor.set(LOCAL_HOST_ID, "unauthorized", null);
   return confirmed;

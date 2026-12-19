@@ -2,7 +2,6 @@ import type { TranscriptPage } from "@dream/protocol/types/catalog.js";
 import type { UIMessage } from "ai";
 import { apiClient } from "@/lib/api-client";
 import { preserveAskUserQuestionAnswers } from "../chat/ask-user-question-answers";
-import { catalogBaselines } from "./catalog-baselines";
 import { areMessagesEqual } from "./helpers";
 import { loadPersistedChatMessages } from "./ide-store-persistence";
 import type { IdeState } from "./ide-store-types";
@@ -53,6 +52,13 @@ export const createTranscriptCache = (
   set: (state: Partial<IdeState>) => void,
   /** Saves every slice now (the save scheduler in ide-store.ts). */
   persist: () => void,
+  saveTranscript: (
+    chatId: string,
+    messages: UIMessage[],
+    mergeOnly?: boolean,
+  ) => Promise<unknown> = async (chatId, messages, mergeOnly) => {
+    await apiClient.saveCatalogTranscript({ chatId, mergeOnly, messages });
+  },
 ) => {
   const entries = new Map<string, Entry>();
   const messageSizes = new WeakMap<UIMessage, number>();
@@ -457,7 +463,7 @@ export const createTranscriptCache = (
         if (!get().chats.some((chat) => chat.id === id))
           throw new Error("Branch no longer exists.");
         persist();
-        await catalogBaselines.saveTranscript(id, snapshot, partial);
+        await saveTranscript(id, snapshot, partial);
         failedSeeds.delete(id);
         if (entry && entries.get(id) === entry && entry.messages === snapshot) {
           entry.persisted = true;

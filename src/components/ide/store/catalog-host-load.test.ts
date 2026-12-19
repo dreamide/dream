@@ -4,6 +4,7 @@
 
 import { projectToWorkspaceRow } from "@dream/desktop-shared/persisted-state-codec.js";
 import { createChatConfig } from "@dream/protocol/catalog-entries.js";
+import type { CatalogResponse } from "@dream/protocol/types/catalog.js";
 import { expect, test, vi } from "vitest";
 import { createStore, type StoreApi } from "zustand/vanilla";
 import { createProjectConfig, DEFAULT_SETTINGS } from "@/lib/ide-defaults";
@@ -29,31 +30,39 @@ const registeredMaps = Object.fromEntries(
   ].map((key) => [key, {}]),
 );
 
-const hostState = vi.hoisted(() => ({
+const hostState = {
   catalog: { chats: [], projects: [] } as {
     chats: unknown[];
     projects: unknown[];
     runningChatIds?: string[];
     awaitingApprovalChatIds?: string[];
   },
-  workspaceProjects: [] as unknown[],
-}));
-
-vi.mock("./ide-store-persistence", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./ide-store-persistence")>()),
-  getLoadedWorkspace: () => ({
-    workspaceProjects: hostState.workspaceProjects,
-  }),
-  loadCatalog: async () => ({ runningChatIds: [], ...hostState.catalog }),
-}));
+  reads: 0,
+  workspaceProjects: [] as PersistedWorkspaceProject[],
+};
 
 /** The store's host catalogs over `store`, its action in the store. */
 const createTestCatalog = (
   store: StoreApi<IdeState>,
   persist: () => void = () => {},
 ) => {
+  hostState.reads = 0;
   const catalog = createCatalogActions(store.setState, store.getState, {
+    getPlatform: () => ({
+      homeLabel: "This computer",
+      homeRoute: { id: "local", kind: "local" },
+    }),
+    loadCatalog: async () => {
+      hostState.reads += 1;
+      return { runningChatIds: [], ...hostState.catalog } as CatalogResponse;
+    },
     persist,
+    persistence: {
+      applyPeerRowsForNewProjects: () => false,
+      getLoadedWorkspace: () => ({
+        workspaceProjects: hostState.workspaceProjects,
+      }),
+    },
     terminals: { dropProject: async () => {} },
   });
   store.setState(catalog.actions);
@@ -190,6 +199,8 @@ test("a project the host refused (it has one at that path) becomes the host's pr
     state.chats.find((chat) => chat.id === refusedChat.id)?.projectId,
   ).toBe(kept.id);
   expect(saves).toBe(1);
+  // Adopting conflicts reconciles the catalog in one read, never two.
+  expect(hostState.reads).toBe(1);
 });
 
 test("a Host snapshot replaces just its own activity, even when the Chat rows are gone", async () => {
@@ -288,4 +299,81 @@ test("the local host's reload never removes an SSH host's project", async () => 
   expect(store.getState().projects.map((project) => project.id)).not.toContain(
     remote.id,
   );
+});
+
+test("forget clears baselines, suspended state, and pending loads for a host", async () => {
+  const store = createStore<IdeState>(
+    () =>
+      ({
+        ...registeredMaps,
+        activeProjectId: null,
+        chats: [],
+        closedProjects: [],
+        hostConnections: [],
+        hosts: { devbox: { error: null, loaded: false, state: "connected" } },
+        messagesByChatId: {},
+        projects: [],
+        settings: DEFAULT_SETTINGS,
+        stateHydrated: true,
+      }) as unknown as IdeState,
+  );
+  const catalog = createTestCatalog(store);
+  hostState.catalog = { chats: [], projects: [] };
+  await catalog.lifecycle.refresh("devbox");
+  expect(catalog.lifecycle.hasBaseline("devbox")).toBe(true);
+
+  catalog.lifecycle.suspend("devbox");
+  catalog.forget("devbox");
+  expect(catalog.lifecycle.hasBaseline("devbox")).toBe(false);
+  // Refreshing again after forget succeeds because suspended state was cleared.
+  await catalog.lifecycle.refresh("devbox");
+  expect(catalog.lifecycle.hasBaseline("devbox")).toBe(true);
+});
+
+test("reloadCatalog updates unloaded chat messageCount and refreshes cached transcripts", async () => {
+  const remote = onDevbox("/srv/app", "App");
+  const loadedChat = {
+    ...createChatConfig(remote, { title: "Loaded" }),
+    messageCount: 1,
+  };
+  const unloadedChat = {
+    ...createChatConfig(remote, { title: "Unloaded" }),
+    messageCount: 1,
+  };
+  const applyCatalogTranscript = vi.fn(async () => {});
+  const store = createStore<IdeState>(
+    () =>
+      ({
+        ...registeredMaps,
+        activeProjectId: remote.id,
+        applyCatalogTranscript,
+        chats: [loadedChat, unloadedChat],
+        closedProjects: [],
+        hostConnections: [],
+        hosts: { devbox: { error: null, loaded: true, state: "connected" } },
+        messagesByChatId: { [loadedChat.id]: [] },
+        projects: [remote],
+        settings: DEFAULT_SETTINGS,
+        stateHydrated: true,
+      }) as unknown as IdeState,
+  );
+  const catalog = createTestCatalog(store);
+  catalog.baselines.adopt("devbox", store.getState(), [
+    loadedChat,
+    unloadedChat,
+  ]);
+  hostState.catalog = {
+    chats: [
+      { ...loadedChat, messageCount: 5 },
+      { ...unloadedChat, messageCount: 4 },
+    ],
+    projects: [{ ...remote, hostId: undefined }],
+  };
+
+  await catalog.reloadCatalog("devbox");
+
+  expect(applyCatalogTranscript).toHaveBeenCalledExactlyOnceWith(loadedChat.id);
+  expect(
+    store.getState().chats.find((c) => c.id === unloadedChat.id)?.messageCount,
+  ).toBe(4);
 });

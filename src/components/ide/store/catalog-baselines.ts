@@ -207,22 +207,11 @@ export const createCatalogBaselines = ({
 
 export type CatalogBaselines = ReturnType<typeof createCatalogBaselines>;
 
-/** Who resolves projects a host refused (the store registers it). */
-let conflictHandler: (hostId: string, conflicts: CatalogConflict[]) => void =
-  () => {};
-export const setCatalogConflictHandler = (
-  handler: (hostId: string, conflicts: CatalogConflict[]) => void,
-) => {
-  conflictHandler = handler;
-};
-
-/** This window's baselines, over the route client. */
-export const catalogBaselines = createCatalogBaselines({
-  onConflicts: (hostId, conflicts) => conflictHandler(hostId, conflicts),
-  routesFor: (hostId) => ({
+/** Default catalog routes bound to the shared route client. */
+export const createDefaultCatalogRoutes =
+  (): CatalogBaselinesDependencies["routesFor"] => (hostId) => ({
     catalogChanges: (changes, options) =>
       apiClient.catalogChanges(changes, { ...options, hostId }),
     saveCatalogTranscript: (payload, options) =>
       apiClient.saveCatalogTranscript(payload, { ...options, hostId }),
-  }),
-});
+  });

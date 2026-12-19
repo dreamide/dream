@@ -7,16 +7,12 @@ import {
   createProjectConfig,
   DEFAULT_SETTINGS,
 } from "@/lib/ide-defaults";
-import { catalogBaselines } from "./catalog-baselines";
 import { loadPersistedChatMessages } from "./ide-store-persistence";
 import type { IdeState } from "./ide-store-types";
 import { createTranscriptCache } from "./transcript-cache";
 
 vi.mock("./ide-store-persistence", () => ({
   loadPersistedChatMessages: vi.fn(),
-}));
-vi.mock("./catalog-baselines", () => ({
-  catalogBaselines: { saveTranscript: vi.fn() },
 }));
 vi.mock("@/lib/api-client", () => ({
   apiClient: { catalogTranscriptPage: vi.fn() },
@@ -47,10 +43,12 @@ function setup() {
     state = { ...state, ...next };
     cache.observe(state, previous);
   };
+  const saveTranscript = vi.fn(async () => {});
   const cache = createTranscriptCache(
     () => state,
     set,
     () => {},
+    saveTranscript,
   );
   state = {
     ...state,
@@ -71,7 +69,7 @@ function setup() {
       };
     },
   );
-  return { cache, get: () => state, id: chat.id };
+  return { cache, get: () => state, id: chat.id, saveTranscript };
 }
 
 test("recent loads deduplicate; earlier pages prepend once; full-history callers load the complete transcript", async () => {
@@ -100,13 +98,13 @@ test("a full-history request racing initial paging cannot receive only the recen
 });
 
 test("refresh preserves the loaded window and partial saves request a transactional merge", async () => {
-  const { cache, get, id } = setup();
+  const { cache, get, id, saveTranscript } = setup();
   await get().loadRecentMessagesForChat(id);
   await get().loadEarlierMessagesForChat(id);
   await get().applyCatalogTranscript(id);
   assert.deepEqual(get().messagesByChatId[id], messages.slice(20));
   await cache.persistMessagesForChat(id);
-  assert.deepEqual(vi.mocked(catalogBaselines.saveTranscript).mock.calls[0], [
+  assert.deepEqual(saveTranscript.mock.calls[0], [
     id,
     messages.slice(20),
     true,

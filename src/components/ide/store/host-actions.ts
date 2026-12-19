@@ -38,7 +38,7 @@ import type {
 import {
   type HostCatalogLifecycle,
   HostIdentityError,
-} from "./host-catalog-lifecycle";
+} from "./catalog-actions";
 import type {
   HostRuntimeState,
   IdeStoreGet,
@@ -155,17 +155,12 @@ export const createHostActions = (
   };
 
   /**
-   * Brings `hostId`'s catalog in. A host refused for who it is gets
-   * refused; any other failure is left to the caller.
+   * Brings `hostId`'s catalog in. Identity refusals are handled through the
+   * catalog lifecycle's refusal callback; other failures propagate.
    */
   const refreshCatalog = async (hostId: string) => {
-    try {
-      await catalogs.refresh(hostId);
-      connectionRecovery.markFresh(hostId);
-    } catch (error) {
-      if (error instanceof HostIdentityError) await refuse(hostId, error);
-      throw error;
-    }
+    await catalogs.refresh(hostId);
+    connectionRecovery.markFresh(hostId);
   };
 
   const connectHost: HostActions["connectHost"] = (hostId) => {
@@ -220,7 +215,7 @@ export const createHostActions = (
           }
           if (merged) {
             await desktopApi.disconnectHost(hostId);
-            forgetHostRuntime(hostId);
+            forgetHostRuntime(hostId, catalogs);
             stopped.delete(hostId);
             await merged.refresh();
             return false;
@@ -256,10 +251,19 @@ export const createHostActions = (
   };
 
   const edits = createSavedHostConnectionEdits(set, get, {
+    catalogs,
     invalidateConnection: stopFollowing,
     persist,
     reconnect: connectHost,
     terminals,
+  });
+
+  catalogs.setIdentityRefusedHandler?.(async (hostId, error) => {
+    if (hostId !== LOCAL_HOST_ID) {
+      await refuse(hostId, error);
+    } else {
+      connectionSupervisor.set(hostId, "incompatible", error.message);
+    }
   });
 
   const actions: HostActions = {

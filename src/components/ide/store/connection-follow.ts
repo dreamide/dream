@@ -7,11 +7,10 @@ import {
 } from "@/lib/connections/runtime";
 import { LOCAL_HOST_ID } from "@/lib/host-routing";
 import { reattachChatStreams } from "../chat/chat-runtime";
-import { catalogBaselines } from "./catalog-baselines";
-import {
-  type HostCatalogLifecycle,
+import type {
+  HostCatalogLifecycle,
   HostIdentityError,
-} from "./host-catalog-lifecycle";
+} from "./catalog-actions";
 import { recoverableHostIds } from "./host-reach";
 import type { IdeState, IdeStoreSet } from "./ide-store-types";
 
@@ -35,33 +34,24 @@ export const followConnections = (
     refuse,
   }: FollowConnectionsOptions = {},
 ) => {
+  if (refuse) {
+    catalogs.setIdentityRefusedHandler?.(async (hostId, error) => {
+      if (hostId !== LOCAL_HOST_ID) {
+        await refuse(hostId, error);
+      } else {
+        connectionSupervisor.set(hostId, "incompatible", error.message);
+      }
+    });
+  }
   return recovery.bindWorkspace({
     // Transport, not readiness: recovery is what brings the catalog in.
     hosts: () => recoverableHostIds(store.getState()),
     isConnecting,
-    isLoaded: catalogBaselines.hasBaseline,
+    isLoaded: (hostId) => catalogs.hasBaseline(hostId),
     catalogs: {
       suspend: catalogs.suspend,
       resume: catalogs.resume,
-      async refresh(hostId) {
-        try {
-          await catalogs.refresh(hostId);
-        } catch (error) {
-          // Main reports its own refusals with the status (host-actions.ts).
-          // This is the window's own catalog check, which main cannot make:
-          // the home host, a host another connection already has, or ids
-          // that collide with another host's. Remote hosts must be refused
-          // (disconnected in main + stopped) so they never auto-retry.
-          if (error instanceof HostIdentityError) {
-            if (hostId !== LOCAL_HOST_ID && refuse) {
-              await refuse(hostId, error);
-            } else {
-              connectionSupervisor.set(hostId, "incompatible", error.message);
-            }
-          }
-          throw error;
-        }
-      },
+      refresh: catalogs.refresh,
     },
     reattach: reattachChatStreams,
   });

@@ -42,14 +42,13 @@ import { mergeChatMessageHistories } from "../chat-message-history";
 import { chatTurnOutcomes } from "../chat-turn-outcome";
 import { warmProjectCommitMessage } from "../git-generated-text";
 import { chatIsAwaitingAnswer } from "../header/project-tab-status";
-import { chatQueues, useIdeStore } from "../ide-store";
+import { chatQueues, hostCatalogBaselines, useIdeStore } from "../ide-store";
 import { normalizeModelSpeed } from "../ide-types";
 import {
   flushProjectPanelRefresh,
   scheduleProjectPanelRefresh,
 } from "../project-panel-refresh";
 import { PROVIDER_PRESENTATION } from "../provider-presentation";
-import { catalogBaselines } from "../store/catalog-baselines";
 import {
   HUB_API_CAPABILITY,
   hostHasCapability,
@@ -953,7 +952,7 @@ export const startChatTurn = async (
     provider: activeProvider,
   };
   try {
-    await catalogBaselines.ensureChat(project, config);
+    await hostCatalogBaselines.ensureChat(project, config);
     try {
       await apiClient.submitChat(submission);
     } catch (error) {

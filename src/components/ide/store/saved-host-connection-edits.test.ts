@@ -7,13 +7,12 @@ import {
   DEFAULT_SETTINGS,
 } from "@/lib/ide-defaults";
 import type { SavedHostConnection } from "@/types/ide";
-import { catalogBaselines } from "./catalog-baselines";
+import { createCatalogActions, HostIdentityError } from "./catalog-actions";
 import {
   HUB_API_CAPABILITY,
   hostHasCapability,
   rememberHostCapabilities,
 } from "./host-capabilities";
-import { HostIdentityError } from "./host-catalog-lifecycle";
 import type { IdeState } from "./ide-store-types";
 import {
   BROWSER_TAB_KEYED_STATE,
@@ -82,13 +81,25 @@ const createTestHarness = (initial: Partial<IdeState> = {}) => {
       }) as unknown as IdeState,
   );
   const terminals = createTerminalSessionOwner(store.setState, store.getState);
+  const hostCatalog = createCatalogActions(store.setState, store.getState, {
+    persist,
+    terminals,
+  });
   const edits = createSavedHostConnectionEdits(store.setState, store.getState, {
+    catalogs: hostCatalog.lifecycle,
     invalidateConnection,
     persist,
     reconnect,
     terminals,
   });
-  return { edits, invalidateConnection, persist, reconnect, store };
+  return {
+    edits,
+    hostCatalog,
+    invalidateConnection,
+    persist,
+    reconnect,
+    store,
+  };
 };
 
 const machine = {
@@ -160,7 +171,7 @@ test("removeRelayHost removes relay-only connections and clears capabilities, ba
     hostId: "m1",
   };
   const remoteChat = createChatConfig(remote, { title: "Remote" });
-  const { edits, persist, store } = createTestHarness({
+  const { edits, hostCatalog, persist, store } = createTestHarness({
     activeHostId: "m1",
     activeProjectId: remote.id,
     chats: [localChat, remoteChat],
@@ -173,7 +184,11 @@ test("removeRelayHost removes relay-only connections and clears capabilities, ba
 
   edits.actions.upsertRelayHost(machine, "https://relay.example.com");
   rememberHostCapabilities("m1", [HUB_API_CAPABILITY]);
-  catalogBaselines.adopt("m1", { chats: [], closedProjects: [], projects: [] });
+  hostCatalog.baselines.adopt("m1", {
+    chats: [],
+    closedProjects: [],
+    projects: [],
+  });
   connectionSupervisor.set("m1", "ready");
   persist.mockClear();
 
@@ -185,7 +200,7 @@ test("removeRelayHost removes relay-only connections and clears capabilities, ba
   expect(store.getState().projects.map((p) => p.id)).toEqual([local.id]);
   expect(store.getState().activeHostId).toBe("local");
   expect(hostHasCapability("m1", HUB_API_CAPABILITY)).toBe(false);
-  expect(catalogBaselines.hasBaseline("m1")).toBe(false);
+  expect(hostCatalog.baselines.hasBaseline("m1")).toBe(false);
   expect(persist).toHaveBeenCalled();
 });
 
