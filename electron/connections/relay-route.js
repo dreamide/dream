@@ -19,18 +19,7 @@ export function createRelayRoutes({
   getCredentials,
   WebSocketImpl = WebSocket,
 }) {
-  /** @type {Set<(reason?: Error) => void>} */
-  const activeTeardowns = new Set();
-
   return {
-    /** Closes all open relay route tunnels (e.g. when disconnecting or switching relays). */
-    closeAll(reason = "Disconnected from Dream Relay.") {
-      const err = new Error(reason);
-      for (const close of [...activeTeardowns]) {
-        close(err);
-      }
-      activeTeardowns.clear();
-    },
     /**
      * Opens one E2EE relay link to `route.machineId`.
      * @param {{ id: string, kind: "relay", relayUrl: string, machineId: string, publicKey?: string | null, fingerprint?: string | null }} route
@@ -41,6 +30,7 @@ export function createRelayRoutes({
      * }} options
      */
     async open(route, { signal, expectedIdentity, onLost }) {
+      signal.throwIfAborted();
       const creds = getCredentials();
       if (!creds?.apiKey) {
         throw refused(
@@ -79,7 +69,6 @@ export function createRelayRoutes({
       const teardown = (/** @type {Error | undefined} */ err) => {
         if (closed) return;
         closed = true;
-        activeTeardowns.delete(teardown);
         session?.close(err?.message ?? "Relay connection closed.");
         try {
           ws.on("error", () => {});
@@ -89,7 +78,6 @@ export function createRelayRoutes({
           // Ignore.
         }
       };
-      activeTeardowns.add(teardown);
 
       const onAbort = () => teardown(new Error("Connection cancelled."));
       signal.addEventListener("abort", onAbort, { once: true });

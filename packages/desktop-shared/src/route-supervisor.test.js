@@ -106,6 +106,28 @@ const supervise = ({ routes = [{ id: "ssh" }], reaches, ...options }) => {
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
+test("retirement blocks queued routes and cancels preferred route retries", async () => {
+  const reason = Object.assign(new Error("Signed out"), { fatal: true });
+  const relay = (route) => route.id === "relay";
+  const { adapter, clock, supervisor } = supervise({
+    routes: [{ id: "relay" }, { id: "ssh" }],
+    reaches: () => ({ host: HOST_A }),
+  });
+  const connecting = supervisor.connect();
+  supervisor.retireRoutes(relay, reason);
+  expect((await connecting).routeId).toBe("ssh");
+  expect(adapter.opened).toHaveLength(1);
+  expect(clock.pending()).toBe(0);
+  supervisor.disconnect();
+  expect((await supervisor.connect()).routeId).toBe("relay");
+  adapter.opened[1].options.onLost();
+  await settle();
+  expect(clock.pending()).toBe(1);
+  supervisor.retireRoutes(relay, reason);
+  expect(clock.pending()).toBe(0);
+  expect(supervisor.getEndpoint().routeId).toBe("ssh");
+});
+
 test("a ready link is selected, its endpoint names the route, and its host is pinned", async () => {
   const { adapter, supervisor } = supervise({
     reaches: () => ({ host: HOST_A }),

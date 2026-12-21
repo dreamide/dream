@@ -1,7 +1,7 @@
 // A logical host connection over the SSH route adapter, with a fake SSH host
 // manager: the readiness sequence runs over the link, and the pinned host is
 // the supervisor's.
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { createDesktopHostConnections } from "./desktop-connections.js";
 
 const HOST_A = { hostId: "host_a", fingerprint: "SHA256:a" };
@@ -74,6 +74,48 @@ test("an SSH route is made ready through the catalog and pins its host", async (
   ).toThrow(/pinned to a different host identity/);
   connections.disconnect("devbox");
   expect(connections.getState("devbox")).toBe("idle");
+});
+
+test.each([
+  "dialing",
+  "selected",
+])("retiring a %s Relay preserves direct connections and falls back to verified SSH", async (phase) => {
+  const opening = Promise.withResolvers();
+  const close = vi.fn();
+  const link = {
+    close,
+    endpoint: { ...HOST_A, baseUrl: "http://relay.local" },
+    request: async () => catalog(HOST_A),
+  };
+  const open = vi.fn(() => (phase === "dialing" ? opening.promise : link));
+  const connections = createDesktopHostConnections({
+    createSsh: createFakeSsh(),
+    fetchImpl: async () => catalog(HOST_A),
+    relayRoutes: { open },
+  });
+  try {
+    const direct = await connections.connect({
+      hostId: "other",
+      routes: DEVBOX,
+    });
+    const dialing = connections.connect({
+      hostId: "box",
+      routes: [{ id: "relay:box", kind: "relay" }, ...DEVBOX],
+    });
+    if (phase === "selected") expect((await dialing).routeId).toBe("relay:box");
+    else await vi.waitFor(() => expect(open).toHaveBeenCalledOnce());
+    connections.retireRelayRoutes();
+    expect(connections.getEndpoint("box")).toBeNull();
+    opening.resolve(link);
+    if (phase === "dialing") expect((await dialing).routeId).toBe("ssh:devbox");
+    await vi.waitFor(() =>
+      expect(connections.getEndpoint("box")?.routeId).toBe("ssh:devbox"),
+    );
+    expect(connections.getEndpoint("other")).toBe(direct);
+    expect(close).toHaveBeenCalledOnce();
+  } finally {
+    await connections.disconnectAll();
+  }
 });
 
 test("an SSH route whose catalog refuses the token is blocked", async () => {

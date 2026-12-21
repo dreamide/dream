@@ -267,6 +267,7 @@ const sshPrompts = createSshPromptBroker({
 });
 
 const relayConfig = createRelayConfig({
+  onRelayChanged: () => desktopConnections.retireRelayRoutes(),
   file: `${WORKSPACE_DATABASE_PATH}.relay-config.json`,
   legacyAccountFile: `${WORKSPACE_DATABASE_PATH}.relay-account.json`,
   safeStorage,
@@ -769,18 +770,8 @@ const desktop = createDesktopHandlers({
   },
   relay: {
     getConfig: () => relayConfig.getConfig(),
-    connect: async (payload) => {
-      const previousUrl = relayConfig.getConfig().relayUrl;
-      const next = await relayConfig.connect(payload);
-      if (previousUrl && previousUrl !== next.relayUrl) {
-        relayRoutes.closeAll("Switched Dream Relay server.");
-      }
-      return next;
-    },
-    disconnect: async () => {
-      relayRoutes.closeAll("Disconnected from Dream Relay.");
-      return relayConfig.disconnect();
-    },
+    connect: (payload) => relayConfig.connect(payload),
+    disconnect: () => relayConfig.disconnect(),
     listMachines: () => relayConfig.listMachines(),
     renameMachine: (machineId, name) =>
       relayConfig.renameMachine(machineId, name),

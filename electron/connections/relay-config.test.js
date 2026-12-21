@@ -157,6 +157,21 @@ describe("createRelayConfig", () => {
       apiKey: TEST_RELAY_KEY,
     });
 
+    // The same connection can stay up until the stored credential changes.
+    let retired = 0;
+    const rotating = createRelayConfig({
+      file,
+      safeStorage,
+      fetchImpl: async () => Response.json({ machines: [] }),
+      onRelayChanged: () => {
+        retired++;
+      },
+    });
+    await rotating.connect({ relayUrl: relay.origin, apiKey: TEST_RELAY_KEY });
+    expect(retired).toBe(0);
+    await rotating.connect({ relayUrl: relay.origin, apiKey: "replacement" });
+    expect(retired).toBe(1);
+
     // Disconnect during an in-flight connect prevents the stale connect from saving.
     let resolveFetch;
     const racing = createRelayConfig({

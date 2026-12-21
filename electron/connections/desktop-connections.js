@@ -4,7 +4,10 @@
 // never the host service or its work.
 import net from "node:net";
 import { createRouteSupervisor } from "@dream/desktop-shared/route-supervisor.js";
-import { matchesPinnedIdentity } from "@dream/protocol/host-verification.js";
+import {
+  matchesPinnedIdentity,
+  refused,
+} from "@dream/protocol/host-verification.js";
 import { createSshRoutes } from "./ssh-route.js";
 
 export function createDesktopHostConnections({
@@ -164,6 +167,15 @@ export function createDesktopHostConnections({
         hosts.set(hostId, record);
       }
       return host.supervisor.connect();
+    },
+    retireRelayRoutes() {
+      const reason = refused(
+        "unauthorized",
+        "Dream Relay configuration changed.",
+      );
+      for (const { supervisor } of hosts.values()) {
+        supervisor.retireRoutes((route) => route.kind === "relay", reason);
+      }
     },
     pairWithCode: (options) => httpsRoutes.pairWithCode(options),
     forgetCredential: (id) => httpsRoutes.forget(id),

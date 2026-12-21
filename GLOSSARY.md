@@ -724,8 +724,9 @@ lost; it never reconnects (`electron/connections/ssh-route.js`,
 (`packages/desktop-shared/src/route-supervisor.js`) owns everything above the link: the
 readiness sequence (authorize, pinned host, catalog probe, protocol check,
 catalog names the host), which failures are fatal (a 401 or 403 is), the
-pinned host identity, selection, and retry with backoff. The **desktop
-connection adapter** (`electron/connections/desktop-connections.js`) holds one
+pinned host identity, selection, and retry with backoff. When a desktop signs
+out of Dream Relay or changes its Relay server or key, its Relay routes
+retire. Other routes remain eligible. The **desktop connection adapter** (`electron/connections/desktop-connections.js`) holds one
 supervisor per host and the stable local port relays for its forwards,
 independently of the host's process lifetime. A native **device credential**
 is a private grant for one verified host and HTTPS origin, separate from

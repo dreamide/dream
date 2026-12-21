@@ -362,6 +362,7 @@ export function createRouteSupervisor({
       });
     try {
       const endpoint = await Promise.race([opening, aborted]);
+      signal.throwIfAborted();
       if (!current(epoch)) throw new Error("Route attempt superseded.");
       if (endpoint.hostId)
         pinned = {
@@ -401,6 +402,8 @@ export function createRouteSupervisor({
       .then(async () => {
         for (const route of eligible()) {
           if (!current(epoch)) break;
+          // A route can retire while an earlier candidate is dialing.
+          if (failures.get(route.id)?.blocked) continue;
           try {
             return await dial(route, epoch);
           } catch (reason) {
@@ -448,6 +451,24 @@ export function createRouteSupervisor({
     getLink: () => active?.link ?? null,
     /** The host this connection is pinned to, once known. */
     getPinnedIdentity: () => pinned,
+    // External configuration can retire a link even if its transport
+    // is still healthy. A pending dial must fail through the same path as
+    // a link lost during verification, so the next route can still win.
+    retireRoutes(matches, reason) {
+      if (stopped) return;
+      const retired = routes.filter(matches);
+      if (!retired.length) return;
+      for (const route of retired)
+        if (route.id !== active?.route.id) fail(route, reason);
+      if (attempt && matches(attempt.route)) attempt.controller.abort(reason);
+      if (active && matches(active.route)) {
+        lose(active, reason);
+      } else {
+        if (!active && !attempt) error = reason.message;
+        if (!pending) schedule();
+        emit();
+      }
+    },
     updateRoutes(next) {
       if (
         !next.length ||

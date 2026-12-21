@@ -51,11 +51,13 @@ export const DEFAULT_RELAY_URL = normalizedDefaultRelayUrl();
  *     decryptString: (data: Buffer) => string,
  *   },
  *   fetchImpl?: typeof fetch,
+ *   onRelayChanged?: () => void,
  * }} options
  */
 export function createRelayConfig({
   file,
   legacyAccountFile = null,
+  onRelayChanged = () => {},
   safeStorage,
   fetchImpl = (...args) => fetch(...args),
 }) {
@@ -132,9 +134,9 @@ export function createRelayConfig({
   };
 
   const persist = (/** @type {typeof config} */ next) => {
-    loaded = true;
-    config = next;
     if (!next) {
+      loaded = true;
+      config = null;
       try {
         rmSync(file, { force: true });
       } catch {
@@ -155,6 +157,8 @@ export function createRelayConfig({
       mode: 0o600,
     });
     renameSync(temp, file);
+    loaded = true;
+    config = next;
   };
 
   const requestJson = async (
@@ -253,7 +257,13 @@ export function createRelayConfig({
       if (op !== generation) {
         return this.getConfig();
       }
+      const previous = ensureLoaded();
       persist({ relayUrl: origin, apiKey: trimmedKey });
+      if (
+        previous &&
+        (previous.relayUrl !== origin || previous.apiKey !== trimmedKey)
+      )
+        onRelayChanged();
       return this.getConfig();
     },
 
@@ -261,6 +271,7 @@ export function createRelayConfig({
     disconnect() {
       generation += 1;
       persist(null);
+      onRelayChanged();
       return this.getConfig();
     },
 

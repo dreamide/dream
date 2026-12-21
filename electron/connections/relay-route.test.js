@@ -47,9 +47,17 @@ describe("Desktop relay-route through route-supervisor", () => {
 
     // Desktop Relay Config validates URL + API key and registers the host.
     const config = createRelayConfig({
+      onRelayChanged: () => connections.retireRelayRoutes(),
       file: path.join(tempDir, "relay-config.json"),
       safeStorage: fakeSafeStorage,
     });
+    // Desktop connects via route-supervisor over the `relay` route.
+    const connections = createDesktopHostConnections({
+      relayRoutes: createRelayRoutes({
+        getCredentials: () => config.getCredentials(),
+      }),
+    });
+    cleanups.push(() => connections.disconnectAll());
     const connected = await config.connect({
       relayUrl: relay.origin,
       apiKey: TEST_RELAY_KEY,
@@ -64,15 +72,7 @@ describe("Desktop relay-route through route-supervisor", () => {
       token: "tok",
     });
 
-    // Desktop connects via route-supervisor over the `relay` route.
-    const connections = createDesktopHostConnections({
-      relayRoutes: createRelayRoutes({
-        getCredentials: () => config.getCredentials(),
-      }),
-    });
-    cleanups.push(() => connections.disconnectAll());
-
-    const endpoint = await connections.connect({
+    const request = {
       hostId: desc.hostId,
       routes: [
         {
@@ -88,7 +88,8 @@ describe("Desktop relay-route through route-supervisor", () => {
         hostId: desc.hostId,
         fingerprint: desc.fingerprint,
       },
-    });
+    };
+    const endpoint = await connections.connect(request);
 
     expect(endpoint.hostId).toBe(desc.hostId);
     expect(endpoint.fingerprint).toBe(desc.fingerprint);
@@ -101,6 +102,28 @@ describe("Desktop relay-route through route-supervisor", () => {
     expect(catalogRes.status).toBe(200);
     const catalog = await catalogRes.json();
     expect(catalog.host.hostId).toBe(desc.hostId);
+
+    config.disconnect();
+    expect(connections.getEndpoint(desc.hostId)).toBeNull();
+    await expect(connections.connect(request)).rejects.toThrow(
+      /Connect to your Dream Relay/,
+    );
+    await config.connect({ relayUrl: relay.origin, apiKey: TEST_RELAY_KEY });
+    const fresh = await connections.connect(request);
+    expect(fresh).not.toBe(endpoint);
+    expect(fresh.hostId).toBe(desc.hostId);
+
+    const second = await startRelayServer({
+      relayKey: TEST_RELAY_KEY,
+      port: 0,
+      dbPath: ":memory:",
+    });
+    cleanups.push(() => second.close());
+    await config.connect({ relayUrl: second.origin, apiKey: TEST_RELAY_KEY });
+    expect(connections.getEndpoint(desc.hostId)).toBeNull();
+    await expect(connections.connect(request)).rejects.toThrow(
+      /different relay server/i,
+    );
   });
 
   it("refuses missing credentials, invalid URLs, origin mismatches, and 401 API keys", async () => {
