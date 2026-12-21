@@ -155,6 +155,10 @@ as not set and is left out of runs. Only a caller that may manage the Host
 reads secret values or changes the settings; every client hears of a change
 as a `hostSettings` catalog event and reads them again.
 
+An **MCP revision** identifies the ordered list of MCP servers, including
+their secret values, on one running Host. An edit based on an older
+revision conflicts and changes nothing. Run defaults can change independently.
+
 A run's **run configuration** is what its request leaves out, filled in
 (`packages/host/src/api/chat/run-config.js`): the request's value, else its chat's,
 else its Project's, else the Host settings'. A model from

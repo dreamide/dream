@@ -14,7 +14,7 @@
 
 import { pickHostSettings } from "@dream/protocol/host-settings.js";
 import type { HostSettingsResponse } from "@dream/protocol/types/host-settings.js";
-import { type ApiClient, apiClient } from "@/lib/api-client";
+import { type ApiClient, ApiError, apiClient } from "@/lib/api-client";
 import { getCatalogEventsClient } from "@/lib/catalog-events";
 import { CLIENT_ID } from "@/lib/client-id";
 import { getClientPlatform } from "@/lib/connections/platform";
@@ -174,6 +174,16 @@ export const hostSettingsStatus = (
   };
 };
 
+export interface McpServerSnapshot {
+  servers: McpServerConfig[];
+  revision?: string;
+}
+
+const snapshotOf = (response: HostSettingsResponse): McpServerSnapshot => ({
+  servers: settingsServers(response.mcpServers),
+  revision: response.mcpRevision,
+});
+
 /** Reads `hostId`'s MCP servers through the Host settings route. */
 export const loadHostMcpServers = async (
   hostId: string,
@@ -186,7 +196,7 @@ export const loadHostMcpServers = async (
     hasCapability?: (hostId: string, capability: string) => boolean;
     signal?: AbortSignal;
   } = {},
-): Promise<McpServerConfig[]> => {
+): Promise<McpServerSnapshot> => {
   if (
     hostId !== LOCAL_HOST_ID &&
     !hasCapability(hostId, HOST_SETTINGS_CAPABILITY)
@@ -197,21 +207,21 @@ export const loadHostMcpServers = async (
     {},
     { hostId, signal: combineSignal(signal) },
   );
-  return settingsServers(response.mcpServers);
+  return snapshotOf(response);
 };
 
-export type MutateMcpServersResult =
-  | { status: "updated"; servers: McpServerConfig[] }
-  | { status: "conflict"; servers: McpServerConfig[] };
+export type MutateMcpServersResult = McpServerSnapshot & {
+  status: "updated" | "conflict";
+};
 
 /**
  * Updates `hostId`'s MCP servers with optimistic concurrency against
- * `expectedServers`, tagging the write with `CLIENT_ID` so the home sync
+ * `expected`, tagging the write with `CLIENT_ID` so the home sync
  * loop does not self-echo.
  */
 export const mutateHostMcpServers = async (
   hostId: string,
-  expectedServers: readonly McpServerConfig[],
+  expected: McpServerSnapshot,
   updater: (servers: McpServerConfig[]) => McpServerConfig[],
   {
     api = apiClient,
@@ -229,19 +239,30 @@ export const mutateHostMcpServers = async (
   ) {
     throw new Error("This host does not support Host settings.");
   }
-  const current = await api.hostSettings(
-    {},
-    { hostId, signal: combineSignal(signal) },
-  );
-  const currentServers = settingsServers(current.mcpServers);
-  if (JSON.stringify(currentServers) !== JSON.stringify(expectedServers)) {
-    return { servers: currentServers, status: "conflict" };
+  const reload = () =>
+    loadHostMcpServers(hostId, { api, hasCapability, signal });
+  // Older Hosts can only check for edits that already landed before our read.
+  if (expected.revision === undefined) {
+    const current = await reload();
+    if (JSON.stringify(current.servers) !== JSON.stringify(expected.servers)) {
+      return { ...current, status: "conflict" };
+    }
+    expected = current;
   }
-  const result = await api.updateHostSettings(
-    { mcpServers: updater([...currentServers]), origin: CLIENT_ID },
-    { hostId, signal: combineSignal(signal) },
-  );
-  return { servers: settingsServers(result.mcpServers), status: "updated" };
+  try {
+    const result = await api.updateHostSettings(
+      {
+        mcpServers: updater([...expected.servers]),
+        expectedMcpRevision: expected.revision,
+        origin: CLIENT_ID,
+      },
+      { hostId, signal: combineSignal(signal) },
+    );
+    return { ...snapshotOf(result), status: "updated" };
+  } catch (error) {
+    if (!(error instanceof ApiError && error.status === 409)) throw error;
+    return { ...(await reload()), status: "conflict" };
+  }
 };
 
 export interface HostSettingsActions {
@@ -406,6 +427,7 @@ export const startHostSettingsSync = (
   // What the host is known to hold, as Settings put it: what a change is
   // measured against. Null until the first read.
   let known: Known | null = null;
+  let mcpRevision: string | undefined;
   let retireLegacy = store.getState().settings.mcpServers.length > 0;
   let stopped = false;
   // The host's values being put into Settings: not a change of this
@@ -423,6 +445,7 @@ export const startHostSettingsSync = (
 
   const apply = (response: HostSettingsResponse) => {
     if (stopped) return;
+    mcpRevision = response.mcpRevision;
     if (!response.initialized) {
       // Nothing to follow yet: this client's next change is the host's first.
       known ??= {
@@ -492,13 +515,19 @@ export const startHostSettingsSync = (
     }
     writing += 1;
     writes = writes
-      .then(() =>
-        api.updateHostSettings({
-          ...(settings ? { settings } : {}),
-          ...(mcpServers ? { mcpServers } : {}),
-          origin: CLIENT_ID,
-        }),
-      )
+      .then(async () => {
+        // A stale server edit must not discard independent run defaults.
+        if (settings)
+          await api.updateHostSettings({ settings, origin: CLIENT_ID });
+        if (mcpServers) {
+          const response = await api.updateHostSettings({
+            mcpServers,
+            expectedMcpRevision: mcpRevision,
+            origin: CLIENT_ID,
+          });
+          mcpRevision = response.mcpRevision;
+        }
+      })
       .then(
         () => {
           // A host given its first settings is followed from now on.

@@ -10,6 +10,8 @@ export const hostSettingsWriteSchema = z.object({
   settings: z.record(z.string(), z.unknown()).optional(),
   /** Remove only the named overrides before applying settings. */
   inherit: z.array(z.string().max(100)).max(100).optional(),
+  /** Reject replacement if another edit has changed this list. */
+  expectedMcpRevision: z.string().max(100).optional(),
   /** Every MCP server, in order, secrets included: the list replaces the Host's. */
   mcpServers: z
     .array(mcpServerConfigSchema)

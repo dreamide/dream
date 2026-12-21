@@ -9,6 +9,8 @@ import type { McpServerConfig } from "./mcp-servers.js";
  */
 export interface HostSettingsResponse {
   initialized: boolean;
+  /** Opaque revision of the ordered server list including its secrets. */
+  mcpRevision?: string;
   /** Settings explicitly stored on this host, excluding built-in defaults. */
   settingKeys?: string[];
   settings: Record<string, unknown>;

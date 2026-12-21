@@ -1145,8 +1145,7 @@ export function createHub({
       { origin = null } = {},
     ) {
       if (!hostSettings) throw notFound("Host settings");
-      await hostSettings.update(change, { origin });
-      return hostSettings.read({ secrets: true });
+      return hostSettings.updateAndRead(change, { origin, secrets: true });
     },
 
     async listFiles({ projectId, directory, maxResults }, { signal } = {}) {

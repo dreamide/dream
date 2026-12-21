@@ -179,7 +179,7 @@ describe("client-side Host settings", () => {
       api,
       hasCapability: () => true,
     });
-    expect(loaded).toEqual(initial);
+    expect(loaded.servers).toEqual(initial);
 
     // Concurrent modification by another client produces a conflict without writing.
     stored = remoteChanged;
@@ -195,7 +195,7 @@ describe("client-side Host settings", () => {
     // Matching baseline writes with CLIENT_ID origin.
     const updated = await mutateHostMcpServers(
       "box",
-      remoteChanged,
+      conflict,
       (servers) => servers.map((s) => ({ ...s, enabled: true })),
       { api, hasCapability: () => true },
     );

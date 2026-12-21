@@ -11,6 +11,8 @@
 // that carries nothing but its origin, so every client reads the settings
 // again with what its own access allows.
 
+import { randomUUID } from "node:crypto";
+
 const pick = (values, keys) =>
   Object.fromEntries(
     keys
@@ -26,10 +28,16 @@ const pick = (values, keys) =>
  */
 export function createHostSettings({ bus, secrets }) {
   if (!bus) throw new Error("createHostSettings requires a Host state bus.");
+  // A restart also invalidates outstanding edits. Every list write,
+  // including a legacy replacement or an import, retires the old revision.
+  let mcpRevision = randomUUID();
   const readStored = () => bus.read("host-settings");
   const writeStored = async (change, { origin = null } = {}) => {
     const result = await bus.write("host-settings", change);
-    if (result.written) bus.publish({ kind: "hostSettings", origin });
+    if (result.written) {
+      if (change.mcpServers) mcpRevision = randomUUID();
+      bus.publish({ kind: "hostSettings", origin });
+    }
     return result;
   };
   let chain = Promise.resolve();
@@ -54,10 +62,31 @@ export function createHostSettings({ bus, secrets }) {
     };
   };
 
-  const write = async (change, { importOnce = false, origin = null } = {}) => {
+  const snapshot = (stored, shown) => ({
+    ...stored,
+    mcpRevision,
+    mcpServers: stored.mcpServers.map((definition) => {
+      const server = withSecrets(definition);
+      return shown ? server : { ...server, env: {}, headers: {} };
+    }),
+  });
+
+  const write = async (
+    change,
+    { importOnce = false, origin = null, readBack = undefined } = {},
+  ) => {
     if (importOnce && (await readStored()).initialized)
       return { written: false };
     const servers = Array.isArray(change.mcpServers) ? change.mcpServers : null;
+    if (
+      servers &&
+      change.expectedMcpRevision !== undefined &&
+      change.expectedMcpRevision !== mcpRevision
+    ) {
+      throw Object.assign(new Error("MCP servers changed. Review and retry."), {
+        httpStatus: 409,
+      });
+    }
     // The secrets as they were, should the definitions not be written.
     const before = servers ? secrets.snapshot() : null;
     if (servers) secrets.setMcpServers(servers);
@@ -81,9 +110,9 @@ export function createHostSettings({ bus, secrets }) {
       if (before) secrets.restore(before);
       throw error;
     }
-    const { mcpServers } = await readStored();
-    secrets.keepMcpServers(mcpServers.map((server) => server.id));
-    return result;
+    const stored = await readStored();
+    secrets.keepMcpServers(stored.mcpServers.map((server) => server.id));
+    return readBack === undefined ? result : snapshot(stored, readBack.secrets);
   };
 
   return {
@@ -94,24 +123,18 @@ export function createHostSettings({ bus, secrets }) {
      * `secretsMissing` say what it has.
      * @param {{ secrets?: boolean }} [options]
      */
-    async read({ secrets: shown = false } = {}) {
-      const { initialized, mcpServers, settings, settingKeys } =
-        await readStored();
-      return {
-        initialized,
-        settingKeys,
-        mcpServers: mcpServers.map((definition) => {
-          const server = withSecrets(definition);
-          return shown ? server : { ...server, env: {}, headers: {} };
-        }),
-        settings,
-      };
-    },
+    read: ({ secrets: shown = false } = {}) =>
+      serial(async () => snapshot(await readStored(), shown)),
+
+    // Keep the result paired with its revision, even if another writer
+    // has already queued a replacement.
+    updateAndRead: (change, { origin = null, secrets = false } = {}) =>
+      serial(() => write(change, { origin, readBack: { secrets } })),
 
     /**
      * Sets the `settings` named (others are kept) and, when `mcpServers`
      * is a list, the Host's MCP servers, secrets included.
-     * @param {{ settings?: object, inherit?: string[], mcpServers?: any[] }} change
+     * @param {{ settings?: object, inherit?: string[], mcpServers?: any[], expectedMcpRevision?: string }} change
      * @param {{ origin?: string | null }} [options]
      */
     update: (change, options) => serial(() => write(change, options)),
@@ -132,27 +155,28 @@ export function createHostSettings({ bus, secrets }) {
      * What a run reads: every setting, and the enabled MCP servers whose
      * secrets are all there, as a run request carries them.
      */
-    async forRun() {
-      const { mcpServers, settings } = await readStored();
-      return {
-        mcpServers: mcpServers
-          .filter((definition) => definition.enabled !== false)
-          .map(withSecrets)
-          .filter((server) => !server.secretsMissing)
-          .map(
-            ({
-              envKeys,
-              headerKeys,
-              secretsMissing,
-              createdAt,
-              ...server
-            }) => ({
-              ...server,
-              ...(createdAt ? { createdAt } : {}),
-            }),
-          ),
-        settings,
-      };
-    },
+    forRun: () =>
+      serial(async () => {
+        const { mcpServers, settings } = await readStored();
+        return {
+          mcpServers: mcpServers
+            .filter((definition) => definition.enabled !== false)
+            .map(withSecrets)
+            .filter((server) => !server.secretsMissing)
+            .map(
+              ({
+                envKeys,
+                headerKeys,
+                secretsMissing,
+                createdAt,
+                ...server
+              }) => ({
+                ...server,
+                ...(createdAt ? { createdAt } : {}),
+              }),
+            ),
+          settings,
+        };
+      }),
   };
 }

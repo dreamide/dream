@@ -275,6 +275,22 @@ test("only a caller that may manage the Host reads secret values", async () => {
   });
 });
 
+test("an MCP edit returns its own snapshot even with a legacy replacement queued", async () => {
+  const { hostSettings } = await setup();
+  const { mcpRevision } = await hostSettings.read();
+  const [saved] = await Promise.all([
+    hostSettings.updateAndRead(
+      { mcpServers: [docsServer], expectedMcpRevision: mcpRevision },
+      { secrets: true },
+    ),
+    hostSettings.update({ mcpServers: [] }),
+  ]);
+  expect(saved.mcpServers).toMatchObject([docsServer]);
+  const latest = await hostSettings.read();
+  expect(latest.mcpServers).toEqual([]);
+  expect(latest.mcpRevision).not.toBe(saved.mcpRevision);
+});
+
 test("the import happens once, and never over settings a Host has", async () => {
   const { hostSettings } = await setup();
   const desktop = {

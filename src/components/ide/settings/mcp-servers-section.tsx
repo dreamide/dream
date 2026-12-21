@@ -27,6 +27,7 @@ import { useIdeStore } from "../ide-store";
 import { useHostChoices } from "../ssh/use-host-choices";
 import {
   loadHostMcpServers,
+  type McpServerSnapshot,
   mutateHostMcpServers,
 } from "../store/host-settings-sync";
 import { McpImportDialog } from "./mcp-import-panel";
@@ -34,7 +35,7 @@ import { McpServerDialog, type McpServerFormTarget } from "./mcp-server-form";
 import { SettingsEmptyState, SettingsSectionHeader } from "./settings-shared";
 
 type McpDialog =
-  | { kind: "form"; target: McpServerFormTarget }
+  | { kind: "form"; target: McpServerFormTarget; base?: McpServerSnapshot }
   | { kind: "import" };
 
 type Destination = { id: string; label: string };
@@ -84,22 +85,27 @@ function HostServers({
 }) {
   const settingsT = useTranslations("settings");
   const commonT = useTranslations("common");
-  const [loaded, setLoaded] = useState<McpServerConfig[] | null>(null);
+  const [loaded, setLoaded] = useState<McpServerSnapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [revision, refresh] = useState(0);
   useEffect(() => {
     void revision;
+    if (saving) return;
+    let latest = 0;
     const controller = new AbortController();
-    setError(null);
-    const load = () =>
+    const load = () => {
+      const request = ++latest;
       void loadHostMcpServers(hostId, { signal: controller.signal })
         .then((servers) => {
-          if (!controller.signal.aborted) setLoaded(servers);
+          if (!controller.signal.aborted && request === latest)
+            setLoaded(servers);
         })
         .catch((cause: unknown) => {
-          if (!controller.signal.aborted) setError(String(cause));
+          if (!controller.signal.aborted && request === latest)
+            setError(String(cause));
         });
+    };
     load();
     const events = getCatalogEventsClient(hostId);
     const stopEvent = events.onEvent((event) => {
@@ -111,7 +117,7 @@ function HostServers({
       stopEvent();
       stopReset();
     };
-  }, [hostId, revision]);
+  }, [hostId, revision, saving]);
   const activeProjectPath = useIdeStore(
     (s) =>
       s.projects.find(
@@ -144,7 +150,7 @@ function HostServers({
     ) : (
       <p>{commonT("loading")}</p>
     );
-  const servers = loaded;
+  const servers = loaded.servers;
 
   const existingNames = servers.map((server) => server.name);
 
@@ -154,10 +160,27 @@ function HostServers({
     if (saving) return;
     setSaving(true);
     setError(null);
-    void mutateHostMcpServers(hostId, servers, updater)
+    // A catalog event may refresh the list while an edit dialog is open.
+    const base = (dialog?.kind === "form" && dialog.base) || loaded;
+    void mutateHostMcpServers(hostId, base, updater)
       .then((outcome) => {
-        setLoaded(outcome.servers);
+        setLoaded(outcome);
         if (outcome.status === "conflict") {
+          // Reopen a changed server from the refreshed list before editing
+          // again. Never silently rebase stale form fields onto newer secrets.
+          if (dialog?.kind === "form" && dialog.base) {
+            const original = dialog.target;
+            const current =
+              original !== "new" &&
+              outcome.servers.find((s) => s.id === original.id);
+            if (JSON.stringify(current) === JSON.stringify(original)) {
+              setDialog((open) =>
+                open === dialog ? { ...dialog, base: outcome } : open,
+              );
+            } else {
+              closeDialog();
+            }
+          }
           setError(settingsT("mcpChanged"));
           return;
         }
@@ -287,7 +310,11 @@ function HostServers({
                         aria-label={commonT("edit")}
                         className="text-muted-foreground hover:text-foreground"
                         onClick={() =>
-                          setDialog({ kind: "form", target: server })
+                          setDialog({
+                            kind: "form",
+                            target: server,
+                            base: loaded,
+                          })
                         }
                         size="icon-sm"
                         type="button"

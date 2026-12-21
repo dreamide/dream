@@ -14,7 +14,12 @@ import type { CatalogEvent, CatalogEventsClient } from "@/lib/catalog-events";
 import { LOCAL_HOST_ID } from "@/lib/host-routing";
 import { DEFAULT_SETTINGS } from "@/lib/ide-defaults";
 import type { AppSettings, McpServerConfig } from "@/types/ide";
-import { hostKeepsSettings, startHostSettingsSync } from "./host-settings-sync";
+import {
+  hostKeepsSettings,
+  loadHostMcpServers,
+  mutateHostMcpServers,
+  startHostSettingsSync,
+} from "./host-settings-sync";
 
 const TOKEN = "test-token";
 let host: Awaited<ReturnType<typeof createHost>> | null = null;
@@ -161,6 +166,42 @@ test("two clients on one host share its enabled models and MCP servers", async (
 
   stopDesktop();
   stopOther();
+});
+
+test("two editors of the same MCP list cannot overwrite each other's secrets", async () => {
+  const api = apiFor("first");
+  const other = apiFor("second");
+  await api.updateHostSettings({ mcpServers: [] });
+  const base = await loadHostMcpServers(LOCAL_HOST_ID, { api });
+  expect(base.revision).toBeTruthy();
+  await other.updateHostSettings({
+    settings: { defaultPermissionMode: "ask" },
+  });
+  const edits = ["alpha", "beta"].map((name) => ({
+    ...docs,
+    name,
+    env: { DOCS_TOKEN: name },
+  }));
+  const results = await Promise.all(
+    edits.map((edit, i) =>
+      mutateHostMcpServers(LOCAL_HOST_ID, base, () => [edit], {
+        api: i ? other : api,
+      }),
+    ),
+  );
+  expect(results.map((r) => r.status).sort()).toEqual(["conflict", "updated"]);
+  const winner = edits[results.findIndex((r) => r.status === "updated")];
+  const current = await loadHostMcpServers(LOCAL_HOST_ID, { api });
+  expect(current.servers).toEqual([winner]);
+  expect(current.revision).not.toBe(base.revision);
+  for (const result of results) expect(result).toMatchObject(current);
+  await other.updateHostSettings({ mcpServers: [] });
+  await expect(
+    api.updateHostSettings({
+      expectedMcpRevision: current.revision,
+      mcpServers: [docs],
+    }),
+  ).rejects.toMatchObject({ status: 409 });
 });
 
 test("a host that has no settings yet is not followed", async () => {

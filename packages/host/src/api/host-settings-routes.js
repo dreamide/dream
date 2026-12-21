@@ -27,10 +27,12 @@ export const registerHostSettingsRoutes = (app, hostSettings) => {
     ),
   );
   registerRoute(app, HOST_ROUTES.updateHostSettings, (c) =>
-    handleJsonRoute(c, hostSettingsWriteSchema, async (change) => {
-      await hostSettings.update(change, { origin: change.origin ?? null });
-      return hostSettings.read({ secrets: mayManage(c) });
-    }),
+    handleJsonRoute(c, hostSettingsWriteSchema, (change) =>
+      hostSettings.updateAndRead(change, {
+        origin: change.origin ?? null,
+        secrets: mayManage(c),
+      }),
+    ),
   );
   registerRoute(app, HOST_ROUTES.importHostSettings, (c) =>
     handleJsonRoute(c, hostSettingsWriteSchema, (change) =>
