@@ -109,6 +109,31 @@ describe("local host relay control & credential lifecycle", () => {
       "Relay rejected the API key (401). Check your relay API key.",
     );
     expect(seenInit?.redirect).toBe("error");
+
+    await expect(
+      registerHostWithRelay({
+        apiKey: "key",
+        fetchImpl: async () => {
+          throw new TypeError("fetch failed", {
+            cause: Object.assign(
+              new Error("connect ECONNREFUSED 127.0.0.1:443"),
+              {
+                code: "ECONNREFUSED",
+              },
+            ),
+          });
+        },
+        hostInfo: {
+          fingerprint: "fp",
+          hostId: "h1",
+          publicKey: "pub",
+        },
+        machineName: "Box",
+        relayUrl: "https://relay.example.com",
+      }),
+    ).rejects.toThrow(
+      "Could not reach relay at https://relay.example.com: connection refused (ECONNREFUSED).",
+    );
   });
 
   it("supersedes queued connects immediately when logout/disable runs and reports invalid relay URLs distinctly", async () => {

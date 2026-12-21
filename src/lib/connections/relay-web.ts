@@ -6,6 +6,7 @@
  * Exposed to Connection runtime as a transport adapter via `ClientPlatform`
  * (`src/lib/connections/platform.ts`), never via ambient checks across callers.
  */
+import { describeFetchError } from "@dream/protocol/fetch-error.js";
 import { createRelayClientSession } from "@dream/protocol/relay-mux.js";
 import { useSyncExternalStore } from "react";
 import type { RelayMachineInfo } from "@/types/ide";
@@ -408,9 +409,16 @@ export const createWebRelay = ({
   };
 
   const fetchMachines = async (): Promise<RelayMachineInfo[] | null> => {
-    const res = await fetchImpl("/relay/machines", {
-      credentials: "same-origin",
-    });
+    let res: Response;
+    try {
+      res = await fetchImpl("/relay/machines", {
+        credentials: "same-origin",
+      });
+    } catch (error) {
+      throw new Error(`Could not reach relay: ${describeFetchError(error)}.`, {
+        cause: error,
+      });
+    }
     if (res.status === 401 || res.status === 403) return null;
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
@@ -459,9 +467,17 @@ export const createWebRelay = ({
       const epoch = ++authEpoch;
       updateSnapshot({ phase: "checking", error: null });
       try {
-        const statusRes = await fetchImpl("/relay/auth/status", {
-          credentials: "same-origin",
-        });
+        let statusRes: Response;
+        try {
+          statusRes = await fetchImpl("/relay/auth/status", {
+            credentials: "same-origin",
+          });
+        } catch (error) {
+          throw new Error(
+            `Could not reach relay: ${describeFetchError(error)}.`,
+            { cause: error },
+          );
+        }
         if (epoch !== authEpoch) return;
         if (statusRes.status === 404) {
           updateSnapshot({
@@ -562,12 +578,20 @@ export const createWebRelay = ({
         throw new Error("API key is required.");
       }
       const epoch = ++authEpoch;
-      const res = await fetchImpl("/relay/auth/unlock", {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ key: trimmed }),
-      });
+      let res: Response;
+      try {
+        res = await fetchImpl("/relay/auth/unlock", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ key: trimmed }),
+        });
+      } catch (error) {
+        throw new Error(
+          `Could not reach relay: ${describeFetchError(error)}.`,
+          { cause: error },
+        );
+      }
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         throw new Error(

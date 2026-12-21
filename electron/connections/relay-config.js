@@ -16,6 +16,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
+import { formatFetchError } from "@dream/protocol/fetch-error.js";
 import { requireRelayUrl } from "@dream/protocol/relay-url.js";
 
 /**
@@ -161,30 +162,40 @@ export function createRelayConfig({
     /** @type {string} */ pathname,
     /** @type {RequestInit} */ init = {},
   ) => {
-    const response = await fetchImpl(`${relayUrl}${pathname}`, {
-      ...init,
-      redirect: "error",
-      headers: {
-        "content-type": "application/json",
-        ...(init.headers ?? {}),
-      },
-      signal: init.signal ?? AbortSignal.timeout(15_000),
-    });
+    let response;
+    try {
+      response = await fetchImpl(`${relayUrl}${pathname}`, {
+        ...init,
+        redirect: "error",
+        headers: {
+          "content-type": "application/json",
+          ...(init.headers ?? {}),
+        },
+        signal: init.signal ?? AbortSignal.timeout(15_000),
+      });
+    } catch (error) {
+      throw new Error(formatFetchError(relayUrl, error), { cause: error });
+    }
     const data = await response.json().catch(() => null);
     if (!response.ok) {
+      const statusLabel = response.statusText
+        ? `${response.status} ${response.statusText}`
+        : String(response.status);
       const message =
         typeof data?.error === "string"
           ? data.error
           : response.status === 401
             ? "Invalid relay API key."
-            : `Relay returned ${response.status}.`;
+            : `Relay at ${relayUrl} returned ${statusLabel}.`;
       const err = Object.assign(new Error(message), {
         status: response.status,
       });
       throw err;
     }
     if (!data || typeof data !== "object") {
-      throw new Error("Server did not return a valid Dream Relay response.");
+      throw new Error(
+        `Server at ${relayUrl} did not return a valid Dream Relay response.`,
+      );
     }
     return data;
   };

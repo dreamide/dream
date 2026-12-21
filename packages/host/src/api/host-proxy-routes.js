@@ -7,6 +7,7 @@
 // way; the one-time ticket in its URL is H's, issued by H through the
 // forwarded ticket route, so H checks it.
 
+import { describeFetchError } from "@dream/protocol/fetch-error.js";
 import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
 import { Agent } from "undici";
 import WebSocket from "ws";
@@ -234,7 +235,7 @@ export function registerEndpointProxyRoutes(
     } catch (error) {
       onEndpointError?.();
       return c.text(
-        `Host could not be reached: ${error instanceof Error ? error.message : error}`,
+        `Host could not be reached: ${describeFetchError(error)}`,
         502,
       );
     }

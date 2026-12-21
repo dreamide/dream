@@ -16,6 +16,7 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { describeFetchError } from "@dream/protocol/fetch-error.js";
 import { quoteShellWord } from "./ssh-args.js";
 
 export const RUNTIME_RELEASES_URL =
@@ -191,7 +192,15 @@ export async function downloadRuntimeArchive({
   const sumsPath = path.join(directory, `${name}.sums`);
 
   const download = async (url) => {
-    const response = await fetchImpl(url);
+    let response;
+    try {
+      response = await fetchImpl(url);
+    } catch (error) {
+      throw new Error(
+        `Could not download ${url}: ${describeFetchError(error)}.`,
+        { cause: error },
+      );
+    }
     if (response.status === 404) {
       // The release has no runtime for this platform: one from before the
       // host runtime was published, or a development version.

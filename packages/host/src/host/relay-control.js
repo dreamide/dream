@@ -6,6 +6,7 @@
 // disabling/clearing saved credentials in one tested module.
 
 import os from "node:os";
+import { describeFetchError } from "@dream/protocol/fetch-error.js";
 import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
 import { API_SESSION_TOKEN_HEADER } from "../api/shared/session-token.js";
 
@@ -39,15 +40,20 @@ export async function callLocalHostRoute({
   fetchImpl = fetch,
 }) {
   const hasBody = route.method !== "GET" && route.method !== "HEAD";
-  const response = await fetchImpl(`http://127.0.0.1:${port}${route.path}`, {
-    method: route.method,
-    headers: {
-      ...(hasBody ? { "content-type": "application/json" } : {}),
-      [API_SESSION_TOKEN_HEADER]: token,
-    },
-    ...(hasBody ? { body: JSON.stringify(body ?? {}) } : {}),
-    signal: AbortSignal.timeout(timeoutMs),
-  });
+  let response;
+  try {
+    response = await fetchImpl(`http://127.0.0.1:${port}${route.path}`, {
+      method: route.method,
+      headers: {
+        ...(hasBody ? { "content-type": "application/json" } : {}),
+        [API_SESSION_TOKEN_HEADER]: token,
+      },
+      ...(hasBody ? { body: JSON.stringify(body ?? {}) } : {}),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch (error) {
+    throw new Error(describeFetchError(error), { cause: error });
+  }
   if (!response.ok) {
     const reason = (await response.text().catch(() => "")).trim();
     throw new Error(reason || `The host answered ${response.status}.`);
@@ -172,7 +178,8 @@ export async function registerHostWithRelay({
     });
   } catch (error) {
     throw new Error(
-      `Could not reach relay at ${relayUrl}: ${error instanceof Error ? error.message : String(error)}`,
+      `Could not reach relay at ${relayUrl}: ${describeFetchError(error)}.`,
+      { cause: error },
     );
   }
   if (response.status === 401 || response.status === 403) {

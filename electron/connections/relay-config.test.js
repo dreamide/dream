@@ -203,4 +203,47 @@ describe("createRelayConfig", () => {
     expect(config.getConfig()).toEqual({ configured: false, relayUrl: "" });
     expect(config.getCredentials()).toBeNull();
   });
+
+  it("explains network, DNS, redirect, and HTTP failures instead of raw 'fetch failed'", async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "dream-relay-errors-"));
+    cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+    const file = path.join(dir, "relay-config.json");
+    const safeStorage = makeFakeSafeStorage();
+
+    const withFetch = (fetchImpl) =>
+      createRelayConfig({ file, safeStorage, fetchImpl });
+
+    await expect(
+      withFetch(async () => {
+        throw new TypeError("fetch failed", {
+          cause: Object.assign(new Error("getaddrinfo ENOTFOUND relay.test"), {
+            code: "ENOTFOUND",
+            hostname: "relay.test",
+          }),
+        });
+      }).connect({ relayUrl: "https://relay.test", apiKey: TEST_RELAY_KEY }),
+    ).rejects.toThrow(
+      "Could not reach https://relay.test: DNS lookup failed for relay.test (ENOTFOUND).",
+    );
+
+    await expect(
+      withFetch(async () => {
+        throw new TypeError("fetch failed", {
+          cause: new Error("unexpected redirect"),
+        });
+      }).connect({ relayUrl: "https://relay.test", apiKey: TEST_RELAY_KEY }),
+    ).rejects.toThrow(
+      "Could not reach https://relay.test: server returned an unexpected redirect.",
+    );
+
+    await expect(
+      withFetch(
+        async () =>
+          new Response("<html>Bad Gateway</html>", {
+            status: 502,
+            statusText: "Bad Gateway",
+          }),
+      ).connect({ relayUrl: "https://relay.test", apiKey: TEST_RELAY_KEY }),
+    ).rejects.toThrow("Relay at https://relay.test returned 502 Bad Gateway.");
+  });
 });

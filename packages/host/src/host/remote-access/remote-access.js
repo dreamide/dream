@@ -15,6 +15,7 @@
 
 import { rmSync } from "node:fs";
 import path from "node:path";
+import { describeFetchError } from "@dream/protocol/fetch-error.js";
 import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
 import { createRelayRemoteAccess } from "../relay-client.js";
 
@@ -172,7 +173,7 @@ export function createProxyRemoteAccess({
         ? null
         : `${candidate} reaches a different Dream host.`;
     } catch (error) {
-      return `${candidate} did not answer from this computer (${error instanceof Error ? error.message : error}).`;
+      return `${candidate} did not answer from this computer (${describeFetchError(error)}).`;
     }
   };
 
