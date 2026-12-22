@@ -482,13 +482,12 @@ export const ChatPanel = ({
       if (readOnly) return;
       handleActivateChat();
 
-      // The receipt retires the draft captured before attachment conversion.
+      // Sending retires the draft captured before attachment conversion.
       const result = await sendChatMessage(chat.id, prompt, {
         origin: "composer",
         draft,
       });
       if (result.status === "failed") throw new Error(result.error);
-      // Rejecting keeps the composer's text, references and attachments.
       if (result.status === "refused") throw new Error(result.message ?? "");
 
       scrollConversationToBottom();

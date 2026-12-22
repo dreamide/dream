@@ -134,21 +134,43 @@ export const createChatDrafts = () => {
       write(chatId, { ...entry, draft });
     },
 
-    /** Retire the submitted version. A subsequent deliberate edit wins in full. */
+    /**
+     * Retire the submitted version. A subsequent deliberate edit wins in full.
+     * Returns whether there was a submitted version to retire.
+     */
     sent(chatId: string, submitted: ComposerDraft) {
       const current = entryOf(chatId).draft;
       if (current === submitted) {
         write(chatId, { draft: EMPTY_DRAFT, history: null });
-        return;
+        return true;
       }
       if (appendedTo.get(current) !== (appendedTo.get(submitted) ?? submitted))
-        return;
+        return false;
       const prefix = appendDraftText(submitted.text, "");
-      if (!current.text.startsWith(prefix)) return;
+      if (!current.text.startsWith(prefix)) return false;
       write(chatId, {
         draft: { text: current.text.slice(prefix.length), references: [] },
         history: null,
       });
+      return true;
+    },
+
+    /** Puts back a retired version that was not sent, before what is there. */
+    unsent(chatId: string, submitted: ComposerDraft) {
+      const entry = entryOf(chatId);
+      const current = entry.history?.saved ?? entry.draft;
+      const paths = new Set(submitted.references.map(({ path }) => path));
+      const draft =
+        current.text === "" && current.references.length === 0
+          ? submitted
+          : {
+              references: [
+                ...submitted.references,
+                ...current.references.filter(({ path }) => !paths.has(path)),
+              ],
+              text: appendDraftText(submitted.text, current.text),
+            };
+      write(chatId, { draft, history: null });
     },
 
     /**

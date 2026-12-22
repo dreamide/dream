@@ -546,11 +546,12 @@ export const ChatComposer = ({
         skills,
         { skillsSupported },
       );
-      await onSubmit({ ...prompt, ...sent });
-      // Sent. The draft is the owner's to empty: an edit worked out from the
-      // draft as it was would hand the sent text back. Only the token at the
-      // caret, which is this composer's, closes here.
+      // The draft is the owner's to empty: an edit worked out from the draft
+      // as it was would hand the sent text back. Only the token at the caret,
+      // which is this composer's, closes here, and before the send: one opened
+      // while it is under way belongs to the next message.
       setToken(null);
+      await onSubmit({ ...prompt, ...sent });
     },
     [draft.references, onSubmit, skills, skillsSupported],
   );

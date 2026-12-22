@@ -247,6 +247,137 @@ test.each([
   );
 });
 
+/** Holds the host's answer to a submission until the returned `answer`. */
+const holdSubmit = () => {
+  const transport = globalThis.fetch;
+  const receipt = Promise.withResolvers<boolean>();
+  let asked = false;
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    if (String(url) === "/api/chat/submit") {
+      asked = true;
+      if (!(await receipt.promise))
+        return new Response("Refused", { status: 400 });
+    }
+    return transport(url, init);
+  });
+  return { answer: receipt.resolve, asked: () => asked };
+};
+const shownTexts = (chatId: string) =>
+  getChatSessionView(chatId).messages.map((message) => {
+    const [part] = message.parts;
+    return part?.type === "text" ? part.text : null;
+  });
+
+test("a message moves from the composer to the chat before the host answers", async () => {
+  const { chat } = setUp();
+  const host = holdSubmit();
+  const draft = { text: "Fix it", references: [] };
+  chatDrafts.set(chat.id, draft);
+
+  const sending = sendChatMessage(chat.id, draft, {
+    origin: "composer",
+    draft,
+  });
+  await waitFor(host.asked);
+  assert.equal(chatDrafts.get(chat.id).text, "");
+  assert.deepEqual(shownTexts(chat.id), ["Fix it"]);
+  const [pending] = getChatSessionView(chat.id).messages;
+  // Shown only: nothing that saves or merges the transcript sees it.
+  assert.deepEqual(getChatSession(chat.id).chat.messages, []);
+  assert.deepEqual(useIdeStore.getState().messagesByChatId[chat.id], []);
+
+  host.answer(true);
+  assert.deepEqual(await sending, { status: "sent" });
+  // The host's copy takes its place, under the same id.
+  await waitFor(() => getChatSessionView(chat.id).messages.length === 2);
+  assert.deepEqual(shownTexts(chat.id), ["Fix it", "Done."]);
+  assert.equal(getChatSessionView(chat.id).messages[0]?.id, pending?.id);
+});
+
+test("a message the host does not take leaves the chat and comes back to the composer", async () => {
+  const { chat } = setUp();
+  const host = holdSubmit();
+  const draft = { text: "Fix it", references: [] };
+  chatDrafts.set(chat.id, draft);
+
+  const sending = sendChatMessage(chat.id, draft, {
+    origin: "composer",
+    draft,
+  });
+  await waitFor(host.asked);
+  chatDrafts.set(chat.id, { text: "And this", references: [] });
+  host.answer(false);
+
+  assert.equal((await sending).status, "failed");
+  assert.deepEqual(shownTexts(chat.id), []);
+  assert.equal(chatDrafts.get(chat.id).text, "Fix it\n\nAnd this");
+});
+
+test("a message sent while a turn runs is left to the queue to show", async () => {
+  const { chat } = setUp();
+  useIdeStore.setState({ streamingChatIds: { [chat.id]: true } });
+  const host = holdSubmit();
+  const draft = { text: "Next", references: [] };
+  chatDrafts.set(chat.id, draft);
+
+  const sending = sendChatMessage(chat.id, draft, {
+    origin: "composer",
+    draft,
+  });
+  await waitFor(host.asked);
+  assert.equal(chatDrafts.get(chat.id).text, "");
+  assert.deepEqual(shownTexts(chat.id), []);
+  host.answer(true);
+  assert.deepEqual(await sending, { status: "sent" });
+});
+
+test("a message stays in the chat, before its answer, until the transcript has it", async () => {
+  const { chat } = setUp();
+  const transport = globalThis.fetch;
+  let requestId = "";
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    const path = String(url);
+    if (path === "/api/chat/submit")
+      requestId = JSON.parse(String(init?.body)).requestId;
+    // Its turn has started, and has not saved the message yet.
+    if (path === "/api/catalog/transcript") return Response.json([]);
+    if (path === "/api/chat/queue")
+      return Response.json({
+        paused: false,
+        runs: requestId ? [{ id: requestId, status: "running" }] : [],
+      });
+    return transport(url, init);
+  });
+
+  await sendChatMessage(
+    chat.id,
+    { references: [], text: "Fix it" },
+    { origin: "composer" },
+  );
+  assert.deepEqual(shownTexts(chat.id), ["Fix it"]);
+
+  const answer = {
+    id: "assistant-1",
+    role: "assistant" as const,
+    parts: [{ type: "text" as const, text: "On it." }],
+  };
+  const session = getChatSession(chat.id);
+  session.chat.messages = [answer];
+  await waitFor(() => getChatSessionView(chat.id).messages.length === 2);
+  assert.deepEqual(shownTexts(chat.id), ["Fix it", "On it."]);
+
+  session.chat.messages = [
+    { id: requestId, role: "user", parts: [{ type: "text", text: "Fix it" }] },
+    answer,
+  ];
+  await waitFor(
+    () =>
+      getChatSessionView(chat.id).messages ===
+      getChatSession(chat.id).chat.messages,
+  );
+  assert.deepEqual(shownTexts(chat.id), ["Fix it", "On it."]);
+});
+
 test("an edit made during Chat submission is still the live draft after success", async () => {
   const { chat } = setUp();
   const draft = { text: "Original", references: [] };

@@ -9,9 +9,10 @@
  * outcome), except a busy one, since the banner is the message's being sent.
  * Callers read the answer, never the banner.
  *
- * A composer's receipt retires the submitted draft version. Later edits and
- * returned messages stay in the draft. Every other sender lets go of its message when it
- * calls `sendChatMessage`, so a message from one that is not sent is added to
+ * The composer's submitted draft version is retired as its message appears in
+ * the chat, before the host has it, and put back when the send fails. Later
+ * edits and returned messages stay in the draft. Every other sender lets go of
+ * its message when it calls `sendChatMessage`, so a message from one that is not sent is added to
  * the chat's draft, whether or not a panel shows the chat.
  *
  * From the gate until the host has the message, the chat is in the store's
@@ -236,15 +237,19 @@ export const sendChatMessage: SendChatMessage = async (
   const projectId = store.chats.find((chat) => chat.id === chatId)?.projectId;
   if (projectId) store.setActiveChatId(projectId, chatId);
   let release = () => {};
+  let retired = false;
   try {
     await useIdeStore.getState().loadRecentMessagesForChat(chatId);
     release = retainChatSession(chatId);
     const serialized = await withSkills(chatId, submission);
-    await startChatTurn(chatId, {
+    // The message is in the chat (or on its way to the queue) once this
+    // returns its promise, so the composer lets go of it in the same step.
+    const started = startChatTurn(chatId, {
       files: submission.files ?? [],
       ...serialized,
     });
-    if (submittedDraft) chatDrafts.sent(chatId, submittedDraft);
+    if (submittedDraft) retired = chatDrafts.sent(chatId, submittedDraft);
+    await started;
     return { status: "sent" };
   } catch (cause) {
     const error =
@@ -252,6 +257,7 @@ export const sendChatMessage: SendChatMessage = async (
         ? cause.message
         : chatT("unexpectedError");
     chatTurnOutcomes.reportError(chatId, error);
+    if (submittedDraft && retired) chatDrafts.unsent(chatId, submittedDraft);
     returnToDraft(chatId, submission, origin);
     return { status: "failed", error };
   } finally {

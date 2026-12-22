@@ -364,8 +364,9 @@ enabled. A chat that streams or runs a turn still takes one; the host queues
 it. A message that passes is serialized with its skills and the chat runtime
 starts its turn. The answer is a value: sent, refused with its reason, or
 failed with its error; the chat's banner says the same, except when busy.
-The composer's message is the submitted version of the chat's draft. Its receipt
-retires that version, keeping newer edits and returned messages. Other
+The composer's message is the submitted version of the chat's draft. Sending
+retires that version at once, keeping newer edits and returned messages; a
+failed send puts it back before them. Other
 senders let go of theirs when they send, so one that is not sent joins the
 chat's draft. Store actions reach it through the submitter it registers with
 the store.
@@ -390,7 +391,11 @@ What a chat panel shows of its Chat's runtime session while a turn streams
 (`getChatSessionView` in `src/components/ide/chat/chat-runtime.ts`): the
 session's messages, published at most once per stream update interval
 (50 ms), and its status and error at once. The session reads its `Chat`
-once per update, for its own bookkeeping and every panel; a panel watches it
+once per update, for its own bookkeeping and every panel. A message being
+sent to an idle chat is in it at once as the **pending message**: shown only,
+never saved, until the host's transcript has the message under the same id or
+the send fails. One sent while a turn runs appears in the queue instead.
+A panel watches the live transcript
 only while its Project is shown (`useLiveTranscript`), so a hidden column or
 a Project in the background is not rendered again by a running turn, and
 reads the session afresh the moment it is shown. Session files are worked
@@ -1443,7 +1448,7 @@ references together, since a mention's path lives only in its reference, and
 where prompt history navigation stands. It outlives the panel that shows it.
 A message from outside the composer that the chat did not take is appended to
 it, whether or not a panel shows the chat. A send retires the submitted text
-and references once confirmed. Messages appended during the send remain, and
+and references at once, and a failed one puts them back. Messages appended during the send remain, and
 a draft the user edited meanwhile is kept whole. The composer edits a draft through
 one value, `{ text, references }`, that its owner holds: the chat's draft for
 a chat panel, or the stash composer's own. The composer keeps only the token

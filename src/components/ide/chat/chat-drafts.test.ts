@@ -82,6 +82,25 @@ test("a receipt retires the submitted references with their text", () => {
   assert.deepEqual(drafts.get("a"), draft("Feedback"));
 });
 
+test("a version that was not sent comes back whole, before what was written since", () => {
+  const drafts = createChatDrafts();
+  const submitted = draft("First", [reference]);
+  drafts.set("a", submitted);
+  assert.equal(drafts.sent("a", submitted), true);
+  drafts.unsent("a", submitted);
+  assert.equal(drafts.get("a"), submitted);
+
+  const other = { path: "src/other.ts" } as ProjectReference;
+  drafts.sent("a", submitted);
+  drafts.set("a", draft("Second", [reference, other]));
+  assert.equal(drafts.sent("a", submitted), false);
+  drafts.unsent("a", submitted);
+  assert.deepEqual(
+    drafts.get("a"),
+    draft("First\n\nSecond", [reference, other]),
+  );
+});
+
 test("clearing the composer separates two drafts built from returned text", () => {
   const drafts = createChatDrafts();
   drafts.append("a", "First");

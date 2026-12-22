@@ -38,6 +38,7 @@ import { getDefaultGitGenerationModelSelection } from "@/lib/ide-defaults";
 import type { ProjectReference } from "@/types/ide";
 import { getActivityAttention } from "../activity-status";
 import { getChipToolKind } from "../assistant-message-tools";
+import { isChatRunning } from "../chat-activity";
 import { mergeChatMessageHistories } from "../chat-message-history";
 import { chatTurnOutcomes } from "../chat-turn-outcome";
 import { warmProjectCommitMessage } from "../git-generated-text";
@@ -146,11 +147,26 @@ export interface ChatSessionView {
   readonly status: Chat<UIMessage>["status"];
 }
 
+/**
+ * A message on its way to the host. Panels see it in the live transcript at
+ * once; it is never in the `Chat`'s own messages, so it is not saved, merged
+ * or sent. The host saves the message under the same id, which replaces it.
+ */
+interface PendingMessage {
+  /** The last message when it was sent, which it is shown after. */
+  afterId: string | undefined;
+  message: UIMessage;
+  /** The messages last shown with it, and what they were made from. */
+  shown: { from: UIMessage[]; messages: UIMessage[] } | null;
+}
+
 interface InternalChatSession extends ChatSession {
   evictTimer: ReturnType<typeof setTimeout> | null;
   lastFlushedMessages: UIMessage[];
   /** Metadata captured at submit, merged into the turn's final message. */
   pendingAssistantMetadata: ChatMessageMetadata | null;
+  /** The message being sent, shown until the transcript has it. */
+  pendingMessage: PendingMessage | null;
   refreshedWriteEvents: Set<string>;
   releaseTranscript: () => void;
   /** Panels (or other watchers) currently showing this session. */
@@ -426,6 +442,51 @@ const handleChatFinish = (
   });
 };
 
+/** The session's messages with the one being sent, as panels show them. */
+const shownMessagesOf = ({ chat, pendingMessage }: InternalChatSession) => {
+  const { messages } = chat;
+  if (
+    !pendingMessage ||
+    messages.some((message) => message.id === pendingMessage.message.id)
+  )
+    return messages;
+  if (pendingMessage.shown?.from !== messages) {
+    const after = messages.findLastIndex(
+      (message) => message.id === pendingMessage.afterId,
+    );
+    // Its answer can stream here before the transcript with it is read.
+    const index =
+      after !== -1
+        ? after + 1
+        : pendingMessage.afterId === undefined
+          ? 0
+          : messages.length;
+    pendingMessage.shown = {
+      from: messages,
+      messages: messages.toSpliced(index, 0, pendingMessage.message),
+    };
+  }
+  return pendingMessage.shown.messages;
+};
+
+const showPendingMessage = (
+  session: InternalChatSession,
+  message: UIMessage,
+) => {
+  session.pendingMessage = {
+    afterId: session.chat.messages.at(-1)?.id,
+    message,
+    shown: null,
+  };
+  publishSessionView(session);
+};
+
+const dropPendingMessage = (session: InternalChatSession) => {
+  if (!session.pendingMessage) return;
+  session.pendingMessage = null;
+  publishSessionView(session);
+};
+
 /**
  * Publishes the session's live transcript to its shown panels when it
  * changed. Runs on every (throttled) messages update and every status or
@@ -433,15 +494,16 @@ const handleChatFinish = (
  */
 const publishSessionView = (session: InternalChatSession) => {
   const { chat, view } = session;
+  const messages = shownMessagesOf(session);
   if (
-    view.messages === chat.messages &&
+    view.messages === messages &&
     view.status === chat.status &&
     view.error === chat.error
   )
     return;
   session.view = {
     error: chat.error,
-    messages: chat.messages,
+    messages,
     status: chat.status,
   };
   for (const watcher of [...session.viewWatchers]) watcher();
@@ -589,6 +651,7 @@ export const getChatSession = (chatId: string): ChatSession => {
     evictTimer: null,
     lastFlushedMessages: initialMessages,
     pendingAssistantMetadata: null,
+    pendingMessage: null,
     refreshedWriteEvents: new Set(),
     releaseTranscript: useIdeStore.getState().retainChatTranscript(chatId),
     retainCount: 0,
@@ -838,9 +901,44 @@ const awaitHostTitle = (chatId: string, untitled: string) => {
   return finish;
 };
 
+const createTurnMessage = (prompt: ChatTurnPrompt): UIMessage => {
+  const parts: UIMessage["parts"] = [
+    ...prompt.files,
+    ...(prompt.text ? [{ type: "text" as const, text: prompt.text }] : []),
+  ];
+  if (!parts.length)
+    parts.push({
+      type: "text",
+      text: formatProjectReferencesForPrompt(prompt.references),
+    });
+  return {
+    id: crypto.randomUUID(),
+    role: "user",
+    parts,
+    metadata: {
+      createdAt: new Date().toISOString(),
+      projectReferences: prompt.references,
+      ...(prompt.skills.length ? { skillMentions: prompt.skills } : {}),
+    },
+  };
+};
+
+const queueRunsOf = (chatId: string) =>
+  chatQueues.views.getState().get(chatId)?.queue?.runs ?? [];
+
+const isLiveRun = ({ status }: { status: string }) =>
+  status === "running" || status === "waiting";
+
+/** A message sent now waits in the chat's queue, whose tray shows it. */
+const wouldQueue = (chatId: string) =>
+  isChatRunning(useIdeStore.getState(), chatId) ||
+  queueRunsOf(chatId).some((run) => run.status === "queued");
+
 /**
  * Sends `prompt` to the chat's host as a new turn and follows the turn here.
- * Resolves once the host has the message; rejects when it does not.
+ * Resolves once the host has the message; rejects when it does not. Before
+ * it first waits, the message is in the chat's live transcript, unless it is
+ * to wait in the queue; a message that does not reach the host leaves it.
  *
  * Only Chat submission (chat-submission.ts) calls this, after its gate has
  * let the message through and the chat's transcript is loaded.
@@ -850,6 +948,34 @@ export const startChatTurn = async (
   prompt: ChatTurnPrompt,
 ): Promise<void> => {
   const session = getChatSession(chatId) as InternalChatSession;
+  const message = createTurnMessage(prompt);
+  if (!wouldQueue(chatId)) showPendingMessage(session, message);
+  let hostId: string;
+  try {
+    hostId = await submitTurn(chatId, prompt, message);
+  } catch (error) {
+    dropPendingMessage(session);
+    throw error;
+  }
+  await chatQueues.refresh(chatId, hostId);
+  // Very short turns can finish before a stream subscription is established.
+  await useIdeStore.getState().applyCatalogTranscript(chatId);
+  // A turn that has just started may not have saved its message yet: it
+  // stays shown until the turn ends. Any other is in the transcript by now,
+  // or in the queue's tray.
+  if (
+    !queueRunsOf(chatId).some((run) => run.id === message.id && isLiveRun(run))
+  )
+    dropPendingMessage(session);
+  turnFollowing.follow(session);
+};
+
+/** Has the chat's host take `turnMessage`, made from `prompt`; answers the host. */
+const submitTurn = async (
+  chatId: string,
+  prompt: ChatTurnPrompt,
+  turnMessage: UIMessage,
+): Promise<string> => {
   const state = useIdeStore.getState();
   const config = state.chats.find((item) => item.id === chatId);
   const project = config
@@ -915,31 +1041,18 @@ export const startChatTurn = async (
     hostHasCapability(getProjectHostId(project), HUB_API_CAPABILITY)
       ? awaitHostTitle(chatId, config.title)
       : null;
-  const requestId = crypto.randomUUID();
   const message: UIMessage = {
-    id: requestId,
-    role: "user",
-    parts: [
-      ...prompt.files,
-      ...(prompt.text ? [{ type: "text" as const, text: prompt.text }] : []),
-    ],
+    ...turnMessage,
     metadata: {
-      createdAt: new Date().toISOString(),
+      ...(turnMessage.metadata as Record<string, unknown>),
       ...selectionMetadata,
-      projectReferences,
-      ...(prompt.skills.length ? { skillMentions: prompt.skills } : {}),
     },
   };
-  if (!message.parts.length)
-    message.parts.push({
-      type: "text",
-      text: formatProjectReferencesForPrompt(projectReferences),
-    });
 
   const submission = {
     ...selectionMetadata,
     chatId,
-    requestId,
+    requestId: message.id,
     message: message as Parameters<typeof apiClient.submitChat>[0]["message"],
     // Only the executing host supplies MCP credentials.
     ...(!hostKeepsSettings(getProjectHostId(project))
@@ -966,10 +1079,7 @@ export const startChatTurn = async (
     stopAwaitingTitle?.();
     throw error;
   }
-  await chatQueues.refresh(chatId, getProjectHostId(project));
-  // Very short turns can finish before a stream subscription is established.
-  await useIdeStore.getState().applyCatalogTranscript(chatId);
-  turnFollowing.follow(session);
+  return hostId;
 };
 
 // ── Store wiring ────────────────────────────────────────────────────────
@@ -1054,6 +1164,9 @@ export const startChatRuntime = () => {
           previous.hostRunningChatIds[session.chatId]
         ) {
           turnFollowing.ended(session.chatId);
+          // Sending drops its own when the message is not in this turn.
+          if (!state.sendingChatIds[session.chatId])
+            dropPendingMessage(session);
         }
       }
       warmCommitMessagesOfSettledProjects(state, previous);
