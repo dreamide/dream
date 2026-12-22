@@ -484,10 +484,6 @@ export const createCatalogActions = (
     suspended.add(hostId);
     connection(hostId).abort();
     pending.delete(hostId);
-    if (get().remoteProviders?.[hostId]) {
-      const { [hostId]: _removed, ...remoteProviders } = get().remoteProviders;
-      set({ remoteProviders });
-    }
     readiness(hostId, false);
   };
 
@@ -575,9 +571,10 @@ export const createCatalogActions = (
   return {
     actions,
     adoptHostProjects,
-    // Hydration loads a catalog through persistence. It is subject to the
-    // same connection replacement as a later refresh.
-    homeConnectionSignal: () => connection(LOCAL_HOST_ID).signal,
+    // Only resume or a catalog read can establish a connection. A late
+    // Provider request cannot recreate a forgotten Host.
+    connectionSignal: (hostId: string) =>
+      connections.get(hostId)?.signal ?? AbortSignal.abort(),
     acceptHomeCatalog(catalog: CatalogResponse, signal: AbortSignal) {
       if (signal.aborted) return;
       accept(LOCAL_HOST_ID, catalog);

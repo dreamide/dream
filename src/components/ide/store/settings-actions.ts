@@ -2,7 +2,7 @@ import {
   getProjectHostId,
   LOCAL_HOST_ID,
 } from "@dream/protocol/catalog-entries.js";
-import { apiClient } from "@/lib/api-client";
+import { type ApiResponseOf, apiClient } from "@/lib/api-client";
 import { extractCliVersion, isCliUpdateAvailable } from "@/lib/cli-version";
 import {
   areModelSettingsEqual,
@@ -32,6 +32,7 @@ import type {
 } from "./ide-store-types";
 import { writeCachedProviderModels } from "./provider-model-cache";
 import {
+  DEFAULT_PROVIDER_MODELS,
   getProviderModelsErrorState,
   getProviderModelsFromResponse,
   markProviderModelsLoading,
@@ -39,21 +40,6 @@ import {
 } from "./provider-model-state";
 
 const PROVIDER_MODELS_CACHE_TTL_MS = 5 * 60 * 1000;
-
-const hasFreshProviderModels = (
-  providerModels: IdeState["providerModels"],
-): boolean => {
-  if (!providerModels.fetchedAt) {
-    return false;
-  }
-
-  const fetchedAt = Date.parse(providerModels.fetchedAt);
-  if (Number.isNaN(fetchedAt)) {
-    return false;
-  }
-
-  return Date.now() - fetchedAt < PROVIDER_MODELS_CACHE_TTL_MS;
-};
 
 /**
  * The store's change for new `settings`: the settings, and every open
@@ -114,15 +100,62 @@ export interface SettingsActions extends HostSettingsActions {
   ) => Promise<CliUpgradeResult>;
 }
 
+const createProviderReads = () => ({
+  listings: new Map<AiProvider | "all", Promise<void>>(),
+  checks: new Map<AiProvider | "all", Promise<void>>(),
+  newest: new Map<AiProvider, symbol>(),
+  fetched: new Map<AiProvider, number>(),
+  upgrades: new Map<AiProvider, Promise<CliUpgradeResult>>(),
+});
+
 export const createSettingsActions = (
   set: IdeStoreSet,
   get: IdeStoreGet,
-  { api = apiClient }: StoreActionDependencies = {},
+  {
+    api = apiClient,
+    connectionSignal,
+  }: StoreActionDependencies & {
+    connectionSignal: (hostId: string) => AbortSignal;
+  },
 ): SettingsActions => {
-  const fetched = new WeakMap<object, number>();
-  const providerModelsRefreshPromises = new Map<string, Promise<void>>();
-  const cliUpdateCheckPromises = new Map<string, Promise<void>>();
-  const cliUpgradePromises = new Map<string, Promise<CliUpgradeResult>>();
+  // Each connection owns its in-flight reads and freshness. Even if a
+  // transport ignores abort, its late replies and cleanup stay isolated.
+  const connections = new WeakMap<
+    AbortSignal,
+    ReturnType<typeof createProviderReads>
+  >();
+  const readsFor = (hostId: string) => {
+    const signal = connectionSignal(hostId);
+    if (signal.aborted) return;
+    let reads = connections.get(signal);
+    if (!reads) {
+      reads = createProviderReads();
+      connections.set(signal, reads);
+      signal.addEventListener(
+        "abort",
+        () => {
+          if (hostId === LOCAL_HOST_ID) {
+            set({
+              providerModels: DEFAULT_PROVIDER_MODELS,
+              cliLatestVersions: {},
+              cliUpgrades: {},
+            });
+          } else if (get().remoteProviders?.[hostId]) {
+            const { [hostId]: _removed, ...remoteProviders } =
+              get().remoteProviders;
+            set({ remoteProviders });
+          }
+        },
+        { once: true },
+      );
+    }
+    return { signal, ...reads };
+  };
+  // An upgrade changes the Host. Never start another while it is in flight.
+  const cliUpgradePromises = new Map<
+    string,
+    Promise<ApiResponseOf<"cliUpgrade">>
+  >();
   const updateProviders = (
     hostId: string,
     change: (current: ProviderState) => Partial<ProviderState>,
@@ -147,12 +180,6 @@ export const createSettingsActions = (
     updateProviders(hostId, (state) => ({
       cliUpgrades: { ...state.cliUpgrades, [provider]: running },
     }));
-  // The newest model fetch started for each provider. Fetches overlap (an
-  // all-provider refresh still running when an upgrade re-reads one CLI), and
-  // one that started earlier can finish later; only the newest may write a
-  // provider's state, so an old answer never replaces a newer one.
-  let lastProviderModelsRequest = 0;
-  const newestProviderModelsRequest = new Map<string, number>();
 
   return {
     ...createHostSettingsActions(set, get, { api }),
@@ -174,38 +201,34 @@ export const createSettingsActions = (
       provider,
       hostId = LOCAL_HOST_ID,
     } = {}) => {
-      const existing = providersForHost(get(), hostId).providerModels;
+      const reads = readsFor(hostId);
+      if (!reads) return;
+      const { signal, listings, fetched, newest } = reads;
       const requested = provider ? [provider] : ALL_PROVIDERS;
-      const fresh =
-        hostId === LOCAL_HOST_ID
-          ? hasFreshProviderModels(existing)
-          : requested.every(
-              (item) =>
-                Date.now() - (fetched.get(existing[item]) ?? 0) <
-                PROVIDER_MODELS_CACHE_TTL_MS,
-            );
+      const fresh = requested.every((item) => {
+        const at = fetched.get(item);
+        return (
+          at !== undefined && Date.now() - at < PROVIDER_MODELS_CACHE_TTL_MS
+        );
+      });
       if (!force && fresh) {
         return;
       }
 
-      const refreshKey = `${hostId}\0${provider ?? "all"}`;
-      const existingRefreshPromise =
-        providerModelsRefreshPromises.get(refreshKey);
-      if (existingRefreshPromise) {
-        return existingRefreshPromise;
-      }
+      const refreshKey = provider ?? "all";
+      const existingRefreshPromise = listings.get(refreshKey);
+      if (existingRefreshPromise) return existingRefreshPromise;
 
-      lastProviderModelsRequest += 1;
-      const request = lastProviderModelsRequest;
+      // An all-provider listing can overlap a newer single CLI refresh.
+      const request = Symbol();
       for (const item of requested) {
-        newestProviderModelsRequest.set(`${hostId}\0${item}`, request);
+        newest.set(item, request);
+        fetched.delete(item);
       }
-      /** The requested providers no newer fetch has started for. */
       const stillNewest = () =>
-        requested.filter(
-          (item) =>
-            newestProviderModelsRequest.get(`${hostId}\0${item}`) === request,
-        );
+        signal.aborted
+          ? []
+          : requested.filter((item) => newest.get(item) === request);
 
       const refreshPromise = (async () => {
         if (
@@ -223,7 +246,10 @@ export const createSettingsActions = (
         try {
           const payload = await api.providerModels(
             { force, provider },
-            { hostId, signal: AbortSignal.timeout(30_000) },
+            {
+              hostId,
+              signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]),
+            },
           );
           const current = stillNewest();
           if (current.length === 0) {
@@ -240,8 +266,9 @@ export const createSettingsActions = (
           );
 
           for (const item of current)
-            fetched.set(providerModels[item], Date.now());
+            if (payload[item]) fetched.set(item, Date.now());
           updateProviders(hostId, () => ({ providerModels }));
+          if (signal.aborted) return;
           if (hostId === LOCAL_HOST_ID) {
             writeCachedProviderModels(providerModels);
 
@@ -259,23 +286,26 @@ export const createSettingsActions = (
               return settleSettings(state, nextSettings);
             });
           }
-          void get().checkCliUpdates({ force, provider, hostId });
+          if (!signal.aborted)
+            void get().checkCliUpdates({ force, provider, hostId });
         } catch (error) {
+          const current = stillNewest();
+          if (current.length === 0) return;
           const message =
             error instanceof Error ? error.message : String(error);
           updateProviders(hostId, (state) => ({
-            providerModels: stillNewest().reduce(
+            providerModels: current.reduce(
               (providerModels, item) =>
                 getProviderModelsErrorState(providerModels, message, item),
               state.providerModels,
             ),
           }));
         } finally {
-          providerModelsRefreshPromises.delete(refreshKey);
+          listings.delete(refreshKey);
         }
       })();
 
-      providerModelsRefreshPromises.set(refreshKey, refreshPromise);
+      listings.set(refreshKey, refreshPromise);
 
       return refreshPromise;
     },
@@ -306,8 +336,11 @@ export const createSettingsActions = (
         return;
       }
 
-      const checkKey = `${hostId}\0${provider ?? "all"}`;
-      const existingCheckPromise = cliUpdateCheckPromises.get(checkKey);
+      const reads = readsFor(hostId);
+      if (!reads) return;
+      const { checks, signal } = reads;
+      const checkKey = provider ?? "all";
+      const existingCheckPromise = checks.get(checkKey);
       if (existingCheckPromise) {
         return existingCheckPromise;
       }
@@ -316,8 +349,9 @@ export const createSettingsActions = (
         try {
           const payload = await api.cliUpdates(
             { force, providers },
-            { hostId },
+            { hostId, signal },
           );
+          if (signal.aborted) return;
           updateProviders(hostId, (state) => ({
             cliLatestVersions: {
               ...state.cliLatestVersions,
@@ -327,25 +361,39 @@ export const createSettingsActions = (
         } catch {
           // Update hints are best effort; the providers keep working without.
         } finally {
-          cliUpdateCheckPromises.delete(checkKey);
+          checks.delete(checkKey);
         }
       })();
 
-      cliUpdateCheckPromises.set(checkKey, checkPromise);
+      checks.set(checkKey, checkPromise);
       return checkPromise;
     },
 
     upgradeCli: (provider, hostId = LOCAL_HOST_ID) => {
       const upgradeKey = `${hostId}\0${provider}`;
-      const existingUpgradePromise = cliUpgradePromises.get(upgradeKey);
-      if (existingUpgradePromise) {
-        return existingUpgradePromise;
-      }
-
+      const reads = readsFor(hostId);
+      if (!reads)
+        return Promise.resolve({
+          error: "Host disconnected.",
+          status: "failed",
+        });
+      const { signal, upgrades } = reads;
+      const existing = upgrades.get(provider);
+      if (existing) return existing;
       const upgradePromise = (async (): Promise<CliUpgradeResult> => {
         setCliUpgradeRunning(hostId, provider, true);
         try {
-          const result = await api.cliUpgrade({ provider }, { hostId });
+          // Share the Host mutation, but verify the installed version on
+          // the connection of each explicit caller.
+          let running = cliUpgradePromises.get(upgradeKey);
+          if (!running) {
+            running = api.cliUpgrade({ provider }, { hostId }).finally(() => {
+              cliUpgradePromises.delete(upgradeKey);
+            });
+            cliUpgradePromises.set(upgradeKey, running);
+          }
+          const result = await running;
+          signal.throwIfAborted();
           if (!result.ok) {
             return { error: result.error, status: "failed" };
           }
@@ -353,6 +401,7 @@ export const createSettingsActions = (
           // Re-read the installed version so the card (and this result) reflect
           // what the updater actually did.
           await get().refreshProviderModels({ force: true, provider, hostId });
+          signal.throwIfAborted();
           const { cliLatestVersions, providerModels } = providersForHost(
             get(),
             hostId,
@@ -369,16 +418,20 @@ export const createSettingsActions = (
           };
         } catch (error) {
           return {
-            error: error instanceof Error ? error.message : String(error),
+            error: signal.aborted
+              ? "Host disconnected."
+              : error instanceof Error
+                ? error.message
+                : String(error),
             status: "failed",
           };
         } finally {
-          setCliUpgradeRunning(hostId, provider, false);
-          cliUpgradePromises.delete(upgradeKey);
+          if (!signal.aborted) setCliUpgradeRunning(hostId, provider, false);
+          upgrades.delete(provider);
         }
       })();
 
-      cliUpgradePromises.set(upgradeKey, upgradePromise);
+      upgrades.set(provider, upgradePromise);
       return upgradePromise;
     },
   };

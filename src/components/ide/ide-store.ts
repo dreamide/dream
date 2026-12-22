@@ -275,7 +275,9 @@ export const useIdeStore = create<IdeState>((set, get) => ({
   }),
 
   // ── Actions: settings ───────────────────────────────────────────────
-  ...createSettingsActions(set, get),
+  ...createSettingsActions(set, get, {
+    connectionSignal: hostCatalog.connectionSignal,
+  }),
 
   // ── Actions: runtime ────────────────────────────────────────────────
   ...createRuntimeActions(set),
@@ -294,7 +296,7 @@ export const useIdeStore = create<IdeState>((set, get) => ({
     activeHydration = (async () => {
       if (connectionRecovery.canConnect(LOCAL_HOST_ID))
         hostCatalog.lifecycle.resume(LOCAL_HOST_ID);
-      const homeSignal = hostCatalog.homeConnectionSignal();
+      const homeSignal = hostCatalog.connectionSignal(LOCAL_HOST_ID);
       const {
         homeCatalog,
         state: loaded,

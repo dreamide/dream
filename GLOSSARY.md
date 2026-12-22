@@ -1291,7 +1291,9 @@ its own steps:
 - **Models** (`readProviderModels` in
   `packages/host/src/api/providers/provider-models.js`): is its CLI installed, which
   version, then the list. No models, or a failed read, is an error the model
-  picker shows.
+  picker shows. In the renderer, `store/settings-actions.ts` shares reads
+  within one Host connection. When the connection ends, the listings, their
+  freshness and pending update checks expire together.
 - **Usage limits** (`readUsageLimits` in `usage-limits.js`): a live read,
   remembered when it answers; on failure the last good answer, then limits
   the CLI left on disk, then nothing, each with the error.

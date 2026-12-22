@@ -23,6 +23,7 @@ import {
   providersForHost,
   settingsForHost,
 } from "../store/host-preferences";
+import { isCatalogLoaded } from "../store/host-reach";
 import { hostSettingsStatus } from "../store/host-settings-sync";
 import { ProviderSettingsCard } from "./provider-settings-card";
 
@@ -41,6 +42,7 @@ export function ProviderPreferences({
     (s) => providersForHost(s, hostId).providerModels,
   );
   const status = useIdeStore((s) => hostSettingsStatus(s, hostId));
+  const loaded = useIdeStore((s) => isCatalogLoaded(s, hostId));
   const refresh = useIdeStore((s) => s.refreshProviderModels);
   const refreshSettings = useIdeStore((s) => s.refreshRemoteSettings);
   const updateHostSettings = useIdeStore((s) => s.updateHostSettings);
@@ -49,8 +51,8 @@ export function ProviderPreferences({
     void updateHostSettings(hostId, change);
   };
   useEffect(() => {
-    void refresh({ hostId });
-  }, [hostId, refresh]);
+    if (loaded) void refresh({ hostId });
+  }, [hostId, loaded, refresh]);
   // The model tab chosen on each card that groups its models.
   const [providerModelGroups, setProviderModelGroups] = useState<
     Partial<Record<AiProvider, string>>

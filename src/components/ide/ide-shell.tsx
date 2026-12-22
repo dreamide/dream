@@ -89,6 +89,7 @@ export const IdeShell = () => {
   // ── Store selectors ─────────────────────────────────────────────────
   const appReady = useIdeStore((s) => s.appReady);
   const setAppReady = useIdeStore((s) => s.setAppReady);
+  const homeCatalog = useIdeStore((s) => s.homeCatalog);
   const stateHydrated = useIdeStore((s) => s.stateHydrated);
   // The desktop stays up in the tray while remote access is enabled.
   useTrayLabels();
@@ -268,12 +269,13 @@ export const IdeShell = () => {
     return () => observer?.disconnect();
   }, []);
 
-  // Mark app ready once hydration completes, and auto-refresh models
   useEffect(() => {
-    if (!stateHydrated) return;
-    void refreshProviderModels();
-    setAppReady(true);
-  }, [stateHydrated, setAppReady, refreshProviderModels]);
+    if (stateHydrated) setAppReady(true);
+  }, [stateHydrated, setAppReady]);
+
+  useEffect(() => {
+    if (homeCatalog.loaded) void refreshProviderModels();
+  }, [homeCatalog, refreshProviderModels]);
 
   useEffect(() => {
     if (!appReady) return;

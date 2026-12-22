@@ -80,7 +80,8 @@ test("recovery rejects a delayed old catalog through the production catalog life
   try {
     const event = { reason: "online" as const, hiddenMs: 0 };
     expect(ready()).toBe(false);
-    const hydration = hostCatalog.homeConnectionSignal();
+    hostCatalog.lifecycle.resume("local");
+    const hydration = hostCatalog.connectionSignal("local");
     const old = recovery.resume(event);
     await vi.waitFor(() => expect(reads).toHaveLength(1));
     const fresh = recovery.resume(event);
