@@ -6,10 +6,10 @@
  *
  *   ready      its connection is up and its catalog is in this window. An
  *              SSH or paired host: main reports it `connected` and its
- *              catalog is `loaded` (store/host-catalog-lifecycle.ts). The
+ *              catalog is `loaded` (store/catalog-actions.ts). The
  *              home host is not in `hosts`: its connection is the
- *              connection supervisor's (`ready`), and its catalog comes in
- *              with hydration (`stateHydrated`).
+ *              connection supervisor's (`ready`), and its catalog is tracked
+ *              separately from workspace hydration.
  *   connected  only the transport is up (the catalog may still be loading):
  *              what listing a host's folders needs, and what connection
  *              recovery needs to bring a catalog in.
@@ -42,7 +42,11 @@ import type { IdeState } from "./ide-store-types";
 export type HomeConnection = Pick<ConnectionState, "status" | "error">;
 
 /** What readiness is read from in the store. */
-export type ReachState = Pick<IdeState, "hosts" | "stateHydrated">;
+export type ReachState = Pick<IdeState, "hosts" | "homeCatalog">;
+
+export const isCatalogLoaded = (state: ReachState, hostId: string): boolean =>
+  (hostId === LOCAL_HOST_ID ? state.homeCatalog : state.hosts[hostId])
+    ?.loaded === true;
 
 /** The store the owner follows. */
 export type FollowedStore = Pick<StoreApi<IdeState>, "getState" | "subscribe">;
@@ -80,10 +84,7 @@ export const isHostReady = (
   hostId: string,
   home: HomeConnection = homeConnection(),
 ): boolean =>
-  isHostConnected(state, hostId, home) &&
-  (hostId === LOCAL_HOST_ID
-    ? state.stateHydrated
-    : state.hosts[hostId]?.loaded === true);
+  isHostConnected(state, hostId, home) && isCatalogLoaded(state, hostId);
 
 /**
  * The hosts connection recovery may bring a catalog in for (and resume
@@ -176,14 +177,10 @@ export const createHostReach = (
   return {
     isReady,
 
-    /**
-     * Resolves true once `hostId` is ready: at once for the home host
-     * (nothing here connects it) and for a host already ready; otherwise
-     * after connecting it and loading its catalog, false if that failed.
-     */
+    /** Home recovery runs independently. Only main can connect a remote Host. */
     reach(hostId: string): Promise<boolean> {
-      if (hostId === LOCAL_HOST_ID || isReady(get(), hostId))
-        return Promise.resolve(true);
+      const ready = isReady(get(), hostId);
+      if (hostId === LOCAL_HOST_ID || ready) return Promise.resolve(ready);
       return connect(hostId);
     },
 

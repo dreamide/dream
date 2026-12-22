@@ -11,6 +11,7 @@ import { createProjectConfig, DEFAULT_SETTINGS } from "@/lib/ide-defaults";
 import { shownStandaloneChatProject } from "../project-kind";
 import { createCatalogActions } from "./catalog-actions";
 import { createChatActions } from "./chat-actions";
+import { createHostReach } from "./host-reach";
 import type { IdeState } from "./ide-store-types";
 import {
   startNavigationHistoryTracking,
@@ -60,6 +61,7 @@ const createTestStore = (
         hostAwaitingApprovalChatIds: {},
         hostRunningChatIds: {},
         hosts: {},
+        homeCatalog: { loaded: true, error: null },
         messagesByChatId: {},
         nextTerminalOrdinalByProject: {},
         sendingChatIds: {},
@@ -79,9 +81,12 @@ const createTestStore = (
         transcriptPageByChatId: {},
       }) as unknown as IdeState,
   );
+  const hosts = createHostReach(store.getState, {
+    home: () => ({ status: "ready", error: null }),
+  });
   store.setState({
     ...createProjectLifecycleActions(store.setState, store.getState, {
-      hosts: reach ? { reach } : undefined,
+      hosts: reach ? { reach } : hosts,
       persist,
       terminals,
     }),
@@ -91,6 +96,7 @@ const createTestStore = (
       terminals,
     }),
     ...createStandaloneChatActions(store.setState, store.getState, {
+      reach: hosts,
       api: api.client,
       terminals,
     }),

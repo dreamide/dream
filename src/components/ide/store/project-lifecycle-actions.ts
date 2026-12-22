@@ -203,10 +203,8 @@ export const createProjectLifecycleActions = (
     // The local host is no host at all on a project.
     const hostId =
       options?.hostId === LOCAL_HOST_ID ? undefined : options?.hostId;
-    // An SSH host's projects must be here first: one already at this path
-    // opens as itself, not as a second project the host would refuse.
-    // The home host needs no reaching, so this stays synchronous.
-    if (hostId && !(await hosts.reach(hostId))) return false;
+    // The catalog may already contain this folder under a different id.
+    if (!(await hosts.reach(hostId ?? LOCAL_HOST_ID))) return false;
     if (options?.signal?.aborted) return false;
     get().addProject(trimmed, { activate: options?.activate, hostId });
     return true;

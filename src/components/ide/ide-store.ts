@@ -4,6 +4,10 @@ import { create } from "zustand";
 import { apiClient } from "@/lib/api-client";
 import { createChatQueues } from "@/lib/chat-queue";
 import { setHomeConnectionForgetHandler } from "@/lib/connections/forget";
+import {
+  connectionRecovery,
+  connectionSupervisor,
+} from "@/lib/connections/runtime";
 import { LOCAL_HOST_ID, setHostResolver } from "@/lib/host-routing";
 import { DEFAULT_SETTINGS } from "@/lib/ide-defaults";
 import { projectScope } from "@/lib/project-resource-cache";
@@ -175,6 +179,7 @@ export const useIdeStore = create<IdeState>((set, get) => ({
   projectFilesRefreshKeys: {},
   projectFileSearchRequests: {},
   stateHydrated: false,
+  homeCatalog: { loaded: false, error: null },
   persistenceBlocked: false,
   isMacOs: false,
   isElectron: false,
@@ -287,16 +292,24 @@ export const useIdeStore = create<IdeState>((set, get) => ({
     }
 
     activeHydration = (async () => {
+      if (connectionRecovery.canConnect(LOCAL_HOST_ID))
+        hostCatalog.lifecycle.resume(LOCAL_HOST_ID);
+      const homeSignal = hostCatalog.homeConnectionSignal();
       const {
         homeCatalog,
         state: loaded,
         workspaceLoaded,
-      } = await loadPersistedIdeState();
+      } = await loadPersistedIdeState(homeSignal);
       // The home host's baseline is its catalog as loaded, taken before the
       // workspace is restored: a default chat restoring adds is new to the
       // host, and must be sent to it.
-      if (homeCatalog)
-        hostCatalog.baselines.adopt(LOCAL_HOST_ID, loaded, homeCatalog.chats);
+      const currentCatalog = homeSignal.aborted ? null : homeCatalog;
+      if (currentCatalog)
+        hostCatalog.baselines.adopt(
+          LOCAL_HOST_ID,
+          loaded,
+          currentCatalog.chats,
+        );
       const restored = workspace.restore(
         {
           activeProjectId: loaded.activeProjectId,
@@ -316,7 +329,8 @@ export const useIdeStore = create<IdeState>((set, get) => ({
         savedPrompts: loaded.savedPrompts,
         activeBrowserTabIdByProject: loaded.activeBrowserTabIdByProject,
         browserTabsByProject: loaded.browserTabsByProject,
-        ...replaceHostActivity(get(), LOCAL_HOST_ID, homeCatalog ?? {}),
+        ...replaceHostActivity(get(), LOCAL_HOST_ID, currentCatalog ?? {}),
+        homeCatalog: { loaded: false, error: null },
         stateHydrated: true,
         persistenceBlocked: !workspaceLoaded,
       });
@@ -339,19 +353,20 @@ export const useIdeStore = create<IdeState>((set, get) => ({
           return encodeIdeWorkspace(get(), true);
         },
       );
-      // Saves the local host's identity as this client's `local` connection.
-      // Its catalog is already in: the local host is this app's own, so it
-      // is never refused, only recorded.
-      // A browser client whose home host was away at startup records it
-      // when its catalog comes in (store/connection-follow.ts).
-      if (homeCatalog) {
+      // A cached workspace can be shown while the home Host recovers.
+      if (currentCatalog && !homeSignal.aborted) {
         try {
-          hostCatalog.lifecycle.accept(LOCAL_HOST_ID, {
-            host: homeCatalog.host,
-          });
+          hostCatalog.acceptHomeCatalog(currentCatalog, homeSignal);
         } catch (error) {
-          console.warn("Unable to record the local host's identity.", error);
+          connectionSupervisor.set(
+            LOCAL_HOST_ID,
+            "incompatible",
+            error instanceof Error ? error.message : String(error),
+          );
         }
+      } else if (connectionSupervisor.get(LOCAL_HOST_ID).status === "ready") {
+        // The ready event may have arrived before workspace recovery was eligible.
+        void connectionRecovery.replace(LOCAL_HOST_ID);
       }
 
       void hostConnections.resumeHosts(

@@ -2,6 +2,7 @@ import { PlugZap, WifiOff } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { connectionRecovery } from "@/lib/connections/runtime";
 import { useConnectionState } from "@/lib/connections/use-connection-state";
 import { LOCAL_HOST_ID } from "@/lib/host-routing";
 import type { ProjectConfig } from "@/types/ide";
@@ -17,12 +18,12 @@ export const useHostAway = (
   const runtime = useIdeStore((state) =>
     hostId ? state.hosts[hostId] : undefined,
   );
-  const stateHydrated = useIdeStore((state) => state.stateHydrated);
+  const homeCatalog = useIdeStore((state) => state.homeCatalog);
   const home = useConnectionState(LOCAL_HOST_ID);
   const label = useHostChoices().find((host) => host.id === hostId)?.label;
   if (!hostId) return null;
   return awayHost(
-    { hosts: runtime ? { [hostId]: runtime } : {}, stateHydrated },
+    { hosts: runtime ? { [hostId]: runtime } : {}, homeCatalog },
     hostId,
     () => label ?? hostId,
     home,
@@ -37,6 +38,8 @@ export const useHostAway = (
 export const HostAwayNotice = ({ away }: { away: HostAway }) => {
   const t = useTranslations("sshHosts");
   const connectHost = useIdeStore((state) => state.connectHost);
+  const home = useConnectionState(LOCAL_HOST_ID);
+  const local = away.hostId === LOCAL_HOST_ID;
   const pending = away.state === "connecting" || away.state === "reconnecting";
   // Connected with the catalog still loading reads as connecting.
   const loading = away.state === "connected";
@@ -60,11 +63,14 @@ export const HostAwayNotice = ({ away }: { away: HostAway }) => {
               : t("disconnectedFrom", { host: away.label })}
           {!pending && !loading && away.error ? ` ${away.error}` : null}
         </span>
-        {/* The home host's connection comes back by itself. */}
-        {pending || loading || away.hostId === LOCAL_HOST_ID ? null : (
+        {pending || loading || (local && home.status !== "ready") ? null : (
           <Button
             className="shrink-0"
-            onClick={() => void connectHost(away.hostId)}
+            onClick={() =>
+              local
+                ? void connectionRecovery.replace(away.hostId)
+                : void connectHost(away.hostId)
+            }
             size="sm"
             variant="outline"
           >

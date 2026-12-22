@@ -145,7 +145,9 @@ export interface IdeStateFields {
    * window follows the turn or not (host catalog `approval` events).
    */
   hostAwaitingApprovalChatIds: Record<string, string>;
-  /** SSH and relay hosts' connection state (the local host is always there). */
+  /** The home transport belongs to the supervisor, its catalog to this window. */
+  homeCatalog: Pick<HostRuntimeState, "loaded" | "error">;
+  /** SSH and relay hosts' connection state. */
   hosts: Record<string, HostRuntimeState>;
   /**
    * The machine currently scoped by the Machine Switcher (`local` on desktop

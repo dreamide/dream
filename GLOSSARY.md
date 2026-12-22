@@ -531,10 +531,12 @@ desktop declares it, the runtime bundles it), as for desktop shared code.
 in this window. An SSH or paired host is ready when main reports it
 connected and its catalog is loaded; the home host, which is not in the
 store's `hosts`, when the connection supervisor says `ready` and the
-workspace is hydrated. Every "is the host there" asks it (`isHostReady`):
+current connection's catalog has been applied. Hydration can restore a
+cached workspace and a retained baseline can guide merging while the Host
+is still away. Every "is the host there" asks it (`isHostReady`):
 a host away, opening a project, standalone chats, chat search. **Reaching**
-a host resolves at once for the home host and a ready one, and otherwise
-connects it and waits for its catalog. A host is **connected** when only its
+a host reports current readiness for the home host, which recovers
+independently. It connects other hosts if needed and waits for their catalog. A host is **connected** when only its
 transport is up: what listing its folders needs, and, with the home host
 always, what connection recovery picks (`recoverableHostIds`). The owner
 also follows host state: catalog events from the home host and every host

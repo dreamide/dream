@@ -96,6 +96,13 @@ export const createConnectionRecovery = (supervisor: ConnectionSupervisor) => {
       suspend(hostId);
     } else if (state.status === "reconnecting" || state.status === "offline") {
       staleCatalogs.add(hostId);
+      // Keep the socket retrying. Home has no main-process route change
+      // event to invalidate an old catalog read before the next ready.
+      if (hostId === LOCAL_HOST_ID) {
+        attempts.delete(hostId);
+        workspace?.catalogs.suspend(hostId);
+        sockets.get(hostId)?.connect();
+      }
     } else if (state.status === "ready" && !attempts.has(hostId)) {
       sockets.get(hostId)?.connect();
       if (

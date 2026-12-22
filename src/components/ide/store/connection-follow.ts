@@ -11,7 +11,7 @@ import type {
   HostCatalogLifecycle,
   HostIdentityError,
 } from "./catalog-actions";
-import { recoverableHostIds } from "./host-reach";
+import { isCatalogLoaded, recoverableHostIds } from "./host-reach";
 import type { IdeState, IdeStoreSet } from "./ide-store-types";
 
 export interface FollowConnectionsOptions {
@@ -47,7 +47,7 @@ export const followConnections = (
     // Transport, not readiness: recovery is what brings the catalog in.
     hosts: () => recoverableHostIds(store.getState()),
     isConnecting,
-    isLoaded: (hostId) => catalogs.hasBaseline(hostId),
+    isLoaded: (hostId) => isCatalogLoaded(store.getState(), hostId),
     catalogs: {
       suspend: catalogs.suspend,
       resume: catalogs.resume,

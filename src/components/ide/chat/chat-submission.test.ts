@@ -54,6 +54,7 @@ const setUp = () => {
     provider: "anthropic",
   };
   chatIds.push(chat.id);
+  connectionSupervisor.set(LOCAL_HOST_ID, "ready");
 
   useIdeStore.setState({
     activeProjectId: project.id,
@@ -65,10 +66,9 @@ const setUp = () => {
       anthropic: { ...initialState.providerModels.anthropic, installed: true },
     },
     settings,
-    // The home host is ready: hydrated, its connection up.
+    homeCatalog: { loaded: true, error: null },
     stateHydrated: true,
   });
-  connectionSupervisor.set(LOCAL_HOST_ID, "ready");
   stopRuntime = startChatRuntime();
   return { chat, project };
 };
@@ -293,6 +293,12 @@ test("each refusal is a value, says why on the banner, and sends nothing", async
           projects: [{ ...project, hostId: "ssh-box" }],
         }),
       "ssh-box is not connected. Send again once it is back.",
+    ],
+    [
+      "host-away",
+      () =>
+        useIdeStore.setState({ homeCatalog: { loaded: false, error: null } }),
+      "This host is not connected. Send again once it is back.",
     ],
     [
       // The home host answers by the same rule (store/host-reach.ts).

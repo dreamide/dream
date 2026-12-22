@@ -60,10 +60,6 @@ written. The originals are in git history:
   `unauthorized`. (was ARC17-05, review-20261117.md)
 - When removing a Tailscale Serve entry that Dream made for another port fails,
   Dream still forgets the entry. (was ARC17-08, review-20261117.md)
-- The home host's catalog readiness is not tracked in `hosts`. A browser client
-  that started while its home host was away counts it as ready once its
-  connection is, before recovery has loaded its catalog. (was ARC17-07,
-  review-20261117.md)
 - Forgetting a host takes three separate calls in `host-actions.ts` (catalog
   baselines, host socket client, connection supervisor). (was CBL-01,
   catalog-baselines.md)

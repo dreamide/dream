@@ -125,6 +125,38 @@ function createFakeTimers() {
 }
 
 describe("createWorkspacePersistence", () => {
+  test.each([
+    "superseded",
+    "incompatible",
+  ])("does not merge a %s startup catalog", async (reason) => {
+    const controller = new AbortController();
+    const set = vi.fn();
+    const persistence = createWorkspacePersistence({
+      getPlatform: () => ({
+        desktop: null,
+        homeLabel: "Home",
+        homeRoute: { id: "local", kind: "local" },
+        kind: "desktop",
+        workspace: createMemoryWorkspaceStorage().storage,
+      }),
+      supervisor: { get: vi.fn(), set },
+      loadCatalog: async () => {
+        if (reason === "superseded") controller.abort();
+        return {
+          projects: [makeProject("refused")],
+          chats: [],
+          host: { hostProtocolVersion: 99999 },
+        } as unknown as CatalogResponse;
+      },
+    });
+    const loaded = await persistence.load(controller.signal);
+    expect(loaded.workspaceLoaded).toBe(true);
+    expect(loaded.homeCatalog).toBeNull();
+    expect(loaded.state.projects).toHaveLength(0);
+    expect(loaded.state.closedProjects).toHaveLength(0);
+    expect(set).toHaveBeenCalledTimes(reason === "superseded" ? 0 : 1);
+    persistence.dispose();
+  });
   test("retries when saveChanges returns false and coalesces concurrent edits", async () => {
     const project = makeProject("alpha");
     const mem = createMemoryWorkspaceStorage();

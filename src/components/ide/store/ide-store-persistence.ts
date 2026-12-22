@@ -266,7 +266,7 @@ function mergeCommittedChanges(
 }
 
 export interface WorkspacePersistence {
-  load(): Promise<StartupState>;
+  load(signal?: AbortSignal): Promise<StartupState>;
   save(
     encoded: PersistedIdeState,
     options: { hostIds: ReadonlySet<string>; rows: boolean },
@@ -316,30 +316,34 @@ export function createWorkspacePersistence(
 
   const loadHomeCatalog = async (
     workspace: PersistedWorkspace,
+    signal?: AbortSignal,
   ): Promise<CatalogResponse | null> => {
+    if (signal?.aborted) return null;
     const platform = getPlatform();
-    if (platform.kind === "desktop") {
-      try {
-        return await fetchCatalog(LOCAL_HOST_ID, startupTimeoutMs);
-      } catch (error) {
-        const status = supervisor.get(LOCAL_HOST_ID).status;
-        if (
-          platform.desktop?.hostMode === "detached" &&
-          error instanceof ApiError &&
-          error.status === 503 &&
-          (status === "offline" || status === "reconnecting")
-        )
-          return null;
-        throw error;
-      }
-    }
     let catalog: CatalogResponse;
     try {
-      catalog = await fetchCatalog(LOCAL_HOST_ID, stateLoadTimeoutMs);
+      catalog = await fetchCatalog(
+        LOCAL_HOST_ID,
+        platform.kind === "desktop" ? startupTimeoutMs : stateLoadTimeoutMs,
+        signal,
+      );
     } catch (error) {
-      console.warn("The home host's catalog is not available yet.", error);
-      return null;
+      if (signal?.aborted) return null;
+      if (platform.kind === "web") {
+        console.warn("The home host's catalog is not available yet.", error);
+        return null;
+      }
+      const status = supervisor.get(LOCAL_HOST_ID).status;
+      if (
+        platform.desktop?.hostMode === "detached" &&
+        error instanceof ApiError &&
+        error.status === 503 &&
+        (status === "offline" || status === "reconnecting")
+      )
+        return null;
+      throw error;
     }
+    if (signal?.aborted) return null;
     const { error } = acceptHostDescriptor(
       normalizeHostConnections(workspace.hostConnections),
       {
@@ -356,7 +360,9 @@ export function createWorkspacePersistence(
     return catalog;
   };
 
-  const loadOnce = async (): Promise<{
+  const loadOnce = async (
+    signal?: AbortSignal,
+  ): Promise<{
     homeCatalog: CatalogResponse | null;
     state: PersistedIdeState;
   }> => {
@@ -371,7 +377,7 @@ export function createWorkspacePersistence(
     loadGeneration += 1;
     loadedWorkspace = workspace;
     savedWorkspace = recordLoadedWorkspace(workspace);
-    const loadedCatalog = await loadHomeCatalog(workspace);
+    const loadedCatalog = await loadHomeCatalog(workspace, signal);
     const catalog = loadedCatalog ?? snapshotCatalog(workspace);
     // SSH hosts still in Settings show their projects from the snapshot.
     const snapshotHostIds = [
@@ -461,10 +467,10 @@ export function createWorkspacePersistence(
   };
 
   return {
-    async load() {
+    async load(signal?: AbortSignal) {
       for (let attempt = 1; attempt <= startupAttempts; attempt += 1) {
         try {
-          const loaded = await loadOnce();
+          const loaded = await loadOnce(signal);
           workspaceLoaded = true;
           return { ...loaded, workspaceLoaded };
         } catch (error) {
@@ -621,7 +627,8 @@ export const workspacePersistence = createWorkspacePersistence();
 
 export const getLoadedWorkspace = () =>
   workspacePersistence.getLoadedWorkspace();
-export const loadPersistedIdeState = () => workspacePersistence.load();
+export const loadPersistedIdeState = (signal?: AbortSignal) =>
+  workspacePersistence.load(signal);
 export const savePersistedWorkspace = (
   encoded: PersistedIdeState,
   options: { hostIds: ReadonlySet<string>; rows: boolean },

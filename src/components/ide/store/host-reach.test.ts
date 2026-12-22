@@ -28,7 +28,7 @@ const host = (
   ...(routeId ? { routeId } : {}),
 });
 
-test("a host is ready when connected with its catalog loaded, the home host when ready and hydrated", () => {
+test("a host is ready when connected with its current catalog loaded", () => {
   const hosts = {
     away: host("reconnecting", true),
     failed: host("failed", false),
@@ -36,7 +36,7 @@ test("a host is ready when connected with its catalog loaded, the home host when
     there: host("connected", true),
   };
   const rows: [string, boolean, ConnectionStatus, boolean][] = [
-    // host, hydrated, home connection, ready
+    // host, home catalog loaded, home connection, ready
     ["local", true, "ready", true],
     ["local", false, "ready", false],
     ["local", true, "connecting", false],
@@ -51,10 +51,14 @@ test("a host is ready when connected with its catalog loaded, the home host when
     ["failed", true, "ready", false],
     ["unknown", true, "ready", false],
   ];
-  for (const [hostId, stateHydrated, status, ready] of rows) {
+  for (const [hostId, loaded, status, ready] of rows) {
     expect(
-      isHostReady({ hosts, stateHydrated }, hostId, home(status)),
-      `${hostId} hydrated=${stateHydrated} home=${status}`,
+      isHostReady(
+        { hosts, homeCatalog: { loaded, error: null } },
+        hostId,
+        home(status),
+      ),
+      `${hostId} catalog=${loaded} home=${status}`,
     ).toBe(ready);
   }
 
@@ -79,11 +83,12 @@ test("recovery may bring a catalog in for the home host and every connected host
   ]);
 });
 
-test("reach resolves at once for the home host and a ready host, and connects any other", async () => {
+test("reach reports home readiness and connects remote hosts when needed", async () => {
   const connect = vi.fn(async () => true);
   let status: ConnectionStatus = "offline";
   const state = {
     connectHost: connect,
+    homeCatalog: { loaded: false, error: null },
     hosts: {
       loading: host("connected", false),
       there: host("connected", true),
@@ -96,8 +101,10 @@ test("reach resolves at once for the home host and a ready host, and connects an
   });
 
   // The home host is not connected from here, ready or not.
-  await expect(reach.reach("local")).resolves.toBe(true);
+  await expect(reach.reach("local")).resolves.toBe(false);
   status = "ready";
+  await expect(reach.reach("local")).resolves.toBe(false);
+  state.homeCatalog.loaded = true;
   await expect(reach.reach("local")).resolves.toBe(true);
   await expect(reach.reach("there")).resolves.toBe(true);
   expect(connect).not.toHaveBeenCalled();

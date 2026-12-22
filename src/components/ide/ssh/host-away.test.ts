@@ -6,10 +6,11 @@ const settings = {
   ...DEFAULT_SETTINGS,
   sshHosts: [{ id: "devbox", label: "Devbox", target: "me@devbox" }],
 };
+const homeCatalog = { loaded: true, error: null };
 const ready = { error: null, status: "ready" as const };
 
 test("a home project's host is away only while the home host is not ready", () => {
-  const state = { hosts: {}, settings, stateHydrated: true };
+  const state = { hosts: {}, settings, homeCatalog };
   expect(isHostAway(state, {}, ready)).toBeNull();
   expect(
     isHostAway(state, {}, { error: null, status: "reconnecting" }),
@@ -17,9 +18,22 @@ test("a home project's host is away only while the home host is not ready", () =
   expect(
     isHostAway(state, {}, { error: "Another host.", status: "incompatible" }),
   ).toMatchObject({ error: "Another host.", state: "failed" });
-  // Its catalog comes in with hydration.
   expect(
-    isHostAway({ ...state, stateHydrated: false }, {}, ready),
+    isHostAway(
+      {
+        ...state,
+        homeCatalog: { loaded: false, error: "Catalog unavailable" },
+      },
+      {},
+      ready,
+    ),
+  ).toMatchObject({ state: "failed", error: "Catalog unavailable" });
+  expect(
+    isHostAway(
+      { ...state, homeCatalog: { loaded: false, error: null } },
+      {},
+      ready,
+    ),
   ).toMatchObject({ state: "connected" });
 });
 
@@ -27,13 +41,13 @@ test("an SSH host is away until it is connected with its catalog loaded", () => 
   const project = { hostId: "devbox" };
   const at = (runtime: Parameters<typeof isHostAway>[0]["hosts"][string]) =>
     isHostAway(
-      { hosts: { devbox: runtime }, settings, stateHydrated: true },
+      { hosts: { devbox: runtime }, settings, homeCatalog },
       project,
       ready,
     );
 
   expect(
-    isHostAway({ hosts: {}, settings, stateHydrated: true }, project, ready),
+    isHostAway({ hosts: {}, settings, homeCatalog }, project, ready),
   ).toMatchObject({
     label: "Devbox",
     state: "idle",

@@ -42,6 +42,25 @@ test("dropping a project's terminals asks every session to stop and settles when
   expect(warn).toHaveBeenCalledTimes(1);
 });
 
+test("a home folder cannot become a Project before the current catalog arrives", async () => {
+  const addProject = vi.fn();
+  const store = createStore<IdeState>(
+    () => ({ addProject }) as unknown as IdeState,
+  );
+  const reach = vi.fn(async (_id: string) => false);
+  const { openProject } = createProjectLifecycleActions(
+    store.setState,
+    store.getState,
+    { hosts: { reach }, persist: () => {} },
+  );
+  expect(await openProject("/work/app")).toBe(false);
+  expect(reach).toHaveBeenCalledWith("local");
+  expect(addProject).not.toHaveBeenCalled();
+  reach.mockResolvedValue(true);
+  expect(await openProject("/work/app", { hostId: "local" })).toBe(true);
+  expect(addProject).toHaveBeenCalledOnce();
+});
+
 test("a cancelled open cannot add a Project after a delayed SSH connection", async () => {
   let finishConnection!: (connected: boolean) => void;
   const connectHost = vi.fn(

@@ -11,6 +11,7 @@ import {
   HostIdentityError,
 } from "./catalog-actions";
 import { followConnections } from "./connection-follow";
+import { isHostReady } from "./host-reach";
 import type { IdeState } from "./ide-store-types";
 import {
   BROWSER_TAB_KEYED_STATE,
@@ -34,7 +35,7 @@ const registeredMaps = Object.fromEntries(
 
 test("recovery rejects a delayed old catalog through the production catalog lifecycle", async () => {
   vi.mocked(reattachChatStreams).mockClear();
-  const reads: Array<(value: CatalogResponse) => void> = [];
+  const reads: PromiseWithResolvers<CatalogResponse>[] = [];
   const store = createStore<IdeState>(
     () =>
       ({
@@ -46,6 +47,7 @@ test("recovery rejects a delayed old catalog through the production catalog life
         hostConnections: [],
         hostRunningChatIds: {},
         hosts: {},
+        homeCatalog: { loaded: false, error: null },
         messagesByChatId: {},
         projects: [],
         settings: DEFAULT_SETTINGS,
@@ -57,10 +59,11 @@ test("recovery rejects a delayed old catalog through the production catalog life
       homeLabel: "Local",
       homeRoute: { id: "local", kind: "local" },
     }),
-    loadCatalog: () =>
-      new Promise<CatalogResponse>((resolve) => {
-        reads.push(resolve);
-      }),
+    loadCatalog: () => {
+      const read = Promise.withResolvers<CatalogResponse>();
+      reads.push(read);
+      return read.promise;
+    },
     persist: () => {},
     persistence: {
       applyPeerRowsForNewProjects: () => false,
@@ -68,10 +71,16 @@ test("recovery rejects a delayed old catalog through the production catalog life
     },
     terminals: { dropProject: async () => {} },
   });
-  const recovery = createConnectionRecovery(createConnectionSupervisor());
+  const supervisor = createConnectionSupervisor();
+  supervisor.set("local", "ready");
+  const recovery = createConnectionRecovery(supervisor);
+  const ready = () =>
+    isHostReady(store.getState(), "local", supervisor.get("local"));
   const stop = followConnections(store, hostCatalog.lifecycle, { recovery });
   try {
     const event = { reason: "online" as const, hiddenMs: 0 };
+    expect(ready()).toBe(false);
+    const hydration = hostCatalog.homeConnectionSignal();
     const old = recovery.resume(event);
     await vi.waitFor(() => expect(reads).toHaveLength(1));
     const fresh = recovery.resume(event);
@@ -82,16 +91,37 @@ test("recovery rejects a delayed old catalog through the production catalog life
         projects: [{ id: "p", name, path: `/work/${name}` }],
         runningChatIds: [],
       }) as unknown as CatalogResponse;
-    reads[1](catalog("Fresh"));
-    await fresh;
-    reads[0](catalog("Old"));
+    hostCatalog.acceptHomeCatalog(catalog("Superseded startup"), hydration);
+    expect(ready()).toBe(false);
+    reads[0].resolve(catalog("Old"));
     await old;
+    expect(ready()).toBe(false);
+    reads[1].resolve(catalog("Fresh"));
+    await fresh;
+    expect(ready()).toBe(true);
     expect(
       [...store.getState().projects, ...store.getState().closedProjects].map(
         (p) => p.name,
       ),
     ).toEqual(["Fresh"]);
     expect(reattachChatStreams).toHaveBeenCalledExactlyOnceWith("local");
+    supervisor.set("local", "reconnecting");
+    expect(hostCatalog.lifecycle.hasBaseline("local")).toBe(true);
+    supervisor.set("local", "ready");
+    expect(ready()).toBe(false);
+    await vi.waitFor(() => expect(reads).toHaveLength(3));
+    reads[2].reject(new Error("Catalog unavailable"));
+    await vi.waitFor(() =>
+      expect(store.getState().homeCatalog.error).toBe("Catalog unavailable"),
+    );
+    expect(ready()).toBe(false);
+    expect(reattachChatStreams).toHaveBeenCalledTimes(1);
+    const retry = recovery.replace("local");
+    await vi.waitFor(() => expect(reads).toHaveLength(4));
+    reads[3].resolve(catalog("Current"));
+    await retry;
+    expect(ready()).toBe(true);
+    expect(reattachChatStreams).toHaveBeenCalledTimes(2);
   } finally {
     stop();
     recovery.dispose();

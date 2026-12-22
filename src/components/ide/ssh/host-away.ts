@@ -31,13 +31,16 @@ export const awayHost = (
   home: HomeConnection = homeConnection(),
 ): HostAway | null => {
   if (isHostReady(state, hostId, home)) return null;
-  if (hostId === LOCAL_HOST_ID)
+  if (hostId === LOCAL_HOST_ID) {
+    const catalogError =
+      home.status === "ready" ? state.homeCatalog.error : null;
     return {
-      error: home.error,
+      error: catalogError ?? home.error,
       hostId,
       label: getClientPlatform().homeLabel,
-      state: HOME_HOST_STATE[home.status],
+      state: catalogError !== null ? "failed" : HOME_HOST_STATE[home.status],
     };
+  }
   const runtime = state.hosts[hostId];
   return {
     error: runtime?.error ?? null,

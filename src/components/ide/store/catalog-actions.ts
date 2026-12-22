@@ -176,7 +176,10 @@ export const createCatalogActions = (
     loaded: boolean,
     error?: string | null,
   ) => {
-    if (hostId === LOCAL_HOST_ID) return;
+    if (hostId === LOCAL_HOST_ID) {
+      set({ homeCatalog: { loaded, error: error ?? null } });
+      return;
+    }
     set((state) => {
       const host = state.hosts?.[hostId];
       if (!host) return state;
@@ -423,8 +426,8 @@ export const createCatalogActions = (
         }
         persist();
         if (get().stateHydrated) {
+          // Conflict reconciliation does not complete a connection refresh.
           applyReloadedCatalog(hostId, catalog);
-          readiness(hostId, true, null);
         }
       });
     } catch (error) {
@@ -499,6 +502,7 @@ export const createCatalogActions = (
     connections.delete(hostId);
     pending.delete(hostId);
     suspended.delete(hostId);
+    readiness(hostId, false);
     baselines.forget(hostId);
     forgetCapabilities(hostId);
   };
@@ -571,6 +575,17 @@ export const createCatalogActions = (
   return {
     actions,
     adoptHostProjects,
+    // Hydration loads a catalog through persistence. It is subject to the
+    // same connection replacement as a later refresh.
+    homeConnectionSignal: () => connection(LOCAL_HOST_ID).signal,
+    acceptHomeCatalog(catalog: CatalogResponse, signal: AbortSignal) {
+      if (signal.aborted) return;
+      accept(LOCAL_HOST_ID, catalog);
+      // A socket reset waiting on hydration can have started its refresh
+      // synchronously when the workspace was restored.
+      if (!signal.aborted && !pending.has(LOCAL_HOST_ID))
+        readiness(LOCAL_HOST_ID, true, null);
+    },
     applyCatalogChanges,
     baselines,
     forget,
