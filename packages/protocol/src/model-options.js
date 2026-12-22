@@ -209,13 +209,12 @@ export const getModelReasoningEfforts = (provider, modelId) => {
   return [];
 };
 
-// Claude Code fast mode (https://code.claude.com/docs/en/fast-mode): Opus 5.5
-// and Fable 5.2, plus Opus 5 in research preview. The `opus` aliases resolve
-// to Opus 5.5 on current Claude Code. Opus 4.8 is left out: its fast mode is
-// removed on 2026-11-30, and Opus 4.7, Sonnet and Haiku never had it.
+// Claude Code fast mode (https://code.claude.com/docs/en/fast-mode) on the
+// Anthropic API: Opus 5.5 and Fable 5.2, plus Opus 5 in research preview.
+// Opus 5.6 is left out until its fast mode, so far only on Google Cloud, reaches
+// the Anthropic API: Claude Code runs it at standard speed even with fast mode
+// on. The `opus` aliases now resolve to Opus 5.6, so they are left out too.
 const CLAUDE_FAST_MODE_MODELS = new Set([
-  "opus",
-  "opus[1m]",
   "claude-opus-5-5",
   "claude-opus-5",
   "claude-fable-5-2",

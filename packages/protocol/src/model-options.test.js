@@ -153,7 +153,7 @@ describe("model option narrowing", () => {
     const settings = withSelectedModels(
       withSelectedModels(DEFAULT_SETTINGS, "openai", ["gpt-5.4"]),
       "anthropic",
-      ["sonnet", "opus"],
+      ["sonnet", "claude-opus-5-5"],
     );
     assert.deepEqual(
       narrowModelChoice(
@@ -175,7 +175,7 @@ describe("model option narrowing", () => {
     assert.equal(
       narrowModelChoice(
         {
-          model: "Opus",
+          model: "claude-opus-5-5",
           modelSpeed: "fast",
           provider: "anthropic",
           reasoningEffort: "high",

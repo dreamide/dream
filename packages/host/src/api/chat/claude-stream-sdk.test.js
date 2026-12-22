@@ -596,3 +596,18 @@ test("bounds an unresumed long conversation for Claude Code while preserving the
   // ~1.2M chars of raw input.
   assert.ok(promptJson.length < 500_000);
 });
+
+test("sends fast mode only when the picker offers it, and turns it off otherwise", async () => {
+  for (const [model, modelSpeed, fastMode] of [
+    ["claude-opus-5-5", "fast", true],
+    ["claude-opus-5-5", "standard", false],
+    ["claude-opus-5-6", "fast", false],
+    ["opus", "fast", false],
+  ]) {
+    claudeCode.mockClear();
+    await readChunks(
+      await streamClaudeResponse({ ...request, model, modelSpeed }),
+    );
+    assert.deepEqual(claudeCode.mock.calls[0][1].settings, { fastMode });
+  }
+});

@@ -99,12 +99,14 @@ test("offers fast mode only on Claude models that support it", () => {
     "claude-opus-5-5",
     "claude-opus-5",
     "claude-fable-5-2",
-    " Opus ",
-    "opus[1m]",
+    " Claude-Opus-5-5 ",
   ]) {
     assert.deepEqual(getModelSpeedTiers("anthropic", id), ["standard", "fast"]);
   }
   for (const id of [
+    "claude-opus-5-6",
+    "opus",
+    "opus[1m]",
     "claude-opus-4-8",
     "claude-opus-4-7",
     "claude-sonnet-5-5",

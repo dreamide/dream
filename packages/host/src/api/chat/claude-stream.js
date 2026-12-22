@@ -660,12 +660,12 @@ export const streamClaudeResponse = async ({
       ...(usesReasoningModel
         ? { effort: CLAUDE_REASONING_EFFORT_MAP[reasoningEffort ?? "medium"] }
         : {}),
-      // Dream's speed picker is authoritative for models that offer fast
-      // mode, overriding any `fastMode` in the user's settings.json. Headless
-      // Claude Code only honours fast mode passed as a launch settings layer.
-      ...(offersFastMode
-        ? { settings: { fastMode: modelSpeed === "fast" } }
-        : {}),
+      // Dream's speed picker is authoritative, overriding any `fastMode` in the
+      // user's settings.json. Models without a picker get an explicit `false`:
+      // otherwise the `opus` alias or a model fallback could be billed at fast
+      // mode prices with nothing in Dream showing it. Headless Claude Code only
+      // honours fast mode passed as a launch settings layer.
+      settings: { fastMode: offersFastMode && modelSpeed === "fast" },
     };
   };
   const providerFactory = (modelId, turn) =>
