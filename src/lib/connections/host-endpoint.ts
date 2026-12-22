@@ -21,8 +21,11 @@ import { connectionSupervisor } from "./runtime";
 /** A host this client cannot reach on any route it has. */
 export class HostUnreachableError extends Error {
   override name = "HostUnreachableError";
-  constructor(readonly hostId: string) {
-    super("This host can only be reached from the desktop app that added it.");
+  constructor(
+    readonly hostId: string,
+    message = "This host can only be reached from the desktop app that added it.",
+  ) {
+    super(message);
   }
 }
 
@@ -34,16 +37,26 @@ export interface HostEndpoint {
   credentials: RequestCredentials;
 }
 
+const platformForHost = (hostId: string) => {
+  const platform = getClientPlatform();
+  if (!platform.transport.canReach(hostId)) {
+    throw new HostUnreachableError(
+      hostId,
+      platform.webMode === "relay"
+        ? "Unlock Relay and select an online host."
+        : undefined,
+    );
+  }
+  return platform;
+};
+
 /** Where `hostId`'s requests go; throws HostUnreachableError. */
 export const resolveHostEndpoint = (hostId: string): HostEndpoint => {
-  const platform = getClientPlatform();
+  const platform = platformForHost(hostId);
   const headers: Record<string, string> = { [CLIENT_ID_HEADER]: CLIENT_ID };
   if (platform.kind === "desktop") {
     const token = platform.desktop?.apiSessionToken;
     if (token) headers[API_SESSION_TOKEN_HEADER] = token;
-  }
-  if (!platform.transport.canReach(hostId)) {
-    throw new HostUnreachableError(hostId);
   }
   return {
     credentials: "same-origin",
@@ -124,16 +137,13 @@ export const fetchFromHost = async (
   init: RequestInit = {},
   fetchImpl: typeof fetch = (...args) => fetch(...args),
 ): Promise<Response> => {
+  // A chat transport may have resolved the URL before Relay locked.
+  const { transport } = platformForHost(hostId);
   let response: Response;
   try {
-    response = await getClientPlatform().transport.fetch(
-      hostId,
-      input,
-      init,
-      fetchImpl,
-    );
+    response = await transport.fetch(hostId, input, init, fetchImpl);
   } catch (error) {
-    if (!isAbort(error)) {
+    if (transport.canReach(hostId) && !isAbort(error)) {
       if (isFatalRefusal(error)) {
         connectionSupervisor.set(
           hostId,
@@ -150,7 +160,7 @@ export const fetchFromHost = async (
     }
     throw error;
   }
-  reportHostResponse(hostId, response);
+  if (transport.canReach(hostId)) reportHostResponse(hostId, response);
   return response;
 };
 

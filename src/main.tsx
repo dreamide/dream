@@ -5,7 +5,6 @@ import { AppErrorBoundary } from "./components/app-error-boundary";
 import "./app/globals.css";
 import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
 import { hostFetch } from "./lib/connections/host-endpoint";
-import { getClientPlatform } from "./lib/connections/platform";
 import { startConnectionRuntime } from "./lib/connections/runtime";
 import { LOCAL_HOST_ID } from "./lib/host-routing";
 
@@ -14,7 +13,6 @@ import { LOCAL_HOST_ID } from "./lib/host-routing";
 // and a locked web relay waits until unlocked before probing.
 startConnectionRuntime({
   probeHome: async () => {
-    if (!getClientPlatform().canProbeHome) return;
     await hostFetch(LOCAL_HOST_ID, HOST_ROUTES.remoteSession.path);
   },
 });

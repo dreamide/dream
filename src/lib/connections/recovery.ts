@@ -27,7 +27,11 @@ export interface RecoveryWorkspace {
   reattach(hostId: string): void;
 }
 
-export const createConnectionRecovery = (supervisor: ConnectionSupervisor) => {
+export const createConnectionRecovery = (
+  supervisor: ConnectionSupervisor,
+  transportAvailable: (hostId: string) => boolean = () => true,
+) => {
+  const availability = new Map<string, boolean>();
   const sockets = new Map<string, RecoverySocket>();
   const attempts = new Map<string, symbol>();
   const staleCatalogs = new Set<string>();
@@ -37,7 +41,11 @@ export const createConnectionRecovery = (supervisor: ConnectionSupervisor) => {
 
   const canConnect = (hostId: string) => {
     const { status } = supervisor.get(hostId);
-    return status !== "unauthorized" && status !== "incompatible";
+    return (
+      transportAvailable(hostId) &&
+      status !== "unauthorized" &&
+      status !== "incompatible"
+    );
   };
   const suspend = (hostId: string) => {
     staleCatalogs.add(hostId);
@@ -76,10 +84,19 @@ export const createConnectionRecovery = (supervisor: ConnectionSupervisor) => {
     }
   };
 
+  const observedHosts = () => {
+    const hosts = new Set([
+      ...sockets.keys(),
+      ...attempts.keys(),
+      ...(workspace?.hosts() ?? []),
+    ]);
+    if (probeHome) hosts.add(LOCAL_HOST_ID);
+    return hosts;
+  };
+
   const resume = async ({ hiddenMs, reason }: ResumeEvent) => {
     const replace = reason === "online" || hiddenMs >= STALE_AFTER_HIDDEN_MS;
-    const hosts = new Set([...sockets.keys(), ...(workspace?.hosts() ?? [])]);
-    if (probeHome) hosts.add(LOCAL_HOST_ID);
+    const hosts = observedHosts();
     if (!replace) {
       for (const hostId of hosts)
         if (canConnect(hostId)) sockets.get(hostId)?.connect();
@@ -128,18 +145,37 @@ export const createConnectionRecovery = (supervisor: ConnectionSupervisor) => {
     start(options: {
       lifecycle: LifecycleSignals;
       probeHome?: () => Promise<unknown>;
+      watchTransport?: (listener: () => void) => () => void;
     }) {
       stopLifecycle?.();
       probeHome = options.probeHome;
-      stopLifecycle = supervisor.follow(options.lifecycle);
+      const stopPage = supervisor.follow(options.lifecycle);
+      availability.clear();
+      for (const hostId of observedHosts())
+        availability.set(hostId, transportAvailable(hostId));
+      const stopTransport = options.watchTransport?.(() => {
+        for (const hostId of observedHosts()) {
+          const available = transportAvailable(hostId);
+          if (availability.get(hostId) === available) continue;
+          availability.set(hostId, available);
+          if (available) void recover(hostId, false, true);
+          else suspend(hostId);
+        }
+      });
+      stopLifecycle = () => {
+        stopPage();
+        stopTransport?.();
+      };
       if (probeHome) void recover(LOCAL_HOST_ID, false, true);
     },
     registerSocket(hostId: string, socket: RecoverySocket) {
       sockets.set(hostId, socket);
+      availability.set(hostId, transportAvailable(hostId));
       return () => {
         if (sockets.get(hostId) !== socket) return;
         suspend(hostId);
         sockets.delete(hostId);
+        availability.delete(hostId);
         staleCatalogs.delete(hostId);
       };
     },
@@ -159,6 +195,7 @@ export const createConnectionRecovery = (supervisor: ConnectionSupervisor) => {
       for (const hostId of new Set([...sockets.keys(), ...attempts.keys()]))
         suspend(hostId);
       sockets.clear();
+      availability.clear();
       staleCatalogs.clear();
       probeHome = undefined;
       workspace = null;

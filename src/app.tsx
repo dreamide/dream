@@ -1,4 +1,3 @@
-import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
 import { NextIntlClientProvider } from "next-intl";
 import { useEffect, useState } from "react";
 import { loadLocaleFonts, loadWebFonts } from "@/app/fonts";
@@ -7,10 +6,8 @@ import { RelayUnlockScreen } from "@/components/remote/relay-unlock-screen";
 import { ThemeProvider } from "@/components/theme-provider";
 import { type AppLocale, DEFAULT_LOCALE } from "@/i18n/config";
 import { loadMessages, type Messages } from "@/i18n/messages";
-import { hostFetch } from "@/lib/connections/host-endpoint";
 import { getClientPlatform } from "@/lib/connections/platform";
 import { useWebRelay, webRelay } from "@/lib/connections/relay-web";
-import { LOCAL_HOST_ID } from "@/lib/host-routing";
 import { useUiStore } from "@/lib/ui-store";
 import { useIdeStore } from "./components/ide/ide-store";
 
@@ -20,27 +17,14 @@ import { useIdeStore } from "./components/ide/ide-store";
  * a direct paired host (`phase === "unavailable"`). Desktop never gates.
  */
 const useNeedsWebRelayGate = () => {
+  useWebRelay();
   const platform = getClientPlatform();
-  const relay = useWebRelay();
   useEffect(() => {
     if (platform.kind === "web") {
       void webRelay.bootstrap();
     }
   }, [platform.kind]);
-  useEffect(() => {
-    if (platform.kind === "web" && relay.phase === "unavailable") {
-      void hostFetch(LOCAL_HOST_ID, HOST_ROUTES.remoteSession.path).catch(
-        () => {},
-      );
-    }
-  }, [platform.kind, relay.phase]);
-  if (platform.kind !== "web") return false;
-  if (relay.phase === "unavailable") return false;
-  if (relay.phase !== "unlocked") return true;
-  const selected = relay.machines.find(
-    (m) => m.id === relay.selectedMachineId && m.online,
-  );
-  return !selected;
+  return platform.kind === "web" && !platform.canProbeHome;
 };
 
 export const App = () => {

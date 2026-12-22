@@ -10,12 +10,15 @@ import { createConnectionRecovery } from "./recovery";
 import {
   setWebRelayMachineIdentityChangedHandler,
   setWebRelayTunnelClosedHandler,
+  webRelay,
 } from "./relay-web";
 import { createConnectionSupervisor, createPageLifecycle } from "./supervisor";
 
 export const connectionSupervisor = createConnectionSupervisor();
-export const connectionRecovery =
-  createConnectionRecovery(connectionSupervisor);
+export const connectionRecovery = createConnectionRecovery(
+  connectionSupervisor,
+  (hostId) => getClientPlatform().transport.canReach(hostId),
+);
 
 setWebRelayMachineIdentityChangedHandler((hostId) => {
   connectionSupervisor.clear(hostId);
@@ -67,5 +70,6 @@ export const startConnectionRuntime = ({
   connectionRecovery.start({
     lifecycle: createPageLifecycle(),
     probeHome: platform.kind === "web" ? probeHome : undefined,
+    watchTransport: platform.kind === "web" ? webRelay.subscribe : undefined,
   });
 };

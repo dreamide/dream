@@ -85,6 +85,248 @@ const makeHarness = ({
   return { loc, relay, sockets };
 };
 
+describe("Browser Host traffic through the connection runtime", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+    vi.resetModules();
+  });
+
+  const setup = async (paired = false) => {
+    vi.useFakeTimers();
+    const loc = {
+      origin: "https://example.com",
+      host: "example.com",
+      href: "https://example.com/m/host-2",
+      pathname: "/m/host-2",
+    };
+    vi.stubGlobal(
+      "window",
+      Object.assign(new EventTarget(), {
+        location: loc,
+        history: {
+          replaceState: (_state: unknown, _name: string, path: string) => {
+            loc.pathname = path;
+          },
+        },
+      }),
+    );
+    vi.stubGlobal(
+      "document",
+      Object.assign(new EventTarget(), { visibilityState: "visible" }),
+    );
+    const sockets: FakeWebSocket[] = [];
+    vi.stubGlobal(
+      "WebSocket",
+      class extends FakeWebSocket {
+        constructor(url: string) {
+          super(url);
+          sockets.push(this);
+        }
+      },
+    );
+    const direct: string[] = [];
+    const transport = vi.fn(async (input: string | Request | URL) => {
+      const path = String(input);
+      if (path === "/relay/auth/status")
+        return paired
+          ? new Response(null, { status: 404 })
+          : jsonResponse({ authenticated: false }, 401);
+      if (path === "/relay/machines")
+        return jsonResponse({ machines: [MACHINE_1, MACHINE_2] });
+      if (!path.startsWith("/relay/")) direct.push(path);
+      return jsonResponse({ ok: true });
+    });
+    vi.stubGlobal("fetch", transport);
+    const { webRelay } = await import("./relay-web");
+    const { getClientPlatform } = await import("./platform");
+    const { hostFetch, fetchFromHost } = await import("./host-endpoint");
+    const { connectionSupervisor } = await import("./runtime");
+    const { startConnectionRuntime, connectionRecovery: recovery } =
+      await import("./runtime");
+    // Stub the tunnel boundary only. The runtime, transport selection and
+    // Relay lock transitions are the same as in the browser.
+    const tunnel = vi
+      .spyOn(webRelay, "fetch")
+      .mockImplementation(async () => jsonResponse({ ok: true }));
+    const socket = { suspend: vi.fn(), connect: vi.fn() };
+    recovery.registerSocket("local", socket);
+    const refresh = vi.fn(async () => {
+      await hostFetch("local", "/api/catalog");
+    });
+    recovery.bindWorkspace({
+      hosts: () => ["local"],
+      isLoaded: () => true,
+      reattach: vi.fn(),
+      catalogs: { suspend: vi.fn(), resume: vi.fn(), refresh },
+    });
+    const probeHome = vi.fn(() => hostFetch("local", "/api/remote/session"));
+    startConnectionRuntime({ probeHome });
+    // Exclude the initial suspension while checking the origin.
+    socket.suspend.mockClear();
+    const blocked = async () => {
+      expect(recovery.canConnect("local")).toBe(false);
+      expect(getClientPlatform().canProbeHome).toBe(false);
+      expect(getClientPlatform().transport.canReach("local")).toBe(false);
+      const traffic = () => ({
+        probes: probeHome.mock.calls.length,
+        refreshes: refresh.mock.calls.length,
+        connections: socket.connect.mock.calls.length,
+        requests: tunnel.mock.calls.length,
+        sockets: sockets.length,
+      });
+      const before = traffic();
+      await recovery.resume({ reason: "online", hiddenMs: 0 });
+      await recovery.resume({ reason: "foreground", hiddenMs: 60_000 });
+      await recovery.replace("local");
+      const connection = connectionSupervisor.get("local");
+      await expect(hostFetch("local", "/api/catalog")).rejects.toThrow();
+      await expect(fetchFromHost("local", "/api/chat/stream")).rejects.toThrow(
+        /Unlock Relay/,
+      );
+      expect(connectionSupervisor.get("local")).toBe(connection);
+      expect(() =>
+        getClientPlatform().transport.openSocket(
+          "local",
+          "/api/socket",
+          "ticket",
+        ),
+      ).toThrow();
+      expect(traffic()).toEqual(before);
+      expect(direct).toEqual([]);
+    };
+    return {
+      webRelay,
+      getClientPlatform,
+      recovery,
+      tunnel,
+      direct,
+      sockets,
+      blocked,
+      socket,
+    };
+  };
+
+  it("pauses traffic while checking, locked or expired and resumes the same machine over Relay", async () => {
+    const {
+      webRelay,
+      getClientPlatform,
+      recovery,
+      tunnel,
+      direct,
+      sockets,
+      blocked,
+      socket,
+    } = await setup();
+    try {
+      await blocked();
+      await webRelay.bootstrap();
+      await blocked();
+      await webRelay.unlock("key");
+      await vi.advanceTimersByTimeAsync(0);
+      const workspace = getClientPlatform().workspace;
+      expect(getClientPlatform().homeRoute).toMatchObject({
+        kind: "relay",
+        machineId: "host-2",
+      });
+      expect(tunnel.mock.calls.map((call) => call[1])).toEqual([
+        "/api/remote/session",
+        "/api/catalog",
+      ]);
+      expect(socket.connect).toHaveBeenCalled();
+      const platformSocket = () =>
+        getClientPlatform().transport.openSocket(
+          "local",
+          "/api/host-socket",
+          "ticket",
+        );
+      platformSocket();
+      expect(sockets.at(-1)?.url).toBe(
+        "wss://example.com/relay/ws/client/host-2",
+      );
+      sockets[0].close();
+      await vi.advanceTimersByTimeAsync(3100);
+      expect(webRelay.getSnapshot().phase).toBe("locked");
+      expect(socket.suspend).toHaveBeenCalled();
+      expect(getClientPlatform().workspace).toBe(workspace);
+      await blocked();
+      await webRelay.unlock("key");
+      await vi.advanceTimersByTimeAsync(0);
+      expect(tunnel).toHaveBeenCalledTimes(4);
+      platformSocket();
+      expect(sockets.at(-1)?.url).toBe(
+        "wss://example.com/relay/ws/client/host-2",
+      );
+      expect(getClientPlatform().workspace).toBe(workspace);
+      const lock = webRelay.lock();
+      await blocked();
+      await lock;
+      expect(direct).toEqual([]);
+    } finally {
+      recovery.dispose();
+    }
+  });
+  it("tracks presence independently for each observed machine", async () => {
+    const { webRelay, recovery, sockets, socket } = await setup();
+    const other = { connect: vi.fn(), suspend: vi.fn() };
+    recovery.registerSocket("host-1", other);
+    try {
+      await webRelay.bootstrap();
+      await webRelay.unlock("key");
+      await vi.advanceTimersByTimeAsync(0);
+      const presence = (online: boolean) =>
+        sockets[0].onmessage?.({
+          data: JSON.stringify({
+            t: "machine_status",
+            machineId: "host-1",
+            online,
+          }),
+        });
+      expect(other.connect).toHaveBeenCalledOnce();
+      presence(false);
+      expect(recovery.canConnect("host-1")).toBe(false);
+      expect(recovery.canConnect("local")).toBe(true);
+      expect(other.suspend).toHaveBeenCalledOnce();
+      expect(socket.suspend).not.toHaveBeenCalled();
+      presence(true);
+      expect(other.connect).toHaveBeenCalledTimes(2);
+      expect(socket.connect).toHaveBeenCalledOnce();
+    } finally {
+      recovery.dispose();
+    }
+  });
+
+  it("allows direct HTTP and sockets after paired-origin detection", async () => {
+    const {
+      webRelay,
+      getClientPlatform,
+      recovery,
+      tunnel,
+      direct,
+      sockets,
+      blocked,
+    } = await setup(true);
+    try {
+      await blocked();
+      await webRelay.bootstrap();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(getClientPlatform().webMode).toBe("paired-origin");
+      expect(recovery.canConnect("desktop-only")).toBe(false);
+      expect(direct).toEqual(["/api/remote/session", "/api/catalog"]);
+      getClientPlatform().transport.openSocket(
+        "local",
+        "/api/socket",
+        "ticket",
+      );
+      expect(sockets[0].url).toBe("wss://example.com/api/socket?ticket=ticket");
+      expect(tunnel).not.toHaveBeenCalled();
+    } finally {
+      recovery.dispose();
+    }
+  });
+});
+
 describe("createWebRelay browser unlock & tunnel adapter", () => {
   afterEach(() => {
     vi.useRealTimers();
@@ -119,6 +361,14 @@ describe("createWebRelay browser unlock & tunnel adapter", () => {
     await outage.relay.bootstrap();
     expect(outage.relay.getSnapshot().phase).toBe("locked");
     expect(outage.relay.getSnapshot().error).toContain("502");
+  });
+
+  it("keeps the gate closed on a malformed Relay status", async () => {
+    const { relay } = makeHarness({
+      fetchImpl: async () => jsonResponse({ error: "unexpected response" }),
+    });
+    await relay.bootstrap();
+    expect(relay.getSnapshot().phase).toBe("locked");
   });
 
   it("preserves /m/:machineId deep links when unlocking and locks cleanly", async () => {
@@ -287,6 +537,12 @@ describe("createWebRelay browser unlock & tunnel adapter", () => {
     });
     await htmlOrigin.relay.bootstrap();
     expect(htmlOrigin.relay.getSnapshot().phase).toBe("unavailable");
+
+    const untypedOrigin = makeHarness({
+      fetchImpl: async () => new Response("<!doctype html><html></html>"),
+    });
+    await untypedOrigin.relay.bootstrap();
+    expect(untypedOrigin.relay.getSnapshot().phase).toBe("unavailable");
 
     const notFoundOrigin = makeHarness({
       fetchImpl: vi.fn(

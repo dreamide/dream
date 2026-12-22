@@ -46,6 +46,9 @@ export interface WebRelayClient {
   subscribe(listener: () => void): () => void;
   getSnapshot(): WebRelaySnapshot;
   isUnlocked(): boolean;
+  canReach(hostId: string): boolean;
+  /** The workspace bound to this page survives session expiry. */
+  workspaceMachineId(): string | null;
   selectedMachine(): RelayMachineInfo | null;
   bootstrap(): Promise<void>;
   unlock(key: string): Promise<void>;
@@ -304,12 +307,19 @@ export const createWebRelay = ({
     };
   };
 
+  const onlineMachineId = (hostId: string) => {
+    if (snapshot.phase !== "unlocked") return null;
+    const id = hostId === LOCAL_HOST_ID ? snapshot.selectedMachineId : hostId;
+    return (
+      snapshot.machines.find((machine) => machine.id === id && machine.online)
+        ?.id ?? null
+    );
+  };
   const resolveMachineId = (hostId: string): string => {
     if (snapshot.phase !== "unlocked") {
       throw new Error("Relay is locked.");
     }
-    if (hostId !== LOCAL_HOST_ID) return hostId;
-    const target = snapshot.selectedMachineId ?? machineIdFromUrl();
+    const target = onlineMachineId(hostId);
     if (!target) {
       throw new Error("No online host selected.");
     }
@@ -451,8 +461,10 @@ export const createWebRelay = ({
 
     getSnapshot: () => snapshot,
 
+    canReach: (hostId) => onlineMachineId(hostId) !== null,
     isUnlocked: () => isWeb() && snapshot.phase === "unlocked",
 
+    workspaceMachineId: () => workspaceMachine,
     selectedMachine: () => {
       if (snapshot.phase !== "unlocked") return null;
       const target = snapshot.selectedMachineId ?? machineIdFromUrl();
@@ -509,7 +521,13 @@ export const createWebRelay = ({
         // A direct paired host's static asset server answers `/relay/auth/status`
         // with index.html (200 text/html); recognize that as a non-relay origin.
         const contentType = statusRes.headers.get("content-type") ?? "";
-        if (!contentType.toLowerCase().includes("application/json")) {
+        const body = await statusRes.text();
+        if (epoch !== authEpoch) return;
+        if (
+          contentType.toLowerCase().includes("text/html") ||
+          ((!contentType || contentType.toLowerCase().includes("text/plain")) &&
+            /^\s*(?:<!doctype html|<html\b)/i.test(body))
+        ) {
           updateSnapshot({
             phase: "unavailable",
             machines: [],
@@ -518,18 +536,11 @@ export const createWebRelay = ({
           });
           return;
         }
-        const statusData = (await statusRes.json().catch(() => null)) as {
+        const statusData = JSON.parse(body) as {
           authenticated?: boolean;
         } | null;
-        if (epoch !== authEpoch) return;
         if (!statusData || typeof statusData.authenticated !== "boolean") {
-          updateSnapshot({
-            phase: "unavailable",
-            machines: [],
-            selectedMachineId: null,
-            error: null,
-          });
-          return;
+          throw new Error("Invalid Relay session response.");
         }
         if (!statusData.authenticated) {
           updateSnapshot({

@@ -708,9 +708,11 @@ platform** (desktop or web) supplies the workspace storage (main-process IPC,
 shared IndexedDB for direct paired origins, or per-machine IndexedDB for web
 relay), the home route (including a per-machine `relay` route on web relay),
 desktop-only services, and the **host transport** adapter (direct HTTP/WS or
-the E2EE relay tunnel, carrying socket tickets through). The **host
-endpoint** layer is the only place a credential is attached: the launch
-token on the desktop, the session cookie in a browser. It accepts only a
+the E2EE relay tunnel, carrying socket tickets through). Browser Host traffic
+waits for a confirmed paired origin or an unlocked Relay with an online
+machine. Locking suspends recovery. Unlocking resumes the same machine's
+workspace. The **host endpoint** layer attaches the launch token on the
+desktop and uses the session cookie in a browser. It accepts only a
 host's `/api/` paths, never follows a redirect, and never counts an HTML SPA
 fallback as a live host. The **connection supervisor** keeps each host's
 connection state (`connecting`, `ready`, `reconnecting`, `unauthorized`,

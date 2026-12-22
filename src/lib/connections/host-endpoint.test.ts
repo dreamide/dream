@@ -8,6 +8,9 @@ import { afterEach, test, vi } from "vitest";
 import { fetchFromHost, isTransientHostStatus } from "./host-endpoint";
 import { connectionSupervisor } from "./runtime";
 
+// These requests include remote desktop routes.
+vi.mock("../electron", () => ({ getDesktopApi: () => ({}) }));
+
 afterEach(() => vi.restoreAllMocks());
 
 const reports = () => {

@@ -52,7 +52,7 @@ export interface HostTransport {
 
 export interface ClientPlatform {
   kind: "desktop" | "web";
-  /** Explicit transport mode: desktop, paired-origin web, or unlocked relay. */
+  /** Explicit transport mode: desktop, paired-origin web, or relay (including while locked). */
   webMode: ClientTransportMode;
   /** How this client reaches its home host, the `local` connection. */
   homeRoute: HostRoute;
@@ -129,9 +129,7 @@ const pairedOriginTransport: HostTransport = {
 };
 
 const webRelayTransport: HostTransport = {
-  canReach: (hostId) =>
-    hostId === LOCAL_HOST_ID ||
-    webRelay.getSnapshot().machines.some((machine) => machine.id === hostId),
+  canReach: (hostId) => webRelay.canReach(hostId),
   url: (_hostId, path) => path,
   fetch: (hostId, input, init) => webRelay.fetch(hostId, toPath(input), init),
   openSocket: (hostId, path, ticket) => {
@@ -182,9 +180,12 @@ export const getClientPlatform = (): ClientPlatform => {
 
   const origin = typeof window === "undefined" ? "" : window.location.origin;
   const relaySnapshot = webRelay.getSnapshot();
-  if (webRelay.isUnlocked()) {
+  // A browser waits on the Relay adapter until bootstrap establishes
+  // that this is a direct origin. A lock never changes transports.
+  if (typeof window !== "undefined" && relaySnapshot.phase !== "unavailable") {
     const selected = webRelay.selectedMachine();
-    const machineId = selected?.id ?? relaySnapshot.selectedMachineId;
+    const machineId =
+      webRelay.workspaceMachineId() ?? relaySnapshot.selectedMachineId;
     const homeRoute: HostRoute = machineId
       ? {
           id: `relay:${machineId}`,
@@ -198,7 +199,7 @@ export const getClientPlatform = (): ClientPlatform => {
         }
       : (originRoute(origin) as HostRoute);
     return {
-      canProbeHome: Boolean(machineId),
+      canProbeHome: webRelayTransport.canReach(LOCAL_HOST_ID),
       desktop: null,
       homeLabel:
         selected?.name ??
