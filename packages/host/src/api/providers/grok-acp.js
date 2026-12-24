@@ -86,6 +86,7 @@ export const authenticateGrokAcp = async (connection, initializeResult) => {
       methodId,
       _meta: { headless: true },
     });
+    return methodId;
   } catch (error) {
     throw new Error(
       error instanceof Error && error.message
@@ -100,6 +101,91 @@ export const getGrokModelsFromInitializeResult = (initializeResult) => {
   return Array.isArray(modelState?.availableModels)
     ? modelState.availableModels
     : [];
+};
+
+const GROK_MODELS_UPDATE_TIMEOUT_MS = 5_000;
+
+export const getGrokModelsFromUpdate = (params) =>
+  Array.isArray(params?.availableModels) ? params.availableModels : [];
+
+/**
+ * Reads Grok Build's available models over an ACP connection.
+ *
+ * When a cached OIDC session token is expired and Grok's local model cache is
+ * stale or missing, `initialize` refreshes the token and returns only embedded
+ * fallback models while the remote model catalog fetch finishes asynchronously
+ * and is pushed via `_x.ai/models/update`. Authenticating and waiting briefly
+ * for that notification yields the full catalog on the first read.
+ */
+export const fetchGrokAcpModels = async (
+  connection,
+  { updateTimeoutMs = GROK_MODELS_UPDATE_TIMEOUT_MS } = {},
+) => {
+  let updatedModels = null;
+  let resolveUpdate = null;
+  const previousOnNotification = connection.onNotification;
+  const previousOnClose = connection.onClose;
+
+  connection.onNotification = (method, params) => {
+    previousOnNotification?.(method, params);
+    if (method !== "_x.ai/models/update") return;
+    const models = getGrokModelsFromUpdate(params);
+    if (models.length === 0) return;
+    updatedModels = models;
+    resolveUpdate?.(models);
+  };
+
+  connection.onClose = (error) => {
+    previousOnClose?.(error);
+    resolveUpdate?.(null);
+  };
+
+  try {
+    const initializeResult = await initializeGrokAcp(connection);
+    const initialModels = getGrokModelsFromInitializeResult(initializeResult);
+    const authMethodId = await authenticateGrokAcp(
+      connection,
+      initializeResult,
+    );
+
+    if (updatedModels) {
+      return updatedModels;
+    }
+
+    // API-key sessions fetch the catalog synchronously during `initialize` and
+    // do not emit `_x.ai/models/update` after `authenticate`.
+    if (authMethodId === "xai.api_key" || connection.closed) {
+      return initialModels;
+    }
+
+    const refreshedModels = await new Promise((resolve) => {
+      let timer = null;
+      const finish = (models) => {
+        if (timer !== null) {
+          clearTimeout(timer);
+          timer = null;
+        }
+        resolveUpdate = null;
+        resolve(models);
+      };
+      resolveUpdate = finish;
+      if (updatedModels) {
+        finish(updatedModels);
+        return;
+      }
+      if (connection.closed) {
+        finish(null);
+        return;
+      }
+      timer = setTimeout(() => finish(null), updateTimeoutMs);
+    });
+
+    return refreshedModels ?? initialModels;
+  } finally {
+    resolveUpdate = null;
+    connection.onNotification = previousOnNotification;
+    connection.onClose = previousOnClose;
+  }
 };
 
 /**

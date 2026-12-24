@@ -10,11 +10,7 @@ import {
   isAntigravityCliAvailable,
 } from "./antigravity-cli.js";
 import { readCodexAccessToken, readCodexModelsCache } from "./codex-auth.js";
-import {
-  getGrokModelsFromInitializeResult,
-  initializeGrokAcp,
-  spawnGrokAcp,
-} from "./grok-acp.js";
+import { fetchGrokAcpModels, spawnGrokAcp } from "./grok-acp.js";
 import {
   createModelOption,
   dedupeModelOptions,
@@ -264,26 +260,24 @@ export const fetchGrokModels = ({ force = false } = {}) =>
       let connection;
       try {
         connection = await spawnGrokAcp();
-        const initializeResult = await initializeGrokAcp(connection);
+        const models = await fetchGrokAcpModels(connection);
         return dedupeAndSort(
-          getGrokModelsFromInitializeResult(initializeResult).flatMap(
-            (entry) => {
-              const id =
-                typeof entry?.modelId === "string" ? entry.modelId.trim() : "";
-              if (!id) return [];
+          models.flatMap((entry) => {
+            const id =
+              typeof entry?.modelId === "string" ? entry.modelId.trim() : "";
+            if (!id) return [];
 
-              return [
-                createModelOption(
-                  "grok",
-                  id,
-                  entry.name ?? id,
-                  normalizeReasoningEfforts(entry?._meta?.reasoningEfforts),
-                  [],
-                  entry?._meta?.totalContextTokens,
-                ),
-              ];
-            },
-          ),
+            return [
+              createModelOption(
+                "grok",
+                id,
+                entry.name ?? id,
+                normalizeReasoningEfforts(entry?._meta?.reasoningEfforts),
+                [],
+                entry?._meta?.totalContextTokens,
+              ),
+            ];
+          }),
         );
       } finally {
         connection?.close();
