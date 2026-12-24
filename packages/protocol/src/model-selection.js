@@ -45,11 +45,15 @@ export const CLAUDE_CODE_MODEL_IDS = /** @type {const} */ ({
   sonnet: "sonnet",
 });
 
-/** @type {ReasoningEffort[]} */
-const REASONING_EFFORTS = ["low", "medium", "high", "xhigh", "max"];
+/** Every supported reasoning effort level, in order. */
+export const REASONING_EFFORTS = Object.freeze(
+  /** @type {const} */ (["low", "medium", "high", "xhigh", "max"]),
+);
 
-/** @type {ModelSpeed[]} */
-const MODEL_SPEEDS = ["standard", "fast"];
+/** Every supported model speed tier. */
+export const MODEL_SPEEDS = Object.freeze(
+  /** @type {const} */ (["standard", "fast"]),
+);
 
 /**
  * @param {unknown} value

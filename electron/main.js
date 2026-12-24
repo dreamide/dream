@@ -564,7 +564,6 @@ async function createMainWindow() {
       void confirmEditorDrafts()
         .then(async (approved) => {
           if (!approved) return;
-          browserSessionManager.hideForRendererNavigation();
           await rendererUnloadGuard.stopProcesses();
           await getAliveMainWindow()?.loadURL(url);
         })
@@ -586,7 +585,6 @@ async function createMainWindow() {
         return;
       }
 
-      browserSessionManager.hideForRendererNavigation();
       // Safety net for reload paths that skip will-navigate (e.g. DevTools
       // reload, webContents.reload after cleanup, some Chromium reload paths).
       void rendererUnloadGuard.stopProcesses();
@@ -594,31 +592,7 @@ async function createMainWindow() {
   );
 
   mainWindow.webContents.on("render-process-gone", () => {
-    browserSessionManager.hideForRendererNavigation();
     void rendererUnloadGuard.stopProcesses();
-  });
-
-  // Throttle embedded-view layout during interactive resize. Windows fires
-  // "resize" far more often than macOS during live drag-resize; running
-  // applyState() per event causes main-process jank there.
-  const RESIZE_THROTTLE_MS = 32;
-  let resizeFrame = null;
-  mainWindow.on("resize", () => {
-    if (resizeFrame !== null) return;
-    resizeFrame = setTimeout(() => {
-      resizeFrame = null;
-      browserSessionManager.applyState();
-    }, RESIZE_THROTTLE_MS);
-  });
-
-  // Emitted once when an interactive resize ends (Windows/macOS): cancel any
-  // pending throttled pass and sync the embedded views to the final bounds.
-  mainWindow.on("resized", () => {
-    if (resizeFrame !== null) {
-      clearTimeout(resizeFrame);
-      resizeFrame = null;
-    }
-    browserSessionManager.applyState();
   });
 
   // Only an in-process host needs the IDE to stay alive for sharing.
@@ -641,7 +615,6 @@ async function createMainWindow() {
       helloView.webContents.close();
     }
     helloView = null;
-    browserSessionManager.reset();
     browserAgentBridge.reset();
     mainWindow = null;
   });
@@ -768,15 +741,7 @@ const desktop = createDesktopHandlers({
   reloadWindow: () => {
     void reloadMainWindow(null, { ignoreCache: true });
   },
-  relay: {
-    getConfig: () => relayConfig.getConfig(),
-    connect: (payload) => relayConfig.connect(payload),
-    disconnect: () => relayConfig.disconnect(),
-    listMachines: () => relayConfig.listMachines(),
-    renameMachine: (machineId, name) =>
-      relayConfig.renameMachine(machineId, name),
-    deleteMachine: (machineId) => relayConfig.deleteMachine(machineId),
-  },
+  relay: relayConfig,
   sendToRenderer,
   sshConfigHosts: () => readSshConfigHosts(),
   sshHosts: desktopConnections,

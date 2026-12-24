@@ -108,7 +108,8 @@ const pairingIdentity = (payload, fallbackName) => {
  * @param {() => string} deps.hostname The OS host name, for naming this
  *   desktop to a host it pairs with.
  * @param {{ loadWorkspace: () => unknown, saveWorkspaceChanges: (changes: unknown) => unknown }} deps.state
- * @param {{ connect: (request: import("../src/types/ide").HostConnectRequest) => Promise<{ hostProtocolVersion: number, version?: string | null, hostId?: string | null, fingerprint?: string | null }>, disconnect: (hostId: string) => void, getState: (hostId: string) => unknown, forwardPort: (hostId: string, port: number) => unknown }} deps.sshHosts
+ * @param {{ connect: (request: import("../src/types/ide").HostConnectRequest) => Promise<{ hostProtocolVersion: number, version?: string | null, hostId?: string | null, fingerprint?: string | null }>, disconnect: (hostId: string) => void, getState: (hostId: string) => unknown, getRouteState?: (hostId: string) => unknown, forwardPort: (hostId: string, port: number) => unknown, pairWithCode?: (options: { origin: string, code: string, deviceName?: string }) => Promise<unknown>, forgetCredential?: (options: { hostId: string, origin: string }) => Promise<unknown> }} deps.sshHosts
+ * @param {ReturnType<typeof import("./connections/relay-config.js").createRelayConfigManager> | null} [deps.relay]
  * @param {() => Promise<string[]>} deps.sshConfigHosts The aliases in the
  *   user's ssh config.
  * @param {{ answer: (promptId: unknown, answer: unknown) => void }} deps.sshPrompts

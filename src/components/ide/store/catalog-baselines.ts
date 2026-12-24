@@ -8,9 +8,8 @@
  * when this client forgets the host.
  *
  * Not readiness: whether a host's catalog is applied on the current
- * connection belongs to the host catalog lifecycle
- * (host-catalog-lifecycle.ts), which loads a host with no baseline afresh and
- * reloads one that has one.
+ * connection belongs to the host catalog lifecycle (catalog-actions.ts),
+ * which loads a host with no baseline afresh and reloads one that has one.
  */
 
 import { getProjectHostId } from "@dream/protocol/catalog-entries.js";

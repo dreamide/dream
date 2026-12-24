@@ -10,8 +10,9 @@
  *
  * Messages reach a chat through Chat submission (chat-submission.ts), which
  * decides whether the chat takes one and then starts its turn here
- * (`startChatTurn`). The store never imports this module (it would be a
- * cycle); it sends through the submitter that module registers with it.
+ * (`startChatTurn`). Store actions send through the submitter registered in
+ * store/chat-submitter.ts; connection recovery reattaches running streams via
+ * `reattachChatStreams` (imported by store/connection-follow.ts).
  */
 import { Chat } from "@ai-sdk/react";
 import { isAiSdkApproval } from "@dream/protocol/agent-turn-contract.js";

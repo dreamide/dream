@@ -2,7 +2,10 @@
 // a repair of anything shaped like one, and of a list of them (invalid
 // entries dropped, ids unique).
 export const MCP_SERVER_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
-const MCP_TRANSPORTS = new Set(["stdio", "http", "sse"]);
+export const MCP_TRANSPORTS = Object.freeze(
+  /** @type {const} */ (["stdio", "http", "sse"]),
+);
+const MCP_TRANSPORT_SET = new Set(MCP_TRANSPORTS);
 
 const isRecord = (value) =>
   Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -33,7 +36,7 @@ export const normalizeMcpServer = (raw) => {
   if (
     !id ||
     !MCP_SERVER_NAME_PATTERN.test(name) ||
-    !MCP_TRANSPORTS.has(transport)
+    !MCP_TRANSPORT_SET.has(transport)
   ) {
     return null;
   }

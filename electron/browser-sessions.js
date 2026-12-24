@@ -213,10 +213,7 @@ export function createBrowserSessionManager({ getMainWindow, sendToRenderer }) {
   }
 
   return {
-    applyState: () => {},
     capturePage,
-    hideForRendererNavigation: () => {},
-    reset: () => {},
     update,
   };
 }

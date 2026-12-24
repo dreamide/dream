@@ -75,11 +75,21 @@ test("every tool definition has a description, zod object schema and handler", (
     assert.equal(typeof def.inputSchema?.shape, "object", `${name} schema`);
     assert.equal(typeof def.handler, "function", `${name} handler`);
   }
-  // Read-only tools carry the MCP annotation used by clients for auto-allow.
-  for (const id of BROWSER_READ_ONLY_TOOL_IDS) {
-    const name = id.replace(`mcp__${BROWSER_MCP_SERVER_NAME}__`, "");
-    assert.equal(tools[name]?.annotations?.readOnlyHint, true, name);
-  }
+  // Read-only pre-allowed IDs match the exact set of tools annotated readOnlyHint.
+  const annotatedReadOnlyIds = Object.entries(tools)
+    .filter(([, def]) => def.annotations?.readOnlyHint === true)
+    .map(([name]) => `mcp__${BROWSER_MCP_SERVER_NAME}__${name}`);
+  assert.deepEqual(BROWSER_READ_ONLY_TOOL_IDS, annotatedReadOnlyIds);
+  assert.ok(
+    BROWSER_READ_ONLY_TOOL_IDS.includes(
+      "mcp__dream-browser__browser_network_requests",
+    ),
+  );
+  assert.ok(
+    BROWSER_READ_ONLY_TOOL_IDS.includes(
+      "mcp__dream-browser__browser_network_response_body",
+    ),
+  );
 });
 
 test("handlers report a missing bridge as a tool error instead of throwing", async () => {

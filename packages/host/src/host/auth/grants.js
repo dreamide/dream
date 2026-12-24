@@ -14,14 +14,11 @@
 // found, no events. Reach limits what the API does for a token; the agent a
 // run starts still runs as the Host's OS user, which the ceiling bounds.
 // Pure: no Node built-ins.
+import { CHAT_PERMISSION_MODES } from "@dream/protocol/chat-permissions.js";
 import { hasScope } from "@dream/protocol/scopes.js";
 
 /** The permission modes, from least to most. */
-export const PERMISSION_MODES = Object.freeze([
-  "ask",
-  "auto-accept-edits",
-  "full-access",
-]);
+export const PERMISSION_MODES = CHAT_PERMISSION_MODES;
 
 /** What a new App token gets unless told otherwise. */
 export const DEFAULT_APP_GRANT = Object.freeze({

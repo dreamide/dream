@@ -1,6 +1,7 @@
 // Requests to the remote access routes: pairing a device or an app, App
 // tokens, sessions, and turning remote access on.
 import { z } from "zod";
+import { CHAT_PERMISSION_MODES } from "../chat-permissions.js";
 import { SCOPES } from "../scopes.js";
 
 const deviceFields = {
@@ -17,7 +18,7 @@ export const remotePairCodeRequestSchema = z.object({
  * out takes the default: `operate`, its own Projects, `auto-accept-edits`.
  */
 const appGrantFields = {
-  ceiling: z.enum(["ask", "auto-accept-edits", "full-access"]).optional(),
+  ceiling: z.enum(CHAT_PERMISSION_MODES).optional(),
   expiresAt: z.string().max(64).nullable().optional(),
   name: z.string().max(200).optional(),
   origins: z.array(z.string().max(500)).max(20).optional(),

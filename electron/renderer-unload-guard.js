@@ -4,10 +4,8 @@
 //
 //   a reload (the keyboard shortcut, the menu): processes stop, then the
 //     page reloads (`reload`);
-//   an in-app navigation: held until processes stop, then made
-//     (`holdNavigation`);
-//   a navigation that slipped past those, or a crashed renderer: processes
-//     are stopped as it happens (`stopProcesses`).
+//   a navigation or crashed renderer: processes stop as it happens
+//     (`stopProcesses`).
 //
 // The renderer adds its own best effort on pagehide (src/components/ide/
 // renderer-unload-guard.ts). One stop runs at a time, and one reload.
@@ -21,7 +19,7 @@
 
 /**
  * @param {object} options
- * @param {{ hasActiveSessions: () => boolean, stopAllProcesses: () => Promise<void> }} options.processes
+ * @param {{ stopAllProcesses: () => Promise<void> }} options.processes
  * @param {(message: string, error: unknown) => void} [options.onError]
  */
 export const createRendererUnloadGuard = ({
@@ -69,19 +67,6 @@ export const createRendererUnloadGuard = ({
         reloading = null;
       });
       return reloading;
-    },
-
-    /**
-     * A navigation of the page is about to start. With processes running it
-     * is held (true: the caller cancels it) and made by `navigate` once
-     * they stop; else it goes ahead (false).
-     * @param {() => void} navigate
-     * @returns {boolean}
-     */
-    holdNavigation: (navigate) => {
-      if (!processes.hasActiveSessions()) return false;
-      void stopProcesses().then(navigate);
-      return true;
     },
   };
 };

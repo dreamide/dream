@@ -1,10 +1,17 @@
 import { z } from "zod";
+import { CHAT_PERMISSION_MODES } from "../chat-permissions.js";
+import { MCP_SERVER_NAME_PATTERN, MCP_TRANSPORTS } from "../mcp-servers.js";
+import { MODEL_SPEEDS, REASONING_EFFORTS } from "../model-selection.js";
+import { PROVIDER_IDS } from "../provider-capabilities.js";
+
+const providerSchema = z.enum(PROVIDER_IDS);
+const modelSpeedSchema = z.enum(MODEL_SPEEDS);
 
 export const mcpServerConfigSchema = z
   .object({
     id: z.string().min(1),
-    name: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]*$/),
-    transport: z.enum(["stdio", "http", "sse"]),
+    name: z.string().regex(MCP_SERVER_NAME_PATTERN),
+    transport: z.enum(MCP_TRANSPORTS),
     command: z.string().default(""),
     args: z.array(z.string()).default([]),
     env: z.record(z.string(), z.string()).default({}),
@@ -33,9 +40,7 @@ export const mcpServerConfigSchema = z
 export const chatRequestBodySchema = z.object({
   // Each run setting a request leaves out is its chat's, its Project's or the
   // Host's (run-config.js).
-  permissionMode: z
-    .enum(["ask", "auto-accept-edits", "full-access"])
-    .optional(),
+  permissionMode: z.enum(CHAT_PERMISSION_MODES).optional(),
   messages: z.array(z.unknown()),
   model: z.string().min(1).optional(),
   modelLabel: z.string().min(1).optional(),
@@ -50,22 +55,14 @@ export const chatRequestBodySchema = z.object({
     )
     .default([]),
   projectPath: z.string().min(1).optional(),
-  provider: z
-    .enum(["openai", "anthropic", "opencode", "grok", "antigravity"])
-    .optional(),
+  provider: providerSchema.optional(),
   remoteConversationId: z.string().nullable().optional(),
   remoteConversationModel: z.string().nullable().optional(),
-  remoteConversationModelSpeed: z
-    .enum(["standard", "fast"])
-    .nullable()
-    .optional(),
+  remoteConversationModelSpeed: modelSpeedSchema.nullable().optional(),
   remoteConversationProjectPath: z.string().nullable().optional(),
-  modelSpeed: z.enum(["standard", "fast"]).optional(),
+  modelSpeed: modelSpeedSchema.optional(),
   modelSpeedLabel: z.string().min(1).optional(),
-  reasoningEffort: z
-    .enum(["low", "medium", "high", "xhigh", "max"])
-    .nullable()
-    .optional(),
+  reasoningEffort: z.enum(REASONING_EFFORTS).nullable().optional(),
   reasoningLabel: z.string().min(1).optional(),
   chatId: z.string().min(1).optional(),
   checkpointsEnabled: z.boolean().optional(),
@@ -131,7 +128,7 @@ export const chatTitleRequestBodySchema = z.object({
   fallbackModel: z.string().min(1).optional(),
   projectPath: z.string().min(1),
   promptText: z.string(),
-  provider: z.enum(["openai", "anthropic", "opencode", "grok", "antigravity"]),
+  provider: providerSchema,
 });
 
 export const DEFAULT_TOOL_STEP_LIMIT = 8;

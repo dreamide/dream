@@ -1,14 +1,9 @@
 // Request schemas: the contract with the renderer's route client
 // (src/lib/api-client.ts), which takes its request types from here.
 import { z } from "zod";
+import { PROVIDER_IDS } from "../provider-capabilities.js";
 
-const providerSchema = z.enum([
-  "openai",
-  "anthropic",
-  "opencode",
-  "grok",
-  "antigravity",
-]);
+const providerSchema = z.enum(PROVIDER_IDS);
 
 export const skillsRequestSchema = z.object({
   force: z.boolean().optional(),

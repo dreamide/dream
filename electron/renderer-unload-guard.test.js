@@ -5,14 +5,13 @@ import {
   getReloadShortcutOptions,
 } from "./renderer-unload-guard.js";
 
-const createProcesses = ({ active = true, fail = false } = {}) => {
+const createProcesses = ({ fail = false } = {}) => {
   const log = [];
   let release;
   return {
     finish: () => release?.(),
     log,
     processes: {
-      hasActiveSessions: () => active,
       stopAllProcesses: () => {
         log.push("stop");
         return new Promise((resolve, reject) => {
@@ -59,27 +58,6 @@ test("a page destroyed while processes stop is not reloaded", async () => {
   finish();
   await reloading;
   assert.deepEqual(log, ["stop"]);
-});
-
-test("a navigation is held only while processes run", async () => {
-  const idle = createRendererUnloadGuard({
-    processes: createProcesses({ active: false }).processes,
-  });
-  assert.equal(
-    idle.holdNavigation(() => {}),
-    false,
-  );
-
-  const { finish, log, processes } = createProcesses();
-  const guard = createRendererUnloadGuard({ processes });
-  assert.equal(
-    guard.holdNavigation(() => log.push("navigate")),
-    true,
-  );
-  finish();
-  await guard.stopProcesses();
-  await Promise.resolve();
-  assert.deepEqual(log, ["stop", "navigate"]);
 });
 
 test("a failed stop is reported, never thrown, and the next stop runs again", async () => {

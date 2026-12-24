@@ -36,23 +36,6 @@ const WAIT_FOR_DEFAULT_TIMEOUT_MS = 10_000;
 const WAIT_FOR_MAX_TIMEOUT_MS = 60_000;
 const KEY_EVENT_DELAY_MS = 8;
 
-const READ_ONLY_TOOL_NAMES = [
-  "browser_list_tabs",
-  "browser_snapshot",
-  "browser_screenshot",
-  "browser_console_logs",
-  "browser_wait_for",
-];
-
-/**
- * Fully-qualified names of tools that never change page or app state. These
- * are pre-allowed (like Read/Glob) so an agent can look at the page without a
- * permission prompt; every mutating tool still goes through `canUseTool`.
- */
-export const BROWSER_READ_ONLY_TOOL_IDS = READ_ONLY_TOOL_NAMES.map(
-  (name) => `mcp__${BROWSER_MCP_SERVER_NAME}__${name}`,
-);
-
 // ---------------------------------------------------------------------------
 // Result helpers
 // ---------------------------------------------------------------------------
@@ -1165,6 +1148,17 @@ export const createBrowserToolDefinitions = ({ bridge, projectId }) => {
 
   return tools;
 };
+
+/**
+ * Fully-qualified names of tools that never change page or app state. Derived
+ * directly from `annotations.readOnlyHint` so the pre-allowed list cannot drift
+ * from the tool definitions; every mutating tool still goes through `canUseTool`.
+ */
+export const BROWSER_READ_ONLY_TOOL_IDS = Object.entries(
+  createBrowserToolDefinitions({ bridge: null, projectId: null }),
+)
+  .filter(([, def]) => def.annotations?.readOnlyHint === true)
+  .map(([name]) => `mcp__${BROWSER_MCP_SERVER_NAME}__${name}`);
 
 /**
  * Tools that cannot run in another machine's window: they read files from

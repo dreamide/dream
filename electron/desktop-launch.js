@@ -35,6 +35,7 @@ const parsePort = (value) => {
  *   env: NodeJS.ProcessEnv,
  *   appName: string,
  *   version: string | null,
+ *   independent?: boolean,
  *   isDevelopment: boolean,
  *   paths: { appDir: string, clientDirectory: string, dataDirectory: string },
  *   getConnections: () => { getEndpoint: (hostId: string) => unknown, disconnectAll: () => Promise<unknown> },

@@ -11,6 +11,7 @@
 import { z } from "zod";
 import { HOST_ROUTES } from "./host-routes.js";
 import { PERMISSION_MODES } from "./host-settings.js";
+import { MODEL_SPEEDS } from "./model-selection.js";
 import { PROVIDER_IDS } from "./provider-capabilities.js";
 import { hostSettingsWriteSchema } from "./schemas/host-settings.js";
 
@@ -60,7 +61,7 @@ const list = z.preprocess(
 /** What an app may choose about a run's model and permissions. */
 const modelChoice = {
   model: z.string().trim().min(1).max(200).optional(),
-  modelSpeed: z.enum(["standard", "fast"]).optional(),
+  modelSpeed: z.enum(MODEL_SPEEDS).optional(),
   permissionMode: z.enum(PERMISSION_MODES).optional(),
   provider: z.enum(PROVIDER_IDS).optional(),
   reasoningEffort: z.string().max(40).nullable().optional(),

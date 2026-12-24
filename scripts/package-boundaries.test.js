@@ -22,6 +22,7 @@ const PACKAGE_DIRS = {
   "@dream/desktop-shared": path.join(root, "packages/desktop-shared/src"),
   "@dream/host": path.join(root, "packages/host/src"),
   "@dream/protocol": path.join(root, "packages/protocol/src"),
+  "@dream/relay": path.join(root, "packages/relay/src"),
 };
 
 /** Every source file under `dir`, recursively. */
@@ -359,5 +360,47 @@ describe("the Host", () => {
       }
     }
     expect(problems).toEqual([]);
+  });
+});
+
+describe("the Relay", () => {
+  const dir = PACKAGE_DIRS["@dream/relay"];
+  const manifest = JSON.parse(
+    fs.readFileSync(path.join(dir, "..", "package.json"), "utf8"),
+  );
+  const declared = new Set(Object.keys(manifest.dependencies ?? {}));
+
+  test("imports nothing outside itself but Node built-ins and declared dependencies", () => {
+    const problems = [];
+    for (const file of sourceFiles(dir)) {
+      const { runtime, types } = importsOf(file);
+      for (const specifier of [...runtime, ...types]) {
+        if (NODE_BUILTINS.has(specifier) || specifier.startsWith("node:"))
+          continue;
+        const target = resolveImport(file, specifier);
+        if (target) {
+          if (!target.startsWith(`${dir}${path.sep}`))
+            problems.push(`${rel(file)}: ${specifier} is outside the package`);
+          continue;
+        }
+        const name = specifier.startsWith("@")
+          ? specifier.split("/").slice(0, 2).join("/")
+          : specifier.split("/")[0];
+        if (!declared.has(name))
+          problems.push(`${rel(file)}: ${name} is not a dependency`);
+      }
+    }
+    expect(problems).toEqual([]);
+  });
+
+  test("lists no renderer, Electron, or Host dependency", () => {
+    const forbidden =
+      /^(electron|electron-.*|react|react-dom|@dream\/host|@dream\/desktop-shared)$/;
+    expect(
+      Object.keys({
+        ...manifest.dependencies,
+        ...manifest.devDependencies,
+      }).filter((name) => forbidden.test(name)),
+    ).toEqual([]);
   });
 });

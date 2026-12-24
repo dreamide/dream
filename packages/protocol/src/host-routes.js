@@ -25,7 +25,7 @@
 // `remoteViewActions`, on a route whose body names an `action`: the actions
 // that need only `view` (the others need the route's own scope).
 // `hub`: a route of the Hub API, under `/api/v1`: the HTTP binding of one
-// Operation (api/hub/operations.js), for any app, where the other rows are
+// Operation (hub-operations.js), for any app, where the other rows are
 // Dream's own contract.
 //
 // Kept out, because they are not routes a host registers by name: the
@@ -161,7 +161,7 @@ export const HOST_ROUTES = Object.freeze(
       remote: "manage",
     },
 
-    // The Hub API (api/hub/operations.js): one row per Operation
+    // The Hub API (hub-operations.js): one row per Operation
     hubDescribe: {
       method: "GET",
       path: "/api/v1/host",

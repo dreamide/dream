@@ -7,7 +7,7 @@
  * A host verified once (its saved connection) connects to that host only:
  * main refuses any other, then and on every reconnect, and its status says
  * why (`refusal`), which `connectionStatusOf` maps.
- * This window still checks each catalog (host-catalog-lifecycle.ts) for
+ * This window still checks each catalog (catalog-actions.ts) for
  * what only it knows: a host another connection already has, or ids that
  * collide with another host's. Such a HostIdentityError, or a merge refused
  * for a different saved key, disconnects it as an identity refusal: nothing

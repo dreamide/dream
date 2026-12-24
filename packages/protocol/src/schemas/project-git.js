@@ -1,16 +1,17 @@
 import { z } from "zod";
+import { MODEL_SPEEDS, REASONING_EFFORTS } from "../model-selection.js";
+import { PROVIDER_IDS } from "../provider-capabilities.js";
 
 /**
  * Effort/speed for the text generation model. `null` effort means the model's
  * default (medium); omitted keeps the legacy low-effort behavior.
  */
 const gitGenerationReasoningEffortSchema = z
-  .enum(["low", "medium", "high", "xhigh", "max"])
+  .enum(REASONING_EFFORTS)
   .nullable()
   .optional();
-const gitGenerationModelSpeedSchema = z
-  .enum(["standard", "fast"])
-  .default("standard");
+const gitGenerationModelSpeedSchema = z.enum(MODEL_SPEEDS).default("standard");
+const gitGenerationProviderSchema = z.enum(PROVIDER_IDS).default("openai");
 
 export const projectFilesRequestSchema = z.object({
   directory: z.string().min(1).default("."),
@@ -133,9 +134,7 @@ export const projectGitCommitMessageRequestSchema = z.object({
   model: nullableTrimmedStringSchema,
   modelSpeed: gitGenerationModelSpeedSchema,
   projectPath: z.string().min(1),
-  provider: z
-    .enum(["openai", "anthropic", "opencode", "grok", "antigravity"])
-    .default("openai"),
+  provider: gitGenerationProviderSchema,
   reasoningEffort: gitGenerationReasoningEffortSchema,
 });
 
@@ -186,9 +185,7 @@ export const projectGitPullRequestDetailsRequestSchema = z.object({
     .enum(["create", "push-create", "commit-push-create"])
     .default("create"),
   projectPath: z.string().min(1),
-  provider: z
-    .enum(["openai", "anthropic", "opencode", "grok", "antigravity"])
-    .default("openai"),
+  provider: gitGenerationProviderSchema,
   reasoningEffort: gitGenerationReasoningEffortSchema,
 });
 

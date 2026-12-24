@@ -498,5 +498,5 @@ setHostResolver((hint) => {
 });
 
 // Settings follow the home host's own when it keeps them, from when its
-// catalog is accepted (store/host-catalog-lifecycle.ts).
+// catalog is accepted (store/catalog-actions.ts).
 configureHomeHostSettings(useIdeStore);

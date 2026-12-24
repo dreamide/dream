@@ -5,20 +5,17 @@
 // rules (model-selection.js) read either.
 //
 // Pure (no Node built-ins): the renderer and the Host both read it.
+import { CHAT_PERMISSION_MODES } from "./chat-permissions.js";
 import { decodeSelectedModels, isReasoningEffort } from "./model-selection.js";
 import {
   PROVIDER_CAPABILITIES,
   PROVIDER_IDS,
 } from "./provider-capabilities.js";
 
-/** @typedef {"ask" | "auto-accept-edits" | "full-access"} PermissionMode */
+/** @typedef {import("./chat-permissions.js").ChatPermissionMode} PermissionMode */
 
 /** The permission modes a run may have. */
-export const PERMISSION_MODES = Object.freeze([
-  "ask",
-  "auto-accept-edits",
-  "full-access",
-]);
+export const PERMISSION_MODES = CHAT_PERMISSION_MODES;
 
 /**
  * Each Provider's selected-models setting, as the desktop names it.

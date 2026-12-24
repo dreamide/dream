@@ -15,7 +15,7 @@
  *   offline        not reachable, and not known to have been ready
  *
  * Whether the host's catalog is loaded is separate (the store's catalog
- * lifecycle, store/host-catalog-lifecycle.ts): a ready connection can still
+ * lifecycle, store/catalog-actions.ts): a ready connection can still
  * be loading its catalog.
  *
  * Who decides a host's state depends on its route. A browser client's
