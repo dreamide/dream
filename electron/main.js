@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { createDraftConfirmation } from "./draft-confirmation.js";
 import "./load-env.js";
 import { existsSync, mkdirSync } from "node:fs";
 import { readdir, rm, writeFile } from "node:fs/promises";
@@ -325,23 +326,23 @@ const rendererUnloadGuard = createRendererUnloadGuard({
   processes: processSessionManager,
 });
 
-let checkingDrafts = false;
-let nextDraftCheckId = 0;
-/** @type {Map<number, { acknowledge: () => void, resolve: (approved: boolean) => void }>} */
-const pendingDraftChecks = new Map();
-
-const confirmDraftsBridge = {
-  answer(requestId, outcome) {
-    const entry = pendingDraftChecks.get(requestId);
-    if (!entry) return;
-    if (outcome === "pending") {
-      entry.acknowledge();
-      return;
-    }
-    pendingDraftChecks.delete(requestId);
-    entry.resolve(Boolean(outcome));
+const confirmDraftsBridge = createDraftConfirmation({
+  send: (requestId) =>
+    sendToRenderer(desktopChannel("onConfirmEditorDrafts"), { requestId }),
+  async onTimeout(win, signal) {
+    const { response } = await dialog.showMessageBox(win, {
+      type: "warning",
+      message: "The editor is taking too long to respond.",
+      detail:
+        "Cancel and try again to keep your work. Continuing may discard unsaved changes.",
+      buttons: ["Cancel", "Discard changes and continue"],
+      defaultId: 0,
+      cancelId: 0,
+      signal,
+    });
+    return response === 1;
   },
-};
+});
 
 async function confirmEditorDrafts() {
   const win = getAliveMainWindow();
@@ -351,46 +352,8 @@ async function confirmEditorDrafts() {
     !isRendererNavigation(win.webContents.getURL())
   )
     return true;
-  if (checkingDrafts) return false;
-  checkingDrafts = true;
-  const requestId = ++nextDraftCheckId;
-  try {
-    if (trayMode.inTray()) trayMode.showWindow();
-    return await new Promise((resolve) => {
-      const ackTimer = setTimeout(() => {
-        pendingDraftChecks.delete(requestId);
-        resolve(true);
-      }, 500);
-      const cleanup = () => {
-        clearTimeout(ackTimer);
-        win.off("closed", onClosed);
-        win.webContents.off("render-process-gone", onClosed);
-      };
-      const finish = (approved) => {
-        cleanup();
-        resolve(approved);
-      };
-      const onClosed = () => {
-        pendingDraftChecks.delete(requestId);
-        finish(true);
-      };
-      pendingDraftChecks.set(requestId, {
-        acknowledge: () => clearTimeout(ackTimer),
-        resolve: finish,
-      });
-      win.once("closed", onClosed);
-      win.webContents.once("render-process-gone", onClosed);
-      sendToRenderer(desktopChannel("onConfirmEditorDrafts"), {
-        requestId,
-      });
-    });
-  } catch (error) {
-    pendingDraftChecks.delete(requestId);
-    console.error("Unable to check editor drafts", error);
-    return win.isDestroyed() || win.webContents.isCrashed();
-  } finally {
-    checkingDrafts = false;
-  }
+  if (trayMode.inTray()) trayMode.showWindow();
+  return confirmDraftsBridge.confirm(win);
 }
 
 async function reloadMainWindow(browserWindow, options) {
