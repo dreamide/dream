@@ -10,7 +10,7 @@
 // as it hears of any other change, stamped with the `origin` of the caller
 // that asked (its echo is skipped).
 import { randomUUID } from "node:crypto";
-import { promises as fs, constants as fsConstants } from "node:fs";
+import { promises as fs } from "node:fs";
 import path from "node:path";
 import {
   createChatConfig,
@@ -31,7 +31,6 @@ import { resolveModelChoice } from "../api/chat/run-config.js";
 import {
   canonicalProjectRoot,
   listProjectFiles,
-  resolveProjectPath as resolveInProject,
 } from "../api/project-git/files.js";
 import {
   createProjectGitWorktree,
@@ -40,7 +39,7 @@ import {
   mergeProjectGitWorktree,
   WorktreeNotFoundError,
 } from "../api/project-git/worktree-lifecycle.js";
-import { readProjectTextFile } from "../api/project-git-routes.js";
+import { readProjectTextFile, writeHubFile } from "../api/project-text.js";
 import { RouteError } from "../api/shared/json-route.js";
 import {
   listToolApprovals,
@@ -63,9 +62,6 @@ export const RUN_WAIT_MAX_SECONDS = 60;
 
 /** The most files one list answers. */
 export const FILES_LIST_MAX = 5000;
-
-/** The largest file the Hub writes, in bytes. */
-export const FILE_WRITE_MAX_BYTES = 5 * 1024 * 1024;
 
 /** A run's status as the Hub names it; the queue's own names otherwise. */
 const RUN_STATUS = Object.freeze({
@@ -119,31 +115,6 @@ const modelOverrides = (input) =>
  */
 const ceilingOf = (grant) =>
   grant?.ceiling ? { grantCeiling: grant.ceiling } : {};
-
-/**
- * The path of `relative` inside `root`, which need not exist yet; refused
- * when it, or the nearest part of it that exists, leads outside `root`'s
- * real location. A link is followed, and one that leads nowhere is refused:
- * writing through it would make its target, wherever that is.
- */
-const resolveWritablePath = async (root, relative) => {
-  const realRoot = await fs.realpath(root);
-  const target = resolveInProject(realRoot, relative);
-  let existing = target;
-  // The nearest part that exists, a link included, without following it.
-  while (!(await fs.lstat(existing).catch(() => null))) {
-    const parent = path.dirname(existing);
-    if (parent === existing)
-      throw new RouteError(`${relative} is not in the Project.`, 400);
-    existing = parent;
-  }
-  const real = await fs.realpath(existing).catch(() => null);
-  if (!real) {
-    throw new RouteError(`${relative} leads outside the Project.`, 400);
-  }
-  resolveInProject(realRoot, real);
-  return target;
-};
 
 /**
  * @param {{
@@ -1176,35 +1147,12 @@ export function createHub({
      */
     async writeFile({ projectId, path: filePath, content, expectedContent }) {
       const project = await projectOrThrow(projectId);
-      if (Buffer.byteLength(content, "utf8") > FILE_WRITE_MAX_BYTES) {
-        throw new RouteError("That file is too large to write here.", 413);
-      }
-      const target = await resolveWritablePath(project.path, filePath);
-      if (expectedContent !== undefined) {
-        const current = await fs.readFile(target, "utf8").catch(() => null);
-        if (current !== expectedContent) {
-          throw new RouteError(
-            "The file changed on disk. Read it again before writing.",
-            409,
-          );
-        }
-      }
-      const stats = await fs.stat(target).catch(() => null);
-      if (stats && !stats.isFile()) {
-        throw new RouteError(`Not a file: ${filePath}`, 400);
-      }
-      if (stats) {
-        await fs.access(target, fsConstants.W_OK).catch(() => {
-          throw new RouteError(`${filePath} is read-only.`, 403);
-        });
-      }
-      await fs.mkdir(path.dirname(target), { recursive: true });
-      await fs.writeFile(target, content, "utf8");
-      return {
-        bytes: Buffer.byteLength(content, "utf8"),
-        created: !stats,
-        path: filePath,
-      };
+      return writeHubFile({
+        projectPath: project.path,
+        filePath,
+        content,
+        expectedContent,
+      });
     },
   };
 }

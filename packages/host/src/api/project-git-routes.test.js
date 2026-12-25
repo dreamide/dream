@@ -4,12 +4,13 @@ import os from "node:os";
 import path from "node:path";
 import { Hono } from "hono";
 import { afterEach, test } from "vitest";
-
-const {
+import { createHub } from "../host/hub.js";
+import { registerHubRoutes } from "./hub/hub-routes.js";
+import { registerProjectGitRoutes } from "./project-git-routes.js";
+import {
   detectProjectFileLineEnding,
-  registerProjectGitRoutes,
   serializeProjectFileContent,
-} = await import("./project-git-routes.js");
+} from "./project-text.js";
 
 const temporaryDirectories = [];
 
@@ -310,4 +311,78 @@ test("symlinks resolving outside the project cannot be read", async () => {
   const response = await requestProjectFile(app, projectPath, "link.txt");
   assert.equal(response.status, 400);
   assert.match(await response.text(), /outside of the project root/i);
+});
+
+test("competing Hub and editor writes see each other's changes", async () => {
+  const projectPath = await createProject();
+  const app = createApp();
+  registerHubRoutes(app, {
+    hub: createHub({
+      catalog: { getProject: async () => ({ path: projectPath }) },
+    }),
+  });
+  const hub = "/api/v1/projects/p/file";
+  const editor = "/api/project-file";
+  const filePath = "notes.txt";
+  const target = path.join(projectPath, filePath);
+  const put = (url, content, expectedContent) =>
+    app.request(url, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        ...(url === hub ? { path: filePath } : { projectPath, filePath }),
+        content,
+        expectedContent,
+      }),
+    });
+  for (const other of [editor, hub]) {
+    await fs.writeFile(target, "old");
+    const results = await Promise.all([
+      put(hub, "first", "old"),
+      put(other, "second", "old"),
+    ]);
+    assert.deepEqual(results.map((r) => r.status).sort(), [200, 409]);
+    assert.equal(
+      await fs.readFile(target, "utf8"),
+      results[0].ok ? "first" : "second",
+    );
+  }
+  for (const [expectedContent, status] of [
+    ["old", 409],
+    [undefined, 400],
+  ]) {
+    const response = await app.request(hub, {
+      method: "PUT",
+      body: JSON.stringify({
+        path: "notes.txt/child",
+        content: "x",
+        expectedContent,
+      }),
+    });
+    assert.equal(response.status, status);
+  }
+  const alias = path.join(projectPath, "alias");
+  await fs.mkdir(path.join(projectPath, "sub"));
+  await fs.symlink(path.join(projectPath, "sub"), alias, "junction");
+  await fs.writeFile(path.join(alias, filePath), "old");
+  const race = await Promise.all(
+    ["alias", "sub"].map((dir) =>
+      app.request(hub, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          path: `${dir}/notes.txt`,
+          content: dir,
+          expectedContent: "old",
+        }),
+      }),
+    ),
+  );
+  assert.deepEqual(race.map((r) => r.status).sort(), [200, 409]);
+  await fs.writeFile(target, "\uFEFFone\r\n");
+  const read = await app.request(`${hub}?path=notes.txt`);
+  const { content } = await read.json();
+  assert.equal(content, "one\r\n");
+  assert.equal((await put(hub, "two", content)).status, 200);
+  assert.equal(await fs.readFile(target, "utf8"), "\uFEFFtwo");
 });
