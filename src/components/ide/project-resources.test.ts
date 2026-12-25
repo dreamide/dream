@@ -15,6 +15,7 @@ const api = vi.hoisted(() => ({
   gitBranches: vi.fn(),
   gitDiff: vi.fn(),
   gitStatus: vi.fn(),
+  gitCommitMessage: vi.fn(),
   projectFiles: vi.fn(),
 }));
 vi.mock("@/lib/api-client", async (importOriginal) => {
@@ -275,4 +276,34 @@ test("two Projects at one path on two Hosts each read and refresh on their own H
     api.gitStatus.mock.calls.map(([, options]) => options?.hostId),
     ["local", "devbox", "local"],
   );
+});
+test("a status refresh rechecks generated text when only file contents changed", async () => {
+  const { cachedCommitMessage, warmProjectCommitMessage } = await import(
+    "./git-generated-text"
+  );
+  api.gitCommitMessage
+    .mockResolvedValueOnce({ commitMessage: "Enable logs" })
+    .mockResolvedValueOnce({ commitMessage: "Disable logs" });
+  const request = {
+    hostId: "local",
+    projectPath: PROJECT_PATH,
+    model: "test",
+    provider: "openai",
+    modelSpeed: "standard",
+    reasoningEffort: null,
+  } as const;
+  assert.equal(await warmProjectCommitMessage(request), "Enable logs");
+  const { changes } = await readProjectResource(statusKey("full"));
+  assert.equal(
+    cachedCommitMessage({
+      ...request,
+      changes,
+      snapshot: changes,
+      includeUnstaged: true,
+    }),
+    "Enable logs",
+  );
+  useIdeStore.getState().bumpProjectGitRefreshKey(projectId);
+  assert.equal(await warmProjectCommitMessage(request), "Disable logs");
+  assert.equal(api.gitCommitMessage.mock.calls.length, 2);
 });

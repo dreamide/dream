@@ -129,6 +129,7 @@ export const CreatePrDialog = ({
     const params = {
       baseBranch,
       branch,
+      snapshot: pullRequestChanges,
       changes: pullRequestChanges,
       includeUnstaged: true,
       hostId,

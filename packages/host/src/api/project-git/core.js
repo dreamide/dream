@@ -1313,11 +1313,8 @@ export const getProjectGitBulkCachedDiff = async (projectPath, changes) => {
 };
 
 /**
- * Build a lightweight fingerprint for a set of git changes that can be used as
- * a cache key *without* fetching the full diff text. Uses the information
- * already available from `git status --porcelain=v2` (file paths, staging
- * state, line counts), and every option given: anything that shapes the
- * generated text (model, provider, instructions...) is part of the key.
+ * Fingerprint the status metadata and generation options. Callers that
+ * generate from a diff include its content hash in the options.
  */
 export const getProjectGitChangesFingerprint = (changes, options) =>
   hashContent(gitChangesKey(changes, options));

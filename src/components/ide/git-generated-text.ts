@@ -1,10 +1,8 @@
 /**
  * Git text a model writes for the user: commit messages and pull request
- * details. One cache for both, keyed by what they are written from: the
- * changes (as `@dream/protocol/git-changes.js` names them, the same key the
- * main process caches by), the model settings, and for pull requests the
- * branches, the next step and the git version, since a pull request also
- * describes commits the status does not list.
+ * details. A fresh status read always consults the host, which verifies
+ * the diff before reusing a subject. Within one immutable status snapshot
+ * the renderer shares answers by selection, settings and destination.
  *
  * A request already under way is shared, so the commit message warmed when a
  * turn ends is the one the Changes tab then shows. Only answers with text
@@ -37,6 +35,8 @@ export interface GitGenerationSettings {
 }
 
 export interface CommitMessageRequest extends GitGenerationSettings {
+  /** Identity of the original status list before selection. */
+  snapshot: readonly ProjectGitStatusEntry[];
   /** The changes the commit takes (see `selectCommitChanges`). */
   changes: readonly ProjectGitStatusEntry[];
   includeUnstaged: boolean;
@@ -50,6 +50,17 @@ export interface PullRequestDetailsRequest extends CommitMessageRequest {
   nextStep: ProjectGitCreatePrNextStep;
   /** The project's git version (refresh key). */
   version: number;
+}
+
+const snapshots = new WeakMap<readonly ProjectGitStatusEntry[], number>();
+let sequence = 0;
+function snapshotId(snapshot: CommitMessageRequest["snapshot"]) {
+  let id = snapshots.get(snapshot);
+  if (id === undefined) {
+    id = ++sequence;
+    snapshots.set(snapshot, id);
+  }
+  return id;
 }
 
 const MAX_ENTRIES = 50;
@@ -95,6 +106,7 @@ const generate = <T>(
 };
 
 const commitMessageKey = ({
+  snapshot,
   changes,
   hostId,
   includeUnstaged,
@@ -105,6 +117,7 @@ const commitMessageKey = ({
   reasoningEffort,
 }: CommitMessageRequest) =>
   `commit\0${gitChangesKey(changes, {
+    snapshot: snapshotId(snapshot),
     includeUnstaged,
     hostId,
     model,
@@ -116,6 +129,7 @@ const commitMessageKey = ({
 
 const pullRequestDetailsKey = (request: PullRequestDetailsRequest) =>
   `pull-request\0${gitChangesKey(request.changes, {
+    snapshot: snapshotId(request.snapshot),
     baseBranch: request.baseBranch,
     branch: request.branch,
     includeUnstaged: request.includeUnstaged,
@@ -212,6 +226,7 @@ export const warmProjectCommitMessage = async ({
     if (changes.length === 0) return "";
     return await generateCommitMessage({
       ...settings,
+      snapshot: status.changes,
       changes,
       includeUnstaged,
       hostId,

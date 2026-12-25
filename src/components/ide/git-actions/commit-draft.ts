@@ -229,12 +229,13 @@ export class CommitDraft {
       if (this.#snapshot.generating) this.#set({ generating: false });
       return;
     }
-    if (changes.length === 0) {
+    if (!inputs.status || changes.length === 0) {
       this.#set({ generating: false, message: "" });
       return;
     }
 
     const request: CommitMessageRequest = {
+      snapshot: inputs.status.changes,
       changes,
       includeUnstaged,
       hostId: inputs.hostId,

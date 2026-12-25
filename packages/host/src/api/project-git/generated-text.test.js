@@ -230,9 +230,9 @@ test("a commit message is remembered by its changes and settings", async () => {
   });
 
   assert.equal(await text.commitMessage(PROJECT, SETTINGS), "Message 1 gpt-5");
-  // The same changes and settings: answered before any diff is read.
+  // The same changes and settings: the diff is verified before reuse.
   assert.equal(await text.commitMessage(PROJECT, SETTINGS), "Message 1 gpt-5");
-  assert.equal(calls.diff.length, 1);
+  assert.equal(calls.diff.length, 2);
   assert.equal(calls.status, 2);
 
   // Another model, other changes or another project is another message.
@@ -264,7 +264,7 @@ test("commit messages for the same changes under way share one request", async (
     "Shared message",
   ]);
   assert.equal(calls.generate.length, 1);
-  assert.equal(calls.diff.length, 1);
+  assert.equal(calls.diff.length, 2);
 });
 
 test("a joined request that fails answers each caller as it asked", async () => {
@@ -590,4 +590,33 @@ test("a pull request source that cannot be read reaches the caller", async () =>
     message: "Unable to determine the base branch for this pull request.",
   });
   assert.equal(calls.generate.length, 0);
+});
+
+test("same-count edits cannot reuse a pending or completed subject", async () => {
+  let diff = "+enableLogs()";
+  const first = deferred();
+  const started = deferred();
+  const { text, calls } = createPorts({
+    diff: () => diff,
+    answer: ({ prompt }) => {
+      if (prompt.includes("+enableLogs()")) {
+        started.resolve();
+        return first.promise;
+      }
+      return "Disable logs";
+    },
+  });
+  const pending = text.commitMessage(PROJECT);
+  await started.promise;
+  diff = "+disableLogs()";
+  const second = text.commitMessage(PROJECT);
+  first.resolve("Enable logs");
+  assert.deepEqual(await Promise.all([pending, second]), [
+    "Enable logs",
+    "Disable logs",
+  ]);
+  assert.equal(await text.commitMessage(PROJECT), "Disable logs");
+  diff = "+enableLogs()";
+  assert.equal(await text.commitMessage(PROJECT), "Enable logs");
+  assert.equal(calls.generate.length, 2);
 });

@@ -49,8 +49,10 @@ const change = (path: string): ProjectGitStatusEntry => ({
   unstaged: true,
 });
 
+const snapshot = [change("b.ts"), change("a.ts")];
 const commitRequest = (model = "gpt-5-codex") => ({
-  changes: [change("b.ts"), change("a.ts")],
+  snapshot,
+  changes: snapshot,
   includeUnstaged: true,
   hostId: "local",
   model,
@@ -194,4 +196,21 @@ test("pull request details are per git version", async () => {
   expect(
     cachedPullRequestDetails({ ...prRequest(), version: 4 }),
   ).toBeUndefined();
+});
+
+test("fresh status reads with identical counts consult the Host again", async () => {
+  api.gitCommitMessage
+    .mockResolvedValueOnce({ commitMessage: "Enable logs" })
+    .mockResolvedValueOnce({ commitMessage: "Disable logs" });
+  const changes = snapshot.map((entry) => ({ ...entry }));
+  const next = { ...commitRequest(), snapshot: changes, changes };
+  const first = generateCommitMessage(commitRequest());
+  const second = generateCommitMessage(next);
+  expect(await first).toBe("Enable logs");
+  expect(await second).toBe("Disable logs");
+  expect(cachedCommitMessage(next)).toBe("Disable logs");
+  expect(cachedCommitMessage(commitRequest())).toBe("Enable logs");
+  api.gitPullRequestDetails.mockResolvedValueOnce({ title: "Old" });
+  await generatePullRequestDetails(prRequest());
+  expect(cachedPullRequestDetails({ ...prRequest(), ...next })).toBeUndefined();
 });

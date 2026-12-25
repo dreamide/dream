@@ -168,9 +168,6 @@ written. The originals are in git history:
 - The pull request description sanitizer strips only a lone opening fence, so a
   description the model wraps in a ```` ```markdown ```` fence keeps it.
   (was ARC17-10, review-20261117.md)
-- Generated git text is cached by each change's path, status and line counts,
-  not its content, so an edit that keeps the counts reuses the earlier message
-  on both host and renderer. (was ARC17-10, review-20261117.md)
 - Committing with no message from the host ("commit, push and create" with
   generation off) generates on `openai` with no model. (was ARC17-10,
   review-20261117.md)
