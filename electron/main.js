@@ -329,10 +329,15 @@ const rendererUnloadGuard = createRendererUnloadGuard({
 const confirmDraftsBridge = createDraftConfirmation({
   send: (requestId) =>
     sendToRenderer(desktopChannel("onConfirmEditorDrafts"), { requestId }),
-  async onTimeout(win, signal) {
+  async onTimeout(win, signal, phase) {
     const { response } = await dialog.showMessageBox(win, {
       type: "warning",
-      message: "The editor is taking too long to respond.",
+      message:
+        phase === "save-failed"
+          ? "Could not save your workspace."
+          : phase === "saving"
+            ? "Saving your workspace is taking longer than expected."
+            : "The editor is taking too long to respond.",
       detail:
         "Cancel and try again to keep your work. Continuing may discard unsaved changes.",
       buttons: ["Cancel", "Discard changes and continue"],

@@ -272,6 +272,7 @@ export interface WorkspacePersistence {
     options: { hostIds: ReadonlySet<string>; rows: boolean },
   ): void;
   flushPending(): Promise<void>;
+  flushForClose(): Promise<boolean>;
   getLoadedWorkspace(): PersistedWorkspace;
   peerProjectRows(): PersistedWorkspaceProject[];
   followPeers(
@@ -503,6 +504,17 @@ export function createWorkspacePersistence(
 
     async flushPending() {
       while (writing) await writing;
+    },
+
+    // A retry may be sleeping or exhausted even when no write is active.
+    // Give the latest snapshot one immediate retry before asking the user.
+    async flushForClose() {
+      while (writing) await writing;
+      if (desired) {
+        startWrite();
+        while (writing) await writing;
+      }
+      return !desired;
     },
 
     getLoadedWorkspace: () => loadedWorkspace,

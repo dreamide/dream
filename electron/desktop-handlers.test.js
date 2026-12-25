@@ -65,6 +65,7 @@ const createFakes = ({ window = true } = {}) => {
       if (filePath) existing.add(filePath);
       return filePath ? { filePath, status: "saved" } : { status: "copied" };
     },
+    confirmDrafts: { answer: record("confirmation") },
     editors: { detect: () => ["code"], open: (options) => options },
     electron: {
       ClipboardItem: class {
@@ -390,4 +391,11 @@ test("every method the renderer calls is handled once, on its channel", () => {
 test("every channel is used by one method", () => {
   const channels = Object.values(DESKTOP_METHODS).map((spec) => spec.channel);
   assert.equal(new Set(channels).size, channels.length);
+});
+test("draft and workspace confirmation phases reach the close guard intact", () => {
+  const { handlers, log } = createFakes();
+  for (const outcome of ["pending", "saving", "save-failed", false, true]) {
+    handlers.answerConfirmEditorDrafts({ requestId: 3, outcome });
+    assert.deepEqual(log.pop(), ["confirmation", 3, outcome]);
+  }
 });

@@ -6,6 +6,8 @@ export function createDraftConfirmation({ send, onTimeout }) {
   const answer = (id, outcome) => {
     if (!pending || pending.id !== id) return;
     if (outcome === "pending") pending.acknowledge();
+    else if (outcome === "saving" || outcome === "save-failed")
+      pending.watch(outcome);
     else pending.finish(outcome === true);
   };
 
@@ -14,10 +16,11 @@ export function createDraftConfirmation({ send, onTimeout }) {
     return new Promise((resolve) => {
       const id = ++sequence;
       const { webContents } = win;
-      const controller = new AbortController();
+      let controller;
+      let timer;
       const acknowledge = () => {
         clearTimeout(timer);
-        controller.abort();
+        controller?.abort();
       };
       const navigating = ({ isMainFrame, isSameDocument }) => {
         if (isMainFrame && !isSameDocument) finish(false);
@@ -32,15 +35,23 @@ export function createDraftConfirmation({ send, onTimeout }) {
         webContents.off("render-process-gone", gone);
         resolve(approved);
       };
-      const timer = setTimeout(async () => {
-        try {
-          const discard = await onTimeout(win, controller.signal);
-          if (!controller.signal.aborted) finish(discard === true);
-        } catch {
-          if (!controller.signal.aborted) finish(false);
-        }
-      }, 2000);
-      pending = { id, finish, acknowledge };
+      const watch = (phase) => {
+        acknowledge();
+        controller = new AbortController();
+        const { signal } = controller;
+        const delay =
+          phase === "save-failed" ? 0 : phase === "saving" ? 10000 : 2000;
+        timer = setTimeout(async () => {
+          try {
+            const discard = await onTimeout(win, signal, phase);
+            if (!signal.aborted) finish(discard === true);
+          } catch {
+            if (!signal.aborted) finish(false);
+          }
+        }, delay);
+      };
+      pending = { id, finish, acknowledge, watch };
+      watch("checking");
       win.once("closed", gone);
       webContents.on("did-start-navigation", navigating);
       webContents.once("render-process-gone", gone);

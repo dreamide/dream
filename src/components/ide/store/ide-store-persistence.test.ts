@@ -340,3 +340,45 @@ describe("createWorkspacePersistence", () => {
     persistence.dispose();
   });
 });
+
+test("close waits for delayed storage, retries a refusal, and reports persistent failure", async () => {
+  const mem = createMemoryWorkspaceStorage();
+  const fake = createFakeTimers();
+  const p = createWorkspacePersistence({
+    getPlatform: () => ({
+      desktop: null,
+      homeLabel: "Local",
+      homeRoute: { id: "origin", kind: "origin", origin: "https://dream.test" },
+      kind: "web",
+      workspace: mem.storage,
+    }),
+    loadCatalog: async () => ({ chats: [], projects: [] }),
+    timers: fake.timers,
+  });
+  await p.load();
+  const save = (chatSort: "titleAsc" | "createdAsc") =>
+    p.save(makeEncoded([], { chatSort }), { hostIds: LOCAL, rows: false });
+  let release!: (ok: boolean) => void;
+  mem.failNext(
+    () =>
+      new Promise<boolean>((resolve) => {
+        release = resolve;
+      }),
+  );
+  save("titleAsc");
+  const closing = p.flushForClose();
+  save("createdAsc");
+  release(false);
+  expect(await closing).toBe(true);
+  expect(mem.getStored().config.chatSort).toBe("createdAsc");
+  expect(fake.pending()).toHaveLength(0);
+  mem.failNext(() => false);
+  save("titleAsc");
+  await p.flushPending();
+  mem.failNext(() => false);
+  expect(await p.flushForClose()).toBe(false);
+  expect(mem.getStored().config.chatSort).toBe("createdAsc");
+  expect(await p.flushForClose()).toBe(true);
+  expect(mem.getStored().config.chatSort).toBe("titleAsc");
+  p.dispose();
+});

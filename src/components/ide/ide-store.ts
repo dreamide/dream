@@ -34,6 +34,7 @@ import {
   getLoadedWorkspace,
   loadPersistedIdeState,
   savePersistedWorkspace,
+  workspacePersistence,
 } from "./store/ide-store-persistence";
 import type { IdeState, IdeStoreSet } from "./store/ide-store-types";
 import { createPanelActions } from "./store/panel-actions";
@@ -449,6 +450,15 @@ const saveScheduler = createSaveScheduler({
   timers: browserSaveTimers(),
 });
 useIdeStore.subscribe(saveScheduler.observe);
+
+// Edits made during an IPC write may still be in the debounce timer.
+export async function flushWorkspaceForClose() {
+  do {
+    saveScheduler.flush();
+    if (!(await workspacePersistence.flushForClose())) return false;
+  } while (saveScheduler.pending().size);
+  return true;
+}
 if (typeof window !== "undefined") {
   // Reload tears the document down without waiting for a scheduled save.
   window.addEventListener("beforeunload", saveScheduler.flush);

@@ -263,3 +263,16 @@ test("the saved theme is on the document before the page runs", () => {
   assert.equal(root.attributes.has("data-base-color"), false);
   assert.equal(root.attributes.get("data-accent-color"), "rose");
 });
+test("workspace progress reaches main unchanged", () => {
+  for (const outcome of ["pending", "saving", "save-failed", false, true]) {
+    calls.length = 0;
+    exposed.dream.answerConfirmEditorDrafts(3, outcome);
+    assert.deepEqual(calls, [
+      [
+        "send",
+        "window:confirm-editor-drafts-answer",
+        { requestId: 3, outcome },
+      ],
+    ]);
+  }
+});

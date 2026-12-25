@@ -781,7 +781,7 @@ export interface DesktopApi {
   ) => () => void;
   answerConfirmEditorDrafts: (
     requestId: number,
-    outcome: boolean | "pending",
+    outcome: boolean | "pending" | "saving" | "save-failed",
   ) => void;
 
   pickProjectDirectory: () => Promise<string | null>;

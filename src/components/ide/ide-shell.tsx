@@ -29,6 +29,7 @@ import { EmptyProjectWorkspace } from "./empty-project-workspace";
 import { IdeHeader } from "./ide-header";
 import {
   fileEditorSessions,
+  flushWorkspaceForClose,
   hostReach,
   terminalSessionOwner,
   useIdeStore,
@@ -466,7 +467,11 @@ export const IdeShell = () => {
       <AppScreenshotToast />
       {stateHydrated ? <ChatSearchDialog /> : null}
       {stateHydrated ? <OpenProjectDialog /> : null}
-      <DraftGuard sessions={fileEditorSessions} projects={projects} />
+      <DraftGuard
+        flushWorkspace={flushWorkspaceForClose}
+        sessions={fileEditorSessions}
+        projects={projects}
+      />
       <SshPromptDialog />
       <Toaster />
     </div>

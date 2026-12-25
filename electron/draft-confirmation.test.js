@@ -77,3 +77,25 @@ test("replacing a document cancels its acknowledged request", async () => {
   expect(await first).toBe(false);
   clean();
 });
+test("approval waits for workspace persistence even after the editor decision", async () => {
+  const { check, answer, onTimeout, clean } = setup();
+  const first = check();
+  answer(1, "pending");
+  answer(1, "saving");
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(onTimeout).not.toHaveBeenCalled();
+  answer(1, true);
+  expect(await first).toBe(true);
+  clean();
+  const retry = check();
+  answer(2, "saving");
+  answer(2, "save-failed");
+  await vi.advanceTimersByTimeAsync(0);
+  expect(await retry).toBe(false);
+  expect(onTimeout).toHaveBeenCalledWith(
+    expect.anything(),
+    expect.anything(),
+    "save-failed",
+  );
+  clean();
+});

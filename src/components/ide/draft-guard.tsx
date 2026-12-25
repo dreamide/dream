@@ -18,9 +18,11 @@ import type {
 
 export function DraftGuard({
   sessions,
+  flushWorkspace,
   projects,
 }: {
   sessions: FileEditorSessions;
+  flushWorkspace: () => Promise<boolean>;
   projects: readonly { id: string; path: string }[];
 }) {
   const [request, setRequest] = useState<DraftCloseRequest | null>(null);
@@ -48,14 +50,30 @@ export function DraftGuard({
       getClientPlatform().kind === "desktop" ? getDesktopApi() : null;
     if (desktop?.onConfirmEditorDrafts) {
       const stopDesktop = desktop.onConfirmEditorDrafts(({ requestId }) => {
-        const result = sessions.confirmClose();
-        if (typeof result === "boolean") {
-          desktop.answerConfirmEditorDrafts(requestId, result);
-          return;
-        }
-        desktop.answerConfirmEditorDrafts(requestId, "pending");
-        void result.then((approved) => {
-          desktop.answerConfirmEditorDrafts(requestId, approved);
+        const reply = (
+          outcome: Parameters<typeof desktop.answerConfirmEditorDrafts>[1],
+        ) => desktop.answerConfirmEditorDrafts(requestId, outcome);
+        const confirm = async () => {
+          reply("pending");
+          if (!(await sessions.confirmClose())) return reply(false);
+          // Main keeps the workspace writer open until this acknowledgment.
+          reply("saving");
+          const drafts = sessions
+            .dirty()
+            .map(({ session, path }) => session.getSnapshot().buffers[path]);
+          if (!(await flushWorkspace())) return reply("save-failed");
+          // A new edit during the flush has never been approved for discard.
+          reply(
+            sessions
+              .dirty()
+              .every(({ session, path }) =>
+                drafts.includes(session.getSnapshot().buffers[path]),
+              ),
+          );
+        };
+        void confirm().catch((error) => {
+          console.error("Unable to prepare the workspace for close", error);
+          reply("save-failed");
         });
       });
       return () => {
@@ -76,7 +94,7 @@ export function DraftGuard({
       stopChanges();
       stopConfirmer();
     };
-  }, [sessions]);
+  }, [sessions, flushWorkspace]);
 
   if (!request) return null;
 
