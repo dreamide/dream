@@ -371,3 +371,18 @@ test("a running turn is saved as it goes, the request once, then only the messag
       .every((event) => event.messageCount === 4),
   );
 });
+
+test("malformed or incomplete chat input never starts a turn", async () => {
+  const { app, saves, turns } = await setup();
+  for (const body of ["", "{", "null", '{"chatId":"c1"}']) {
+    const response = await app.request("/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body,
+    });
+    assert.equal(response.status, 400);
+    assert.equal(turns.isRunning("c1"), false);
+    assert.equal(gate.options, null);
+    assert.deepEqual(saves, []);
+  }
+});

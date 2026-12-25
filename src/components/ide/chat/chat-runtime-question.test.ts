@@ -190,7 +190,8 @@ test.each([
           turnId: parsed.searchParams.get("turn"),
         });
         if (!resumed) return new Response(null, { status: 204 });
-        return new Response(idleTimeout(resumed.body!, 300_000), {
+        assert.ok(resumed.body, "A resumed turn must have a response stream");
+        return new Response(idleTimeout(resumed.body, 300_000), {
           headers: resumed.headers,
           status: resumed.status,
         });

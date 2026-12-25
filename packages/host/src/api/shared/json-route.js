@@ -23,6 +23,34 @@ export class RouteError extends Error {
 }
 
 /**
+ * Shared input contract for JSON responses and streaming routes.
+ * @param {import("hono").Context} c
+ * @param {import("zod").ZodType} schema
+ * @param {{missingBody?: unknown, invalidMessage?: string}} [options]
+ */
+export const parseJsonRequest = async (c, schema, options = {}) => {
+  let body;
+  try {
+    const text = await c.req.text();
+    body =
+      text === "" && "missingBody" in options
+        ? options.missingBody
+        : JSON.parse(text);
+  } catch {
+    return { response: c.text("Invalid JSON payload.", 400) };
+  }
+
+  const parsed = schema.safeParse(body);
+  if (!parsed.success) {
+    return {
+      response: c.text(options.invalidMessage ?? parsed.error.message, 400),
+    };
+  }
+
+  return { data: parsed.data };
+};
+
+/**
  * @param {import("hono").Context} c
  * @param {import("zod").ZodType} schema
  * @param {(data: any, c: import("hono").Context) => unknown} handler
@@ -45,25 +73,11 @@ export const handleJsonRoute = async (c, schema, handler, options = {}) => {
   const {
     errorMessage = "Request failed.",
     errorStatus = 400,
-    invalidMessage,
     requireProjectDirectory = false,
   } = options;
 
-  let body;
-  try {
-    const text = await c.req.text();
-    body =
-      text === "" && "missingBody" in options
-        ? options.missingBody
-        : JSON.parse(text);
-  } catch {
-    return c.text("Invalid JSON payload.", 400);
-  }
-
-  const parsed = schema.safeParse(body);
-  if (!parsed.success) {
-    return c.text(invalidMessage ?? parsed.error.message, 400);
-  }
+  const parsed = await parseJsonRequest(c, schema, options);
+  if (parsed.response) return parsed.response;
 
   try {
     if (requireProjectDirectory) {

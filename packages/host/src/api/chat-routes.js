@@ -36,7 +36,11 @@ import {
 } from "./checkpoints/service.js";
 import { getProvider } from "./providers/registry.js";
 import { requestGrant } from "./shared/grant-guard.js";
-import { handleJsonRoute, RouteError } from "./shared/json-route.js";
+import {
+  handleJsonRoute,
+  parseJsonRequest,
+  RouteError,
+} from "./shared/json-route.js";
 import { registerRoute } from "./shared/register-route.js";
 
 const getContinuationCheckpointId = (lastMessage) => {
@@ -181,17 +185,8 @@ export const registerChatRoutes = (
   );
 
   registerRoute(app, HOST_ROUTES.chatTurn, async (c) => {
-    let rawBody;
-    try {
-      rawBody = await c.req.json();
-    } catch {
-      return c.text("Invalid JSON payload.", 400);
-    }
-
-    const parsed = chatRequestBodySchema.safeParse(rawBody);
-    if (!parsed.success) {
-      return c.text(parsed.error.message, 400);
-    }
+    const parsed = await parseJsonRequest(c, chatRequestBodySchema);
+    if (parsed.response) return parsed.response;
 
     const resolvedChatId = parsed.data.chatId ?? parsed.data.threadId;
     const request = withCeiling(c, parsed.data);

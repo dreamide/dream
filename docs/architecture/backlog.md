@@ -187,7 +187,7 @@ written. The originals are in git history:
   (was FES-01, file-editor-session.md)
 - The file tree takes the files refresh key as `refreshVersion` instead of
   reading through Project resources. (was PFT-01, project-file-tree.md)
-- Saved-prompt row mapping is still in `persisted-state.js` rather than the
+- Saved-prompt row mapping is still in `electron/workspace-state.js` rather than the
   codec, and `loadPersistedCatalog`, `loadPersistedChatMessages` and
   `searchPersistedChatMessages` are exported only for tests. (was WSP-01,
   one-workspace-save-path.md)
@@ -244,7 +244,8 @@ written. The originals are in git history:
 
 - The HTTPS route adapter, including its TLS host-key proof. (was ARC17-04,
   review-20261117.md)
-- `remote-cli.js` and the daemon's remote access start-up line. (was ARC17-08,
+- The daemon’s remote access startup message still needs coverage.
+  `remote-cli.test.js` covers relay registration and reconnect. (was ARC17-08,
   review-20261117.md)
 - Codex's 10-second interrupt confirmation timeout through the adapter.
   (was ARC17-09, review-20261117.md)
@@ -259,8 +260,8 @@ written. The originals are in git history:
   project-search-budget.md)
 - Chat transcript cache refresh races and eviction. (was PDRY-01,
   transcript-cache-ownership.md)
-- Overlapping saved-route edits (`saved-host-connection-edits.ts` has no test
-  file). (was SAVED-ROUTES, review-20261109.md)
+- Add overlapping edits to `saved-host-connection-edits.test.ts`, which
+  covers individual route changes. (was SAVED-ROUTES, review-20261109.md)
 - Flaky tests recorded and not investigated: the `run-scheduler.test.js`
   timing test, "bad port" in `host-proxy-routes.test.js` and
   `catalog-two-clients.host.test.ts`, `desktop-host.test.js` under load, and
