@@ -22,16 +22,6 @@ export class RouteError extends Error {
   }
 }
 
-const NOT_JSON = Symbol("not-json");
-
-const readJsonBody = async (c) => {
-  try {
-    return await c.req.json();
-  } catch {
-    return NOT_JSON;
-  }
-};
-
 /**
  * @param {import("hono").Context} c
  * @param {import("zod").ZodType} schema
@@ -48,8 +38,7 @@ const readJsonBody = async (c) => {
  *   `errorStatus`: the status for thrown errors (default 400).
  *   `invalidMessage`: sent when the body fails the schema; the zod message
  *   when omitted.
- *   `missingBody`: validated in place of a body that is not JSON; when
- *   omitted such a body is refused.
+ *   `missingBody`: validated only when the body is empty.
  *   `requireProjectDirectory`: checks `projectPath` is a directory first.
  */
 export const handleJsonRoute = async (c, schema, handler, options = {}) => {
@@ -60,12 +49,15 @@ export const handleJsonRoute = async (c, schema, handler, options = {}) => {
     requireProjectDirectory = false,
   } = options;
 
-  let body = await readJsonBody(c);
-  if (body === NOT_JSON) {
-    if (!("missingBody" in options)) {
-      return c.text("Invalid JSON payload.", 400);
-    }
-    body = options.missingBody;
+  let body;
+  try {
+    const text = await c.req.text();
+    body =
+      text === "" && "missingBody" in options
+        ? options.missingBody
+        : JSON.parse(text);
+  } catch {
+    return c.text("Invalid JSON payload.", 400);
   }
 
   const parsed = schema.safeParse(body);

@@ -68,3 +68,19 @@ test("JSON routes run the sessions behind the token guard", async () => {
   const refused = await post(base, "/api/terminal-start", {}, null);
   expect(refused.status).toBe(401);
 });
+
+test("malformed input never stops terminals", async () => {
+  const { base, calls } = await startServer();
+  const response = await fetch(`${base}/api/terminal-stop-all`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      [API_SESSION_TOKEN_HEADER]: apiToken,
+    },
+    body: "{",
+  });
+  expect(response.status).toBe(400);
+  expect(calls).toEqual([]);
+  expect((await post(base, "/api/terminal-stop-all", {})).status).toBe(200);
+  expect(calls).toEqual([["stop-all"]]);
+});
