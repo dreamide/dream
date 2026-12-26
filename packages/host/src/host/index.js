@@ -83,6 +83,7 @@ import { createHostStateBus } from "./state-bus.js";
 /**
  * @param {{
  *   dataDirectory: string,
+ *   stateDatabasePath?: string,
  *   diagnosticsEnabled?: boolean,
  *   trackActivity?: boolean,
  *   version?: string | null,
@@ -123,6 +124,7 @@ import { createHostStateBus } from "./state-bus.js";
  */
 export function createHost({
   dataDirectory,
+  stateDatabasePath,
   diagnosticsEnabled = false,
   trackActivity = false,
   version = null,
@@ -134,7 +136,7 @@ export function createHost({
   lockDetails = {},
   remoteOverride = null,
 }) {
-  configureHostDataDirectory(dataDirectory);
+  configureHostDataDirectory(dataDirectory, stateDatabasePath);
   const databasePath = resolveStateDatabasePath();
   // One host per state database: its catalog has one writer.
   const releaseStateLock = acquireStateLock(databasePath, {

@@ -221,7 +221,6 @@ describe("createDesktopLaunch", () => {
     const {
       independent: _independent,
       replaceDesktopHost: _replaceDesktopHost,
-      stateDatabasePath: _,
       ...shared
     } = attachment;
     expect(created.hosts).toEqual([{ ...shared, kind: "desktop" }]);

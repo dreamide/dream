@@ -177,6 +177,7 @@ export function createDesktopLaunch({
       // The browser client paired devices load: this app's renderer build.
       clientDirectory: paths.clientDirectory,
       dataDirectory: paths.dataDirectory,
+      stateDatabasePath,
       diagnosticsEnabled: !app.isPackaged,
       // Requests for SSH-host projects go through the local API to the
       // host's forwarded port (api/host-proxy-routes.js).
@@ -200,7 +201,6 @@ export function createDesktopLaunch({
               ...hostOptions,
               independent,
               ...(independent ? {} : { replaceDesktopHost: isDevelopment }),
-              stateDatabasePath,
             }),
             createInProcess: createInProcessHost,
             fallBack: true,

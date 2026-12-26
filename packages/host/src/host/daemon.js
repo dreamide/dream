@@ -296,8 +296,6 @@ async function serve({ runDirectory, values, log, resolved }) {
 
   const { options } = resolved;
   ensurePrivateDirectory(options.dataDir);
-  // The host's workers find the state database here (persisted-state.js).
-  process.env.DREAM_DB_PATH = options.database;
 
   const version = readAppVersion();
   const { createHost } = await import("./index.js");
@@ -312,6 +310,7 @@ async function serve({ runDirectory, values, log, resolved }) {
     onShutdownRequest: (reason) => void shutdown(reason),
     clientDirectory: options.clientDir,
     dataDirectory: options.dataDir,
+    stateDatabasePath: options.database,
     remoteOverride: remoteOverride(resolved),
     trackActivity: true,
     version,

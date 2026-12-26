@@ -1,6 +1,4 @@
 import { spawn } from "node:child_process";
-import { createDraftConfirmation } from "./draft-confirmation.js";
-import "./load-env.js";
 import { existsSync, mkdirSync } from "node:fs";
 import { readdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
@@ -59,7 +57,9 @@ import { createDesktopLaunch } from "./desktop-launch.js";
 import { createDesktopLifecycle } from "./desktop-lifecycle.js";
 import { createTrayMode, homeHostKeepsRemoteAccess } from "./desktop-tray.js";
 import { createDevLogger, publishDevSession } from "./dev-inspection.js";
+import { createDraftConfirmation } from "./draft-confirmation.js";
 import { detectAvailableEditors, openProjectInEditor } from "./editors.js";
+import { applyDevelopmentDatabasePath } from "./load-env.js";
 import { createRendererServerManager } from "./renderer-server.js";
 import { createRendererUnloadGuard } from "./renderer-unload-guard.js";
 import { DEV_RUNTIME_VERSION } from "./ssh/host-install.js";
@@ -90,6 +90,9 @@ const {
 } = resolveDesktopAppPaths({ app, rootDir: ROOT_DIR });
 
 const isDevelopment = process.env.NODE_ENV === "development";
+if (isDevelopment && !app.isPackaged) {
+  applyDevelopmentDatabasePath(APP_USER_DATA_PATH);
+}
 const devInspectionEnabled = isDevelopment && !app.isPackaged;
 let devLogger = null;
 const devToolsPort = Number(process.env.DREAM_DEVTOOLS_PORT);

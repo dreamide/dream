@@ -9,6 +9,8 @@ import { SettingsWorkspace } from "@/components/ide/settings-workspace";
 import { SkillsSettingsSection } from "@/components/ide/skills/skills-settings-section";
 import { CodeWorkspace } from "@/components/ide/workspaces/code-workspace";
 import { Dialog } from "@/components/ui/dialog";
+import { connectionSupervisor } from "@/lib/connections/runtime";
+import { LOCAL_HOST_ID } from "@/lib/host-routing";
 import { createProjectConfig } from "@/lib/ide-defaults";
 import { terminalClient } from "@/lib/terminal-client";
 import "@/app/globals.css";
@@ -572,6 +574,39 @@ async function checkShellSetting() {
   }
 }
 
+function checkProvidersSetting() {
+  const { homeCatalog, refreshProviderModels, settingsSection } =
+    useIdeStore.getState();
+  const home = connectionSupervisor.get(LOCAL_HOST_ID);
+  try {
+    connectionSupervisor.set(LOCAL_HOST_ID, "ready");
+    useIdeStore.setState({
+      homeCatalog: { ...homeCatalog, loaded: true },
+      refreshProviderModels: async () => {},
+      settingsSection: "chats",
+    });
+    render(
+      <Dialog open>
+        <SettingsWorkspace />
+      </Dialog>,
+    );
+    const providers = Array.from(document.querySelectorAll("nav button")).find(
+      (button) => button.innerText.trim() === messages.common.providers,
+    );
+    check(providers, "Missing Providers navigation");
+    flushSync(() => providers.click());
+    check(document.getElementById("default-model"), "Providers failed to open");
+  } finally {
+    render(null);
+    useIdeStore.setState({
+      homeCatalog,
+      refreshProviderModels,
+      settingsSection,
+    });
+    connectionSupervisor.set(LOCAL_HOST_ID, home.status, home.error);
+  }
+}
+
 async function checkPanel() {
   const { projects, settings } = useIdeStore.getState();
   const project = createProjectConfig("/fictional", settings);
@@ -722,6 +757,7 @@ window.checkRenderer = async () => {
       await checkInspector();
       await checkPanel();
       await checkShellSetting();
+      checkProvidersSetting();
     } finally {
       render(null);
       Object.assign(apiClient, originalApi);

@@ -5,8 +5,12 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { createHost, NO_PROCESS_SESSIONS } from "@dream/host";
-import { afterAll, expect, test } from "vitest";
+import {
+  createHost,
+  NO_PROCESS_SESSIONS,
+  resolveStateDatabasePath,
+} from "@dream/host";
+import { afterAll, expect, test, vi } from "vitest";
 import {
   createHomeHostAttachment,
   withInProcessFallback,
@@ -82,6 +86,31 @@ test("a host in this process is a home host, with a daemon's two members besides
     expect(host.isBusy()).toBe(false);
     expect(host.getHostDescriptor().hostId).toEqual(expect.any(String));
   } finally {
+    await host.close();
+  }
+});
+
+test.each([
+  "desktop",
+  "daemon",
+])("the %s keeps its database without exporting it to terminals and agents", async (kind) => {
+  const dataDirectory = temporaryDirectory("dream-home-host-env-");
+  const database = path.join(dataDirectory, "dev.db");
+  const daemon = kind === "daemon";
+  vi.stubEnv(
+    "DREAM_DB_PATH",
+    daemon ? path.join(dataDirectory, "other.db") : database,
+  );
+  const host = createHost({
+    dataDirectory,
+    kind,
+    stateDatabasePath: daemon ? database : undefined,
+  });
+  try {
+    expect(resolveStateDatabasePath()).toBe(database);
+    expect(process.env.DREAM_DB_PATH).toBeUndefined();
+  } finally {
+    vi.unstubAllEnvs();
     await host.close();
   }
 });

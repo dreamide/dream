@@ -2,7 +2,12 @@
 
 ## Run alongside the installed app
 
-Use a separate `DREAM_DB_PATH` for development. **Settings > Connections >
+Set a separate `DREAM_DB_PATH` in the checkout's `.env` for development.
+If a terminal inherited the installed app's default `dream.db` path from an
+older host, `pnpm dev` uses the checkout's setting. Other database paths
+supplied by the shell still take precedence.
+
+**Settings > Connections >
 Manage local host…** opens the manager for that database. Restart the
 development host there to pick up host code changes after any active work
 finishes. Restarting the IDE reuses a running detached host.

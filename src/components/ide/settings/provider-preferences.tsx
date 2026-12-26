@@ -1,5 +1,6 @@
 import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { Button } from "@/components/ui/button";
 import { LOCAL_HOST_ID } from "@/lib/host-routing";
 import {
@@ -41,7 +42,7 @@ export function ProviderPreferences({
   const providerModels = useIdeStore(
     (s) => providersForHost(s, hostId).providerModels,
   );
-  const status = useIdeStore((s) => hostSettingsStatus(s, hostId));
+  const status = useIdeStore(useShallow((s) => hostSettingsStatus(s, hostId)));
   const loaded = useIdeStore((s) => isCatalogLoaded(s, hostId));
   const refresh = useIdeStore((s) => s.refreshProviderModels);
   const refreshSettings = useIdeStore((s) => s.refreshRemoteSettings);
