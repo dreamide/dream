@@ -50,9 +50,10 @@ The debugger is opt-in and is unnecessary for the fixture browser page.
 Run `pnpm check:renderer` with a graphical session and the project's Electron
 dependencies installed. It builds a temporary page and runs the actual React
 components in a hidden, isolated Electron window. The checks cover delayed
-worktree diffs, cancellation and retry, tool approvals, and copying all four
-write previews in both themes. Git responses and clipboard writes stay in
-memory. The check needs no running server or open workspace.
+worktree diffs, cancellation and retry, tool approvals, copying all four
+write previews, stale skill previews and retrying a conflicted pull in both
+themes. Git and skill responses and clipboard writes stay in memory.
+The check needs no running server or open workspace.
 
 ## Visual fixtures
 

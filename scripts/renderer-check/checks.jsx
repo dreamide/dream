@@ -1,6 +1,10 @@
 import { NextIntlClientProvider } from "next-intl";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
+import { toast } from "sonner";
+import { GitFooterActions } from "@/components/ide/git-panel/footer-actions";
+import { useIdeStore } from "@/components/ide/ide-store";
+import { SkillsSettingsSection } from "@/components/ide/skills/skills-settings-section";
 import "@/app/globals.css";
 import { WriteFileChip } from "@/components/ide/assistant-message/chips/write-file-chip";
 import { WorktreeComparison } from "@/components/ide/git-actions/worktree-comparison";
@@ -178,12 +182,188 @@ async function checkCopies() {
   }
 }
 
-window.checkRenderer = async () => {
-  for (const theme of ["light", "dark"]) {
-    document.documentElement.className = theme;
-    await checkComparison();
-    checkApproval();
-    await checkCopies();
+async function checkSkills(theme) {
+  const makeSkill = (name, scope) => ({
+    name,
+    scope,
+    provider: "anthropic",
+    path: `/${name}`,
+    source: "fixture",
+    enabled: true,
+    kind: "skill",
+    description: `Description ${name}`,
+  });
+  apiClient.skills = async () => ({
+    skills: [makeSkill("First", "user"), makeSkill("Second", "system")],
+    errors: [],
+  });
+  apiClient.claudeSkillLinks = async () => ({
+    enabled: false,
+    pending: [],
+    conflicts: [],
+    errors: [],
+  });
+  const first = Promise.withResolvers();
+  let requested = false;
+  apiClient.readSkill = async ({ path }) => {
+    if (path === "/Second") return { body: "Current preview" };
+    requested = true;
+    return first.promise;
+  };
+  render(<SkillsSettingsSection hostId={`skills-${theme}`} />);
+  await waitFor(() => requested, "First skill not requested");
+  check(
+    document.querySelector("li button[aria-current=true]")?.title === "/First",
+    "Wrong initial skill",
+  );
+  const switches = document.querySelectorAll("li [role=switch]");
+  check(
+    switches.length === 1 &&
+      switches[0].closest("li")?.querySelector('button[title="/First"]'),
+    "Only user skill should have a toggle",
+  );
+  document.querySelector('li button[title="/Second"]').click();
+  await waitFor(
+    () => document.body.innerText.includes("Current preview"),
+    "Missing second skill",
+  );
+  first.resolve({ body: "Stale preview" });
+  await new Promise((resolve) => setTimeout(resolve, 32));
+  check(
+    document.body.innerText.includes("Current preview") &&
+      !document.body.innerText.includes("Stale preview"),
+    "Stale skill preview",
+  );
+}
+
+async function checkPull(theme) {
+  const project = {
+    path: `/fixture/${theme}`,
+    id: `footer-${theme}`,
+    name: "Footer",
+  };
+  apiClient.gitStatus = async () => ({
+    isRepo: true,
+    remoteName: "origin",
+    upstreamBranch: "origin/main",
+    branch: "main",
+    aheadCount: 0,
+    behindCount: 2,
+    fileCount: 0,
+    changes: [],
+  });
+  apiClient.codePullRequests = async () => ({
+    current: null,
+    branch: "main",
+    repository: null,
+  });
+  const pulls = [];
+  const { gitWriteByProject, pullProject } = useIdeStore.getState();
+  const { error, success } = toast;
+  let conflict;
+  let confirmation;
+  try {
+    useIdeStore.setState({
+      gitWriteByProject: { [project.id]: "fetch" },
+      pullProject: async (id, { strategy }) => {
+        pulls.push({ id, strategy });
+        const upstreamBranch = "origin/main";
+        const result =
+          strategy === "merge"
+            ? {
+                upstreamBranch,
+                status: "conflict",
+                commitCount: 0,
+                conflictingFiles: [
+                  "one",
+                  "two",
+                  "three",
+                  "four",
+                  "five",
+                  "six",
+                ],
+              }
+            : { upstreamBranch, commitCount: 2, rebased: true };
+        return { ok: true, result };
+      },
+    });
+    toast.error = (_message, opts) => {
+      conflict = opts?.description;
+    };
+    toast.success = (message) => {
+      confirmation = message;
+    };
+    render(<GitFooterActions active project={project} />);
+    const trigger = () =>
+      document.querySelector(`button[aria-label="${messages.git.gitActions}"]`);
+    await waitFor(trigger, "No Git menu");
+    trigger().click();
+    const pullButton = () =>
+      Array.from(document.querySelectorAll("[role=menuitem]")).find((x) =>
+        x.innerText.startsWith(messages.git.pull),
+      );
+    await waitFor(pullButton, "No pull command");
+    check(
+      pullButton().getAttribute("aria-disabled") === "true",
+      "Pull enabled during fetch",
+    );
+    flushSync(() => useIdeStore.setState({ gitWriteByProject: {} }));
+    await waitFor(
+      () =>
+        pullButton()?.getAttribute("aria-disabled") !== "true" && pullButton(),
+      "Pull stayed disabled",
+    );
+    pullButton().click();
+    await waitFor(() => conflict, "Missing pull conflict");
+    render(conflict);
+    check(
+      document.body.innerText.includes("five") &&
+        !document.body.innerText.includes("six"),
+      "Wrong conflict file limit",
+    );
+    Array.from(document.querySelectorAll("button"))
+      .find((x) => x.innerText === messages.git.pullRebase)
+      ?.click();
+    await waitFor(
+      () => confirmation?.includes("origin/main"),
+      "Missing rebase confirmation",
+    );
+    check(
+      pulls.map((p) => p.strategy).join() === "merge,rebase" &&
+        pulls.every((p) => p.id === project.id),
+      "Wrong pull target or retry strategy",
+    );
+  } finally {
     render(null);
+    toast.error = error;
+    toast.success = success;
+    useIdeStore.setState({ gitWriteByProject, pullProject });
+  }
+}
+
+window.checkRenderer = async () => {
+  const originalApi = {
+    gitWorktreeCompareDiff: apiClient.gitWorktreeCompareDiff,
+    skills: apiClient.skills,
+    claudeSkillLinks: apiClient.claudeSkillLinks,
+    readSkill: apiClient.readSkill,
+    gitStatus: apiClient.gitStatus,
+    codePullRequests: apiClient.codePullRequests,
+  };
+  const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+  for (const theme of ["light", "dark"]) {
+    try {
+      document.documentElement.className = theme;
+      await checkComparison();
+      checkApproval();
+      await checkCopies();
+      await checkSkills(theme);
+      await checkPull(theme);
+    } finally {
+      render(null);
+      Object.assign(apiClient, originalApi);
+      if (clipboard) Object.defineProperty(navigator, "clipboard", clipboard);
+      else Reflect.deleteProperty(navigator, "clipboard");
+    }
   }
 };
