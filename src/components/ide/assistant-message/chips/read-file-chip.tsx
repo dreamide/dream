@@ -1,6 +1,5 @@
 import { ExternalLinkIcon, EyeIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useEffect, useState } from "react";
 import {
   CodeBlock,
   CodeBlockActions,
@@ -29,6 +28,7 @@ import {
   JsonBlock,
   normalizeEmbeddedLineNumbers,
 } from "../shared";
+import { useChipExpansion } from "./use-chip-expansion";
 
 export const ReadFileChip = ({
   defaultExpanded = false,
@@ -40,7 +40,7 @@ export const ReadFileChip = ({
   projectPath?: string | null;
 }) => {
   const assistantT = useTranslations("assistant");
-  const [expanded, setExpanded] = useState(defaultExpanded);
+  const [expanded, setExpanded] = useChipExpansion(defaultExpanded);
   const output = part.output;
   const isRunning =
     part.state === "input-available" || part.state === "input-streaming";
@@ -79,12 +79,6 @@ export const ReadFileChip = ({
     projectPath,
     filePath,
   );
-
-  useEffect(() => {
-    if (defaultExpanded) {
-      setExpanded(true);
-    }
-  }, [defaultExpanded]);
 
   return (
     <div className={expanded ? "w-full" : undefined}>

@@ -1,6 +1,5 @@
 import { WrenchIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useEffect, useState } from "react";
 import type { BundledLanguage } from "shiki";
 import type { ToolPart } from "@/components/ai-elements/tool";
 import { cn } from "@/lib/utils";
@@ -19,6 +18,7 @@ import {
   isString,
 } from "../shared";
 import { ToolCodePanel } from "../tool-output";
+import { useChipExpansion } from "./use-chip-expansion";
 
 export const TaskOutputChip = ({
   defaultExpanded = false,
@@ -28,7 +28,7 @@ export const TaskOutputChip = ({
   part: ToolLikePart;
 }) => {
   const assistantT = useTranslations("assistant");
-  const [expanded, setExpanded] = useState(defaultExpanded);
+  const [expanded, setExpanded] = useChipExpansion(defaultExpanded);
   const state = (part.state ?? "input-streaming") as ToolPart["state"];
   const isRunning = state === "input-available" || state === "input-streaming";
   const hasError = isString(part.errorText) && part.errorText.length > 0;
@@ -52,12 +52,6 @@ export const TaskOutputChip = ({
       : outputText !== null
         ? "log"
         : "json";
-
-  useEffect(() => {
-    if (defaultExpanded) {
-      setExpanded(true);
-    }
-  }, [defaultExpanded]);
 
   return (
     <div className={expanded ? "w-full" : undefined}>

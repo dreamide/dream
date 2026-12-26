@@ -1,6 +1,5 @@
 import { SearchIcon, WrenchIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import {
   describeSearch,
@@ -16,6 +15,7 @@ import {
   isString,
   JsonBlock,
 } from "../shared";
+import { useChipExpansion } from "./use-chip-expansion";
 
 export const SearchInFilesChip = ({
   defaultExpanded = false,
@@ -25,7 +25,7 @@ export const SearchInFilesChip = ({
   part: ToolLikePart;
 }) => {
   const assistantT = useTranslations("assistant");
-  const [expanded, setExpanded] = useState(defaultExpanded);
+  const [expanded, setExpanded] = useChipExpansion(defaultExpanded);
   const output = part.output;
   const { count, hasOutput, matches, query, textResults, toolReferences } =
     describeSearch(getToolCallSource(part));
@@ -39,12 +39,6 @@ export const SearchInFilesChip = ({
   const label = query ?? assistantT("search");
   const SearchChipIcon = isToolReferenceSearch ? WrenchIcon : SearchIcon;
   const tone = isToolReferenceSearch ? "slate" : "blue";
-
-  useEffect(() => {
-    if (defaultExpanded) {
-      setExpanded(true);
-    }
-  }, [defaultExpanded]);
 
   return (
     <div className={expanded ? "w-full" : undefined}>

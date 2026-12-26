@@ -1,5 +1,9 @@
 import type { FileUIPart, SourceDocumentUIPart } from "ai";
-import { nanoid } from "nanoid";
+import {
+  clearAttachments as releaseAttachments,
+  removeAttachment,
+  createAttachment,
+} from "./prompt-input-files";
 import type { PropsWithChildren, RefObject } from "react";
 import {
   createContext,
@@ -97,37 +101,15 @@ export const PromptInputProvider = ({
       return;
     }
 
-    setAttachmentFiles((prev) => [
-      ...prev,
-      ...incoming.map((file) => ({
-        filename: file.name,
-        id: nanoid(),
-        mediaType: file.type,
-        type: "file" as const,
-        url: URL.createObjectURL(file),
-      })),
-    ]);
+    setAttachmentFiles((prev) => [...prev, ...incoming.map(createAttachment)]);
   }, []);
 
   const remove = useCallback((id: string) => {
-    setAttachmentFiles((prev) => {
-      const found = prev.find((f) => f.id === id);
-      if (found?.url) {
-        URL.revokeObjectURL(found.url);
-      }
-      return prev.filter((f) => f.id !== id);
-    });
+    setAttachmentFiles((prev) => removeAttachment(prev, id));
   }, []);
 
   const clear = useCallback(() => {
-    setAttachmentFiles((prev) => {
-      for (const f of prev) {
-        if (f.url) {
-          URL.revokeObjectURL(f.url);
-        }
-      }
-      return [];
-    });
+    setAttachmentFiles(releaseAttachments);
   }, []);
 
   const attachmentsRef = useRef(attachmentFiles);
@@ -138,11 +120,7 @@ export const PromptInputProvider = ({
 
   useEffect(
     () => () => {
-      for (const f of attachmentsRef.current) {
-        if (f.url) {
-          URL.revokeObjectURL(f.url);
-        }
-      }
+      releaseAttachments(attachmentsRef.current);
     },
     [],
   );
@@ -193,8 +171,9 @@ export const PromptInputProvider = ({
   );
 };
 
-export const LocalAttachmentsContext =
-  createContext<AttachmentsContext | null>(null);
+export const LocalAttachmentsContext = createContext<AttachmentsContext | null>(
+  null,
+);
 
 export const usePromptInputAttachments = () => {
   const provider = useOptionalProviderAttachments();

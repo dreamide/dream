@@ -20,7 +20,14 @@ import {
   type AttachmentsContext,
   type ReferencedSourcesContext,
 } from "./prompt-input-context";
-import { convertBlobUrlToDataUrl } from "./prompt-input-files";
+import {
+  clearAttachments as releaseAttachments,
+  removeAttachment,
+  createAttachment,
+  convertBlobUrlToDataUrl,
+  selectPromptFiles,
+  limitPromptFiles,
+} from "./prompt-input-files";
 
 export * from "./prompt-input-actions";
 export * from "./prompt-input-context";
@@ -109,163 +116,64 @@ export const PromptInput = ({
     inputRef.current?.click();
   }, []);
 
-  const matchesAccept = useCallback(
-    (file: File) => {
-      if (!accept || accept.trim() === "") {
-        return true;
-      }
-
-      const patterns = accept
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean);
-
-      return patterns.some((pattern) => {
-        if (pattern.endsWith("/*")) {
-          const prefix = pattern.slice(0, -1);
-          return file.type.startsWith(prefix);
-        }
-        return file.type === pattern;
-      });
-    },
-    [accept],
-  );
-
-  const addLocal = useCallback(
+  const providerAttachments = controller?.attachments;
+  const add = useCallback(
     (fileList: File[] | FileList) => {
-      const incoming = [...fileList];
-      const accepted = incoming.filter((file) => matchesAccept(file));
-      if (incoming.length && accepted.length === 0) {
+      const selected = selectPromptFiles([...fileList], accept, maxFileSize);
+      if (typeof selected === "string") {
         onError?.({
-          code: "accept",
-          message: aiT("noAcceptedFiles"),
-        });
-        return;
-      }
-      const withinSize = (file: File) =>
-        maxFileSize ? file.size <= maxFileSize : true;
-      const sized = accepted.filter(withinSize);
-      if (accepted.length > 0 && sized.length === 0) {
-        onError?.({
-          code: "max_file_size",
-          message: aiT("filesExceedMaximumSize"),
+          code: selected,
+          message:
+            selected === "accept"
+              ? aiT("noAcceptedFiles")
+              : aiT("filesExceedMaximumSize"),
         });
         return;
       }
 
-      setItems((prev) => {
-        const capacity =
-          typeof maxFiles === "number"
-            ? Math.max(0, maxFiles - prev.length)
-            : undefined;
-        const capped =
-          typeof capacity === "number" ? sized.slice(0, capacity) : sized;
-        if (typeof capacity === "number" && sized.length > capacity) {
-          onError?.({
-            code: "max_files",
-            message: aiT("tooManyFiles"),
-          });
-        }
-        const next: (FileUIPart & { id: string })[] = [];
-        for (const file of capped) {
-          next.push({
-            filename: file.name,
-            id: nanoid(),
-            mediaType: file.type,
-            type: "file",
-            url: URL.createObjectURL(file),
-          });
-        }
-        return [...prev, ...next];
-      });
-    },
-    [aiT, matchesAccept, maxFiles, maxFileSize, onError, setItems],
-  );
+      const batch = (count: number) => {
+        const capped = limitPromptFiles(selected, count, maxFiles);
+        if (capped.length < selected.length)
+          onError?.({ code: "max_files", message: aiT("tooManyFiles") });
+        return capped;
+      };
 
-  const removeLocal = useCallback(
-    (id: string) =>
-      setItems((prev) => {
-        const found = prev.find((file) => file.id === id);
-        if (found?.url) {
-          URL.revokeObjectURL(found.url);
-        }
-        return prev.filter((file) => file.id !== id);
-      }),
-    [setItems],
-  );
-
-  const addWithProviderValidation = useCallback(
-    (fileList: File[] | FileList) => {
-      const incoming = [...fileList];
-      const accepted = incoming.filter((file) => matchesAccept(file));
-      if (incoming.length && accepted.length === 0) {
-        onError?.({
-          code: "accept",
-          message: aiT("noAcceptedFiles"),
-        });
-        return;
-      }
-      const withinSize = (file: File) =>
-        maxFileSize ? file.size <= maxFileSize : true;
-      const sized = accepted.filter(withinSize);
-      if (accepted.length > 0 && sized.length === 0) {
-        onError?.({
-          code: "max_file_size",
-          message: aiT("filesExceedMaximumSize"),
-        });
-        return;
-      }
-
-      const currentCount = files.length;
-      const capacity =
-        typeof maxFiles === "number"
-          ? Math.max(0, maxFiles - currentCount)
-          : undefined;
-      const capped =
-        typeof capacity === "number" ? sized.slice(0, capacity) : sized;
-      if (typeof capacity === "number" && sized.length > capacity) {
-        onError?.({
-          code: "max_files",
-          message: aiT("tooManyFiles"),
-        });
-      }
-
-      if (capped.length > 0) {
-        controller?.attachments.add(capped);
+      if (providerAttachments) {
+        const capped = batch(providerAttachments.files.length);
+        if (capped.length) providerAttachments.add(capped);
+      } else {
+        // Consecutive local drops can be queued before React renders.
+        setItems((prev) => [
+          ...prev,
+          ...batch(prev.length).map(createAttachment),
+        ]);
       }
     },
     [
+      accept,
       aiT,
-      controller,
-      files.length,
-      matchesAccept,
       maxFileSize,
       maxFiles,
       onError,
+      providerAttachments,
+      setItems,
     ],
   );
 
-  const clearAttachments = useCallback(
-    () =>
-      usingProvider
-        ? controller?.attachments.clear()
-        : setItems((prev) => {
-            for (const file of prev) {
-              if (file.url) {
-                URL.revokeObjectURL(file.url);
-              }
-            }
-            return [];
-          }),
-    [usingProvider, controller, setItems],
+  const removeLocal = useCallback(
+    (id: string) => setItems((prev) => removeAttachment(prev, id)),
+    [setItems],
   );
+  const clearAttachments = useCallback(() => {
+    if (providerAttachments) providerAttachments.clear();
+    else setItems(releaseAttachments);
+  }, [providerAttachments, setItems]);
 
   const clearReferencedSources = useCallback(
     () => setReferencedSources([]),
     [],
   );
 
-  const add = usingProvider ? addWithProviderValidation : addLocal;
   const remove = usingProvider ? controller.attachments.remove : removeLocal;
   const openFileDialog = usingProvider
     ? controller.attachments.openFileDialog
@@ -297,58 +205,25 @@ export const PromptInput = ({
   }, [files, syncHiddenInput]);
 
   useEffect(() => {
-    const form = formRef.current;
-    if (!form) {
-      return;
-    }
-    if (globalDrop) {
-      return;
-    }
-
-    const onDragOver = (event: DragEvent) => {
+    const target = globalDrop ? document : formRef.current;
+    if (!target) return;
+    type FileDropEvent = Event & Partial<Pick<DragEvent, "dataTransfer">>;
+    const preventFileNavigation = (event: FileDropEvent) => {
       if (event.dataTransfer?.types?.includes("Files")) {
         event.preventDefault();
       }
     };
-    const onDrop = (event: DragEvent) => {
-      if (event.dataTransfer?.types?.includes("Files")) {
-        event.preventDefault();
-      }
+    const onDrop = (event: FileDropEvent) => {
+      preventFileNavigation(event);
       if (event.dataTransfer?.files && event.dataTransfer.files.length > 0) {
         add(event.dataTransfer.files);
       }
     };
-    form.addEventListener("dragover", onDragOver);
-    form.addEventListener("drop", onDrop);
+    target.addEventListener("dragover", preventFileNavigation);
+    target.addEventListener("drop", onDrop);
     return () => {
-      form.removeEventListener("dragover", onDragOver);
-      form.removeEventListener("drop", onDrop);
-    };
-  }, [add, globalDrop]);
-
-  useEffect(() => {
-    if (!globalDrop) {
-      return;
-    }
-
-    const onDragOver = (event: DragEvent) => {
-      if (event.dataTransfer?.types?.includes("Files")) {
-        event.preventDefault();
-      }
-    };
-    const onDrop = (event: DragEvent) => {
-      if (event.dataTransfer?.types?.includes("Files")) {
-        event.preventDefault();
-      }
-      if (event.dataTransfer?.files && event.dataTransfer.files.length > 0) {
-        add(event.dataTransfer.files);
-      }
-    };
-    document.addEventListener("dragover", onDragOver);
-    document.addEventListener("drop", onDrop);
-    return () => {
-      document.removeEventListener("dragover", onDragOver);
-      document.removeEventListener("drop", onDrop);
+      target.removeEventListener("dragover", preventFileNavigation);
+      target.removeEventListener("drop", onDrop);
     };
   }, [add, globalDrop]);
 
@@ -356,11 +231,7 @@ export const PromptInput = ({
   useEffect(
     () => () => {
       if (ownsFiles) {
-        for (const file of filesRef.current) {
-          if (file.url) {
-            URL.revokeObjectURL(file.url);
-          }
-        }
+        releaseAttachments(filesRef.current);
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- cleanup only on unmount; filesRef always current

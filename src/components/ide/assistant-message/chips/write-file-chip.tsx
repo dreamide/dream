@@ -51,6 +51,7 @@ import {
   parseSingleDiff,
   type ToolApprovalHandler,
 } from "../shared";
+import { useChipExpansion } from "./use-chip-expansion";
 
 const LazyIdeDiffViewer = lazy(() =>
   import("../../diff-viewer").then((module) => ({
@@ -495,7 +496,7 @@ export const WriteFileChip = ({
 }) => {
   const assistantT = useTranslations("assistant");
   const uiT = useTranslations("ui");
-  const [expanded, setExpanded] = useState(defaultExpanded);
+  const [expanded, setExpanded] = useChipExpansion(defaultExpanded);
   const output = part.output;
   const state = (part.state ?? "input-streaming") as ToolPart["state"];
   const isRunning = state === "input-available" || state === "input-streaming";
@@ -622,11 +623,6 @@ export const WriteFileChip = ({
     getChangeStateLabel(changeStatus);
   const writeDiffStats = getDiffStats(parsedDiff);
   const showFileDetails = expanded && canExpand;
-  useEffect(() => {
-    if (defaultExpanded) {
-      setExpanded(true);
-    }
-  }, [defaultExpanded]);
 
   return (
     <div className={expanded || isApprovalRequested ? "w-full" : undefined}>

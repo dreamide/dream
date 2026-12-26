@@ -1,6 +1,5 @@
 import { BotIcon, ListChecksIcon, NetworkIcon, SquareIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useEffect, useState } from "react";
 import type { ToolPart } from "@/components/ai-elements/tool";
 import { cn } from "@/lib/utils";
 import {
@@ -16,6 +15,7 @@ import {
   ChipContent,
   type ToolApprovalHandler,
 } from "../shared";
+import { useChipExpansion } from "./use-chip-expansion";
 
 const icons = {
   orchestration_capabilities: NetworkIcon,
@@ -34,10 +34,7 @@ export function OrchestrationChip({
   onToolApproval: ToolApprovalHandler;
 }) {
   const t = useTranslations();
-  const [expanded, setExpanded] = useState(defaultExpanded);
-  useEffect(() => {
-    if (defaultExpanded) setExpanded(true);
-  }, [defaultExpanded]);
+  const [expanded, setExpanded] = useChipExpansion(defaultExpanded);
   const call = describeOrchestration({
     ...getToolCallSource(part),
     output: part.errorText || part.output,

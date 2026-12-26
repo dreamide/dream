@@ -1,6 +1,5 @@
 import { NetworkIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useEffect, useState } from "react";
 import { CodeBlock } from "@/components/ai-elements/code-block";
 import type { ToolPart } from "@/components/ai-elements/tool";
 import {
@@ -21,6 +20,7 @@ import {
   type ToolApprovalHandler,
 } from "../shared";
 import { ToolOutputError, ToolOutputSection } from "../tool-output";
+import { useChipExpansion } from "./use-chip-expansion";
 
 export const McpToolChip = ({
   defaultExpanded = false,
@@ -32,7 +32,7 @@ export const McpToolChip = ({
   part: ToolLikePart;
 }) => {
   const assistantT = useTranslations("assistant");
-  const [expanded, setExpanded] = useState(defaultExpanded);
+  const [expanded, setExpanded] = useChipExpansion(defaultExpanded);
   const toolName = getToolName(part);
   const { command, server } = describeMcp({ toolName });
   const mcpInfo = server && command ? { command, server } : null;
@@ -46,12 +46,6 @@ export const McpToolChip = ({
   const hasRawOutput = part.output != null;
   const approvalId = part.approval?.id;
   const canExpand = hasError || hasRawOutput || isRecord(part.input);
-
-  useEffect(() => {
-    if (defaultExpanded) {
-      setExpanded(true);
-    }
-  }, [defaultExpanded]);
 
   return (
     <div className={expanded || isApprovalRequested ? "w-full" : undefined}>

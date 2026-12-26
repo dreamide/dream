@@ -1,6 +1,6 @@
 import { FolderIcon, SearchIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import {
   describeList,
   getToolCallSource,
@@ -17,6 +17,7 @@ import {
   isString,
   JsonBlock,
 } from "../shared";
+import { useChipExpansion } from "./use-chip-expansion";
 
 export const ListFilesChip = ({
   defaultExpanded = false,
@@ -29,7 +30,7 @@ export const ListFilesChip = ({
 }) => {
   const assistantT = useTranslations("assistant");
   const commonT = useTranslations("common");
-  const [expanded, setExpanded] = useState(defaultExpanded);
+  const [expanded, setExpanded] = useChipExpansion(defaultExpanded);
   const output = part.output;
   const isRunning =
     part.state === "input-available" || part.state === "input-streaming";
@@ -60,12 +61,6 @@ export const ListFilesChip = ({
   const displayLabel =
     label === filesLabel && isRunning ? assistantT("listing") : label;
   const Icon = pattern ? SearchIcon : FolderIcon;
-
-  useEffect(() => {
-    if (defaultExpanded) {
-      setExpanded(true);
-    }
-  }, [defaultExpanded]);
 
   const sortedChildren = useMemo(() => {
     if (!root) return [];

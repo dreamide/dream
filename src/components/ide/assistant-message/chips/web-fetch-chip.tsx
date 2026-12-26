@@ -1,6 +1,6 @@
 import { GlobeIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import { CodeBlock } from "@/components/ai-elements/code-block";
 import { MessageResponse } from "@/components/ai-elements/message";
 import type { ToolPart } from "@/components/ai-elements/tool";
@@ -21,6 +21,7 @@ import {
   type ToolApprovalHandler,
 } from "../shared";
 import { ToolOutputError, ToolOutputSection } from "../tool-output";
+import { useChipExpansion } from "./use-chip-expansion";
 
 const getDisplayUrl = (url: string | null) => {
   if (!url) {
@@ -58,7 +59,7 @@ export const WebFetchChip = ({
   part: ToolLikePart;
 }) => {
   const assistantT = useTranslations("assistant");
-  const [expanded, setExpanded] = useState(defaultExpanded);
+  const [expanded, setExpanded] = useChipExpansion(defaultExpanded);
   const state = (part.state ?? "input-streaming") as ToolPart["state"];
   const isRunning = state === "input-available" || state === "input-streaming";
   const hasError = isString(part.errorText) && part.errorText.length > 0;
@@ -79,12 +80,6 @@ export const WebFetchChip = ({
   const hasRawOutput = part.output != null;
   const approvalId = part.approval?.id;
   const canExpand = hasError || hasRawOutput || isRecord(part.input);
-
-  useEffect(() => {
-    if (defaultExpanded) {
-      setExpanded(true);
-    }
-  }, [defaultExpanded]);
 
   return (
     <div className={expanded || isApprovalRequested ? "w-full" : undefined}>

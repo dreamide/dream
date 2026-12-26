@@ -1,6 +1,6 @@
 import { TerminalIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import type { ToolPart } from "@/components/ai-elements/tool";
 import {
   describeCommand,
@@ -21,6 +21,7 @@ import {
   type ToolApprovalHandler,
 } from "../shared";
 import { ToolCodePanel } from "../tool-output";
+import { useChipExpansion } from "./use-chip-expansion";
 
 export const RunCommandChip = ({
   defaultExpanded = false,
@@ -32,7 +33,7 @@ export const RunCommandChip = ({
   part: ToolLikePart;
 }) => {
   const assistantT = useTranslations("assistant");
-  const [expanded, setExpanded] = useState(defaultExpanded);
+  const [expanded, setExpanded] = useChipExpansion(defaultExpanded);
   const output = part.output;
   const state = (part.state ?? "input-streaming") as ToolPart["state"];
   const isRunning = state === "input-available" || state === "input-streaming";
@@ -50,12 +51,6 @@ export const RunCommandChip = ({
   const canExpand =
     !isApprovalRequested &&
     (hasError || hasRawOutput || !!command || !!commandOutput);
-
-  useEffect(() => {
-    if (defaultExpanded) {
-      setExpanded(true);
-    }
-  }, [defaultExpanded]);
 
   const displayCommand = useMemo(() => {
     if (!command) {

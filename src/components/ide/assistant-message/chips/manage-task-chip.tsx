@@ -1,6 +1,5 @@
 import { ActivityIcon, CircleStopIcon, ListChecksIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useEffect, useState } from "react";
 import type { ToolPart } from "@/components/ai-elements/tool";
 import { cn } from "@/lib/utils";
 import {
@@ -17,6 +16,7 @@ import {
   isString,
 } from "../shared";
 import { ToolCodePanel } from "../tool-output";
+import { useChipExpansion } from "./use-chip-expansion";
 
 const ACTIONS = {
   kill: { Icon: CircleStopIcon, labelKey: "stopTask" },
@@ -38,7 +38,7 @@ export const ManageTaskChip = ({
   part: ToolLikePart;
 }) => {
   const assistantT = useTranslations("assistant");
-  const [expanded, setExpanded] = useState(defaultExpanded);
+  const [expanded, setExpanded] = useChipExpansion(defaultExpanded);
   const state = (part.state ?? "input-streaming") as ToolPart["state"];
   const isRunning = state === "input-available" || state === "input-streaming";
   const hasError = isString(part.errorText) && part.errorText.length > 0;
@@ -54,12 +54,6 @@ export const ManageTaskChip = ({
     ? (part.errorText ?? "")
     : (outputText ?? (part.output != null ? stringifyPart(part.output) : null));
   const canExpand = resultCode !== null && resultCode.length > 0;
-
-  useEffect(() => {
-    if (defaultExpanded) {
-      setExpanded(true);
-    }
-  }, [defaultExpanded]);
 
   return (
     <div className={expanded ? "w-full" : undefined}>
