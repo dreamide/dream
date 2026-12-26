@@ -182,7 +182,7 @@ export const createSettingsActions = (
     }));
 
   return {
-    ...createHostSettingsActions(set, get, { api }),
+    ...createHostSettingsActions(set, get, { api, connectionSignal }),
     setSettings: (updater) => {
       set((state) =>
         settleSettings(

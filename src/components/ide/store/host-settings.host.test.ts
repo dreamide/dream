@@ -295,6 +295,49 @@ const memoryHost = (initialized: boolean) => {
   };
 };
 
+test("a late home refresh reconciles other edits without undoing a completed save", async () => {
+  const host = memoryHost(true);
+  const desktop = client({ defaultModel: "old" });
+  await host.api.updateHostSettings({ settings: { defaultModel: "old" } });
+  const stale = await host.api.hostSettings();
+  const late = Promise.withResolvers<typeof stale>();
+  let reads = 0;
+  const stop = startHostSettingsSync(
+    desktop.store,
+    { capabilities: HOST_CAPABILITIES },
+    {
+      api: {
+        ...host.api,
+        hostSettings: () =>
+          ++reads === 2 ? late.promise : host.api.hostSettings(),
+      } as never,
+      delayMs: 0,
+      events: desktop.events,
+      offerOwn: false,
+    },
+  );
+  try {
+    await until(() => hostKeepsSettings(LOCAL_HOST_ID));
+    desktop.deliver({ kind: "hostSettings", origin: "other" });
+    desktop.store
+      .getState()
+      .setSettings((prev) => ({ ...prev, defaultModel: "new" }));
+    await until(() => host.writes.length === 2);
+    await host.api.updateHostSettings({
+      settings: { changeCheckpoints: false },
+    });
+    late.resolve(stale);
+    await until(() => reads === 3);
+    expect(desktop.store.getState().settings).toMatchObject({
+      defaultModel: "new",
+      changeCheckpoints: false,
+    });
+    expect(host.writes).toHaveLength(3);
+  } finally {
+    stop();
+  }
+});
+
 test("a change to settings alone does not send the MCP servers", async () => {
   const host = memoryHost(true);
   const desktop = client({ defaultModel: "gpt-5.5", mcpServers: [docs] });

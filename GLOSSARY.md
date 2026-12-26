@@ -177,6 +177,10 @@ servers belong to the executing host. Copying opens a disabled draft
 on the destination with blank secret values, no arguments and just the URL
 origin. Runs use the executing Host's definitions.
 
+The renderer retires outstanding remote settings reads and saves on disconnect.
+Confirmed remote defaults survive reconnect but expire when the connection
+is forgotten. Home settings reconcile an overlapping refresh after a save.
+
 ## Hub API
 
 The Operations a Host offers any client, and the only ones an app outside

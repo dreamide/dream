@@ -13,6 +13,10 @@ import {
   hostHasCapability,
   rememberHostCapabilities,
 } from "./host-capabilities";
+import {
+  createHostSettingsActions,
+  HOST_SETTINGS_CAPABILITY,
+} from "./host-settings-sync";
 import type { IdeState } from "./ide-store-types";
 import {
   BROWSER_TAB_KEYED_STATE,
@@ -202,6 +206,51 @@ test("removeRelayHost removes relay-only connections and clears capabilities, ba
   expect(hostHasCapability("m1", HUB_API_CAPABILITY)).toBe(false);
   expect(hostCatalog.baselines.hasBaseline("m1")).toBe(false);
   expect(persist).toHaveBeenCalled();
+});
+
+test("a late preference read cannot restore a forgotten Host's defaults", async () => {
+  const { edits, hostCatalog, store } = createTestHarness({
+    remoteSettings: {},
+  });
+  const add = () => {
+    edits.actions.upsertRelayHost(machine, "https://relay.example.com");
+    hostCatalog.lifecycle.resume("m1");
+    rememberHostCapabilities("m1", [HOST_SETTINGS_CAPABILITY]);
+  };
+  const response = {
+    initialized: true,
+    settings: { defaultPermissionMode: "full-access" },
+    mcpServers: [],
+  };
+  const late = Promise.withResolvers<typeof response>();
+  const settings = createHostSettingsActions(store.setState, store.getState, {
+    connectionSignal: hostCatalog.connectionSignal,
+    api: {
+      hostSettings: vi
+        .fn()
+        .mockResolvedValueOnce(response)
+        .mockReturnValueOnce(late.promise)
+        .mockRejectedValueOnce(new Error("offline")),
+      updateHostSettings: vi.fn(),
+    },
+  });
+  add();
+  await settings.refreshRemoteSettings("m1");
+  expect(
+    store.getState().remoteSettings.m1.overrides.defaultPermissionMode,
+  ).toBe("full-access");
+  const pending = settings.refreshRemoteSettings("m1");
+  await edits.actions.removeRelayHost("m1");
+  expect(store.getState().remoteSettings.m1).toBeUndefined();
+  await pending;
+  late.resolve(response);
+  await Promise.resolve();
+  expect(store.getState().remoteSettings.m1).toBeUndefined();
+  add();
+  await settings.refreshRemoteSettings("m1");
+  expect(
+    store.getState().remoteSettings.m1.overrides.defaultPermissionMode,
+  ).toBe("ask");
 });
 
 test("removeRelayHost removes only the relay route when an SSH route remains on the same connection", async () => {

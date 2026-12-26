@@ -72,9 +72,11 @@ describe("client-side Host settings", () => {
       }),
       updateHostSettings: vi.fn(),
     };
+    const { signal } = new AbortController();
     const actions = createHostSettingsActions(store.setState, store.getState, {
       api,
       hasCapability: () => true,
+      connectionSignal: () => signal,
     });
 
     await actions.refreshRemoteSettings("box");
@@ -86,6 +88,52 @@ describe("client-side Host settings", () => {
     expect(
       hostSettingsStatus(store.getState(), "box", () => true).error,
     ).toContain("network down");
+  });
+
+  test("reconnect retains confirmed defaults and does not wait for a retired save", async () => {
+    const store = createStore<IdeState>(
+      () =>
+        ({
+          hosts: { box: { loaded: true, state: "connected" } },
+          remoteSettings: {
+            box: {
+              overrides: { defaultPermissionMode: "ask" },
+              canInherit: true,
+            },
+          },
+          settings: DEFAULT_SETTINGS,
+        }) as unknown as IdeState,
+    );
+    let controller = new AbortController();
+    const late = Promise.withResolvers<HostSettingsResponse>();
+    const save = vi.fn(() => late.promise);
+    const read = vi.fn(async () =>
+      makeResponse({ settings: { defaultModel: "fresh" } }),
+    );
+    const actions = createHostSettingsActions(store.setState, store.getState, {
+      api: { hostSettings: read, updateHostSettings: save },
+      hasCapability: () => true,
+      connectionSignal: () => controller.signal,
+    });
+    const writing = actions.changeRemoteSettings("box", "inherit");
+    await actions.changeRemoteSettings("box", "inherit");
+    expect(save).toHaveBeenCalledTimes(1);
+    const waiting = actions.refreshRemoteSettings("box");
+    controller.abort();
+    expect(store.getState().remoteSettings.box).toMatchObject({
+      saving: false,
+      overrides: { defaultPermissionMode: "ask" },
+    });
+    controller = new AbortController();
+    await actions.refreshRemoteSettings("box");
+    await Promise.all([writing, waiting]);
+    late.reject(new Error("retired"));
+    await Promise.resolve();
+    expect(store.getState().remoteSettings.box.overrides.defaultModel).toBe(
+      "fresh",
+    );
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(read).toHaveBeenCalledTimes(1);
   });
 
   test("changeRemoteSettings seeds legacy hosts on first write and supports inherit on capable hosts", async () => {
@@ -115,12 +163,14 @@ describe("client-side Host settings", () => {
         settings: body.inherit ? {} : { defaultPermissionMode: "ask" },
       }),
     );
+    const { signal } = new AbortController();
     const actions = createHostSettingsActions(store.setState, store.getState, {
       api: {
         hostSettings: vi.fn(async () => makeResponse()),
         updateHostSettings,
       },
       hasCapability: () => true,
+      connectionSignal: () => signal,
     });
 
     // Legacy first write sends full picked settings so unmentioned keys don't revert.

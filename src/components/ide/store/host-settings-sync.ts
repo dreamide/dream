@@ -266,10 +266,7 @@ export const mutateHostMcpServers = async (
 };
 
 export interface HostSettingsActions {
-  refreshRemoteSettings: (
-    hostId: string,
-    signal?: AbortSignal,
-  ) => Promise<void>;
+  refreshRemoteSettings: (hostId: string) => Promise<void>;
   changeRemoteSettings: (
     hostId: string,
     update: ((settings: AppSettings) => AppSettings) | "inherit",
@@ -281,50 +278,87 @@ export interface HostSettingsActions {
   ) => Promise<void>;
 }
 
+// A transport may ignore cancellation. Release catalog and settings callers
+// immediately and keep observing the original promise in case it rejects.
+async function untilAborted<T>(signal: AbortSignal, request: Promise<T>) {
+  const retired = Promise.withResolvers<never>();
+  const abort = () => retired.reject(signal.reason);
+  signal.addEventListener("abort", abort, { once: true });
+  if (signal.aborted) abort();
+  try {
+    return await Promise.race([request, retired.promise]);
+  } finally {
+    signal.removeEventListener("abort", abort);
+  }
+}
+
 export const createHostSettingsActions = (
   set: IdeStoreSet,
   get: IdeStoreGet,
   {
     api = apiClient,
     hasCapability = hostHasCapability,
+    connectionSignal,
   }: {
     api?: Pick<ApiClient, "hostSettings" | "updateHostSettings">;
     hasCapability?: (hostId: string, capability: string) => boolean;
-  } = {},
+    connectionSignal: (hostId: string) => AbortSignal;
+  },
 ): HostSettingsActions => {
-  const generations = new Map<string, number>();
-  const next = (id: string) => {
-    const generation = (generations.get(id) ?? 0) + 1;
-    generations.set(id, generation);
-    return generation;
+  // A connection owns both ordering and pending work. A replacement can
+  // read immediately even when a retired transport ignores cancellation.
+  const connections = new WeakMap<
+    AbortSignal,
+    {
+      generation: number;
+      write?: Promise<void>;
+    }
+  >();
+  const forConnection = (hostId: string) => {
+    const signal = connectionSignal(hostId);
+    if (signal.aborted) return;
+    let work = connections.get(signal);
+    if (!work) {
+      work = { generation: 0 };
+      connections.set(signal, work);
+      signal.addEventListener(
+        "abort",
+        () => {
+          const current = get().remoteSettings[hostId];
+          if (current?.saving) put(hostId, { ...current, saving: false });
+        },
+        { once: true },
+      );
+    }
+    return { signal, work };
   };
   const put = (id: string, value: RemoteSettings) =>
     set((state) => ({
       remoteSettings: { ...state.remoteSettings, [id]: value },
     }));
-  const writes = new Map<string, Promise<void>>();
 
-  const refreshRemoteSettings = async (
-    hostId: string,
-    signal?: AbortSignal,
-  ) => {
+  const refreshRemoteSettings = async (hostId: string) => {
     if (
       hostId === LOCAL_HOST_ID ||
       !hasCapability(hostId, HOST_SETTINGS_CAPABILITY)
     )
       return;
-    const writing = writes.get(hostId);
-    if (writing) await writing;
-    const generation = next(hostId);
+    const connection = forConnection(hostId);
+    if (!connection) return;
+    const { signal, work } = connection;
+    const generation = ++work.generation;
+    const current = () => !signal.aborted && generation === work.generation;
+    if (work.write) await work.write;
+    if (!current()) return;
     try {
-      const result = await api.hostSettings(
-        {},
-        { hostId, signal: combineSignal(signal) },
+      const deadline = combineSignal(signal);
+      const result = await untilAborted(
+        deadline,
+        api.hostSettings({}, { hostId, signal: deadline }),
       );
-      if (!signal?.aborted && generation === generations.get(hostId))
-        put(hostId, remotePreferences(result));
+      if (current()) put(hostId, remotePreferences(result));
     } catch (error) {
-      if (!signal?.aborted && generation === generations.get(hostId))
+      if (current())
         put(hostId, {
           ...(get().remoteSettings[hostId] ?? {
             // A failed initial read must not grant the home's permissions.
@@ -352,14 +386,18 @@ export const createHostSettingsActions = (
       const previous = pickHostSettings(before);
       const changes = inherit ? {} : diffHostSettings(before, update(before));
       if (!inherit && !Object.keys(changes).length) return;
-      next(hostId);
+      const connection = forConnection(hostId);
+      if (!connection) return;
+      const { signal, work } = connection;
+      work.generation++;
       put(hostId, { ...current, error: undefined, saving: true });
       // Legacy hosts return a full snapshot after their first write. Seed
       // their other preferences too so they do not revert to built-in defaults.
       const firstLegacyWrite =
         !current.canInherit && !Object.keys(current.overrides).length;
-      const write = api
-        .updateHostSettings(
+      const write = untilAborted(
+        signal,
+        api.updateHostSettings(
           {
             origin: CLIENT_ID,
             ...(inherit
@@ -370,14 +408,22 @@ export const createHostSettingsActions = (
                     : changes,
                 }),
           },
-          { hostId },
-        )
+          { hostId, signal },
+        ),
+      )
         .then(
-          (result) => put(hostId, remotePreferences(result)),
-          (error: unknown) => put(hostId, { ...current, error: String(error) }),
+          (result) => {
+            if (!signal.aborted) put(hostId, remotePreferences(result));
+          },
+          (error: unknown) => {
+            if (!signal.aborted)
+              put(hostId, { ...current, error: String(error) });
+          },
         )
-        .finally(() => writes.delete(hostId));
-      writes.set(hostId, write);
+        .finally(() => {
+          if (work.write === write) work.write = undefined;
+        });
+      work.write = write;
       await write;
     };
 
@@ -440,6 +486,7 @@ export const startHostSettingsSync = (
   let writing = 0;
   let readAgain = false;
   let reads = 0;
+  let edits = 0;
   // The settings last seen: the store changes for much else.
   let seen = store.getState().settings;
 
@@ -482,11 +529,16 @@ export const startHostSettingsSync = (
       return;
     }
     const read = ++reads;
+    const atEdit = edits;
     try {
       const response = await api.hostSettings({});
       // A newer read, or a change made meanwhile, wins.
-      if (read !== reads || pending || writing > 0) {
+      if (stopped || read !== reads) return;
+      if (atEdit !== edits || pending || writing > 0) {
+        // The save may already have finished. Fetch the merged Host result
+        // so another client's independent changes still arrive.
         readAgain = true;
+        settle();
         return;
       }
       apply(response);
@@ -551,6 +603,7 @@ export const startHostSettingsSync = (
     if (known === null) return;
     const now = knownOf(state.settings);
     if (JSON.stringify(now) === JSON.stringify(known)) return;
+    edits++;
     if (pending) clearTimeout(pending);
     pending = setTimeout(push, delayMs);
   });

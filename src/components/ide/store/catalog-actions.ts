@@ -261,7 +261,7 @@ export const createCatalogActions = (
     signal.throwIfAborted();
     accept(hostId, catalog);
     if (hostId !== LOCAL_HOST_ID) {
-      await get().refreshRemoteSettings?.(hostId, signal);
+      await get().refreshRemoteSettings?.(hostId);
       signal.throwIfAborted();
     }
     apply(catalog);
@@ -500,6 +500,12 @@ export const createCatalogActions = (
     suspended.delete(hostId);
     readiness(hostId, false);
     baselines.forget(hostId);
+    // Ordinary disconnects retain confirmed preferences. Forgetting the
+    // connection must also forget them, even if its id will be reused.
+    if (get().remoteSettings?.[hostId]) {
+      const { [hostId]: _removed, ...remoteSettings } = get().remoteSettings;
+      set({ remoteSettings });
+    }
     forgetCapabilities(hostId);
   };
 
