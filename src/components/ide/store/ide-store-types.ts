@@ -19,6 +19,7 @@ import type { ProviderModelState, SettingsSection } from "../ide-types";
 import type { BrowserActions, BrowserTabStatus } from "./browser-actions";
 import type { CatalogActions } from "./catalog-actions";
 import type { ChatActions } from "./chat-actions";
+import type { ChatNavigation } from "./chat-navigation";
 import type { GitWriteActions } from "./git-write-actions";
 import type { HostActions } from "./host-actions";
 import type { ProviderState, RemoteSettings } from "./host-preferences";
@@ -231,6 +232,7 @@ export interface IdeState
   extends IdeStateFields,
     IdeStoreActions,
     ProjectLifecycleActions,
+    ChatNavigation,
     WorktreeActions,
     StandaloneChatActions,
     GitWriteActions,

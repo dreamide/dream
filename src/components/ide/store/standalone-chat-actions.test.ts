@@ -8,9 +8,11 @@ import {
   fakeApiError,
 } from "@/lib/api-client-fake";
 import { createProjectConfig, DEFAULT_SETTINGS } from "@/lib/ide-defaults";
+import { chatTurnOutcomes } from "../chat-turn-outcome";
 import { shownStandaloneChatProject } from "../project-kind";
 import { createCatalogActions } from "./catalog-actions";
 import { createChatActions } from "./chat-actions";
+import { createChatNavigation } from "./chat-navigation";
 import { createHostReach } from "./host-reach";
 import type { IdeState } from "./ide-store-types";
 import {
@@ -85,8 +87,9 @@ const createTestStore = (
     home: () => ({ status: "ready", error: null }),
   });
   store.setState({
+    ...createChatNavigation(store, reach ? { reach } : hosts, terminals),
     ...createProjectLifecycleActions(store.setState, store.getState, {
-      hosts: reach ? { reach } : hosts,
+      hosts,
       persist,
       terminals,
     }),
@@ -299,6 +302,118 @@ test("showing a chat that is not standalone does nothing", async () => {
     await store.getState().revealChat(plainChat?.id as string, "standalone"),
     false,
   );
+});
+
+test("a newer pending selection wins even when both reach the same Host", async () => {
+  const earlier = Promise.withResolvers<boolean>();
+  const later = Promise.withResolvers<boolean>();
+  const waits = [earlier, later];
+  const { store } = createTestStore(
+    {},
+    () => waits.shift()?.promise ?? Promise.resolve(false),
+  );
+  const a = await created(store);
+  giveMessage(store, a.chatId as string);
+  const b = await created(store);
+  giveMessage(store, b.chatId as string);
+  await created(store);
+  store.setState({ stateHydrated: true });
+  const previous = useNavigationHistoryStore.getState().history;
+  const unread = chatTurnOutcomes.store.getState().unread;
+  const stop = startNavigationHistoryTracking(store);
+  try {
+    const id = a.chatId as string;
+    chatTurnOutcomes.store.setState({ unread: { [id]: true } });
+    const first = store.getState().revealChat(id, "standalone");
+    const second = store
+      .getState()
+      .revealChat(b.chatId as string, "standalone");
+    later.resolve(true);
+    assert.equal(await second, true);
+    const after = useNavigationHistoryStore.getState().history;
+    earlier.resolve(true);
+    assert.equal(await first, false);
+    assert.equal(store.getState().activeProjectId, b.projectId);
+    assert.equal(chatTurnOutcomes.store.getState().unread[id], true);
+    assert.equal(useNavigationHistoryStore.getState().history, after);
+  } finally {
+    stop();
+    useNavigationHistoryStore.setState({ history: previous });
+    chatTurnOutcomes.store.setState({ unread });
+  }
+});
+
+test("reselecting the visible Chat retires a pending visit without waiting", async () => {
+  const ready = Promise.withResolvers<boolean>();
+  const { store } = createTestStore({}, () => ready.promise);
+  const a = await created(store);
+  giveMessage(store, a.chatId as string);
+  const b = await created(store);
+  const pending = store.getState().revealChat(a.chatId as string, "standalone");
+  assert.equal(
+    await store.getState().revealChat(b.chatId as string, "standalone"),
+    true,
+  );
+  assert.equal(await pending, false);
+  ready.resolve(true);
+  assert.equal(store.getState().activeProjectId, b.projectId);
+});
+
+test.each([
+  "standalone",
+  "search",
+] as const)("archiving during Host reach retires a %s visit before the Host answers", async (intent) => {
+  const ready = Promise.withResolvers<boolean>();
+  const { store } = createTestStore({}, () => ready.promise);
+  const target = await created(store);
+  const id = target.chatId as string;
+  giveMessage(store, id);
+  const current = await created(store);
+  const opening = store.getState().revealChat(id, intent);
+  store.getState().deleteChat(id);
+  assert.equal(await opening, false);
+  ready.resolve(true);
+  assert.equal(await store.getState().revealChat(id, "standalone"), false);
+  assert.equal(store.getState().activeProjectId, current.projectId);
+  assert.ok(store.getState().chats.find((chat) => chat.id === id)?.deletedAt);
+  assert.equal(await store.getState().revealChat(id, "search"), true);
+  assert.equal(store.getState().activeProjectId, target.projectId);
+});
+
+test("an invalid notification cannot supersede a valid sidebar visit", async () => {
+  const ready = Promise.withResolvers<boolean>();
+  const { store } = createTestStore({}, () => ready.promise);
+  const target = await created(store);
+  const id = target.chatId as string;
+  giveMessage(store, id);
+  await created(store);
+  const pending = store.getState().revealChat(id, "standalone");
+  assert.equal(await store.getState().revealChat(id, "open"), false);
+  ready.resolve(true);
+  assert.equal(await pending, true);
+  assert.equal(store.getState().activeProjectId, target.projectId);
+});
+
+test("direct navigation cancels an outstanding visit even when focus stays put", async () => {
+  const ready = Promise.withResolvers<boolean>();
+  const { store } = createTestStore({}, () => ready.promise);
+  const target = await created(store);
+  const id = target.chatId as string;
+  giveMessage(store, id);
+  const visible = await created(store);
+  const state = store.getState();
+  const first = state.revealChat(id, "standalone");
+  state.setActiveChatId(visible.projectId, visible.chatId);
+  assert.equal(await first, false);
+  const second = state.revealChat(id, "standalone");
+  state.setActiveProjectId(visible.projectId);
+  assert.equal(await second, false);
+  state.showCodeView();
+  const third = state.revealChat(id, "standalone");
+  state.showCodeView();
+  assert.equal(await third, false);
+  ready.resolve(true);
+  assert.notEqual(store.getState().activeProjectId, target.projectId);
 });
 
 test("a catalog purge during Host reach leaves the current selection intact", async () => {

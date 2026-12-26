@@ -185,7 +185,7 @@ export const focusChat = (
 export type ChatReveal = "search" | "standalone" | "open";
 
 /**
- * Search and the Chats view may restore a Chat. Notifications and history
+ * Only search may restore an archived Chat. Notifications and history
  * visit live Chats in open Projects.
  */
 export const chatDestination = (
@@ -194,7 +194,7 @@ export const chatDestination = (
   intent: ChatReveal,
 ) => {
   const chat = doc.chats.find((item) => item.id === chatId);
-  if (!chat || (intent === "open" && chat.deletedAt !== null)) return null;
+  if (!chat || (intent !== "search" && chat.deletedAt !== null)) return null;
   const open = doc.projects.find((item) => item.id === chat.projectId);
   const project =
     open ??

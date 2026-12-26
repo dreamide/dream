@@ -1,11 +1,9 @@
-import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import { LOCAL_HOST_ID } from "@/lib/host-routing";
 import type { ProjectConfig, ProjectWorktreeInfo } from "@/types/ide";
 import { chatTurnOutcomes } from "../chat-turn-outcome";
 import { createHostReach, type HostReach } from "./host-reach";
 import type { IdeStoreGet, IdeStoreSet } from "./ide-store-types";
 import { commitWorkspaceRemoval } from "./project-runtime-state";
-import { busyStandaloneProjectIds } from "./standalone-chat-actions";
 import {
   createTerminalSessionOwner,
   type TerminalSessionOwner,
@@ -23,10 +21,6 @@ export interface ProjectLifecycleActions {
   setActiveProjectId: (id: string | null) => void;
   /** Switches the Machine Switcher to `hostId` and restores its last project. */
   setActiveHostId: (hostId: string) => void;
-  revealChat: (
-    chatId: string,
-    intent: workspace.ChatReveal,
-  ) => Promise<boolean>;
   addProject: (
     path: string,
     options?: {
@@ -106,6 +100,7 @@ export const createProjectLifecycleActions = (
   },
 
   showCodeView: () => {
+    get().cancelChatVisit?.();
     const before = get().activeProjectId;
     set((state) => workspace.showCodeView(state));
     const { activeProjectId, chats } = get();
@@ -119,6 +114,7 @@ export const createProjectLifecycleActions = (
   },
 
   setActiveProjectId: (id: string | null) => {
+    get().cancelChatVisit?.();
     set((state) => workspace.activateProject(state, id));
     // Chats that finished while the user was elsewhere lose their mark
     // once their project is in front.
@@ -132,6 +128,7 @@ export const createProjectLifecycleActions = (
   },
 
   setActiveHostId: (hostId: string) => {
+    get().cancelChatVisit?.();
     const nextHostId = hostId || LOCAL_HOST_ID;
     set((state) => workspace.switchHost(state, nextHostId));
     if (nextHostId !== LOCAL_HOST_ID) {
@@ -143,38 +140,6 @@ export const createProjectLifecycleActions = (
         void get().connectHost(nextHostId);
       }
     }
-  },
-
-  revealChat: async (chatId, intent) => {
-    const before = workspace.chatDestination(get(), chatId, intent);
-    if (!before) return false;
-    const hostId = getProjectHostId(before.project);
-    if (intent !== "open" && (before.project.standalone || !before.open)) {
-      if (!(await hosts.reach(hostId))) return false;
-    }
-    const state = get();
-    const target = workspace.chatDestination(state, chatId, intent);
-    if (!target || getProjectHostId(target.project) !== hostId) return false;
-    const removal = workspace.revealChat(
-      state,
-      state.settings,
-      target,
-      busyStandaloneProjectIds(state),
-    );
-    void commitWorkspaceRemoval(set, terminals, removal);
-    if (
-      intent === "standalone" ||
-      (intent === "search" && target.project.standalone)
-    ) {
-      chatTurnOutcomes.seen([chatId]);
-    } else {
-      chatTurnOutcomes.seen(
-        removal.doc.chats
-          .filter((chat) => chat.projectId === target.project.id)
-          .map((chat) => chat.id),
-      );
-    }
-    return true;
   },
 
   addProject: (

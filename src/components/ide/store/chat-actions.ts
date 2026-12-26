@@ -231,6 +231,7 @@ export const createChatActions = (
   },
 
   setActiveChatId: (projectId: string, chatId: string | null) => {
+    if (projectId === get().activeProjectId) get().cancelChatVisit?.();
     set((state) =>
       workspace.focusChat(state, state.settings, projectId, chatId),
     );
@@ -291,6 +292,7 @@ export const createChatActions = (
 
   deleteChat: (chatId: string) => {
     const state = get();
+    state.cancelChatVisit?.(chatId);
     // The Chat turn outcome forgets its mark (chat-turn-outcome.ts).
     void commitWorkspaceRemoval(
       set,

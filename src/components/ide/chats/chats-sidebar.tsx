@@ -192,7 +192,6 @@ const ChatsSidebarImpl = ({
   const openProjects = useIdeStore((s) => s.projects);
   const closedProjects = useIdeStore((s) => s.closedProjects);
   const activeHostId = useIdeStore((s) => s.activeHostId);
-  const setActiveChatId = useIdeStore((s) => s.setActiveChatId);
   const revealChat = useIdeStore((s) => s.revealChat);
   const deleteChat = useIdeStore((s) => s.deleteChat);
   const toggleChatPinned = useIdeStore((s) => s.toggleChatPinned);
@@ -255,13 +254,9 @@ const ChatsSidebarImpl = ({
 
   const selectChat = useCallback(
     (chat: ChatConfig) => {
-      if (chat.projectId === project.id) {
-        setActiveChatId(project.id, chat.id);
-        return;
-      }
       void revealChat(chat.id, "standalone");
     },
-    [project.id, revealChat, setActiveChatId],
+    [revealChat],
   );
 
   const submitRename = useCallback(

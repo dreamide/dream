@@ -17,6 +17,7 @@ import { findProjectForPath, getChatsForProject } from "./ide-state";
 import { createBrowserActions } from "./store/browser-actions";
 import { createCatalogActions } from "./store/catalog-actions";
 import { createChatActions } from "./store/chat-actions";
+import { createChatNavigation } from "./store/chat-navigation";
 import { followConnections } from "./store/connection-follow";
 import { createGitWriteActions } from "./store/git-write-actions";
 import {
@@ -137,7 +138,7 @@ let activeHydration: Promise<void> | null = null;
 // Store
 // ---------------------------------------------------------------------------
 
-export const useIdeStore = create<IdeState>((set, get) => ({
+export const useIdeStore = create<IdeState>((set, get, store) => ({
   // ── Persisted state ─────────────────────────────────────────────────
   ...plainPersistedFieldsOf({}),
   projects: [],
@@ -244,6 +245,7 @@ export const useIdeStore = create<IdeState>((set, get) => ({
   },
 
   // ── Actions: projects and chats ─────────────────────────────────────
+  ...createChatNavigation(store, hostReach, terminalSessionOwner),
   ...createProjectLifecycleActions(set, get, {
     hosts: hostReach,
     confirmClose: (id) => fileEditorSessions.confirmClose(id),

@@ -443,6 +443,10 @@ any required Host reach. Search may reopen its Project and restore a deleted
 Chat. The Chats view may swap standalone Projects. Notifications and navigation
 history visit live Chats in open Projects. The Project and Chat become active
 in one published document, so the navigation history records one visit.
+Chat navigation (`store/chat-navigation.ts`) retires a pending visit when
+the user selects another destination, reselects the current one or archives
+the target. Host reach continues for other callers. Only search restores
+an archived Chat. The Chats view starts a new Chat only when none is listed.
 
 ## Provider session
 

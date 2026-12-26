@@ -102,7 +102,10 @@ export const ViewSwitcher = () => {
   ]);
 
   const show = (view: ShellView) => {
-    if (view === currentView) return;
+    if (view === currentView) {
+      useIdeStore.getState().cancelChatVisit();
+      return;
+    }
     if (view === "chats") {
       void openChatsView();
       return;

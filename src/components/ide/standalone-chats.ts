@@ -13,6 +13,7 @@ import {
   isStandaloneChatProject,
   shownStandaloneChatProject,
 } from "./project-kind";
+import type { IdeState } from "./store/ide-store-types";
 
 /** Every standalone project (optionally scoped to `hostId`), open or closed, by id. */
 export const standaloneProjectsById = (
@@ -69,25 +70,42 @@ export const useStartStandaloneChat = () => {
  * What switching to the Chats view shows: the shown standalone chat on the
  * active machine, else its most recent standalone chat, else a new one on it.
  */
+export const openChatsView = async (
+  state: Pick<
+    IdeState,
+    | "activeHostId"
+    | "activeProjectId"
+    | "projects"
+    | "closedProjects"
+    | "chats"
+    | "setActiveProjectId"
+    | "revealChat"
+  >,
+  startChat: (hostId: string) => Promise<boolean>,
+) => {
+  const hostId = state.activeHostId;
+  const open = shownStandaloneChatProject(
+    state.projects,
+    state.activeProjectId,
+    hostId,
+  );
+  if (open) {
+    state.setActiveProjectId(open.id);
+    return;
+  }
+  const [latest] = listStandaloneChats(
+    state.chats,
+    standaloneProjectsById(state.projects, state.closedProjects, hostId),
+  );
+  // A cancelled visit never asks for a new Chat. Only an empty list does.
+  if (latest) await state.revealChat(latest.id, "standalone");
+  else await startChat(hostId);
+};
+
 export const useOpenChatsView = () => {
   const startChat = useStartStandaloneChat();
-  return useCallback(async () => {
-    const state = useIdeStore.getState();
-    const hostId = state.activeHostId;
-    const open = shownStandaloneChatProject(
-      state.projects,
-      state.activeProjectId,
-      hostId,
-    );
-    if (open) {
-      state.setActiveProjectId(open.id);
-      return;
-    }
-    const [latest] = listStandaloneChats(
-      state.chats,
-      standaloneProjectsById(state.projects, state.closedProjects, hostId),
-    );
-    if (latest && (await state.revealChat(latest.id, "standalone"))) return;
-    await startChat(hostId);
-  }, [startChat]);
+  return useCallback(
+    () => openChatsView(useIdeStore.getState(), startChat),
+    [startChat],
+  );
 };

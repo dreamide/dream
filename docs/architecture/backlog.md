@@ -106,9 +106,6 @@ written. The originals are in git history:
   keeps it because it is not empty, and nothing lists it. The renderer stops a
   purged Project's terminals without waiting before the host removes the
   folder. (was SC-05, standalone-chats.md; CV-02, chats-view.md)
-- Selecting a chat on another Host in the Chats sidebar waits for that Host;
-  archiving the chat or selecting another meanwhile does not cancel the
-  selection (`revealChat`). (was CV-04, chats-view.md)
 - A browser client window narrower than about 1,100 px clips the chat in the
   Chats view when the right panel is open; the desktop window's minimum width
   is 1,180 px. (was CV-04, chats-view.md)
