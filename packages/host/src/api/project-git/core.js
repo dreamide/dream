@@ -854,10 +854,6 @@ const countUntrackedFileLines = async (projectPath, filePath) => {
   };
 };
 
-const parseNumstatValue = (value) => {
-  return value === "-" ? 0 : Number.parseInt(value, 10) || 0;
-};
-
 const getProjectGitChangeStats = async (
   projectPath,
   repoRoot,
@@ -875,6 +871,7 @@ const getProjectGitChangeStats = async (
     const diffResult = await runGitCommand(repoRoot, [
       "diff",
       "--numstat",
+      "-z",
       "--find-renames",
       "--no-ext-diff",
       "--submodule=diff",
@@ -883,18 +880,9 @@ const getProjectGitChangeStats = async (
       ...trackedPaths,
     ]);
 
-    for (const line of diffResult.stdout.split(/\r?\n/)) {
-      const trimmed = line.trim();
-      if (!trimmed) {
-        continue;
-      }
-
-      const [added = "0", removed = "0", ...pathParts] = trimmed.split("\t");
-      const repoRelativePath = pathParts.join("\t").trim();
-      if (!repoRelativePath) {
-        continue;
-      }
-
+    for (const [repoRelativePath, stats] of parseGitNumstatZ(
+      diffResult.stdout,
+    )) {
       const projectRelativePath = toProjectRelativeGitPath(
         projectRoot,
         repoRoot,
@@ -904,10 +892,7 @@ const getProjectGitChangeStats = async (
         continue;
       }
 
-      statsByPath.set(projectRelativePath, {
-        addedLines: parseNumstatValue(added),
-        removedLines: parseNumstatValue(removed),
-      });
+      statsByPath.set(projectRelativePath, stats);
     }
   }
 
@@ -1396,7 +1381,8 @@ export const parseGitNumstatZ = (output) => {
       continue;
     }
 
-    const [added = "0", removed = "0", inlinePath = ""] = token.split("\t");
+    const [added = "0", removed = "0", ...parts] = token.split("\t");
+    const inlinePath = parts.join("\t");
     const entry = {
       addedLines: parseNumstatCount(added),
       removedLines: parseNumstatCount(removed),

@@ -634,8 +634,8 @@ const parseNumstat = (output) => {
       index += 1;
       continue;
     }
-    const [added, deleted, inlinePath] = token.split("\t");
-    let filePath = inlinePath ?? "";
+    const [added, deleted, ...parts] = token.split("\t");
+    let filePath = parts.join("\t");
     if (!filePath) {
       filePath = tokens[index + 2] ?? "";
       index += 3;

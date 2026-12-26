@@ -346,3 +346,14 @@ test("branch headers give the branch, HEAD and the upstream counts", () => {
     null,
   );
 });
+
+test("line counts retain Git-quoted paths", async () => {
+  const { repo } = createClone();
+  git(repo, "config", "core.quotePath", "true");
+  write(repo, "你好.txt", "one\ntwo\n");
+  git(repo, "add", "-A");
+  assert.equal(
+    byPath(await listProjectGitChanges(repo))["你好.txt"].addedLines,
+    2,
+  );
+});
