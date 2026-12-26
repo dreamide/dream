@@ -3,22 +3,20 @@ import { useTranslations } from "next-intl";
 import { useMemo } from "react";
 import { CodeBlock } from "@/components/ai-elements/code-block";
 import { MessageResponse } from "@/components/ai-elements/message";
-import type { ToolPart } from "@/components/ai-elements/tool";
 import {
   describeWebFetch,
   getToolCallSource,
-  type ToolLikePart,
 } from "../../assistant-message-tools";
 import {
   ActionApproval,
+  type ApprovalChipProps,
   ApprovalStatusLabel,
   CHIP_SUBTEXT_CLASSES,
   ChipButton,
   ChipContent,
+  getToolChipState,
   isRecord,
-  isString,
   JsonBlock,
-  type ToolApprovalHandler,
 } from "../shared";
 import { ToolOutputError, ToolOutputSection } from "../tool-output";
 import { useChipExpansion } from "./use-chip-expansion";
@@ -53,17 +51,11 @@ export const WebFetchChip = ({
   defaultExpanded = false,
   onToolApproval,
   part,
-}: {
-  defaultExpanded?: boolean;
-  onToolApproval?: ToolApprovalHandler;
-  part: ToolLikePart;
-}) => {
+}: ApprovalChipProps) => {
   const assistantT = useTranslations("assistant");
   const [expanded, setExpanded] = useChipExpansion(defaultExpanded);
-  const state = (part.state ?? "input-streaming") as ToolPart["state"];
-  const isRunning = state === "input-available" || state === "input-streaming";
-  const hasError = isString(part.errorText) && part.errorText.length > 0;
-  const isApprovalRequested = state === "approval-requested";
+  const { state, isRunning, hasError, isApprovalRequested } =
+    getToolChipState(part);
   const {
     isWebSearch,
     prompt,
@@ -78,7 +70,6 @@ export const WebFetchChip = ({
     : assistantT("webFetch");
   const outputLength = formatTextLength(outputText);
   const hasRawOutput = part.output != null;
-  const approvalId = part.approval?.id;
   const canExpand = hasError || hasRawOutput || isRecord(part.input);
 
   return (
@@ -110,22 +101,20 @@ export const WebFetchChip = ({
         </ChipButton>
         <ApprovalStatusLabel approval={part.approval} state={state} />
       </div>
-      {approvalId && part.approval && onToolApproval ? (
-        <ActionApproval
-          approval={part.approval}
-          className="mt-2"
-          onToolApproval={onToolApproval}
-          state={state}
-        >
-          <span>
-            {assistantT("allowFetching")}{" "}
-            <code className="rounded bg-surface-50 dark:bg-surface-900 px-1 py-0.5 text-xs">
-              {displayUrl ?? url ?? assistantT("requestedUrl")}
-            </code>
-            ?
-          </span>
-        </ActionApproval>
-      ) : null}
+      <ActionApproval
+        approval={part.approval}
+        className="mt-2"
+        onToolApproval={onToolApproval}
+        state={state}
+      >
+        <span>
+          {assistantT("allowFetching")}{" "}
+          <code className="rounded bg-surface-50 dark:bg-surface-900 px-1 py-0.5 text-xs">
+            {displayUrl ?? url ?? assistantT("requestedUrl")}
+          </code>
+          ?
+        </span>
+      </ActionApproval>
       {expanded && canExpand ? (
         <ChipContent hasError={hasError} tone="indigo">
           {isRecord(part.input) ? (

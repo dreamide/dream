@@ -1,24 +1,22 @@
 import { TerminalIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useMemo } from "react";
-import type { ToolPart } from "@/components/ai-elements/tool";
 import {
   describeCommand,
   getToolCallSource,
-  type ToolLikePart,
 } from "../../assistant-message-tools";
 import {
   ActionApproval,
+  type ApprovalChipProps,
   ApprovalStatusLabel,
   CHIP_ERROR_SUBTEXT_CLASSES,
   CHIP_SUBTEXT_CLASSES,
   ChipButton,
   ChipContent,
   getCommandWithoutShellPrefix,
-  isString,
+  getToolChipState,
   JsonBlock,
   stripAnsiSequences,
-  type ToolApprovalHandler,
 } from "../shared";
 import { ToolCodePanel } from "../tool-output";
 import { useChipExpansion } from "./use-chip-expansion";
@@ -27,18 +25,12 @@ export const RunCommandChip = ({
   defaultExpanded = false,
   onToolApproval,
   part,
-}: {
-  defaultExpanded?: boolean;
-  onToolApproval?: ToolApprovalHandler;
-  part: ToolLikePart;
-}) => {
+}: ApprovalChipProps) => {
   const assistantT = useTranslations("assistant");
   const [expanded, setExpanded] = useChipExpansion(defaultExpanded);
   const output = part.output;
-  const state = (part.state ?? "input-streaming") as ToolPart["state"];
-  const isRunning = state === "input-available" || state === "input-streaming";
-  const hasError = isString(part.errorText) && part.errorText.length > 0;
-  const isApprovalRequested = state === "approval-requested";
+  const { state, isRunning, hasError, isApprovalRequested } =
+    getToolChipState(part);
   const { command, commandType, outputText, status } = describeCommand(
     getToolCallSource(part),
   );
@@ -47,7 +39,6 @@ export const RunCommandChip = ({
     [outputText],
   );
   const hasRawOutput = output != null;
-  const approvalId = part.approval?.id;
   const canExpand =
     !isApprovalRequested &&
     (hasError || hasRawOutput || !!command || !!commandOutput);
@@ -108,22 +99,20 @@ export const RunCommandChip = ({
         </ChipButton>
         <ApprovalStatusLabel approval={part.approval} state={state} />
       </div>
-      {approvalId && part.approval && onToolApproval ? (
-        <ActionApproval
-          approval={part.approval}
-          className="mt-2"
-          onToolApproval={onToolApproval}
-          state={state}
-        >
-          <span>
-            {assistantT("allowRunning")}{" "}
-            <code className="rounded bg-surface-50 dark:bg-surface-900 px-1 py-0.5 text-xs">
-              {displayLabel ?? command ?? assistantT("commandLowercase")}
-            </code>
-            ?
-          </span>
-        </ActionApproval>
-      ) : null}
+      <ActionApproval
+        approval={part.approval}
+        className="mt-2"
+        onToolApproval={onToolApproval}
+        state={state}
+      >
+        <span>
+          {assistantT("allowRunning")}{" "}
+          <code className="rounded bg-surface-50 dark:bg-surface-900 px-1 py-0.5 text-xs">
+            {displayLabel ?? command ?? assistantT("commandLowercase")}
+          </code>
+          ?
+        </span>
+      </ActionApproval>
       {expanded && canExpand ? (
         <ChipContent hasError={hasError} tone="lime">
           {hasError ? (

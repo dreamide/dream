@@ -9,7 +9,6 @@ import {
   CodeBlockHeader,
   CodeBlockTitle,
 } from "@/components/ai-elements/code-block";
-import type { ToolPart } from "@/components/ai-elements/tool";
 import { Button } from "@/components/ui/button";
 import { getApiErrorMessage } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
@@ -43,9 +42,9 @@ import {
   ChipButton,
   ChipContent,
   getDiffStats,
+  getToolChipState,
   getWriteFileStateLabel,
   inferLanguage,
-  isString,
   JsonBlock,
   normalizeEmbeddedLineNumbers,
   parseSingleDiff,
@@ -498,10 +497,8 @@ export const WriteFileChip = ({
   const uiT = useTranslations("ui");
   const [expanded, setExpanded] = useChipExpansion(defaultExpanded);
   const output = part.output;
-  const state = (part.state ?? "input-streaming") as ToolPart["state"];
-  const isRunning = state === "input-available" || state === "input-streaming";
-  const hasError = isString(part.errorText) && part.errorText.length > 0;
-  const isApprovalRequested = state === "approval-requested";
+  const { state, isRunning, hasError, isApprovalRequested } =
+    getToolChipState(part);
 
   const {
     changeStatus,
@@ -521,7 +518,6 @@ export const WriteFileChip = ({
   const filename = namedFile ?? "file";
   const headerFilePath = projectRelativeFilePath ?? filePath ?? filename;
   const hasOutput = output != null;
-  const approvalId = part.approval?.id;
   const previewLanguage = inferLanguage(filePath ?? filename);
   const normalizedContent =
     content !== null ? normalizeEmbeddedLineNumbers(content) : null;
@@ -683,22 +679,20 @@ export const WriteFileChip = ({
           <ApprovalStatusLabel approval={part.approval} state={state} />
         </div>
       </div>
-      {approvalId && part.approval && onToolApproval ? (
-        <ActionApproval
-          approval={part.approval}
-          className="mt-2"
-          onToolApproval={onToolApproval}
-          state={state}
-        >
-          <span>
-            {assistantT("allowWritingTo")}{" "}
-            <code className="rounded bg-surface-50 dark:bg-surface-900 px-1 py-0.5 text-xs">
-              {filePath ?? assistantT("file")}
-            </code>
-            ?
-          </span>
-        </ActionApproval>
-      ) : null}
+      <ActionApproval
+        approval={part.approval}
+        className="mt-2"
+        onToolApproval={onToolApproval}
+        state={state}
+      >
+        <span>
+          {assistantT("allowWritingTo")}{" "}
+          <code className="rounded bg-surface-50 dark:bg-surface-900 px-1 py-0.5 text-xs">
+            {filePath ?? assistantT("file")}
+          </code>
+          ?
+        </span>
+      </ActionApproval>
       {showFileDetails ? (
         <ChipContent hasError={hasError} tone="violet">
           {/* Error */}

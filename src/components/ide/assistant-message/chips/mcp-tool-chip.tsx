@@ -1,23 +1,19 @@
 import { NetworkIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { CodeBlock } from "@/components/ai-elements/code-block";
-import type { ToolPart } from "@/components/ai-elements/tool";
-import {
-  describeMcp,
-  getToolName,
-  type ToolLikePart,
-} from "../../assistant-message-tools";
+import { describeMcp, getToolName } from "../../assistant-message-tools";
 import {
   ActionApproval,
+  type ApprovalChipProps,
   ApprovalStatusLabel,
   CHIP_SUBTEXT_CLASSES,
   ChipButton,
   ChipContent,
   formatToolName,
+  getToolChipState,
   isRecord,
   isString,
   JsonBlock,
-  type ToolApprovalHandler,
 } from "../shared";
 import { ToolOutputError, ToolOutputSection } from "../tool-output";
 import { useChipExpansion } from "./use-chip-expansion";
@@ -26,11 +22,7 @@ export const McpToolChip = ({
   defaultExpanded = false,
   onToolApproval,
   part,
-}: {
-  defaultExpanded?: boolean;
-  onToolApproval?: ToolApprovalHandler;
-  part: ToolLikePart;
-}) => {
+}: ApprovalChipProps) => {
   const assistantT = useTranslations("assistant");
   const [expanded, setExpanded] = useChipExpansion(defaultExpanded);
   const toolName = getToolName(part);
@@ -39,12 +31,9 @@ export const McpToolChip = ({
   const label = mcpInfo
     ? `${mcpInfo.server} - ${mcpInfo.command}`
     : formatToolName(toolName);
-  const state = (part.state ?? "input-streaming") as ToolPart["state"];
-  const isRunning = state === "input-available" || state === "input-streaming";
-  const hasError = isString(part.errorText) && part.errorText.length > 0;
-  const isApprovalRequested = state === "approval-requested";
+  const { state, isRunning, hasError, isApprovalRequested } =
+    getToolChipState(part);
   const hasRawOutput = part.output != null;
-  const approvalId = part.approval?.id;
   const canExpand = hasError || hasRawOutput || isRecord(part.input);
 
   return (
@@ -75,16 +64,14 @@ export const McpToolChip = ({
         </ChipButton>
         <ApprovalStatusLabel approval={part.approval} state={state} />
       </div>
-      {approvalId && part.approval && onToolApproval ? (
-        <ActionApproval
-          approval={part.approval}
-          className="mt-2"
-          onToolApproval={onToolApproval}
-          state={state}
-        >
-          <span>{assistantT("allowTool", { tool: label })}</span>
-        </ActionApproval>
-      ) : null}
+      <ActionApproval
+        approval={part.approval}
+        className="mt-2"
+        onToolApproval={onToolApproval}
+        state={state}
+      >
+        <span>{assistantT("allowTool", { tool: label })}</span>
+      </ActionApproval>
       {expanded && canExpand ? (
         <ChipContent hasError={hasError} tone="teal">
           {isRecord(part.input) ? (

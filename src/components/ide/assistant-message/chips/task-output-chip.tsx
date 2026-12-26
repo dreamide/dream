@@ -1,12 +1,10 @@
 import { WrenchIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import type { BundledLanguage } from "shiki";
-import type { ToolPart } from "@/components/ai-elements/tool";
 import { cn } from "@/lib/utils";
 import {
   describeTaskOutput,
   getToolCallSource,
-  type ToolLikePart,
 } from "../../assistant-message-tools";
 import { stringifyPart } from "../../ide-state";
 import {
@@ -14,8 +12,9 @@ import {
   CHIP_SUBTEXT_CLASSES,
   ChipButton,
   ChipContent,
+  getToolChipState,
   isRecord,
-  isString,
+  type ToolChipProps,
 } from "../shared";
 import { ToolCodePanel } from "../tool-output";
 import { useChipExpansion } from "./use-chip-expansion";
@@ -23,15 +22,10 @@ import { useChipExpansion } from "./use-chip-expansion";
 export const TaskOutputChip = ({
   defaultExpanded = false,
   part,
-}: {
-  defaultExpanded?: boolean;
-  part: ToolLikePart;
-}) => {
+}: ToolChipProps) => {
   const assistantT = useTranslations("assistant");
   const [expanded, setExpanded] = useChipExpansion(defaultExpanded);
-  const state = (part.state ?? "input-streaming") as ToolPart["state"];
-  const isRunning = state === "input-available" || state === "input-streaming";
-  const hasError = isString(part.errorText) && part.errorText.length > 0;
+  const { state, isRunning, hasError } = getToolChipState(part);
   const { outputText, taskId } = describeTaskOutput(getToolCallSource(part));
   const parametersCode = isRecord(part.input)
     ? JSON.stringify(part.input, null, 2)
