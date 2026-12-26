@@ -319,184 +319,222 @@ export const streamAcpResponse = ({
   const { provider, label } = adapter;
   const acpMcpServers = toAcpMcpServers(mcpServers);
 
-  return streamAgentTurn({
-    abortSignal,
-    label,
-    messages,
-    model,
-    modelSpeed,
-    projectPath,
-    provider,
-    responseMessageMetadata,
-    prepareAttachments: true,
-    execute: async (turn, life, preparedAttachments) => {
-      let connection = null;
-      let sessionId = null;
-      let loadingSession = false;
-      let loadedSession = false;
-      let sessionState;
-      let initializeResult = null;
-      let unregisterSession = null;
-      let resolveCancelGrace = null;
-      let cancelGraceTimer = null;
-      const approvalController = new AbortController();
+  const buildPromptBlocks = (
+    preparedAttachments,
+    loadedSession,
+    adapterContextWindow,
+  ) => {
+    const promptContextWindow =
+      adapterContextWindow ??
+      (model ? getModelContextWindow(model) : undefined);
 
-      const bridge = createAcpSessionBridge({
-        adapter,
-        approvalSignal: approvalController.signal,
-        isAborted: () => life.aborted || approvalController.signal.aborted,
-        isActiveSession: (params) =>
-          !loadingSession && params?.sessionId === sessionId,
-        permissionMode,
-        projectPath,
-        turn,
-      });
+    const promptForm = adapter.promptForm ?? {
+      label,
+      runtimeDescription: `You are ${label} running inside the Dream desktop IDE with native project tools.`,
+      systemPrompt:
+        "Complete the user's request using the active project when relevant.",
+    };
 
-      const handleRequest = (method, params) => {
-        if (method === "session/request_permission") {
-          return bridge.handlePermissionRequest(params);
-        }
-        return (
-          adapter.onRequest?.({
-            method,
-            params,
-            sessionId,
-            signal: approvalController.signal,
-            turn,
-          }) ??
-          Promise.reject(
-            new Error(`Unsupported ${label} ACP request: ${method}`),
-          )
-        );
-      };
+    const prompt = agentCommand
+      ? formatAgentCommand(agentCommand)
+      : buildTurnPrompt({
+          currentTurnAttachments: preparedAttachments?.promptText ?? null,
+          form: {
+            ...promptForm,
+            bound: boundForContextWindow(promptContextWindow, promptForm.bound),
+          },
+          messages,
+          projectPath,
+          projectReferencesPrompt,
+          resumed: loadedSession,
+          sessionHandoff,
+          skillSlashCommand,
+        });
 
-      const isPersistent = typeof adapter.acquireSession === "function";
+    return adapter.buildPromptBlocks
+      ? adapter.buildPromptBlocks({ messages, prompt })
+      : [{ text: prompt, type: "text" }];
+  };
 
-      life.defer(() => {
-        if (cancelGraceTimer !== null) {
-          clearTimeout(cancelGraceTimer);
-          cancelGraceTimer = null;
-        }
-        unregisterSession?.();
-        unregisterSession = null;
-        if (!isPersistent) connection?.close();
-        approvalController.abort();
-      });
+  // Keep the live connection and session id visible to cancellation even
+  // while the provider is still loading history or configuring the turn.
+  const execute = async (turn, life, preparedAttachments) => {
+    let connection = null;
+    let sessionId = null;
+    let loadingSession = false;
+    let loadedSession = false;
+    let sessionState;
+    let initializeResult = null;
+    let unregisterSession = null;
+    let resolveCancelGrace = null;
+    let cancelGraceTimer = null;
+    const approvalController = new AbortController();
 
-      life.onAbort(() => {
-        approvalController.abort();
-        if (!connection) return;
-        if (isPersistent) {
-          if (sessionId && !connection.isClosed?.()) {
-            connection.notify("session/cancel", { sessionId });
-          }
-          if (cancelGraceTimer === null) {
-            cancelGraceTimer = setTimeout(() => {
-              cancelGraceTimer = null;
-              resolveCancelGrace?.();
-            }, adapter.cancelGraceMs ?? 600);
-            cancelGraceTimer.unref?.();
-          }
-          return;
-        }
-        if (sessionId) {
+    const bridge = createAcpSessionBridge({
+      adapter,
+      approvalSignal: approvalController.signal,
+      isAborted: () => life.aborted || approvalController.signal.aborted,
+      isActiveSession: (params) =>
+        !loadingSession && params?.sessionId === sessionId,
+      permissionMode,
+      projectPath,
+      turn,
+    });
+
+    const handleRequest = (method, params) => {
+      if (method === "session/request_permission") {
+        return bridge.handlePermissionRequest(params);
+      }
+      return (
+        adapter.onRequest?.({
+          method,
+          params,
+          sessionId,
+          signal: approvalController.signal,
+          turn,
+        }) ??
+        Promise.reject(new Error(`Unsupported ${label} ACP request: ${method}`))
+      );
+    };
+
+    const isPersistent = typeof adapter.acquireSession === "function";
+
+    life.defer(() => {
+      if (cancelGraceTimer !== null) {
+        clearTimeout(cancelGraceTimer);
+        cancelGraceTimer = null;
+      }
+      unregisterSession?.();
+      unregisterSession = null;
+      if (!isPersistent) connection?.close();
+      approvalController.abort();
+    });
+
+    life.onAbort(() => {
+      approvalController.abort();
+      if (!connection) return;
+      if (isPersistent) {
+        if (sessionId && !connection.isClosed?.()) {
           connection.notify("session/cancel", { sessionId });
-          setTimeout(() => connection?.close(), 250);
-          return;
         }
-        connection.close();
-      });
+        if (cancelGraceTimer === null) {
+          cancelGraceTimer = setTimeout(() => {
+            cancelGraceTimer = null;
+            resolveCancelGrace?.();
+          }, adapter.cancelGraceMs ?? 600);
+          cancelGraceTimer.unref?.();
+        }
+        return;
+      }
+      if (sessionId) {
+        connection.notify("session/cancel", { sessionId });
+        setTimeout(() => connection?.close(), 250);
+        return;
+      }
+      connection.close();
+    });
 
+    if (life.aborted) return;
+
+    let freshReason = null;
+    const acquirePersistentSession = async () => {
+      const acquired = await adapter.acquireSession({
+        acpMcpServers,
+        life,
+        model,
+        permissionMode,
+        preparedAttachments,
+        projectPath,
+        reasoningEffort,
+        resumeSessionId,
+      });
+      if (!acquired || life.aborted) return;
+      connection = acquired.connection;
+      sessionId = acquired.sessionId;
+      sessionState = acquired.sessionState;
+      loadedSession = acquired.resumed;
+      freshReason = acquired.freshReason;
+      initializeResult = acquired.initializeResult ?? null;
+      return true;
+    };
+
+    const loadSession = async () => {
+      if (!initializeResult?.agentCapabilities?.loadSession) {
+        freshReason = `${label} cannot load a saved session.`;
+        return;
+      }
+      sessionId = resumeSessionId;
+      loadingSession = true;
+      try {
+        sessionState = await connection.request(
+          "session/load",
+          { cwd: projectPath, mcpServers: acpMcpServers, sessionId },
+          60_000,
+        );
+        if (life.aborted) return;
+        loadedSession = true;
+      } catch (error) {
+        sessionId = null;
+        freshReason = `${label} could not load the saved session: ${
+          error instanceof Error ? error.message : String(error)
+        }`;
+      } finally {
+        loadingSession = false;
+      }
+    };
+
+    const spawnSession = async () => {
+      connection = await adapter.spawn({
+        cwd: projectPath,
+        model,
+        permissionMode,
+        reasoningEffort,
+      });
+      if (life.aborted) return;
+      connection.onNotification = (method, params) => {
+        if (method === "session/update") bridge.handleUpdate(params);
+      };
+      connection.onRequest = handleRequest;
+
+      initializeResult = await connection.request("initialize", {
+        clientCapabilities: {},
+        clientInfo: { name: "dream", version: "1" },
+        protocolVersion: 1,
+      });
+      if (life.aborted) return;
+      await adapter.authenticate(connection, initializeResult);
       if (life.aborted) return;
 
-      let freshReason = null;
-      if (isPersistent) {
-        const acquired = await adapter.acquireSession({
-          acpMcpServers,
-          life,
-          model,
-          permissionMode,
-          preparedAttachments,
-          projectPath,
-          reasoningEffort,
-          resumeSessionId,
-        });
-        if (!acquired || life.aborted) return;
-        connection = acquired.connection;
-        sessionId = acquired.sessionId;
-        sessionState = acquired.sessionState;
-        loadedSession = acquired.resumed;
-        freshReason = acquired.freshReason;
-        initializeResult = acquired.initializeResult ?? null;
-      } else {
-        connection = await adapter.spawn({
+      if (resumeSessionId) {
+        await loadSession();
+        if (life.aborted) return;
+      }
+
+      if (!sessionId) {
+        const session = await connection.request("session/new", {
           cwd: projectPath,
-          model,
-          permissionMode,
-          reasoningEffort,
+          mcpServers: acpMcpServers,
         });
         if (life.aborted) return;
-        connection.onNotification = (method, params) => {
-          if (method === "session/update") bridge.handleUpdate(params);
-        };
-        connection.onRequest = handleRequest;
-
-        initializeResult = await connection.request("initialize", {
-          clientCapabilities: {},
-          clientInfo: { name: "dream", version: "1" },
-          protocolVersion: 1,
-        });
-        if (life.aborted) return;
-        await adapter.authenticate(connection, initializeResult);
-        if (life.aborted) return;
-
-        if (
-          resumeSessionId &&
-          !initializeResult?.agentCapabilities?.loadSession
-        ) {
-          freshReason = `${label} cannot load a saved session.`;
-        } else if (resumeSessionId) {
-          sessionId = resumeSessionId;
-          loadingSession = true;
-          try {
-            sessionState = await connection.request(
-              "session/load",
-              { cwd: projectPath, mcpServers: acpMcpServers, sessionId },
-              60_000,
-            );
-            if (life.aborted) return;
-            loadedSession = true;
-          } catch (error) {
-            sessionId = null;
-            freshReason = `${label} could not load the saved session: ${
-              error instanceof Error ? error.message : String(error)
-            }`;
-          } finally {
-            loadingSession = false;
-          }
-        }
-
-        if (!sessionId) {
-          const session = await connection.request("session/new", {
-            cwd: projectPath,
-            mcpServers: acpMcpServers,
-          });
-          if (life.aborted) return;
-          sessionId = session?.sessionId;
-          sessionState = session;
-        }
-        if (!sessionId) {
-          throw new Error(`${label} did not return a session id.`);
-        }
+        sessionId = session?.sessionId;
+        sessionState = session;
+      }
+      if (!sessionId) {
+        throw new Error(`${label} did not return a session id.`);
       }
 
-      if (adapter.reportSessionBeforeConfigure) {
-        turn.session(sessionId, {
-          reason: freshReason,
-          resumed: loadedSession,
-        });
-      }
+      return true;
+    };
 
+    const reportSession = () => {
+      turn.session(sessionId, {
+        reason: freshReason,
+        resumed: loadedSession,
+      });
+    };
+
+    const configureSession = async () => {
+      if (adapter.reportSessionBeforeConfigure) reportSession();
       await adapter.configureSession?.(connection, {
         model,
         permissionMode,
@@ -506,58 +544,14 @@ export const streamAcpResponse = ({
       });
       if (life.aborted) return;
 
-      if (!adapter.reportSessionBeforeConfigure) {
-        turn.session(sessionId, {
-          reason: freshReason,
-          resumed: loadedSession,
-        });
-      }
-
+      if (!adapter.reportSessionBeforeConfigure) reportSession();
       const sessionError =
         agentCommand &&
         commandSessionError({ messages, resumed: loadedSession });
       if (sessionError) throw sessionError;
+    };
 
-      const adapterContextWindow = adapter.getContextWindow?.(
-        initializeResult,
-        model,
-      );
-      const promptContextWindow =
-        adapterContextWindow ??
-        (model ? getModelContextWindow(model) : undefined);
-
-      const promptForm = adapter.promptForm ?? {
-        label,
-        runtimeDescription: `You are ${label} running inside the Dream desktop IDE with native project tools.`,
-        systemPrompt:
-          "Complete the user's request using the active project when relevant.",
-      };
-
-      const prompt = agentCommand
-        ? formatAgentCommand(agentCommand)
-        : buildTurnPrompt({
-            currentTurnAttachments: preparedAttachments?.promptText ?? null,
-            form: {
-              ...promptForm,
-              bound: boundForContextWindow(
-                promptContextWindow,
-                promptForm.bound,
-              ),
-            },
-            messages,
-            projectPath,
-            projectReferencesPrompt,
-            resumed: loadedSession,
-            sessionHandoff,
-            skillSlashCommand,
-          });
-
-      const promptBlocks = adapter.buildPromptBlocks
-        ? adapter.buildPromptBlocks({ messages, prompt })
-        : [{ text: prompt, type: "text" }];
-
-      if (life.aborted) return;
-
+    const sendPrompt = (promptBlocks) => {
       if (isPersistent && typeof connection.registerSession === "function") {
         unregisterSession = connection.registerSession(sessionId, {
           onRequest: handleRequest,
@@ -573,23 +567,50 @@ export const streamAcpResponse = ({
         promptTimeout,
       );
 
-      let promptResult;
-      if (isPersistent) {
-        // Avoid unhandled rejection if cancel grace resolves before a late error.
-        promptPromise.catch(() => {});
-        const cancelGracePromise = new Promise((resolve) => {
-          resolveCancelGrace = () => resolve({ stopReason: "cancelled" });
-        });
-        promptResult = await Promise.race([promptPromise, cancelGracePromise]);
-      } else {
-        promptResult = await promptPromise;
-      }
+      if (!isPersistent) return promptPromise;
+      // Avoid unhandled rejection if cancel grace resolves before a late error.
+      promptPromise.catch(() => {});
+      const cancelGracePromise = new Promise((resolve) => {
+        resolveCancelGrace = () => resolve({ stopReason: "cancelled" });
+      });
+      return Promise.race([promptPromise, cancelGracePromise]);
+    };
 
-      const usage = adapter.getUsage?.(promptResult);
-      const resolvedWindow = bridge.getContextWindow() ?? adapterContextWindow;
-      if (usage || !isPersistent) {
-        turn.usage(usage, resolvedWindow);
-      }
-    },
+    const acquireSession = isPersistent
+      ? acquirePersistentSession
+      : spawnSession;
+    if (!(await acquireSession()) || life.aborted) return;
+    await configureSession();
+    if (life.aborted) return;
+    const adapterContextWindow = adapter.getContextWindow?.(
+      initializeResult,
+      model,
+    );
+
+    const promptBlocks = buildPromptBlocks(
+      preparedAttachments,
+      loadedSession,
+      adapterContextWindow,
+    );
+    if (life.aborted) return;
+    const promptResult = await sendPrompt(promptBlocks);
+    const usage = adapter.getUsage?.(promptResult);
+    const resolvedWindow = bridge.getContextWindow() ?? adapterContextWindow;
+    if (usage || !isPersistent) {
+      turn.usage(usage, resolvedWindow);
+    }
+  };
+
+  return streamAgentTurn({
+    abortSignal,
+    label,
+    messages,
+    model,
+    modelSpeed,
+    projectPath,
+    provider,
+    responseMessageMetadata,
+    prepareAttachments: true,
+    execute,
   });
 };

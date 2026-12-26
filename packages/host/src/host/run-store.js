@@ -187,27 +187,182 @@ export const readRunQueue = (db, chatId) => {
 const HOST_STOPPED =
   "Host stopped before completion. Review the transcript before retrying.";
 
+const recoverQueues = (db, now) => {
+  db.prepare(
+    `UPDATE chat_runs SET status = 'interrupted', error = ?, updated_at = ? WHERE status IN (${live})`,
+  ).run(HOST_STOPPED, now);
+  db.exec("UPDATE chat_queues SET paused = 1");
+  // Old clients embedded credentials in receipts. Never enable additional
+  // host tools on a recovered request that carried its own server list.
+  db.exec(`UPDATE chat_runs SET request = json_set(request, '$.mcpServers', json('[]'))
+      WHERE instr(request, '"mcpServers"') > 0 AND json_array_length(request, '$.mcpServers') > 0`);
+  return true;
+};
+
+const checkDuplicate = (existing, { chatId, id, request }) => {
+  const isTerminal =
+    existing.status === "completed" || existing.status === "cancelled";
+  const existingRequest = isTerminal
+    ? compactSettledRunRequest(existing.request)
+    : existing.request;
+  const incomingRequest = isTerminal
+    ? compactSettledRunRequest(request)
+    : request;
+  if (
+    existing.chatId !== chatId ||
+    JSON.stringify(existingRequest) !== JSON.stringify(incomingRequest)
+  ) {
+    throw new Error("Request ID already belongs to a different submission.");
+  }
+  return { id, duplicate: true };
+};
+
+const enqueueRun = (db, operation, now) => {
+  const { chatId, id, request } = operation;
+  if (request?.mcpServers?.length) {
+    throw new Error(
+      "Configure MCP servers on this host before submitting a run. Update the client to use host settings.",
+    );
+  }
+  const existing = row(
+    db.prepare("SELECT * FROM chat_runs WHERE id = ?").get(id),
+  );
+  if (existing) return checkDuplicate(existing, operation);
+  // Only a fresh submission resumes the queue. Commit that decision with
+  // the run, so a later Pause still holds when the receipt reaches its client.
+  db.prepare(
+    "INSERT INTO chat_queues (chat_id, paused) VALUES (?, 0) ON CONFLICT(chat_id) DO UPDATE SET paused = 0",
+  ).run(chatId);
+  const position = db
+    .prepare(
+      "SELECT COALESCE(MAX(position), 0) + 1 AS position FROM chat_runs WHERE chat_id = ?",
+    )
+    .get(chatId).position;
+  // A new message moves on from failed or interrupted runs: they are
+  // dismissed rather than left waiting for a retry nobody will press.
+  const dismissed = db
+    .prepare(
+      "UPDATE chat_runs SET status = 'cancelled', updated_at = ? WHERE chat_id = ? AND status IN ('failed', 'interrupted')",
+    )
+    .run(now, chatId);
+  if (dismissed.changes > 0) {
+    compactCancelledRunsForChat(db, chatId);
+  }
+  db.prepare(
+    "INSERT INTO chat_runs (id, chat_id, position, status, request, created_at, updated_at) VALUES (?, ?, ?, 'queued', ?, ?, ?)",
+  ).run(id, chatId, position, JSON.stringify(request), now, now);
+  return { id, duplicate: false };
+};
+
+const claimRun = (db, { chatId }, now) => {
+  const nextId = nextDispatchableRunId(db, chatId);
+  if (!nextId) return null;
+  return row(
+    db
+      .prepare(
+        "UPDATE chat_runs SET status = 'running', updated_at = ? WHERE id = ? RETURNING *",
+      )
+      .get(now, nextId),
+  );
+};
+
+const setQueuePaused = (db, { type, chatId }, now) => {
+  db.prepare(
+    "INSERT INTO chat_queues (chat_id, paused) VALUES (?, ?) ON CONFLICT(chat_id) DO UPDATE SET paused = excluded.paused",
+  ).run(chatId, Number(type !== "resume"));
+  if (type === "cancel-task") {
+    // The transaction is the cutoff for this child. A claim whose receipt
+    // is still in flight is already running here; its late status write
+    // can only change a live row and therefore cannot put it back in line.
+    const cancelled = db
+      .prepare(
+        `UPDATE chat_runs SET status = 'cancelled', updated_at = ?,
+           error = CASE WHEN status IN (${live}) THEN 'Stopped.' ELSE NULL END
+         WHERE chat_id = ? AND status IN ('queued', ${live})`,
+      )
+      .run(now, chatId);
+    if (cancelled.changes > 0) compactCancelledRunsForChat(db, chatId);
+  }
+  return true;
+};
+
+const cancelRun = (db, { chatId, id }, now) => {
+  // Queued work never starts; a failed or interrupted run is dismissed
+  // instead of retried. The live turn is ended with Stop, not here.
+  const cancelled = db
+    .prepare(
+      "UPDATE chat_runs SET status = 'cancelled', updated_at = ? WHERE chat_id = ? AND id = ? AND status IN ('queued', 'failed', 'interrupted')",
+    )
+    .run(now, chatId, id);
+  if (cancelled.changes > 0) {
+    compactSettledRunById(db, chatId, id);
+  }
+  return true;
+};
+
+const retryRun = (db, { chatId, id }, now) => {
+  // Explicit consent to another attempt; never an automatic crash replay.
+  db.prepare(
+    "UPDATE chat_runs SET status = 'queued', error = NULL, updated_at = ? WHERE chat_id = ? AND id = ? AND status IN ('failed', 'interrupted')",
+  ).run(now, chatId, id);
+  return true;
+};
+
+const updateRunStatus = (db, { chatId, id, status, error }, now) => {
+  if (
+    ![
+      "queued",
+      "running",
+      "waiting",
+      "completed",
+      "interrupted",
+      "failed",
+      "cancelled",
+    ].includes(status)
+  )
+    throw new Error("Invalid turn status.");
+  const updated = db
+    .prepare(
+      `UPDATE chat_runs SET status = ?, error = ?, updated_at = ? WHERE chat_id = ? AND id = ? AND status IN (${live})`,
+    )
+    .run(status, error ?? null, now, chatId, id);
+  if (
+    updated.changes > 0 &&
+    (status === "completed" || status === "cancelled")
+  ) {
+    compactSettledRunById(db, chatId, id);
+  }
+  if (updated.changes > 0 && (status === "failed" || status === "interrupted"))
+    db.prepare("UPDATE chat_queues SET paused = 1 WHERE chat_id = ?").run(
+      chatId,
+    );
+  return true;
+};
+
+const operations = {
+  enqueue: enqueueRun,
+  claim: claimRun,
+  pause: setQueuePaused,
+  resume: setQueuePaused,
+  "cancel-task": setQueuePaused,
+  cancel: cancelRun,
+  retry: retryRun,
+  status: updateRunStatus,
+  delegate: (db, { chatId, id, request }) =>
+    enqueueDelegatedTask(db, { chatId, id, request }, (operation) =>
+      mutateRunQueue(db, operation),
+    ),
+};
+
 /**
  * Applies one Chat run queue operation within the state writer's transaction.
  * @param {import("node:sqlite").DatabaseSync} db
  * @param {any} operation
  */
-export function mutateRunQueue(
-  db,
-  { type, chatId, id, request, status, error },
-) {
+export function mutateRunQueue(db, operation) {
+  const { type, chatId } = operation;
   const now = new Date().toISOString();
-  if (type === "recover") {
-    db.prepare(
-      `UPDATE chat_runs SET status = 'interrupted', error = ?, updated_at = ? WHERE status IN (${live})`,
-    ).run(HOST_STOPPED, now);
-    db.exec("UPDATE chat_queues SET paused = 1");
-    // Old clients embedded credentials in receipts. Never enable additional
-    // host tools on a recovered request that carried its own server list.
-    db.exec(`UPDATE chat_runs SET request = json_set(request, '$.mcpServers', json('[]'))
-      WHERE instr(request, '"mcpServers"') > 0 AND json_array_length(request, '$.mcpServers') > 0`);
-    return true;
-  }
+  if (type === "recover") return recoverQueues(db, now);
   const chat = db
     .prepare("SELECT id, deleted_at FROM chats WHERE id = ?")
     .get(chatId);
@@ -218,140 +373,10 @@ export function mutateRunQueue(
       throw new Error("Chat no longer exists.");
     if (!chat) return false;
   }
-  if (type === "delegate")
-    return enqueueDelegatedTask(db, { chatId, id, request }, (operation) =>
-      mutateRunQueue(db, operation),
-    );
-  if (type === "enqueue") {
-    if (request?.mcpServers?.length) {
-      throw new Error(
-        "Configure MCP servers on this host before submitting a run. Update the client to use host settings.",
-      );
-    }
-    const existing = row(
-      db.prepare("SELECT * FROM chat_runs WHERE id = ?").get(id),
-    );
-    if (existing) {
-      const isTerminal =
-        existing.status === "completed" || existing.status === "cancelled";
-      const existingRequest = isTerminal
-        ? compactSettledRunRequest(existing.request)
-        : existing.request;
-      const incomingRequest = isTerminal
-        ? compactSettledRunRequest(request)
-        : request;
-      if (
-        existing.chatId !== chatId ||
-        JSON.stringify(existingRequest) !== JSON.stringify(incomingRequest)
-      ) {
-        throw new Error(
-          "Request ID already belongs to a different submission.",
-        );
-      }
-      return { id, duplicate: true };
-    }
-    // Only a fresh submission resumes the queue. Commit that decision with
-    // the run, so a later Pause still holds when the receipt reaches its client.
-    db.prepare(
-      "INSERT INTO chat_queues (chat_id, paused) VALUES (?, 0) ON CONFLICT(chat_id) DO UPDATE SET paused = 0",
-    ).run(chatId);
-    const position = db
-      .prepare(
-        "SELECT COALESCE(MAX(position), 0) + 1 AS position FROM chat_runs WHERE chat_id = ?",
-      )
-      .get(chatId).position;
-    // A new message moves on from failed or interrupted runs: they are
-    // dismissed rather than left waiting for a retry nobody will press.
-    const dismissed = db
-      .prepare(
-        "UPDATE chat_runs SET status = 'cancelled', updated_at = ? WHERE chat_id = ? AND status IN ('failed', 'interrupted')",
-      )
-      .run(now, chatId);
-    if (dismissed.changes > 0) {
-      compactCancelledRunsForChat(db, chatId);
-    }
-    db.prepare(
-      "INSERT INTO chat_runs (id, chat_id, position, status, request, created_at, updated_at) VALUES (?, ?, ?, 'queued', ?, ?, ?)",
-    ).run(id, chatId, position, JSON.stringify(request), now, now);
-    return { id, duplicate: false };
-  }
-  if (type === "claim") {
-    const nextId = nextDispatchableRunId(db, chatId);
-    if (!nextId) return null;
-    return row(
-      db
-        .prepare(
-          "UPDATE chat_runs SET status = 'running', updated_at = ? WHERE id = ? RETURNING *",
-        )
-        .get(now, nextId),
-    );
-  }
-  if (type === "pause" || type === "resume" || type === "cancel-task") {
-    db.prepare(
-      "INSERT INTO chat_queues (chat_id, paused) VALUES (?, ?) ON CONFLICT(chat_id) DO UPDATE SET paused = excluded.paused",
-    ).run(chatId, Number(type !== "resume"));
-    if (type === "cancel-task") {
-      // The transaction is the cutoff for this child. A claim whose receipt
-      // is still in flight is already running here; its late status write
-      // can only change a live row and therefore cannot put it back in line.
-      const cancelled = db
-        .prepare(
-          `UPDATE chat_runs SET status = 'cancelled', updated_at = ?,
-           error = CASE WHEN status IN (${live}) THEN 'Stopped.' ELSE NULL END
-         WHERE chat_id = ? AND status IN ('queued', ${live})`,
-        )
-        .run(now, chatId);
-      if (cancelled.changes > 0) compactCancelledRunsForChat(db, chatId);
-    }
-  } else if (type === "cancel") {
-    // Queued work never starts; a failed or interrupted run is dismissed
-    // instead of retried. The live turn is ended with Stop, not here.
-    const cancelled = db
-      .prepare(
-        "UPDATE chat_runs SET status = 'cancelled', updated_at = ? WHERE chat_id = ? AND id = ? AND status IN ('queued', 'failed', 'interrupted')",
-      )
-      .run(now, chatId, id);
-    if (cancelled.changes > 0) {
-      compactSettledRunById(db, chatId, id);
-    }
-  } else if (type === "retry") {
-    // Explicit consent to another attempt; never an automatic crash replay.
-    db.prepare(
-      "UPDATE chat_runs SET status = 'queued', error = NULL, updated_at = ? WHERE chat_id = ? AND id = ? AND status IN ('failed', 'interrupted')",
-    ).run(now, chatId, id);
-  } else if (type === "status") {
-    if (
-      ![
-        "queued",
-        "running",
-        "waiting",
-        "completed",
-        "interrupted",
-        "failed",
-        "cancelled",
-      ].includes(status)
-    )
-      throw new Error("Invalid turn status.");
-    const updated = db
-      .prepare(
-        `UPDATE chat_runs SET status = ?, error = ?, updated_at = ? WHERE chat_id = ? AND id = ? AND status IN (${live})`,
-      )
-      .run(status, error ?? null, now, chatId, id);
-    if (
-      updated.changes > 0 &&
-      (status === "completed" || status === "cancelled")
-    ) {
-      compactSettledRunById(db, chatId, id);
-    }
-    if (
-      updated.changes > 0 &&
-      (status === "failed" || status === "interrupted")
-    )
-      db.prepare("UPDATE chat_queues SET paused = 1 WHERE chat_id = ?").run(
-        chatId,
-      );
-  } else throw new Error("Unknown queue operation.");
-  return true;
+
+  if (typeof type !== "string" || !Object.hasOwn(operations, type))
+    throw new Error("Unknown queue operation.");
+  return operations[type](db, operation, now);
 }
 
 /**
