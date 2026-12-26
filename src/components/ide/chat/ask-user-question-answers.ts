@@ -71,6 +71,46 @@ const getAskUserQuestionPayloadFromPart = (part: MessagePart) => {
   return getAskUserQuestionApprovalPayload(part.approval?.reason);
 };
 
+// Preserve object identity for unaffected messages and whole transcripts.
+const updateQuestions = (
+  messages: UIMessage[],
+  update: (part: ToolLikePart, id: string) => MessagePart,
+) => {
+  let changed = false;
+  const next = messages.map((message) => {
+    if (message.role !== "assistant") return message;
+    let edited = false;
+    const parts = message.parts.map((part) => {
+      if (!isAskUserQuestionPart(part)) return part;
+      const id = getAskUserQuestionApprovalId(part);
+      const result = id === null ? part : update(part, id);
+      if (result !== part) edited = true;
+      return result;
+    });
+    if (!edited) return message;
+    changed = true;
+    return { ...message, parts };
+  });
+  return changed ? next : messages;
+};
+
+const answeredQuestion = (
+  part: ToolLikePart,
+  id: string,
+  payload: { answers: Record<string, unknown> },
+  reason: { reason?: string },
+) =>
+  ({
+    ...part,
+    approval: { ...(part.approval ?? { id }), approved: true, ...reason },
+    input:
+      part.input && typeof part.input === "object" && !Array.isArray(part.input)
+        ? { ...part.input, ...payload }
+        : part.input,
+    output: payload,
+    state: "output-available",
+  }) as MessagePart;
+
 /**
  * Carries answers the user already gave (found in `sourceMessages`) over to
  * `messages`, so stream updates and persisted history merges do not reset an
@@ -103,60 +143,29 @@ export const preserveAskUserQuestionAnswers = (
     return messages;
   }
 
-  let changed = false;
-  const nextMessages = messages.map((message) => {
-    if (message.role !== "assistant") {
-      return message;
+  return updateQuestions(messages, (part, approvalId) => {
+    const payload = approvalId ? answersByApprovalId.get(approvalId) : null;
+    if (!approvalId || !payload) {
+      return part;
     }
 
-    let partsChanged = false;
-    const nextParts = message.parts.map((part) => {
-      if (!isAskUserQuestionPart(part)) {
-        return part;
-      }
+    const currentPayload = getAskUserQuestionPayloadFromPart(part);
+    if (
+      part.state === "output-available" &&
+      part.approval?.approved === true &&
+      currentPayload?.answers === payload.answers &&
+      (!payload.reason || part.approval.reason === payload.reason)
+    ) {
+      return part;
+    }
 
-      const approvalId = getAskUserQuestionApprovalId(part);
-      const payload = approvalId ? answersByApprovalId.get(approvalId) : null;
-      if (!approvalId || !payload) {
-        return part;
-      }
-
-      const currentPayload = getAskUserQuestionPayloadFromPart(part);
-      if (
-        part.state === "output-available" &&
-        part.approval?.approved === true &&
-        currentPayload?.answers === payload.answers &&
-        (!payload.reason || part.approval.reason === payload.reason)
-      ) {
-        return part;
-      }
-
-      const updatedInput =
-        part.input &&
-        typeof part.input === "object" &&
-        !Array.isArray(part.input)
-          ? { ...part.input, answers: payload.answers }
-          : part.input;
-
-      changed = true;
-      partsChanged = true;
-      return {
-        ...part,
-        approval: {
-          ...(part.approval ?? { id: approvalId }),
-          approved: true,
-          ...(payload.reason ? { reason: payload.reason } : {}),
-        },
-        input: updatedInput,
-        output: { answers: payload.answers },
-        state: "output-available",
-      } as MessagePart;
-    });
-
-    return partsChanged ? { ...message, parts: nextParts } : message;
+    return answeredQuestion(
+      part,
+      approvalId,
+      { answers: payload.answers },
+      payload.reason ? { reason: payload.reason } : {},
+    );
   });
-
-  return changed ? nextMessages : messages;
 };
 
 /** Returns the same reference when `response` answers no question. */
@@ -173,47 +182,9 @@ export const addAskUserQuestionAnswerToMessages = (
     return messages;
   }
 
-  let changed = false;
-  const nextMessages = messages.map((message) => {
-    if (message.role !== "assistant") {
-      return message;
-    }
-
-    let partsChanged = false;
-    const nextParts = message.parts.map((part) => {
-      if (!isAskUserQuestionPart(part)) {
-        return part;
-      }
-
-      const approvalId = getAskUserQuestionApprovalId(part);
-      if (approvalId !== response.id) {
-        return part;
-      }
-
-      changed = true;
-      partsChanged = true;
-      const updatedInput =
-        part.input &&
-        typeof part.input === "object" &&
-        !Array.isArray(part.input)
-          ? { ...part.input, ...approvalPayload }
-          : part.input;
-
-      return {
-        ...part,
-        approval: {
-          ...(part.approval ?? { id: response.id }),
-          approved: true,
-          reason: response.reason,
-        },
-        input: updatedInput,
-        output: approvalPayload,
-        state: "output-available",
-      } as MessagePart;
-    });
-
-    return partsChanged ? { ...message, parts: nextParts } : message;
-  });
-
-  return changed ? nextMessages : messages;
+  return updateQuestions(messages, (part, id) =>
+    id === response.id
+      ? answeredQuestion(part, id, approvalPayload, { reason: response.reason })
+      : part,
+  );
 };

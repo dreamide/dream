@@ -136,55 +136,35 @@ export const createPanelActions = (
     }
   };
 
+  const setProjectPanelSizes: PanelActions["setProjectPanelSizes"] = (
+    projectId,
+    updater,
+  ) => {
+    set((state) => {
+      const project = state.projects.find((item) => item.id === projectId);
+      if (!project) {
+        return state;
+      }
+      const panelSizes =
+        typeof updater === "function"
+          ? updater(project.ui.panelSizes)
+          : updater;
+
+      return {
+        projects: updateProjectUiInList(state.projects, projectId, (item) => ({
+          ...item.ui,
+          panelSizes,
+        })),
+      };
+    });
+  };
+
   return {
     setPanelSizes: (updater) => {
-      set((state) => {
-        const projectId = state.activeProjectId;
-        const project = state.projects.find((item) => item.id === projectId);
-        if (!projectId || !project) {
-          return state;
-        }
-        const panelSizes =
-          typeof updater === "function"
-            ? updater(project.ui.panelSizes)
-            : updater;
-
-        return {
-          projects: updateProjectUiInList(
-            state.projects,
-            projectId,
-            (item) => ({
-              ...item.ui,
-              panelSizes,
-            }),
-          ),
-        };
-      });
+      const projectId = get().activeProjectId;
+      if (projectId) setProjectPanelSizes(projectId, updater);
     },
-
-    setProjectPanelSizes: (projectId, updater) => {
-      set((state) => {
-        const project = state.projects.find((item) => item.id === projectId);
-        if (!project) {
-          return state;
-        }
-        const panelSizes =
-          typeof updater === "function"
-            ? updater(project.ui.panelSizes)
-            : updater;
-
-        return {
-          projects: updateProjectUiInList(
-            state.projects,
-            projectId,
-            (item) => ({
-              ...item.ui,
-              panelSizes,
-            }),
-          ),
-        };
-      });
-    },
+    setProjectPanelSizes,
 
     setProjectChatHistoryPanelOpen: (projectId, open) => {
       set((state) => ({

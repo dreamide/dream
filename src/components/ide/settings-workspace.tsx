@@ -89,6 +89,35 @@ const BASE_COLOR_SWATCHES: Record<BaseColor, string> = {
 };
 
 const getBaseColorSwatch = (color: BaseColor) => BASE_COLOR_SWATCHES[color];
+const ColorSwatch = ({
+  label,
+  selected,
+  background,
+  onSelect,
+}: {
+  label: string;
+  selected: boolean;
+  background: string;
+  onSelect: () => void;
+}) => (
+  <button
+    aria-label={label}
+    aria-pressed={selected}
+    className={cn(
+      "size-6 rounded-full border border-border shadow-xs outline-none transition-all hover:scale-105 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+      selected
+        ? "ring-2 ring-primary ring-offset-2 ring-offset-background"
+        : "ring-1 ring-transparent",
+    )}
+    onClick={onSelect}
+    style={{
+      background,
+    }}
+    title={label}
+    type="button"
+  />
+);
+
 const appVersion = packageJson.version;
 const getShellExecutableName = (value: string) => {
   const match = value.trim().match(/^(?:"([^"]+)"|'([^']+)'|(\S+))/);
@@ -536,29 +565,15 @@ export const SettingsWorkspace = () => {
                       label={themeT("baseColor")}
                     >
                       <div className="flex justify-end gap-2">
-                        {BASE_COLORS.map((color) => {
-                          const selected = baseColor === color;
-
-                          return (
-                            <button
-                              aria-label={getColorLabel(color)}
-                              aria-pressed={selected}
-                              className={cn(
-                                "size-6 rounded-full border border-border shadow-xs outline-none transition-all hover:scale-105 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
-                                selected
-                                  ? "ring-2 ring-primary ring-offset-2 ring-offset-background"
-                                  : "ring-1 ring-transparent",
-                              )}
-                              key={color}
-                              onClick={() => setBaseColor(color)}
-                              style={{
-                                background: getBaseColorSwatch(color),
-                              }}
-                              title={getColorLabel(color)}
-                              type="button"
-                            />
-                          );
-                        })}
+                        {BASE_COLORS.map((color) => (
+                          <ColorSwatch
+                            key={color}
+                            label={getColorLabel(color)}
+                            selected={baseColor === color}
+                            background={getBaseColorSwatch(color)}
+                            onSelect={() => setBaseColor(color)}
+                          />
+                        ))}
                       </div>
                     </SettingsControlRow>
 
@@ -567,29 +582,15 @@ export const SettingsWorkspace = () => {
                       label={themeT("accentColor")}
                     >
                       <div className="grid grid-cols-6 gap-2 @min-[22rem]:grid-cols-9">
-                        {ACCENT_COLORS.map((color) => {
-                          const selected = accentColor === color;
-
-                          return (
-                            <button
-                              aria-label={getColorLabel(color)}
-                              aria-pressed={selected}
-                              className={cn(
-                                "size-6 rounded-full border border-border shadow-xs outline-none transition-all hover:scale-105 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
-                                selected
-                                  ? "ring-2 ring-primary ring-offset-2 ring-offset-background"
-                                  : "ring-1 ring-transparent",
-                              )}
-                              key={color}
-                              onClick={() => setAccentColor(color)}
-                              style={{
-                                background: getAccentColorSwatch(color),
-                              }}
-                              title={getColorLabel(color)}
-                              type="button"
-                            />
-                          );
-                        })}
+                        {ACCENT_COLORS.map((color) => (
+                          <ColorSwatch
+                            key={color}
+                            label={getColorLabel(color)}
+                            selected={accentColor === color}
+                            background={getAccentColorSwatch(color)}
+                            onSelect={() => setAccentColor(color)}
+                          />
+                        ))}
                       </div>
                     </SettingsControlRow>
                   </SettingsGroup>

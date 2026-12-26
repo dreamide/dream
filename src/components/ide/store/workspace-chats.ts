@@ -25,6 +25,49 @@ import {
 // Chats
 // ---------------------------------------------------------------------------
 
+const appendDraft = (
+  doc: WorkspaceDocument,
+  settings: AppSettings,
+  project: ProjectConfig,
+  placement: "alone" | "beside",
+  title?: string,
+) => {
+  const projectId = project.id;
+  const chat = createDefaultChatConfig(
+    project,
+    defaultsFor(doc, settings, getProjectHostId(project)),
+    {
+      title,
+    },
+  );
+  return {
+    chatId: chat.id,
+    doc: settle(
+      {
+        ...doc,
+        activeProjectId: projectId,
+        chats: [...doc.chats, chat],
+        draftChatIdByProject: {
+          ...doc.draftChatIdByProject,
+          [projectId]: chat.id,
+        },
+        messagesByChatId: { ...doc.messagesByChatId, [chat.id]: [] },
+        projects: updateUi(doc.projects, projectId, (ui) =>
+          placement === "alone"
+            ? showOnly(ui, chat.id)
+            : {
+                ...ui,
+                activeChatId: chat.id,
+                multiChat: true,
+                openChatIds: [...ui.openChatIds, chat.id],
+              },
+        ),
+      },
+      settings,
+    ),
+  };
+};
+
 /**
  * Shows a fresh chat alone in the project. The project's draft (an empty
  * chat from an earlier `addChat`) is shown again instead of a new one being
@@ -64,33 +107,7 @@ export const addChat = (
     };
   }
 
-  const chat = createDefaultChatConfig(
-    project,
-    defaultsFor(doc, settings, getProjectHostId(project)),
-    {
-      title: options.title,
-    },
-  );
-  return {
-    chatId: chat.id,
-    doc: settle(
-      {
-        ...doc,
-        activeProjectId: projectId,
-        chats: [...doc.chats, chat],
-        closedProjects: doc.closedProjects,
-        draftChatIdByProject: {
-          ...doc.draftChatIdByProject,
-          [projectId]: chat.id,
-        },
-        messagesByChatId: { ...doc.messagesByChatId, [chat.id]: [] },
-        projects: updateUi(doc.projects, projectId, (ui) =>
-          showOnly(ui, chat.id),
-        ),
-      },
-      settings,
-    ),
-  };
+  return appendDraft(doc, settings, project, "alone", options.title);
 };
 
 /** Opens a fresh chat in a new column beside the project's open chats. */
@@ -104,33 +121,7 @@ export const addChatBeside = (
     return { chatId: null, doc };
   }
 
-  const chat = createDefaultChatConfig(
-    project,
-    defaultsFor(doc, settings, getProjectHostId(project)),
-  );
-  return {
-    chatId: chat.id,
-    doc: settle(
-      {
-        ...doc,
-        activeProjectId: projectId,
-        chats: [...doc.chats, chat],
-        closedProjects: doc.closedProjects,
-        draftChatIdByProject: {
-          ...doc.draftChatIdByProject,
-          [projectId]: chat.id,
-        },
-        messagesByChatId: { ...doc.messagesByChatId, [chat.id]: [] },
-        projects: updateUi(doc.projects, projectId, (ui) => ({
-          ...ui,
-          activeChatId: chat.id,
-          multiChat: true,
-          openChatIds: [...ui.openChatIds, chat.id],
-        })),
-      },
-      settings,
-    ),
-  };
+  return appendDraft(doc, settings, project, "beside");
 };
 
 /**
