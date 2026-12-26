@@ -16,7 +16,6 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { describeFetchError } from "@dream/protocol/fetch-error.js";
 import { quoteShellWord } from "./ssh-args.js";
 
 export const RUNTIME_RELEASES_URL =
@@ -196,6 +195,10 @@ export async function downloadRuntimeArchive({
     try {
       response = await fetchImpl(url);
     } catch (error) {
+      // Release CI imports buildInstallScript before installing workspace packages.
+      const { describeFetchError } = await import(
+        "@dream/protocol/fetch-error.js"
+      );
       throw new Error(
         `Could not download ${url}: ${describeFetchError(error)}.`,
         { cause: error },
