@@ -7,7 +7,7 @@ import {
   GitCommitHorizontal,
   Home,
 } from "lucide-react";
-import { useFormatter, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 import { Spinner } from "@/components/ui/spinner";
 import { apiClient, getApiErrorMessage } from "@/lib/api-client";
@@ -24,6 +24,7 @@ import {
   LargeDiffGuard,
 } from "../diff-viewer";
 import { MaterialFileIcon } from "../material-file-icon";
+import { GitCommitList } from "./commit-list";
 import { DialogMetricRow } from "./dialog-layout";
 import { InfoLine } from "./info-line";
 import { GitChangesDeltaSummary } from "./summary";
@@ -258,48 +259,6 @@ const CheckoutSummary = ({ compare }: Comparison) => {
   );
 };
 
-const AheadCommits = ({ compare }: Comparison) => {
-  const gitT = useTranslations("git");
-  const format = useFormatter();
-
-  if (!compare.commits.length) return null;
-  return (
-    <div className="overflow-hidden rounded-md border border-surface-200 bg-surface-50 dark:border-surface-800 dark:bg-surface-900">
-      <div className="max-h-[10rem] divide-y divide-surface-200 overflow-y-auto dark:divide-surface-800">
-        {compare.commits.map((commit) => (
-          <div
-            className="grid h-9 grid-cols-[auto_1fr_auto] items-center gap-3 px-3 text-sm"
-            key={commit.hash || commit.shortHash}
-          >
-            <span className="font-mono text-muted-foreground text-xs">
-              {commit.shortHash}
-            </span>
-            <span className="min-w-0 truncate text-foreground">
-              {commit.subject || gitT("noSubject")}
-            </span>
-            <span className="text-muted-foreground text-xs">
-              {Number.isNaN(new Date(commit.authorDate).getTime())
-                ? ""
-                : format.dateTime(new Date(commit.authorDate), {
-                    day: "numeric",
-                    month: "short",
-                  })}
-            </span>
-          </div>
-        ))}
-      </div>
-      {compare.truncated ? (
-        <div className="border-surface-200 border-t px-3 py-2 text-muted-foreground text-xs dark:border-surface-800">
-          {gitT("showingCommits", {
-            shown: compare.commits.length,
-            total: compare.totalCommits,
-          })}
-        </div>
-      ) : null}
-    </div>
-  );
-};
-
 export const WorktreeComparison = ({
   compare,
   baseRef,
@@ -312,7 +271,12 @@ export const WorktreeComparison = ({
 }) => (
   <>
     <CheckoutSummary compare={compare} />
-    <AheadCommits compare={compare} />
+    <GitCommitList
+      compact
+      commits={compare.commits}
+      totalCommits={compare.totalCommits}
+      truncated={compare.truncated}
+    />
     {compare.files.length > 0 ? (
       <div className="overflow-hidden rounded-md border border-surface-200 bg-surface-50 dark:border-surface-800 dark:bg-surface-900">
         <div className="max-h-[18rem] overflow-y-auto">
