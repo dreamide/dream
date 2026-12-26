@@ -16,7 +16,6 @@ import { projectResourceKey, useProjectResource } from "../project-resources";
 import { useShortcut } from "../shortcuts/shortcuts";
 import { useStartStandaloneChat } from "../standalone-chats";
 import {
-  BROWSER_PANEL_DEFAULT_WIDTH_PX,
   BROWSER_PANEL_MIN_WIDTH_PX,
   CHAT_HISTORY_PANEL_DEFAULT_WIDTH_PX,
   CHAT_PANEL_MIN_WIDTH_PX,
@@ -33,6 +32,7 @@ import { WorkspaceRightPanel } from "../workspace/right-panel";
 import { WorkspaceRightRail } from "../workspace/right-rail";
 import { WorkspaceSideNav } from "../workspace/side-nav";
 import { useMountedProjectChats } from "../workspace/use-mounted-chats";
+import { useWorkspaceWidth } from "../workspace/use-workspace-width";
 
 export interface CodeWorkspaceProps {
   active: boolean;
@@ -148,7 +148,8 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
   );
   const [rightPanelExpandedRequested, setRightPanelExpandedRequested] =
     useState(false);
-  const [workspaceWidth, setWorkspaceWidth] = useState(0);
+  const horizontalPanelsRef = useRef<HTMLDivElement>(null);
+  const workspaceWidth = useWorkspaceWidth(active, horizontalPanelsRef);
 
   const chatFolderHasFiles = useChatFolderHasFiles(
     project,
@@ -156,7 +157,6 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
   );
 
   // ── Derived values ──────────────────────────────────────────────────
-  const middleVisible = true;
   const mountedChats = useMountedProjectChats({
     activeChatId,
     chats,
@@ -228,22 +228,8 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
   }, [active, activeChatId, addChat, projectId]);
 
   // ── Refs ─────────────────────────────────────────────────────────────
-  const desiredRightWidthRef = useRef(BROWSER_PANEL_DEFAULT_WIDTH_PX);
-  const renderedRightWidthRef = useRef(BROWSER_PANEL_DEFAULT_WIDTH_PX);
-  const horizontalPanelsRef = useRef<HTMLDivElement | null>(null);
-  const chatAreaRef = useRef<HTMLDivElement | null>(null);
-  const rightPanelRef = useRef<HTMLDivElement | null>(null);
   const historyButtonRef = useRef<HTMLButtonElement | null>(null);
   const historyPanelRef = useRef<HTMLDivElement | null>(null);
-  const isDraggingRef = useRef(false);
-
-  if (!isDraggingRef.current) {
-    desiredRightWidthRef.current = projectPanelSizes.rightPanelWidth;
-  }
-
-  const markRightPanelDragging = useCallback(() => {
-    isDraggingRef.current = true;
-  }, []);
 
   useEffect(() => {
     if (!active || !historyOpen) {
@@ -281,77 +267,21 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
     }
   }, [active, historyOpen, projectId, setProjectChatHistoryPanelOpen]);
 
-  const getHorizontalChromeWidth = useCallback(() => {
-    const rightHandleWidth =
-      rightVisible && middleVisible && !panelExpanded
-        ? PANEL_RESIZE_HANDLE_SIZE_PX
-        : 0;
-    const rightPadding =
-      rightVisible && !panelExpanded ? PANEL_EDGE_PADDING_PX : 0;
-
-    return rightHandleWidth + rightPadding;
-  }, [panelExpanded, rightVisible]);
-
-  const getRightPanelMaxWidth = useCallback(() => {
-    if (!rightVisible || !middleVisible || panelExpanded) {
-      return Number.POSITIVE_INFINITY;
-    }
-
-    const containerWidth =
-      horizontalPanelsRef.current?.getBoundingClientRect().width ?? 0;
-    const availableWidth =
-      containerWidth -
-      leftChromeWidth -
+  // The chat keeps its minimum width. Expanding the panel covers the chat
+  // and left sidebar, but leaves the right rail available for switching views.
+  const rightPanelMaxWidth = Math.max(
+    BROWSER_PANEL_MIN_WIDTH_PX,
+    workspaceWidth -
       rightRailWidth -
-      getHorizontalChromeWidth() -
-      CHAT_PANEL_MIN_WIDTH_PX;
-
-    return Math.max(BROWSER_PANEL_MIN_WIDTH_PX, availableWidth);
-  }, [
-    getHorizontalChromeWidth,
-    leftChromeWidth,
-    panelExpanded,
-    rightRailWidth,
-    rightVisible,
-  ]);
-
-  const syncHorizontalPanelWidths = useCallback(() => {
-    if (!rightVisible || !middleVisible || panelExpanded) {
-      return;
-    }
-
-    const maxRightWidth = getRightPanelMaxWidth();
-    const desiredRightWidth = Math.max(
-      BROWSER_PANEL_MIN_WIDTH_PX,
-      desiredRightWidthRef.current,
-    );
-    const nextRightWidth = Math.min(maxRightWidth, desiredRightWidth);
-    renderedRightWidthRef.current = nextRightWidth;
-
-    const rightPanel = rightPanelRef.current;
-    if (rightPanel) {
-      rightPanel.style.width = `${nextRightWidth}px`;
-      rightPanel.style.maxWidth = `${maxRightWidth}px`;
-
-      const nextSlotWidth = nextRightWidth + PANEL_RESIZE_HANDLE_SIZE_PX;
-      const rightPanelTrack = rightPanel.closest("[data-sliding-panel-track]");
-      if (rightPanelTrack instanceof HTMLElement) {
-        rightPanelTrack.style.width = `${nextSlotWidth}px`;
-      }
-
-      const rightPanelSlot = rightPanel.closest("[data-sliding-panel-slot]");
-      if (rightPanelSlot instanceof HTMLElement) {
-        rightPanelSlot.style.width = `${nextSlotWidth}px`;
-      }
-    }
-  }, [panelExpanded, getRightPanelMaxWidth, rightVisible]);
-
+      (panelExpanded
+        ? 0
+        : leftChromeWidth +
+          PANEL_RESIZE_HANDLE_SIZE_PX +
+          PANEL_EDGE_PADDING_PX +
+          CHAT_PANEL_MIN_WIDTH_PX),
+  );
   const handleRightResizeEnd = useCallback(
     (width: number) => {
-      isDraggingRef.current = false;
-      desiredRightWidthRef.current = width;
-      renderedRightWidthRef.current = width;
-
       if (!active) {
         return;
       }
@@ -461,9 +391,7 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
   // shares with the chats: half beside one chat, one column's worth beside
   // several (the chat splitters equalize the same way).
   const handleEqualizeRightPanel = useCallback(() => {
-    const chatArea = chatAreaRef.current;
-    const rightPanel = rightPanelRef.current;
-    if (!rightVisible || panelExpanded || !chatArea || !rightPanel) {
+    if (!rightVisible || panelExpanded || !workspaceWidth) {
       return;
     }
 
@@ -472,25 +400,28 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
       1,
       openChatIds.filter((chatId) => mountedChatIds.has(chatId)).length,
     );
+    // The slot may still be animating from expanded mode.
     const sharedWidth =
-      chatArea.getBoundingClientRect().width +
-      rightPanel.getBoundingClientRect().width;
+      workspaceWidth -
+      leftChromeWidth -
+      rightRailWidth -
+      PANEL_RESIZE_HANDLE_SIZE_PX;
     const width = Math.max(
       BROWSER_PANEL_MIN_WIDTH_PX,
-      Math.min(getRightPanelMaxWidth(), sharedWidth / (chatCount + 1)),
+      Math.min(rightPanelMaxWidth, sharedWidth / (chatCount + 1)),
     );
 
-    desiredRightWidthRef.current = width;
-    syncHorizontalPanelWidths();
-    handleRightResizeEnd(renderedRightWidthRef.current);
+    handleRightResizeEnd(width);
   }, [
-    getRightPanelMaxWidth,
+    rightPanelMaxWidth,
+    workspaceWidth,
+    leftChromeWidth,
+    rightRailWidth,
     handleRightResizeEnd,
     mountedChats,
     openChatIds,
     panelExpanded,
     rightVisible,
-    syncHorizontalPanelWidths,
   ]);
 
   const handleCloseRightPanel = useCallback(() => {
@@ -591,8 +522,8 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
   );
 
   useEffect(() => {
-    rightPanelTransitionEnabledRef.current = true;
-  });
+    if (workspaceWidth > 0) rightPanelTransitionEnabledRef.current = true;
+  }, [workspaceWidth]);
 
   useEffect(() => {
     if (!rightVisible && rightPanelExpandedRequested) {
@@ -635,55 +566,6 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
     rightVisible,
   ]);
 
-  useEffect(() => {
-    if (!active) return;
-    let rafId: number | null = null;
-    const update = () => {
-      if (rafId !== null) cancelAnimationFrame(rafId);
-      rafId = requestAnimationFrame(() => {
-        rafId = null;
-        const nextWidth = host?.getBoundingClientRect().width ?? 0;
-        setWorkspaceWidth(nextWidth);
-        syncHorizontalPanelWidths();
-      });
-    };
-    const observer = new ResizeObserver(update);
-    const host = horizontalPanelsRef.current;
-    if (host) {
-      // ResizeObserver delivers the initial size before paint without forcing
-      // a synchronous layout reflow on every workspace activation.
-      observer.observe(host);
-    }
-
-    window.addEventListener("resize", update);
-    const frame = window.requestAnimationFrame(() => {
-      if (host) {
-        setWorkspaceWidth(host.getBoundingClientRect().width);
-      }
-      syncHorizontalPanelWidths();
-    });
-
-    return () => {
-      window.cancelAnimationFrame(frame);
-      if (rafId !== null) cancelAnimationFrame(rafId);
-      observer.disconnect();
-      window.removeEventListener("resize", update);
-    };
-  }, [active, syncHorizontalPanelWidths]);
-
-  const rightPanelMaxWidth = getRightPanelMaxWidth();
-  const boundedRightPanelMaxWidth = Number.isFinite(rightPanelMaxWidth)
-    ? rightPanelMaxWidth
-    : Number.MAX_SAFE_INTEGER;
-  // Expanded, the panel covers the chats and the left nav but stops at the
-  // right rail, so its buttons still switch views without collapsing it.
-  const rightPanelExpandedWidth = Math.max(
-    BROWSER_PANEL_MIN_WIDTH_PX,
-    workspaceWidth
-      ? workspaceWidth - rightRailWidth
-      : renderedRightWidthRef.current,
-  );
-
   return (
     <div
       className="relative flex h-full overflow-hidden"
@@ -719,11 +601,7 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
       {/* ─── MIDDLE: Chat ─── */}
       <div
         className="min-w-0 flex-1"
-        ref={chatAreaRef}
-        style={{
-          minWidth: middleVisible ? CHAT_PANEL_MIN_WIDTH_PX : 0,
-          display: middleVisible ? undefined : "none",
-        }}
+        style={{ minWidth: CHAT_PANEL_MIN_WIDTH_PX }}
       >
         <div className="flex h-full w-full flex-col rounded-lg">
           <WorkspaceChatStack
@@ -745,24 +623,18 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
       <WorkspaceRightPanel
         active={active}
         panelExpanded={panelExpanded}
-        handleVisible={middleVisible}
-        maxWidth={
-          panelExpanded ? rightPanelExpandedWidth : boundedRightPanelMaxWidth
-        }
+        maxWidth={rightPanelMaxWidth}
         onPanelExpandedChange={setRightPanelExpandedRequested}
         onCloseRightPanel={handleCloseRightPanel}
         onResizeEnd={handleRightResizeEnd}
-        onResizeStart={markRightPanelDragging}
         onHandleDoubleClick={handleEqualizeRightPanel}
         open={rightVisible}
         project={project}
-        rightPanelRef={rightPanelRef}
         rightPanelTransition={rightPanelTransition}
         rightPanelView={rightPanelView}
         width={
-          panelExpanded ? rightPanelExpandedWidth : desiredRightWidthRef.current
+          panelExpanded ? rightPanelMaxWidth : projectPanelSizes.rightPanelWidth
         }
-        widthRef={renderedRightWidthRef}
       />
 
       {showRightRail ? (

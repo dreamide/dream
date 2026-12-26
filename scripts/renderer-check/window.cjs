@@ -27,7 +27,7 @@ async function check() {
   await win.loadFile(page);
   await win.webContents.executeJavaScript("window.checkRenderer()");
   console.log(
-    "Worktree diffs, approvals, write previews, skill selection, element inspection, shell preferences and pull retries passed in both themes.",
+    "Worktree diffs, approvals, write previews, skill selection, element inspection, shell preferences, panel sizing and pull retries passed in both themes.",
   );
 }
 check()

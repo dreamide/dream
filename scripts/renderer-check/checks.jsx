@@ -7,7 +7,9 @@ import { GitFooterActions } from "@/components/ide/git-panel/footer-actions";
 import { useIdeStore } from "@/components/ide/ide-store";
 import { SettingsWorkspace } from "@/components/ide/settings-workspace";
 import { SkillsSettingsSection } from "@/components/ide/skills/skills-settings-section";
+import { CodeWorkspace } from "@/components/ide/workspaces/code-workspace";
 import { Dialog } from "@/components/ui/dialog";
+import { createProjectConfig } from "@/lib/ide-defaults";
 import { terminalClient } from "@/lib/terminal-client";
 import "@/app/globals.css";
 import { WriteFileChip } from "@/components/ide/assistant-message/chips/write-file-chip";
@@ -570,6 +572,135 @@ async function checkShellSetting() {
   }
 }
 
+async function checkPanel() {
+  const { projects, settings } = useIdeStore.getState();
+  const project = createProjectConfig("/fictional", settings);
+  project.ui = {
+    ...project.ui,
+    activeChatId: "unused",
+    rightPanelView: "stash",
+    rightPanelOpen: true,
+    panelSizes: { ...project.ui.panelSizes, rightPanelWidth: 400 },
+  };
+  const savedWidth = () =>
+    useIdeStore.getState().projects.find((p) => p.id === project.id).ui
+      .panelSizes.rightPanelWidth;
+  const mount = (active = true, containerWidth = 1400) =>
+    render(
+      <div style={{ width: containerWidth, height: 500 }}>
+        <CodeWorkspace active={active} project={project} />
+      </div>,
+    );
+  try {
+    useIdeStore.setState({ projects: [project] });
+    mount();
+    const slot = () =>
+      Array.from(document.querySelectorAll("[data-sliding-panel-slot]")).find(
+        (el) => el.getAttribute("aria-hidden") === "false",
+      );
+    const track = () => slot()?.querySelector("[data-sliding-panel-track]");
+    const width = () => track()?.getBoundingClientRect().width;
+    await waitFor(() => width() === 401, "Initial panel size");
+    const handle = track().querySelector("button");
+    handle.setPointerCapture = () => {};
+    const send = (type, clientX) =>
+      flushSync(() =>
+        handle.dispatchEvent(
+          new PointerEvent(type, { bubbles: true, pointerId: 1, clientX }),
+        ),
+      );
+    send("pointerdown", 600);
+    send("pointermove", 530);
+    await waitFor(() => width() === 471, "Drag did not resize panel");
+    window.dispatchEvent(new Event("resize"));
+    await new Promise((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(resolve)),
+    );
+    check(width() === 471, "Resize event reset the live drag");
+    send("lostpointercapture", 530);
+    await waitFor(
+      () => savedWidth() === 470,
+      "Lost capture did not finish the drag",
+    );
+    send("pointermove", 450);
+    await new Promise((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(resolve)),
+    );
+    check(width() === 471, "A released pointer resized the panel");
+    send("pointerup", 450);
+    check(savedWidth() === 470, "A released pointer changed the saved width");
+    mount(true, 900);
+    await waitFor(() => width() < 471, "Panel failed to fit a smaller window");
+    check(savedWidth() === 470, "Shrinking the window changed the preference");
+    send("pointerdown", 530);
+    send("pointerup", 530);
+    check(savedWidth() === 470, "A click saved the clamped panel width");
+    mount(false);
+    mount();
+    await waitFor(() => width() === 471, "Panel size lost on reactivation");
+    const expand = () =>
+      slot()?.querySelector(`button[aria-label="${messages.common.expand}"]`);
+    await waitFor(expand, "Missing expand control");
+    send("pointerdown", 530);
+    send("pointermove", 500);
+    await waitFor(() => width() === 501, "Missing drag before expand");
+    flushSync(() => expand().click());
+    check(
+      savedWidth() === 470 && width() === 1352,
+      "Expanding kept an unfinished drag",
+    );
+    await waitFor(
+      () =>
+        slot()?.querySelector(
+          `button[aria-label="${messages.common.collapse}"]`,
+        ),
+      "Missing collapse control",
+    );
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    await waitFor(() => width() === 471, "Collapse lost saved width");
+    track()
+      .querySelector("button")
+      .dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    await waitFor(
+      () =>
+        savedWidth() === (1400 - 48 - 48 - 1) / 2 &&
+        width() === savedWidth() + 1,
+      "Equalize did not save width",
+    );
+    flushSync(() =>
+      useIdeStore.getState().setProjectChatHistoryPanelOpen(project.id, true),
+    );
+    const history = document.querySelector("[data-sliding-panel-track].left-0");
+    const resize = history?.querySelector(
+      `button[aria-label="${messages.navigation.resizePanel}"]`,
+    );
+    check(resize, "Missing history resize button");
+    const initial = history.getBoundingClientRect().width;
+    resize.setPointerCapture = () => {};
+    for (const [type, clientX] of [
+      ["pointerdown", 100],
+      ["pointermove", 80],
+      ["pointerup", 80],
+    ]) {
+      resize.dispatchEvent(
+        new PointerEvent(type, { bubbles: true, pointerId: 2, clientX }),
+      );
+    }
+    await waitFor(
+      () => history.getBoundingClientRect().width === initial - 20,
+      "History width lost on a fast drag",
+    );
+    check(
+      useIdeStore.getState().projects.find((p) => p.id === project.id).ui
+        .panelSizes.chatHistoryPanelWidth ===
+        initial - 21,
+      "History should exclude the handle from saved width",
+    );
+  } finally {
+    render(null);
+    useIdeStore.setState({ projects });
+  }
+}
 window.checkRenderer = async () => {
   const originalApi = {
     gitWorktreeCompareDiff: apiClient.gitWorktreeCompareDiff,
@@ -589,6 +720,7 @@ window.checkRenderer = async () => {
       await checkSkills(theme);
       await checkPull(theme);
       await checkInspector();
+      await checkPanel();
       await checkShellSetting();
     } finally {
       render(null);

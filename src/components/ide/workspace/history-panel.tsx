@@ -1,4 +1,4 @@
-import { memo, type RefObject, useRef } from "react";
+import { memo, type RefObject } from "react";
 import type { ProjectConfig } from "@/types/ide";
 import { ProjectSidebar } from "../projects-panel";
 import {
@@ -28,8 +28,6 @@ const WorkspaceHistoryPanelImpl = ({
   onResizeEnd,
   project,
 }: WorkspaceHistoryPanelProps) => {
-  const widthRef = useRef(historyPanelWidth);
-
   return (
     <WorkspaceSlidingPanel
       className="z-30"
@@ -46,7 +44,6 @@ const WorkspaceHistoryPanelImpl = ({
       style={{ left: WORKSPACE_SIDE_NAV_WIDTH_PX }}
       transition={SLIDING_PANEL_TRANSITION}
       width={historyPanelWidth}
-      widthRef={widthRef}
     >
       {active ? (
         <ProjectSidebar

@@ -35,14 +35,15 @@ export const PanelResizeHandle = ({
   side: "left" | "right" | "top" | "bottom";
 }) => {
   const navigationT = useTranslations("navigation");
-  const draggingRef = useRef(false);
+  const pointer = useRef<number | null>(null);
   const lastXRef = useRef(0);
   const lastYRef = useRef(0);
 
   const handlePointerDown = useCallback(
     (e: React.PointerEvent) => {
+      if (pointer.current !== null) return;
       e.preventDefault();
-      draggingRef.current = true;
+      pointer.current = e.pointerId;
       lastXRef.current = e.clientX;
       lastYRef.current = e.clientY;
       onResizeStart?.();
@@ -55,7 +56,7 @@ export const PanelResizeHandle = ({
 
   const handlePointerMove = useCallback(
     (e: React.PointerEvent) => {
-      if (!draggingRef.current) return;
+      if (pointer.current !== e.pointerId) return;
       if (side === "left" || side === "right") {
         const delta = e.clientX - lastXRef.current;
         lastXRef.current = e.clientX;
@@ -72,9 +73,9 @@ export const PanelResizeHandle = ({
 
   const handlePointerUp = useCallback(
     (e: React.PointerEvent) => {
-      if (!draggingRef.current) return;
-      draggingRef.current = false;
-      (e.target as HTMLElement).releasePointerCapture(e.pointerId);
+      if (pointer.current !== e.pointerId) return;
+      // Pointer-up and cancellation release capture automatically.
+      pointer.current = null;
       onResizeEnd?.();
     },
     [onResizeEnd],
@@ -92,7 +93,7 @@ export const PanelResizeHandle = ({
   // Prevent text selection globally while dragging
   useEffect(() => {
     const onSelectStart = (e: Event) => {
-      if (draggingRef.current) e.preventDefault();
+      if (pointer.current !== null) e.preventDefault();
     };
     document.addEventListener("selectstart", onSelectStart);
     return () => document.removeEventListener("selectstart", onSelectStart);
@@ -112,6 +113,7 @@ export const PanelResizeHandle = ({
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerUp}
+      onLostPointerCapture={handlePointerUp}
     >
       <button
         aria-label={navigationT("resizePanel")}
