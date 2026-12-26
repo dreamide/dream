@@ -144,6 +144,61 @@ const buildQuestionUiOutput = ({ questions, reason }) => {
   return { answers };
 };
 
+// Persisted threads belong to an older client. Fork them before attaching
+// live handlers and restore the source's archived state on either success.
+async function forkSavedThread(client, resumeSessionId, options) {
+  let archiveSource = false;
+  try {
+    await client.sendRequest("thread/unarchive", { threadId: resumeSessionId });
+    archiveSource = true;
+  } catch {
+    // Older ephemeral threads may no longer exist.
+  }
+  try {
+    const threadResponse = await client.sendRequest("thread/fork", {
+      ...options,
+      threadId: resumeSessionId,
+    });
+    archiveSource = true;
+    return { threadResponse, resumed: true, freshReason: null };
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    console.warn(
+      "[codex app-server] Dream thread could not be restored; starting a new thread.",
+      detail,
+    );
+
+    return {
+      threadResponse: null,
+      resumed: false,
+      freshReason: `Codex could not restore the saved thread: ${detail}`,
+    };
+  } finally {
+    if (archiveSource) {
+      try {
+        await client.sendRequest("thread/archive", {
+          threadId: resumeSessionId,
+        });
+      } catch {
+        // Keep migration best-effort; the fork carries on.
+      }
+    }
+  }
+}
+
+function dynamicToolsFor(orchestrationTools) {
+  return Object.entries(orchestrationTools).map(([name, definition]) => ({
+    name,
+    description: definition.description,
+    // What a call may send: a field with a default
+    // is optional.
+    inputSchema: z.toJSONSchema(definition.inputSchema, {
+      io: "input",
+    }),
+    deferLoading: false,
+  }));
+}
+
 export const streamCodexAppServerResponse = ({
   orchestrationTools,
   abortSignal,
@@ -429,6 +484,57 @@ export const streamCodexAppServerResponse = ({
         return life.settled;
       }
 
+      const finishCommand = (started) => {
+        if (started.kind === "reply") {
+          goals.writeNote(started.text);
+          life.done();
+        } else if (started.kind === "goal") {
+          goals.start(started.goal);
+        } else {
+          root.turnId = started.turnId ?? root.turnId;
+        }
+      };
+      const startTurn = (
+        client,
+        { approvalPolicy, threadId, resumed, serviceTier, promptMessages },
+      ) => {
+        return client.sendRequest("turn/start", {
+          approvalPolicy,
+          approvalsReviewer: "user",
+          ...(reasoningEffort
+            ? { effort: getCodexReasoningEffort(reasoningEffort) }
+            : {}),
+          input: [
+            {
+              text: buildTurnPrompt({
+                currentTurnAttachments: preparedAttachments?.promptText ?? null,
+                form: {
+                  ...CODEX_PROMPT_FORM,
+                  bound: boundForContextWindow(
+                    model ? getModelContextWindow(model) : undefined,
+                  ),
+                  systemPrompt,
+                },
+                messages: promptMessages,
+                projectPath,
+                projectReferencesPrompt,
+                resumed,
+                sessionHandoff,
+              }),
+              text_elements: [],
+              type: "text",
+            },
+          ],
+          model,
+          sandboxPolicy: getCodexAppTurnSandboxPolicy({
+            permissionMode,
+            projectPath,
+          }),
+          serviceTier,
+          threadId,
+        });
+      };
+
       void getCodexAppServerClient({ mcpServers })
         .then(async (client) => {
           appServerClient = client;
@@ -439,101 +545,48 @@ export const streamCodexAppServerResponse = ({
           const approvalPolicy = getCodexAppApprovalPolicy(permissionMode);
           const serviceTier = modelSpeed === "fast" ? "fast" : null;
 
+          const threadOptions = {
+            approvalPolicy,
+            approvalsReviewer: "user",
+            baseInstructions: systemPrompt,
+            // MCP servers are applied via app-server argv overrides (see
+            // getCodexAppServerClient); per-thread `config` hangs turns on
+            // codex-cli 0.154.x (openai/codex#45361).
+            config: null,
+            cwd: projectPath,
+            ephemeral: false,
+            model,
+            modelProvider: "openai",
+            sandbox,
+            serviceTier,
+            threadSource: "dream",
+          };
+          let threadId = resumeSessionId;
           let resumed = false;
           let freshReason = null;
-          let threadResponse = null;
-
-          if (resumeSessionId) {
-            if (client.hasThread(resumeSessionId)) {
-              threadResponse = { thread: { id: resumeSessionId } };
-              resumed = true;
-            } else {
-              let restoredPersistedThread = false;
-              let forkedPersistedThread = false;
-              try {
-                await client.sendRequest("thread/unarchive", {
-                  threadId: resumeSessionId,
-                });
-                restoredPersistedThread = true;
-              } catch {
-                // The id may belong to an ephemeral thread from an old process.
-              }
-              try {
-                threadResponse = await client.sendRequest("thread/fork", {
-                  approvalPolicy,
-                  approvalsReviewer: "user",
-                  baseInstructions: systemPrompt,
-                  config: null,
-                  cwd: projectPath,
-                  ephemeral: false,
-                  model,
-                  modelProvider: "openai",
-                  sandbox,
-                  serviceTier,
-                  threadId: resumeSessionId,
-                  threadSource: "dream",
-                });
-                resumed = true;
-                forkedPersistedThread = true;
-              } catch (error) {
-                const detail =
-                  error instanceof Error ? error.message : String(error);
-                console.warn(
-                  "[codex app-server] Dream thread could not be restored; starting a new thread.",
-                  detail,
-                );
-                freshReason = `Codex could not restore the saved thread: ${detail}`;
-              } finally {
-                if (restoredPersistedThread || forkedPersistedThread) {
-                  try {
-                    await client.sendRequest("thread/archive", {
-                      threadId: resumeSessionId,
-                    });
-                  } catch {
-                    // Keep migration best-effort; the fork carries on.
-                  }
-                }
-              }
+          if (resumeSessionId && client.hasThread(resumeSessionId)) {
+            resumed = true;
+          } else {
+            let threadResponse = null;
+            if (resumeSessionId) {
+              ({ threadResponse, resumed, freshReason } = await forkSavedThread(
+                client,
+                resumeSessionId,
+                threadOptions,
+              ));
             }
+            if (!threadResponse) {
+              threadResponse = await client.sendRequest("thread/start", {
+                ...threadOptions,
+                ...(orchestrationTools
+                  ? { dynamicTools: dynamicToolsFor(orchestrationTools) }
+                  : {}),
+                experimentalRawEvents: false,
+                serviceName: "Dream",
+              });
+            }
+            threadId = threadResponse?.thread?.id;
           }
-
-          if (!threadResponse) {
-            threadResponse = await client.sendRequest("thread/start", {
-              ...(orchestrationTools
-                ? {
-                    dynamicTools: Object.entries(orchestrationTools).map(
-                      ([name, definition]) => ({
-                        name,
-                        description: definition.description,
-                        // What a call may send: a field with a default
-                        // is optional.
-                        inputSchema: z.toJSONSchema(definition.inputSchema, {
-                          io: "input",
-                        }),
-                        deferLoading: false,
-                      }),
-                    ),
-                  }
-                : {}),
-              approvalPolicy,
-              approvalsReviewer: "user",
-              baseInstructions: systemPrompt,
-              // MCP servers are applied via app-server argv overrides (see
-              // getCodexAppServerClient); per-thread `config` hangs turns on
-              // codex-cli 0.154.x (openai/codex#45361).
-              config: null,
-              cwd: projectPath,
-              ephemeral: false,
-              experimentalRawEvents: false,
-              model,
-              modelProvider: "openai",
-              sandbox,
-              serviceName: "Dream",
-              serviceTier,
-              threadSource: "dream",
-            });
-          }
-          const threadId = threadResponse?.thread?.id;
           if (!threadId) {
             throw new Error("Codex app-server did not return a thread id.");
           }
@@ -578,53 +631,17 @@ export const streamCodexAppServerResponse = ({
                 },
               ];
             } else {
-              if (started.kind === "reply") {
-                goals.writeNote(started.text);
-                life.done();
-              } else if (started.kind === "goal") {
-                goals.start(started.goal);
-              } else {
-                root.turnId = started.turnId ?? root.turnId;
-              }
+              finishCommand(started);
               return;
             }
           }
 
-          turnStartPromise = client.sendRequest("turn/start", {
+          turnStartPromise = startTurn(client, {
             approvalPolicy,
-            approvalsReviewer: "user",
-            ...(reasoningEffort
-              ? { effort: getCodexReasoningEffort(reasoningEffort) }
-              : {}),
-            input: [
-              {
-                text: buildTurnPrompt({
-                  currentTurnAttachments:
-                    preparedAttachments?.promptText ?? null,
-                  form: {
-                    ...CODEX_PROMPT_FORM,
-                    bound: boundForContextWindow(
-                      model ? getModelContextWindow(model) : undefined,
-                    ),
-                    systemPrompt,
-                  },
-                  messages: promptMessages,
-                  projectPath,
-                  projectReferencesPrompt,
-                  resumed,
-                  sessionHandoff,
-                }),
-                text_elements: [],
-                type: "text",
-              },
-            ],
-            model,
-            sandboxPolicy: getCodexAppTurnSandboxPolicy({
-              permissionMode,
-              projectPath,
-            }),
-            serviceTier,
             threadId,
+            resumed,
+            serviceTier,
+            promptMessages,
           });
           const turnResponse = await turnStartPromise;
           root.turnId = turnResponse?.turn?.id ?? root.turnId;
