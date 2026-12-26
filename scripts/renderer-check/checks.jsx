@@ -2,11 +2,14 @@ import { NextIntlClientProvider } from "next-intl";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { toast } from "sonner";
+import { ReadFileChip } from "@/components/ide/assistant-message/chips/read-file-chip";
 import { BrowserPanel } from "@/components/ide/browser-panel";
+import { MarkdownFileLink } from "@/components/ide/chat/markdown-file-link";
 import { GitFooterActions } from "@/components/ide/git-panel/footer-actions";
 import { useIdeStore } from "@/components/ide/ide-store";
 import { SettingsWorkspace } from "@/components/ide/settings-workspace";
 import { SkillsSettingsSection } from "@/components/ide/skills/skills-settings-section";
+import { ChatFileProject } from "@/components/ide/use-open-project-file";
 import { CodeWorkspace } from "@/components/ide/workspaces/code-workspace";
 import { Dialog } from "@/components/ui/dialog";
 import { connectionSupervisor } from "@/lib/connections/runtime";
@@ -187,6 +190,109 @@ async function checkCopies() {
       copied === expected,
       `Wrong copy from ${name}: ${JSON.stringify(copied)}`,
     );
+  }
+}
+
+async function checkChatFiles(theme) {
+  const { gitStatus, gitDiff } = apiClient;
+  const external = [];
+  const {
+    activeProjectId,
+    projects,
+    openProjectFile,
+    openExternalPath,
+    settings,
+  } = useIdeStore.getState();
+  const projectPath = `/fixture/${theme}/shared`;
+  const home = createProjectConfig(projectPath, settings);
+  const remote = {
+    ...createProjectConfig(projectPath, settings),
+    hostId: "devbox",
+  };
+  const origin = theme === "light" ? home : remote;
+  const other = origin === home ? remote : home;
+  const hostId = origin.hostId ?? LOCAL_HOST_ID;
+  const fileProject = { projectId: origin.id, hostId, projectPath };
+  const status = Promise.withResolvers();
+  const hosts = [];
+  const opened = [];
+  apiClient.gitStatus = (_query, options) => {
+    hosts.push(options.hostId);
+    return status.promise;
+  };
+  apiClient.gitDiff = async (query, options) => {
+    hosts.push(options.hostId);
+    check(query.previousPath === "old.ts", "Lost rename metadata");
+    return { filePath: query.filePath, diff: `patch-from-${options.hostId}` };
+  };
+  try {
+    useIdeStore.setState({
+      projects: [home, remote],
+      activeProjectId: origin.id,
+      openProjectFile: (id, path) => opened.push([id, path]),
+      openExternalPath: (path) => external.push(path),
+    });
+    render(
+      <ChatFileProject.Provider value={fileProject}>
+        <WriteFileChip
+          defaultExpanded
+          part={{ ...write, state: "output-available", output: {} }}
+        />
+        <ReadFileChip
+          defaultExpanded
+          part={{
+            type: "tool-readFile",
+            state: "output-available",
+            input: { filePath: "read.ts" },
+            output: { content: "hello" },
+          }}
+        />
+        <MarkdownFileLink projectPath={projectPath} href="/outside.txt">
+          outside
+        </MarkdownFileLink>
+        <MarkdownFileLink projectPath={projectPath} href="link.ts">
+          link.ts
+        </MarkdownFileLink>
+      </ChatFileProject.Provider>,
+    );
+    await waitFor(() => hosts.length === 1, "Missing status read");
+    flushSync(() => useIdeStore.setState({ activeProjectId: other.id }));
+    status.resolve({
+      changes: [{ path: "foo.ts", previousPath: "old.ts", status: "renamed" }],
+    });
+    await waitFor(
+      () => document.body.innerText.includes(`patch-from-${hostId}`),
+      "Wrong Chat diff",
+    );
+    check(
+      hosts.length === 2 && hosts.every((id) => id === hostId),
+      "Chat reads changed Host",
+    );
+    for (const name of ["foo.ts", "read.ts"]) {
+      document
+        .querySelector(`button[aria-label="Open ${name} in Files"]`)
+        ?.click();
+    }
+    document.querySelector('a[href="/outside.txt"]')?.click();
+    check(
+      external.join() === (origin === home ? "/outside.txt" : ""),
+      "External path followed focus",
+    );
+    document.querySelector('a[href="link.ts"]')?.click();
+    check(
+      opened.map(([, path]) => path).join() === "foo.ts,read.ts,link.ts" &&
+        opened.every(([id]) => id === origin.id),
+      `Chat file opened in the wrong Project: ${JSON.stringify(opened)}`,
+    );
+  } finally {
+    render(null);
+    Object.assign(apiClient, { gitStatus, gitDiff });
+    useIdeStore.setState({
+      activeProjectId,
+      projects,
+      openProjectFile,
+      openExternalPath,
+    });
   }
 }
 
@@ -752,6 +858,7 @@ window.checkRenderer = async () => {
       await checkComparison();
       checkApproval();
       await checkCopies();
+      await checkChatFiles(theme);
       await checkSkills(theme);
       await checkPull(theme);
       await checkInspector();

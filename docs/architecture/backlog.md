@@ -175,9 +175,6 @@ written. The originals are in git history:
   (`html_url`, `user.login`), and `createProjectPullRequest` runs `gh pr create`
   from `actions.js` rather than through the pull requests module.
   (was GHPR-01, github-pull-requests.md)
-- The write-file chip in chat transcripts reads git status and diffs by path
-  alone, without the Project's host; `projectResourceKey` and the raw file URLs
-  accept no host for it. (was ARC14-02, review-20261114.md)
 - The worktree dialog's per-file compare diffs (`CompareFileRow`) load inside
   the dialog rather than as Project resources. (was FWT-01, worktree-finish.md)
 

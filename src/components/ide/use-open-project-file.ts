@@ -1,36 +1,24 @@
-import { useCallback } from "react";
-import { findProjectForPath } from "./ide-state";
+import { createContext, useCallback, useContext } from "react";
+import type { ProjectScope } from "@/lib/project-resource-cache";
 import { useIdeStore } from "./ide-store";
 import { resolveProjectFilePath } from "./project-file-path";
 
-/**
- * Opening a file a chat mentions in that chat's project. `projectPath` is the
- * chat's project folder, `filePath` the file as the agent or link named it.
- * `canOpen` is false when no open project is at that folder or the file is
- * outside it.
- */
-export const useOpenProjectFile = (
-  projectPath: string | null | undefined,
-  filePath: string | null | undefined,
-) => {
-  const projectId = useIdeStore((state) =>
-    projectPath
-      ? (findProjectForPath(state.projects, state.activeProjectId, projectPath)
-          ?.id ?? null)
-      : null,
-  );
+/** A transcript keeps its Project even when another workspace takes focus. */
+export const ChatFileProject = createContext<
+  (ProjectScope & { projectId: string }) | null
+>(null);
+
+export const useOpenProjectFile = (filePath: string | null | undefined) => {
+  const project = useContext(ChatFileProject);
   const canOpen = Boolean(
-    projectId &&
-      projectPath &&
+    project &&
       filePath &&
-      resolveProjectFilePath(projectPath, filePath),
+      resolveProjectFilePath(project.projectPath, filePath),
   );
-
   const open = useCallback(() => {
-    if (projectId && filePath) {
-      useIdeStore.getState().openProjectFile(projectId, filePath);
+    if (canOpen && project && filePath) {
+      useIdeStore.getState().openProjectFile(project.projectId, filePath);
     }
-  }, [filePath, projectId]);
-
-  return { canOpen, open };
+  }, [canOpen, filePath, project]);
+  return { canOpen, open, project };
 };

@@ -79,6 +79,7 @@ import { isStandaloneChatProject } from "./project-kind";
 import { ProjectBranchFooter } from "./project-status-bar";
 import { RunSavedPromptSubmenu } from "./saved-prompts/run-saved-prompt-submenu";
 import { HostAwayNotice, useHostAway } from "./ssh/host-away-notice";
+import { ChatFileProject } from "./use-open-project-file";
 import { WORKSPACE_VIEWPORT_BACKGROUND } from "./workspace";
 
 const CHAT_PANEL_BACKGROUND_STYLE: CSSProperties = {
@@ -164,6 +165,11 @@ export const ChatPanel = ({
   const chatT = useTranslations("chat");
   const commonT = useTranslations("common");
   const workspaceT = useTranslations("workspace");
+  const hostId = getProjectHostId(project);
+  const fileProject = useMemo(
+    () => ({ projectId: project.id, hostId, projectPath: project.path }),
+    [project.id, hostId, project.path],
+  );
   const panelDomId = `chat-panel-${chat.id}`;
   const conversationDomId = `chat-conversation-${chat.id}`;
   const conversationContentDomId = `chat-conversation-content-${chat.id}`;
@@ -632,38 +638,40 @@ export const ChatPanel = ({
                     </Button>
                   </div>
                 ) : null}
-                {transcriptWindow.messages.map((message, index) => {
-                  const messageIndex = transcriptWindow.startIndex + index;
-                  const isLastMessage = messageIndex === messages.length - 1;
+                <ChatFileProject.Provider value={fileProject}>
+                  {transcriptWindow.messages.map((message, index) => {
+                    const messageIndex = transcriptWindow.startIndex + index;
+                    const isLastMessage = messageIndex === messages.length - 1;
 
-                  return (
-                    <div
-                      className="w-full pb-4"
-                      key={message.id}
-                      style={
-                        isLastMessage ? undefined : CHAT_HISTORY_MESSAGE_STYLE
-                      }
-                    >
-                      <SessionFilesProvider
-                        files={sessionFilesByMessage.get(message.id)}
+                    return (
+                      <div
+                        className="w-full pb-4"
+                        key={message.id}
+                        style={
+                          isLastMessage ? undefined : CHAT_HISTORY_MESSAGE_STYLE
+                        }
                       >
-                        <ChatMessage
-                          addToolApprovalResponse={addToolApprovalResponse}
-                          continueChat={continueChat}
-                          expandToolCalls={settings.expandToolCalls}
-                          groupToolCalls={settings.groupToolCalls}
-                          isLastMessage={isLastMessage}
-                          isStreaming={isStreaming && isLastMessage}
-                          message={message}
-                          projectPath={project.path}
-                          showReasoningSummaries={
-                            settings.showReasoningSummaries
-                          }
-                        />
-                      </SessionFilesProvider>
-                    </div>
-                  );
-                })}
+                        <SessionFilesProvider
+                          files={sessionFilesByMessage.get(message.id)}
+                        >
+                          <ChatMessage
+                            addToolApprovalResponse={addToolApprovalResponse}
+                            continueChat={continueChat}
+                            expandToolCalls={settings.expandToolCalls}
+                            groupToolCalls={settings.groupToolCalls}
+                            isLastMessage={isLastMessage}
+                            isStreaming={isStreaming && isLastMessage}
+                            message={message}
+                            projectPath={project.path}
+                            showReasoningSummaries={
+                              settings.showReasoningSummaries
+                            }
+                          />
+                        </SessionFilesProvider>
+                      </div>
+                    );
+                  })}
+                </ChatFileProject.Provider>
               </>
             )}
           </ConversationContent>

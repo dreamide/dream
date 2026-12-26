@@ -1,7 +1,6 @@
 import type { ComponentProps, MouseEvent } from "react";
 import { useMemo } from "react";
 import { cn } from "@/lib/utils";
-import { useIdeStore } from "../ide-store";
 import { MaterialFileIcon } from "../material-file-icon";
 import { useOpenLocalPath } from "../ssh/use-open-local-path";
 import { useOpenProjectFile } from "../use-open-project-file";
@@ -201,7 +200,6 @@ export const MarkdownFileLink = ({
   ...props
 }: MarkdownFileLinkProps) => {
   const openLocalPath = useOpenLocalPath();
-  const projectId = useIdeStore((state) => state.activeProjectId);
   const relativeFilePath = useMemo(
     () => getProjectFilePathFromHref(href, projectPath),
     [href, projectPath],
@@ -210,11 +208,8 @@ export const MarkdownFileLink = ({
   // the project.
   const sessionFilePath = useSessionFiles().get(relativeFilePath ?? "");
   const projectFilePath = sessionFilePath ? null : relativeFilePath;
-  // In the chat's project, found by its folder, not the active project.
-  const { open: openProjectFile } = useOpenProjectFile(
-    projectPath,
-    projectFilePath,
-  );
+  const { open: openProjectFile, project } =
+    useOpenProjectFile(projectFilePath);
   const externalFilePath = useMemo(
     () =>
       sessionFilePath ??
@@ -238,10 +233,14 @@ export const MarkdownFileLink = ({
         return;
       }
 
-      openLocalPath(filePath, projectId);
+      if (project) openLocalPath(filePath, project.projectId);
     }
   };
 
+  // Without the originating Project, a remote path cannot safely be
+  // treated as a path on this machine.
+  if (filePath && !project)
+    return <span className={className}>{props.children}</span>;
   if (filePath) {
     return (
       <a

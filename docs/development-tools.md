@@ -56,7 +56,8 @@ Run `pnpm check:renderer` with a graphical session and the project's Electron
 dependencies installed. It builds a temporary page and runs the actual React
 components in a hidden, isolated Electron window. The checks cover delayed
 worktree diffs, cancellation and retry, tool approvals, copying all four
-write previews, stale skill previews, browser picker cancellation, shell
+write previews, Chat file opens and delayed diffs across Hosts with the same path,
+stale skill previews, browser picker cancellation, shell
 discovery, workspace and history panel resizing, and retrying a conflicted
 pull in both themes. Git and skill responses, browser captures and clipboard
 writes stay in memory. The check needs no running server or open workspace.

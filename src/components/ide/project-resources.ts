@@ -9,6 +9,7 @@
  * decide when to fetch.
  */
 
+import { normalizePathForCompare } from "@dream/protocol/change-path.js";
 import {
   narrowGitStatus,
   SUMMARY_GIT_STATUS_DETAIL,
@@ -328,6 +329,34 @@ export const readProjectResource = <Kind extends ProjectResourceKind>(
   watchRefreshKeys();
   return projectResources.read<ResourceData[Kind]>(key, options);
 };
+
+/** Resolve a tool's write against one Project, even if focus changes during
+ * the status read. Share its diff (including rename metadata) with Changes. */
+export async function readProjectFileDiff(
+  { hostId, projectPath }: ProjectScope,
+  filePath: string,
+  fallbackStatus: ProjectGitChangeStatus,
+  signal: AbortSignal,
+) {
+  const status = await readProjectResource(
+    projectResourceKey("gitStatus", projectPath, {
+      hostId,
+      params: { detail: "full" },
+    }),
+  );
+  signal.throwIfAborted();
+  const target = normalizePathForCompare(filePath);
+  const change = status.changes.find(
+    (entry) => normalizePathForCompare(entry.path) === target,
+  );
+  return readProjectResource(
+    gitDiffResourceKey(
+      projectPath,
+      change ?? { path: filePath, previousPath: null, status: fallbackStatus },
+      { hostId },
+    ),
+  );
+}
 
 const IDLE_SNAPSHOT: ResourceSnapshot<never> = {
   data: undefined,

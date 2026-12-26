@@ -22,11 +22,9 @@ import {
 } from "@/components/ai-elements/code-block";
 import { Button } from "@/components/ui/button";
 import { getApiErrorMessage } from "@/lib/api-client";
+import type { ProjectScope } from "@/lib/project-resource-cache";
 import { cn } from "@/lib/utils";
-import type {
-  ProjectGitChangeStatus,
-  ProjectGitStatusEntry,
-} from "@/types/ide";
+import type { ProjectGitChangeStatus } from "@/types/ide";
 import {
   describeWrite,
   getChipToolKind,
@@ -36,11 +34,7 @@ import {
   type MessagePart,
 } from "../../assistant-message-tools";
 import { MaterialFileIcon } from "../../material-file-icon";
-import {
-  gitDiffResourceKey,
-  projectResourceKey,
-  readProjectResource,
-} from "../../project-resources";
+import { readProjectFileDiff } from "../../project-resources";
 import { useOpenProjectFile } from "../../use-open-project-file";
 import {
   ActionApproval,
@@ -278,132 +272,61 @@ const WRITE_CHIP_HEADER_CLASSES = cn(
   "sticky top-0 z-10 bg-background",
 );
 
-function useWriteGitDiff({
-  projectPath,
-  projectRelativeFilePath,
-  changeStatus,
-  enabled,
-}: {
-  projectPath?: string | null;
-  projectRelativeFilePath: string | null;
-  changeStatus: ReturnType<typeof describeWrite>["changeStatus"];
-  enabled: boolean;
-}) {
+function useWriteGitDiff(
+  project: ProjectScope | null,
+  filePath: string | null,
+  changeStatus: ReturnType<typeof describeWrite>["changeStatus"],
+) {
   const assistantT = useTranslations("assistant");
   const uiT = useTranslations("ui");
-  const [gitDiff, setGitDiff] = useState<{
-    diff: string;
+  const [result, setResult] = useState<{
+    project: ProjectScope;
     filePath: string;
+    diff?: string;
+    error?: string;
   } | null>(null);
-  const [gitDiffError, setGitDiffError] = useState<{
-    filePath: string;
-    message: string;
-  } | null>(null);
-  const [gitDiffLoading, setGitDiffLoading] = useState(false);
-  const hasFetchedGitDiff =
-    Boolean(gitDiff) && gitDiff?.filePath === projectRelativeFilePath;
-  const fetchedGitDiffCode =
-    hasFetchedGitDiff && gitDiff?.diff.trim() ? gitDiff.diff : null;
-  const currentGitDiffError =
-    gitDiffError && gitDiffError.filePath === projectRelativeFilePath
-      ? gitDiffError.message
+  const hostId = project?.hostId;
+  const projectPath = project?.projectPath;
+  const current =
+    result &&
+    result.project.hostId === hostId &&
+    result.project.projectPath === projectPath &&
+    result.filePath === filePath
+      ? result
       : null;
-  const shouldLoadGitDiff =
-    enabled &&
-    !hasFetchedGitDiff &&
-    !currentGitDiffError &&
-    Boolean(projectPath && projectRelativeFilePath);
-
   useEffect(() => {
-    if (!shouldLoadGitDiff || !projectPath || !projectRelativeFilePath) {
-      return;
-    }
-
-    const abortController = new AbortController();
-
-    const loadGitDiff = async () => {
-      setGitDiffLoading(true);
-
-      try {
-        // The project's full status at its current refresh, shared with
-        // every other chip and panel that asks for it.
-        const status = await readProjectResource(
-          projectResourceKey("gitStatus", projectPath, {
-            params: { detail: "full" },
-          }),
-        );
-        if (abortController.signal.aborted) {
-          return;
-        }
-        const normalizedTarget = normalizePathForCompare(
-          projectRelativeFilePath,
-        );
-        const matchingChange: ProjectGitStatusEntry | undefined =
-          status.changes.find(
-            (change) =>
-              normalizePathForCompare(change.path) === normalizedTarget,
-          );
-        const diffStatus =
-          matchingChange?.status ?? inferProjectGitStatus(changeStatus);
-        const previousPath = matchingChange?.previousPath ?? null;
-
-        // Shared with the Changes tab, and read a few at a time when a
-        // transcript shows many chips.
-        const payload = await readProjectResource(
-          gitDiffResourceKey(projectPath, {
-            path: matchingChange?.path ?? projectRelativeFilePath,
-            previousPath,
-            status: diffStatus,
-          }),
-        );
-        if (abortController.signal.aborted) {
-          return;
-        }
-
-        setGitDiff({
-          diff: payload.diff,
-          filePath: projectRelativeFilePath,
-        });
-        setGitDiffError(null);
-      } catch (error) {
-        if (abortController.signal.aborted) {
-          return;
-        }
-
-        setGitDiffError({
-          filePath: projectRelativeFilePath,
-          message: getApiErrorMessage(
-            error,
-            assistantT("failedToLoadDiff"),
-            () => uiT("requestFailed"),
-          ),
-        });
-      } finally {
-        if (!abortController.signal.aborted) {
-          setGitDiffLoading(false);
-        }
-      }
-    };
-
-    void loadGitDiff();
-
-    return () => {
-      abortController.abort();
-    };
-  }, [
-    assistantT,
-    changeStatus,
-    projectPath,
-    projectRelativeFilePath,
-    shouldLoadGitDiff,
-    uiT,
-  ]);
-
+    if (!hostId || !projectPath || !filePath || current) return;
+    const scope = { hostId, projectPath };
+    const controller = new AbortController();
+    const { signal } = controller;
+    void readProjectFileDiff(
+      scope,
+      filePath,
+      inferProjectGitStatus(changeStatus),
+      signal,
+    ).then(
+      ({ diff }) => {
+        if (!signal.aborted) setResult({ project: scope, filePath, diff });
+      },
+      (error: unknown) => {
+        if (!signal.aborted)
+          setResult({
+            project: scope,
+            filePath,
+            error: getApiErrorMessage(
+              error,
+              assistantT("failedToLoadDiff"),
+              () => uiT("requestFailed"),
+            ),
+          });
+      },
+    );
+    return () => controller.abort();
+  }, [hostId, projectPath, filePath, changeStatus, current, assistantT, uiT]);
   return {
-    fetchedGitDiffCode,
-    currentGitDiffError,
-    gitDiffLoading,
-    shouldLoadGitDiff,
+    fetchedGitDiffCode: current?.diff?.trim() ? current.diff : null,
+    currentGitDiffError: current?.error ?? null,
+    loading: Boolean(project && filePath && !current),
   };
 }
 
@@ -461,12 +384,11 @@ type WriteFileProps = ApprovalChipProps & {
    */
   messageParts?: readonly (MessagePart | null)[];
   partIndex?: number;
-  projectPath?: string | null;
 };
 
 // Prefer the tool's own diff, then a sibling command, then Git on the Host.
 function useWritePreview(
-  { part, messageParts, partIndex, projectPath }: WriteFileProps,
+  { part, messageParts, partIndex }: WriteFileProps,
   isRunning: boolean,
 ) {
   const {
@@ -480,9 +402,14 @@ function useWritePreview(
     path: filePath,
     previousContent,
   } = describeWrite(getToolCallSource(part));
+  const {
+    canOpen: canOpenFile,
+    open: handleOpenFile,
+    project,
+  } = useOpenProjectFile(filePath);
   const projectRelativeFilePath = getProjectRelativeFilePath(
     filePath,
-    projectPath,
+    project?.projectPath,
   );
   const filename = namedFile ?? "file";
   const headerFilePath = projectRelativeFilePath ?? filePath ?? filename;
@@ -533,26 +460,18 @@ function useWritePreview(
       projectRelativeFilePath,
     ],
   );
-  const {
-    fetchedGitDiffCode,
-    currentGitDiffError,
-    gitDiffLoading,
-    shouldLoadGitDiff,
-  } = useWriteGitDiff({
-    projectPath,
-    projectRelativeFilePath,
+  const { fetchedGitDiffCode, currentGitDiffError, loading } = useWriteGitDiff(
+    project,
+    !isRunning && !diffCode && !siblingCommandDiffCode
+      ? projectRelativeFilePath
+      : null,
     changeStatus,
-    enabled: !isRunning && !diffCode && !siblingCommandDiffCode,
-  });
+  );
   const displayDiffCode =
     diffCode ?? siblingCommandDiffCode ?? fetchedGitDiffCode;
   const isFetchedGitDiffCode =
     fetchedGitDiffCode !== null && displayDiffCode === fetchedGitDiffCode;
 
-  const { canOpen: canOpenFile, open: handleOpenFile } = useOpenProjectFile(
-    projectPath,
-    filePath,
-  );
   const headerProps = { headerFilePath, filename, canOpenFile, handleOpenFile };
   const parsedDiff = useMemo(
     () =>
@@ -586,7 +505,7 @@ function useWritePreview(
     writeDiffStats,
     headerProps,
     currentGitDiffError,
-    loading: shouldLoadGitDiff || gitDiffLoading,
+    loading,
     outputMessage,
     output: part.output,
   } as const;

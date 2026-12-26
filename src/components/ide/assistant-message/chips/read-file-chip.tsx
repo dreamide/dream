@@ -33,11 +33,9 @@ import { useChipExpansion } from "./use-chip-expansion";
 export const ReadFileChip = ({
   defaultExpanded = false,
   part,
-  projectPath,
 }: {
   defaultExpanded?: boolean;
   part: ToolLikePart;
-  projectPath?: string | null;
 }) => {
   const assistantT = useTranslations("assistant");
   const [expanded, setExpanded] = useChipExpansion(defaultExpanded);
@@ -75,10 +73,8 @@ export const ReadFileChip = ({
         : `Lines ${displayStart}-${displayEnd}`
       : null;
   // The agent's path as it gave it (often absolute); opening resolves it.
-  const { canOpen: canOpenFile, open: handleOpenFile } = useOpenProjectFile(
-    projectPath,
-    filePath,
-  );
+  const { canOpen: canOpenFile, open: handleOpenFile } =
+    useOpenProjectFile(filePath);
 
   return (
     <div className={expanded ? "w-full" : undefined}>

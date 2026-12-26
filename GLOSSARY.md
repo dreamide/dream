@@ -1026,7 +1026,9 @@ A Project's Host is `getProjectHostId` (none named is the home Host), and
 `projectScope` pairs it with the path; every caller that knows its Project
 names that Host. Guessing the Host from a path (`resolveRequestHost`, the
 active Project at that path first) is only for callers that have nothing but
-a path.
+a path. The Chat panel keeps the originating Project ID, Host and path
+together for file links and tool chips. A write preview uses that same Host
+for status and diff even when the user switches Projects between reads.
 
 ## GitHub pull requests
 
