@@ -123,23 +123,30 @@ const inspectErrorChain = (error) => {
   };
 };
 
-/**
- * Returns a short, human-readable reason for a `fetch()` failure without a
- * trailing period (for example, `"connection refused (ECONNREFUSED)"` or
- * `"request timed out"`).
- * @param {unknown} error
- * @returns {string}
- */
-export const describeFetchError = (error) => {
-  if (error == null) return "network request failed";
-  if (typeof error !== "object") {
-    const text = sanitizeDetail(String(error));
-    return isGenericMessage(text) ? "network request failed" : text;
-  }
+const networkErrors = new Map([
+  ["ECONNREFUSED", "connection refused"],
+  ["ECONNRESET", "connection reset by server"],
+  ["EPIPE", "connection closed unexpectedly"],
+  ["ENETUNREACH", "network unreachable"],
+  ["EHOSTUNREACH", "host unreachable"],
+  ["ENETDOWN", "network is down"],
+  ["CERT_HAS_EXPIRED", "TLS certificate has expired"],
+  ["CERT_NOT_YET_VALID", "TLS certificate is not yet valid"],
+  ["DEPTH_ZERO_SELF_SIGNED_CERT", "self-signed TLS certificate"],
+  ["SELF_SIGNED_CERT_IN_CHAIN", "self-signed TLS certificate"],
+  ["UNABLE_TO_VERIFY_LEAF_SIGNATURE", "TLS certificate could not be verified"],
+  ["UNABLE_TO_GET_ISSUER_CERT", "TLS certificate could not be verified"],
+  [
+    "UNABLE_TO_GET_ISSUER_CERT_LOCALLY",
+    "TLS certificate could not be verified",
+  ],
+  ["CERT_UNTRUSTED", "TLS certificate could not be verified"],
+  ["ERR_TLS_CERT_ALTNAME_INVALID", "TLS certificate does not match hostname"],
+  ["HOSTNAME_MISMATCH", "TLS certificate does not match hostname"],
+]);
 
-  const { causeMessage, causeMessages, code, hostname, names, topMessage } =
-    inspectErrorChain(error);
-
+// Cancellation and redirect failures can carry a secondary socket error.
+const requestFailure = ({ names, code, causeMessages, topMessage }) => {
   if (
     names.includes("TimeoutError") ||
     code === "UND_ERR_HEADERS_TIMEOUT" ||
@@ -160,51 +167,25 @@ export const describeFetchError = (error) => {
   ) {
     return "server returned an unexpected redirect";
   }
+};
 
-  switch (code) {
-    case "ENOTFOUND":
-      return hostname
-        ? `DNS lookup failed for ${hostname} (ENOTFOUND)`
-        : "DNS lookup failed (ENOTFOUND)";
-    case "EAI_AGAIN":
-      return hostname
-        ? `temporary DNS lookup failure for ${hostname} (EAI_AGAIN)`
-        : "temporary DNS lookup failure (EAI_AGAIN)";
-    case "ECONNREFUSED":
-      return "connection refused (ECONNREFUSED)";
-    case "ECONNRESET":
-      return "connection reset by server (ECONNRESET)";
-    case "EPIPE":
-      return "connection closed unexpectedly (EPIPE)";
-    case "ENETUNREACH":
-      return "network unreachable (ENETUNREACH)";
-    case "EHOSTUNREACH":
-      return "host unreachable (EHOSTUNREACH)";
-    case "ENETDOWN":
-      return "network is down (ENETDOWN)";
-    case "UND_ERR_SOCKET":
-      return causeMessage
-        ? `connection closed unexpectedly (${causeMessage})`
-        : "connection closed unexpectedly (UND_ERR_SOCKET)";
-    case "CERT_HAS_EXPIRED":
-      return "TLS certificate has expired (CERT_HAS_EXPIRED)";
-    case "CERT_NOT_YET_VALID":
-      return "TLS certificate is not yet valid (CERT_NOT_YET_VALID)";
-    case "DEPTH_ZERO_SELF_SIGNED_CERT":
-    case "SELF_SIGNED_CERT_IN_CHAIN":
-      return `self-signed TLS certificate (${code})`;
-    case "UNABLE_TO_VERIFY_LEAF_SIGNATURE":
-    case "UNABLE_TO_GET_ISSUER_CERT":
-    case "UNABLE_TO_GET_ISSUER_CERT_LOCALLY":
-    case "CERT_UNTRUSTED":
-      return `TLS certificate could not be verified (${code})`;
-    case "ERR_TLS_CERT_ALTNAME_INVALID":
-    case "HOSTNAME_MISMATCH":
-      return `TLS certificate does not match hostname (${code})`;
-    default:
-      break;
+const networkFailure = ({ code, hostname, causeMessage }) => {
+  if (code === "ENOTFOUND" || code === "EAI_AGAIN") {
+    const label =
+      code === "ENOTFOUND"
+        ? "DNS lookup failed"
+        : "temporary DNS lookup failure";
+    return hostname
+      ? `${label} for ${hostname} (${code})`
+      : `${label} (${code})`;
   }
+  if (code === "UND_ERR_SOCKET")
+    return `connection closed unexpectedly (${causeMessage || code})`;
+  const label = networkErrors.get(code);
+  if (label) return `${label} (${code})`;
+};
 
+const fallbackReason = ({ causeMessage, code, topMessage }) => {
   if (
     code &&
     (code === "EPROTO" ||
@@ -226,6 +207,28 @@ export const describeFetchError = (error) => {
   if (code) return code;
   if (!isGenericMessage(topMessage)) return topMessage;
   return "network request failed";
+};
+
+/**
+ * Returns a short, human-readable reason for a `fetch()` failure without a
+ * trailing period (for example, `"connection refused (ECONNREFUSED)"` or
+ * `"request timed out"`).
+ * @param {unknown} error
+ * @returns {string}
+ */
+export const describeFetchError = (error) => {
+  if (error == null) return "network request failed";
+  if (typeof error !== "object") {
+    const text = sanitizeDetail(String(error));
+    return isGenericMessage(text) ? "network request failed" : text;
+  }
+
+  const details = inspectErrorChain(error);
+  return (
+    requestFailure(details) ??
+    networkFailure(details) ??
+    fallbackReason(details)
+  );
 };
 
 /**

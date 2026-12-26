@@ -320,145 +320,137 @@ export function createRelayClientSession({
     });
   };
 
+  /** @type {Record<string,(meta:Record<string,any>,body:Uint8Array)=>void>} */
+  const clientHandlers = {
+    ready(meta) {
+      if (!hostDescriptor) {
+        throw new Error("Received ready before handshake completed.");
+      }
+      clearTimeout(handshakeTimer);
+      const hostProtocolVersion =
+        typeof meta.hostProtocolVersion === "number"
+          ? meta.hostProtocolVersion
+          : 1;
+      const protocolProblem = hostProtocolProblem(hostProtocolVersion);
+      if (protocolProblem) {
+        throw refused("protocol", protocolProblem);
+      }
+      hostDescriptor = {
+        ...hostDescriptor,
+        version: typeof meta.version === "string" ? meta.version : null,
+        hostProtocolVersion,
+        capabilities: Array.isArray(meta.capabilities) ? meta.capabilities : [],
+      };
+      resolveReady(hostDescriptor);
+    },
+    http_res(meta) {
+      const entry = pendingHttp.get(meta.id);
+      if (!entry || entry.settled) return;
+      const status = Number(meta.status) || 200;
+      const statusText =
+        typeof meta.statusText === "string" ? meta.statusText : "";
+      const headers = new Headers(
+        Array.isArray(meta.headers) ? meta.headers : [],
+      );
+      const nullBodyStatus =
+        status === 101 || status === 204 || status === 205 || status === 304;
+      if (nullBodyStatus) {
+        entry.settled = true;
+        releaseHttp(meta.id);
+        entry.resolveResponse(
+          new Response(null, { status, statusText, headers }),
+        );
+        return;
+      }
+      const stream = new ReadableStream({
+        start(controller) {
+          entry.controller = controller;
+        },
+        cancel() {
+          if (releaseHttp(meta.id)) {
+            void sendEncrypted({ op: "http_abort", id: meta.id }).catch(
+              () => {},
+            );
+          }
+        },
+      });
+      entry.settled = true;
+      entry.resolveResponse(
+        new Response(stream, { status, statusText, headers }),
+      );
+    },
+    http_chunk(meta, body) {
+      const entry = pendingHttp.get(meta.id);
+      if (!entry?.controller) return;
+      if (body.byteLength > 0) {
+        entry.controller.enqueue(new Uint8Array(body));
+      }
+    },
+    http_end(meta) {
+      const entry = pendingHttp.get(meta.id);
+      if (!entry) return;
+      releaseHttp(meta.id);
+      if (entry.controller) {
+        try {
+          entry.controller.close();
+        } catch {
+          // Already closed.
+        }
+      }
+    },
+    http_err(meta) {
+      const entry = pendingHttp.get(meta.id);
+      if (!entry) return;
+      releaseHttp(meta.id);
+      const err = new Error(
+        typeof meta.message === "string"
+          ? meta.message
+          : "Remote host request failed.",
+      );
+      if (!entry.settled) {
+        entry.settled = true;
+        entry.rejectResponse(err);
+      } else if (entry.controller) {
+        try {
+          entry.controller.error(err);
+        } catch {
+          // Already closed.
+        }
+      }
+    },
+    ws_opened(meta) {
+      const sock = openSockets.get(meta.id);
+      if (!sock) return;
+      sock.setState(1);
+      sock.emit("open", {});
+    },
+    ws_msg(meta) {
+      const sock = openSockets.get(meta.id);
+      if (!sock) return;
+      sock.emit("message", { data: meta.data });
+    },
+    ws_close(meta) {
+      const sock = openSockets.get(meta.id);
+      if (!sock) return;
+      openSockets.delete(meta.id);
+      sock.setState(3);
+      sock.emit("close", {
+        code: typeof meta.code === "number" ? meta.code : 1000,
+        reason: typeof meta.reason === "string" ? meta.reason : "",
+        wasClean: true,
+      });
+    },
+    ping(meta) {
+      void sendEncrypted({ op: "pong", ts: meta.ts }).catch(() => {});
+    },
+  };
+
   const handlePacket = (
     /** @type {Record<string, any>} */ meta,
     /** @type {Uint8Array} */ body,
   ) => {
-    switch (meta.op) {
-      case "ready": {
-        if (!hostDescriptor) {
-          throw new Error("Received ready before handshake completed.");
-        }
-        clearTimeout(handshakeTimer);
-        const hostProtocolVersion =
-          typeof meta.hostProtocolVersion === "number"
-            ? meta.hostProtocolVersion
-            : 1;
-        const protocolProblem = hostProtocolProblem(hostProtocolVersion);
-        if (protocolProblem) {
-          throw refused("protocol", protocolProblem);
-        }
-        hostDescriptor = {
-          ...hostDescriptor,
-          version: typeof meta.version === "string" ? meta.version : null,
-          hostProtocolVersion,
-          capabilities: Array.isArray(meta.capabilities)
-            ? meta.capabilities
-            : [],
-        };
-        resolveReady(hostDescriptor);
-        return;
-      }
-      case "http_res": {
-        const entry = pendingHttp.get(meta.id);
-        if (!entry || entry.settled) return;
-        const status = Number(meta.status) || 200;
-        const statusText =
-          typeof meta.statusText === "string" ? meta.statusText : "";
-        const headers = new Headers(
-          Array.isArray(meta.headers) ? meta.headers : [],
-        );
-        const nullBodyStatus =
-          status === 101 || status === 204 || status === 205 || status === 304;
-        if (nullBodyStatus) {
-          entry.settled = true;
-          releaseHttp(meta.id);
-          entry.resolveResponse(
-            new Response(null, { status, statusText, headers }),
-          );
-          return;
-        }
-        const stream = new ReadableStream({
-          start(controller) {
-            entry.controller = controller;
-          },
-          cancel() {
-            if (releaseHttp(meta.id)) {
-              void sendEncrypted({ op: "http_abort", id: meta.id }).catch(
-                () => {},
-              );
-            }
-          },
-        });
-        entry.settled = true;
-        entry.resolveResponse(
-          new Response(stream, { status, statusText, headers }),
-        );
-        return;
-      }
-      case "http_chunk": {
-        const entry = pendingHttp.get(meta.id);
-        if (!entry?.controller) return;
-        if (body.byteLength > 0) {
-          entry.controller.enqueue(new Uint8Array(body));
-        }
-        return;
-      }
-      case "http_end": {
-        const entry = pendingHttp.get(meta.id);
-        if (!entry) return;
-        releaseHttp(meta.id);
-        if (entry.controller) {
-          try {
-            entry.controller.close();
-          } catch {
-            // Already closed.
-          }
-        }
-        return;
-      }
-      case "http_err": {
-        const entry = pendingHttp.get(meta.id);
-        if (!entry) return;
-        releaseHttp(meta.id);
-        const err = new Error(
-          typeof meta.message === "string"
-            ? meta.message
-            : "Remote host request failed.",
-        );
-        if (!entry.settled) {
-          entry.settled = true;
-          entry.rejectResponse(err);
-        } else if (entry.controller) {
-          try {
-            entry.controller.error(err);
-          } catch {
-            // Already closed.
-          }
-        }
-        return;
-      }
-      case "ws_opened": {
-        const sock = openSockets.get(meta.id);
-        if (!sock) return;
-        sock.setState(1);
-        sock.emit("open", {});
-        return;
-      }
-      case "ws_msg": {
-        const sock = openSockets.get(meta.id);
-        if (!sock) return;
-        sock.emit("message", { data: meta.data });
-        return;
-      }
-      case "ws_close": {
-        const sock = openSockets.get(meta.id);
-        if (!sock) return;
-        openSockets.delete(meta.id);
-        sock.setState(3);
-        sock.emit("close", {
-          code: typeof meta.code === "number" ? meta.code : 1000,
-          reason: typeof meta.reason === "string" ? meta.reason : "",
-          wasClean: true,
-        });
-        return;
-      }
-      case "ping": {
-        void sendEncrypted({ op: "pong", ts: meta.ts }).catch(() => {});
-        return;
-      }
-      default:
-        return;
+    if (typeof meta.op === "string" && Object.hasOwn(clientHandlers, meta.op)) {
+      clientHandlers[meta.op](meta, body);
     }
   };
 
@@ -906,6 +898,96 @@ export function createRelayHostSession({
     });
   };
 
+  /** @type {Record<string,(meta:Record<string,any>,body:Uint8Array)=>void|Promise<void>>} */
+  const hostHandlers = {
+    http_req(meta, body) {
+      const id = Number(meta.id);
+      const method = typeof meta.method === "string" ? meta.method : "GET";
+      const path = typeof meta.path === "string" ? meta.path : "/";
+      const headers = Array.isArray(meta.headers) ? meta.headers : [];
+      if (meta.hasMore) {
+        incomingBodies.set(id, {
+          method,
+          path,
+          headers,
+          chunks: body.byteLength > 0 ? [new Uint8Array(body)] : [],
+        });
+      } else {
+        dispatchHttp(
+          id,
+          method,
+          path,
+          headers,
+          body.byteLength > 0 ? body : null,
+        );
+      }
+    },
+    http_req_chunk(meta, body) {
+      const entry = incomingBodies.get(Number(meta.id));
+      if (entry && body.byteLength > 0) {
+        entry.chunks.push(new Uint8Array(body));
+      }
+    },
+    http_req_end(meta) {
+      const id = Number(meta.id);
+      const entry = incomingBodies.get(id);
+      if (!entry) return;
+      incomingBodies.delete(id);
+      const total = entry.chunks.reduce((sum, c) => sum + c.byteLength, 0);
+      const combined = new Uint8Array(total);
+      let offset = 0;
+      for (const chunk of entry.chunks) {
+        combined.set(chunk, offset);
+        offset += chunk.byteLength;
+      }
+      dispatchHttp(id, entry.method, entry.path, entry.headers, combined);
+    },
+    http_abort(meta) {
+      const id = Number(meta.id);
+      incomingBodies.delete(id);
+      const controller = activeHttp.get(id);
+      if (controller) {
+        controller.abort();
+        activeHttp.delete(id);
+      }
+    },
+    async ws_open(meta) {
+      const id = Number(meta.id);
+      const path = typeof meta.path === "string" ? meta.path : "";
+      const handle = handleSocket(path, {
+        send: (text) => {
+          if (!closed && activeSockets.has(id)) {
+            void sendEncrypted({ op: "ws_msg", id, data: text });
+          }
+        },
+        close: (code = 1000, reason = "") => {
+          if (activeSockets.delete(id) && !closed) {
+            void sendEncrypted({ op: "ws_close", id, code, reason });
+          }
+        },
+      });
+      activeSockets.set(id, handle);
+      await sendEncrypted({ op: "ws_opened", id });
+    },
+    ws_msg(meta) {
+      const handle = activeSockets.get(Number(meta.id));
+      if (handle && typeof meta.data === "string") {
+        handle.receive(meta.data);
+      }
+    },
+    ws_close(meta) {
+      const id = Number(meta.id);
+      const handle = activeSockets.get(id);
+      if (handle) {
+        activeSockets.delete(id);
+        handle.close();
+      }
+    },
+    async ping(meta) {
+      await sendEncrypted({ op: "pong", ts: meta.ts });
+    },
+  };
+
   const handlePacket = async (
     /** @type {Record<string, any>} */ meta,
     /** @type {Uint8Array} */ body,
@@ -932,103 +1014,8 @@ export function createRelayHostSession({
       return;
     }
 
-    switch (meta.op) {
-      case "http_req": {
-        const id = Number(meta.id);
-        const method = typeof meta.method === "string" ? meta.method : "GET";
-        const path = typeof meta.path === "string" ? meta.path : "/";
-        const headers = Array.isArray(meta.headers) ? meta.headers : [];
-        if (meta.hasMore) {
-          incomingBodies.set(id, {
-            method,
-            path,
-            headers,
-            chunks: body.byteLength > 0 ? [new Uint8Array(body)] : [],
-          });
-        } else {
-          dispatchHttp(
-            id,
-            method,
-            path,
-            headers,
-            body.byteLength > 0 ? body : null,
-          );
-        }
-        return;
-      }
-      case "http_req_chunk": {
-        const entry = incomingBodies.get(Number(meta.id));
-        if (entry && body.byteLength > 0) {
-          entry.chunks.push(new Uint8Array(body));
-        }
-        return;
-      }
-      case "http_req_end": {
-        const id = Number(meta.id);
-        const entry = incomingBodies.get(id);
-        if (!entry) return;
-        incomingBodies.delete(id);
-        const total = entry.chunks.reduce((sum, c) => sum + c.byteLength, 0);
-        const combined = new Uint8Array(total);
-        let offset = 0;
-        for (const chunk of entry.chunks) {
-          combined.set(chunk, offset);
-          offset += chunk.byteLength;
-        }
-        dispatchHttp(id, entry.method, entry.path, entry.headers, combined);
-        return;
-      }
-      case "http_abort": {
-        const id = Number(meta.id);
-        incomingBodies.delete(id);
-        const controller = activeHttp.get(id);
-        if (controller) {
-          controller.abort();
-          activeHttp.delete(id);
-        }
-        return;
-      }
-      case "ws_open": {
-        const id = Number(meta.id);
-        const path = typeof meta.path === "string" ? meta.path : "";
-        const handle = handleSocket(path, {
-          send: (text) => {
-            if (!closed && activeSockets.has(id)) {
-              void sendEncrypted({ op: "ws_msg", id, data: text });
-            }
-          },
-          close: (code = 1000, reason = "") => {
-            if (activeSockets.delete(id) && !closed) {
-              void sendEncrypted({ op: "ws_close", id, code, reason });
-            }
-          },
-        });
-        activeSockets.set(id, handle);
-        await sendEncrypted({ op: "ws_opened", id });
-        return;
-      }
-      case "ws_msg": {
-        const handle = activeSockets.get(Number(meta.id));
-        if (handle && typeof meta.data === "string") {
-          handle.receive(meta.data);
-        }
-        return;
-      }
-      case "ws_close": {
-        const id = Number(meta.id);
-        const handle = activeSockets.get(id);
-        if (handle) {
-          activeSockets.delete(id);
-          handle.close();
-        }
-        return;
-      }
-      case "ping": {
-        await sendEncrypted({ op: "pong", ts: meta.ts });
-        return;
-      }
-      default:
-        return;
+    if (typeof meta.op === "string" && Object.hasOwn(hostHandlers, meta.op)) {
+      return hostHandlers[meta.op](meta, body);
     }
   };
 
