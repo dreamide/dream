@@ -409,7 +409,9 @@ active, which Host is active (`activeHostId`), and the last active project
 per Host (`lastActiveProjectIdByHost`). Moving toward holding only that view;
 projects, chats and transcripts themselves belong to the host catalog (today
 the document still carries them):
-`store/workspace-document.ts`. Every operation on it (open, close, set,
+`store/workspace-document.ts` exposes the operations from `workspace-projects.ts`,
+`workspace-catalog.ts`, and `workspace-chats.ts`. Their shared rules live in
+`workspace-invariants.ts`. Every operation on it (open, close, set,
 reorder on a Host, cycle on a Host, show the Code view, switch Host,
 activate and remove projects; remove a host's projects; apply a host's
 catalog changes, load a host's catalog, adopt a project the host refused;
@@ -1120,12 +1122,12 @@ that never migrates.
 
 ## Persisted-state codec
 
-The one module that owns the shape of persisted state, on both sides of the
-renderer ↔ main seam: `packages/desktop-shared/src/persisted-state-codec.js`. It holds
-the defaults, decodes anything shaped like persisted state (rows, an IPC
-payload, a legacy blob) into a valid `PersistedIdeState`, encodes live store
-state into what deserves to be saved, and maps projects, chats and settings
-to and from database rows. A persisted field is added there, once.
+The renderer and desktop share `packages/desktop-shared/src/persisted-state-codec.js`.
+Its public interface draws on four modules. `persisted-fields.js` defines the
+defaults, settings and plain fields. `persisted-projects.js` repairs project
+and chat records and enforces selection rules. `persisted-workspace.js`
+decodes saved state and encodes the live workspace. `workspace-rows.js`
+maps workspace and settings values to and from database rows.
 
 A **plain persisted field** is a top-level field stored as one `config` row
 whose value depends on no other field (the app view, the chat sort). It is a
@@ -1302,7 +1304,7 @@ its own steps:
   picker shows. In the renderer, `store/settings-actions.ts` shares reads
   within one Host connection. When the connection ends, the listings, their
   freshness and pending update checks expire together.
-- **Usage limits** (`readUsageLimits` in `usage-limits.js`): a live read,
+- **Usage limits** (`readUsageLimits` in `usage-policy.js`, exposed by `usage-limits.js`): a live read,
   remembered when it answers; on failure the last good answer, then limits
   the CLI left on disk, then nothing, each with the error.
 

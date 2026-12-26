@@ -34,18 +34,11 @@ import {
   safeStorage,
   shell,
   Tray,
-  WebContentsView,
 } from "electron";
 import getPort from "get-port";
-import {
-  configureApplicationMenu,
-  toggleWebContentsDevToolsDetached,
-} from "./app-menu.js";
+import { configureApplicationMenu } from "./app-menu.js";
 import { APP_USER_DATA_DIR_NAME, resolveDesktopAppPaths } from "./app-paths.js";
-import {
-  captureAppScreenshot,
-  isAppScreenshotShortcut,
-} from "./app-screenshot.js";
+import { captureAppScreenshot } from "./app-screenshot.js";
 import { createBrowserAgentBridge } from "./browser-agent-bridge.js";
 import { createBrowserSessionManager } from "./browser-sessions.js";
 import { createDesktopHostConnections } from "./connections/desktop-connections.js";
@@ -63,20 +56,19 @@ import {
   withInProcessFallback,
 } from "./desktop-host.js";
 import { createDesktopLaunch } from "./desktop-launch.js";
+import { createDesktopLifecycle } from "./desktop-lifecycle.js";
 import { createTrayMode, homeHostKeepsRemoteAccess } from "./desktop-tray.js";
 import { createDevLogger, publishDevSession } from "./dev-inspection.js";
 import { detectAvailableEditors, openProjectInEditor } from "./editors.js";
-import { getHelloUrl, isHelloDisabled } from "./hello.js";
 import { createRendererServerManager } from "./renderer-server.js";
-import {
-  createRendererUnloadGuard,
-  getReloadShortcutOptions,
-} from "./renderer-unload-guard.js";
+import { createRendererUnloadGuard } from "./renderer-unload-guard.js";
 import { DEV_RUNTIME_VERSION } from "./ssh/host-install.js";
 import { createSshPromptBroker } from "./ssh/prompt-broker.js";
 import { readSshConfigHosts } from "./ssh/ssh-config-hosts.js";
 import { createThemeStore } from "./theme-store.js";
 import { initializeAutoUpdater } from "./updater.js";
+import { attachHelloView } from "./window-hello.js";
+import { configureDetachedDevToolsShortcuts } from "./window-shortcuts.js";
 import { prepareWorkspaceDatabase } from "./workspace-database.js";
 import {
   closeWorkspaceDatabase,
@@ -220,7 +212,6 @@ const {
 let mainWindow = null;
 let updateManager = null;
 let installId = null;
-let helloView = null;
 
 // The saved theme preferences (theme-store.js), and the window's
 // background painted from them.
@@ -308,18 +299,6 @@ const desktopConnections = createDesktopHostConnections({
   runtimeVersion: app.isPackaged ? HOST_VERSION : DEV_RUNTIME_VERSION,
 });
 
-function isDevToolsShortcut(input) {
-  const key = typeof input?.key === "string" ? input.key.toLowerCase() : "";
-  return (
-    input?.type === "keyDown" &&
-    key === "i" &&
-    input.control &&
-    input.shift &&
-    !input.alt &&
-    !input.meta
-  );
-}
-
 // Stop desktop-owned terminals before unload. With a detached host the
 // desktop owns no processes, so its guard only reloads/detaches the page.
 const rendererUnloadGuard = createRendererUnloadGuard({
@@ -370,62 +349,10 @@ async function reloadMainWindow(browserWindow, options) {
   return rendererUnloadGuard.reload(targetWindow?.webContents, options);
 }
 
-// True for the main renderer and for <webview> guests embedded in it (the
-// browser panel), so the shortcut works wherever focus is inside the app.
-function belongsToMainWindow(contents) {
-  if (!mainWindow || mainWindow.isDestroyed()) {
-    return false;
-  }
-
-  const mainContentsId = mainWindow.webContents.id;
-  return (
-    contents.id === mainContentsId ||
-    contents.hostWebContents?.id === mainContentsId
-  );
-}
-
 // The renderer runs the capture (via app:capture-screenshot) so it can first
 // hide its own screenshot toast and keep it out of the image.
 function requestAppScreenshot() {
   sendToRenderer(desktopChannel("onAppScreenshotRequested"));
-}
-
-function configureDetachedDevToolsShortcuts() {
-  app.on("web-contents-created", (_event, contents) => {
-    contents.on("before-input-event", (event, input) => {
-      if (isDevToolsShortcut(input)) {
-        event.preventDefault();
-        toggleWebContentsDevToolsDetached(contents);
-        return;
-      }
-
-      if (isAppScreenshotShortcut(input) && belongsToMainWindow(contents)) {
-        event.preventDefault();
-        requestAppScreenshot();
-        return;
-      }
-
-      const reloadOptions = getReloadShortcutOptions(input);
-      if (!reloadOptions) {
-        return;
-      }
-
-      // DevTools can have focus while the user is trying to reload Dream.
-      if (!mainWindow || mainWindow.isDestroyed()) {
-        return;
-      }
-      const mainContents = mainWindow.webContents;
-      if (
-        contents.id !== mainContents.id &&
-        contents.id !== mainContents.devToolsWebContents?.id
-      ) {
-        return;
-      }
-
-      event.preventDefault();
-      void reloadMainWindow(mainWindow, reloadOptions);
-    });
-  });
 }
 
 function getUrlOrigin(value) {
@@ -563,77 +490,16 @@ async function createMainWindow() {
     void rendererUnloadGuard.stopProcesses();
   });
 
-  // Only an in-process host needs the IDE to stay alive for sharing.
-  let closeApproved = false;
-  mainWindow.on("close", (event) => {
-    if (closeApproved || quitCleanupDone) return;
-    if (currentHostMode() === "in-process") trayMode.handleClose(event);
-    if (event.defaultPrevented) return;
-    event.preventDefault();
-    const win = mainWindow;
-    void confirmEditorDrafts().then((approved) => {
-      if (!approved || !win || win.isDestroyed()) return;
-      closeApproved = true;
-      win.close();
-    });
-  });
+  lifecycle.watchWindow(mainWindow);
 
   mainWindow.on("closed", () => {
-    if (helloView && !helloView.webContents.isDestroyed()) {
-      helloView.webContents.close();
-    }
-    helloView = null;
     browserAgentBridge.reset();
     mainWindow = null;
   });
 
   await configureRendererProxy(mainWindow.webContents);
 
-  if (!isDevelopment && !isHelloDisabled()) {
-    const view = new WebContentsView({
-      webPreferences: {
-        contextIsolation: true,
-        nodeIntegration: false,
-        sandbox: true,
-      },
-    });
-    helloView = view;
-    let helloTimer = null;
-    const disposeHelloView = () => {
-      if (helloTimer !== null) {
-        clearTimeout(helloTimer);
-        helloTimer = null;
-      }
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        try {
-          mainWindow.contentView.removeChildView(view);
-        } catch {
-          // Already detached.
-        }
-      }
-      if (!view.webContents.isDestroyed()) {
-        view.webContents.close();
-      }
-      if (helloView === view) {
-        helloView = null;
-      }
-    };
-    view.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-    view.webContents.once("did-finish-load", disposeHelloView);
-    view.webContents.once("did-fail-load", disposeHelloView);
-    helloTimer = setTimeout(disposeHelloView, 15_000);
-    helloTimer.unref?.();
-    mainWindow.contentView.addChildView(view);
-    view.setBounds({ x: 0, y: 0, width: 0, height: 0 });
-    view.webContents
-      .loadURL(
-        getHelloUrl({
-          currentVersion: app.getVersion(),
-          installId,
-        }),
-      )
-      .catch(disposeHelloView);
-  }
+  if (!isDevelopment) attachHelloView(mainWindow, app.getVersion(), installId);
 
   mainWindow.loadURL(launch.rendererServer().getUrl()).catch((error) => {
     console.error("Failed to load renderer:", error);
@@ -691,6 +557,15 @@ const trayMode = createTrayMode({
   quit: () => app.quit(),
 });
 
+const lifecycle = createDesktopLifecycle({
+  app,
+  confirmEditorDrafts,
+  currentHostMode,
+  trayMode,
+  stopUpdates: () => updateManager?.stop(),
+  launch,
+});
+
 // Every desktop method the renderer calls (desktop-handlers.js), on its
 // channel (@dream/desktop-shared/desktop-channels.js).
 const desktop = createDesktopHandlers({
@@ -736,7 +611,12 @@ app
     if (devInspectionEnabled) {
       devLogger = await createDevLogger(projectRoot).catch(() => null);
     }
-    configureDetachedDevToolsShortcuts();
+    configureDetachedDevToolsShortcuts({
+      app,
+      getWindow: getAliveMainWindow,
+      requestAppScreenshot,
+      reloadMainWindow,
+    });
     configureApplicationMenu(app, APP_NAME, {
       onCaptureScreenshot: requestAppScreenshot,
       onForceReload: (browserWindow) => {
@@ -808,42 +688,6 @@ app
 // for real, even with a schedule kept in the tray. Emitted only once the
 // install goes ahead (on every platform, electron-updater included).
 electronAutoUpdater.on("before-quit-for-update", () => trayMode.markQuitting());
-
-// Electron does not wait for async "before-quit" listeners, so we must
-// preventDefault, finish cleanup (including flushing any state save still
-// queued in the worker), and then re-trigger quit ourselves. Without this,
-// the final renderer-side persist could be lost on exit.
-let quitCleanupDone = false;
-let quitting = false;
-app.on("before-quit", (event) => {
-  if (quitCleanupDone) {
-    return;
-  }
-  event.preventDefault();
-  if (quitting) return;
-  quitting = true;
-  void confirmEditorDrafts().then((approved) => {
-    if (!approved) {
-      quitting = false;
-      return;
-    }
-    trayMode.markQuitting();
-
-    updateManager?.stop();
-
-    // The host, the connections, the renderer server, the save queue's
-    // flush, the database, then the workspace lock (desktop-launch.js).
-    Promise.resolve()
-      .then(() => launch.quit())
-      .catch((error) => {
-        console.error("Error during quit cleanup:", error);
-      })
-      .finally(() => {
-        quitCleanupDone = true;
-        app.quit();
-      });
-  });
-});
 
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin" || isDevelopment) {

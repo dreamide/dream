@@ -326,6 +326,10 @@ network, platform, provider or a person looking at the running app.
 
 ### Desktop launch
 
+- Verify detached DevTools shortcuts, screenshot dispatch from webviews and
+  hello view disposal on early close in Electron. Automated lifecycle tests
+  cover quit cancellation, save completion and tray close. (was RP-08, refactoring-patterns.md)
+
 - First start, a second desktop on the same workspace (the refusal dialog),
   `DREAM_HOST_MODE=in-process`, a detached host falling back, quitting with
   unsaved workspace changes, and a reload with live terminals.
@@ -351,6 +355,12 @@ network, platform, provider or a person looking at the running app.
   opencode-server.md)
 
 ### In-app UI checks
+
+- Check write preview copying in all four variants, file tree selection,
+  image switching, unsaved tab closure and PR drafts in light and dark themes
+  after the panel split. The renderer built successfully but no development
+  renderer was running for interactive verification.
+  (was RP-02 and RP-08, refactoring-patterns.md)
 
 - Check sending browser and diff feedback through a live provider during a
   disconnect, including draft recovery in the newly created chat. The renderer

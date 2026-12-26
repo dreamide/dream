@@ -9,6 +9,28 @@ Quick Diagnostic rows: one-sentence module clarity, interfaces simpler than
 implementations, change without caller impact (information hiding), and
 newcomer boundary comprehensibility.
 
+## Progress since the original audit
+
+The refactoring work included the browser tools alongside the panel and
+lifecycle changes. It completed parts of this roadmap. The problem
+descriptions below describe the original audit. Remaining criteria still
+apply to each candidate.
+
+- SDP-02 and SDP-03 now have separate browser specs and driver, a shared
+  Git record decoder, provider-specific usage modules, CLI update strategies
+  and separate Codex goal, child, output, notification and file handlers.
+  The Codex adapter imports Git core for file changes. The static imports
+  from Git core do not lead back to the provider registry.
+- SDP-04 and SDP-08 have split the codec and workspace operations behind
+  their original public imports. See GLOSSARY.md for current ownership.
+- SDP-06 now has separate quit and close handling, shortcuts and hello view.
+- SDP-07 binds recovery in the renderer entry point. The package boundary
+  suite guards against the store importing the chat runtime transitively.
+- SDP-09 now separates the file tree, image preview and close dialog from
+  the explorer, and PR files, discussion and reads from the panel view.
+
+The full check and renderer production build passed. Manual verification remains in the architecture backlog.
+
 ## SDP-01: Seal package boundaries and eliminate cross-package type and relay protocol leakage
 
 Status: proposed
