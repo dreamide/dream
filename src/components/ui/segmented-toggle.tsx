@@ -23,6 +23,26 @@ export interface SegmentedToggleProps<Value extends string>
 const ITEM_CLASSES = "h-7 w-7";
 const ICON_CLASSES = "size-3.5";
 
+/** A shared indicator for equal-width segments in toggles and navigation. */
+export const SegmentIndicator = ({
+  count,
+  selectedIndex,
+}: {
+  count: number;
+  selectedIndex: number;
+}) => (
+  <span
+    aria-hidden
+    className="pointer-events-none absolute inset-y-0.5 left-0.5 w-[calc((100%_-_0.25rem)_/_var(--segments))] translate-x-[calc(var(--selected)_*_100%)] rounded-sm bg-background shadow-sm transition-transform duration-200 ease-out motion-reduce:transition-none dark:bg-surface-700"
+    style={
+      {
+        "--segments": count,
+        "--selected": selectedIndex,
+      } as CSSProperties
+    }
+  />
+);
+
 /**
  * A bordered, icon-only single-choice switch. The options share one recessed
  * track; a light thumb slides under the selected icon, which turns dark while
@@ -51,18 +71,7 @@ export const SegmentedToggle = <Value extends string>({
       role="radiogroup"
       {...props}
     >
-      {/* Segments are equal width, so the thumb is one segment wide and moves
-          by whole multiples of itself. */}
-      <span
-        aria-hidden
-        className="pointer-events-none absolute inset-y-0.5 left-0.5 w-[calc((100%_-_0.25rem)_/_var(--segments))] translate-x-[calc(var(--selected)_*_100%)] rounded-sm bg-background shadow-sm transition-transform duration-200 ease-out motion-reduce:transition-none dark:bg-surface-700"
-        style={
-          {
-            "--segments": options.length,
-            "--selected": selectedIndex,
-          } as CSSProperties
-        }
-      />
+      <SegmentIndicator count={options.length} selectedIndex={selectedIndex} />
       {options.map((option, index) => {
         const selected = index === selectedIndex;
         const Icon = option.icon;
