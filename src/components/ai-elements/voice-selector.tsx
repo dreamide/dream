@@ -206,47 +206,26 @@ export type VoiceSelectorGenderProps = ComponentProps<"span"> & {
     | "intersex";
 };
 
+const genderIcons = new Map([
+  ["male", MarsIcon],
+  ["female", VenusIcon],
+  ["transgender", TransgenderIcon],
+  ["androgyne", MarsStrokeIcon],
+  ["non-binary", NonBinaryIcon],
+  ["intersex", VenusAndMarsIcon],
+]);
+
 export const VoiceSelectorGender = ({
   className,
   value,
   children,
   ...props
 }: VoiceSelectorGenderProps) => {
-  let icon: ReactNode | null = null;
-
-  switch (value) {
-    case "male": {
-      icon = <MarsIcon className="size-4" />;
-      break;
-    }
-    case "female": {
-      icon = <VenusIcon className="size-4" />;
-      break;
-    }
-    case "transgender": {
-      icon = <TransgenderIcon className="size-4" />;
-      break;
-    }
-    case "androgyne": {
-      icon = <MarsStrokeIcon className="size-4" />;
-      break;
-    }
-    case "non-binary": {
-      icon = <NonBinaryIcon className="size-4" />;
-      break;
-    }
-    case "intersex": {
-      icon = <VenusAndMarsIcon className="size-4" />;
-      break;
-    }
-    default: {
-      icon = <CircleSmallIcon className="size-4" />;
-    }
-  }
+  const Icon = (value && genderIcons.get(value)) || CircleSmallIcon;
 
   return (
     <span className={cn("text-muted-foreground text-xs", className)} {...props}>
-      {children ?? icon}
+      {children ?? <Icon className="size-4" />}
     </span>
   );
 };
@@ -286,139 +265,46 @@ export type VoiceSelectorAccentProps = ComponentProps<"span"> & {
     | string;
 };
 
+const accentFlags = new Map([
+  ["american", "🇺🇸"],
+  ["british", "🇬🇧"],
+  ["australian", "🇦🇺"],
+  ["canadian", "🇨🇦"],
+  ["irish", "🇮🇪"],
+  ["scottish", "🏴󠁧󠁢󠁳󠁣󠁴󠁿"],
+  ["indian", "🇮🇳"],
+  ["south-african", "🇿🇦"],
+  ["new-zealand", "🇳🇿"],
+  ["spanish", "🇪🇸"],
+  ["french", "🇫🇷"],
+  ["german", "🇩🇪"],
+  ["italian", "🇮🇹"],
+  ["portuguese", "🇵🇹"],
+  ["brazilian", "🇧🇷"],
+  ["mexican", "🇲🇽"],
+  ["argentinian", "🇦🇷"],
+  ["japanese", "🇯🇵"],
+  ["chinese", "🇨🇳"],
+  ["korean", "🇰🇷"],
+  ["russian", "🇷🇺"],
+  ["arabic", "🇸🇦"],
+  ["dutch", "🇳🇱"],
+  ["swedish", "🇸🇪"],
+  ["norwegian", "🇳🇴"],
+  ["danish", "🇩🇰"],
+  ["finnish", "🇫🇮"],
+  ["polish", "🇵🇱"],
+  ["turkish", "🇹🇷"],
+  ["greek", "🇬🇷"],
+]);
+
 export const VoiceSelectorAccent = ({
   className,
   value,
   children,
   ...props
 }: VoiceSelectorAccentProps) => {
-  let emoji: string | null = null;
-
-  switch (value) {
-    case "american": {
-      emoji = "🇺🇸";
-      break;
-    }
-    case "british": {
-      emoji = "🇬🇧";
-      break;
-    }
-    case "australian": {
-      emoji = "🇦🇺";
-      break;
-    }
-    case "canadian": {
-      emoji = "🇨🇦";
-      break;
-    }
-    case "irish": {
-      emoji = "🇮🇪";
-      break;
-    }
-    case "scottish": {
-      emoji = "🏴󠁧󠁢󠁳󠁣󠁴󠁿";
-      break;
-    }
-    case "indian": {
-      emoji = "🇮🇳";
-      break;
-    }
-    case "south-african": {
-      emoji = "🇿🇦";
-      break;
-    }
-    case "new-zealand": {
-      emoji = "🇳🇿";
-      break;
-    }
-    case "spanish": {
-      emoji = "🇪🇸";
-      break;
-    }
-    case "french": {
-      emoji = "🇫🇷";
-      break;
-    }
-    case "german": {
-      emoji = "🇩🇪";
-      break;
-    }
-    case "italian": {
-      emoji = "🇮🇹";
-      break;
-    }
-    case "portuguese": {
-      emoji = "🇵🇹";
-      break;
-    }
-    case "brazilian": {
-      emoji = "🇧🇷";
-      break;
-    }
-    case "mexican": {
-      emoji = "🇲🇽";
-      break;
-    }
-    case "argentinian": {
-      emoji = "🇦🇷";
-      break;
-    }
-    case "japanese": {
-      emoji = "🇯🇵";
-      break;
-    }
-    case "chinese": {
-      emoji = "🇨🇳";
-      break;
-    }
-    case "korean": {
-      emoji = "🇰🇷";
-      break;
-    }
-    case "russian": {
-      emoji = "🇷🇺";
-      break;
-    }
-    case "arabic": {
-      emoji = "🇸🇦";
-      break;
-    }
-    case "dutch": {
-      emoji = "🇳🇱";
-      break;
-    }
-    case "swedish": {
-      emoji = "🇸🇪";
-      break;
-    }
-    case "norwegian": {
-      emoji = "🇳🇴";
-      break;
-    }
-    case "danish": {
-      emoji = "🇩🇰";
-      break;
-    }
-    case "finnish": {
-      emoji = "🇫🇮";
-      break;
-    }
-    case "polish": {
-      emoji = "🇵🇱";
-      break;
-    }
-    case "turkish": {
-      emoji = "🇹🇷";
-      break;
-    }
-    case "greek": {
-      emoji = "🇬🇷";
-      break;
-    }
-    default: {
-      emoji = null;
-    }
-  }
+  const emoji = value ? accentFlags.get(value) : null;
 
   return (
     <span className={cn("text-muted-foreground text-xs", className)} {...props}>
