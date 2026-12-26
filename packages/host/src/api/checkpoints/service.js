@@ -16,6 +16,10 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { requireHostDataDirectory } from "../../host/host-paths.js";
 import { parseSingleFileDiff } from "../project-git/core.js";
+import {
+  nameStatusRecords,
+  numstatRecords,
+} from "../project-git/diff-records.js";
 import { normalizePath, resolveProjectPath } from "../project-git/files.js";
 
 const execFileAsync = promisify(execFile);
@@ -574,82 +578,22 @@ const loadCheckpointTrees = async ({ chatId, checkpointId, projectPath }) => {
   return { afterTree, beforeTree, complete };
 };
 
-const mapChangeStatus = (code) => {
-  switch (code[0]) {
-    case "A":
-    case "C":
-      return "added";
-    case "D":
-      return "deleted";
-    case "R":
-      return "renamed";
-    default:
-      return "modified";
-  }
-};
-
-const parseNameStatus = (output) => {
-  const tokens = output.split("\0");
-  const entries = [];
-  let index = 0;
-  while (index < tokens.length) {
-    const code = tokens[index];
-    if (!code) {
-      index += 1;
-      continue;
-    }
-    if (code.startsWith("R") || code.startsWith("C")) {
-      const previousPath = tokens[index + 1] ?? "";
-      const filePath = tokens[index + 2] ?? "";
-      if (filePath) {
-        entries.push({
-          filePath,
-          previousPath: previousPath || null,
-          status: mapChangeStatus(code),
-        });
-      }
-      index += 3;
-      continue;
-    }
-    const filePath = tokens[index + 1] ?? "";
-    if (filePath) {
-      entries.push({
-        filePath,
-        previousPath: null,
-        status: mapChangeStatus(code),
-      });
-    }
-    index += 2;
-  }
-  return entries;
-};
+const parseNameStatus = (output) =>
+  Array.from(nameStatusRecords(output), ({ path, previousPath, status }) => ({
+    filePath: path,
+    previousPath,
+    status: status === "copied" ? "added" : status,
+  }));
 
 const parseNumstat = (output) => {
-  const tokens = output.split("\0");
   const stats = new Map();
-  let index = 0;
-  while (index < tokens.length) {
-    const token = tokens[index];
-    if (!token) {
-      index += 1;
-      continue;
-    }
-    const [added, deleted, ...parts] = token.split("\t");
-    let filePath = parts.join("\t");
-    if (!filePath) {
-      filePath = tokens[index + 2] ?? "";
-      index += 3;
-    } else {
-      index += 1;
-    }
-    if (!filePath) {
-      continue;
-    }
-    const binary = added === "-" || deleted === "-";
-    stats.set(filePath, {
-      additions: binary ? 0 : Number.parseInt(added, 10) || 0,
+  for (const { path, addedLines, removedLines, binary } of numstatRecords(
+    output,
+  )) {
+    stats.set(path, {
       binary,
-      deletions: binary ? 0 : Number.parseInt(deleted, 10) || 0,
+      additions: binary ? 0 : addedLines,
+      deletions: binary ? 0 : removedLines,
     });
   }
   return stats;

@@ -6,6 +6,7 @@ import {
   summarizeGitChanges,
 } from "@dream/protocol/git-changes.js";
 import { execFileAsync } from "../shared/cli.js";
+import { nameStatusRecords, numstatRecords } from "./diff-records.js";
 import {
   canonicalProjectRoot,
   hashContent,
@@ -1308,99 +1309,18 @@ export const getProjectGitChangesFingerprint = (changes, options) =>
 // Diff parsing
 // ---------------------------------------------------------------------------
 
-const mapNameStatusCode = (code) => {
-  switch (code?.[0]) {
-    case "A":
-      return "added";
-    case "D":
-      return "deleted";
-    case "R":
-      return "renamed";
-    case "C":
-      return "copied";
-    default:
-      return "modified";
-  }
-};
-
-export const parseGitNameStatusZ = (output) => {
-  const tokens = (output ?? "").split("\0");
-  const entries = [];
-
-  for (let index = 0; index < tokens.length; index++) {
-    const code = tokens[index];
-    if (!code) {
-      continue;
-    }
-
-    const status = mapNameStatusCode(code);
-    if (status === "renamed" || status === "copied") {
-      const previousPath = tokens[index + 1] ?? "";
-      const currentPath = tokens[index + 2] ?? "";
-      index += 2;
-      if (!currentPath) {
-        continue;
-      }
-      entries.push({
-        path: normalizePath(currentPath),
-        previousPath: previousPath ? normalizePath(previousPath) : null,
-        status,
-      });
-      continue;
-    }
-
-    const currentPath = tokens[index + 1] ?? "";
-    index += 1;
-    if (!currentPath) {
-      continue;
-    }
-    entries.push({
-      path: normalizePath(currentPath),
-      previousPath: null,
-      status,
-    });
-  }
-
-  return entries;
-};
-
-const parseNumstatCount = (value) => {
-  if (value === "-") {
-    return 0;
-  }
-  return Number.parseInt(value, 10) || 0;
-};
+export const parseGitNameStatusZ = (output) =>
+  Array.from(nameStatusRecords(output), ({ path, previousPath, status }) => ({
+    path: normalizePath(path),
+    previousPath: previousPath ? normalizePath(previousPath) : null,
+    status,
+  }));
 
 export const parseGitNumstatZ = (output) => {
-  const tokens = (output ?? "").split("\0");
   const stats = new Map();
-
-  for (let index = 0; index < tokens.length; index++) {
-    const token = tokens[index];
-    if (!token) {
-      continue;
-    }
-
-    const [added = "0", removed = "0", ...parts] = token.split("\t");
-    const inlinePath = parts.join("\t");
-    const entry = {
-      addedLines: parseNumstatCount(added),
-      removedLines: parseNumstatCount(removed),
-    };
-
-    if (inlinePath) {
-      stats.set(normalizePath(inlinePath), entry);
-      continue;
-    }
-
-    // Rename/copy entries are emitted as "added\tremoved\t\0old\0new\0".
-    const currentPath = tokens[index + 2] ?? "";
-    index += 2;
-    if (currentPath) {
-      stats.set(normalizePath(currentPath), entry);
-    }
+  for (const { path, addedLines, removedLines } of numstatRecords(output)) {
+    stats.set(normalizePath(path), { addedLines, removedLines });
   }
-
   return stats;
 };
 

@@ -357,3 +357,14 @@ test("line counts retain Git-quoted paths", async () => {
     2,
   );
 });
+
+test("status keeps a tab-containing filename separate from its prefix", async (context) => {
+  if (process.platform === "win32") return context.skip();
+  const { repo } = createClone();
+  write(repo, "alpha", "one\n");
+  write(repo, "alpha\tbeta", "one\ntwo\nthree\n");
+  git(repo, "add", "-A");
+  const changes = byPath(await listProjectGitChanges(repo));
+  assert.equal(changes.alpha.addedLines, 1);
+  assert.equal(changes["alpha\tbeta"].addedLines, 3);
+});
