@@ -28,11 +28,10 @@ import { DialogMetricRow } from "./dialog-layout";
 import { InfoLine } from "./info-line";
 import { GitChangesDeltaSummary } from "./summary";
 
-type DiffState = {
-  diff: ProjectGitDiffResponse | null;
-  error: string | null;
-  loading: boolean;
-};
+type DiffState =
+  | { diff: ProjectGitDiffResponse; error: null }
+  | { diff: null; error: string };
+
 const CompareFileRow = ({
   baseRef,
   change,
@@ -48,49 +47,51 @@ const CompareFileRow = ({
   const worktreeT = useTranslations("worktrees");
   const [expanded, setExpanded] = useState(false);
   const [forceRender, setForceRender] = useState(false);
-  const [diffState, setDiffState] = useState<DiffState>({
-    diff: null,
-    error: null,
-    loading: false,
-  });
+  // An expanded row with no result is loading. Writing a loading state
+  // here would invalidate the effect that owns the in-flight request.
+  const [diffState, setDiffState] = useState<DiffState | null>(null);
+  const { path, previousPath, status } = change;
 
   useEffect(() => {
-    if (!expanded || diffState.diff || diffState.loading || diffState.error) {
-      return;
-    }
-
-    let cancelled = false;
-    setDiffState({ diff: null, error: null, loading: true });
+    if (!expanded || diffState) return;
+    const request = new AbortController();
     void (async () => {
       try {
         const diff = await apiClient.gitWorktreeCompareDiff(
           {
             baseRef,
-            filePath: change.path,
-            previousPath: change.previousPath,
+            filePath: path,
+            previousPath,
             projectPath,
-            status: change.status,
+            status,
           },
-          { hostId: getProjectHostId({ hostId }) },
+          { hostId: getProjectHostId({ hostId }), signal: request.signal },
         );
-        if (!cancelled) {
-          setDiffState({ diff, error: null, loading: false });
+        if (!request.signal.aborted) {
+          setDiffState({ diff, error: null });
         }
       } catch (error) {
-        if (!cancelled) {
+        if (!request.signal.aborted) {
           setDiffState({
             diff: null,
             error: getApiErrorMessage(error, worktreeT("unableToLoadDiff")),
-            loading: false,
           });
         }
       }
     })();
 
-    return () => {
-      cancelled = true;
-    };
-  }, [baseRef, change, diffState, expanded, hostId, projectPath, worktreeT]);
+    return () => request.abort();
+  }, [
+    baseRef,
+    path,
+    previousPath,
+    status,
+    diffState,
+    expanded,
+    hostId,
+    projectPath,
+    worktreeT,
+  ]);
 
   const changedLineCount = change.addedLines + change.removedLines;
   const diffTooLarge =
@@ -101,7 +102,10 @@ const CompareFileRow = ({
       <button
         aria-expanded={expanded}
         className="flex h-10 w-full items-center gap-2 px-3 text-left text-sm hover:bg-surface-100 dark:hover:bg-surface-800"
-        onClick={() => setExpanded((value) => !value)}
+        onClick={() => {
+          if (expanded && diffState?.error) setDiffState(null);
+          setExpanded((value) => !value);
+        }}
         type="button"
       >
         <MaterialFileIcon className="size-4 shrink-0" path={change.path} />
@@ -126,7 +130,7 @@ const CompareFileRow = ({
       </button>
       {expanded ? (
         <div className="border-surface-200 border-t bg-background text-xs dark:border-surface-800">
-          {diffState.loading || (!diffState.diff && !diffState.error) ? (
+          {!diffState ? (
             <div className="flex items-center gap-2 px-4 py-3 text-muted-foreground">
               <Spinner className="size-4" />
             </div>
@@ -317,7 +321,14 @@ export const WorktreeComparison = ({
               baseRef={baseRef}
               change={change}
               hostId={hostId}
-              key={`${change.status}:${change.path}`}
+              key={JSON.stringify([
+                hostId,
+                projectPath,
+                baseRef,
+                change.status,
+                change.previousPath,
+                change.path,
+              ])}
               projectPath={projectPath}
             />
           ))}
