@@ -99,7 +99,6 @@ import {
   handleComposerKey,
   MENTION_ICON_SLOT,
   readComposerDraft,
-  serializeComposerDraft,
 } from "./composer-draft";
 import { providerSupportsCommands } from "./provider-commands";
 import { providerSupportsSkills } from "./provider-skills";
@@ -541,19 +540,14 @@ export const ChatComposer = ({
   const { allModelOptions, selectedModelOption } = modelSelection;
   const handleComposerSubmit = useCallback(
     async (prompt: PromptInputMessage) => {
-      const sent = serializeComposerDraft(
-        { references: draft.references, text: prompt.text },
-        skills,
-        { skillsSupported },
-      );
       // The draft is the owner's to empty: an edit worked out from the draft
       // as it was would hand the sent text back. Only the token at the caret,
       // which is this composer's, closes here, and before the send: one opened
       // while it is under way belongs to the next message.
       setToken(null);
-      await onSubmit({ ...prompt, ...sent });
+      await onSubmit({ ...prompt, references: draft.references });
     },
-    [draft.references, onSubmit, skills, skillsSupported],
+    [draft.references, onSubmit],
   );
 
   const controls = getModelSelectionControls(modelSelection);

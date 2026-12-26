@@ -91,6 +91,7 @@ interface ChatRuntimeTranslators {
 
 const FALLBACK_CHAT_MESSAGES: Record<string, string> = {
   alreadyStreaming: "Chat response is already streaming.",
+  sendFailed: "Unable to send the message.",
   enableModelFirst: "Enable at least one model in Settings first.",
   hostNotConnected: "{host} is not connected. Send again once it is back.",
   messageStillSending: "A message to this chat is still being sent.",

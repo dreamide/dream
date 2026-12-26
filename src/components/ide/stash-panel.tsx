@@ -2,7 +2,14 @@ import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import type { ChatStatus } from "ai";
 import { Inbox } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { memo, useCallback, useId, useMemo, useState } from "react";
+import {
+  memo,
+  useCallback,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { toast } from "sonner";
 import type { PromptInputMessage } from "@/components/ai-elements/prompt-input";
 import { settingsForHost } from "@/components/ide/store/host-preferences";
@@ -16,13 +23,14 @@ import type {
   ReasoningEffort,
   StashItem,
 } from "@/types/ide";
-import { ChatComposer } from "./chat/chat-composer";
+import { ChatComposer, type ChatComposerProps } from "./chat/chat-composer";
 import {
   type ChatPanelModelOption,
   resolveChatModelSelection,
 } from "./chat/chat-model-selection";
 import { useChatModelOptions } from "./chat/chat-panel-hooks";
 import type { ComposerDraft } from "./chat/composer-draft";
+import { serializeForProvider } from "./chat/provider-skills";
 import type { ChatTodoSummary } from "./chat/todo-list";
 import { chatAcceptsMessage } from "./chat-activity";
 import { getFirstActiveDiffChatId } from "./diff-feedback";
@@ -52,6 +60,57 @@ export interface StashPanelProps {
 
 const EMPTY_DRAFT: ComposerDraft = { references: [], text: "" };
 
+// Stash items store portable text. Only save or run the version that
+// requested serialization if discovery completes after the editor changed.
+const StashComposer = (props: ChatComposerProps) => {
+  const current = useRef<ChatComposerProps | null>(null);
+  const pending = useRef<ChatComposerProps | null>(null);
+  useLayoutEffect(() => {
+    current.current = props;
+    return () => {
+      current.current = null;
+    };
+  }, [props]);
+
+  const {
+    draft,
+    hostId,
+    projectPath,
+    modelSelection: { selectedProvider },
+  } = props;
+  const matches = (other: ChatComposerProps | null) =>
+    other?.isActive &&
+    other.draft === draft &&
+    other.hostId === hostId &&
+    other.projectPath === projectPath &&
+    other.modelSelection.selectedProvider === selectedProvider;
+  const submit = async (prompt: PromptInputMessage) => {
+    if (!matches(current.current) || matches(pending.current)) return;
+    pending.current = props;
+    const stillCurrent = () =>
+      pending.current === props && matches(current.current);
+    try {
+      const sent = await serializeForProvider(draft, selectedProvider, {
+        hostId,
+        projectPath,
+      }).catch((error) => {
+        if (!stillCurrent()) return null;
+        toast.error(error.message);
+        throw error;
+      });
+      if (!sent || !stillCurrent()) return;
+      await current.current?.onSubmit({
+        ...prompt,
+        text: sent.text,
+        references: sent.references,
+      });
+    } finally {
+      if (pending.current === props) pending.current = null;
+    }
+  };
+  return <ChatComposer {...props} onSubmit={submit} />;
+};
+
 const StashItemComposer = ({
   allModelOptions,
   hostId,
@@ -77,15 +136,6 @@ const StashItemComposer = ({
   const browserT = useTranslations("browser");
   const toggleId = useId();
   const newChat = item.newChat !== false;
-  // The item keeps its text; the files picked into it while editing are
-  // this composer's, and mean something only beside that text.
-  const [pickedReferences, setPickedReferences] = useState<
-    ComposerDraft["references"]
-  >([]);
-  const itemDraft = useMemo<ComposerDraft>(
-    () => ({ references: pickedReferences, text: item.text }),
-    [item.text, pickedReferences],
-  );
   const canSubmit = useIdeStore((state) => {
     if (state.activeProjectId !== projectId) return false;
     if (newChat) return true;
@@ -108,13 +158,12 @@ const StashItemComposer = ({
         toast.error(message);
         throw new Error(message);
       }
-      setPickedReferences([]);
     },
     [onSubmit, onUpdate],
   );
 
   return (
-    <ChatComposer
+    <StashComposer
       chatProvider={item.provider}
       className="px-3 pb-3"
       contextWindow={0}
@@ -157,11 +206,9 @@ const StashItemComposer = ({
       onPermissionModeChange={(permissionMode) =>
         onUpdate((current) => ({ ...current, permissionMode }))
       }
-      onDraftChange={(next) => {
-        if (next.text !== item.text)
-          onUpdate((current) => ({ ...current, text: next.text }));
-        setPickedReferences(next.references);
-      }}
+      onDraftChange={({ text, references }) =>
+        onUpdate((current) => ({ ...current, text, references }))
+      }
       onReasoningEffortChange={(reasoningEffort) =>
         onUpdate((current) => ({
           ...current,
@@ -174,7 +221,7 @@ const StashItemComposer = ({
       projectPath={projectPath}
       promptDomId={`stash-item-${item.id}`}
       promptInputDomId={`stash-item-input-${item.id}`}
-      draft={itemDraft}
+      draft={item}
       sparklesPalette={DEFAULT_SPARKLES_PALETTE}
       status={READY_STATUS}
       todoSummary={EMPTY_TODO_SUMMARY}
@@ -255,7 +302,7 @@ const StashDraftComposer = ({
   );
 
   return (
-    <ChatComposer
+    <StashComposer
       chatProvider={provider}
       className="px-3 pb-3"
       contextWindow={0}

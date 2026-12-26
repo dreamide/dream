@@ -4,11 +4,17 @@ import { createRoot } from "react-dom/client";
 import { toast } from "sonner";
 import { ReadFileChip } from "@/components/ide/assistant-message/chips/read-file-chip";
 import { BrowserPanel } from "@/components/ide/browser-panel";
+import {
+  buildProjectReferenceIndex,
+  MENTION_ICON_SLOT,
+} from "@/components/ide/chat/composer-draft";
 import { MarkdownFileLink } from "@/components/ide/chat/markdown-file-link";
+import { invalidateProviderCatalogs } from "@/components/ide/chat/provider-catalog";
 import { GitFooterActions } from "@/components/ide/git-panel/footer-actions";
 import { useIdeStore } from "@/components/ide/ide-store";
 import { SettingsWorkspace } from "@/components/ide/settings-workspace";
 import { SkillsSettingsSection } from "@/components/ide/skills/skills-settings-section";
+import { StashPanel } from "@/components/ide/stash-panel";
 import { ChatFileProject } from "@/components/ide/use-open-project-file";
 import { CodeWorkspace } from "@/components/ide/workspaces/code-workspace";
 import { Dialog } from "@/components/ui/dialog";
@@ -293,6 +299,90 @@ async function checkChatFiles(theme) {
       openProjectFile,
       openExternalPath,
     });
+  }
+}
+
+async function checkRemountedComposer(theme) {
+  const originalSkills = apiClient.skills;
+  const original = useIdeStore.getState();
+  const settings = {
+    ...original.settings,
+    anthropicSelectedModels: ["claude-test"],
+  };
+  const project = createProjectConfig(`/composer-${theme}`, settings);
+  const item = {
+    id: "pick",
+    text: `Use ${MENTION_ICON_SLOT}PDF on ${MENTION_ICON_SLOT}app.ts`,
+    provider: "anthropic",
+    model: "claude-test",
+    permissionMode: "ask",
+    modelSpeed: "standard",
+    references: buildProjectReferenceIndex(["src/app.ts"]).filter(
+      (entry) => entry.kind === "file",
+    ),
+  };
+  project.ui.stashItems = [item];
+  const reads = [];
+  const runs = [];
+  apiClient.skills = () => {
+    const read = Promise.withResolvers();
+    reads.push(read);
+    return read.promise;
+  };
+  try {
+    useIdeStore.setState({
+      settings,
+      activeProjectId: project.id,
+      projects: [project],
+      executeStashItem: () => {
+        runs.push(useIdeStore.getState().projects[0].ui.stashItems[0]);
+        return "fixture";
+      },
+    });
+    const mount = () =>
+      render(<StashPanel project={project} onClosePanel={() => {}} />);
+    mount();
+    await waitFor(
+      () => reads.length === 1,
+      "No skill discovery for retained pick",
+    );
+    render(null);
+    mount();
+    const form = document.getElementById("stash-item-input-pick");
+    form.requestSubmit();
+    form.requestSubmit();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    invalidateProviderCatalogs(LOCAL_HOST_ID, "anthropic");
+    await waitFor(() => reads.length === 2, "No replacement catalog");
+    reads[0].resolve({ skills: [], errors: [] });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    check(!runs.length, "Submitted a picked label before discovery finished");
+    reads[1].resolve({
+      skills: [
+        {
+          name: "pdf",
+          displayName: "PDF",
+          provider: "anthropic",
+          enabled: true,
+          kind: "skill",
+          scope: "user",
+          source: "claude",
+        },
+      ],
+      errors: [],
+    });
+    await waitFor(() => runs.length, "Stash did not resume submission");
+    check(
+      runs.length === 1 &&
+        runs[0].text === "Use $pdf on @src/app.ts" &&
+        runs[0].references[0]?.path === "src/app.ts",
+      "Stash lost or duplicated the pick",
+    );
+  } finally {
+    render(null);
+    apiClient.skills = originalSkills;
+    invalidateProviderCatalogs(LOCAL_HOST_ID, "anthropic");
+    useIdeStore.setState(original, true);
   }
 }
 
@@ -859,6 +949,7 @@ window.checkRenderer = async () => {
       checkApproval();
       await checkCopies();
       await checkChatFiles(theme);
+      await checkRemountedComposer(theme);
       await checkSkills(theme);
       await checkPull(theme);
       await checkInspector();

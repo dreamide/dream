@@ -365,15 +365,16 @@ chat is gone, deleted or not in the active project, when it is empty, when a
 message to the chat is still being sent from this window (**busy**), when the
 project's host is away, when the provider CLI is missing, or when no model is
 enabled. A chat that streams or runs a turn still takes one; the host queues
-it. A message that passes is serialized with its skills and the chat runtime
-starts its turn. The answer is a value: sent, refused with its reason, or
-failed with its error; the chat's banner says the same, except when busy.
-The composer's message is the submitted version of the chat's draft. Sending
-retires that version at once, keeping newer edits and returned messages; a
-failed send puts it back before them. Other
-senders let go of theirs when they send, so one that is not sent joins the
-chat's draft. Store actions reach it through the submitter it registers with
-the store.
+it. Chat submission resolves the captured draft against the current Skill
+catalog before the chat runtime starts its turn. Only possible mentions need
+discovery. A failed lookup for a likely pick leaves the draft for retry.
+The result says whether the message was sent, refused or failed. The chat's
+banner shows the refusal reason or error, except when busy.
+Starting the turn retires the submitted draft version, keeping newer edits
+and returned messages. A failed send puts that version back before them.
+Other senders let go of their message when they send, so one that is not
+sent joins the chat's draft. Store actions reach Chat submission through
+the submitter it registers with the store.
 
 ## Chat turn outcome
 
@@ -1451,9 +1452,10 @@ The chat composer's text read as a mention-aware document
 file or folder (a _reference_), a **picked skill** (both encoded as an icon
 slot, six spaces, then the name), or a **typed skill** (plain `$name`).
 Serializing a draft turns references into `@path` and picked skills into
-`$name`, giving `{ text, references, skills }`. The composer, the stash and
-Chat submission (for saved prompts, stash runs and feedback) all serialize
-through it.
+`$name`, giving `{ text, references, skills }`. Chat submission and the stash
+serialize the captured text and references through it. A picked label absent
+from the current catalog stays literal. Saved prompts, stash runs and feedback
+already contain portable text, so only typed mentions are recovered.
 
 A chat's **live draft** is held outside React by
 `src/components/ide/chat/chat-drafts.ts`. It holds the text and its

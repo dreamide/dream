@@ -400,6 +400,11 @@ network, platform, provider or a person looking at the running app.
   closing a dirty tab, reopening a file changed on disk, expanding and
   filtering the tree, and a chat open revealing the file. (was FES-01,
   file-editor-session.md; PFT-01, project-file-tree.md)
+- Verify the four December review changes against live Hosts and provider
+  CLIs. Exercise settings during reconnect, file opens on identical Project
+  paths, archiving a Chat while connecting and sending a picked skill during
+  discovery. Automated checks use isolated fixtures. (was AR26-01..04,
+  review-20261226.md)
 - Chat: composer drafts (typing, picking a file, history Up/Down, sending, the +
   menu, surviving a panel unmount, both stash composers), the spinner and commit
   box for another client's turn, a streaming turn with a hidden column and a

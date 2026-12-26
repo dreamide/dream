@@ -31,7 +31,6 @@ import {
 } from "@dream/protocol/catalog-entries.js";
 import type { FileUIPart } from "ai";
 import { projectScope } from "@/lib/project-resource-cache";
-import type { ProjectReference } from "@/types/ide";
 import { chatTurnOutcomes } from "../chat-turn-outcome";
 import { useIdeStore } from "../ide-store";
 import { PROVIDER_PRESENTATION } from "../provider-presentation";
@@ -49,24 +48,12 @@ import {
   retainChatSession,
   startChatTurn,
 } from "./chat-runtime";
-import {
-  type ComposerDraft,
-  hasPossibleSkillMention,
-  type SerializedComposerDraft,
-  serializeComposerDraft,
-} from "./composer-draft";
-import { fetchProviderSkills, providerSupportsSkills } from "./provider-skills";
+import type { ComposerDraft } from "./composer-draft";
+import { serializeForProvider } from "./provider-skills";
 
-/** A message for a chat. Its text is serialized (composer-draft.ts). */
-export interface ChatSubmission {
+/** The captured text and references, before resolving any picked mentions. */
+export interface ChatSubmission extends ComposerDraft {
   files?: FileUIPart[];
-  references: ProjectReference[];
-  /**
-   * The `$skill` names the text mentions, when the sender already knows
-   * them (the composer). Recovered from the text otherwise.
-   */
-  skills?: string[];
-  text: string;
 }
 
 /** Who sends: only the composer's message is the chat's draft. */
@@ -165,36 +152,20 @@ const refusalOf = (
   return null;
 };
 
-/**
- * The submission's text serialized with the skills it mentions. Text from
- * anywhere but the composer is already serialized; serializing it again
- * recovers its skills, fetching the catalog only when the text could
- * mention one, as the composer does.
- */
-const withSkills = async (
-  chatId: string,
-  submission: ChatSubmission,
-): Promise<SerializedComposerDraft> => {
-  const draft = { references: submission.references, text: submission.text };
-  if (submission.skills) return { ...draft, skills: submission.skills };
+const skillTarget = (chatId: string) => {
   const state = useIdeStore.getState();
-  const chat = state.chats.find((entry) => entry.id === chatId);
-  const project = chat
-    ? state.projects.find((entry) => entry.id === chat.projectId)
-    : undefined;
-  if (!chat || !project || !hasPossibleSkillMention(draft.text))
-    return { ...draft, skills: [] };
+  const chat = state.chats.find(
+    (entry) => entry.id === chatId && entry.deletedAt === null,
+  );
+  const project =
+    chat && state.projects.find((entry) => entry.id === chat.projectId);
+  if (!chat || !project) throw new Error(chatT("notInActiveProject"));
+  const scope = projectScope(project);
   const { selectedProvider } = resolveChatModelSelection(
     chat,
-    chatOptionsForHost(state, getProjectHostId(project)),
+    chatOptionsForHost(state, scope.hostId),
   );
-  if (!providerSupportsSkills(selectedProvider))
-    return { ...draft, skills: [] };
-  const { skills } = await fetchProviderSkills(
-    selectedProvider,
-    projectScope(project),
-  );
-  return serializeComposerDraft(draft, skills);
+  return { scope, selectedProvider };
 };
 
 /** A message the sender let go of and the chat did not take. */
@@ -241,7 +212,22 @@ export const sendChatMessage: SendChatMessage = async (
   try {
     await useIdeStore.getState().loadRecentMessagesForChat(chatId);
     release = retainChatSession(chatId);
-    const serialized = await withSkills(chatId, submission);
+    const { scope, selectedProvider } = skillTarget(chatId);
+    const serialized = await serializeForProvider(
+      submission,
+      selectedProvider,
+      scope,
+      origin === "composer" ? "draft" : "serialized",
+    );
+    const current = skillTarget(chatId);
+    if (
+      current.selectedProvider !== selectedProvider ||
+      current.scope.hostId !== scope.hostId ||
+      current.scope.projectPath !== scope.projectPath
+    ) {
+      // The resolved names only have meaning for the original catalog.
+      throw new Error(chatT("sendFailed"));
+    }
     // The message is in the chat (or on its way to the queue) once this
     // returns its promise, so the composer lets go of it in the same step.
     const started = startChatTurn(chatId, {

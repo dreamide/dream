@@ -204,6 +204,18 @@ describe("picking a file", () => {
     expect(readComposerDraft(state, catalog()).menu).toBeNull();
   });
 
+  test("a serialized stash reference survives edits until the path changes", () => {
+    const reference = file("src/app.ts");
+    const original = {
+      references: [reference],
+      text: "See @src/app.ts",
+      token: null,
+    };
+    const revised = type(original, " now");
+    expect(revised.references).toEqual([reference]);
+    expect(type(original, "x").references).toEqual([]);
+  });
+
   test("editing a file mention's text drops the file", () => {
     let state = type(EMPTY_COMPOSER_STATE, "@app");
     state = press(state, "Enter");
