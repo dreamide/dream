@@ -38,6 +38,272 @@ const SKILL_PROVIDERS: AiProvider[] = [
 const skillKey = (skill: ProviderSkill) =>
   `${skill.source}:${skill.path || skill.name}`;
 
+const SCOPE_LABELS = {
+  project: "scopeProject",
+  user: "scopeUser",
+  plugin: "scopePlugin",
+  admin: "scopeAdmin",
+  system: "scopeSystem",
+} as const satisfies Record<ProviderSkill["scope"], string>;
+
+const SkillRow = ({
+  skill,
+  isSelected,
+  onSelect,
+  pending,
+  onToggle,
+}: {
+  skill: ProviderSkill;
+  isSelected: boolean;
+  onSelect: () => void;
+  pending: boolean;
+  onToggle?: (skill: ProviderSkill, enabled: boolean) => Promise<void>;
+}) => {
+  const t = useTranslations("skills");
+  return (
+    <li
+      className={cn(
+        "flex items-center gap-1 rounded-md pr-2 transition-colors",
+        isSelected
+          ? "bg-muted text-foreground"
+          : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+        !skill.enabled && "opacity-60",
+      )}
+    >
+      <button
+        aria-current={isSelected ? "true" : undefined}
+        className="flex min-w-0 flex-1 items-center gap-2 px-2.5 py-1.5 text-left text-sm outline-none focus-visible:underline"
+        onClick={onSelect}
+        title={skill.path}
+        type="button"
+      >
+        <Package
+          className={cn(
+            "size-3.5 shrink-0",
+            isSelected ? "text-info-foreground" : "text-muted-foreground/80",
+          )}
+        />
+        <span className="min-w-0 flex-1 truncate">
+          <span className={cn(isSelected ? "font-medium" : "font-normal")}>
+            {skill.name}
+          </span>
+          {skill.kind === "command" ? (
+            <span className="ml-1.5 text-muted-foreground text-xs">
+              {t("command")}
+            </span>
+          ) : null}
+        </span>
+      </button>
+      {onToggle && skill.scope !== "system" ? (
+        <Switch
+          aria-label={t("enabled")}
+          checked={skill.enabled}
+          disabled={pending}
+          onCheckedChange={(checked) => void onToggle(skill, checked)}
+        />
+      ) : null}
+    </li>
+  );
+};
+
+const SkillPreview = ({
+  hostId,
+  provider,
+  selectedPath,
+}: {
+  hostId: string;
+  provider: AiProvider;
+  selectedPath: string;
+}) => {
+  const t = useTranslations("skills");
+  const [preview, setPreview] = useState<{
+    contents: SkillFileContents | null;
+    error: string | null;
+  } | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setPreview(null);
+    readSkillFileRequest(
+      {
+        path: selectedPath,
+        provider,
+      },
+      hostId,
+    )
+      .then((contents) => {
+        if (!cancelled) {
+          setPreview({ contents, error: null });
+        }
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) {
+          setPreview({
+            contents: null,
+            error: error instanceof Error ? error.message : t("previewFailed"),
+          });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [hostId, provider, selectedPath, t]);
+
+  return (
+    <div className="space-y-2 border-t border-surface-200 pt-4 dark:border-surface-800">
+      <p className="font-medium font-mono text-muted-foreground text-xs">
+        {selectedPath.split(/[\\/]/).pop()}
+      </p>
+      {preview?.contents ? (
+        <div className="min-w-0 overflow-x-auto rounded-md border border-surface-200 bg-surface-50 p-4 text-sm dark:border-surface-800 dark:bg-surface-900">
+          <MessageResponse>{preview.contents.body}</MessageResponse>
+        </div>
+      ) : preview?.error ? (
+        <p className="text-destructive text-xs">{preview.error}</p>
+      ) : (
+        <p className="flex items-center gap-2 text-muted-foreground text-xs">
+          <Spinner className="size-3.5" />
+          {t("previewLoading")}
+        </p>
+      )}
+    </div>
+  );
+};
+
+const SkillHeader = ({
+  hostId,
+  skill,
+}: {
+  hostId: string;
+  skill: ProviderSkill;
+}) => {
+  const t = useTranslations("skills");
+  const openLocalPath = useOpenLocalPath();
+  const openFolder = () => {
+    const target = skill.directory || skill.path;
+    if (target) {
+      openLocalPath(target, null);
+    }
+  };
+
+  return (
+    <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-surface-200 px-5 py-3 dark:border-surface-800">
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <h4 className="font-semibold text-sm">
+          {skill.displayName || skill.name}
+        </h4>
+        {skill.displayName && skill.displayName !== skill.name ? (
+          <span className="font-mono text-muted-foreground text-xs">
+            {skill.name}
+          </span>
+        ) : null}
+        <Badge variant="outline">
+          {t(
+            Object.hasOwn(SCOPE_LABELS, skill.scope)
+              ? SCOPE_LABELS[skill.scope]
+              : "scopeUser",
+          )}
+        </Badge>
+        {skill.readByPath ? (
+          <Badge title={t("readByPathHelp")} variant="outline">
+            {t("readByPath")}
+          </Badge>
+        ) : null}
+        {skill.userInvocationOnly ? (
+          <Badge variant="outline">{t("userInvocationOnly")}</Badge>
+        ) : null}
+        {!skill.enabled ? (
+          <Badge variant="outline">{t("disabled")}</Badge>
+        ) : null}
+      </div>
+      {hostId === LOCAL_HOST_ID && skill.directory ? (
+        <Button onClick={openFolder} size="sm" type="button" variant="outline">
+          <FolderOpen className="size-4" />
+          {t("openFolder")}
+        </Button>
+      ) : null}
+    </div>
+  );
+};
+
+const SkillMetadata = ({ skill }: { skill: ProviderSkill }) => {
+  const t = useTranslations("skills");
+  return (
+    <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 rounded-md border border-surface-200 bg-surface-50/70 px-3.5 py-2.5 text-xs dark:border-surface-800 dark:bg-surface-900/50">
+      <dt className="text-muted-foreground">{t("sourceLabel")}</dt>
+      <dd className="font-mono">{skill.source}</dd>
+      {skill.pluginId ? (
+        <>
+          <dt className="text-muted-foreground">{t("scopePlugin")}</dt>
+          <dd className="font-mono">{skill.pluginId}</dd>
+        </>
+      ) : null}
+      {skill.path ? (
+        <>
+          <dt className="text-muted-foreground">{t("pathLabel")}</dt>
+          <dd className="break-all font-mono">{skill.path}</dd>
+        </>
+      ) : null}
+      {skill.argumentHint ? (
+        <>
+          <dt className="text-muted-foreground">{t("argumentsLabel")}</dt>
+          <dd className="font-mono">{skill.argumentHint}</dd>
+        </>
+      ) : null}
+    </dl>
+  );
+};
+
+const SkillDetails = ({
+  hostId,
+  provider,
+  selectedSkill,
+}: {
+  hostId: string;
+  provider: AiProvider;
+  selectedSkill: ProviderSkill;
+}) => {
+  const t = useTranslations("skills");
+  const detailScrollRef = useRef<HTMLDivElement>(null);
+  const selectedSkillKey = skillKey(selectedSkill);
+  // Reset the detail pane scroll position when switching skills so each skill
+  // opens at its summary instead of inheriting the previous scroll offset.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: scroll on selection change
+  useEffect(() => {
+    detailScrollRef.current?.scrollTo({ top: 0 });
+  }, [selectedSkillKey]);
+
+  return (
+    <>
+      <SkillHeader hostId={hostId} skill={selectedSkill} />
+
+      <div
+        className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-5 py-4"
+        ref={detailScrollRef}
+      >
+        <div className="space-y-1.5">
+          <p className="text-muted-foreground text-sm">
+            {selectedSkill.description || t("noDescription")}
+          </p>
+          <p className="text-muted-foreground text-xs">
+            {t("usageHint", { mention: `$${selectedSkill.name}` })}
+          </p>
+        </div>
+
+        <SkillMetadata skill={selectedSkill} />
+        {selectedSkill.path ? (
+          <SkillPreview
+            key={JSON.stringify([hostId, provider, selectedSkill.path])}
+            hostId={hostId}
+            provider={provider}
+            selectedPath={selectedSkill.path}
+          />
+        ) : null}
+      </div>
+    </>
+  );
+};
+
 /**
  * Settings > Skills: the personal, plugin and built-in skills each agent CLI
  * loads on the selected Host, read the way that CLI reads it. Project skills
@@ -50,19 +316,10 @@ export const SkillsSettingsSection = ({ hostId }: { hostId: string }) => {
   const [provider, setProvider] = useState<AiProvider>("anthropic");
   const [pendingToggle, setPendingToggle] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [preview, setPreview] = useState<{
-    contents: SkillFileContents | null;
-    error: string | null;
-    path: string;
-  } | null>(null);
   const [showCreateDialog, setShowCreateDialog] = useState(false);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const listScrollRef = useRef<HTMLDivElement>(null);
-  const detailScrollRef = useRef<HTMLDivElement>(null);
-
-  const openLocalPath = useOpenLocalPath();
-
   const { skills, errors, isLoading, refresh } = useProviderSkills({
     provider,
     hostId,
@@ -89,75 +346,24 @@ export const SkillsSettingsSection = ({ hostId }: { hostId: string }) => {
     null;
   const selectedSkillKey = selectedSkill ? skillKey(selectedSkill) : null;
 
-  // Reset the detail pane scroll position when switching skills so each skill
-  // opens at its summary instead of inheriting the previous scroll offset.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: scroll on selection change
-  useEffect(() => {
-    detailScrollRef.current?.scrollTo({ top: 0 });
-  }, [selectedSkillKey]);
-
-  // Load the selected skill's SKILL.md for the preview pane.
-  const selectedPath = selectedSkill?.path ?? "";
-  useEffect(() => {
-    if (!selectedPath) {
-      setPreview(null);
-      return;
-    }
-    let cancelled = false;
-    setPreview({ contents: null, error: null, path: selectedPath });
-    readSkillFileRequest(
-      {
-        path: selectedPath,
-        provider,
-      },
-      hostId,
-    )
-      .then((contents) => {
-        if (!cancelled) {
-          setPreview({ contents, error: null, path: selectedPath });
-        }
-      })
-      .catch((error: unknown) => {
-        if (!cancelled) {
-          setPreview({
-            contents: null,
-            error: error instanceof Error ? error.message : t("previewFailed"),
-            path: selectedPath,
-          });
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [hostId, provider, selectedPath, t]);
-
   const grouped = useMemo(() => {
-    const groups = new Map<string, ProviderSkill[]>();
+    const groups = new Map<ProviderSkill["scope"], ProviderSkill[]>();
     for (const skill of filteredSkills) {
       const list = groups.get(skill.scope) ?? [];
       list.push(skill);
       groups.set(skill.scope, list);
     }
-    const order = ["project", "user", "plugin", "admin", "system"];
+    const order: ProviderSkill["scope"][] = [
+      "project",
+      "user",
+      "plugin",
+      "admin",
+      "system",
+    ];
     return order
       .filter((scope) => groups.has(scope))
       .map((scope) => ({ scope, skills: groups.get(scope) ?? [] }));
   }, [filteredSkills]);
-
-  const scopeLabel = (scope: string) => {
-    switch (scope) {
-      case "project":
-        return t("scopeProject");
-      case "system":
-        return t("scopeSystem");
-      case "plugin":
-        return t("scopePlugin");
-      case "admin":
-        return t("scopeAdmin");
-      default:
-        return t("scopeUser");
-    }
-  };
 
   const canToggle = SKILL_TOGGLE_PROVIDERS.includes(provider);
 
@@ -181,13 +387,6 @@ export const SkillsSettingsSection = ({ hostId }: { hostId: string }) => {
       );
     } finally {
       setPendingToggle(null);
-    }
-  };
-
-  const openFolder = (skill: ProviderSkill) => {
-    const target = skill.directory || skill.path;
-    if (target) {
-      openLocalPath(target, null);
     }
   };
 
@@ -229,7 +428,6 @@ export const SkillsSettingsSection = ({ hostId }: { hostId: string }) => {
               setSelectedKey(null);
               setQuery("");
               setActionError(null);
-              setPreview(null);
               listScrollRef.current?.scrollTo({ top: 0 });
             }
           }}
@@ -301,7 +499,7 @@ export const SkillsSettingsSection = ({ hostId }: { hostId: string }) => {
                   <div className="mt-2 first:mt-0" key={group.scope}>
                     <div className="-mx-2 sticky top-0 z-10 flex items-center justify-between bg-white/95 px-4 py-1.5 backdrop-blur-xs dark:bg-surface-950/95">
                       <span className="font-medium text-[11px] text-muted-foreground uppercase tracking-wide">
-                        {scopeLabel(group.scope)}
+                        {t(SCOPE_LABELS[group.scope])}
                       </span>
                       <span className="font-mono text-[11px] text-muted-foreground/75">
                         {group.skills.length}
@@ -310,59 +508,15 @@ export const SkillsSettingsSection = ({ hostId }: { hostId: string }) => {
                     <ul className="space-y-0.5">
                       {group.skills.map((skill) => {
                         const key = skillKey(skill);
-                        const isSelected = key === selectedSkillKey;
                         return (
-                          <li
-                            className={cn(
-                              "flex items-center gap-1 rounded-md pr-2 transition-colors",
-                              isSelected
-                                ? "bg-muted text-foreground"
-                                : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
-                              !skill.enabled && "opacity-60",
-                            )}
+                          <SkillRow
                             key={key}
-                          >
-                            <button
-                              aria-current={isSelected ? "true" : undefined}
-                              className="flex min-w-0 flex-1 items-center gap-2 px-2.5 py-1.5 text-left text-sm outline-none focus-visible:underline"
-                              onClick={() => setSelectedKey(key)}
-                              title={skill.path}
-                              type="button"
-                            >
-                              <Package
-                                className={cn(
-                                  "size-3.5 shrink-0",
-                                  isSelected
-                                    ? "text-info-foreground"
-                                    : "text-muted-foreground/80",
-                                )}
-                              />
-                              <span className="min-w-0 flex-1 truncate">
-                                <span
-                                  className={cn(
-                                    isSelected ? "font-medium" : "font-normal",
-                                  )}
-                                >
-                                  {skill.name}
-                                </span>
-                                {skill.kind === "command" ? (
-                                  <span className="ml-1.5 text-muted-foreground text-xs">
-                                    {t("command")}
-                                  </span>
-                                ) : null}
-                              </span>
-                            </button>
-                            {canToggle && skill.scope !== "system" ? (
-                              <Switch
-                                aria-label={t("enabled")}
-                                checked={skill.enabled}
-                                disabled={pendingToggle === key}
-                                onCheckedChange={(checked) =>
-                                  void handleToggle(skill, checked)
-                                }
-                              />
-                            ) : null}
-                          </li>
+                            skill={skill}
+                            isSelected={key === selectedSkillKey}
+                            onSelect={() => setSelectedKey(key)}
+                            pending={pendingToggle === key}
+                            onToggle={canToggle ? handleToggle : undefined}
+                          />
                         );
                       })}
                     </ul>
@@ -374,119 +528,11 @@ export const SkillsSettingsSection = ({ hostId }: { hostId: string }) => {
 
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
             {selectedSkill ? (
-              <>
-                <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-surface-200 px-5 py-3 dark:border-surface-800">
-                  <div className="flex min-w-0 flex-wrap items-center gap-2">
-                    <h4 className="font-semibold text-sm">
-                      {selectedSkill.displayName || selectedSkill.name}
-                    </h4>
-                    {selectedSkill.displayName &&
-                    selectedSkill.displayName !== selectedSkill.name ? (
-                      <span className="font-mono text-muted-foreground text-xs">
-                        {selectedSkill.name}
-                      </span>
-                    ) : null}
-                    <Badge variant="outline">
-                      {scopeLabel(selectedSkill.scope)}
-                    </Badge>
-                    {selectedSkill.readByPath ? (
-                      <Badge title={t("readByPathHelp")} variant="outline">
-                        {t("readByPath")}
-                      </Badge>
-                    ) : null}
-                    {selectedSkill.userInvocationOnly ? (
-                      <Badge variant="outline">{t("userInvocationOnly")}</Badge>
-                    ) : null}
-                    {!selectedSkill.enabled ? (
-                      <Badge variant="outline">{t("disabled")}</Badge>
-                    ) : null}
-                  </div>
-                  {hostId === LOCAL_HOST_ID && selectedSkill.directory ? (
-                    <Button
-                      onClick={() => openFolder(selectedSkill)}
-                      size="sm"
-                      type="button"
-                      variant="outline"
-                    >
-                      <FolderOpen className="size-4" />
-                      {t("openFolder")}
-                    </Button>
-                  ) : null}
-                </div>
-
-                <div
-                  className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-5 py-4"
-                  ref={detailScrollRef}
-                >
-                  <div className="space-y-1.5">
-                    <p className="text-muted-foreground text-sm">
-                      {selectedSkill.description || t("noDescription")}
-                    </p>
-                    <p className="text-muted-foreground text-xs">
-                      {t("usageHint", { mention: `$${selectedSkill.name}` })}
-                    </p>
-                  </div>
-
-                  <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 rounded-md border border-surface-200 bg-surface-50/70 px-3.5 py-2.5 text-xs dark:border-surface-800 dark:bg-surface-900/50">
-                    <dt className="text-muted-foreground">
-                      {t("sourceLabel")}
-                    </dt>
-                    <dd className="font-mono">{selectedSkill.source}</dd>
-                    {selectedSkill.pluginId ? (
-                      <>
-                        <dt className="text-muted-foreground">
-                          {t("scopePlugin")}
-                        </dt>
-                        <dd className="font-mono">{selectedSkill.pluginId}</dd>
-                      </>
-                    ) : null}
-                    {selectedSkill.path ? (
-                      <>
-                        <dt className="text-muted-foreground">
-                          {t("pathLabel")}
-                        </dt>
-                        <dd className="break-all font-mono">
-                          {selectedSkill.path}
-                        </dd>
-                      </>
-                    ) : null}
-                    {selectedSkill.argumentHint ? (
-                      <>
-                        <dt className="text-muted-foreground">
-                          {t("argumentsLabel")}
-                        </dt>
-                        <dd className="font-mono">
-                          {selectedSkill.argumentHint}
-                        </dd>
-                      </>
-                    ) : null}
-                  </dl>
-
-                  {selectedSkill.path ? (
-                    <div className="space-y-2 border-t border-surface-200 pt-4 dark:border-surface-800">
-                      <p className="font-medium font-mono text-muted-foreground text-xs">
-                        {selectedSkill.path.split(/[\\/]/).pop()}
-                      </p>
-                      {preview?.path === selectedPath && preview.contents ? (
-                        <div className="min-w-0 overflow-x-auto rounded-md border border-surface-200 bg-surface-50 p-4 text-sm dark:border-surface-800 dark:bg-surface-900">
-                          <MessageResponse>
-                            {preview.contents.body}
-                          </MessageResponse>
-                        </div>
-                      ) : preview?.path === selectedPath && preview.error ? (
-                        <p className="text-destructive text-xs">
-                          {preview.error}
-                        </p>
-                      ) : (
-                        <p className="flex items-center gap-2 text-muted-foreground text-xs">
-                          <Spinner className="size-3.5" />
-                          {t("previewLoading")}
-                        </p>
-                      )}
-                    </div>
-                  ) : null}
-                </div>
-              </>
+              <SkillDetails
+                hostId={hostId}
+                provider={provider}
+                selectedSkill={selectedSkill}
+              />
             ) : (
               <div className="flex flex-1 items-center justify-center p-6 text-center">
                 <p className="text-muted-foreground text-sm">
