@@ -168,3 +168,36 @@ test("a buffer is dirty while its draft differs from disk, conflicts included", 
     false,
   );
 });
+
+test("revalidation only replaces stale clean buffers", () => {
+  const original = reduce([{ type: "load", key: fileA, content: "first" }]);
+  const update = { type: "revalidate" as const, key: fileA, content: "second" };
+  assert.equal(
+    fileBuffersReducer(original, { ...update, content: "first" }),
+    original,
+  );
+  const fresh = fileBuffersReducer(original, update);
+  assert.equal(fresh[fileA].draftContent, "second");
+  const edited = reduce(
+    [{ type: "edit", key: fileA, content: "draft" }],
+    original,
+  );
+  for (const status of ["dirty", "saving", "conflict"] as const) {
+    const state = { [fileA]: { ...edited[fileA], status } };
+    assert.equal(fileBuffersReducer(state, update), state);
+  }
+});
+test("a late save result cannot recreate an invalidated tab", () => {
+  const closed = reduce([
+    { type: "load", key: fileA, content: "first" },
+    { type: "invalidate", key: fileA },
+  ]);
+  assert.equal(
+    fileBuffersReducer(closed, {
+      type: "save-success",
+      key: fileA,
+      content: "second",
+    }),
+    closed,
+  );
+});

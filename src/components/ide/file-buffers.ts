@@ -35,168 +35,80 @@ export type FileBufferAction =
 export const isBufferDirty = (buffer: FileBuffer | null | undefined) =>
   Boolean(buffer && buffer.draftContent !== buffer.diskContent);
 
+const cleanBuffer = (content: string): FileBuffer => ({
+  diskContent: content,
+  draftContent: content,
+  status: "clean",
+  error: null,
+});
+
+const editBuffer = (buffer: FileBuffer, draftContent: string): FileBuffer => {
+  if (buffer.status === "saving") return buffer;
+  if (buffer.status === "conflict") return { ...buffer, draftContent };
+  return {
+    ...buffer,
+    draftContent,
+    status: draftContent === buffer.diskContent ? "clean" : "dirty",
+    error: null,
+  };
+};
+
+const updateBuffer = (
+  buffer: FileBuffer,
+  action: Exclude<FileBufferAction, { type: "refresh" | "invalidate" }>,
+): FileBuffer => {
+  switch (action.type) {
+    case "load":
+      return buffer;
+    case "revalidate":
+      return buffer.status === "clean" && buffer.diskContent !== action.content
+        ? cleanBuffer(action.content)
+        : buffer;
+    case "edit":
+      return editBuffer(buffer, action.content);
+    case "save-start":
+      return buffer.status === "clean" || buffer.status === "saving"
+        ? buffer
+        : { ...buffer, status: "saving", error: null };
+    case "save-success":
+      return cleanBuffer(action.content);
+    case "save-failure":
+      return {
+        ...buffer,
+        status: isBufferDirty(buffer) ? "dirty" : "clean",
+        error: action.error,
+      };
+    case "save-conflict":
+      return { ...buffer, status: "conflict", error: action.error };
+    case "discard":
+      return { ...buffer, ...cleanBuffer(buffer.diskContent) };
+  }
+};
+
+const keepDrafts = (state: FileBuffersState) => {
+  const entries = Object.entries(state);
+  const drafts = entries.filter(([, buffer]) => buffer.status !== "clean");
+  return drafts.length === entries.length ? state : Object.fromEntries(drafts);
+};
+
 export const fileBuffersReducer = (
   state: FileBuffersState,
   action: FileBufferAction,
 ): FileBuffersState => {
-  switch (action.type) {
-    case "load": {
-      if (state[action.key]) {
-        return state;
-      }
-
-      return {
-        ...state,
-        [action.key]: {
-          diskContent: action.content,
-          draftContent: action.content,
-          status: "clean",
-          error: null,
-        },
-      };
-    }
-    case "revalidate": {
-      const buffer = state[action.key];
-      if (!buffer) {
-        return {
-          ...state,
-          [action.key]: {
-            diskContent: action.content,
-            draftContent: action.content,
-            status: "clean",
-            error: null,
-          },
-        };
-      }
-      if (buffer.status !== "clean" || buffer.diskContent === action.content) {
-        return state;
-      }
-
-      return {
-        ...state,
-        [action.key]: {
-          diskContent: action.content,
-          draftContent: action.content,
-          status: "clean",
-          error: null,
-        },
-      };
-    }
-    case "edit": {
-      const buffer = state[action.key];
-      if (!buffer || buffer.status === "saving") {
-        return state;
-      }
-
-      return {
-        ...state,
-        [action.key]: {
-          ...buffer,
-          draftContent: action.content,
-          status:
-            buffer.status === "conflict"
-              ? "conflict"
-              : action.content === buffer.diskContent
-                ? "clean"
-                : "dirty",
-          error: buffer.status === "conflict" ? buffer.error : null,
-        },
-      };
-    }
-    case "save-start": {
-      const buffer = state[action.key];
-      if (!buffer || buffer.status === "clean" || buffer.status === "saving") {
-        return state;
-      }
-
-      return {
-        ...state,
-        [action.key]: { ...buffer, status: "saving", error: null },
-      };
-    }
-    case "save-success":
-      if (!state[action.key]) {
-        return state;
-      }
-
-      return {
-        ...state,
-        [action.key]: {
-          diskContent: action.content,
-          draftContent: action.content,
-          status: "clean",
-          error: null,
-        },
-      };
-    case "save-failure": {
-      const buffer = state[action.key];
-      if (!buffer) {
-        return state;
-      }
-
-      return {
-        ...state,
-        [action.key]: {
-          ...buffer,
-          status:
-            buffer.draftContent === buffer.diskContent ? "clean" : "dirty",
-          error: action.error,
-        },
-      };
-    }
-    case "save-conflict": {
-      const buffer = state[action.key];
-      if (!buffer) {
-        return state;
-      }
-
-      return {
-        ...state,
-        [action.key]: {
-          ...buffer,
-          status: "conflict",
-          error: action.error,
-        },
-      };
-    }
-    case "discard": {
-      const buffer = state[action.key];
-      if (!buffer) {
-        return state;
-      }
-
-      return {
-        ...state,
-        [action.key]: {
-          ...buffer,
-          draftContent: buffer.diskContent,
-          status: "clean",
-          error: null,
-        },
-      };
-    }
-    case "invalidate": {
-      if (!state[action.key]) {
-        return state;
-      }
-
-      const next = { ...state };
-      delete next[action.key];
-      return next;
-    }
-    case "refresh": {
-      let changed = false;
-      const next: FileBuffersState = {};
-
-      for (const [key, buffer] of Object.entries(state)) {
-        if (buffer.status === "clean") {
-          changed = true;
-          continue;
-        }
-        next[key] = buffer;
-      }
-
-      return changed ? next : state;
-    }
+  if (action.type === "refresh") return keepDrafts(state);
+  const { key } = action;
+  const buffer = state[key];
+  // Only reads may create a buffer. Save results can arrive after a close.
+  if (!buffer) {
+    return action.type === "load" || action.type === "revalidate"
+      ? { ...state, [key]: cleanBuffer(action.content) }
+      : state;
   }
+  if (action.type === "invalidate") {
+    const next = { ...state };
+    delete next[key];
+    return next;
+  }
+  const next = updateBuffer(buffer, action);
+  return next === buffer ? state : { ...state, [key]: next };
 };

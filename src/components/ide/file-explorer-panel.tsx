@@ -219,46 +219,53 @@ function useEditorTabs(
   };
 }
 
-const FileExplorerPanelImpl = ({
-  active = true,
-  expanded = false,
-  onClosePanel,
-  onToggleExpanded,
-  projectId: requestedProjectId,
-}: FileExplorerPanelProps) => {
-  const commonT = useTranslations("common");
-  const fileSearchT = useTranslations("fileSearch");
-  const panelsT = useTranslations("panels");
-  const uiT = useTranslations("ui");
-  const activeProject = useIdeStore((s) =>
-    requestedProjectId
-      ? (s.projects.find((project) => project.id === requestedProjectId) ??
-        null)
-      : s.getActiveProject(),
-  );
+function useTreeResize() {
   const splitContainerRef = useRef<HTMLDivElement | null>(null);
   const treePaneRef = useRef<HTMLDivElement | null>(null);
   const treeWidthRef = useRef<number | null>(null);
+  const handleTreeResizeStart = useCallback(() => {
+    treeWidthRef.current =
+      treePaneRef.current?.getBoundingClientRect().width ??
+      FILE_TREE_MIN_WIDTH_PX;
+  }, []);
 
-  const projectId = activeProject?.id ?? null;
-  const projectPath = activeProject?.path ?? null;
-  const hostId = getProjectHostId(activeProject);
-  const { session, snapshot } = useFileEditorSession(projectId);
-  const [editorSearchRequest, setEditorSearchRequest] = useState(0);
-  const [isEditorSearchOpen, setIsEditorSearchOpen] = useState(false);
-  const [treeMode, setTreeMode] = useState<FileTreeMode>("files");
-  const [treeToolbarSlot, setTreeToolbarSlot] = useState<HTMLDivElement | null>(
-    null,
-  );
-  const [projectSearchFocusRequest, setProjectSearchFocusRequest] = useState(0);
-  const wordWrapEnabled = activeProject?.ui.fileEditorWordWrap ?? true;
-  const projectFilesRefreshKey = useIdeStore((s) =>
-    projectId ? (s.projectFilesRefreshKeys[projectId] ?? 0) : 0,
-  );
-  const fileSearchRequest = useIdeStore((s) =>
-    projectId ? (s.projectFileSearchRequests[projectId] ?? 0) : 0,
-  );
+  const handleTreeResize = useCallback((deltaX: number) => {
+    const containerWidth =
+      splitContainerRef.current?.getBoundingClientRect().width ?? 0;
+    const maxWidth = Math.max(
+      FILE_TREE_MIN_WIDTH_PX,
+      containerWidth * FILE_TREE_MAX_WIDTH_RATIO,
+    );
+    const nextWidth = Math.min(
+      maxWidth,
+      Math.max(
+        FILE_TREE_MIN_WIDTH_PX,
+        (treeWidthRef.current ?? FILE_TREE_MIN_WIDTH_PX) + deltaX,
+      ),
+    );
 
+    treeWidthRef.current = nextWidth;
+    if (treePaneRef.current) {
+      treePaneRef.current.style.width = `${nextWidth}px`;
+    }
+  }, []);
+
+  return {
+    splitContainerRef,
+    treePaneRef,
+    treeWidthRef,
+    handleTreeResizeStart,
+    handleTreeResize,
+  };
+}
+
+function useSelectedFile(
+  snapshot: FileEditorSnapshot,
+  hostId: string,
+  projectPath: string | null,
+) {
+  const panelsT = useTranslations("panels");
+  const uiT = useTranslations("ui");
   // The session keeps errors as thrown; this puts them into words.
   const describeError = useCallback(
     (error: unknown, fallback: string) =>
@@ -309,6 +316,353 @@ const FileExplorerPanelImpl = ({
       ? snapshot.reveal
       : null;
 
+  return {
+    selectedFilePath,
+    selectedFileBuffer,
+    selectedFileIsDirty,
+    selectedFileMetadata,
+    selectedFileIsImage,
+    selectedImagePreviewUrl,
+    selectedFileReveal,
+    selectedFilePreviewMessage,
+    describeError,
+    fileError,
+    fileLoading,
+  };
+}
+
+type EditorPaneProps = ReturnType<typeof useFileEditorSession> & {
+  tabs: ReturnType<typeof useEditorTabs>;
+  editorSearchRequest: number;
+  setIsEditorSearchOpen: (value: boolean) => void;
+  isEditorSearchOpen: boolean;
+  onSearch: () => void;
+  wordWrapEnabled: boolean;
+  hostId: string;
+  projectPath: string;
+};
+
+const EditorPane = ({
+  snapshot,
+  session,
+  tabs,
+  editorSearchRequest,
+  setIsEditorSearchOpen,
+  isEditorSearchOpen,
+  onSearch,
+  wordWrapEnabled,
+  hostId,
+  projectPath,
+}: EditorPaneProps) => {
+  const commonT = useTranslations("common");
+  const panelsT = useTranslations("panels");
+  const uiT = useTranslations("ui");
+
+  const {
+    handleActivateTab,
+    handleCloseTab,
+    handlePinFile,
+    handleReorderTabs,
+  } = tabs;
+  const selected = useSelectedFile(snapshot, hostId, projectPath);
+  const {
+    selectedFilePath,
+    selectedFileBuffer,
+    selectedFileIsImage,
+    selectedFileIsDirty,
+    selectedFileMetadata,
+  } = selected;
+  const fileTabItems = useMemo<StandardTabItem[]>(
+    () =>
+      snapshot.tabs.map((tab) => ({
+        id: tab.path,
+        label: tab.path.split("/").pop() ?? tab.path,
+        labelClassName: tab.pinned ? undefined : "italic",
+        leading: isBufferDirty(snapshot.buffers[tab.path]) ? (
+          <span
+            className="size-2 shrink-0 rounded-full bg-amber-500"
+            title={panelsT("unsavedChanges")}
+          />
+        ) : (
+          <FileIcon className="shrink-0 text-muted-foreground" size={12} />
+        ),
+      })),
+    [panelsT, snapshot.buffers, snapshot.tabs],
+  );
+
+  const handleSaveEditing = useCallback(async () => {
+    if (session && selectedFilePath) {
+      await session.save(selectedFilePath);
+    }
+  }, [selectedFilePath, session]);
+
+  const isSaveShortcut = useShortcutMatcher("saveFile");
+  const handleEditorKeyDown = useCallback(
+    (event: ReactKeyboardEvent<HTMLDivElement>) => {
+      if (isSaveShortcut(event.nativeEvent)) {
+        event.preventDefault();
+        void handleSaveEditing();
+      }
+    },
+    [handleSaveEditing, isSaveShortcut],
+  );
+
+  return (
+    <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+      {fileTabItems.length > 0 ? (
+        <div className="flex shrink-0 items-center border-b border-surface-200 dark:border-surface-800 bg-surface-50 dark:bg-surface-900 px-2 py-1">
+          <StandardTabs
+            activeId={selectedFilePath}
+            ariaLabel={panelsT("openFiles")}
+            canClose={true}
+            className="flex-1"
+            items={fileTabItems}
+            onActivate={handleActivateTab}
+            onClose={handleCloseTab}
+            onDoubleClick={(item) => handlePinFile(item.id)}
+            onReorder={handleReorderTabs}
+          />
+          {selectedFilePath && selectedFileBuffer && !selectedFileIsImage ? (
+            <div className="ml-2 flex shrink-0 items-center gap-1">
+              <Button
+                aria-label={uiT("searchCurrentFile")}
+                aria-pressed={isEditorSearchOpen}
+                className={
+                  isEditorSearchOpen
+                    ? "bg-muted text-foreground"
+                    : "text-muted-foreground"
+                }
+                onClick={onSearch}
+                size="icon-xs"
+                title={uiT("searchCurrentFile")}
+                type="button"
+                variant="ghost"
+              >
+                <Search className="size-3.5" />
+              </Button>
+              <Button
+                aria-label={commonT("save")}
+                className={
+                  selectedFileIsDirty ? undefined : "text-muted-foreground"
+                }
+                disabled={
+                  selectedFileBuffer.status !== "dirty" ||
+                  !selectedFileMetadata?.writable
+                }
+                onClick={() => void handleSaveEditing()}
+                size="icon-xs"
+                title={commonT("save")}
+                type="button"
+                variant={selectedFileIsDirty ? "accent-subtle" : "ghost"}
+              >
+                {selectedFileBuffer.status === "saving" ? (
+                  <Spinner className="size-3.5" />
+                ) : (
+                  <Save className="size-3.5" />
+                )}
+              </Button>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+      <div className="min-h-0 flex-1 overflow-hidden">
+        <FileContent
+          selected={selected}
+          session={session}
+          handleEditorKeyDown={handleEditorKeyDown}
+          wordWrapEnabled={wordWrapEnabled}
+          editorSearchRequest={editorSearchRequest}
+          setIsEditorSearchOpen={setIsEditorSearchOpen}
+        />
+      </div>
+    </div>
+  );
+};
+
+const FileContent = ({
+  selected,
+  session,
+  handleEditorKeyDown,
+  editorSearchRequest,
+  setIsEditorSearchOpen,
+  wordWrapEnabled,
+}: Pick<
+  EditorPaneProps,
+  | "session"
+  | "wordWrapEnabled"
+  | "editorSearchRequest"
+  | "setIsEditorSearchOpen"
+> & {
+  selected: ReturnType<typeof useSelectedFile>;
+  handleEditorKeyDown: (event: ReactKeyboardEvent<HTMLDivElement>) => void;
+}) => {
+  const panelsT = useTranslations("panels");
+
+  const {
+    selectedFilePath,
+    selectedFileBuffer,
+    selectedFileMetadata,
+    selectedFileIsImage,
+    selectedImagePreviewUrl,
+    selectedFileReveal,
+    selectedFilePreviewMessage,
+    describeError,
+    fileError,
+    fileLoading,
+  } = selected;
+  if (!selectedFilePath || selectedFilePreviewMessage)
+    return (
+      <div className="h-full p-3">
+        <AppShellPlaceholder
+          message={
+            selectedFilePath && selectedFilePreviewMessage
+              ? selectedFilePreviewMessage
+              : panelsT("noFileSelected")
+          }
+        />
+      </div>
+    );
+  if (fileError)
+    return (
+      <div className="p-3">
+        <ActionError error={fileError} announce />
+      </div>
+    );
+  if (
+    fileLoading &&
+    (selectedFileIsImage ? !selectedImagePreviewUrl : !selectedFileBuffer)
+  )
+    return (
+      <div className="flex h-full items-center justify-center gap-2 text-muted-foreground text-sm">
+        <Spinner className="size-4" />
+      </div>
+    );
+  if (selectedFileIsImage)
+    return selectedImagePreviewUrl ? (
+      <div className="flex h-full items-center justify-center p-6">
+        <img
+          alt={selectedFilePath}
+          className="max-h-full max-w-full object-contain"
+          src={selectedImagePreviewUrl}
+        />
+      </div>
+    ) : null;
+  if (!selectedFileBuffer) return null;
+  return (
+    <CodeBlockContainer
+      className="flex h-full max-h-full flex-col overflow-hidden rounded-none border-0 shadow-none"
+      language={inferLanguage(selectedFilePath)}
+      onKeyDownCapture={handleEditorKeyDown}
+      style={{ contentVisibility: "visible" }}
+    >
+      <div className="flex min-h-0 flex-1 flex-col">
+        {selectedFileMetadata?.readOnlyReason ? (
+          <div className="shrink-0 border-amber-500/30 border-b bg-amber-500/10 px-3 py-2 text-amber-800 text-xs dark:text-amber-200">
+            {selectedFileMetadata.readOnlyReason}
+          </div>
+        ) : null}
+        {selectedFileBuffer.error ? (
+          <div className="flex shrink-0 items-center justify-between gap-3 border-destructive-border border-b bg-destructive-surface-muted px-3 py-2 text-destructive text-xs">
+            <div>
+              <div>
+                {describeError(
+                  selectedFileBuffer.error,
+                  panelsT("failedToSaveFile"),
+                )}
+              </div>
+              {selectedFileBuffer.status === "conflict" ? (
+                <div className="mt-1 font-medium">
+                  {panelsT("reloadDraftWarning")}
+                </div>
+              ) : null}
+            </div>
+            {selectedFilePath && session && (
+              <FileRecovery
+                key={selectedFilePath}
+                session={session}
+                path={selectedFilePath}
+                buffer={selectedFileBuffer}
+              />
+            )}
+          </div>
+        ) : null}
+        <div className="min-h-0 flex-1">
+          <Suspense
+            fallback={
+              <div className="flex h-full items-center justify-center">
+                <Spinner className="size-4 text-muted-foreground" />
+              </div>
+            }
+          >
+            <FileCodeEditor
+              disabled={
+                selectedFileBuffer.status === "saving" ||
+                !selectedFileMetadata?.writable
+              }
+              filePath={selectedFilePath}
+              key={selectedFilePath}
+              lineEnding={
+                selectedFileMetadata?.lineEnding ??
+                (selectedFileBuffer.diskContent.includes("\r\n")
+                  ? "crlf"
+                  : "lf")
+              }
+              onChange={(content) => session?.edit(selectedFilePath, content)}
+              onSearchOpenChange={setIsEditorSearchOpen}
+              reveal={selectedFileReveal}
+              searchRequest={editorSearchRequest}
+              value={selectedFileBuffer.draftContent}
+              wordWrap={wordWrapEnabled}
+            />
+          </Suspense>
+        </div>
+      </div>
+    </CodeBlockContainer>
+  );
+};
+
+const FileExplorerPanelImpl = ({
+  active = true,
+  expanded = false,
+  onClosePanel,
+  onToggleExpanded,
+  projectId: requestedProjectId,
+}: FileExplorerPanelProps) => {
+  const commonT = useTranslations("common");
+  const fileSearchT = useTranslations("fileSearch");
+  const panelsT = useTranslations("panels");
+  const activeProject = useIdeStore((s) =>
+    requestedProjectId
+      ? (s.projects.find((project) => project.id === requestedProjectId) ??
+        null)
+      : s.getActiveProject(),
+  );
+
+  const {
+    splitContainerRef,
+    treePaneRef,
+    treeWidthRef,
+    handleTreeResizeStart,
+    handleTreeResize,
+  } = useTreeResize();
+  const projectId = activeProject?.id ?? null;
+  const hostId = getProjectHostId(activeProject);
+  const { session, snapshot } = useFileEditorSession(projectId);
+  const [editorSearchRequest, setEditorSearchRequest] = useState(0);
+  const [isEditorSearchOpen, setIsEditorSearchOpen] = useState(false);
+  const [treeMode, setTreeMode] = useState<FileTreeMode>("files");
+  const [treeToolbarSlot, setTreeToolbarSlot] = useState<HTMLDivElement | null>(
+    null,
+  );
+  const [projectSearchFocusRequest, setProjectSearchFocusRequest] = useState(0);
+  const wordWrapEnabled = activeProject?.ui.fileEditorWordWrap ?? true;
+  const projectFilesRefreshKey = useIdeStore((s) =>
+    projectId ? (s.projectFilesRefreshKeys[projectId] ?? 0) : 0,
+  );
+  const fileSearchRequest = useIdeStore((s) =>
+    projectId ? (s.projectFileSearchRequests[projectId] ?? 0) : 0,
+  );
+
   const isMacOs = useIdeStore((s) => s.isMacOs);
   const destinations = useProjectEditorDestinations(isMacOs)(activeProject);
   const fileManager = destinations.find(({ editor }) => editor.isFileExplorer);
@@ -352,81 +706,17 @@ const FileExplorerPanelImpl = ({
     setIsEditorSearchOpen(false);
   }, []);
 
+  const tabs = useEditorTabs(session, resetEditorChrome);
   const {
     handleSelectFile,
     handlePinFile,
     handleOpenSearchResult,
-    handleActivateTab,
-    handleCloseTab,
-    handleReorderTabs,
     handleSelectedFileMissing,
     pendingCloseTab,
     setPendingCloseTab,
     handleSaveAndClosePendingTab,
     handleDiscardAndClosePendingTab,
-  } = useEditorTabs(session, resetEditorChrome);
-  const fileTabItems = useMemo<StandardTabItem[]>(
-    () =>
-      snapshot.tabs.map((tab) => ({
-        id: tab.path,
-        label: tab.path.split("/").pop() ?? tab.path,
-        labelClassName: tab.pinned ? undefined : "italic",
-        leading: isBufferDirty(snapshot.buffers[tab.path]) ? (
-          <span
-            className="size-2 shrink-0 rounded-full bg-amber-500"
-            title={panelsT("unsavedChanges")}
-          />
-        ) : (
-          <FileIcon className="shrink-0 text-muted-foreground" size={12} />
-        ),
-      })),
-    [panelsT, snapshot.buffers, snapshot.tabs],
-  );
-
-  const handleSaveEditing = useCallback(async () => {
-    if (session && selectedFilePath) {
-      await session.save(selectedFilePath);
-    }
-  }, [selectedFilePath, session]);
-
-  const isSaveShortcut = useShortcutMatcher("saveFile");
-  const handleEditorKeyDown = useCallback(
-    (event: ReactKeyboardEvent<HTMLDivElement>) => {
-      if (isSaveShortcut(event.nativeEvent)) {
-        event.preventDefault();
-        void handleSaveEditing();
-      }
-    },
-    [handleSaveEditing, isSaveShortcut],
-  );
-
-  const handleTreeResizeStart = useCallback(() => {
-    treeWidthRef.current =
-      treePaneRef.current?.getBoundingClientRect().width ??
-      FILE_TREE_MIN_WIDTH_PX;
-  }, []);
-
-  const handleTreeResize = useCallback((deltaX: number) => {
-    const containerWidth =
-      splitContainerRef.current?.getBoundingClientRect().width ?? 0;
-    const maxWidth = Math.max(
-      FILE_TREE_MIN_WIDTH_PX,
-      containerWidth * FILE_TREE_MAX_WIDTH_RATIO,
-    );
-    const nextWidth = Math.min(
-      maxWidth,
-      Math.max(
-        FILE_TREE_MIN_WIDTH_PX,
-        (treeWidthRef.current ?? FILE_TREE_MIN_WIDTH_PX) + deltaX,
-      ),
-    );
-
-    treeWidthRef.current = nextWidth;
-    if (treePaneRef.current) {
-      treePaneRef.current.style.width = `${nextWidth}px`;
-    }
-  }, []);
-
+  } = tabs;
   const treeModeToggle = (
     <Tabs
       onValueChange={(value) => {
@@ -554,7 +844,7 @@ const FileExplorerPanelImpl = ({
                 onSelectFile={handleSelectFile}
                 projectPath={activeProject.path}
                 refreshVersion={projectFilesRefreshKey}
-                selectedFilePath={selectedFilePath}
+                selectedFilePath={snapshot.activePath}
                 toolbarSlot={treeMode === "files" ? treeToolbarSlot : null}
               />
             </div>
@@ -583,173 +873,18 @@ const FileExplorerPanelImpl = ({
           onResizeStart={handleTreeResizeStart}
         />
 
-        {/* File content */}
-        <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-          {fileTabItems.length > 0 ? (
-            <div className="flex shrink-0 items-center border-b border-surface-200 dark:border-surface-800 bg-surface-50 dark:bg-surface-900 px-2 py-1">
-              <StandardTabs
-                activeId={selectedFilePath}
-                ariaLabel={panelsT("openFiles")}
-                canClose={true}
-                className="flex-1"
-                items={fileTabItems}
-                onActivate={handleActivateTab}
-                onClose={handleCloseTab}
-                onDoubleClick={(item) => handlePinFile(item.id)}
-                onReorder={handleReorderTabs}
-              />
-              {selectedFilePath &&
-              selectedFileBuffer &&
-              !selectedFileIsImage ? (
-                <div className="ml-2 flex shrink-0 items-center gap-1">
-                  <Button
-                    aria-label={uiT("searchCurrentFile")}
-                    aria-pressed={isEditorSearchOpen}
-                    className={
-                      isEditorSearchOpen
-                        ? "bg-muted text-foreground"
-                        : "text-muted-foreground"
-                    }
-                    onClick={() =>
-                      setEditorSearchRequest((current) => current + 1)
-                    }
-                    size="icon-xs"
-                    title={uiT("searchCurrentFile")}
-                    type="button"
-                    variant="ghost"
-                  >
-                    <Search className="size-3.5" />
-                  </Button>
-                  <Button
-                    aria-label={commonT("save")}
-                    className={
-                      selectedFileIsDirty ? undefined : "text-muted-foreground"
-                    }
-                    disabled={
-                      selectedFileBuffer.status !== "dirty" ||
-                      !selectedFileMetadata?.writable
-                    }
-                    onClick={() => void handleSaveEditing()}
-                    size="icon-xs"
-                    title={commonT("save")}
-                    type="button"
-                    variant={selectedFileIsDirty ? "accent-subtle" : "ghost"}
-                  >
-                    {selectedFileBuffer.status === "saving" ? (
-                      <Spinner className="size-3.5" />
-                    ) : (
-                      <Save className="size-3.5" />
-                    )}
-                  </Button>
-                </div>
-              ) : null}
-            </div>
-          ) : null}
-          <div className="min-h-0 flex-1 overflow-hidden">
-            {!selectedFilePath ? (
-              <div className="h-full p-3">
-                <AppShellPlaceholder message={panelsT("noFileSelected")} />
-              </div>
-            ) : selectedFilePreviewMessage ? (
-              <div className="h-full p-3">
-                <AppShellPlaceholder message={selectedFilePreviewMessage} />
-              </div>
-            ) : fileError ? (
-              <div className="p-3">
-                <ActionError error={fileError} announce />
-              </div>
-            ) : fileLoading &&
-              (selectedFileIsImage
-                ? !selectedImagePreviewUrl
-                : !selectedFileBuffer) ? (
-              <div className="flex h-full items-center justify-center gap-2 text-muted-foreground text-sm">
-                <Spinner className="size-4" />
-              </div>
-            ) : selectedFileIsImage ? (
-              selectedImagePreviewUrl ? (
-                <div className="flex h-full items-center justify-center p-6">
-                  <img
-                    alt={selectedFilePath}
-                    className="max-h-full max-w-full object-contain"
-                    src={selectedImagePreviewUrl}
-                  />
-                </div>
-              ) : null
-            ) : selectedFileBuffer ? (
-              <CodeBlockContainer
-                className="flex h-full max-h-full flex-col overflow-hidden rounded-none border-0 shadow-none"
-                language={inferLanguage(selectedFilePath)}
-                onKeyDownCapture={handleEditorKeyDown}
-                style={{ contentVisibility: "visible" }}
-              >
-                <div className="flex min-h-0 flex-1 flex-col">
-                  {selectedFileMetadata?.readOnlyReason ? (
-                    <div className="shrink-0 border-amber-500/30 border-b bg-amber-500/10 px-3 py-2 text-amber-800 text-xs dark:text-amber-200">
-                      {selectedFileMetadata.readOnlyReason}
-                    </div>
-                  ) : null}
-                  {selectedFileBuffer.error ? (
-                    <div className="flex shrink-0 items-center justify-between gap-3 border-destructive-border border-b bg-destructive-surface-muted px-3 py-2 text-destructive text-xs">
-                      <div>
-                        <div>
-                          {describeError(
-                            selectedFileBuffer.error,
-                            panelsT("failedToSaveFile"),
-                          )}
-                        </div>
-                        {selectedFileBuffer.status === "conflict" ? (
-                          <div className="mt-1 font-medium">
-                            {panelsT("reloadDraftWarning")}
-                          </div>
-                        ) : null}
-                      </div>
-                      {selectedFilePath && session && (
-                        <FileRecovery
-                          key={selectedFilePath}
-                          session={session}
-                          path={selectedFilePath}
-                          buffer={selectedFileBuffer}
-                        />
-                      )}
-                    </div>
-                  ) : null}
-                  <div className="min-h-0 flex-1">
-                    <Suspense
-                      fallback={
-                        <div className="flex h-full items-center justify-center">
-                          <Spinner className="size-4 text-muted-foreground" />
-                        </div>
-                      }
-                    >
-                      <FileCodeEditor
-                        disabled={
-                          selectedFileBuffer.status === "saving" ||
-                          !selectedFileMetadata?.writable
-                        }
-                        filePath={selectedFilePath}
-                        key={selectedFilePath}
-                        lineEnding={
-                          selectedFileMetadata?.lineEnding ??
-                          (selectedFileBuffer.diskContent.includes("\r\n")
-                            ? "crlf"
-                            : "lf")
-                        }
-                        onChange={(content) =>
-                          session?.edit(selectedFilePath, content)
-                        }
-                        onSearchOpenChange={setIsEditorSearchOpen}
-                        reveal={selectedFileReveal}
-                        searchRequest={editorSearchRequest}
-                        value={selectedFileBuffer.draftContent}
-                        wordWrap={wordWrapEnabled}
-                      />
-                    </Suspense>
-                  </div>
-                </div>
-              </CodeBlockContainer>
-            ) : null}
-          </div>
-        </div>
+        <EditorPane
+          session={session}
+          snapshot={snapshot}
+          tabs={tabs}
+          editorSearchRequest={editorSearchRequest}
+          setIsEditorSearchOpen={setIsEditorSearchOpen}
+          isEditorSearchOpen={isEditorSearchOpen}
+          onSearch={() => setEditorSearchRequest((current) => current + 1)}
+          wordWrapEnabled={wordWrapEnabled}
+          hostId={hostId}
+          projectPath={activeProject.path}
+        />
       </div>
       <CloseFileDialog
         pendingCloseTab={pendingCloseTab}
