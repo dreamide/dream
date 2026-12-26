@@ -1,4 +1,5 @@
 import { generateKeyPairSync } from "node:crypto";
+import { getEventListeners } from "node:events";
 import { describe, expect, it } from "vitest";
 import { fingerprintPublicKey } from "./relay-crypto.js";
 import {
@@ -146,6 +147,28 @@ describe("relay-mux E2EE tunnel", () => {
     abortController.abort();
     await new Promise((r) => setTimeout(r, 40));
     expect(hostAborted).toBe(true);
+  });
+
+  it("releases the abort listener when a response reader cancels", async () => {
+    const hostData = await makeHostIdentity();
+    const { clientSession } = wirePair({
+      hostData,
+      handleHttp: async (_request, signal) =>
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              signal.addEventListener("abort", () => controller.close(), {
+                once: true,
+              });
+            },
+          }),
+        ),
+    });
+    const { signal } = new AbortController();
+    const response = await clientSession.fetch("/stream", { signal });
+    expect(getEventListeners(signal, "abort")).toHaveLength(1);
+    await response.body.cancel();
+    expect(getEventListeners(signal, "abort")).toHaveLength(0);
   });
 
   it("chunks large binary request and response payloads", async () => {

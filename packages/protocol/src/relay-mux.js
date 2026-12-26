@@ -128,6 +128,17 @@ export function createRelayClientSession({
    * }>} */
   const pendingHttp = new Map();
 
+  // Every exit, including a cancelled response body, must detach the
+  // listener from a caller-owned signal that can outlive this request.
+  const releaseHttp = (/** @type {number} */ id) => {
+    const entry = pendingHttp.get(id);
+    if (!entry) return false;
+    if (entry.signal && entry.onAbort) {
+      entry.signal.removeEventListener("abort", entry.onAbort);
+    }
+    return pendingHttp.delete(id);
+  };
+
   /** @type {Map<number, {
    *   emit: (type: "open" | "message" | "close" | "error", event: any) => void,
    *   setState: (state: number) => void,
@@ -155,9 +166,7 @@ export function createRelayClientSession({
     clearTimeout(handshakeTimer);
     rejectReady(error);
     for (const [id, entry] of pendingHttp) {
-      if (entry.signal && entry.onAbort) {
-        entry.signal.removeEventListener("abort", entry.onAbort);
-      }
+      releaseHttp(id);
       if (!entry.settled) {
         entry.settled = true;
         entry.rejectResponse(error);
@@ -168,7 +177,6 @@ export function createRelayClientSession({
           // Stream already closed.
         }
       }
-      pendingHttp.delete(id);
     }
     for (const [id, sock] of openSockets) {
       sock.setState(3);
@@ -354,10 +362,7 @@ export function createRelayClientSession({
           status === 101 || status === 204 || status === 205 || status === 304;
         if (nullBodyStatus) {
           entry.settled = true;
-          if (entry.signal && entry.onAbort) {
-            entry.signal.removeEventListener("abort", entry.onAbort);
-          }
-          pendingHttp.delete(meta.id);
+          releaseHttp(meta.id);
           entry.resolveResponse(
             new Response(null, { status, statusText, headers }),
           );
@@ -368,8 +373,7 @@ export function createRelayClientSession({
             entry.controller = controller;
           },
           cancel() {
-            if (pendingHttp.has(meta.id)) {
-              pendingHttp.delete(meta.id);
+            if (releaseHttp(meta.id)) {
               void sendEncrypted({ op: "http_abort", id: meta.id }).catch(
                 () => {},
               );
@@ -393,10 +397,7 @@ export function createRelayClientSession({
       case "http_end": {
         const entry = pendingHttp.get(meta.id);
         if (!entry) return;
-        if (entry.signal && entry.onAbort) {
-          entry.signal.removeEventListener("abort", entry.onAbort);
-        }
-        pendingHttp.delete(meta.id);
+        releaseHttp(meta.id);
         if (entry.controller) {
           try {
             entry.controller.close();
@@ -409,10 +410,7 @@ export function createRelayClientSession({
       case "http_err": {
         const entry = pendingHttp.get(meta.id);
         if (!entry) return;
-        if (entry.signal && entry.onAbort) {
-          entry.signal.removeEventListener("abort", entry.onAbort);
-        }
-        pendingHttp.delete(meta.id);
+        releaseHttp(meta.id);
         const err = new Error(
           typeof meta.message === "string"
             ? meta.message
@@ -533,8 +531,7 @@ export function createRelayClientSession({
             ),
           signal,
           onAbort: () => {
-            if (!pendingHttp.has(id)) return;
-            pendingHttp.delete(id);
+            if (!releaseHttp(id)) return;
             const abortError = new DOMException("Aborted", "AbortError");
             if (!entry.settled) {
               entry.settled = true;
@@ -581,9 +578,7 @@ export function createRelayClientSession({
             await sendEncrypted({ op: "http_req_end", id });
           }
         })().catch((error) => {
-          if (!pendingHttp.has(id)) return;
-          if (signal) signal.removeEventListener("abort", entry.onAbort);
-          pendingHttp.delete(id);
+          if (!releaseHttp(id)) return;
           if (!entry.settled) {
             entry.settled = true;
             rejectResponse(
