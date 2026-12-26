@@ -1,6 +1,13 @@
 import { ExternalLinkIcon, PenLineIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import {
+  lazy,
+  type ReactNode,
+  Suspense,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import {
   CodeBlock,
   CodeBlockActions,
@@ -23,7 +30,6 @@ import {
   getToolCallSource,
   isToolLikePart,
   type MessagePart,
-  type ToolLikePart,
 } from "../../assistant-message-tools";
 import { MaterialFileIcon } from "../../material-file-icon";
 import {
@@ -34,6 +40,7 @@ import {
 import { useOpenProjectFile } from "../../use-open-project-file";
 import {
   ActionApproval,
+  type ApprovalChipProps,
   ApprovalStatusLabel,
   buildWriteDiff,
   CHIP_DETAIL_HEADER_CLASSES,
@@ -48,7 +55,6 @@ import {
   JsonBlock,
   normalizeEmbeddedLineNumbers,
   parseSingleDiff,
-  type ToolApprovalHandler,
 } from "../shared";
 import { useChipExpansion } from "./use-chip-expansion";
 
@@ -473,33 +479,22 @@ function WriteFilePreviewHeader({
   );
 }
 
-export const WriteFileChip = ({
-  defaultExpanded = false,
-  messageParts,
-  part,
-  partIndex,
-  projectPath,
-  onToolApproval,
-}: {
-  defaultExpanded?: boolean;
+type WriteFileProps = ApprovalChipProps & {
   /**
    * The message's parts, at their indexes, where a command's output may
    * hold this write's diff. Only the command parts need be there; any other
    * may be null.
    */
   messageParts?: readonly (MessagePart | null)[];
-  part: ToolLikePart;
   partIndex?: number;
   projectPath?: string | null;
-  onToolApproval?: ToolApprovalHandler;
-}) => {
-  const assistantT = useTranslations("assistant");
-  const uiT = useTranslations("ui");
-  const [expanded, setExpanded] = useChipExpansion(defaultExpanded);
-  const output = part.output;
-  const { state, isRunning, hasError, isApprovalRequested } =
-    getToolChipState(part);
+};
 
+// Prefer the tool's own diff, then a sibling command, then Git on the Host.
+function useWritePreview(
+  { part, messageParts, partIndex, projectPath }: WriteFileProps,
+  isRunning: boolean,
+) {
   const {
     changeStatus,
     content,
@@ -517,12 +512,7 @@ export const WriteFileChip = ({
   );
   const filename = namedFile ?? "file";
   const headerFilePath = projectRelativeFilePath ?? filePath ?? filename;
-  const hasOutput = output != null;
-  const previewLanguage = inferLanguage(filePath ?? filename);
-  const normalizedContent =
-    content !== null ? normalizeEmbeddedLineNumbers(content) : null;
-  const previewCode = normalizedContent?.code ?? content ?? "";
-  const previewStartLine = normalizedContent?.startingLineNumber ?? 1;
+
   // describeWrite returns a new `edit` object each render, so key on its text.
   const editPrevious = edit?.previous ?? null;
   const editNext = edit?.next ?? null;
@@ -584,16 +574,7 @@ export const WriteFileChip = ({
     diffCode ?? siblingCommandDiffCode ?? fetchedGitDiffCode;
   const isFetchedGitDiffCode =
     fetchedGitDiffCode !== null && displayDiffCode === fetchedGitDiffCode;
-  const canExpand =
-    !isApprovalRequested &&
-    (hasError ||
-      displayDiffCode !== null ||
-      content !== null ||
-      hasOutput ||
-      !!projectRelativeFilePath ||
-      !!currentGitDiffError);
-  const displayFilename =
-    filename === "file" && isRunning ? uiT("writing") : filename;
+
   const { canOpen: canOpenFile, open: handleOpenFile } = useOpenProjectFile(
     projectPath,
     filePath,
@@ -618,6 +599,157 @@ export const WriteFileChip = ({
     getWriteFileStateLabel(parsedDiff, mode, previousContent) ??
     getChangeStateLabel(changeStatus);
   const writeDiffStats = getDiffStats(parsedDiff);
+
+  return {
+    content,
+    filePath,
+    filename,
+    projectRelativeFilePath,
+    displayDiffCode,
+    parsedDiff,
+    addedFileContents,
+    writeFileStateLabel,
+    writeDiffStats,
+    headerProps,
+    currentGitDiffError,
+    loading: shouldLoadGitDiff || gitDiffLoading,
+    outputMessage,
+    output: part.output,
+  } as const;
+}
+
+type Preview = ReturnType<typeof useWritePreview>;
+
+function WritePreviewCode({ preview }: { preview: Preview }) {
+  const assistantT = useTranslations("assistant");
+  const {
+    headerProps,
+    displayDiffCode,
+    parsedDiff,
+    addedFileContents,
+    content,
+    filePath,
+    filename,
+  } = preview;
+  if (displayDiffCode !== null && addedFileContents === null && parsedDiff) {
+    return (
+      <div className="max-h-96 overflow-auto rounded-md border bg-background text-xs">
+        <WriteFilePreviewHeader {...headerProps} copyText={displayDiffCode} />
+        <Suspense
+          fallback={
+            <p className="px-3 py-2 text-muted-foreground text-xs">
+              {assistantT("loadingDiff")}
+            </p>
+          }
+        >
+          <LazyIdeDiffViewer fileDiff={parsedDiff} />
+        </Suspense>
+      </div>
+    );
+  }
+
+  const rawPatch = displayDiffCode !== null && addedFileContents === null;
+  const normalized =
+    displayDiffCode === null && content !== null
+      ? normalizeEmbeddedLineNumbers(content)
+      : null;
+  const code =
+    addedFileContents ?? displayDiffCode ?? normalized?.code ?? content ?? "";
+  return (
+    <CodeBlock
+      className={WRITE_CHIP_PREVIEW_CLASSES}
+      code={code}
+      language={rawPatch ? "diff" : inferLanguage(filePath ?? filename)}
+      {...(rawPatch
+        ? {}
+        : {
+            showLineNumbers: true,
+            startingLineNumber: normalized?.startingLineNumber ?? 1,
+          })}
+      style={{ contentVisibility: "visible" }}
+    >
+      <WriteFilePreviewHeader {...headerProps} />
+    </CodeBlock>
+  );
+}
+
+function WritePreview({ preview }: { preview: Preview }) {
+  const assistantT = useTranslations("assistant");
+  const {
+    filePath,
+    content,
+    displayDiffCode,
+    loading,
+    currentGitDiffError,
+    projectRelativeFilePath,
+    writeFileStateLabel,
+    outputMessage,
+    output,
+  } = preview;
+  if (filePath && (displayDiffCode !== null || content !== null))
+    return (
+      <div>
+        <WritePreviewCode preview={preview} />
+      </div>
+    );
+  let message: ReactNode;
+  if (loading) message = assistantT("loadingDiff");
+  else if (currentGitDiffError)
+    message = assistantT("diffUnavailable", { error: currentGitDiffError });
+  else if (projectRelativeFilePath)
+    message = (
+      <>
+        {writeFileStateLabel
+          ? assistantT("writeStateFile", {
+              file: projectRelativeFilePath,
+              state: assistantT(`writeState.${writeFileStateLabel}`),
+            })
+          : assistantT("changedFile", {
+              file: projectRelativeFilePath,
+            })}{" "}
+        {assistantT("noWriteDiff")}
+      </>
+    );
+  else if (outputMessage) message = outputMessage;
+  else return output != null ? <JsonBlock value={output} /> : null;
+  return (
+    <p className="rounded-md bg-surface-50 dark:bg-surface-900 px-3 py-2 text-muted-foreground text-xs">
+      {message}
+    </p>
+  );
+}
+
+export const WriteFileChip = (props: WriteFileProps) => {
+  const { defaultExpanded = false, part, onToolApproval } = props;
+  const assistantT = useTranslations("assistant");
+  const uiT = useTranslations("ui");
+  const [expanded, setExpanded] = useChipExpansion(defaultExpanded);
+  const output = part.output;
+  const { state, isRunning, hasError, isApprovalRequested } =
+    getToolChipState(part);
+
+  const preview = useWritePreview(props, isRunning);
+  const {
+    filename,
+    displayDiffCode,
+    content,
+    currentGitDiffError,
+    projectRelativeFilePath,
+    filePath,
+    writeFileStateLabel,
+    writeDiffStats,
+  } = preview;
+  const hasOutput = output != null;
+  const canExpand =
+    !isApprovalRequested &&
+    (hasError ||
+      displayDiffCode !== null ||
+      content !== null ||
+      hasOutput ||
+      !!projectRelativeFilePath ||
+      !!currentGitDiffError);
+  const displayFilename =
+    filename === "file" && isRunning ? uiT("writing") : filename;
   const showFileDetails = expanded && canExpand;
 
   return (
@@ -701,87 +833,8 @@ export const WriteFileChip = ({
               {part.errorText}
             </pre>
           ) : null}
-          {/* Content preview */}
-          {displayDiffCode !== null && filePath ? (
-            <div>
-              {showAddedFileContents && addedFileContents !== null ? (
-                <CodeBlock
-                  className={WRITE_CHIP_PREVIEW_CLASSES}
-                  code={addedFileContents}
-                  language={previewLanguage}
-                  showLineNumbers
-                  startingLineNumber={1}
-                  style={{ contentVisibility: "visible" }}
-                >
-                  <WriteFilePreviewHeader {...headerProps} />
-                </CodeBlock>
-              ) : parsedDiff ? (
-                <div className="max-h-96 overflow-auto rounded-md border bg-background text-xs">
-                  <WriteFilePreviewHeader
-                    {...headerProps}
-                    copyText={displayDiffCode}
-                  />
-                  <Suspense
-                    fallback={
-                      <p className="px-3 py-2 text-muted-foreground text-xs">
-                        {assistantT("loadingDiff")}
-                      </p>
-                    }
-                  >
-                    <LazyIdeDiffViewer fileDiff={parsedDiff} />
-                  </Suspense>
-                </div>
-              ) : (
-                <CodeBlock
-                  className={WRITE_CHIP_PREVIEW_CLASSES}
-                  code={displayDiffCode}
-                  language="diff"
-                  style={{ contentVisibility: "visible" }}
-                >
-                  <WriteFilePreviewHeader {...headerProps} />
-                </CodeBlock>
-              )}
-            </div>
-          ) : content !== null && filePath ? (
-            <div>
-              <CodeBlock
-                className={WRITE_CHIP_PREVIEW_CLASSES}
-                code={previewCode}
-                language={previewLanguage}
-                showLineNumbers
-                startingLineNumber={previewStartLine}
-                style={{ contentVisibility: "visible" }}
-              >
-                <WriteFilePreviewHeader {...headerProps} />
-              </CodeBlock>
-            </div>
-          ) : shouldLoadGitDiff || gitDiffLoading ? (
-            <p className="rounded-md bg-surface-50 dark:bg-surface-900 px-3 py-2 text-muted-foreground text-xs">
-              {assistantT("loadingDiff")}
-            </p>
-          ) : currentGitDiffError ? (
-            <p className="rounded-md bg-surface-50 dark:bg-surface-900 px-3 py-2 text-muted-foreground text-xs">
-              {assistantT("diffUnavailable", { error: currentGitDiffError })}
-            </p>
-          ) : projectRelativeFilePath ? (
-            <p className="rounded-md bg-surface-50 dark:bg-surface-900 px-3 py-2 text-muted-foreground text-xs">
-              {writeFileStateLabel
-                ? assistantT("writeStateFile", {
-                    file: projectRelativeFilePath,
-                    state: assistantT(`writeState.${writeFileStateLabel}`),
-                  })
-                : assistantT("changedFile", {
-                    file: projectRelativeFilePath,
-                  })}{" "}
-              {assistantT("noWriteDiff")}
-            </p>
-          ) : outputMessage ? (
-            <p className="rounded-md bg-surface-50 dark:bg-surface-900 px-3 py-2 text-muted-foreground text-xs">
-              {outputMessage}
-            </p>
-          ) : hasOutput ? (
-            <JsonBlock value={output} />
-          ) : null}
+
+          <WritePreview preview={preview} />
         </ChipContent>
       ) : null}
     </div>
