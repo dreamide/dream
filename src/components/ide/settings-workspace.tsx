@@ -45,10 +45,9 @@ import { forgetHomeConnection } from "@/lib/connections/forget";
 import { getClientPlatform } from "@/lib/connections/platform";
 import { webRelay } from "@/lib/connections/relay-web";
 import { LOCAL_HOST_ID } from "@/lib/host-routing";
-import { terminalClient } from "@/lib/terminal-client";
 import { ACCENT_COLORS, BASE_COLORS, useUiStore } from "@/lib/ui-store";
 import { cn } from "@/lib/utils";
-import type { AccentColor, BaseColor, TerminalShellOption } from "@/types/ide";
+import type { AccentColor, BaseColor } from "@/types/ide";
 import packageJson from "../../../package.json";
 import { ConfirmationDialog } from "./confirmation-dialog";
 import { MachineSwitcher } from "./header/machine-switcher";
@@ -70,6 +69,7 @@ import { KeyboardShortcutsSection } from "./settings/keyboard-shortcuts-section"
 import { McpServersSection } from "./settings/mcp-servers-section";
 import { ProviderPreferences } from "./settings/provider-preferences";
 import { SettingsVersionButton } from "./settings/settings-version-button";
+import { TerminalShellSelect } from "./settings/terminal-shell-select";
 import { SkillsSettingsSection } from "./skills/skills-settings-section";
 import { HostAwayNotice, useHostAway } from "./ssh/host-away-notice";
 import { useHostChoices } from "./ssh/use-host-choices";
@@ -119,44 +119,6 @@ const ColorSwatch = ({
 );
 
 const appVersion = packageJson.version;
-const getShellExecutableName = (value: string) => {
-  const match = value.trim().match(/^(?:"([^"]+)"|'([^']+)'|(\S+))/);
-  const command = match?.[1] ?? match?.[2] ?? match?.[3] ?? "";
-  return command.split(/[\\/]/).pop()?.toLowerCase() ?? "";
-};
-
-const findTerminalShellOption = (
-  options: TerminalShellOption[],
-  shellPath: string,
-) => {
-  const exactMatch = options.find((option) => option.shellPath === shellPath);
-  if (exactMatch || !shellPath) {
-    return exactMatch ?? null;
-  }
-
-  const configuredExecutable = getShellExecutableName(shellPath);
-  const executableAliases = [
-    new Set(["powershell", "powershell.exe"]),
-    new Set(["pwsh", "pwsh.exe"]),
-  ];
-
-  return (
-    options.find((option) => {
-      const optionExecutable = getShellExecutableName(option.shellPath);
-      if (
-        executableAliases.some(
-          (aliases) =>
-            aliases.has(configuredExecutable) && aliases.has(optionExecutable),
-        )
-      ) {
-        return true;
-      }
-
-      return configuredExecutable === optionExecutable;
-    }) ?? null
-  );
-};
-
 export const SettingsWorkspace = () => {
   const [selectedHostId, setSettingsHostId] = useState(
     () => useIdeStore.getState().activeHostId,
@@ -203,9 +165,6 @@ export const SettingsWorkspace = () => {
   const setBaseColor = useUiStore((s) => s.setBaseColor);
   const { setTheme, theme } = useTheme();
   const [themeMounted, setThemeMounted] = useState(false);
-  const [terminalShellOptions, setTerminalShellOptions] = useState<
-    TerminalShellOption[]
-  >([]);
   const [selectedDeletedChatIds, setSelectedDeletedChatIds] = useState<
     string[]
   >([]);
@@ -213,48 +172,6 @@ export const SettingsWorkspace = () => {
   useEffect(() => {
     setThemeMounted(true);
   }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    const loadTerminalShells = async () => {
-      const shells = await terminalClient.detectShells();
-      if (!cancelled) {
-        setTerminalShellOptions(shells);
-        setSettings((previous) => {
-          const matchedShell = findTerminalShellOption(
-            shells,
-            previous.shellPath,
-          );
-          const normalizedShellPath =
-            matchedShell?.shellPath ?? shells[0]?.shellPath;
-          if (
-            !previous.shellPath ||
-            !normalizedShellPath ||
-            normalizedShellPath === previous.shellPath
-          ) {
-            return previous;
-          }
-
-          return {
-            ...previous,
-            shellPath: normalizedShellPath,
-          };
-        });
-      }
-    };
-
-    void loadTerminalShells();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [setSettings]);
-
-  const selectedTerminalShell =
-    findTerminalShellOption(terminalShellOptions, settings.shellPath) ??
-    terminalShellOptions[0] ??
-    null;
 
   const projectsById = useMemo(
     () =>
@@ -491,37 +408,7 @@ export const SettingsWorkspace = () => {
                       description={<p>{settingsT("terminalDescription")}</p>}
                       label={commonT("terminal")}
                     >
-                      <Select
-                        disabled={terminalShellOptions.length === 0}
-                        onValueChange={(value) => {
-                          if (!value) {
-                            return;
-                          }
-
-                          setSettings((previous) => ({
-                            ...previous,
-                            shellPath: value,
-                          }));
-                        }}
-                        value={selectedTerminalShell?.shellPath ?? null}
-                      >
-                        <SelectTrigger
-                          aria-label={settingsT("shellPath")}
-                          className="w-full"
-                        >
-                          <SelectValue>
-                            {selectedTerminalShell?.label ??
-                              settingsT("shellPath")}
-                          </SelectValue>
-                        </SelectTrigger>
-                        <SelectContent align="end" alignItemWithTrigger={false}>
-                          {terminalShellOptions.map((shell) => (
-                            <SelectItem key={shell.id} value={shell.shellPath}>
-                              {shell.label}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                      <TerminalShellSelect />
                     </SettingsControlRow>
                   </SettingsGroup>
 

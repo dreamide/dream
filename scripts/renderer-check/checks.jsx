@@ -5,7 +5,10 @@ import { toast } from "sonner";
 import { BrowserPanel } from "@/components/ide/browser-panel";
 import { GitFooterActions } from "@/components/ide/git-panel/footer-actions";
 import { useIdeStore } from "@/components/ide/ide-store";
+import { SettingsWorkspace } from "@/components/ide/settings-workspace";
 import { SkillsSettingsSection } from "@/components/ide/skills/skills-settings-section";
+import { Dialog } from "@/components/ui/dialog";
+import { terminalClient } from "@/lib/terminal-client";
 import "@/app/globals.css";
 import { WriteFileChip } from "@/components/ide/assistant-message/chips/write-file-chip";
 import { WorktreeComparison } from "@/components/ide/git-actions/worktree-comparison";
@@ -475,6 +478,98 @@ async function checkInspector() {
   }
 }
 
+async function checkShellSetting() {
+  const { settings, settingsSection, setSettings } = useIdeStore.getState();
+  const { detectShells } = terminalClient;
+  const custom = '"/opt/My Tools/bash" --noprofile';
+  const detected = { id: "bash", label: "bash", shellPath: "/bin/bash" };
+  const trigger = () =>
+    document.querySelector(`[aria-label="${messages.settings.shellPath}"]`);
+  try {
+    const mount = () =>
+      render(
+        <Dialog open>
+          <SettingsWorkspace />
+        </Dialog>,
+      );
+    useIdeStore.setState({
+      settingsSection: "appearance",
+      settings: { ...settings, shellPath: custom },
+      setSettings: (update) =>
+        useIdeStore.setState((state) => ({
+          settings:
+            typeof update === "function" ? update(state.settings) : update,
+        })),
+    });
+    terminalClient.detectShells = async () => [detected];
+    mount();
+    await waitFor(
+      () => trigger() && !trigger().disabled,
+      "Shell choices never loaded",
+    );
+    check(
+      useIdeStore.getState().settings.shellPath === custom,
+      "Opening Settings changed the shell command",
+    );
+    check(trigger().innerText.includes(custom), "Custom shell was hidden");
+    trigger().click();
+    const option = () =>
+      Array.from(document.querySelectorAll("[role=option]")).find(
+        (el) => el.innerText.trim() === detected.label,
+      );
+    await waitFor(option, "Missing detected shell");
+    option().click();
+    await waitFor(
+      () => useIdeStore.getState().settings.shellPath === detected.shellPath,
+      "Explicit shell choice not saved",
+    );
+    render(null);
+    useIdeStore.setState({ settings: { ...settings, shellPath: "" } });
+    mount();
+    await waitFor(
+      () => trigger() && !trigger().disabled,
+      "Missing default shell",
+    );
+    check(
+      trigger().innerText.includes(messages.terminal.systemShell),
+      "Default shell shown as an explicit preference",
+    );
+    trigger().click();
+    await waitFor(option, "First shell unavailable");
+    option().click();
+    await waitFor(
+      () => useIdeStore.getState().settings.shellPath === detected.shellPath,
+      "First shell could not be selected",
+    );
+    render(null);
+    for (const response of [[], new Error("offline"), null]) {
+      let requested = false;
+      terminalClient.detectShells = () => {
+        requested = true;
+        if (response === null) throw new Error("Bridge unavailable");
+        if (response instanceof Error) return Promise.reject(response);
+        return Promise.resolve(response);
+      };
+      mount();
+      await waitFor(
+        () => requested && trigger()?.disabled,
+        "Shell detection fallback",
+      );
+      await new Promise((resolve) => setTimeout(resolve, 32));
+      check(
+        useIdeStore.getState().settings.shellPath === detected.shellPath &&
+          trigger().innerText.includes(detected.shellPath),
+        "Shell lost when discovery was unavailable",
+      );
+      render(null);
+    }
+  } finally {
+    render(null);
+    terminalClient.detectShells = detectShells;
+    useIdeStore.setState({ settings, settingsSection, setSettings });
+  }
+}
+
 window.checkRenderer = async () => {
   const originalApi = {
     gitWorktreeCompareDiff: apiClient.gitWorktreeCompareDiff,
@@ -494,6 +589,7 @@ window.checkRenderer = async () => {
       await checkSkills(theme);
       await checkPull(theme);
       await checkInspector();
+      await checkShellSetting();
     } finally {
       render(null);
       Object.assign(apiClient, originalApi);
