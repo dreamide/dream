@@ -2,6 +2,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { toast } from "sonner";
+import { BrowserPanel } from "@/components/ide/browser-panel";
 import { GitFooterActions } from "@/components/ide/git-panel/footer-actions";
 import { useIdeStore } from "@/components/ide/ide-store";
 import { SkillsSettingsSection } from "@/components/ide/skills/skills-settings-section";
@@ -341,6 +342,139 @@ async function checkPull(theme) {
   }
 }
 
+async function checkInspector() {
+  const project = {
+    id: "preview",
+    ui: { openChatIds: [], activeChatId: null },
+    path: "/fixture/preview",
+    name: "Preview",
+    standalone: null,
+    browserUrl: "https://example.invalid/",
+  };
+  const tab = { id: "guest", url: project.browserUrl, title: "Preview" };
+  const {
+    browserTabsByProject,
+    activeBrowserTabIdByProject,
+    browserStatusByTab,
+    projects,
+  } = useIdeStore.getState();
+  const picks = [];
+  const captures = [];
+  const element = (name) => ({
+    name,
+    selector: name,
+    rect: { x: 1, y: 1, width: 5, height: 5 },
+    viewport: { width: 100, height: 100 },
+  });
+  const original = window.dream;
+  try {
+    useIdeStore.setState({
+      projects: [project],
+      browserTabsByProject: { preview: [tab] },
+      activeBrowserTabIdByProject: { preview: tab.id },
+    });
+    render(<BrowserPanel active project={project} onClosePanel={() => {}} />);
+    const guest = document.querySelector("webview");
+    const button = document.querySelector(
+      `button[aria-label="${messages.browser.selectElement}"]`,
+    );
+    const toggle = () => flushSync(() => button.click());
+    let cancellations = 0;
+    guest.executeJavaScript = (_script, pick) => {
+      if (!pick) {
+        cancellations++;
+        return Promise.resolve();
+      }
+      const request = Promise.withResolvers();
+      picks.push(request);
+      return request.promise;
+    };
+    guest.getWebContentsId = () => 1;
+    guest.getZoomFactor = () => 1;
+    window.dream = {
+      isElectron: true,
+      captureBrowserPage: () => {
+        const capture = Promise.withResolvers();
+        captures.push(capture);
+        return capture.promise;
+      },
+    };
+    toggle();
+    flushSync(() =>
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })),
+    );
+    toggle();
+    picks[0].resolve(null);
+    await new Promise((resolve) => setTimeout(resolve, 32));
+    check(
+      button.getAttribute("aria-pressed") === "true",
+      "Old picker stopped the new inspection",
+    );
+    picks[1].resolve(element("previous"));
+    await waitFor(() => captures.length === 1, "Missing first capture");
+    await waitFor(
+      () => button.getAttribute("aria-pressed") === "false",
+      "Picker stayed active",
+    );
+    toggle();
+    picks[2].resolve(element("current"));
+    await waitFor(() => captures.length === 2, "Missing current capture");
+    captures[1].reject(new Error("No screenshot"));
+    await waitFor(
+      () => document.querySelector("code")?.textContent === "current",
+      "Missing text fallback",
+    );
+    captures[0].resolve(null);
+    await new Promise((resolve) => setTimeout(resolve, 32));
+    check(
+      document.querySelector("code")?.textContent === "current",
+      "Late capture changed the current selection",
+    );
+    const navigate = () =>
+      flushSync(() => guest.dispatchEvent(new Event("did-start-loading")));
+    navigate();
+    check(!document.querySelector("code"), "Navigation kept previous feedback");
+    toggle();
+    picks[3].resolve(element("interrupted"));
+    await waitFor(
+      () => captures.length === 3,
+      "Missing capture before navigation",
+    );
+    navigate();
+    captures[2].resolve(null);
+    await new Promise((resolve) => setTimeout(resolve, 32));
+    check(
+      !document.querySelector("code"),
+      "Navigation accepted a pending screenshot",
+    );
+    toggle();
+    navigate();
+    picks[4].reject(new Error("Navigation"));
+    await new Promise((resolve) => setTimeout(resolve, 32));
+    check(
+      !document.querySelector("code") &&
+        !useIdeStore.getState().browserStatusByTab[tab.id]?.error,
+      "Stale inspection after navigation",
+    );
+    toggle();
+    render(null);
+    check(
+      cancellations === 3,
+      "Escape, navigation and unmount should each cancel a picker",
+    );
+    picks[5].resolve(null);
+  } finally {
+    window.dream = original;
+    render(null);
+    useIdeStore.setState({
+      browserTabsByProject,
+      activeBrowserTabIdByProject,
+      browserStatusByTab,
+      projects,
+    });
+  }
+}
+
 window.checkRenderer = async () => {
   const originalApi = {
     gitWorktreeCompareDiff: apiClient.gitWorktreeCompareDiff,
@@ -359,6 +493,7 @@ window.checkRenderer = async () => {
       await checkCopies();
       await checkSkills(theme);
       await checkPull(theme);
+      await checkInspector();
     } finally {
       render(null);
       Object.assign(apiClient, originalApi);

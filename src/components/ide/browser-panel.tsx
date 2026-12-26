@@ -41,21 +41,16 @@ import { getDesktopApi } from "@/lib/electron";
 import { fromLoadedUrl, isLoopbackUrl, toLoadableUrl } from "@/lib/host-ports";
 import { cn } from "@/lib/utils";
 import type { BrowserTabState, ProjectConfig } from "@/types/ide";
-import {
-  BrowserElementFeedback,
-  type BrowserElementSelection,
-} from "./browser-element-feedback";
-import { getElementCaptureRect } from "./browser-feedback";
-import {
-  BROWSER_INSPECTOR_CANCEL_SCRIPT,
-  BROWSER_INSPECTOR_SCRIPT,
-  type InspectedElement,
-} from "./browser-inspector-script";
+import { BrowserElementFeedback } from "./browser-element-feedback";
 import { normalizeBrowserUrlInput } from "./browser-url";
 import { useIdeStore } from "./ide-store";
 import { RightPanelExpandButton } from "./right-panel-expand-button";
 import { RightPanelHeaderIconButton } from "./right-panel-header-icon-button";
 import { type StandardTabItem, StandardTabs } from "./standard-tabs";
+import {
+  getWebviewZoomFactor,
+  useBrowserInspector,
+} from "./use-browser-inspector";
 
 function BrowserToolbarButton({
   label,
@@ -156,14 +151,6 @@ const getWebviewTitle = (webview: ElectronWebviewElement) => {
     return webview.getTitle() || "";
   } catch {
     return "";
-  }
-};
-
-const getWebviewZoomFactor = (webview: ElectronWebviewElement) => {
-  try {
-    return webview.getZoomFactor();
-  } catch {
-    return 1;
   }
 };
 
@@ -370,9 +357,6 @@ const BrowserPanelImpl = ({
   const browserT = useTranslations("browser");
   const webviewRefs = useRef(new Map<string, ElectronWebviewElement>());
   const [browserUrlDraft, setBrowserUrlDraft] = useState("");
-  const [elementSelection, setElementSelection] =
-    useState<BrowserElementSelection | null>(null);
-  const [inspectingTabId, setInspectingTabId] = useState<string | null>(null);
   const [agentTools, setAgentTools] = useState<string[]>([]);
 
   // Show when an agent tool is driving this project's browser (main process
@@ -515,10 +499,23 @@ const BrowserPanelImpl = ({
     [browserT, projectId, updateBrowserTab],
   );
 
+  const {
+    isInspecting,
+    elementSelection,
+    handleToggleInspecting,
+    closeElementFeedback,
+    onNavigation,
+  } = useBrowserInspector(
+    projectId,
+    shouldMountBrowserWebview && activeTab ? activeTab.id : null,
+    getActiveWebview,
+  );
   const handleWebviewLoadingChange = useCallback(
-    (tabId: string, loading: boolean) =>
-      updateBrowserTabStatus(projectId, tabId, { loading }),
-    [projectId, updateBrowserTabStatus],
+    (tabId: string, loading: boolean) => {
+      if (loading) onNavigation(tabId);
+      updateBrowserTabStatus(projectId, tabId, { loading });
+    },
+    [onNavigation, projectId, updateBrowserTabStatus],
   );
 
   const handleWebviewError = useCallback(
@@ -764,104 +761,6 @@ const BrowserPanelImpl = ({
   const handleTakeScreenshot = useCallback(() => {
     handleBrowserUtilityAction({ takeScreenshot: true });
   }, [handleBrowserUtilityAction]);
-
-  const closeElementFeedback = useCallback(() => setElementSelection(null), []);
-
-  const isInspecting = !!activeTab && inspectingTabId === activeTab.id;
-
-  const handleStopInspecting = useCallback(() => {
-    setInspectingTabId(null);
-    const webview = getActiveWebview();
-    void webview
-      ?.executeJavaScript(BROWSER_INSPECTOR_CANCEL_SCRIPT)
-      .catch(() => {
-        // The page may have navigated away; nothing left to cancel.
-      });
-  }, [getActiveWebview]);
-
-  const handleStartInspecting = useCallback(async () => {
-    const webview = getActiveWebview();
-    if (!activeTab?.url || !webview) {
-      return;
-    }
-
-    const tabId = activeTab.id;
-    updateBrowserTabStatus(projectId, activeTab.id, { error: null });
-    setElementSelection(null);
-    setInspectingTabId(tabId);
-    let element: InspectedElement | null = null;
-    try {
-      element = (await webview.executeJavaScript(
-        BROWSER_INSPECTOR_SCRIPT,
-        true,
-      )) as InspectedElement | null;
-    } catch {
-      updateBrowserTabStatus(projectId, tabId, {
-        error: browserT("inspectFailed"),
-      });
-    } finally {
-      setInspectingTabId((current) => (current === tabId ? null : current));
-    }
-
-    if (!element) {
-      return;
-    }
-
-    let imageDataUrl: string | null = null;
-    const rect = getElementCaptureRect(element, getWebviewZoomFactor(webview));
-    if (rect) {
-      try {
-        const capture = await getDesktopApi()?.captureBrowserPage({
-          rect,
-          webContentsId: webview.getWebContentsId(),
-        });
-        imageDataUrl = capture?.dataUrl ?? null;
-      } catch {
-        // The text description still carries the element; skip the image.
-      }
-    }
-
-    setElementSelection({ element, imageDataUrl, tabId });
-  }, [
-    activeTab,
-    browserT,
-    getActiveWebview,
-    projectId,
-    updateBrowserTabStatus,
-  ]);
-
-  const handleToggleInspecting = useCallback(() => {
-    if (isInspecting) {
-      handleStopInspecting();
-      return;
-    }
-
-    void handleStartInspecting();
-  }, [handleStartInspecting, handleStopInspecting, isInspecting]);
-
-  useEffect(() => {
-    if (!isInspecting) {
-      return;
-    }
-
-    // Escape in the host window cancels too, since the guest may not be focused.
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        handleStopInspecting();
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [handleStopInspecting, isInspecting]);
-
-  useEffect(() => {
-    // A navigation tears down the injected picker and any picked node.
-    if (isBrowserLoading) {
-      setInspectingTabId(null);
-      setElementSelection(null);
-    }
-  }, [isBrowserLoading]);
 
   return (
     <div
