@@ -1,3 +1,7 @@
+import {
+  getProjectRelativeFilePath,
+  normalizePathForCompare,
+} from "@dream/protocol/change-path.js";
 import { ExternalLinkIcon, PenLineIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import {
@@ -99,36 +103,6 @@ const getWriteDiffCode = ({
     });
   }
   return null;
-};
-
-const normalizePathForCompare = (value: string) =>
-  value.replace(/\\/g, "/").replace(/\/+$/g, "").toLowerCase();
-
-const getProjectRelativeFilePath = (
-  filePath: string | null,
-  projectPath: string | null | undefined,
-): string | null => {
-  if (!filePath) {
-    return null;
-  }
-
-  const normalizedFilePath = filePath.replace(/\\/g, "/");
-  if (!projectPath) {
-    return normalizedFilePath;
-  }
-
-  const normalizedProjectPath = projectPath
-    .replace(/\\/g, "/")
-    .replace(/\/+$/g, "");
-  const filePathKey = normalizePathForCompare(normalizedFilePath);
-  const projectPathKey = normalizePathForCompare(normalizedProjectPath);
-  const projectPrefix = `${projectPathKey}/`;
-
-  if (filePathKey.startsWith(projectPrefix)) {
-    return normalizedFilePath.slice(normalizedProjectPath.length + 1);
-  }
-
-  return normalizedFilePath;
 };
 
 const getPathBasename = (filePath: string): string | null => {

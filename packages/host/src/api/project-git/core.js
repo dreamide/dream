@@ -23,15 +23,20 @@ export { getGitCommandErrorMessage };
 
 const EMPTY_GIT_TREE_HASH = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 const GIT_EXEC_MAX_BUFFER = 16 * 1024 * 1024;
-const GH_EXEC_MAX_BUFFER = 16 * 1024 * 1024;
 
-/** Starts one git process: the context's runner (repository-context.js). */
-const execGitCommand = async (cwd, args, { allowFailure = false } = {}) => {
+const runRepositoryCli = async (
+  command,
+  describeFailure,
+  cwd,
+  args,
+  { allowFailure = false, timeoutMs } = {},
+) => {
   try {
-    const result = await execFileAsync("git", args, {
+    const result = await execFileAsync(command, args, {
       cwd,
       encoding: "utf8",
       maxBuffer: GIT_EXEC_MAX_BUFFER,
+      ...(timeoutMs ? { timeout: timeoutMs } : {}),
       windowsHide: true,
     });
     return {
@@ -49,9 +54,14 @@ const execGitCommand = async (cwd, args, { allowFailure = false } = {}) => {
       };
     }
 
-    throw new Error(getGitCommandErrorMessage(error));
+    throw new Error(describeFailure(error));
   }
 };
+
+const execGitCommand = (cwd, args, { allowFailure = false } = {}) =>
+  runRepositoryCli("git", getGitCommandErrorMessage, cwd, args, {
+    allowFailure,
+  });
 
 /** The host's Git repositories: remembered facts and shared reads. */
 export const gitRepositories = createGitRepositoryContext({
@@ -80,37 +90,8 @@ const getGhCommandErrorMessage = (error) => {
  * The one way the main process runs the GitHub CLI. `timeoutMs` bounds a
  * call that may hang on the network (the API calls behind pull requests).
  */
-export const runGhCommand = async (
-  cwd,
-  args,
-  { allowFailure = false, timeoutMs } = {},
-) => {
-  try {
-    const result = await execFileAsync("gh", args, {
-      cwd,
-      encoding: "utf8",
-      maxBuffer: GH_EXEC_MAX_BUFFER,
-      ...(timeoutMs ? { timeout: timeoutMs } : {}),
-      windowsHide: true,
-    });
-    return {
-      ok: true,
-      stderr: result.stderr,
-      stdout: result.stdout,
-    };
-  } catch (error) {
-    if (allowFailure) {
-      return {
-        error,
-        ok: false,
-        stderr: typeof error?.stderr === "string" ? error.stderr : "",
-        stdout: typeof error?.stdout === "string" ? error.stdout : "",
-      };
-    }
-
-    throw new Error(getGhCommandErrorMessage(error));
-  }
-};
+export const runGhCommand = (cwd, args, options) =>
+  runRepositoryCli("gh", getGhCommandErrorMessage, cwd, args, options);
 
 const isChangedGitStatusCode = (value) =>
   typeof value === "string" && value !== "" && value !== "." && value !== " ";

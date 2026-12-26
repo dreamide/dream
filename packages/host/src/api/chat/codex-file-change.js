@@ -1,32 +1,13 @@
 import {
+  getProjectRelativeFilePath,
+  normalizePathForCompare,
+} from "@dream/protocol/change-path.js";
+import {
   getProjectGitDiff,
   gitRepositories,
   listProjectGitChanges,
 } from "../project-git/core.js";
 import { getFirstString, getString, isRecord } from "./codex-values.js";
-
-const normalizePathForCompare = (value) =>
-  value.replace(/\\/g, "/").replace(/\/+$/g, "").toLowerCase();
-
-const getProjectRelativeFilePath = (projectPath, filePath) => {
-  if (!filePath) {
-    return null;
-  }
-
-  const normalizedFilePath = filePath.replace(/\\/g, "/");
-  const normalizedProjectPath = projectPath
-    .replace(/\\/g, "/")
-    .replace(/\/+$/g, "");
-  const filePathKey = normalizePathForCompare(normalizedFilePath);
-  const projectPathKey = normalizePathForCompare(normalizedProjectPath);
-  const projectPrefix = `${projectPathKey}/`;
-
-  if (filePathKey.startsWith(projectPrefix)) {
-    return normalizedFilePath.slice(normalizedProjectPath.length + 1);
-  }
-
-  return normalizedFilePath;
-};
 
 const getFileChangePath = (change) =>
   getFirstString(
@@ -71,7 +52,7 @@ const inferProjectGitStatus = (change) => {
 };
 
 const getMatchingGitChange = (gitChanges, projectPath, filePath) => {
-  const projectRelativePath = getProjectRelativeFilePath(projectPath, filePath);
+  const projectRelativePath = getProjectRelativeFilePath(filePath, projectPath);
   if (!projectRelativePath) {
     return null;
   }
@@ -95,7 +76,7 @@ const loadFileChangeDiff = async ({ change, gitChanges, projectPath }) => {
     projectPath,
     filePath,
   );
-  const projectRelativePath = getProjectRelativeFilePath(projectPath, filePath);
+  const projectRelativePath = getProjectRelativeFilePath(filePath, projectPath);
   const diffPath = matchingChange?.path ?? projectRelativePath ?? filePath;
   const payload = await getProjectGitDiff(projectPath, diffPath, {
     previousPath: matchingChange?.previousPath ?? null,
@@ -126,7 +107,7 @@ export const buildFileChangeOutput = async ({ item, projectPath }) => {
     status: item.status ?? "completed",
   };
 
-  if (output.diff?.trim()) {
+  if (!projectPath || output.diff?.trim()) {
     return output;
   }
 
