@@ -1,69 +1,36 @@
-export const formatStreamError = (error) => {
-  if (error == null) return "An unknown error occurred.";
-  if (typeof error === "string") return error || "An unknown error occurred.";
-  if (typeof error !== "object") {
-    return String(error) || "An unknown error occurred.";
-  }
+const isGeneric = (s) =>
+  !s || s === "Error" || s === "error" || s === "Unknown error";
 
-  const details = [];
-  const isGeneric = (s) =>
-    !s || s === "Error" || s === "error" || s === "Unknown error";
+const appendError = (details, type, message, original) => {
+  if (typeof type === "string" && type.length > 0)
+    details.push(type.replaceAll("_", " "));
+  if (
+    typeof message === "string" &&
+    !isGeneric(message) &&
+    message !== original
+  )
+    details.push(message);
+};
 
-  const rawErrorData =
-    error.data && typeof error.data === "object" ? error.data : null;
-  const statusCode =
-    error.statusCode ??
-    error.status ??
-    rawErrorData?.statusCode ??
-    rawErrorData?.status;
-  if (statusCode) details.push(`[${statusCode}]`);
-
-  const msg = error.message;
-  if (!isGeneric(msg)) {
-    details.push(msg);
-  }
-
-  if (typeof error.stderr === "string" && error.stderr.trim().length > 0) {
-    details.push(error.stderr.trim());
-  }
-
-  const errData = rawErrorData?.error ?? rawErrorData;
-  if (errData && typeof errData === "object") {
-    const errType = errData.type ?? errData.code;
-    if (typeof errType === "string" && errType.length > 0) {
-      details.push(errType.replaceAll("_", " "));
-    }
-    const errMsg = errData.message;
-    if (typeof errMsg === "string" && !isGeneric(errMsg) && errMsg !== msg) {
-      details.push(errMsg);
+const appendResponse = (details, responseBody, msg) => {
+  if (typeof responseBody !== "string" || !responseBody.length) return;
+  try {
+    const body = JSON.parse(responseBody);
+    appendError(
+      details,
+      body?.error?.type ?? body?.error?.code,
+      body?.error?.message ?? body?.message ?? body?.error_description,
+      msg,
+    );
+  } catch {
+    const trimmed = responseBody.trim();
+    if (trimmed.length > 0 && trimmed.length < 500 && trimmed !== msg) {
+      details.push(trimmed);
     }
   }
+};
 
-  const responseBody = error.responseBody ?? rawErrorData?.responseBody;
-  if (typeof responseBody === "string" && responseBody.length > 0) {
-    try {
-      const body = JSON.parse(responseBody);
-      const bodyErrType = body?.error?.type ?? body?.error?.code;
-      const bodyMsg =
-        body?.error?.message ?? body?.message ?? body?.error_description;
-      if (typeof bodyErrType === "string" && bodyErrType.length > 0) {
-        details.push(bodyErrType.replaceAll("_", " "));
-      }
-      if (
-        typeof bodyMsg === "string" &&
-        !isGeneric(bodyMsg) &&
-        bodyMsg !== msg
-      ) {
-        details.push(bodyMsg);
-      }
-    } catch {
-      const trimmed = responseBody.trim();
-      if (trimmed.length > 0 && trimmed.length < 500 && trimmed !== msg) {
-        details.push(trimmed);
-      }
-    }
-  }
-
+const appendCause = (details, error, msg) => {
   let cause = error.cause;
   const seen = new Set();
   while (cause && !seen.has(cause)) {
@@ -91,7 +58,44 @@ export const formatStreamError = (error) => {
     }
     cause = cause?.cause;
   }
+};
 
+export const formatStreamError = (error) => {
+  if (error == null) return "An unknown error occurred.";
+  if (typeof error === "string") return error || "An unknown error occurred.";
+  if (typeof error !== "object") {
+    return String(error) || "An unknown error occurred.";
+  }
+
+  const details = [];
+  const rawErrorData =
+    error.data && typeof error.data === "object" ? error.data : null;
+  const statusCode =
+    error.statusCode ??
+    error.status ??
+    rawErrorData?.statusCode ??
+    rawErrorData?.status;
+  if (statusCode) details.push(`[${statusCode}]`);
+
+  const msg = error.message;
+  if (!isGeneric(msg)) {
+    details.push(msg);
+  }
+
+  if (typeof error.stderr === "string" && error.stderr.trim().length > 0) {
+    details.push(error.stderr.trim());
+  }
+
+  const errData = rawErrorData?.error ?? rawErrorData;
+  if (errData && typeof errData === "object") {
+    appendError(details, errData.type ?? errData.code, errData.message, msg);
+  }
+  appendResponse(
+    details,
+    error.responseBody ?? rawErrorData?.responseBody,
+    msg,
+  );
+  appendCause(details, error, msg);
   if (details.length > 0) return Array.from(new Set(details)).join(" — ");
 
   return "An unexpected error occurred. Check the server console for details.";

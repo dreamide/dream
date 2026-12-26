@@ -307,6 +307,92 @@ const isPreloadedClaudeToolSearch = (input) => {
   return false;
 };
 
+const claudeApprovalFields = [
+  "title",
+  "displayName",
+  "description",
+  "blockedPath",
+  "decisionReason",
+];
+
+// The user-facing input includes only text metadata. Keep the original
+// options (including absent fields as null) in the recorded request.
+const requestClaudeApproval = (
+  turn,
+  toolName,
+  attachedInput,
+  options,
+  toolCallId,
+) => {
+  const title =
+    typeof options?.displayName === "string" && options.displayName.length > 0
+      ? options.displayName
+      : toolName;
+
+  const approvalInput = { ...attachedInput };
+  const requestOptions = {};
+  for (const key of claudeApprovalFields) {
+    const value = options?.[key];
+    if (typeof value === "string") approvalInput[key] = value;
+    requestOptions[key] = value ?? null;
+  }
+  return turn.approval({
+    input: approvalInput,
+    request: {
+      input: attachedInput,
+      options: { ...requestOptions, toolUseID: toolCallId },
+      toolName,
+    },
+    signal: options?.signal,
+    title,
+    toolCallId,
+    toolName,
+  });
+};
+
+const resolveClaudeApproval = ({
+  turn,
+  toolCallId,
+  normalizedToolName,
+  response,
+  options,
+  attachedInput,
+}) => {
+  if (response.approved) {
+    const questionApproval =
+      normalizedToolName === "askuserquestion"
+        ? parseAskUserQuestionApproval(response.reason)
+        : null;
+
+    if (questionApproval) {
+      turn.toolOutput(toolCallId, questionApproval);
+    }
+
+    return {
+      behavior: "allow",
+      ...(response.scope === "session" && options?.suggestions
+        ? { updatedPermissions: options.suggestions }
+        : {}),
+      toolUseID: options?.toolUseID,
+      updatedInput: questionApproval
+        ? { ...attachedInput, ...questionApproval }
+        : attachedInput,
+    };
+  }
+
+  return {
+    behavior: "deny",
+    interrupt: false,
+    message: response.reason || "User rejected the permission request.",
+    toolUseID: options?.toolUseID,
+  };
+};
+
+const allowsClaudeTool = (mode, name) =>
+  name !== "askuserquestion" &&
+  (mode === "bypass" ||
+    (mode === "accept-edits" && CLAUDE_ACCEPT_EDITS_ALLOWED_TOOLS.has(name)));
+
 /**
  * The SDK's `canUseTool` callback: decides locally what the permission mode
  * allows, and asks the user through the turn for everything else.
@@ -321,6 +407,11 @@ export const createClaudePermissionHandler = (
     const toolUseID =
       typeof options?.toolUseID === "string" ? options.toolUseID : undefined;
 
+    const allow = () => ({
+      behavior: "allow",
+      ...(toolUseID ? { toolUseID } : {}),
+      updatedInput: attachedInput,
+    });
     if (
       normalizedToolName === "toolsearch" &&
       isPreloadedClaudeToolSearch(attachedInput)
@@ -338,11 +429,7 @@ export const createClaudePermissionHandler = (
     // tools the skill then uses still go through this handler, so the Skill
     // tool itself never needs an approval prompt.
     if (normalizedToolName === "skill") {
-      return {
-        behavior: "allow",
-        ...(toolUseID ? { toolUseID } : {}),
-        updatedInput: attachedInput,
-      };
+      return allow();
     }
 
     const blockedProjectPath = findClaudeBlockedPath(
@@ -360,99 +447,25 @@ export const createClaudePermissionHandler = (
       };
     }
 
-    if (
-      normalizedToolName !== "askuserquestion" &&
-      mode === "accept-edits" &&
-      CLAUDE_ACCEPT_EDITS_ALLOWED_TOOLS.has(normalizedToolName)
-    ) {
-      return {
-        behavior: "allow",
-        ...(toolUseID ? { toolUseID } : {}),
-        updatedInput: attachedInput,
-      };
-    }
-
-    if (normalizedToolName !== "askuserquestion" && mode === "bypass") {
-      return {
-        behavior: "allow",
-        ...(toolUseID ? { toolUseID } : {}),
-        updatedInput: attachedInput,
-      };
-    }
-
+    if (allowsClaudeTool(mode, normalizedToolName)) return allow();
     const toolCallId =
-      typeof options?.toolUseID === "string" && options.toolUseID.length > 0
-        ? options.toolUseID
-        : `claude-tool-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    const title =
-      typeof options?.displayName === "string" && options.displayName.length > 0
-        ? options.displayName
-        : toolName;
-    const approvalInput = {
-      ...attachedInput,
-      ...(typeof options?.title === "string" ? { title: options.title } : {}),
-      ...(typeof options?.displayName === "string"
-        ? { displayName: options.displayName }
-        : {}),
-      ...(typeof options?.description === "string"
-        ? { description: options.description }
-        : {}),
-      ...(typeof options?.blockedPath === "string"
-        ? { blockedPath: options.blockedPath }
-        : {}),
-      ...(typeof options?.decisionReason === "string"
-        ? { decisionReason: options.decisionReason }
-        : {}),
-    };
-
-    const response = await turn.approval({
-      input: approvalInput,
-      request: {
-        input: attachedInput,
-        options: {
-          blockedPath: options?.blockedPath ?? null,
-          decisionReason: options?.decisionReason ?? null,
-          description: options?.description ?? null,
-          displayName: options?.displayName ?? null,
-          title: options?.title ?? null,
-          toolUseID: toolCallId,
-        },
-        toolName,
-      },
-      signal: options?.signal,
-      title,
-      toolCallId,
+      toolUseID ||
+      `claude-tool-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const response = await requestClaudeApproval(
+      turn,
       toolName,
+      attachedInput,
+      options,
+      toolCallId,
+    );
+    return resolveClaudeApproval({
+      turn,
+      toolCallId,
+      normalizedToolName,
+      response,
+      options,
+      attachedInput,
     });
-
-    if (response.approved) {
-      const questionApproval =
-        normalizedToolName === "askuserquestion"
-          ? parseAskUserQuestionApproval(response.reason)
-          : null;
-
-      if (questionApproval) {
-        turn.toolOutput(toolCallId, questionApproval);
-      }
-
-      return {
-        behavior: "allow",
-        ...(response.scope === "session" && options?.suggestions
-          ? { updatedPermissions: options.suggestions }
-          : {}),
-        toolUseID: options?.toolUseID,
-        updatedInput: questionApproval
-          ? { ...attachedInput, ...questionApproval }
-          : attachedInput,
-      };
-    }
-
-    return {
-      behavior: "deny",
-      interrupt: false,
-      message: response.reason || "User rejected the permission request.",
-      toolUseID: options?.toolUseID,
-    };
   };
 };
 
