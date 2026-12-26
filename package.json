@@ -30,6 +30,7 @@
     "test:watch": "vitest",
     "lint": "biome check .",
     "check": "pnpm check:scratch && pnpm lint && pnpm typecheck && pnpm test",
+    "check:renderer": "node scripts/renderer-check/run.mjs",
     "check:scratch": "node scripts/check-scratch-files.mjs",
     "inspect:dev": "node scripts/inspect-dev.mjs",
     "scratch": "node scripts/create-scratch.mjs",

@@ -356,10 +356,9 @@ network, platform, provider or a person looking at the running app.
 
 ### In-app UI checks
 
-- Check write preview copying in all four variants, file tree selection,
-  image switching, unsaved tab closure and PR drafts in light and dark themes
-  after the panel split. The renderer built successfully but no development
-  renderer was running for interactive verification.
+- Check file tree selection, image switching, unsaved tab closure and PR
+  drafts in light and dark themes after the panel split. `pnpm check:renderer`
+  covers clipboard payloads for all four write previews in both themes.
   (was RP-02 and RP-08, refactoring-patterns.md)
 
 - Check sending browser and diff feedback through a live provider during a

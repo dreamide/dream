@@ -45,6 +45,15 @@ the next user-controlled development launch. `inspect:dev` reports its `/json/li
 endpoint; attach a CDP-capable browser tool to the main Dream renderer target.
 The debugger is opt-in and is unnecessary for the fixture browser page.
 
+## Offline renderer checks
+
+Run `pnpm check:renderer` with a graphical session and the project's Electron
+dependencies installed. It builds a temporary page and runs the actual React
+components in a hidden, isolated Electron window. The checks cover delayed
+worktree diffs, cancellation and retry, tool approvals, and copying all four
+write previews in both themes. Git responses and clipboard writes stay in
+memory. The check needs no running server or open workspace.
+
 ## Visual fixtures
 
 Open the fixture URL from `inspect:dev` in the browser tools. `/__dev/fixtures`
