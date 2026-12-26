@@ -404,3 +404,22 @@ describe("the Relay", () => {
     ).toEqual([]);
   });
 });
+
+test("the IDE store does not load the chat runtime through its dependencies", () => {
+  const store = path.join(root, "src/components/ide/ide-store.ts");
+  const chat = path.join(root, "src/components/ide/chat/chat-runtime.ts");
+  const seen = new Set();
+  const visit = (file, chain) => {
+    if (file === chat) throw new Error([...chain, rel(file)].join(" -> "));
+    if (seen.has(file) || !/\.[jt]sx?$/.test(file) || !fs.existsSync(file))
+      return;
+    seen.add(file);
+    for (const specifier of importsOf(file).runtime) {
+      const dependency = resolveImport(file, specifier);
+      if (dependency) visit(dependency, [...chain, rel(file)]);
+    }
+  };
+  expect(fs.existsSync(store)).toBe(true);
+  expect(fs.existsSync(chat)).toBe(true);
+  visit(store, []);
+});

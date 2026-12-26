@@ -12,7 +12,7 @@
  * decides whether the chat takes one and then starts its turn here
  * (`startChatTurn`). Store actions send through the submitter registered in
  * store/chat-submitter.ts; connection recovery reattaches running streams via
- * `reattachChatStreams` (imported by store/connection-follow.ts).
+ * `reattachChatStreams` (bound at renderer startup).
  */
 import { Chat } from "@ai-sdk/react";
 import { isAiSdkApproval } from "@dream/protocol/agent-turn-contract.js";

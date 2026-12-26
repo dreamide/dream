@@ -6,7 +6,6 @@ import {
   connectionSupervisor,
 } from "@/lib/connections/runtime";
 import { LOCAL_HOST_ID } from "@/lib/host-routing";
-import { reattachChatStreams } from "../chat/chat-runtime";
 import type {
   HostCatalogLifecycle,
   HostIdentityError,
@@ -15,6 +14,7 @@ import { isCatalogLoaded, recoverableHostIds } from "./host-reach";
 import type { IdeState, IdeStoreSet } from "./ide-store-types";
 
 export interface FollowConnectionsOptions {
+  reattach: (hostId: string) => void;
   recovery?: ConnectionRecovery;
   isConnecting?: (hostId: string) => boolean;
   /** Disconnects and records an identity refusal for a remote host. */
@@ -29,10 +29,11 @@ export const followConnections = (
   /** The store's catalog readiness (store/catalog-actions.ts). */
   catalogs: HostCatalogLifecycle,
   {
+    reattach,
     recovery = connectionRecovery,
     isConnecting,
     refuse,
-  }: FollowConnectionsOptions = {},
+  }: FollowConnectionsOptions,
 ) => {
   if (refuse) {
     catalogs.setIdentityRefusedHandler?.(async (hostId, error) => {
@@ -53,6 +54,6 @@ export const followConnections = (
       resume: catalogs.resume,
       refresh: catalogs.refresh,
     },
-    reattach: reattachChatStreams,
+    reattach,
   });
 };

@@ -4,7 +4,6 @@ import { createStore } from "zustand/vanilla";
 import { createConnectionRecovery } from "@/lib/connections/recovery";
 import { createConnectionSupervisor } from "@/lib/connections/supervisor";
 import { DEFAULT_SETTINGS } from "@/lib/ide-defaults";
-import { reattachChatStreams } from "../chat/chat-runtime";
 import {
   createCatalogActions,
   type HostCatalogLifecycle,
@@ -21,7 +20,7 @@ import {
   TERMINAL_SESSION_KEYED_STATE,
 } from "./project-runtime-state";
 
-vi.mock("../chat/chat-runtime", () => ({ reattachChatStreams: vi.fn() }));
+const reattachChatStreams = vi.fn();
 
 const registeredMaps = Object.fromEntries(
   [
@@ -34,7 +33,7 @@ const registeredMaps = Object.fromEntries(
 );
 
 test("recovery rejects a delayed old catalog through the production catalog lifecycle", async () => {
-  vi.mocked(reattachChatStreams).mockClear();
+  reattachChatStreams.mockClear();
   const reads: PromiseWithResolvers<CatalogResponse>[] = [];
   const store = createStore<IdeState>(
     () =>
@@ -76,7 +75,10 @@ test("recovery rejects a delayed old catalog through the production catalog life
   const recovery = createConnectionRecovery(supervisor);
   const ready = () =>
     isHostReady(store.getState(), "local", supervisor.get("local"));
-  const stop = followConnections(store, hostCatalog.lifecycle, { recovery });
+  const stop = followConnections(store, hostCatalog.lifecycle, {
+    reattach: reattachChatStreams,
+    recovery,
+  });
   try {
     const event = { reason: "online" as const, hiddenMs: 0 };
     expect(ready()).toBe(false);
@@ -130,7 +132,7 @@ test("recovery rejects a delayed old catalog through the production catalog life
 });
 
 test("a drop-and-reconnect marks the host stale and recovers once while skipping hosts actively connecting", async () => {
-  vi.mocked(reattachChatStreams).mockClear();
+  reattachChatStreams.mockClear();
   const refresh = vi.fn(async () => {});
   const store = createStore<IdeState>(
     () =>
@@ -160,6 +162,7 @@ test("a drop-and-reconnect marks the host stale and recovers once while skipping
   const recovery = createConnectionRecovery(supervisor);
   let activeConnect = false;
   const stop = followConnections(store, catalogs, {
+    reattach: reattachChatStreams,
     isConnecting: (hostId) => activeConnect && hostId === "box",
     recovery,
   });
@@ -224,6 +227,7 @@ test("an identity error during remote host reconnect recovery invokes refuse", a
   const supervisor = createConnectionSupervisor();
   const recovery = createConnectionRecovery(supervisor);
   const stop = followConnections(store, hostCatalog.lifecycle, {
+    reattach: reattachChatStreams,
     recovery,
     refuse,
   });
