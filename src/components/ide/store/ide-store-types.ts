@@ -1,3 +1,4 @@
+import type { UsageLimitsResponse } from "@dream/protocol/types/providers.js";
 import type { UIMessage } from "ai";
 import type { StoreApi } from "zustand";
 import type { ApiClient } from "@/lib/api-client";
@@ -166,6 +167,16 @@ export interface IdeStateFields {
   providerModels: Record<AiProvider, ProviderModelState> & {
     fetchedAt: string | null;
   };
+  /** Latest plan limits for this Host connection, shared across workspaces. */
+  planUsage: Partial<
+    Record<
+      AiProvider,
+      {
+        result: UsageLimitsResponse;
+        refreshAt: number;
+      }
+    >
+  >;
   /** Newest published release of each installed agent CLI. */
   cliLatestVersions: Partial<Record<AiProvider, string | null>>;
   /** Agent CLIs whose updater is currently running. */

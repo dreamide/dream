@@ -882,6 +882,9 @@
     "terminalTabs": "Guias do terminal"
   },
   "usage": {
+    "noProviders": "Nenhum provedor disponível. Instale um provedor ou ative-o nas configurações.",
+    "resetsNow": "Redefine agora",
+    "title": "Uso",
     "percentUsed": "{percent}% usado",
     "planUsage": "Uso do plano",
     "resetUnavailable": "Hora de redefinição indisponível",

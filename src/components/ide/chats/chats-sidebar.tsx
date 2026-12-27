@@ -53,7 +53,7 @@ import {
   SIDEBAR_WIDTH_PX,
 } from "../workspace/constants";
 import { WorkspaceNavButton } from "../workspace/nav-button";
-import { SettingsButton } from "../workspace/settings-button";
+import { WorkspaceActions } from "../workspace/workspace-actions";
 import { ConvertChatDialog } from "./convert-chat-dialog";
 
 export interface ChatsSidebarProps {
@@ -439,7 +439,7 @@ const ChatsSidebarImpl = ({
           </div>
         </ScrollArea>
       </div>
-      <SettingsButton className="m-2 self-start" />
+      <WorkspaceActions className="m-2 self-start" />
 
       {menuTarget && menuChat ? (
         <DropdownMenu

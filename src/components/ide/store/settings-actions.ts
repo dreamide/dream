@@ -11,6 +11,7 @@ import {
   type CliUpgradeResult,
   type SettingsSection,
 } from "../ide-types";
+import { hostHasCapability } from "./host-capabilities";
 import type { ProviderState } from "./host-preferences";
 import type {
   IdeState,
@@ -28,6 +29,7 @@ import {
 } from "./provider-model-state";
 
 const PROVIDER_MODELS_CACHE_TTL_MS = 5 * 60 * 1000;
+const PLAN_USAGE_TTL_MS = 5 * 60_000;
 
 /**
  * The store's change for new `settings`: the settings, and every open
@@ -66,6 +68,7 @@ export interface SettingsActions {
   setSettingsOpen: (open: boolean) => void;
   setSettingsSection: (section: SettingsSection) => void;
   setModelSearchQuery: (query: string) => void;
+  refreshPlanUsage: (provider: AiProvider) => Promise<void>;
   refreshProviderModels: (options?: {
     force?: boolean;
     provider?: AiProvider;
@@ -81,6 +84,7 @@ export interface SettingsActions {
 }
 
 const createProviderReads = () => ({
+  usage: new Map<AiProvider, Promise<void>>(),
   listings: new Map<AiProvider | "all", Promise<void>>(),
   checks: new Map<AiProvider | "all", Promise<void>>(),
   newest: new Map<AiProvider, symbol>(),
@@ -116,6 +120,7 @@ export const createSettingsActions = (
         () => {
           set({
             providerModels: DEFAULT_PROVIDER_MODELS,
+            planUsage: {},
             cliLatestVersions: {},
             cliUpgrades: {},
           });
@@ -151,6 +156,60 @@ export const createSettingsActions = (
     setSettingsOpen: (open) => set({ settingsOpen: open }),
     setSettingsSection: (section) => set({ settingsSection: section }),
     setModelSearchQuery: (query) => set({ modelSearchQuery: query }),
+
+    refreshPlanUsage: async (provider) => {
+      const reads = readsFor();
+      if (!reads) return;
+      const { usage, signal } = reads;
+      const cached = get().planUsage[provider];
+      if (cached && Date.now() < cached.refreshAt) return;
+      const pending = usage.get(provider);
+      if (pending) return pending;
+
+      // The connection owns the request. Closing a card stops its timer,
+      // but another workspace can still use the reply or join the read.
+      const request = api
+        .providerUsageLimits({ provider, planOnly: true }, { signal })
+        .then((result) => {
+          // Older Hosts merge local stats errors into successful Go reads.
+          if (
+            provider === "opencode" &&
+            result.limits?.length &&
+            !hostHasCapability("plan-usage")
+          ) {
+            return { ...result, error: null };
+          }
+          return result;
+        })
+        .catch(
+          (error: unknown): ApiResponseOf<"providerUsageLimits"> => ({
+            ...cached?.result,
+            error: error instanceof Error ? error.message : null,
+            status: "unavailable",
+          }),
+        )
+        .then((result) => {
+          if (signal.aborted) return;
+          const now = Date.now();
+          const fetched = Date.parse(result.fetchedAt ?? "");
+          const refreshAt =
+            result.limits?.length &&
+            !result.error &&
+            result.status !== "unavailable"
+              ? (Number.isFinite(fetched) ? Math.min(now, fetched) : now) +
+                PLAN_USAGE_TTL_MS
+              : now + 30_000;
+          set((state) => ({
+            planUsage: {
+              ...state.planUsage,
+              [provider]: { result, refreshAt },
+            },
+          }));
+        })
+        .finally(() => usage.delete(provider));
+      usage.set(provider, request);
+      return request;
+    },
 
     refreshProviderModels: async ({ force = false, provider } = {}) => {
       const reads = readsFor();

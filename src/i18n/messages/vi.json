@@ -882,6 +882,9 @@
     "terminalTabs": "Tab đầu cuối"
   },
   "usage": {
+    "noProviders": "Không có nhà cung cấp khả dụng. Hãy cài đặt hoặc bật nhà cung cấp trong Cài đặt.",
+    "resetsNow": "Đặt lại ngay bây giờ",
+    "title": "Mức sử dụng",
     "percentUsed": "đã sử dụng {percent}%",
     "planUsage": "Mức sử dụng gói",
     "resetUnavailable": "Không có thời gian đặt lại",

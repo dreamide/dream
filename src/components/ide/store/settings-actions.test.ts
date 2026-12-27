@@ -47,6 +47,7 @@ const createTestStore = (handlers: FakeApiHandlers = {}) => {
         projects: [project],
         cliLatestVersions: {},
         cliUpgrades: {},
+        planUsage: {},
         providerModels: DEFAULT_PROVIDER_MODELS,
         hosts: {},
         settings,
@@ -66,6 +67,57 @@ const createTestStore = (handlers: FakeApiHandlers = {}) => {
   );
   return { chat, project, store, catalogs: catalogs.lifecycle, calls };
 };
+
+test("plan reads share pending and fresh results and expire with the connection", async () => {
+  const first = Promise.withResolvers<ApiResponseOf<"providerUsageLimits">>();
+  const next = Promise.withResolvers<ApiResponseOf<"providerUsageLimits">>();
+  let reads = 0;
+  const { store, calls, catalogs } = createTestStore({
+    providerUsageLimits: () => (++reads === 1 ? first : next).promise,
+  });
+  const refresh = () => store.getState().refreshPlanUsage("openai");
+  const opening = refresh();
+  const reopening = refresh();
+  expect(calls).toHaveLength(1);
+  const result = { limits: [{ label: "Weekly limit", usedPercent: 5 }] };
+  first.resolve(result);
+  await Promise.all([opening, reopening]);
+  await refresh();
+  expect(calls).toHaveLength(1);
+  expect(store.getState().planUsage.openai?.result).toEqual(result);
+
+  catalogs.suspend();
+  expect(store.getState().planUsage).toEqual({});
+  catalogs.resume();
+  const pending = refresh();
+  expect(calls).toHaveLength(2);
+  catalogs.forget();
+  next.resolve(result);
+  await pending;
+  expect(store.getState().planUsage).toEqual({});
+});
+
+test("an expired plan stays visible during a background refresh", async () => {
+  const first = {
+    fetchedAt: new Date(Date.now() - 301_000).toISOString(),
+    limits: [{ label: "5h limit", usedPercent: 5 }],
+  };
+  const next = Promise.withResolvers<ApiResponseOf<"providerUsageLimits">>();
+  let reads = 0;
+  const { store } = createTestStore({
+    providerUsageLimits: () => (++reads === 1 ? first : next.promise),
+  });
+  const refresh = () => store.getState().refreshPlanUsage("anthropic");
+  await refresh();
+  const pending = refresh();
+  expect(reads).toBe(2);
+  expect(store.getState().planUsage.anthropic?.result).toEqual(first);
+  next.resolve({ limits: [{ label: "5h limit", usedPercent: 12 }] });
+  await pending;
+  expect(
+    store.getState().planUsage.anthropic?.result.limits?.[0].usedPercent,
+  ).toBe(12);
+});
 
 test("unpicking a model moves the projects and chats on it", () => {
   const { store } = createTestStore();

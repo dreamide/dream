@@ -26,6 +26,7 @@ export const HOST_PROTOCOL_VERSION = 5;
  * `mcp-revision`: the Host can reject stale MCP server edits.
  * `host-setting-overrides`: reads identify explicitly stored settings and
  * updates may clear those overrides independently of MCP servers.
+ * `plan-usage`: usage reads can skip local session statistics.
  */
 export const HOST_CAPABILITIES = Object.freeze([
   "host-socket",
@@ -36,6 +37,7 @@ export const HOST_CAPABILITIES = Object.freeze([
   "hub-api",
   "host-setting-overrides",
   "mcp-revision",
+  "plan-usage",
 ]);
 
 /** The host protocol versions this app can talk to, as a client. */

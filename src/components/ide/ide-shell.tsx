@@ -53,7 +53,7 @@ import {
   SIDEBAR_WIDTH_PX,
   WORKSPACE_SIDE_NAV_WIDTH_PX,
 } from "./workspace/constants";
-import { SettingsButton } from "./workspace/settings-button";
+import { WorkspaceActions } from "./workspace/workspace-actions";
 
 const SettingsWorkspace = lazy(() =>
   import("./settings-workspace").then((module) => ({
@@ -437,7 +437,7 @@ export const IdeShell = () => {
             {!renderedActiveProjectId ? (
               <div className="absolute inset-0 z-20 bg-surface-50 p-3 dark:bg-surface-900">
                 <EmptyProjectWorkspace />
-                <SettingsButton className="absolute bottom-2 left-2" />
+                <WorkspaceActions className="absolute bottom-2 left-2" />
               </div>
             ) : null}
           </>

@@ -882,6 +882,9 @@
     "terminalTabs": "终端选项卡"
   },
   "usage": {
+    "noProviders": "没有可用的提供商。请安装提供商或在设置中启用。",
+    "resetsNow": "即将重置",
+    "title": "用量",
     "percentUsed": "已使用 {percent}%",
     "planUsage": "套餐用量",
     "resetUnavailable": "重置时间不可用",

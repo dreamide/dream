@@ -50,6 +50,7 @@ import {
   fetchAntigravityUsageLimits,
   fetchGrokUsageLimits,
   fetchOpenAiUsageLimits,
+  fetchOpenCodeGoUsageLimits,
   fetchOpenCodeUsageStats,
 } from "./usage-limits.js";
 
@@ -63,7 +64,18 @@ const usageLimits = createTimedCache({
   isMiss: () => false,
   ttlMs: USAGE_LIMITS_TTL_MS,
 });
-const sharedUsageLimits = (id, read) => () => usageLimits.get(id, read);
+// The overview updates countdowns every minute, but only needs a fresh
+// plan every five minutes. Retry login hints and errors on the next poll.
+const planLimits = createTimedCache({
+  ttlMs: 5 * 60_000,
+  missTtlMs: USAGE_LIMITS_TTL_MS,
+  isMiss: (result) => result.status !== "ok" || !!result.error,
+});
+const sharedUsageLimits = (id, read, readPlan) => {
+  const full = () => usageLimits.get(id, read);
+  return ({ planOnly } = {}) =>
+    planOnly ? planLimits.get(id, readPlan ?? full) : full();
+};
 
 const requireCli = (command, message) => async () =>
   (await isCliCommandAvailable(command)) ? null : notReady(message);
@@ -137,8 +149,10 @@ const providers = {
     generateText: (options) => runOpenCodePrompt(options),
     titleModel: requireTitleModel("OpenCode"),
     fetchModels: (options) => fetchOpenCodeModels(options),
-    fetchUsageLimits: sharedUsageLimits("opencode", () =>
-      fetchOpenCodeUsageStats(),
+    fetchUsageLimits: sharedUsageLimits(
+      "opencode",
+      () => fetchOpenCodeUsageStats(),
+      () => fetchOpenCodeGoUsageLimits(),
     ),
   }),
   grok: withCapabilities({

@@ -1,11 +1,14 @@
-import { execCliCommand, isCliCommandAvailable } from "../shared/cli.js";
+import {
+  execCliCommand,
+  getCliVersion,
+  isCliCommandAvailable,
+} from "../shared/cli.js";
 import { openCodeAuth } from "./opencode-auth.js";
 import { withOpenCodeServer } from "./opencode-server.js";
 import {
   formatCost,
   makeUsageLimitsResult,
   normalizeResetAt,
-  normalizeUsageUtilizationPercent,
   readUsageLimits,
   toFiniteNumber,
 } from "./usage-policy.js";
@@ -318,21 +321,58 @@ const fetchOpenCodeUsageStatsWithSdk = async ({ projectPath } = {}) => {
   );
 };
 
+// OpenCode 2 changed both the flags and the layout of the text report.
+// Its JSON report counts steps per model, not messages.
+const parseOpenCodeStatsJson = (stdout) => {
+  const report = JSON.parse(stdout);
+  const rows = ({ cost, tokens, steps }) => [
+    { label: "Steps", value: String(steps) },
+    {
+      label: "Tokens",
+      value: formatCompactNumber(getMessageTokenTotal(tokens)),
+    },
+    { label: "Cost", value: formatCost(cost, 4) },
+  ];
+  return {
+    stats: [
+      { label: "Sessions", value: String(report.sessions) },
+      { label: "Prompts", value: String(report.prompts) },
+      ...rows(report),
+    ],
+    modelStats: (report.models ?? []).map((entry) => ({
+      id: [entry.model.providerID, entry.model.id, entry.model.variant]
+        .filter(Boolean)
+        .join("/"),
+      stats: rows(entry),
+    })),
+    toolStats: createOpenCodeToolStats(
+      new Map(
+        (report.tools?.usage ?? []).map((tool) => [tool.name, tool.calls]),
+      ),
+    ),
+  };
+};
+
 const fetchOpenCodeUsageStatsWithCli = async ({ projectPath } = {}) => {
   const hasProjectPath = typeof projectPath === "string" && projectPath.trim();
+  const version = await getCliVersion("opencode");
+  const modern = Number(version?.match(/(\d+)\./)?.[1]) >= 2;
   const args = [
     "stats",
     "--days",
     String(OPENCODE_STATS_DAYS),
     "--models",
+    ...(modern ? ["--json", "--limit"] : []),
     String(OPENCODE_STATS_MODEL_LIMIT),
-    ...(hasProjectPath ? ["--project", ""] : []),
+    ...(hasProjectPath ? ["--project", modern ? "." : ""] : []),
   ];
   const result = await execCliCommand("opencode", args, {
     ...(hasProjectPath ? { cwd: projectPath.trim() } : {}),
     maxBuffer: 10 * 1024 * 1024,
   });
-  const parsed = parseOpenCodeStatsOutput(`${result.stdout}\n${result.stderr}`);
+  const parsed = modern
+    ? parseOpenCodeStatsJson(result.stdout)
+    : parseOpenCodeStatsOutput(`${result.stdout}\n${result.stderr}`);
   if (parsed.stats.length === 0 && parsed.modelStats.length === 0) {
     throw new Error("OpenCode returned no usage stats.");
   }
@@ -353,7 +393,7 @@ const normalizeOpenCodeGoUsageWindow = (entry, label) => {
     return null;
   }
 
-  const usedPercent = normalizeUsageUtilizationPercent(
+  const usedPercent = toFiniteNumber(
     entry.percent ?? entry.usagePercent ?? entry.used_percent,
   );
   if (usedPercent === null) {
@@ -406,7 +446,7 @@ const fetchOpenCodeGoUsagePayload = async (apiKey) => {
   return response.json();
 };
 
-export const fetchOpenCodeGoUsageLimits = async () => {
+const readOpenCodeGoUsageLimits = async () => {
   const apiKey = await openCodeAuth.readGoApiKey();
   if (!apiKey) {
     return null;
@@ -414,7 +454,7 @@ export const fetchOpenCodeGoUsageLimits = async () => {
 
   return readUsageLimits({
     label: "OpenCode Go",
-    provider: "opencode-go",
+    provider: "opencode",
     readLive: async () => {
       const payload = await fetchOpenCodeGoUsagePayload(apiKey);
       const limits = normalizeOpenCodeGoUsageLimits(payload);
@@ -425,6 +465,13 @@ export const fetchOpenCodeGoUsageLimits = async () => {
     },
   });
 };
+
+export const fetchOpenCodeGoUsageLimits = async () =>
+  (await readOpenCodeGoUsageLimits()) ??
+  makeUsageLimitsResult({
+    error: "Run `opencode auth login` and select OpenCode Go.",
+    provider: "opencode",
+  });
 
 const mergeOpenCodeGoUsageLimits = (statsResult, goResult) => {
   if (!goResult) {
@@ -453,7 +500,7 @@ const mergeOpenCodeGoUsageLimits = (statsResult, goResult) => {
 export const fetchOpenCodeUsageStats = async ({ projectPath } = {}) => {
   const [statsResult, goResult] = await Promise.all([
     fetchOpenCodeLocalUsageStats({ projectPath }),
-    fetchOpenCodeGoUsageLimits(),
+    readOpenCodeGoUsageLimits(),
   ]);
 
   return mergeOpenCodeGoUsageLimits(statsResult, goResult);

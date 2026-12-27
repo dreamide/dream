@@ -882,6 +882,9 @@
     "terminalTabs": "端末タブ"
   },
   "usage": {
+    "noProviders": "利用可能なプロバイダーがありません。プロバイダーをインストールするか、設定で有効にしてください。",
+    "resetsNow": "まもなくリセット",
+    "title": "使用量",
     "percentUsed": "{percent}% が使用されました",
     "planUsage": "プランの使用状況",
     "resetUnavailable": "リセット時間が利用できません",

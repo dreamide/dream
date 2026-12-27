@@ -882,6 +882,9 @@
     "terminalTabs": "Schede del terminale"
   },
   "usage": {
+    "noProviders": "Nessun provider disponibile. Installa un provider o attivalo nelle impostazioni.",
+    "resetsNow": "Si reimposta ora",
+    "title": "Utilizzo",
     "percentUsed": "{percent}% utilizzato",
     "planUsage": "Utilizzo del piano",
     "resetUnavailable": "Orario di ripristino non disponibile",

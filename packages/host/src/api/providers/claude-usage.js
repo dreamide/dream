@@ -4,7 +4,6 @@ import { claudeAuth } from "./claude-auth.js";
 import {
   makeUsageLimitsResult,
   normalizeResetAt,
-  normalizeUsageUtilizationPercent,
   readLocalUsageLimits,
   readUsageLimits,
   toFiniteNumber,
@@ -38,7 +37,7 @@ const normalizeClaudeUsageWindow = (entry, label) => {
     return null;
   }
 
-  const usedPercent = normalizeUsageUtilizationPercent(
+  const usedPercent = toFiniteNumber(
     entry.utilization ?? entry.used_percent ?? entry.used_percentage,
   );
   if (usedPercent === null) {
@@ -84,7 +83,7 @@ const normalizeClaudeScopedWeeklyLimits = (limits) => {
 
       return normalizeClaudeUsageWindow(
         { resets_at: entry.resets_at, utilization: entry.percent },
-        `${name} weekly limit`,
+        `Weekly limit (${name})`,
       );
     })
     .filter(Boolean);
@@ -94,6 +93,11 @@ export const normalizeClaudeUsageLimits = (payload) => {
   const windows = [
     normalizeClaudeUsageWindow(payload?.five_hour, "5h limit"),
     normalizeClaudeUsageWindow(payload?.seven_day, "Weekly limit"),
+    normalizeClaudeUsageWindow(payload?.seven_day_opus, "Weekly limit (Opus)"),
+    normalizeClaudeUsageWindow(
+      payload?.seven_day_sonnet,
+      "Weekly limit (Sonnet)",
+    ),
     ...normalizeClaudeScopedWeeklyLimits(payload?.limits),
   ].filter(Boolean);
   const seenLabels = new Set();
@@ -120,8 +124,7 @@ export const fetchAnthropicUsageLimits = async () => {
     const local = await readClaudeSessionUsageLimits();
     return makeUsageLimitsResult({
       ...(local ?? {
-        error:
-          "Claude usage limit windows are unavailable. Claude Code can still be connected and working normally when it does not expose local rate-limit data.",
+        error: "Run `claude login` to fetch Claude Code usage limits.",
       }),
       provider: "anthropic",
     });

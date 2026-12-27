@@ -882,6 +882,9 @@
     "terminalTabs": "Pestañas de terminal"
   },
   "usage": {
+    "noProviders": "No hay proveedores disponibles. Instala un proveedor o actívalo en Ajustes.",
+    "resetsNow": "Se restablece ahora",
+    "title": "Uso",
     "percentUsed": "{percent}% utilizado",
     "planUsage": "Uso del plan",
     "resetUnavailable": "Hora de reinicio no disponible",

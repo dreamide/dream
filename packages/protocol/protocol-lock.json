@@ -12,7 +12,8 @@
     "host-settings",
     "hub-api",
     "host-setting-overrides",
-    "mcp-revision"
+    "mcp-revision",
+    "plan-usage"
   ],
   "routes": {
     "POST /api/host/shutdown": {
@@ -4428,6 +4429,9 @@
     "schemas/providers.js#providerUsageLimitsRequestSchema": {
       "type": "object",
       "properties": {
+        "planOnly": {
+          "type": "boolean"
+        },
         "provider": {
           "type": "string",
           "enum": [

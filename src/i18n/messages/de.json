@@ -882,6 +882,9 @@
     "terminalTabs": "Terminal-Registerkarten"
   },
   "usage": {
+    "noProviders": "Keine Anbieter verfügbar. Installiere einen Anbieter oder aktiviere ihn in den Einstellungen.",
+    "resetsNow": "Wird jetzt zurückgesetzt",
+    "title": "Nutzung",
     "percentUsed": "{percent}% verwendet",
     "planUsage": "Tarifnutzung",
     "resetUnavailable": "Rücksetzzeit nicht verfügbar",

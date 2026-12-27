@@ -882,6 +882,9 @@
     "terminalTabs": "Onglets du terminal"
   },
   "usage": {
+    "noProviders": "Aucun fournisseur disponible. Installez un fournisseur ou activez-le dans les paramètres.",
+    "resetsNow": "Réinitialisation en cours",
+    "title": "Utilisation",
     "percentUsed": "{percent} % utilisé",
     "planUsage": "Utilisation du forfait",
     "resetUnavailable": "Heure de réinitialisation indisponible",

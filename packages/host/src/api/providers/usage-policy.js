@@ -373,12 +373,3 @@ const readLatestRateLimitsFromFiles = async (rootPaths) => {
 
   return null;
 };
-
-export const normalizeUsageUtilizationPercent = (value) => {
-  const number = toFiniteNumber(value);
-  if (number === null) {
-    return null;
-  }
-
-  return number > 0 && number <= 1 ? number * 100 : number;
-};

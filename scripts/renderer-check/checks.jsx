@@ -17,6 +17,7 @@ import { SettingsWorkspace } from "@/components/ide/settings-workspace";
 import { SkillsSettingsSection } from "@/components/ide/skills/skills-settings-section";
 import { StashPanel } from "@/components/ide/stash-panel";
 import { ChatFileProject } from "@/components/ide/use-open-project-file";
+import { WorkspaceNavRail } from "@/components/ide/workspace/side-nav";
 import { CodeWorkspace } from "@/components/ide/workspaces/code-workspace";
 import { Dialog } from "@/components/ui/dialog";
 import { connectionSupervisor } from "@/lib/connections/runtime";
@@ -1187,8 +1188,136 @@ async function checkPanel() {
     useIdeStore.setState({ projects });
   }
 }
+async function checkUsage() {
+  const { providerModels, settings, planUsage } = useIdeStore.getState();
+  const requests = [];
+  const fetchedAt = Date.now() - 60_000;
+  apiClient.providerUsageLimits = async ({ provider, planOnly }) => {
+    requests.push({ provider, planOnly });
+    if (provider === "openai") throw new Error("Run codex login");
+    return {
+      error:
+        provider === "opencode" ? "Unexpected positional argument: 10" : null,
+      fetchedAt: new Date(fetchedAt).toISOString(),
+      limits: [
+        { label: "5h limit", usedPercent: 42.2, resetAfterSeconds: 9060 },
+        {
+          label: "Weekly limit",
+          usedPercent: 80.1,
+          resetAt: new Date(fetchedAt + 3 * 86400000).toISOString(),
+        },
+      ],
+    };
+  };
+  try {
+    useIdeStore.setState({
+      planUsage: {},
+      providerModels: {
+        ...providerModels,
+        ...Object.fromEntries(
+          ALL_PROVIDERS.map((id) => [
+            id,
+            { ...providerModels[id], installed: id !== "grok" },
+          ]),
+        ),
+      },
+      settings: { ...settings, disabledProviders: ["antigravity"] },
+    });
+    render(<WorkspaceNavRail />);
+    const button = (label) =>
+      document.querySelector(`button[aria-label="${label}"]`);
+    const usage = button(messages.usage.title);
+    check(
+      usage &&
+        usage.getBoundingClientRect().bottom <=
+          button(messages.common.settings).getBoundingClientRect().top,
+      "Usage should sit above Settings",
+    );
+    check(!requests.length, "Closed usage should not poll");
+    flushSync(() => usage.click());
+    const dialog = () => document.querySelector('[role="dialog"]');
+    await waitFor(
+      () =>
+        dialog()?.innerText.includes("Run codex login") &&
+        dialog().innerText.includes("42% used"),
+      "A failed provider should not hide the other limits",
+    );
+    check(
+      requests.every((read) => read.planOnly) &&
+        requests.map((read) => read.provider).join() ===
+          "anthropic,openai,opencode",
+      "Only enabled installed plans should be requested",
+    );
+    const cards = dialog().querySelectorAll("section");
+    check(
+      cards[2].innerText.includes("42% used") &&
+        !cards[2].innerText.includes("Unexpected positional argument"),
+      "A legacy local stats error should not appear alongside valid Go limits",
+    );
+    const title = dialog().querySelector('[data-slot="dialog-title"]');
+    const close = button(messages.common.close);
+    check(
+      title?.textContent === messages.usage.title &&
+        title.offsetHeight > 1 &&
+        close.getBoundingClientRect().left >
+          title.getBoundingClientRect().right &&
+        close.getBoundingClientRect().bottom <=
+          cards[0].getBoundingClientRect().top &&
+        !button(messages.emptyProject.openProviders),
+      "Usage should have a visible title and a top-right close button without a settings shortcut",
+    );
+    check(
+      Array.from(
+        cards,
+        (card) => card.querySelector("h3").textContent,
+      ).join() === "Claude Code,Codex CLI,OpenCode Go",
+      "Usage card order",
+    );
+    check(
+      cards[0].querySelector("time").dateTime ===
+        new Date(fetchedAt + 9060_000).toISOString(),
+      "Relative resets should be anchored to the cached fetch time",
+    );
+    check(
+      cards[0].querySelectorAll("span[aria-hidden] > span").length === 12,
+      "Five hourly and seven daily dots",
+    );
+    const bars = cards[0].querySelectorAll("div[style*='width']");
+    check(
+      getComputedStyle(bars[0]).backgroundColor === "rgb(34, 197, 94)" &&
+        getComputedStyle(bars[1]).backgroundColor === "rgb(239, 68, 68)",
+      "Usage colors should use the unrounded percentage",
+    );
+    check(
+      dialog().scrollWidth <= dialog().clientWidth,
+      "Usage should fit the window",
+    );
+    flushSync(() => close.click());
+    check(!dialog(), "Usage should close");
+    flushSync(() => usage.click());
+    check(
+      dialog()?.innerText.includes("42% used") &&
+        !dialog().querySelector('[role="status"]') &&
+        requests.length === 3,
+      "Reopening usage should paint cached cards immediately without polling again",
+    );
+    flushSync(() => button(messages.common.close).click());
+    flushSync(() => useIdeStore.setState({ providerModels }));
+    flushSync(() => usage.click());
+    await waitFor(
+      () => dialog()?.innerText.includes(messages.usage.noProviders),
+      "Missing empty usage hint",
+    );
+    flushSync(() => button(messages.common.close).click());
+  } finally {
+    render(null);
+    useIdeStore.setState({ providerModels, settings, planUsage });
+  }
+}
+
 window.checkRenderer = async () => {
   const originalApi = {
+    providerUsageLimits: apiClient.providerUsageLimits,
     gitWorktreeCompareDiff: apiClient.gitWorktreeCompareDiff,
     skills: apiClient.skills,
     claudeSkillLinks: apiClient.claudeSkillLinks,
@@ -1211,6 +1340,7 @@ window.checkRenderer = async () => {
       await checkPanel();
       await checkShellSetting();
       await checkProjectFolder();
+      await checkUsage();
       checkProvidersSetting();
     } finally {
       render(null);

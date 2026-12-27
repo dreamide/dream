@@ -882,6 +882,9 @@
     "terminalTabs": "終端機分頁"
   },
   "usage": {
+    "noProviders": "沒有可用的供應商。請安裝供應商或在設定中啟用。",
+    "resetsNow": "即將重設",
+    "title": "用量",
     "percentUsed": "已使用 {percent}%",
     "planUsage": "方案用量",
     "resetUnavailable": "重置時間不可用",
