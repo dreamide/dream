@@ -23,6 +23,7 @@ import type { CatalogChangesResponse } from "@dream/protocol/types/catalog.js";
 import type { UIMessage } from "ai";
 import type { ApiClient } from "@/lib/api-client";
 import type { ChatConfig, ProjectConfig } from "@/types/ide";
+import type { FolderProblem } from "./project-folder";
 
 type CatalogRoutes = Pick<
   ApiClient,
@@ -93,6 +94,10 @@ export const createCatalogSync = ({
 }) => {
   const syncedProjects = new Map<string, string>();
   const syncedChats = new Map<string, string>();
+  // A push snapshots the store before it joins the queue. Never queue the
+  // old directory behind a folder edit. Re-encode any skipped edits later.
+  const folderEdits = new Map<string, { deferred: boolean }>();
+  const unconfirmedFolders = new Set<string>();
   let queue: Promise<unknown> = Promise.resolve();
 
   const enqueue = <T>(work: () => Promise<T>): Promise<T> => {
@@ -108,6 +113,7 @@ export const createCatalogSync = ({
       ...(state.closedProjects ?? []),
     ]) {
       syncedProjects.set(project.id, projectKey(project));
+      unconfirmedFolders.delete(project.id);
     }
     for (const chat of state.chats ?? []) {
       syncedChats.set(chat.id, chatKey(chat));
@@ -121,7 +127,10 @@ export const createCatalogSync = ({
     projectIds?: string[];
     chatIds?: string[];
   }) => {
-    for (const id of projectIds) syncedProjects.delete(id);
+    for (const id of projectIds) {
+      syncedProjects.delete(id);
+      unconfirmedFolders.delete(id);
+    }
     for (const id of chatIds) syncedChats.delete(id);
   };
 
@@ -131,7 +140,13 @@ export const createCatalogSync = ({
     encoded: CatalogState,
   ): CatalogChangeSet => {
     const projects = [...encoded.projects, ...encoded.closedProjects].filter(
-      (project) => syncedProjects.get(project.id) !== projectKey(project),
+      (project) => {
+        if (syncedProjects.get(project.id) === projectKey(project))
+          return false;
+        const edit = folderEdits.get(project.id);
+        if (edit) edit.deferred = true;
+        return !edit && !unconfirmedFolders.has(project.id);
+      },
     );
     const chats = encoded.chats.filter(
       (chat) => syncedChats.get(chat.id) !== chatKey(chat),
@@ -156,6 +171,7 @@ export const createCatalogSync = ({
     /** Starts over from a freshly loaded catalog. */
     reset(state: CatalogState) {
       syncedProjects.clear();
+      unconfirmedFolders.clear();
       syncedChats.clear();
       remember(state);
     },
@@ -164,20 +180,66 @@ export const createCatalogSync = ({
     forget,
     // A folder edit must be accepted before the window switches directories.
     // Unlike opening a folder, a conflict must never adopt another project's id.
-    saveProjectFolder: (project: ProjectConfig) =>
-      enqueue(async () => {
-        const result = await api.catalogChanges({
-          projects: [project],
-          chats: [],
-          removedProjectIds: [],
-          removedChatIds: [],
-        });
-        if (result.conflicts.length) return "folderTaken" as const;
-        if (!result.projectIds.includes(project.id))
-          return "folderFailed" as const;
-        remember({ projects: [project] });
-        return null;
-      }),
+    async saveProjectFolder(
+      id: string,
+      {
+        prepare,
+        commit,
+        recover,
+        persist,
+      }: {
+        prepare: () => ProjectConfig | FolderProblem | null;
+        commit: () => void;
+        recover: () => Promise<boolean>;
+        persist: () => void;
+      },
+    ): Promise<FolderProblem | null> {
+      if (folderEdits.has(id)) return "folderBusy";
+      const edit = { deferred: false };
+      folderEdits.set(id, edit);
+      return enqueue(async () => {
+        try {
+          const project = prepare();
+          if (!project || typeof project === "string") return project;
+          const before = syncedProjects.get(id);
+          let result: CatalogChangesResponse | undefined;
+          let failure: unknown;
+          try {
+            result = await api.catalogChanges(
+              {
+                projects: [project],
+                chats: [],
+                removedProjectIds: [],
+                removedChatIds: [],
+              },
+              { signal: AbortSignal.timeout(30_000) },
+            );
+          } catch (error) {
+            failure = error;
+          }
+          if (result?.conflicts.length) return "folderTaken";
+          if (result && !result.projectIds.includes(id)) return "folderFailed";
+          // A lost reply or intervening event leaves the winner unknown.
+          // If the read fails too, hold autosaves until a catalog refresh
+          // or explicit retry confirms the directory.
+          if (!result || syncedProjects.get(id) !== before) {
+            unconfirmedFolders.add(id);
+            const saved = await recover();
+            unconfirmedFolders.delete(id);
+            if (!saved) {
+              if (failure) throw failure;
+              return "folderFailed";
+            }
+          }
+          remember({ projects: [project] });
+          commit();
+          return null;
+        } finally {
+          folderEdits.delete(id);
+          if (edit.deferred) persist();
+        }
+      });
+    },
 
     /** Makes sure the host has `project`, and `chat` when given. */
     ensureChat: (project: ProjectConfig, chat: ChatConfig | null) =>

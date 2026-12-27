@@ -59,14 +59,19 @@ test("a folder edit keeps the original chat and never adopts a conflicting proje
     removedProjectIds: [],
     removedChatIds: [],
   });
-  expect(await sync.saveProjectFolder({ ...project, path: other.path })).toBe(
-    "folderTaken",
-  );
+  const save = (next: ProjectConfig) =>
+    sync.saveProjectFolder(next.id, {
+      prepare: () => next,
+      commit: () => {},
+      recover: async () => false,
+      persist: () => {},
+    });
+  expect(await save({ ...project, path: other.path })).toBe("folderTaken");
   expect((await api.catalog({})).projects).toContainEqual(
     expect.objectContaining({ id: project.id, path: project.path }),
   );
   const next = { ...project, path: "/changed" };
-  expect(await sync.saveProjectFolder(next)).toBeNull();
+  expect(await save(next)).toBeNull();
   const catalog = await api.catalog({});
   expect(catalog.projects).toContainEqual(
     expect.objectContaining({ id: project.id, path: next.path }),

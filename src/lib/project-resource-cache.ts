@@ -436,12 +436,12 @@ export const createProjectResourceCache = <Kind extends string>({
       }
     },
 
-    /** Expires selected kinds on one project, including reads before a write. */
-    expireScope: (scope: ProjectScope, kinds: readonly Kind[]) => {
+    /** Expires all or selected kinds on a project, including in-flight reads. */
+    expireScope: (scope: ProjectScope, kinds?: readonly Kind[]) => {
       const bucket = entriesByScope.get(scopeId(scope));
       if (!bucket) return;
       for (const entry of bucket.values()) {
-        if (kinds.includes(entry.key.kind as Kind)) {
+        if (!kinds || kinds.includes(entry.key.kind as Kind)) {
           cache.expire(entry.key);
         }
       }

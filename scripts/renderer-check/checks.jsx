@@ -12,7 +12,7 @@ import { MarkdownFileLink } from "@/components/ide/chat/markdown-file-link";
 import { invalidateProviderCatalogs } from "@/components/ide/chat/provider-catalog";
 import { GitFooterActions } from "@/components/ide/git-panel/footer-actions";
 import { ProjectTabs } from "@/components/ide/header/project-tabs";
-import { useIdeStore } from "@/components/ide/ide-store";
+import { hostCatalogBaselines, useIdeStore } from "@/components/ide/ide-store";
 import { SettingsWorkspace } from "@/components/ide/settings-workspace";
 import { SkillsSettingsSection } from "@/components/ide/skills/skills-settings-section";
 import { StashPanel } from "@/components/ide/stash-panel";
@@ -779,7 +779,6 @@ async function checkProjectFolder() {
   const { projectIcon, hostDirectories, catalogChanges } = apiClient;
   try {
     apiClient.projectIcon = async () => ({ icon: null });
-    apiClient.hostDirectories = async ({ path }) => ({ path });
     apiClient.catalogChanges = async ({ projects }) => ({
       projectIds: projects.map((p) => p.id),
       conflicts: [],
@@ -795,9 +794,11 @@ async function checkProjectFolder() {
       closedProjects: [other],
     });
     render(<ProjectTabs />);
-    document
-      .querySelector('[role="tab"]')
-      .dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    const open = () =>
+      document
+        .querySelector('[role="tab"]')
+        .dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    open();
     const field = () => document.querySelector("#edit-project-folder");
     await waitFor(field, "Edit project has no folder field");
     check(field().value === project.path, "Wrong starting folder");
@@ -811,6 +812,30 @@ async function checkProjectFolder() {
       });
       field().form.requestSubmit();
     };
+    const delayed = Promise.withResolvers();
+    let lookup;
+    apiClient.hostDirectories = (_request, { signal }) => {
+      lookup = signal;
+      return delayed.promise;
+    };
+    submit("/cancelled");
+    await waitFor(() => lookup, "Folder validation did not start");
+    const cancel = Array.from(field().form.querySelectorAll("button")).find(
+      (button) => button.innerText.trim() === messages.common.cancel,
+    );
+    check(
+      cancel && !cancel.disabled && !cancel.closest("[inert]"),
+      "Cancel unavailable during lookup",
+    );
+    cancel.click();
+    await waitFor(
+      () => !field() && lookup.aborted,
+      "Folder lookup did not cancel",
+    );
+    delayed.resolve({ path: "/cancelled" });
+    apiClient.hostDirectories = async ({ path }) => ({ path });
+    open();
+    await waitFor(field, "Edit project did not reopen");
     submit(other.path);
     await waitFor(
       () => document.body.innerText.includes(messages.projects.folderTaken),
@@ -830,6 +855,9 @@ async function checkProjectFolder() {
   } finally {
     render(null);
     Object.assign(apiClient, { projectIcon, hostDirectories, catalogChanges });
+    hostCatalogBaselines
+      .sync(LOCAL_HOST_ID)
+      .forget({ projectIds: [project.id] });
     useIdeStore.setState(state);
     connectionSupervisor.set(LOCAL_HOST_ID, home.status, home.error);
   }

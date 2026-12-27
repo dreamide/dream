@@ -577,6 +577,25 @@ export const createCatalogActions = (
   return {
     actions,
     adoptHostProjects,
+    /** Verify an ambiguous write without reloading unrelated unsaved projects. */
+    async verifyProjectFolder(hostId: string, id: string, path: string) {
+      let saved = false;
+      await read(hostId, ({ projects }) => {
+        const row = projects.find((item) => item.id === id);
+        const state = get();
+        const current = [...state.projects, ...state.closedProjects].find(
+          (item) => item.id === id && getProjectHostId(item) === hostId,
+        );
+        if (!current) return;
+        saved = row?.path === path;
+        if (row && row.path !== current.path && !saved) {
+          applyCatalogChanges({ projects: [row] }, hostId);
+        } else if (!row && baselines.sync(hostId).isSynced("project", id)) {
+          applyCatalogChanges({ removedProjectIds: [id] }, hostId);
+        }
+      });
+      return saved;
+    },
     // Only resume or a catalog read can establish a connection. A late
     // Provider request cannot recreate a forgotten Host.
     connectionSignal: (hostId: string) =>

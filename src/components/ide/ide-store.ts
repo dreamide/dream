@@ -131,12 +131,18 @@ export const hostReach = createHostReach(() => useIdeStore.getState(), {
     watchHostCatalog(hostId, store, hostCatalog, chatQueues),
 });
 
-export const changeProjectFolder = createProjectFolderChange(getStore, {
-  api: apiClient,
-  catalog: hostCatalog.baselines,
-  hasDrafts: (id) => fileEditorSessions.dirty(id).length > 0,
-  hosts: hostReach,
-});
+export const changeProjectFolder = createProjectFolderChange(
+  setStore,
+  getStore,
+  {
+    api: apiClient,
+    catalog: hostCatalog.baselines,
+    hasDrafts: (id) => fileEditorSessions.dirty(id).length > 0,
+    hosts: hostReach,
+    persist,
+    verify: hostCatalog.verifyProjectFolder,
+  },
+);
 
 // Deduplicates concurrent hydration requests (e.g. App pre-warming hydration in
 // parallel with locale messages before IdeShell mounts).
@@ -439,9 +445,7 @@ useIdeStore.subscribe((state, previous) => {
       if (!paths.has(project.id)) {
         fileEditorSessions.drop(project.id);
       } else if (paths.get(project.id) !== project.path) {
-        if (fileEditorSessions.dirty(project.id).length)
-          fileEditorSessions.refresh(project.id);
-        else fileEditorSessions.drop(project.id);
+        fileEditorSessions.folderChanged(project.id);
       }
     }
   }

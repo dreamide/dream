@@ -22,6 +22,7 @@ import { type StandardTabItem, StandardTabs } from "../standard-tabs";
 import { useProjectEditorDestinations } from "../use-open-project-folder";
 import { ProjectActionsMenu } from "./project-actions-menu";
 import {
+  type FolderEdit,
   type ProjectEditChanges,
   ProjectEditDialog,
   type ProjectEditTarget,
@@ -196,16 +197,13 @@ export const ProjectTabs = () => {
   }, []);
 
   const handleEditSubmit = useCallback(
-    async (
-      changes: ProjectEditChanges,
-      folder?: { path: string; signal: AbortSignal },
-    ) => {
+    async (changes: ProjectEditChanges, folder?: FolderEdit) => {
       const nextName = editValue.trim();
       if (!editingProject || !nextName) return null;
       const edit = (current: typeof editingProject) => ({
         ...current,
         ...changes,
-        name: nextName,
+        name: nextName === editTarget?.name ? current.name : nextName,
       });
       if (folder) {
         const problem = await changeProjectFolder(
@@ -213,6 +211,7 @@ export const ProjectTabs = () => {
           folder.path,
           edit,
           folder.signal,
+          folder.onCommit,
         );
         if (problem || folder.signal.aborted) return problem;
       } else {
@@ -221,7 +220,7 @@ export const ProjectTabs = () => {
       closeEditDialog();
       return null;
     },
-    [closeEditDialog, editingProject, editValue, updateProject],
+    [closeEditDialog, editingProject, editTarget, editValue, updateProject],
   );
 
   const projectTabItems = useMemo<ProjectTabItem[]>(

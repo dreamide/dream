@@ -176,6 +176,8 @@ export interface FileEditorSessions {
    * read again when shown; drafts stay.
    */
   refresh(projectId: string): void;
+  /** Close tabs from the previous folder, retaining any unsaved drafts. */
+  folderChanged(projectId: string): void;
   dirty(projectId?: string): DirtyEditorFile[];
   /** Awaits in-flight saves and writes every dirty buffer in scope. */
   saveDirty(projectId?: string): Promise<SaveDirtyResult>;
@@ -220,6 +222,7 @@ const metadataEqual = (a: FileMetadata | null, b: FileMetadata | null) =>
 
 type InternalSession = FileEditorSession & {
   refresh(): void;
+  folderChanged(): void;
   waitForSaving(path: string): Promise<boolean> | undefined;
 };
 
@@ -628,6 +631,25 @@ const createSession = (
 
     waitForSaving: (path) => savingPromises.get(path),
 
+    folderChanged: () => {
+      // Keep the session handle live for mounted subscribers. A draft may
+      // still be open if another client changed the folder.
+      reveal = null;
+      for (const { path } of tabState.tabs) {
+        if (
+          isBufferDirty(buffers[path]) ||
+          buffers[path]?.status === "saving"
+        ) {
+          clearConflict(path);
+          pendingReads.delete(path);
+          continue;
+        }
+        reduceTabs({ type: "close", path });
+        forget(path);
+      }
+      emit();
+    },
+
     refresh: () => {
       const prevBuffers = buffers;
       const prevReads = reads;
@@ -743,6 +765,7 @@ export const createFileEditorSessions = (
     },
 
     refresh: (projectId) => sessions.get(projectId)?.refresh(),
+    folderChanged: (projectId) => sessions.get(projectId)?.folderChanged(),
 
     dirty,
 

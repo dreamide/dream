@@ -264,13 +264,28 @@ const watchRefreshKeys = () => {
         }
       }
     }
-    if (state.projects !== previous.projects) {
-      const openIds = new Set(state.projects.map((project) => project.id));
-      for (const project of previous.projects) {
-        if (!openIds.has(project.id)) {
-          projectResources.dropScope(projectScope(project));
+    if (
+      state.projects !== previous.projects ||
+      state.closedProjects !== previous.closedProjects
+    ) {
+      syncProjectIndexes();
+      const open = new Set(state.projects.map((project) => project.id));
+      const changed = (project: ProjectConfig) => {
+        const next = projectById.get(project.id);
+        // A previously visited directory may still have cached answers at
+        // this same project's refresh version, even on hidden panels.
+        if (next && next.path !== project.path) {
+          projectResources.expireScope(projectScope(next));
+          return true;
         }
+        return false;
+      };
+      for (const project of previous.projects) {
+        if (changed(project) || !open.has(project.id))
+          projectResources.dropScope(projectScope(project));
       }
+      if (state.closedProjects !== previous.closedProjects)
+        previous.closedProjects.forEach(changed);
     }
     for (const group of ["git", "files"] as const) {
       const keys = state[REFRESH_KEYS[group]];

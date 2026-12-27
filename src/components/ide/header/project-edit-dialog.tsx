@@ -30,6 +30,12 @@ import { ProjectTabIcon } from "./project-tab-icon";
 export type ProjectEditChanges = ProjectChatChanges &
   Partial<Pick<ProjectConfig, "icon">>;
 
+export type FolderEdit = {
+  path: string;
+  signal: AbortSignal;
+  onCommit: () => void;
+};
+
 export type ProjectEditTarget = {
   id: string;
   name: string;
@@ -45,7 +51,7 @@ export const ProjectEditDialog = ({
   onClose: () => void;
   onSubmit: (
     changes: ProjectEditChanges,
-    folder?: { path: string; signal: AbortSignal },
+    folder?: FolderEdit,
   ) => Promise<FolderProblem | null>;
   onValueChange: (value: string) => void;
   project: ProjectConfig;
@@ -69,9 +75,17 @@ export const ProjectEditDialog = ({
   const [error, setError] = useState<string | null>(null);
   const [folder, setFolder] = useState<string | null>(null);
   const [folderError, setFolderError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
+  const [phase, setPhase] = useState<"idle" | "checking" | "committing">(
+    "idle",
+  );
+  const saving = phase !== "idle";
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
+  const cancel = () => {
+    if (phase === "committing") return;
+    pending.current?.abort();
+    onClose();
+  };
   const path = folder ?? project.path;
   const canSave = !uploading && !saving && !!value.trim() && !!path.trim();
   const changeFolder = (next: string) => {
@@ -91,21 +105,25 @@ export const ProjectEditDialog = ({
     if (!canSave || pending.current) return;
     const controller = new AbortController();
     pending.current = controller;
-    setSaving(true);
+    setPhase("checking");
     setFolderError(null);
     try {
       const problem = await onSubmit(
         changes,
         path.trim() === project.path
           ? undefined
-          : { path, signal: controller.signal },
+          : {
+              path,
+              signal: controller.signal,
+              onCommit: () => setPhase("committing"),
+            },
       );
       if (problem) setFolderError(projectsT(problem));
     } catch (failure) {
       setFolderError(getApiErrorMessage(failure, projectsT("folderFailed")));
     } finally {
       pending.current = null;
-      setSaving(false);
+      setPhase("idle");
     }
   };
   const resetIcon = async () => {
@@ -161,20 +179,18 @@ export const ProjectEditDialog = ({
   return (
     <Dialog
       onOpenChange={(open) => {
-        if (!open && !saving) {
-          onClose();
-        }
+        if (!open) cancel();
       }}
       open
     >
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-xl sm:p-8">
-        <form className="space-y-6" inert={saving} onSubmit={handleSubmit}>
+        <form className="space-y-6" onSubmit={handleSubmit}>
           <DialogHeader>
             <DialogTitle className="text-base leading-6">
               {projectsT("editProject")}
             </DialogTitle>
           </DialogHeader>
-          <div className="space-y-2">
+          <div className="space-y-2" inert={saving}>
             <Label htmlFor="edit-project-name">{commonT("name")}</Label>
             <Input
               autoFocus
@@ -185,7 +201,7 @@ export const ProjectEditDialog = ({
             />
           </div>
           {!project.worktree && !project.standalone && (
-            <div className="space-y-2">
+            <div className="space-y-2" inert={saving}>
               <Label htmlFor="edit-project-folder">{sshT("folderPath")}</Label>
               <div className="flex items-center gap-2">
                 <Input
@@ -223,7 +239,7 @@ export const ProjectEditDialog = ({
               )}
             </div>
           )}
-          <div className="space-y-2">
+          <div className="space-y-2" inert={saving}>
             <Label htmlFor="browse-project-icon">
               {projectsT("iconUpload")}
             </Label>
@@ -290,9 +306,16 @@ export const ProjectEditDialog = ({
               </p>
             ) : null}
           </div>
-          <ProjectChatDefaults project={draft} onChange={updateDraft} />
+          <div inert={saving}>
+            <ProjectChatDefaults project={draft} onChange={updateDraft} />
+          </div>
           <DialogFooter>
-            <Button onClick={onClose} type="button" variant="outline">
+            <Button
+              disabled={phase === "committing"}
+              onClick={cancel}
+              type="button"
+              variant="outline"
+            >
               {commonT("cancel")}
             </Button>
             <Button disabled={!canSave} type="submit">

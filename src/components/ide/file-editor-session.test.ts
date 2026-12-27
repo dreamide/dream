@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import { createFakeApiClient, fakeApiError } from "@/lib/api-client-fake";
 import {
   createFileEditorSessions,
+  EMPTY_FILE_EDITOR_SNAPSHOT,
   type FileEditorSessionDependencies,
 } from "./file-editor-session";
 
@@ -128,10 +129,33 @@ test("a draft cannot overwrite the same relative file in a newly selected folder
   await flush();
   session.edit("a.ts", "draft");
   control.projectPath = "/another";
-  sessions.refresh(PROJECT_ID);
+  sessions.folderChanged(PROJECT_ID);
   expect(await session.save("a.ts")).toBe(false);
   expect(disk.get("a.ts")).toBe("same");
   expect(session.getSnapshot().buffers["a.ts"].draftContent).toBe("draft");
+});
+
+test("changing folders clears clean tabs and ignores old reads on the mounted session", async () => {
+  const { control, session, sessions } = createHarness({
+    "a.ts": "a",
+    "b.ts": "b",
+  });
+  session.open("a.ts", { pin: true });
+  await flush();
+  const gate = deferred<void>();
+  control.readGate.set("b.ts", gate.promise);
+  session.open("b.ts");
+  let notified = false;
+  session.subscribe(() => {
+    notified = true;
+  });
+  control.projectPath = "/new";
+  sessions.folderChanged(PROJECT_ID);
+  expect(notified).toBe(true);
+  expect(sessions.session(PROJECT_ID)).toBe(session);
+  gate.resolve();
+  await flush();
+  expect(session.getSnapshot()).toEqual(EMPTY_FILE_EDITOR_SNAPSHOT);
 });
 
 test("an image is shown, never read as text", async () => {

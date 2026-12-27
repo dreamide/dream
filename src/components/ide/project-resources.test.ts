@@ -99,6 +99,31 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 const statusKey = (detail: "full" | "summary") =>
   projectResourceKey("gitStatus", PROJECT_PATH, { params: { detail } });
 
+test("returning to a folder refreshes hidden git and file resources at the same version", async () => {
+  const git = statusKey("full");
+  const files = projectResourceKey("projectFiles", PROJECT_PATH, {
+    params: { maxResults: 20 },
+  });
+  const read = () =>
+    Promise.all([readProjectResource(git), readProjectResource(files)]);
+  await read();
+  const subscriptions = [git, files].map((key) =>
+    projectResources.subscribe(key, () => {}, false),
+  );
+  try {
+    for (const path of ["/work/other", PROJECT_PATH]) {
+      useIdeStore
+        .getState()
+        .updateProject(projectId, (project) => ({ ...project, path }));
+    }
+    await read();
+    assert.equal(api.gitStatus.mock.calls.length, 2);
+    assert.equal(api.projectFiles.mock.calls.length, 2);
+  } finally {
+    for (const subscription of subscriptions) subscription.unsubscribe();
+  }
+});
+
 test("readers at one refresh share a read; a bump makes the next read again", async () => {
   await Promise.all([
     readProjectResource(statusKey("full")),
