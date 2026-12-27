@@ -20,7 +20,7 @@ import { ChatFileProject } from "@/components/ide/use-open-project-file";
 import { CodeWorkspace } from "@/components/ide/workspaces/code-workspace";
 import { Dialog } from "@/components/ui/dialog";
 import { connectionSupervisor } from "@/lib/connections/runtime";
-import { createProjectConfig } from "@/lib/ide-defaults";
+import { ALL_PROVIDERS, createProjectConfig } from "@/lib/ide-defaults";
 import { terminalClient } from "@/lib/terminal-client";
 import "@/app/globals.css";
 import { WriteFileChip } from "@/components/ide/assistant-message/chips/write-file-chip";
@@ -857,33 +857,202 @@ async function checkProjectFolder() {
 }
 
 function checkProvidersSetting() {
-  const { homeCatalog, refreshProviderModels, settingsSection } =
-    useIdeStore.getState();
+  const {
+    cliLatestVersions,
+    cliUpgrades,
+    homeCatalog,
+    providerModels,
+    refreshProviderModels,
+    settings,
+    setSettings,
+    settingsSection,
+    upgradeCli,
+  } = useIdeStore.getState();
   const home = connectionSupervisor.get();
+  const { detectShells } = terminalClient;
   try {
     connectionSupervisor.set("ready");
+    terminalClient.detectShells = async () => [];
     useIdeStore.setState({
       homeCatalog: { ...homeCatalog, loaded: true },
+      providerModels: {
+        ...providerModels,
+        openai: {
+          ...providerModels.openai,
+          installed: true,
+          models: [
+            { id: "first", label: "First" },
+            { id: "second", label: "Second" },
+            { id: "third", label: "Third" },
+          ],
+        },
+        opencode: {
+          ...providerModels.opencode,
+          installed: true,
+          models: [
+            { id: "opencode-go/a", label: "OpenCode Go / A" },
+            { id: "opencode-go/b", label: "OpenCode Go / B" },
+            { id: "google/c", label: "Google / C" },
+            { id: "google/d", label: "Google / D" },
+          ],
+        },
+      },
       refreshProviderModels: async () => {},
-      settingsSection: "chats",
+      settings: {
+        ...settings,
+        disabledProviders: [],
+        openAiSelectedModels: ["second"],
+        openCodeSelectedModels: ["opencode-go/b", "google/c"],
+      },
+      setSettings: (change) =>
+        useIdeStore.setState((state) => ({ settings: change(state.settings) })),
+      settingsSection: "appearance",
     });
     render(
       <Dialog open>
         <SettingsWorkspace />
       </Dialog>,
     );
+    const firstGroup = document.querySelector("section");
+    check(
+      firstGroup?.querySelector("h3")?.textContent ===
+        messages.settings.models &&
+        firstGroup.querySelector("#default-model") &&
+        firstGroup.querySelector("#default-permission-mode") &&
+        firstGroup.querySelector("#default-git-generation-model") &&
+        firstGroup.innerText.includes(messages.settings.changeCheckpoints),
+      "Models should be the first group in General",
+    );
     const providers = Array.from(document.querySelectorAll("nav button")).find(
       (button) => button.innerText.trim() === messages.common.providers,
     );
     check(providers, "Missing Providers navigation");
     flushSync(() => providers.click());
-    check(document.getElementById("default-model"), "Providers failed to open");
+    check(
+      document.body.innerText.includes(messages.settings.hostLogin) &&
+        !document.getElementById("default-model"),
+      "Providers should show provider setup without model defaults",
+    );
+    const nav = document.querySelector(
+      `nav[aria-label="${messages.common.providers}"]`,
+    );
+    check(
+      nav?.querySelectorAll("button").length === ALL_PROVIDERS.length,
+      "Every provider should be in the navigation, including uninstalled providers",
+    );
+    const choose = (name) =>
+      flushSync(() =>
+        Array.from(nav.querySelectorAll("button"))
+          .find((button) => button.textContent.startsWith(name))
+          .click(),
+      );
+    const switches = () =>
+      Array.from(document.querySelectorAll('section label [role="switch"]'));
+    const modelOrder = () =>
+      switches()
+        .map((item) => `${item.ariaLabel}:${item.ariaChecked}`)
+        .join(",");
+    check(
+      modelOrder() === "Second:true,First:false,Third:false",
+      "Selected models should appear first with their switches on",
+    );
+    switches()[2].focus();
+    flushSync(() => switches()[2].click());
+    check(
+      modelOrder() === "Second:true,Third:true,First:false" &&
+        document.activeElement === switches()[1],
+      "Turning a model on should move it into the selected group and retain keyboard focus",
+    );
+    flushSync(() => switches()[0].closest("label").click());
+    check(
+      modelOrder() === "Third:true,First:false,Second:false",
+      "Turning a model off should restore its position in the available list",
+    );
+    choose("OpenCode");
+    check(
+      modelOrder() ===
+        "OpenCode Go / B:true,Google / C:true,OpenCode Go / A:false",
+      "OpenCode selections from all tabs should appear above the active tab's choices",
+    );
+    choose("OpenAI");
+    check(
+      modelOrder() === "Third:true,First:false,Second:false",
+      "Changing providers should preserve model selections",
+    );
+    const updateAll = () =>
+      Array.from(document.querySelectorAll("button")).find(
+        (button) => button.textContent === messages.ui.cliUpdateAll,
+      );
+    check(!updateAll(), "Update all should be hidden without CLI updates");
+    const requested = [];
+    const current = useIdeStore.getState();
+    const installed = { installed: true, version: "1.0.0" };
+    flushSync(() =>
+      useIdeStore.setState({
+        cliLatestVersions: {
+          openai: "2.0.0",
+          opencode: "2.0.0",
+          anthropic: "2.0.0",
+          grok: "1.0.0",
+          antigravity: "2.0.0",
+        },
+        cliUpgrades: {},
+        providerModels: {
+          ...current.providerModels,
+          openai: { ...current.providerModels.openai, ...installed },
+          opencode: { ...current.providerModels.opencode, ...installed },
+          anthropic: { ...current.providerModels.anthropic, ...installed },
+          grok: { ...current.providerModels.grok, ...installed },
+          antigravity: {
+            ...current.providerModels.antigravity,
+            installed: false,
+            version: "1.0.0",
+          },
+        },
+        settings: { ...current.settings, disabledProviders: ["anthropic"] },
+        upgradeCli: (id) => {
+          requested.push(id);
+          useIdeStore.setState((state) => ({
+            cliUpgrades: { ...state.cliUpgrades, [id]: true },
+          }));
+          return new Promise(() => {});
+        },
+      }),
+    );
+    check(updateAll(), "Available CLI updates should show Update all");
+    flushSync(() => updateAll().click());
+    check(
+      requested.join(",") === "openai,opencode" && updateAll()?.disabled,
+      "Update all should start only eligible updates and disable while running",
+    );
+    flushSync(() =>
+      useIdeStore.setState({ cliUpgrades: { openai: true, opencode: false } }),
+    );
+    flushSync(() => updateAll().click());
+    check(
+      requested.join(",") === "openai,opencode,opencode",
+      "Retrying should skip updates already in progress",
+    );
+    flushSync(() =>
+      useIdeStore.setState({
+        cliLatestVersions: { openai: "1.0.0", opencode: "1.0.0" },
+        cliUpgrades: {},
+      }),
+    );
+    check(!updateAll(), "Update all should disappear once CLIs are current");
   } finally {
     render(null);
+    terminalClient.detectShells = detectShells;
     useIdeStore.setState({
+      cliLatestVersions,
+      cliUpgrades,
       homeCatalog,
+      providerModels,
       refreshProviderModels,
+      settings,
+      setSettings,
       settingsSection,
+      upgradeCli,
     });
     connectionSupervisor.set(home.status, home.error);
   }

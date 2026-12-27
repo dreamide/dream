@@ -64,7 +64,10 @@ import {
 import { HostSettings } from "./settings/host-settings";
 import { KeyboardShortcutsSection } from "./settings/keyboard-shortcuts-section";
 import { McpServersSection } from "./settings/mcp-servers-section";
-import { ProviderPreferences } from "./settings/provider-preferences";
+import {
+  ModelPreferences,
+  ProviderPreferences,
+} from "./settings/provider-preferences";
 import { SettingsVersionButton } from "./settings/settings-version-button";
 import { TerminalShellSelect } from "./settings/terminal-shell-select";
 import { SkillsSettingsSection } from "./skills/skills-settings-section";
@@ -131,11 +134,11 @@ export const SettingsWorkspace = () => {
     uiT(`colors.${color === "black-white" ? "blackWhite" : color}`);
   const settings = useIdeStore((s) => s.settings);
   const settingsSection = useIdeStore((s) => s.settingsSection);
-  const localOnly =
-    settingsSection === "appearance" ||
-    settingsSection === "shortcuts" ||
-    settingsSection === "advanced";
-  const showAway = away && !localOnly && settingsSection !== "prompts";
+  const showAway =
+    away &&
+    settingsSection !== "shortcuts" &&
+    settingsSection !== "advanced" &&
+    settingsSection !== "prompts";
   const chats = useIdeStore((s) => s.chats);
   const projects = useIdeStore((s) => s.projects);
   const closedProjects = useIdeStore((s) => s.closedProjects);
@@ -318,12 +321,16 @@ export const SettingsWorkspace = () => {
                 "p-4 md:p-6",
                 settingsSection === "skills"
                   ? "flex h-full min-h-[32rem] flex-col"
-                  : "space-y-4",
+                  : settingsSection === "providers"
+                    ? "h-full"
+                    : "space-y-4",
               )}
             >
               {showAway ? <HostAwayNotice away={away} /> : null}
               {settingsSection === "appearance" ? (
                 <div className="space-y-8">
+                  {!away ? <ModelPreferences /> : null}
+
                   <SettingsGroup label={commonT("general")}>
                     <SettingsControlRow
                       description={localeT("description")}

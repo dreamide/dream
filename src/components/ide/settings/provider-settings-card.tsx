@@ -1,9 +1,12 @@
-import { RotateCw } from "lucide-react";
+import { CircleArrowUp, RotateCw } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useMemo } from "react";
-import { Badge } from "@/components/ui/badge";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Spinner } from "@/components/ui/spinner";
+import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { extractCliVersion } from "@/lib/cli-version";
 import { isProviderEnabled } from "@/lib/ide-defaults";
 import type { ModelOption } from "@/lib/models";
 import {
@@ -15,73 +18,35 @@ import type { AiProvider, AppSettings } from "@/types/ide";
 import { useIdeStore } from "../ide-store";
 import { PROVIDER_PRESENTATION } from "../provider-presentation";
 import { toggleProviderModelInSettings } from "../store/provider-model-state";
-import { ProviderModelRow, ProviderStatusCard } from "./settings-shared";
-
-const ModelBadges = ({
-  models,
-  grouped,
-}: {
-  models: ModelOption[];
-  grouped: boolean;
-}) => {
-  const groups = grouped
-    ? groupOpenCodeModels(models)
-    : [{ id: "models", label: null, models }];
-
-  return (
-    <div className="mt-3 space-y-3">
-      {groups.map((group) => (
-        <div key={group.id}>
-          {group.label && (
-            <h4 className="mb-1.5 font-medium text-muted-foreground text-xs">
-              {group.id === "opencode-go" ? "Opencode GO" : group.label}
-            </h4>
-          )}
-          <div className="flex flex-wrap gap-1.5">
-            {group.models.map((model) => (
-              <Badge key={model.id} variant="secondary" className="max-w-full">
-                <span className="truncate" title={model.label}>
-                  {grouped ? getOpenCodeModelName(model) : model.label}
-                </span>
-              </Badge>
-            ))}
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-};
-
-type ModelListProps = {
-  models: ModelOption[];
-  onSelectedChange: (modelId: string, selected: boolean) => void;
-  selectedModelIds: ReadonlySet<string>;
-};
 
 const ModelList = ({
   models,
+  selected,
   onSelectedChange,
-  selectedModelIds,
-}: ModelListProps) => {
-  const settingsT = useTranslations("settings");
-
-  if (models.length === 0) {
-    return (
-      <p className="px-2 py-1.5 text-muted-foreground text-sm">
-        {settingsT("noCliModels")}
-      </p>
-    );
-  }
-
-  return models.map((model) => (
-    <ProviderModelRow
+  showGroup = true,
+}: {
+  models: ModelOption[];
+  selected: boolean;
+  onSelectedChange: (modelId: string, selected: boolean) => void;
+  showGroup?: boolean;
+}) =>
+  models.map((model) => (
+    <Label
       key={model.id}
-      label={model.label}
-      onSelectedChange={(selected) => onSelectedChange(model.id, selected)}
-      selected={selectedModelIds.has(model.id)}
-    />
+      className="cursor-pointer justify-between gap-3 rounded-md px-3 py-2.5 font-normal hover:bg-muted"
+    >
+      <span className="truncate leading-5" title={model.label}>
+        {showGroup ? model.label : getOpenCodeModelName(model)}
+      </span>
+      <Switch
+        aria-label={model.label}
+        checked={selected}
+        className="cursor-pointer"
+        data-model-id={model.id}
+        onCheckedChange={(checked) => onSelectedChange(model.id, checked)}
+      />
+    </Label>
   ));
-};
 
 /** Models in tabs by the provider part of their ids (OpenCode's). */
 const GroupedModelList = ({
@@ -89,12 +54,12 @@ const GroupedModelList = ({
   models,
   onGroupChange,
   onSelectedChange,
-  selectedModelIds,
-}: ModelListProps & {
+}: {
+  models: ModelOption[];
+  onSelectedChange: (modelId: string, selected: boolean) => void;
   group: string | undefined;
   onGroupChange: (group: string) => void;
 }) => {
-  const settingsT = useTranslations("settings");
   const groups = useMemo(() => groupOpenCodeModels(models), [models]);
   const chosenGroup = group ?? DEFAULT_OPENCODE_MODEL_GROUP;
   // Fall back to the first tab when the chosen provider is not offered.
@@ -102,21 +67,12 @@ const GroupedModelList = ({
     ? chosenGroup
     : (groups[0]?.id ?? DEFAULT_OPENCODE_MODEL_GROUP);
 
-  if (groups.length === 0) {
-    return (
-      <p className="px-2 py-1.5 text-muted-foreground text-sm">
-        {settingsT("noOpenCodeModels")}
-      </p>
-    );
-  }
-
   return (
     <Tabs
       onValueChange={(value) => onGroupChange(String(value))}
       value={activeGroup}
     >
-      {/* Stays in view while the model list scrolls. */}
-      <div className="sticky top-0 z-20 -mx-1 -mt-1 overflow-x-auto bg-white px-1 pt-1 pb-1 dark:bg-surface-950">
+      <div className="sticky top-0 z-10 overflow-x-auto bg-white px-2 py-1 dark:bg-surface-950">
         <TabsList>
           {groups.map((item) => (
             <TabsTrigger key={item.id} value={item.id}>
@@ -126,33 +82,26 @@ const GroupedModelList = ({
         </TabsList>
       </div>
       {groups.map((item) => (
-        <TabsContent className="space-y-1" key={item.id} value={item.id}>
-          {item.models.map((model) => (
-            <ProviderModelRow
-              key={model.id}
-              label={getOpenCodeModelName(model)}
-              onSelectedChange={(selected) =>
-                onSelectedChange(model.id, selected)
-              }
-              selected={selectedModelIds.has(model.id)}
-            />
-          ))}
+        <TabsContent key={item.id} value={item.id}>
+          <ModelList
+            models={item.models}
+            onSelectedChange={onSelectedChange}
+            selected={false}
+            showGroup={false}
+          />
         </TabsContent>
       ))}
     </Tabs>
   );
 };
 
-/**
- * A Provider's card in Settings > Providers: its CLI's status and version,
- * refresh, enable and upgrade, and the models it lists to pick from. What
- * differs between Providers is read from its presentation row.
- */
 export const ProviderSettingsCard = ({
   selectedModels,
   setSettings,
   modelGroup,
   onModelGroupChange,
+  onUpgrade,
+  updateVersion,
   provider,
 }: {
   selectedModels: ModelOption[];
@@ -160,23 +109,22 @@ export const ProviderSettingsCard = ({
   /** The model tab chosen on a card that groups its models. */
   modelGroup?: string;
   onModelGroupChange: (group: string) => void;
+  onUpgrade: () => void;
+  updateVersion: string | null | undefined;
   provider: AiProvider;
 }) => {
   const settingsT = useTranslations("settings");
   const uiT = useTranslations("ui");
-  const { cardMark, groupsModels, Icon, label, runtimeLabel } =
-    PROVIDER_PRESENTATION[provider];
+  const { groupsModels, label, runtimeLabel } = PROVIDER_PRESENTATION[provider];
   const settings = useIdeStore((s) => s.settings);
   const state = useIdeStore((s) => s.providerModels[provider]);
-  const latestVersion = useIdeStore((s) => s.cliLatestVersions[provider]);
   const upgrading = useIdeStore((s) => s.cliUpgrades[provider] === true);
   const refreshProviderModels = useIdeStore((s) => s.refreshProviderModels);
-  const upgradeCli = useIdeStore((s) => s.upgradeCli);
 
-  const selectedModelIds = useMemo(
-    () => new Set(selectedModels.map((model) => model.id)),
-    [selectedModels],
-  );
+  const availableModels = useMemo(() => {
+    const selectedIds = new Set(selectedModels.map((model) => model.id));
+    return state.models.filter((model) => !selectedIds.has(model.id));
+  }, [selectedModels, state.models]);
 
   const setEnabled = (enabled: boolean) =>
     setSettings((previous) => {
@@ -190,77 +138,170 @@ export const ProviderSettingsCard = ({
           : [...disabledProviders, provider],
       };
     });
-  const toggleModel = (modelId: string, selected: boolean) =>
+  // Moving a switch between groups remounts it. Keep keyboard focus on
+  // the model, or on the active tab if the model moved to another tab.
+  const listRef = useRef<HTMLDivElement>(null);
+  const pendingFocus = useRef<{ id: string; preventScroll: boolean } | null>(
+    null,
+  );
+  useLayoutEffect(() => {
+    if (!pendingFocus.current || !listRef.current) return;
+    const { id, preventScroll } = pendingFocus.current;
+    pendingFocus.current = null;
+    const target =
+      listRef.current.querySelector<HTMLElement>(
+        `[data-model-id="${CSS.escape(id)}"]`,
+      ) ??
+      listRef.current.querySelector<HTMLElement>(
+        '[role="tab"][aria-selected="true"]',
+      );
+    target?.focus({ preventScroll });
+  });
+  const toggleModel = (modelId: string, selected: boolean) => {
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && active.dataset.modelId === modelId) {
+      pendingFocus.current = {
+        id: modelId,
+        preventScroll: !active.matches(":focus-visible"),
+      };
+    }
     setSettings((previous) =>
       toggleProviderModelInSettings(previous, provider, modelId, selected),
     );
+  };
   const refreshLabel = settingsT("refreshProvider", { provider: label });
   const enabled = isProviderEnabled(provider, settings);
 
+  const { installed, loading, version } = state;
+  const displayVersion = extractCliVersion(version);
+  const statusMessage = state.error
+    ? uiT("unableToFetchModels")
+    : !loading && !installed
+      ? uiT("cliNotDetected")
+      : null;
+
   return (
-    <ProviderStatusCard
-      action={
-        // A disabled provider's models are not offered, so nothing to refresh.
-        enabled ? (
-          <Button
-            aria-label={refreshLabel}
-            disabled={state.loading}
-            onClick={() => {
-              void refreshProviderModels({ force: true, provider });
-            }}
-            size="icon-xs"
-            title={refreshLabel}
-            type="button"
-            variant="ghost"
-          >
-            <RotateCw className="size-3.5" />
-          </Button>
-        ) : null
-      }
-      enabled={enabled}
-      error={state.error ? uiT("unableToFetchModels") : null}
-      icon={
-        "iconClassName" in cardMark ? (
-          <Icon
-            aria-hidden="true"
-            className={cardMark.iconClassName}
-            role="presentation"
-          />
-        ) : undefined
-      }
-      installed={state.installed}
-      label={label}
-      logoSrc={"logoSrc" in cardMark ? cardMark.logoSrc : undefined}
-      loading={state.loading}
-      onEnabledChange={setEnabled}
-      runtimeLabel={runtimeLabel}
-      summary={
-        selectedModels.length > 0 ? (
-          <ModelBadges models={selectedModels} grouped={groupsModels} />
-        ) : null
-      }
-      latestVersion={latestVersion}
-      onUpgrade={() => upgradeCli(provider)}
-      upgrading={upgrading}
-      version={state.version}
+    <section
+      aria-label={label}
+      className="flex min-h-0 min-w-0 flex-1 flex-col"
     >
-      <div className="space-y-1 rounded-md p-1">
-        {groupsModels ? (
-          <GroupedModelList
-            group={modelGroup}
-            models={state.models}
-            onGroupChange={onModelGroupChange}
-            onSelectedChange={toggleModel}
-            selectedModelIds={selectedModelIds}
+      <div className="flex shrink-0 items-center justify-between gap-3 border-surface-200 border-b px-5 py-4 dark:border-surface-800">
+        <div className="min-w-0 space-y-1">
+          <h4 className="font-medium text-sm">{label}</h4>
+          <div className="flex flex-wrap items-center gap-2 text-muted-foreground text-xs">
+            {runtimeLabel}
+            {displayVersion ? (
+              <span className="rounded-full border border-surface-200 dark:border-surface-800 bg-surface-50 dark:bg-surface-900 px-2 py-0.5 font-mono text-[11px] text-muted-foreground leading-none">
+                {displayVersion}
+              </span>
+            ) : null}
+            {updateVersion ? (
+              <Button
+                className="cursor-pointer border-primary-border hover:border-primary hover:bg-primary-surface disabled:opacity-100"
+                disabled={upgrading}
+                onClick={onUpgrade}
+                size={upgrading ? "icon-xs" : "xs"}
+                type="button"
+                variant="accent-subtle"
+              >
+                {upgrading ? (
+                  <Spinner className="size-3" />
+                ) : (
+                  <>
+                    <CircleArrowUp aria-hidden="true" />
+                    {uiT("cliUpdateAvailable", { version: updateVersion })}
+                  </>
+                )}
+              </Button>
+            ) : null}
+          </div>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          {loading ? (
+            <Spinner className="m-1 size-3.5" />
+          ) : enabled ? (
+            <Button
+              aria-label={refreshLabel}
+              onClick={() =>
+                void refreshProviderModels({ force: true, provider })
+              }
+              size="icon-xs"
+              title={refreshLabel}
+              type="button"
+              variant="ghost"
+            >
+              <RotateCw className="size-3.5" />
+            </Button>
+          ) : null}
+          <Switch
+            aria-label={uiT("enableProvider", { provider: label })}
+            checked={enabled}
+            onCheckedChange={setEnabled}
+            title={uiT("enableProvider", { provider: label })}
           />
-        ) : (
-          <ModelList
-            models={state.models}
-            onSelectedChange={toggleModel}
-            selectedModelIds={selectedModelIds}
-          />
+        </div>
+      </div>
+      <div
+        ref={listRef}
+        className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-2 py-3"
+      >
+        {!enabled ? (
+          <div className="flex justify-center py-5">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setEnabled(true)}
+            >
+              {uiT("enableProvider", { provider: label })}
+            </Button>
+          </div>
+        ) : statusMessage ? (
+          <p className="mx-3 rounded-md border border-destructive-border bg-destructive-surface px-3 py-2 text-destructive text-sm dark:border-destructive-border-strong dark:text-destructive-muted">
+            {statusMessage}
+          </p>
+        ) : null}
+        {enabled && installed && (
+          <>
+            {selectedModels.length > 0 && (
+              <div>
+                <h5 className="px-3 py-1.5 font-medium text-muted-foreground text-xs">
+                  {settingsT("selectedModels")}
+                </h5>
+                <ModelList
+                  models={selectedModels}
+                  selected
+                  onSelectedChange={toggleModel}
+                />
+              </div>
+            )}
+            {availableModels.length > 0 ? (
+              <div>
+                <h5 className="px-3 py-1.5 font-medium text-muted-foreground text-xs">
+                  {settingsT("availableModels")}
+                </h5>
+                {groupsModels ? (
+                  <GroupedModelList
+                    group={modelGroup}
+                    models={availableModels}
+                    onGroupChange={onModelGroupChange}
+                    onSelectedChange={toggleModel}
+                  />
+                ) : (
+                  <ModelList
+                    models={availableModels}
+                    selected={false}
+                    onSelectedChange={toggleModel}
+                  />
+                )}
+              </div>
+            ) : state.models.length === 0 && !loading && !state.error ? (
+              <p className="px-3 py-1.5 text-muted-foreground text-sm">
+                {settingsT(groupsModels ? "noOpenCodeModels" : "noCliModels")}
+              </p>
+            ) : null}
+          </>
         )}
       </div>
-    </ProviderStatusCard>
+    </section>
   );
 };
