@@ -8,7 +8,7 @@
 // Pure (no Node built-ins): the renderer checks a host descriptor against it
 // too, through @dream/protocol/host-verification.js.
 
-export const HOST_PROTOCOL_VERSION = 4;
+export const HOST_PROTOCOL_VERSION = 5;
 
 /**
  * `host-socket`: the multiplexed host socket.
@@ -23,7 +23,6 @@ export const HOST_PROTOCOL_VERSION = 4;
  * `hub-api`: the Hub API's Operations under `/api/v1` (api/hub/), and the
  * Host titles its chats, touches them at a turn's end and removes a
  * removed chat's checkpoints itself.
- * `remote-relay`: outbound E2EE Dream Relay remote access.
  * `mcp-revision`: the Host can reject stale MCP server edits.
  * `host-setting-overrides`: reads identify explicitly stored settings and
  * updates may clear those overrides independently of MCP servers.
@@ -35,10 +34,12 @@ export const HOST_CAPABILITIES = Object.freeze([
   "project-kinds",
   "host-settings",
   "hub-api",
-  "remote-relay",
   "host-setting-overrides",
   "mcp-revision",
 ]);
 
 /** The host protocol versions this app can talk to, as a client. */
-export const SUPPORTED_HOST_PROTOCOLS = Object.freeze({ min: 1, max: 4 });
+export const SUPPORTED_HOST_PROTOCOLS = Object.freeze({
+  min: HOST_PROTOCOL_VERSION,
+  max: HOST_PROTOCOL_VERSION,
+});

@@ -100,7 +100,6 @@ import type {
 import type {
   appTokenCreateRequestSchema,
   appTokenRevokeRequestSchema,
-  remoteAccessEnableSchema,
   remotePairingCreateRequestSchema,
   remoteSessionRevokeRequestSchema,
 } from "@dream/protocol/schemas/remote-access.js";
@@ -446,14 +445,6 @@ export const API_ROUTES = {
   remoteAccess: route<Record<string, never>, Responses["remoteAccess"]>(
     "remoteAccess",
   ),
-  remoteAccessEnable: route<
-    Input<typeof remoteAccessEnableSchema>,
-    Responses["remoteAccessEnable"]
-  >("remoteAccessEnable"),
-  remoteAccessDisable: route<
-    Record<string, never>,
-    Responses["remoteAccessDisable"]
-  >("remoteAccessDisable"),
   remoteAccessCheck: route<
     Record<string, never>,
     Responses["remoteAccessCheck"]

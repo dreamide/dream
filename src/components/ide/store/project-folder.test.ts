@@ -4,6 +4,7 @@ import { createStore } from "zustand/vanilla";
 import { createFakeApiClient } from "@/lib/api-client-fake";
 import { createProjectConfig, DEFAULT_SETTINGS } from "@/lib/ide-defaults";
 import type { ProjectConfig } from "@/types/ide";
+import { testHost } from "../store/test-host-descriptor";
 import { createCatalogActions } from "./catalog-actions";
 import { createCatalogSync } from "./catalog-sync";
 import type { IdeState } from "./ide-store-types";
@@ -66,7 +67,11 @@ const setup = () => {
   const persist = vi.fn(() => {
     void sync.push(store.getState(), store.getState());
   });
-  const loadCatalog = vi.fn(async () => ({ projects: [project], chats: [] }));
+  const loadCatalog = vi.fn(async () => ({
+    host: testHost,
+    projects: [project],
+    chats: [],
+  }));
   const { verifyProjectFolder: verify } = createCatalogActions(
     store.setState,
     store.getState,
@@ -129,6 +134,7 @@ test("a lost acknowledgement is checked against the host before accepting the ed
   const { project, save, store, sync, loadCatalog, write } = setup();
   write.mockRejectedValueOnce(new Error("lost response"));
   loadCatalog.mockResolvedValueOnce({
+    host: testHost,
     projects: [{ ...project, path: "/home/new", name: "Updated" }],
     chats: [],
   });

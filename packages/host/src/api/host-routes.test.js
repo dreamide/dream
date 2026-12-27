@@ -14,7 +14,7 @@ import {
   REMOTE_ROUTE_POLICY,
   requiredScope,
 } from "../host/auth/route-policy.js";
-import { createRelayApiApp, registerHostRoutes } from "./app.js";
+import { registerHostRoutes } from "./app.js";
 import { HUB_OPERATIONS } from "./hub/operations.js";
 import { createRemoteApiApp } from "./remote-app.js";
 import { grantRefusal } from "./shared/grant-guard.js";
@@ -65,10 +65,6 @@ const remoteRoutes = () =>
     ["/*", "/api/*"],
   );
 
-// The E2EE relay app as the host builds it, with assertRoutePolicy included.
-const relayRoutes = () =>
-  registered(createRelayApiApp(services), ["/*", "/api/*"]);
-
 const rows = Object.values(HOST_ROUTES);
 const keysWhere = (keep) => rows.filter(keep).map(keyOf).sort();
 
@@ -102,42 +98,6 @@ describe("the route table", () => {
     expect([...remoteRoutes()].sort()).toEqual(
       keysWhere((route) => route.remote !== "local"),
     );
-  });
-
-  test("the relay app serves remote-scoped routes only, omitting local-only and public pairing routes", () => {
-    expect([...relayRoutes()].sort()).toEqual(
-      keysWhere(
-        (route) => route.remote !== "local" && route.remote !== "public",
-      ),
-    );
-  });
-
-  test("the relay app tracks request activity and attaches LOCAL_PRINCIPAL with its Grant", async () => {
-    let begun = 0;
-    let ended = 0;
-    const app = createRelayApiApp({
-      ...services,
-      activity: {
-        begin: () => {
-          begun += 1;
-        },
-        end: () => {
-          ended += 1;
-        },
-      },
-      hostSettings: {
-        read: async ({ secrets }) => ({ secrets }),
-      },
-    });
-    const res = await app.request(HOST_ROUTES.hostSettings.path, {
-      body: "{}",
-      headers: { "content-type": "application/json" },
-      method: HOST_ROUTES.hostSettings.method,
-    });
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ secrets: true });
-    expect(begun).toBe(1);
-    expect(ended).toBe(1);
   });
 
   test("the remote listener enforces device-session scopes and hides local-only routes", async () => {
@@ -225,8 +185,8 @@ describe("the remote route policy", () => {
   });
 
   test("needs no scope it does not list: local-only, public and unknown routes", async () => {
-    const { hostInfo, remoteAccessEnable, remotePairCode } = HOST_ROUTES;
-    for (const route of [hostInfo, remoteAccessEnable, remotePairCode]) {
+    const { hostInfo, remoteAccessCheck, remotePairCode } = HOST_ROUTES;
+    for (const route of [hostInfo, remoteAccessCheck, remotePairCode]) {
       expect(await requiredScope(request(route.method, route.path))).toBeNull();
     }
     expect(await requiredScope(request("POST", "/api/unknown"))).toBeNull();

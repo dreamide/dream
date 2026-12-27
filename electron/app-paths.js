@@ -20,7 +20,6 @@ export function resolveDesktopAppPaths({
 }) {
   const iconFileName = platform === "win32" ? "icon.ico" : "icon.png";
   return {
-    clientDirectory: path.join(rootDir, "dist"),
     dataDirectory: path.join(app.getPath("appData"), APP_USER_DATA_DIR_NAME),
     icon: app.isPackaged
       ? path.join(resourcesPath, iconFileName)

@@ -74,18 +74,20 @@ export function HostSettings() {
           {error}
         </p>
       )}
-      {!desktop.externalOrigin && !external && (
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => void desktop.openHostManager()}
-        >
-          Dream Host Manager…
+      <div className="flex flex-wrap items-center gap-2">
+        {!desktop.externalOrigin && !external && (
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => void desktop.openHostManager()}
+          >
+            {t("openHostManager")}
+          </Button>
+        )}
+        <Button type="submit" disabled={busy || !changed}>
+          {t("restartHostChoice")}
         </Button>
-      )}
-      <Button type="submit" disabled={busy || !changed}>
-        {t("restartHostChoice")}
-      </Button>
+      </div>
     </form>
   );
 }

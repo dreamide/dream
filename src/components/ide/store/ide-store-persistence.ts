@@ -260,7 +260,7 @@ export function createWorkspacePersistence(
       throw error;
     }
     if (signal?.aborted) return null;
-    const error = hostProtocolProblem(catalog.host?.hostProtocolVersion ?? 1);
+    const error = hostProtocolProblem(catalog.host?.hostProtocolVersion);
     if (error) {
       supervisor.set("incompatible", error);
       return null;

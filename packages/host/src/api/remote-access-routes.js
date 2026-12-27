@@ -16,7 +16,6 @@ import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
 import {
   appTokenCreateRequestSchema,
   appTokenRevokeRequestSchema,
-  remoteAccessEnableSchema,
   remotePairCodeRequestSchema,
   remotePairingCreateRequestSchema,
   remoteSessionRevokeRequestSchema,
@@ -95,8 +94,7 @@ export { clearSessionCookie };
  * }} options
  *   `remote`: serving remote clients (omits local-only remote-access mutations).
  *   `publicPairing`: registers the public pairing/proof/descriptor routes
- *   (true on the reverse-proxy remote listener; false on the E2EE relay tunnel
- *   and local listener).
+ *   (true on the reverse-proxy listener).
  *   `publicOrigins`: the origins the remote listener is served at,
  *   the only audiences a host proof is signed for.
  */
@@ -248,9 +246,7 @@ export function registerRemoteAccessRoutes(
   );
 
   // Whether and how paired devices reach this host (host/remote-access/).
-  // A device with `manage` may read it; changing it is this machine's own
-  // business, so only on the local listener, for its local operator: a
-  // paired device never turns its own access on or off.
+  // Only the local operator may trigger a public reachability check.
   if (!remoteAccess) return;
   registerRoute(app, HOST_ROUTES.remoteAccess, (c) =>
     handleJsonRoute(c, emptyRequestSchema, () => remoteAccess.status(), {
@@ -258,24 +254,6 @@ export function registerRemoteAccessRoutes(
     }),
   );
   if (remote) return;
-  registerRoute(app, HOST_ROUTES.remoteAccessEnable, (c) =>
-    handleJsonRoute(c, remoteAccessEnableSchema, (options) =>
-      remoteAccess.enable(options),
-    ),
-  );
-  registerRoute(app, HOST_ROUTES.remoteAccessDisable, (c) =>
-    handleJsonRoute(
-      c,
-      emptyRequestSchema,
-      (data) =>
-        data?.clearCredentials === true
-          ? remoteAccess.logout()
-          : remoteAccess.disable(),
-      {
-        missingBody: {},
-      },
-    ),
-  );
   registerRoute(app, HOST_ROUTES.remoteAccessCheck, (c) =>
     handleJsonRoute(c, emptyRequestSchema, () => remoteAccess.refresh(), {
       missingBody: {},

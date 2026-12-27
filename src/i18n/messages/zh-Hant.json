@@ -416,6 +416,7 @@
     "useComputer": "使用這部電腦",
     "connectHost": "連線至 Dream 主機",
     "hostAddress": "主機位址",
+    "openHostManager": "開啟主機管理員…",
     "restartHostChoice": "儲存並重新啟動",
     "archiveNow": "立即封存",
     "archiveChatsAfterDays": "在以下天數後封存聊天",

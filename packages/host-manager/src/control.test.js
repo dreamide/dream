@@ -114,7 +114,9 @@ describe("localHostControl", () => {
 
     // Restart stops then starts.
     await control.perform("restart");
-    expect(runtime.stopRunningDaemon).toHaveBeenCalledWith("/tmp/desktop");
+    expect(runtime.stopRunningDaemon).toHaveBeenCalledWith("/tmp/desktop", {
+      expectedToken: "t2",
+    });
     expect(runtime.startLocalHost).toHaveBeenCalledTimes(1);
   });
 

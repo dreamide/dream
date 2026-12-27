@@ -27,19 +27,6 @@ export function configureApplicationMenu(app, appName, options = {}) {
     ? [{ label: "Host Manager…", click: options.onOpenHostManager }]
     : [];
   if (process.platform !== "darwin") {
-    if (manager.length)
-      Menu.setApplicationMenu(
-        Menu.buildFromTemplate([
-          {
-            label: "File",
-            submenu: [...manager, { type: "separator" }, { role: "quit" }],
-          },
-          { role: "editMenu" },
-          { role: "viewMenu" },
-          { role: "windowMenu" },
-          { role: "help" },
-        ]),
-      );
     return;
   }
 

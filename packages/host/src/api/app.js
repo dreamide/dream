@@ -19,7 +19,6 @@ import { serve, upgradeWebSocket } from "@hono/node-server";
 import { Hono } from "hono";
 import { WebSocketServer } from "ws";
 import { LOCAL_PRINCIPAL } from "../host/auth/host-auth.js";
-import { assertRoutePolicy } from "../host/auth/route-policy.js";
 import { setBrowserMcpEndpoint } from "./browser-bridge.js";
 import {
   BROWSER_MCP_PATH,
@@ -73,15 +72,12 @@ export {
 /**
  * Registers the host's routes on `app`.
  *   - `mode: "local"`  — every non-public route, including local-only admin,
- *                        host-info, agents' MCP endpoints, browser bridge, and
- *                        SSH proxy.
+ *                        host-info, agents' MCP endpoints, and browser bridge.
  *   - `mode: "remote"` — paired-device reverse-proxy listener: remote-scoped
  *                        routes plus the public pairing/proof/descriptor routes.
- *   - `mode: "relay"`  — E2EE relay tunnel: remote-scoped routes only (no
- *                        local-only routes and no public pairing routes).
  * @param {import("hono").Hono} app
  * @param {object} deps what startApiServer documents
- * @param {{ mode: "local" | "remote" | "relay", publicOrigins?: () => string[] }} options
+ * @param {{ mode: "local" | "remote", publicOrigins?: () => string[] }} options
  */
 export function registerHostRoutes(
   app,
@@ -266,31 +262,6 @@ function createApiApp(deps) {
     publicOrigins: deps.publicOrigins,
   });
   return guardedApp;
-}
-
-/**
- * Builds the Hono app serving E2EE relay-tunneled HTTP/SSE requests.
- * Every request is already authenticated end-to-end by the relay session, runs
- * with request activity tracking, omits local-only and public pairing routes,
- * and is verified against the remote route policy at assembly time.
- * @param {object} deps the host services
- */
-export function createRelayApiApp(deps) {
-  const { activity } = deps;
-  const app = new Hono();
-  app.use("*", async (c, next) => {
-    setRequestAuth(c, LOCAL_PRINCIPAL);
-    await next();
-  });
-  if (activity) {
-    trackRequestActivity(app, activity, { skipPaths: [HOST_SOCKET_PATH] });
-  }
-  registerHostRoutes(app, deps, {
-    mode: "relay",
-    publicOrigins: () => [],
-  });
-  assertRoutePolicy(app, { middlewarePaths: ["/*", "/api/*"] });
-  return app;
 }
 
 /**

@@ -416,6 +416,7 @@
     "useComputer": "Dùng máy tính này",
     "connectHost": "Kết nối với máy chủ Dream",
     "hostAddress": "Địa chỉ máy chủ",
+    "openHostManager": "Mở trình quản lý máy chủ…",
     "restartHostChoice": "Lưu và khởi động lại",
     "archiveNow": "Lưu trữ ngay",
     "archiveChatsAfterDays": "Lưu trữ chat sau",

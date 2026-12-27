@@ -1,17 +1,7 @@
-// The host command line's remote-access commands: what a headless machine
-// uses instead of the desktop's Remote access settings. Each talks to the
-// running host daemon's local API with the launch token from its private
-// run record (run-directory.js), so only this machine's user can run them.
+// These commands use the running Host’s loopback API and private launch token.
 //
 //   remote [status]                  is remote access on, and where
-//   remote on [--relay url] [--key key] [--name name]
-//                                    connect this host to your personal relay
-//                                    (DREAM_RELAY_URL and DREAM_RELAY_KEY are
-//                                    read from env when flags are omitted; if
-//                                    already registered, `remote on` alone
-//                                    reconnects with the saved machine token)
-//   remote off                       stop the outbound relay connection
-//   remote check                     retry connecting to the relay
+//   remote check                     check the configured direct origin
 //   pair [--scopes view,operate] [--name name]
 //                                    a pairing code: entered with this
 //                                    host's address on the other computer,
@@ -31,17 +21,8 @@
 //
 // `--json` prints the host's answer as one JSON line instead.
 
-import os from "node:os";
 import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
-import { normalizeRelayUrl, parseRelayUrl } from "@dream/protocol/relay-url.js";
-import { readRemoteAccess } from "@dream/protocol/remote-access-view.js";
-import {
-  callLocalHostRoute,
-  checkLocalHostRelay,
-  disableLocalHostRelay,
-  enableLocalHostRelay,
-  readLocalHostRemoteAccess,
-} from "./relay-control.js";
+import { callLocalHostRoute } from "./local-api.js";
 
 const SCOPES = new Set(["view", "operate", "manage"]);
 
@@ -104,27 +85,8 @@ const connect =
     });
 
 const describeAccess = (status) => {
-  const { phase, address, lockedBy } = readRemoteAccess(status);
+  const { phase, address, lockedBy } = status;
   const lines = [];
-  if (status.mode === "relay") {
-    if (phase === "off") {
-      lines.push("Remote access is off.");
-    } else {
-      lines.push(
-        phase === "ready"
-          ? `Remote access is on (connected to ${status.relayUrl}).`
-          : phase === "checking"
-            ? `Connecting to ${status.relayUrl ?? "relay"}…`
-            : `Remote access is on, not connected to ${status.relayUrl ?? "relay"}.`,
-      );
-      if (status.webUrl) lines.push(`Open on web: ${status.webUrl}`);
-    }
-    if (status.problem) {
-      const label = status.problem.refused ? "Not changed" : "Problem";
-      lines.push(`${label}: ${status.problem.message}`);
-    }
-    return lines;
-  }
   if (phase === "off") {
     lines.push("Remote access is off.");
   } else {
@@ -137,111 +99,12 @@ const describeAccess = (status) => {
       lines.push(`Checking${address ? ` ${address}` : ""}.`);
   }
   if (status.problem) {
-    const label = status.problem.refused
-      ? "Not changed"
-      : phase === "off"
-        ? "Problem"
-        : "Not ready";
+    const label = "Not ready";
     lines.push(`${label}: ${status.problem.message}`);
     if (status.problem.url) lines.push(`  ${status.problem.url}`);
   }
   return lines;
 };
-
-const optionText = (value) => (typeof value === "string" ? value.trim() : "");
-
-async function enableRelay({ record, values, env, print }) {
-  const current = await readLocalHostRemoteAccess(record);
-  const explicitRelay = optionText(values.relay);
-  const explicitKey = optionText(values.key);
-  const envRelay = optionText(env.DREAM_RELAY_URL);
-  const envKey = optionText(env.DREAM_RELAY_KEY);
-  const machineName = optionText(values.name);
-
-  const wantsRegister =
-    Boolean(explicitRelay || explicitKey) || !current.configured;
-
-  if (!wantsRegister) {
-    const envOrigin = envRelay ? normalizeRelayUrl(envRelay) : null;
-    if (envOrigin && current.relayUrl && envOrigin !== current.relayUrl) {
-      print(
-        `Using saved relay ${current.relayUrl}; pass --relay to switch relays.`,
-      );
-    }
-    return await enableLocalHostRelay({
-      ...record,
-      ...(machineName ? { name: machineName } : {}),
-    });
-  } else {
-    const rawRelayUrl = explicitRelay || envRelay || current.relayUrl;
-    if (!rawRelayUrl) {
-      print(
-        "Relay URL is required. Pass --relay <url> or set DREAM_RELAY_URL (for example, https://relay.example.com).",
-      );
-      return 2;
-    }
-    const parsedRelay = parseRelayUrl(rawRelayUrl);
-    if (!parsedRelay.ok) {
-      print(
-        parsedRelay.code === "insecure"
-          ? `Refusing to send relay API key over plain HTTP to "${rawRelayUrl}". Use https:// (http:// is allowed only for localhost/loopback).`
-          : `Invalid relay URL "${rawRelayUrl}". ${parsedRelay.message}`,
-      );
-      return 2;
-    }
-    const relayUrl = parsedRelay.origin;
-    const apiKey = explicitKey || envKey;
-    if (!apiKey) {
-      print(
-        "Relay API key is required. Pass --key <key> or set DREAM_RELAY_KEY (prefer DREAM_RELAY_KEY so it stays out of shell history).",
-      );
-      return 2;
-    }
-
-    const resolvedName = machineName || current.machineName || os.hostname();
-    try {
-      return await enableLocalHostRelay({
-        ...record,
-        apiKey,
-        name: resolvedName,
-        relayUrl,
-      });
-    } catch (error) {
-      print(error instanceof Error ? error.message : String(error));
-      return 1;
-    }
-  }
-}
-
-async function runRemote({ args, env, values, record, print, show }) {
-  const action = args[0] ?? "status";
-  let status;
-  if (action === "status") {
-    status = await readLocalHostRemoteAccess(record);
-  } else if (action === "check") {
-    status = await checkLocalHostRelay(record);
-  } else if (action === "off") {
-    status = await disableLocalHostRelay({
-      ...record,
-      timeoutMs: 180_000,
-    });
-  } else if (action === "on") {
-    const result = await enableRelay({ record, values, env, print });
-    if (typeof result === "number") return result;
-    status = result;
-  } else {
-    print(
-      "Usage: dream-host remote [status|on [--relay <url>] [--key <key>] [--name <name>]|off|check]",
-    );
-    return 2;
-  }
-  show(status, describeAccess(status));
-  const { phase } = readRemoteAccess(status);
-  if (action === "on")
-    return phase !== "ready" || status.problem?.refused ? 1 : 0;
-  if (action === "off") return phase !== "off" || status.problem ? 1 : 0;
-  return 0;
-}
 
 async function runPair({ values, call, print, show }) {
   const scopes = scopesOf(values.scopes, "view,operate");
@@ -259,13 +122,12 @@ async function runPair({ values, call, print, show }) {
     scopes,
   });
   // Only a verified public address is offered as where to pair.
-  const view = readRemoteAccess(access);
-  const address = view.phase === "ready" ? view.address : null;
+  const address = access.phase === "ready" ? access.address : null;
   const lines = [`Pairing code: ${pairing.code}`];
   lines.push(
     address
       ? `Enter it with this host's address, ${address}, on the other computer.`
-      : "Remote access is not ready, so the other computer cannot reach this host yet. Run `dream-host remote on` first.",
+      : "Remote access is not ready, so the other computer cannot reach this host yet. Start the Host with --remote-port and --remote-origin.",
     `Grants ${scopes.join(", ")}; expires at ${pairing.expiresAt}; works once.`,
   );
   show({ ...pairing, address }, lines);
@@ -351,7 +213,6 @@ async function runRevoke({ args, call, print, show }) {
  * @param {{
  *   name: string,
  *   args: string[],
- *   env?: NodeJS.ProcessEnv,
  *   values: Record<string, any>,
  *   record: { port: number, token: string } | null,
  *   print: (line: string) => void,
@@ -361,12 +222,20 @@ async function runRevoke({ args, call, print, show }) {
 export async function runRemoteCommand({
   name,
   args,
-  env = process.env,
   values,
   record,
   print,
   write,
 }) {
+  if (
+    name === "remote" &&
+    (args.length > 1 || !["status", "check"].includes(args[0] ?? "status"))
+  ) {
+    print(
+      "Dream Relay has been retired. Use --remote-port and --remote-origin behind your own HTTPS proxy. Use dream-host remote status or check to inspect direct access.",
+    );
+    return 2;
+  }
   if (!record) {
     print(
       "No Dream host is running here. Start one with `dream-host ensure --idle-timeout 0`.",
@@ -381,8 +250,15 @@ export async function runRemoteCommand({
   };
 
   switch (name) {
-    case "remote":
-      return runRemote({ args, env, values, record, print, show });
+    case "remote": {
+      const status = await call(
+        args[0] === "check"
+          ? HOST_ROUTES.remoteAccessCheck
+          : HOST_ROUTES.remoteAccess,
+      );
+      show(status, describeAccess(status));
+      return args[0] === "check" && !status.ready ? 1 : 0;
+    }
     case "pair":
       return runPair({ values, call, print, show });
     case "token":

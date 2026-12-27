@@ -7,7 +7,6 @@ import {
 } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { readRemoteAccess } from "@dream/protocol/remote-access-view.js";
 import { afterEach, expect, test } from "vitest";
 import {
   createProxyRemoteAccess,
@@ -45,7 +44,6 @@ const withOverride = ({
       close: async () => {
         calls.push("close");
       },
-      dataDirectory,
       fetchImpl,
       hostId: () => "host",
       listen:
@@ -54,13 +52,12 @@ const withOverride = ({
           calls.push(["listen", options]);
           return { origins: options.publicOrigins, port: options.port };
         }),
-      settingsFile,
     },
   });
   return { access, calls, settingsFile };
 };
 
-test("remote access set at start serves its port, reports where it came from, and refuses runtime mutations", async () => {
+test("remote access set at start serves its port, reports where it came from, and cannot be enabled at runtime", async () => {
   const { access, calls } = withOverride();
   const status = await access.start();
   expect(status).toMatchObject({
@@ -86,42 +83,17 @@ test("remote access set at start serves its port, reports where it came from, an
     ],
   ]);
 
-  const refusedEnable = await access.enable({ mode: "relay" });
-  expect(refusedEnable.problem).toMatchObject({
-    code: "overridden",
-    refused: true,
-  });
-  expect(refusedEnable.problem.message).toContain("--remote-port");
-  expect(refusedEnable).toMatchObject({
-    lockedBy: ["--remote-origin", "--remote-port"],
-    phase: "ready",
-  });
-
-  const refusedDisable = await access.disable();
-  expect(refusedDisable).toMatchObject({
-    listening: true,
-    phase: "ready",
-    problem: { code: "overridden", refused: true },
-  });
-
-  const refusedLogout = await access.logout();
-  expect(refusedLogout).toMatchObject({
-    listening: true,
-    phase: "ready",
-    problem: { code: "overridden", refused: true },
-  });
-
   await access.close();
   expect(calls.at(-1)).toBe("close");
 });
 
-test("startup removes the retired cloudflared connector directory when present", async () => {
+test("startup preserves the retired cloudflared connector directory when present", async () => {
   const { access, settingsFile } = withOverride();
   const retired = `${settingsFile}.cloudflare`;
   mkdirSync(path.join(retired, "runtime"), { recursive: true });
   writeFileSync(path.join(retired, "tunnel-token"), "eyJ-secret");
   await access.start();
-  expect(existsSync(retired)).toBe(false);
+  expect(existsSync(retired)).toBe(true);
 });
 
 test("start-up options report unreachable, wrong host, unnamed origin, and busy port problems", async () => {
@@ -149,23 +121,9 @@ test("start-up options report unreachable, wrong host, unnamed origin, and busy 
   });
   expect(wrongHost.problem.message).toContain("reaches a different Dream host");
 
-  const unnamed = await withOverride({
-    fetchImpl: async () => {
-      throw new Error("Nothing should be checked.");
-    },
-    override: {
-      ...OVERRIDE,
-      origins: [],
-      sources: { remotePort: "--remote-port" },
-    },
-  }).access.start();
-  expect(unnamed).toMatchObject({
-    address: null,
-    listening: true,
-    lockedBy: ["--remote-port"],
-    phase: "notReady",
-    problem: null,
-  });
+  expect(() =>
+    withOverride({ override: { ...OVERRIDE, origins: [] } }),
+  ).toThrow(/remote-origin/);
 
   const busy = await withOverride({ listen: portInUse }).access.start();
   expect(busy).toMatchObject({
@@ -178,71 +136,39 @@ test("start-up options report unreachable, wrong host, unnamed origin, and busy 
 
 test("createRemoteAccess validates missing options for the chosen mode", () => {
   expect(() => createRemoteAccess({ override: OVERRIDE })).toThrow(/proxy/i);
-  expect(() => createRemoteAccess({})).toThrow(/relay/i);
   expect(typeof createProxyRemoteAccess).toBe("function");
 });
 
-test("a status from a host older than its phase is read the same way", () => {
-  const older = {
-    checkedAt: null,
-    enabled: true,
-    httpsPort: 443,
-    listening: true,
-    mode: "cloudflare",
-    origin: null,
-    port: 5410,
-    problem: null,
-    ready: false,
-    requestedOrigin: "https://dream.example.com",
-  };
-  expect(readRemoteAccess(older)).toEqual({
-    address: "https://dream.example.com",
-    configured: true,
-    lockedBy: null,
-    phase: "checking",
-  });
-  expect(
-    readRemoteAccess({ ...older, origin: older.requestedOrigin, ready: true }),
-  ).toMatchObject({ address: "https://dream.example.com", phase: "ready" });
-  const unreachable = { code: "unreachable", message: "", url: null };
-  expect(readRemoteAccess({ ...older, problem: unreachable }).phase).toBe(
-    "notReady",
+test("saved relay credentials cannot start remote access", async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "dream-off-"));
+  cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, "relay-access.json");
+  writeFileSync(
+    file,
+    JSON.stringify({
+      enabled: true,
+      machineToken: "old",
+      relayUrl: "https://invalid.example",
+    }),
   );
-  expect(
-    readRemoteAccess({ ...older, problem: { ...unreachable, refused: true } })
-      .phase,
-  ).toBe("checking");
-  expect(
-    readRemoteAccess({
-      ...older,
-      configured: false,
-      enabled: false,
-      mode: "tailscale",
-      requestedOrigin: null,
-    }),
-  ).toEqual({ address: null, configured: false, lockedBy: null, phase: "off" });
-  expect(readRemoteAccess({ ...older, enabled: false }).configured).toBe(false);
-  expect(
-    readRemoteAccess({
-      ...older,
-      mode: "proxy",
-      override: { sources: { remotePort: "DREAM_HOST_REMOTE_PORT" } },
-    }).lockedBy,
-  ).toEqual(["DREAM_HOST_REMOTE_PORT"]);
-  expect(readRemoteAccess({ ...older, mode: "proxy" }).lockedBy).toEqual([
-    "--remote-port",
-  ]);
-  expect(
-    readRemoteAccess({
-      ...older,
-      address: null,
-      lockedBy: ["--remote-port"],
-      phase: "notReady",
-    }),
-  ).toEqual({
-    address: null,
-    configured: true,
-    lockedBy: ["--remote-port"],
-    phase: "notReady",
+  const access = createRemoteAccess({
+    relay: { settingsFile: file },
+    proxy: {
+      listen: () => {
+        throw new Error("unexpected listener");
+      },
+    },
   });
+  for (const status of [
+    access.status(),
+    await access.start(),
+    await access.refresh(),
+  ])
+    expect(status).toMatchObject({
+      phase: "off",
+      enabled: false,
+      listening: false,
+    });
+  await access.close();
+  expect(existsSync(file)).toBe(true);
 });

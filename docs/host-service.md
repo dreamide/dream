@@ -65,10 +65,9 @@ The table is generated from the host's own option list
 | `--database` | `DREAM_HOST_DATABASE`, `DREAM_DB_PATH` | `<data dir>/dream.db` | The state database: projects, chats and transcripts. One host runs per database. |
 | `--port` | `DREAM_HOST_PORT` | a free port | The loopback port of the host's local API, for this machine's clients. |
 | `--idle-timeout` | `DREAM_HOST_IDLE_TIMEOUT` | `3600` | Seconds with nothing going on (no client, terminal, turn or remote access) before the host exits; 0 never exits. |
-| `--remote-port` | `DREAM_HOST_REMOTE_PORT` | remote access as saved | Serve paired devices on this loopback port, for a reverse proxy you run. Overrides the saved remote access setting. |
+| `--remote-port` | `DREAM_HOST_REMOTE_PORT` | off | Serve devices and apps on this loopback port behind your reverse proxy. Requires --remote-origin. |
 | `--remote-origin` | `DREAM_HOST_REMOTE_ORIGINS` | none | The public origin(s) the reverse proxy serves the remote port at. Repeat the flag, or separate them with commas. |
 | `--trust-forwarded-host` | `DREAM_HOST_TRUST_FORWARDED_HOST` | `false` | Let the reverse proxy name the host in X-Forwarded-Host. |
-| `--client-dir` | `DREAM_HOST_CLIENT_DIR` | the runtime's browser client | The browser client the host serves to paired devices. |
 | `--owner` | `DREAM_HOST_OWNER` | `user` | Who manages the host: user for an external service or CLI, desktop for the bundled Host Manager. |
 | `--diagnostics` | `DREAM_HOST_DIAGNOSTICS` | `false` | Serve terminal flow-control diagnostics (development). |
 

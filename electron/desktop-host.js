@@ -261,9 +261,9 @@ function createHostAttachment({
  *   dataDirectory: string,
  *   stateDatabasePath: string,
  *   version: string | null,
- *   clientDirectory: string,
  *   diagnosticsEnabled?: boolean,
  *   independent?: boolean,
+ *   onUpgradeRequired?: () => void,
  *   replaceDesktopHost?: boolean,
  *   env?: NodeJS.ProcessEnv,
  *   log?: (message: string) => void,
@@ -280,10 +280,10 @@ export function createHomeHostAttachment({
   dataDirectory,
   stateDatabasePath,
   version,
-  clientDirectory,
   diagnosticsEnabled = false,
   env = process.env,
   independent = false,
+  onUpgradeRequired,
   replaceDesktopHost = env.NODE_ENV === "development",
   log = (message) => console.log(`[host] ${message}`),
   ensure = ensureDaemon,
@@ -297,7 +297,6 @@ export function createHomeHostAttachment({
   const startOwn = async () => {
     const started = await startLocalHost({
       stateDatabasePath,
-      clientDirectory,
       dataDirectory,
       diagnosticsEnabled,
       env,
@@ -330,12 +329,21 @@ export function createHomeHostAttachment({
       );
     }
     if (independent) {
+      if (
+        found?.owner === "desktop" &&
+        found.record.hostProtocolVersion < HOST_PROTOCOL_VERSION
+      ) {
+        onUpgradeRequired?.();
+        throw new Error(
+          "An older desktop Host is still running. Finish active work, then restart the Host in Host Manager and reopen Dream. Older Hosts may still share through Dream Relay.",
+        );
+      }
       if (found) {
         current = { owned: false, runDirectory: found.runDirectory };
       } else if (startsWithDream(stateDatabasePath)) {
         await startOwn();
       } else {
-        // Keep the edge available for remote hosts and for a later local start
+        // Keep the edge available for a later local start
         // (whether started from Host Manager or an external `dream-host serve`).
         current = null;
         return false;

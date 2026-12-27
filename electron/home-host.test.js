@@ -121,7 +121,6 @@ test("the attachment is a home host whose processes are none in this one", async
     throw new Error(`${name} was not expected`);
   };
   const attachment = createHomeHostAttachment({
-    clientDirectory: path.join(dataDirectory, "client"),
     dataDirectory,
     ensure: unused("ensure"),
     find: unused("find"),

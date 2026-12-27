@@ -416,6 +416,7 @@
     "useComputer": "Usar este computador",
     "connectHost": "Conectar a um Host do Dream",
     "hostAddress": "Endereço do Host",
+    "openHostManager": "Abrir o gerenciador do host…",
     "restartHostChoice": "Salvar e reiniciar",
     "archiveNow": "Arquivar agora",
     "archiveChatsAfterDays": "Arquivar chats após",

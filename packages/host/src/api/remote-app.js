@@ -25,7 +25,6 @@ import {
   PUBLIC_REMOTE_ROUTES,
 } from "../host/auth/route-policy.js";
 import { registerHostRoutes, serveApp } from "./app.js";
-import { createClientAssets } from "./client-assets.js";
 import { HOST_SOCKET_PATH } from "./host-socket-routes.js";
 import {
   clearSessionCookie,
@@ -64,22 +63,14 @@ export { closableOnRevoke };
  *   origins: () => string[],
  *   advertisedOrigins?: () => string[],
  *   trustForwardedHost: boolean,
- *   clientAssets?: ((c: import("hono").Context) => Response | Promise<Response>) | null,
  * }} options
  *   `origins`: where clients load from (each `scheme://host[:port]`).
  *   `advertisedOrigins`: the ones a client is told to reach (never loopback when
  *   there is a public one); `origins` when absent.
- *   `clientAssets`: serves the browser client for every request no route
- *   answered (client-assets.js); without it those are 404s.
  */
 export function createRemoteApiApp(
   deps,
-  {
-    origins,
-    advertisedOrigins = origins,
-    trustForwardedHost,
-    clientAssets = null,
-  },
+  { origins, advertisedOrigins = origins, trustForwardedHost },
 ) {
   const { auth, activity } = deps;
   if (!auth) throw new Error("The remote listener needs the host's auth.");
@@ -169,9 +160,6 @@ export function createRemoteApiApp(
     publicOrigins: advertisedOrigins,
   });
   assertRoutePolicy(app, { middlewarePaths: ["/*", "/api/*"] });
-  // Not a route: the client's files answer what no route did, and never
-  // anything under /api (an unknown API path stays a 404).
-  app.notFound(clientAssets ?? ((c) => c.text("Not found.", 404)));
   return app;
 }
 
@@ -185,10 +173,7 @@ export function createRemoteApiApp(
  *   port: number,
  *   publicOrigins?: string[],
  *   trustForwardedHost?: boolean,
- *   clientDirectory?: string | null,
  * }} options
- *   `clientDirectory`: the browser client's build, served at the
- *   listener's root (client-assets.js); none when absent or missing.
  * @returns {Promise<{ port: number, origins: string[], close: () => Promise<void> }>}
  */
 export async function startRemoteApiServer(
@@ -198,7 +183,6 @@ export async function startRemoteApiServer(
     port,
     publicOrigins = [],
     trustForwardedHost = false,
-    clientDirectory = null,
   },
 ) {
   const configured = publicOrigins.map((value) => {
@@ -215,7 +199,6 @@ export async function startRemoteApiServer(
   let advertised = configured;
   const app = createRemoteApiApp(deps, {
     advertisedOrigins: () => advertised,
-    clientAssets: await createClientAssets(clientDirectory),
     origins: () => accepted,
     trustForwardedHost,
   });

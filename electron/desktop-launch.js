@@ -42,7 +42,7 @@ const parsePort = (value) => {
  *   version: string | null,
  *   independent?: boolean,
  *   isDevelopment: boolean,
- *   paths: { appDir: string, clientDirectory: string, dataDirectory: string },
+ *   paths: { appDir: string, dataDirectory: string },
  *   persistence: {
  *     configureHostDataDirectory: (dataDirectory: string) => void,
  *     resolveStateDatabasePath: () => string,
@@ -208,8 +208,6 @@ export function createDesktopLaunch({
       workspaceSeparate: true,
     });
     const hostOptions = {
-      // The browser client paired devices load: this app's renderer build.
-      clientDirectory: paths.clientDirectory,
       dataDirectory: paths.dataDirectory,
       stateDatabasePath,
       diagnosticsEnabled: !app.isPackaged,

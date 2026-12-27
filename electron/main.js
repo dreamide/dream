@@ -80,11 +80,8 @@ import {
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT_DIR = path.join(__dirname, "..");
-const {
-  clientDirectory: APP_CLIENT_DIRECTORY,
-  dataDirectory: APP_USER_DATA_PATH,
-  icon: appIconPath,
-} = resolveDesktopAppPaths({ app, rootDir: ROOT_DIR });
+const { dataDirectory: APP_USER_DATA_PATH, icon: appIconPath } =
+  resolveDesktopAppPaths({ app, rootDir: ROOT_DIR });
 
 const isDevelopment = process.env.NODE_ENV === "development";
 if (isDevelopment && !app.isPackaged) {
@@ -183,7 +180,11 @@ async function boot() {
     env: process.env,
     exit: (code) => process.exit(code),
     hosts: {
-      createHomeHostAttachment,
+      createHomeHostAttachment: (options) =>
+        createHomeHostAttachment({
+          ...options,
+          onUpgradeRequired: openHostManager,
+        }),
       createHost,
       withInProcessFallback,
     },
@@ -191,7 +192,6 @@ async function boot() {
     isDevelopment,
     paths: {
       appDir: __dirname,
-      clientDirectory: APP_CLIENT_DIRECTORY,
       dataDirectory: APP_USER_DATA_PATH,
     },
     persistence: {
@@ -533,6 +533,7 @@ async function boot() {
     buildMenu: (items) => Menu.buildFromTemplate(items),
     // Asked at each close, of the home host the window is using.
     shouldKeepInTray: async () => {
+      if (currentHostMode() !== "in-process") return false;
       const server = launch.rendererServer();
       if (!server) return false;
       const token = server.getApiSessionToken();

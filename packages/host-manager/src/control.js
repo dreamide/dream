@@ -35,10 +35,12 @@ export function localHostControl(
       );
     }
     const verified = await hostRuntime.verifyPinnedLocalHost({
+      managementOnly: true,
       runDirectory: found.runDirectory,
+      expectedRecordKey: JSON.stringify(found.record),
       stateDatabasePath: database,
     });
-    return { ...found, info: verified.info, record: verified.record };
+    return { ...found, problem: verified.problem, record: verified.record };
   };
 
   async function status() {
@@ -50,6 +52,7 @@ export function localHostControl(
       automatic,
       external: owner !== "desktop",
       pid: record.pid,
+      problem: found.problem,
       running: true,
       version: record.version,
     };
@@ -77,7 +80,9 @@ export function localHostControl(
       const current = await find();
       if (current?.owner !== "desktop" || current.record.token !== record.token)
         throw new Error("The host changed. Try again.");
-      const result = await hostRuntime.stopRunningDaemon(runDirectory);
+      const result = await hostRuntime.stopRunningDaemon(runDirectory, {
+        expectedToken: record.token,
+      });
       if (result.running) throw new Error("The host did not stop.");
       if (action === "restart" && result.stopped)
         await hostRuntime.startLocalHost(options);

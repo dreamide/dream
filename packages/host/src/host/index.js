@@ -1,16 +1,9 @@
-// The host: everything a project needs from the machine it lives on (its
-// files, the agent CLIs, terminals, git and the state database) behind one
-// HTTP + WebSocket API. Nothing here imports Electron (host-boundary.test.js
-// enforces it), so the same module runs in-process as the local host inside
-// Electron's main process and as a standalone daemon on an SSH host
-// (daemon.js).
-import path from "node:path";
 import {
   HOST_CAPABILITIES,
   HOST_PROTOCOL_VERSION,
 } from "@dream/protocol/host-protocol.js";
 import { CHAT_KIND } from "@dream/protocol/project-kinds.js";
-import { createRelayApiApp, startApiServer } from "../api/app.js";
+import { startApiServer } from "../api/app.js";
 import {
   getBrowserToolRelay,
   setBrowserToolRelay,
@@ -35,14 +28,13 @@ import { resolveStateDatabasePath } from "../persisted-state.js";
 import { createProcessSessionManager } from "../process-sessions.js";
 import { acquireStateLock } from "../storage/state-lock.js";
 import { detectAvailableTerminalShells } from "../terminal-shells.js";
-import { grantOf } from "./auth/grants.js";
 import { createHostAuth } from "./auth/host-auth.js";
 import { createHostCatalog } from "./catalog.js";
 import {
   createCatalogReadPool,
   createCatalogSaveQueue,
 } from "./catalog-storage.js";
-import { createCatalogIndex, grantView, kindsView } from "./catalog-view.js";
+import { createCatalogIndex } from "./catalog-view.js";
 import { sweepChatAttachments } from "./chat-attachments.js";
 import { createChatHousekeeping } from "./chat-housekeeping.js";
 import { configureHostDataDirectory } from "./host-paths.js";
@@ -53,7 +45,6 @@ import {
   createHostProofSigner,
   hostIdentityFileFor,
   loadHostIdentity,
-  readHostPrivateKeyPem,
 } from "./identity.js";
 import {
   removeManagedFolders,
@@ -88,7 +79,6 @@ import { createHostStateBus } from "./state-bus.js";
  *   trackActivity?: boolean,
  *   version?: string | null,
  *   getStateWriter?: () => object,
- *   clientDirectory?: string | null,
  *   kind?: string,
  *   onShutdownRequest?: (reason: string) => void,
  *   lockDetails?: Record<string, unknown>,
@@ -107,8 +97,6 @@ import { createHostStateBus } from "./state-bus.js";
  *   main's save queue while they share a database (one writer per file);
  *   without it the host starts its own. Catalog reads go through the host's
  *   own read pool, which opens the file once the writer is `ready`.
- *   `clientDirectory`: the browser client paired devices load (the
- *   renderer build); its remote listener serves it.
  *   `kind`: what runs this host (`desktop`, `daemon`), named in its state
  *   lock so a second host can say who has the data.
  *   `onShutdownRequest`: a daemon's own shutdown, asked for over the local
@@ -126,7 +114,6 @@ export function createHost({
   trackActivity = false,
   version = null,
   getStateWriter,
-  clientDirectory = null,
   kind = "host",
   onShutdownRequest,
   lockDetails = {},
@@ -142,7 +129,6 @@ export function createHost({
   // Before anything else: a host that cannot say who it is serves nobody.
   const identityFile = hostIdentityFileFor(databasePath);
   const identity = loadHostIdentity(identityFile);
-  const privateKeyPem = readHostPrivateKeyPem(identityFile);
   const signHostProof = createHostProofSigner(identityFile);
 
   let ownWriter = null;
@@ -290,12 +276,6 @@ export function createHost({
 
   let server = null;
   let remoteServer = null;
-  /** Lazily built Hono app for E2EE relay-tunneled HTTP/SSE requests. */
-  let relayApp = null;
-  const getRelayApp = () => (relayApp ??= createRelayApiApp(services()));
-
-  // Outbound E2EE relay access is the default; `--remote-port` override stays
-  // available for Hub API / reverse-proxy deployments.
   const remoteAccess = createRemoteAccess({
     override: remoteOverride,
     proxy: {
@@ -304,55 +284,15 @@ export function createHost({
         remoteServer = null;
         await closing?.close();
       },
-      dataDirectory,
-      settingsFile:
-        path.basename(databasePath) === "dream.db"
-          ? path.join(path.dirname(databasePath), "remote-access.json")
-          : `${databasePath}.remote-access.json`,
       hostId: () => identity.hostId,
       listen: async (options) => {
         if (!server) throw new Error("Start the host's local listener first.");
         if (remoteServer) await remoteServer.close();
         remoteServer = null;
         remoteServer = await startRemoteApiServer(services(), {
-          clientDirectory,
           ...options,
         });
         return { origins: remoteServer.origins, port: remoteServer.port };
-      },
-    },
-    relay: {
-      settingsFile:
-        path.basename(databasePath) === "dream.db"
-          ? path.join(path.dirname(databasePath), "relay-access.json")
-          : `${databasePath}.relay-access.json`,
-      identity,
-      privateKeyPem,
-      getDescriptor: getHostDescriptor,
-      handleHttp: async (request) => getRelayApp().fetch(request),
-      handleSocket: (socketPath, client) => {
-        let view;
-        try {
-          const url = new URL(
-            socketPath.startsWith("/") ? socketPath : `/${socketPath}`,
-            "http://dream.local",
-          );
-          const ticket = url.searchParams.get("ticket");
-          if (ticket !== null) {
-            const redeemed = socketTickets.redeem(ticket);
-            if (!redeemed?.principal) {
-              client.close(4401, "Unauthorized");
-              return { receive: () => {}, close: () => {} };
-            }
-            view = grantView(
-              kindsView(redeemed.kinds),
-              grantOf(redeemed.principal),
-            );
-          }
-        } catch {
-          // Fall back to default view for malformed socket paths.
-        }
-        return hostSocket.connect(client, view ? { view } : undefined);
       },
     },
   });
@@ -408,8 +348,6 @@ export function createHost({
      */
     async listen({ apiToken, port }) {
       if (server) throw new Error("Host is already listening.");
-      // Verify the relay HTTP app's route policy at startup before serving.
-      if (!remoteOverride) getRelayApp();
       // Before any event: the catalog channel filters each client's events
       // with it.
       await catalog.loadIndex();

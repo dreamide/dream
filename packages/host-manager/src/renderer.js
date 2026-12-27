@@ -13,6 +13,10 @@ function render(host) {
         host.version && `v${host.version}`,
         `PID ${host.pid}`,
         host.external && "Managed externally",
+        host.problem &&
+          (host.external
+            ? host.problem
+            : "Restart this Host to update it after active work finishes."),
       ]
         .filter(Boolean)
         .join("  ·  ")

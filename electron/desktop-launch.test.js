@@ -54,7 +54,6 @@ const createFakes = ({
     isDevelopment,
     paths: {
       appDir: "/app/electron",
-      clientDirectory: "/app/dist",
       dataDirectory: "/data",
     },
     persistence: {
@@ -189,7 +188,6 @@ describe("createDesktopLaunch", () => {
     ).toEqual([[WORKSPACE_DB, false]]);
     const [attachment] = created.attachments;
     expect(attachment).toEqual({
-      clientDirectory: "/app/dist",
       dataDirectory: "/data",
       diagnosticsEnabled: true,
       independent: false,

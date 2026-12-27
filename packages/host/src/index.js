@@ -57,17 +57,13 @@ export {
   startsWithDream,
   verifyPinnedLocalHost,
 } from "./host/local.js";
-export { getKindFolderRoot } from "./host/managed-folders.js";
-export { hostOptionFlags } from "./host/options.js";
 export {
   callLocalHostRoute,
-  checkLocalHostRelay,
-  disableLocalHostRelay,
-  enableLocalHostRelay,
   readLocalHostInfo,
   readLocalHostRemoteAccess,
-  registerHostWithRelay,
-} from "./host/relay-control.js";
+} from "./host/local-api.js";
+export { getKindFolderRoot } from "./host/managed-folders.js";
+export { hostOptionFlags } from "./host/options.js";
 export {
   getHostHome,
   getRunDirectory,

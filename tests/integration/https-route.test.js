@@ -1,17 +1,18 @@
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import https from "node:https";
 import os from "node:os";
 import path from "node:path";
+import { promisify } from "node:util";
 import {
   decodePersistedState,
   mergeWorkspaceAndCatalog,
 } from "@dream/desktop-shared/persisted-state-codec.js";
 import { expect, test, vi } from "vitest";
-import { openExternal } from "../../electron/external-host.js";
 import { createDeviceCredentials } from "../../electron/connections/device-credentials.js";
 import { createHttpsRoutes } from "../../electron/connections/https-route.js";
+import { openExternal } from "../../electron/external-host.js";
 
 vi.mock("../../packages/host/src/api/providers/registry.js", async () => {
   const { streamAgentTurn } = await import(
@@ -69,9 +70,7 @@ vi.mock("../../packages/host/src/api/providers/registry.js", async () => {
   };
 });
 
-test("a paired desktop follows local work over verified TLS and revocation leaves the Host running", {
-  timeout: 30000,
-}, async ({ onTestFinished }) => {
+async function tlsProxy(onTestFinished) {
   const home = mkdtempSync(path.join(os.tmpdir(), "dream-native-"));
   vi.stubEnv("HOME", home);
   vi.stubEnv("USERPROFILE", home);
@@ -111,6 +110,11 @@ test("a paired desktop follows local work over verified TLS and revocation leave
   const proxy = https.createServer(
     { cert: ca, key: readFileSync(key) },
     (req, res) => {
+      if (!port) {
+        res.writeHead(503);
+        res.end();
+        return;
+      }
       if (req.url === "/api/pending") {
         waitingForHeaders.resolve();
         return;
@@ -167,6 +171,22 @@ test("a paired desktop follows local work over verified TLS and revocation leave
     return new Promise((resolve) => proxy.close(resolve));
   });
   const address = `https://127.0.0.1:${proxy.address().port}`;
+  return {
+    home,
+    ca,
+    address,
+    waitingForHeaders,
+    forward(value) {
+      port = value;
+    },
+  };
+}
+
+test("a paired desktop follows local work over verified TLS and revocation leaves the Host running", {
+  timeout: 30000,
+}, async ({ onTestFinished }) => {
+  const { home, ca, address, waitingForHeaders, forward } =
+    await tlsProxy(onTestFinished);
   const { createHost } = await import("@dream/host");
   const host = createHost({
     dataDirectory: home,
@@ -179,7 +199,7 @@ test("a paired desktop follows local work over verified TLS and revocation leave
   });
   const local = await host.listen({ apiToken: "test", port: 0 });
   onTestFinished(() => host.close());
-  port = (await host.startRemoteAccess()).port;
+  forward((await host.startRemoteAccess()).port);
   const admin = async (route, body) =>
     fetch(`http://127.0.0.1:${local}/api/${route}`, {
       method: body ? "POST" : "GET",
@@ -383,3 +403,137 @@ test("a paired desktop follows local work over verified TLS and revocation leave
   await admin(`v1/runs/${run.runId}/stop`, {});
   expect(await follow.text()).toContain("tool-approval-request");
 });
+
+// The release workflow supplies the built runtime. CI can exercise a packaged
+// daemon with its own Node binary and no access to checkout dependencies.
+const runtime = process.env.DREAM_TEST_HOST_RUNTIME;
+if (runtime)
+  test("standalone archive pairs native clients, isolates apps and preserves data across restarts", {
+    timeout: 60000,
+  }, async ({ onTestFinished }) => {
+    const { home, ca, address, forward } = await tlsProxy(onTestFinished);
+    const program = path.resolve(
+      runtime,
+      "node",
+      process.platform === "win32" ? "node.exe" : "node",
+    );
+    const entry = path.resolve(runtime, "lib/dream-host.js");
+    const cli = async (...args) => {
+      const { stdout } = await promisify(execFile)(
+        program,
+        [entry, ...args, "--home", home, "--json"],
+        {
+          cwd: home,
+          env: {
+            HOME: home,
+            USERPROFILE: home,
+            PATH: process.env.PATH,
+            SystemRoot: process.env.SystemRoot,
+            NODE_EXTRA_CA_CERTS: path.join(home, "cert.pem"),
+          },
+        },
+      );
+      return JSON.parse(stdout);
+    };
+    const first = await cli("ensure", "--idle-timeout", "0");
+    onTestFinished(async () => {
+      await cli("stop");
+    });
+    expect(first.remotePort).toBeNull();
+    const local = async (host, route, body) => {
+      const r = await fetch(`http://127.0.0.1:${host.port}/api/${route}`, {
+        method: body ? "POST" : "GET",
+        headers: {
+          authorization: `Bearer ${host.token}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify(body),
+      });
+      expect(r.status).toBe(200);
+      return r.json();
+    };
+    const { project } = await local(first, "v1/projects", { kind: "chat" });
+    await cli("stop");
+    const shared = await cli(
+      "ensure",
+      "--idle-timeout",
+      "0",
+      "--remote-port",
+      "0",
+      "--remote-origin",
+      address,
+    );
+    expect(shared.hostId).toBe(first.hostId);
+    expect(shared.remotePort).toBeGreaterThan(0);
+    forward(shared.remotePort);
+    expect((await cli("remote", "check")).phase).toBe("ready");
+    const signal = AbortSignal.timeout(20000);
+    const routes = createHttpsRoutes({
+      ca,
+      credentials: createDeviceCredentials({
+        file: path.join(home, "device"),
+        safeStorage: {
+          isEncryptionAvailable: () => true,
+          encryptString: (s) => Buffer.from(s),
+          decryptString: (b) => b.toString(),
+        },
+      }),
+    });
+    const { code } = await cli("pair");
+    const paired = await routes.pairWithCode({
+      address,
+      code,
+      deviceName: "Laptop",
+      signal,
+    });
+    const link = await routes.open(paired, {
+      expectedIdentity: paired.host,
+      signal,
+      onLost: vi.fn(),
+    });
+    onTestFinished(() => link.close());
+    const renewed = await (await link.authorize(signal)).json();
+    expect(await cli("devices")).toHaveLength(1);
+    const post = async (route) =>
+      (
+        await link.request(`${address}/api/${route}`, {
+          method: "POST",
+          body: "{}",
+          headers: { "content-type": "application/json" },
+        })
+      ).json();
+    expect((await post("catalog")).projects.map((p) => p.id)).toContain(
+      project.id,
+    );
+    expect((await post("host-socket-ticket")).ticket).toBeTruthy();
+    expect((await link.request(`${address}/`)).status).toBe(404);
+    const stream = await link.request(`${address}/api/v1/events`);
+    const reader = stream.body.getReader();
+    expect((await reader.read()).done).toBe(false);
+    const { token, appToken } = await cli(
+      "token",
+      "create",
+      "--name",
+      "Studio",
+      "--reach",
+      "own",
+    );
+    const app = { ...shared, token };
+    const studio = await local(app, "v1/projects", {
+      kind: "studio.animation",
+      app: { studio: { fps: 24 } },
+    });
+    expect((await local(app, "v1/projects")).projects.map((p) => p.id)).toEqual(
+      [studio.project.id],
+    );
+    expect((await post("catalog")).projects.map((p) => p.id)).not.toContain(
+      studio.project.id,
+    );
+    await cli("token", "revoke", appToken.id);
+    await cli("revoke", renewed.session.id);
+    await reader.closed.catch(() => {});
+    expect((await link.request(`${address}/api/v1/projects`)).status).toBe(401);
+    expect(
+      (await local(shared, "catalog", {})).projects.map((p) => p.id),
+    ).toContain(project.id);
+  });

@@ -90,7 +90,7 @@ const start = async () => {
     // The remote listener on a free loopback port, as `--remote-port` starts
     // it behind the user's own proxy.
     remoteOverride: {
-      origins: [],
+      origins: ["https://127.0.0.1:1"],
       port: 0,
       sources: { remotePort: "--remote-port" },
       trustForwardedHost: false,

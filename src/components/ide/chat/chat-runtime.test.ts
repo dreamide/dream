@@ -9,6 +9,7 @@ import type { ChatConfig, ProjectConfig } from "@/types/ide";
 import { chatTurnOutcomes } from "../chat-turn-outcome";
 import { clearGeneratedGitText } from "../git-generated-text";
 import { useIdeStore } from "../ide-store";
+import { testHost } from "../store/test-host-descriptor";
 import { CHAT_STREAM_UPDATE_THROTTLE_MS } from "./chat-constants";
 import {
   CHAT_SESSION_IDLE_EVICT_MS,
@@ -480,6 +481,7 @@ test.each([
       if (String(url) === "/api/catalog") {
         catalogRequests++;
         return Response.json({
+          host: testHost,
           projects: [project],
           chats: [chat],
           runningChatIds: [],

@@ -416,6 +416,7 @@
     "useComputer": "このコンピュータを使用",
     "connectHost": "Dream ホストに接続",
     "hostAddress": "ホストのアドレス",
+    "openHostManager": "ホストマネージャーを開く…",
     "restartHostChoice": "保存して再起動",
     "archiveNow": "今すぐアーカイブ",
     "archiveChatsAfterDays": "指定日数後にチャットをアーカイブ",

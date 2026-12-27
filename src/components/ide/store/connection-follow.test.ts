@@ -4,6 +4,7 @@ import { createStore } from "zustand/vanilla";
 import { createConnectionRecovery } from "@/lib/connections/recovery";
 import { createConnectionSupervisor } from "@/lib/connections/supervisor";
 import { DEFAULT_SETTINGS } from "@/lib/ide-defaults";
+import { testHost } from "../store/test-host-descriptor";
 import { createCatalogActions } from "./catalog-actions";
 import { followConnections } from "./connection-follow";
 import { isHostReady } from "./host-reach";
@@ -80,6 +81,7 @@ test("recovery rejects a delayed old catalog through the production catalog life
     const catalog = (name: string) =>
       ({
         chats: [],
+        host: testHost,
         projects: [{ id: "p", name, path: `/work/${name}` }],
         runningChatIds: [],
       }) as unknown as CatalogResponse;

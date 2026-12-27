@@ -416,6 +416,7 @@
     "useComputer": "이 컴퓨터 사용",
     "connectHost": "Dream 호스트에 연결",
     "hostAddress": "호스트 주소",
+    "openHostManager": "호스트 관리자 열기…",
     "restartHostChoice": "저장 후 다시 시작",
     "archiveNow": "지금 보관",
     "archiveChatsAfterDays": "다음 일수 후 채팅 보관",

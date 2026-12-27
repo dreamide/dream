@@ -9,6 +9,7 @@ import type {
   WorkspaceChanges,
 } from "@/types/ide";
 import { createWorkspacePersistence } from "./ide-store-persistence";
+import { testHost } from "./test-host-descriptor";
 
 const _LOCAL = new Set(["local"]);
 
@@ -133,6 +134,7 @@ describe("createWorkspacePersistence", () => {
     const mem = createMemoryWorkspaceStorage();
     const fakeTimers = createFakeTimers();
     const catalog: CatalogResponse = {
+      host: testHost,
       chats: [],
       projects: [{ id: project.id, name: project.name, path: project.path }],
     };
@@ -193,7 +195,7 @@ test("close waits for delayed storage, retries a refusal, and reports persistent
       kind: "desktop",
       workspace: mem.storage,
     }),
-    loadCatalog: async () => ({ chats: [], projects: [] }),
+    loadCatalog: async () => ({ host: testHost, chats: [], projects: [] }),
     timers: fake.timers,
   });
   await p.load();

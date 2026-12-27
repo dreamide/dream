@@ -18,6 +18,7 @@ import {
   probeDaemon,
   setStartsWithDream,
   stopRunningDaemon,
+  verifyPinnedLocalHost,
 } from "@dream/host";
 import {
   acquireStateLock,
@@ -25,10 +26,7 @@ import {
   readStateLockRecord,
   stateLockPaths,
 } from "@dream/host/storage";
-import {
-  HOST_PROTOCOL_VERSION,
-  SUPPORTED_HOST_PROTOCOLS,
-} from "@dream/protocol/host-protocol.js";
+import { HOST_PROTOCOL_VERSION } from "@dream/protocol/host-protocol.js";
 import { afterAll, afterEach, expect, test, vi } from "vitest";
 import {
   createHomeHostAttachment,
@@ -49,7 +47,6 @@ const version = HOST_VERSION;
 
 const attach = ({ appVersion = version, replaceDesktopHost = false } = {}) =>
   createHomeHostAttachment({
-    clientDirectory: path.join(dataDirectory, "client"),
     dataDirectory,
     env,
     log: () => {},
@@ -321,6 +318,7 @@ test("a leftover desktop host on an older protocol is found and replaced", {
     import http from "node:http";
     import path from "node:path";
     import { acquireStateLock } from "@dream/host/storage";
+    import { hostIdentityFileFor,loadHostIdentity } from "@dream/host";
     const [dbPath, runDir, token, protocolStr, appVersion] = process.argv.slice(1);
     const protocol = Number(protocolStr);
     const release = acquireStateLock(dbPath, {
@@ -336,6 +334,7 @@ test("a leftover desktop host on an older protocol is found and replaced", {
       if (req.method === "GET" && req.url === "/api/host-info") {
         res.writeHead(200, { "content-type": "application/json" });
         res.end(JSON.stringify({
+          ...loadHostIdentity(hostIdentityFileFor(dbPath)),
           hostProtocolVersion: protocol,
           pid: process.pid,
           version: appVersion,
@@ -410,6 +409,28 @@ test("a leftover desktop host on an older protocol is found and replaced", {
       runDirectory: olderRun,
     });
 
+    let offered = false;
+    const independent = createHomeHostAttachment({
+      dataDirectory,
+      stateDatabasePath,
+      version,
+      env,
+      independent: true,
+      onUpgradeRequired: () => {
+        offered = true;
+      },
+    });
+    await expect(listen(independent)).rejects.toThrow(/Host Manager/);
+    expect(offered).toBe(true);
+    const inspected = await verifyPinnedLocalHost({
+      stateDatabasePath,
+      runDirectory: olderRun,
+      managementOnly: true,
+    });
+    expect(inspected.problem).toMatch(/older than/);
+    expect(inspected.endpoint).toBeUndefined();
+    expect(inspected.record.pid).toBe(child.pid);
+    await independent.close();
     // Even with matching appVersion and replaceDesktopHost: false, a desktop
     // host on an older protocol is stopped and replaced.
     const edge = attach({ appVersion: version, replaceDesktopHost: false });
@@ -425,8 +446,10 @@ test("a leftover desktop host on an older protocol is found and replaced", {
   }
 });
 
-test("a user host on a supported older protocol is attached to and left running", async () => {
-  const olderProtocol = SUPPORTED_HOST_PROTOCOLS.min;
+test.each([
+  HOST_PROTOCOL_VERSION,
+  HOST_PROTOCOL_VERSION - 1,
+])("a user-managed Host on protocol %i stays running", async (olderProtocol) => {
   const olderUserRun = getRunDirectory(userHome, olderProtocol);
   mkdirSync(olderUserRun, { recursive: true });
   const identity = loadHostIdentity(hostIdentityFileFor(stateDatabasePath));
@@ -476,9 +499,14 @@ test("a user host on a supported older protocol is attached to and left running"
   );
   try {
     const edge = attach({ appVersion: "999.0.0", replaceDesktopHost: true });
-    const info = await listen(edge);
-    expect(info.pid).toBe(process.pid);
-    expect(info.hostProtocolVersion).toBe(olderProtocol);
+    if (olderProtocol === HOST_PROTOCOL_VERSION) {
+      const info = await listen(edge);
+      expect(info.pid).toBe(process.pid);
+      expect(info.hostProtocolVersion).toBe(olderProtocol);
+    } else
+      await expect(listen(edge)).rejects.toThrow(
+        /older than this app supports.*Update dream-host/,
+      );
     await edge.close();
     expect(
       (await probeDaemon(olderUserRun, { protocolVersion: null }))?.pid,
@@ -498,7 +526,6 @@ test("a custom database in the same data directory gets its own host identity", 
   );
   const defaultEdge = attach();
   const devEdge = createHomeHostAttachment({
-    clientDirectory: path.join(dataDirectory, "client"),
     dataDirectory,
     env: { ...env, DREAM_DB_PATH: devDatabasePath },
     log: () => {},
@@ -526,7 +553,6 @@ test("independent manual-start stays offline until an external daemon starts, th
 }, async () => {
   setStartsWithDream(stateDatabasePath, false);
   const edge = createHomeHostAttachment({
-    clientDirectory: path.join(dataDirectory, "client"),
     dataDirectory,
     env,
     independent: true,

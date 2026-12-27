@@ -416,6 +416,7 @@
     "useComputer": "使用此电脑",
     "connectHost": "连接到 Dream 主机",
     "hostAddress": "主机地址",
+    "openHostManager": "打开主机管理器…",
     "restartHostChoice": "保存并重启",
     "archiveNow": "立即归档",
     "archiveChatsAfterDays": "在以下天数后归档聊天",

@@ -148,7 +148,7 @@ export const createCatalogActions = (
     catalog: Pick<CatalogResponse, "host"> & Partial<CatalogResponse>,
   ) => {
     const descriptor = catalog.host;
-    const problem = hostProtocolProblem(descriptor?.hostProtocolVersion ?? 1);
+    const problem = hostProtocolProblem(descriptor?.hostProtocolVersion);
     if (problem) throw new HostIdentityError(problem);
     if (pinned && !matchesPinnedIdentity(pinned, descriptor))
       throw new HostIdentityError(

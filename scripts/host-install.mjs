@@ -46,6 +46,7 @@ export const buildInstallScript = ({
 }) => `set -eu
 version=${quoteShellWord(version)}
 base_url=${quoteShellWord(baseUrl)}
+case "$version" in ""|.*|*[!A-Za-z0-9.+_-]*) echo "Invalid Host version" >&2; exit 2 ;; esac
 root="$HOME/.dream/host/versions"
 dir="$root/$version"
 if [ -f "$dir/.install-complete" ]; then echo installed; exit 0; fi
@@ -94,11 +95,5 @@ fi
 rm -rf "$dir"
 mv "$stage/runtime" "$dir"
 touch "$dir/.install-complete"
-running="$(cat "$HOME"/.dream/host/run/p*/host.json 2>/dev/null | sed -n 's/.*"version":"\\([^"]*\\)".*/\\1/p' || true)"
-ls -1t "$root" | grep -v '^\\.' | tail -n +4 | while read -r old; do
-  [ "$old" = "$version" ] && continue
-  printf '%s\\n' "$running" | grep -qx "$old" && continue
-  rm -rf "$root/$old"
-done
 echo installed
 `;

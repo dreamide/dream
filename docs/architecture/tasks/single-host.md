@@ -270,7 +270,7 @@ Protocol lock replacement is coupled to the remaining SH-06 removals.
 
 ## SH-06: Retire Dream Relay and the browser IDE from the Host
 
-Status: proposed
+Status: implemented
 
 Problem and trigger. A Host with saved relay settings could keep sharing
 after the UI disappears. Standalone builds also require the entire web IDE.
@@ -304,8 +304,17 @@ Completion criteria
 - Upgrades leave separately managed processes, registrations and remote
   data alone. Explain any necessary operator shutdown or upgrade.
 
-Validation pending. Review the diff from `pnpm protocol:lock`. Run route
-table, protocol, auth, Hub, CLI, service and runtime tests.
+Validation. Reviewed the protocol 4 to 5 lock diff. Removed relay, machine
+proxy routes, enable and disable, and obsolete status fields. Hub Operations
+and MCP contracts are unchanged. Frozen lockfile install passed. The full
+check passed (2,150 tests), then 40 upgrade, lifecycle and CLI tests and
+36 protocol and service checks passed after review fixes. Typecheck passed.
+The macOS arm64 archive, SHA256SUMS, shell install and linked launcher
+passed. Ran the native TLS tests on the installed standalone runtime with
+DREAM_TEST_HOST_RUNTIME, including restart with preserved identity and data,
+device renewal, tickets, streams, revocation and scoped app isolation.
+Simulated active turns still use the source Host’s fake provider. Remaining
+matrix and physical devices are release checks in SH-07.
 
 ## SH-07: Verify and release the cutover
 
@@ -343,7 +352,7 @@ actual platform coverage and outstanding checks before release.
 
 ## Recovery
 
-Task: docs/architecture/tasks/single-host.md#SH-06
+Task: docs/architecture/tasks/single-host.md#SH-07
 
-Status: SH-01 through SH-05 implemented. Next SH-06.
+Status: SH-01 through SH-06 implemented. Next SH-07.
 Keep the cutover together. No release until the full validation pass.

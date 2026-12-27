@@ -15,6 +15,7 @@ $ProgressPreference = "SilentlyContinue"
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
 $version = if ($env:DREAM_HOST_VERSION) { $env:DREAM_HOST_VERSION } else { "__DREAM_HOST_VERSION__" }
+if ($version -notmatch '^[A-Za-z0-9_+-][A-Za-z0-9_.+-]*$') { throw "Invalid Host version" }
 $arch = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "arm64" } else { "x64" }
 if ($arch -ne "x64") {
   throw "No Dream host runtime is built for windows-$arch. Supported on Windows: windows-x64."

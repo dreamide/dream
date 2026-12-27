@@ -1,3 +1,4 @@
+import { testHost } from "../store/test-host-descriptor";
 // An SSH host's catalog arriving after its projects showed from the
 // workspace snapshot: the real projects replace the snapshot ones where the
 // tabs are now.
@@ -50,7 +51,11 @@ const createTestCatalog = (
   const catalog = createCatalogActions(store.setState, store.getState, {
     loadCatalog: async () => {
       hostState.reads += 1;
-      return { runningChatIds: [], ...hostState.catalog } as CatalogResponse;
+      return {
+        host: testHost,
+        runningChatIds: [],
+        ...hostState.catalog,
+      } as CatalogResponse;
     },
     persist,
     persistence: {
