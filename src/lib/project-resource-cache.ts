@@ -18,11 +18,8 @@
  * fake Route client in tests.
  */
 
-import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
-
 /** Which project a resource belongs to: one path on one host. */
 export interface ProjectScope {
-  hostId: string;
   projectPath: string;
 }
 
@@ -30,11 +27,7 @@ export interface ProjectScope {
  * A known Project's scope: its path on its own Host (`getProjectHostId`, so
  * a Project naming no Host is on the home Host). Never guessed from the path.
  */
-export const projectScope = (project: {
-  hostId?: string | null;
-  path: string;
-}): ProjectScope => ({
-  hostId: getProjectHostId(project),
+export const projectScope = (project: { path: string }): ProjectScope => ({
   projectPath: project.path,
 });
 
@@ -99,8 +92,7 @@ interface Entry {
 
 const EMPTY_PARAMS: ResourceParams = {};
 
-const scopeId = ({ hostId, projectPath }: ProjectScope) =>
-  `${hostId}\0${projectPath.trim()}`;
+const scopeId = ({ projectPath }: ProjectScope) => projectPath.trim();
 
 const entryId = (key: ResourceKey) =>
   `${scopeId(key)}\0${key.kind}\0${JSON.stringify(
@@ -453,15 +445,6 @@ export const createProjectResourceCache = <Kind extends string>({
       if (!bucket) return;
       for (const entry of [...bucket.values()]) {
         if (entry.listeners.size > 0) continue;
-        entry.pending = null;
-        deleteEntry(entry);
-      }
-    },
-
-    /** Drops cached entries belonging to a forgotten host. */
-    dropHost: (hostId: string) => {
-      for (const entry of [...entries.values()]) {
-        if (entry.key.hostId !== hostId || entry.listeners.size > 0) continue;
         entry.pending = null;
         deleteEntry(entry);
       }

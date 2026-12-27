@@ -218,11 +218,6 @@ export interface SavedPrompt {
 
 export interface ProjectConfig {
   id: string;
-  /**
-   * The host the project lives on (its files, agents, terminals). Absent
-   * for the local host; an SSH host's id otherwise.
-   */
-  hostId?: string;
   icon: ProjectIconInfo | null;
   lastUsedAt: string | null;
   name: string;
@@ -477,7 +472,6 @@ export type HostConnectionState =
   | "failed";
 
 export interface HostStatusEvent {
-  hostId: string;
   state: HostConnectionState;
   error: string | null;
   version: string | null;
@@ -497,7 +491,7 @@ export interface HostRouteRuntimeState {
 
 export interface HostPromptEvent {
   promptId: number;
-  hostId: string | null;
+
   target: string | null;
   /** `confirm` for yes/no (an unknown host key), `secret` otherwise. */
   kind: "secret" | "confirm";
@@ -506,6 +500,7 @@ export interface HostPromptEvent {
 
 /** One client's workspace row for a project on some host. */
 export interface PersistedWorkspaceProject {
+  /** Legacy SQL key, scoped to the selected workspace database. */
   hostId: string;
   projectId: string;
   status: "open" | "closed";
@@ -547,8 +542,6 @@ export interface PersistedIdeState {
   closedProjects: ProjectConfig[];
   activeProjectId: string | null;
   appView: AppView;
-  /** The hosts this client has verified, by connection id. */
-  hostConnections: SavedHostConnection[];
   /** Every saved prompt in the app, in the order Settings > Prompts lists them. */
   savedPrompts: SavedPrompt[];
   activeBrowserTabIdByProject: Record<string, string | null>;
@@ -827,10 +820,10 @@ export interface DesktopApi {
   }) => Promise<{ credentialId: string; origin: string; host: HostDescriptor }>;
   cancelHostPairing: (attemptId: string) => Promise<boolean>;
   forgetHostCredential: (credentialId: string) => Promise<boolean>;
-  disconnectHost: (hostId: string) => Promise<boolean>;
-  getHostState: (hostId: string) => Promise<HostConnectionState>;
+  disconnectHost: () => Promise<boolean>;
+  getHostState: () => Promise<HostConnectionState>;
   /** Forwards an SSH host's port here; resolves with the local port. */
-  forwardHostPort: (hostId: string, port: number) => Promise<number>;
+  forwardHostPort: (port: number) => Promise<number>;
   relayGetConfig?: () => Promise<RelayConfigState>;
   relayConnect?: (payload: {
     relayUrl: string;
@@ -886,7 +879,6 @@ export interface DesktopApi {
 
   detectEditors: () => Promise<DetectedEditor[]>;
   openInEditor: (payload: {
-    hostId?: string;
     projectPath: string;
     editorId: string;
     /** The project is on this SSH target: open it in the editor's remote mode. */

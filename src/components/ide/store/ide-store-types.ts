@@ -9,10 +9,7 @@ import type {
   ChatConfig,
   ChatSortOrder,
   GitPanelTab,
-  HostConnectionState,
-  HostStatusEvent,
   ProjectConfig,
-  SavedHostConnection,
   SavedPrompt,
 } from "@/types/ide";
 import type { ProviderModelState, SettingsSection } from "../ide-types";
@@ -21,8 +18,6 @@ import type { CatalogActions } from "./catalog-actions";
 import type { ChatActions } from "./chat-actions";
 import type { ChatNavigation } from "./chat-navigation";
 import type { GitWriteActions } from "./git-write-actions";
-import type { HostActions } from "./host-actions";
-import type { ProviderState, RemoteSettings } from "./host-preferences";
 import type { PanelActions } from "./panel-actions";
 import type { ProjectLifecycleActions } from "./project-lifecycle-actions";
 import type { RuntimeActions } from "./runtime-actions";
@@ -89,25 +84,6 @@ export interface CloseProjectTerminalOptions {
   keepRightPanelOpen?: boolean;
 }
 
-/**
- * How a desktop pairs with a host: a pairing link pasted whole, or a short
- * code typed with the host's address, which waits for the host to confirm.
- * `attemptId` names a code attempt so it can be cancelled.
- */
-/** A pairing code created on the host, entered with the host's address. */
-export type HostPairing = { address: string; code: string; attemptId: string };
-
-export interface HostRuntimeState {
-  state: HostConnectionState;
-  error: string | null;
-  /** Its catalog is in the store. */
-  loaded: boolean;
-  /** Why it failed for good, while `failed`: what its connection state maps. */
-  refusal?: HostStatusEvent["refusal"];
-  routeId?: HostStatusEvent["routeId"];
-  routes?: HostStatusEvent["routes"];
-}
-
 /** The store's state: what is saved, and what this window keeps while it runs. */
 export interface IdeStateFields {
   // Persisted state
@@ -118,11 +94,7 @@ export interface IdeStateFields {
   savedPrompts: SavedPrompt[];
   chats: ChatConfig[];
   chatSort: ChatSortOrder;
-  /** Which persistent host each connection id reaches, once verified. */
-  hostConnections: SavedHostConnection[];
   settings: AppSettings;
-  remoteSettings: Record<string, RemoteSettings>;
-  remoteProviders: Record<string, ProviderState>;
   messagesByChatId: Record<string, UIMessage[]>;
   transcriptPageByChatId: Record<
     string,
@@ -140,24 +112,14 @@ export interface IdeStateFields {
    * Chats with a turn running on their host, whoever started it. A session
    * for one resumes the turn's stream (chat-runtime.ts).
    */
-  hostRunningChatIds: Record<string, string>;
+  hostRunningChatIds: Record<string, true>;
   /**
    * Chats whose turn waits on a tool approval on their host, whether this
    * window follows the turn or not (host catalog `approval` events).
    */
-  hostAwaitingApprovalChatIds: Record<string, string>;
+  hostAwaitingApprovalChatIds: Record<string, true>;
   /** The home transport belongs to the supervisor, its catalog to this window. */
-  homeCatalog: Pick<HostRuntimeState, "loaded" | "error">;
-  /** SSH and relay hosts' connection state. */
-  hosts: Record<string, HostRuntimeState>;
-  /**
-   * The machine currently scoped by the Machine Switcher (`local` on desktop
-   * by default). Code tabs, Chats sidebar and Open Project filter to this
-   * host.
-   */
-  activeHostId: string;
-  /** The project last shown on each host, restored when switching back. */
-  lastActiveProjectIdByHost: Record<string, string | null>;
+  homeCatalog: { loaded: boolean; error: string | null };
   awaitingAnswerChatIds: Record<string, boolean>;
   titleGeneratingChatIds: Record<string, boolean>;
   draftChatIdByProject: Record<string, string | null>;
@@ -245,8 +207,7 @@ export interface IdeState
     BrowserActions,
     TerminalActions,
     TranscriptActions,
-    CatalogActions,
-    HostActions {}
+    CatalogActions {}
 
 export type IdeStoreSet = StoreApi<IdeState>["setState"];
 export type IdeStoreGet = StoreApi<IdeState>["getState"];

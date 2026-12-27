@@ -136,10 +136,8 @@ const UsageLimitRow = ({
 };
 
 export const UsageLimitsPopover = ({
-  hostId,
   provider,
 }: {
-  hostId: string;
   provider: ChatConfig["provider"];
 }) => {
   const usageT = useTranslations("usage");
@@ -162,10 +160,7 @@ export const UsageLimitsPopover = ({
     }));
 
     try {
-      const data = await apiClient.providerUsageLimits(
-        { provider },
-        { hostId },
-      );
+      const data = await apiClient.providerUsageLimits({ provider }, {});
       setUsageLimits({
         data,
         error: data.status === "unavailable" ? (data.error ?? null) : null,
@@ -178,7 +173,7 @@ export const UsageLimitsPopover = ({
         loading: false,
       }));
     }
-  }, [hostId, provider, usageT]);
+  }, [provider, usageT]);
 
   useEffect(() => {
     if (!open) {

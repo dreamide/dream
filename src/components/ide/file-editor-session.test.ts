@@ -73,14 +73,14 @@ const createHarness = (files: Record<string, string> = {}) => {
     },
   });
   // The Host each read and write was sent to.
-  const sent: { hostId: string | undefined; name: string }[] = [];
+  const sent: { name: string }[] = [];
   const api: FileEditorSessionDependencies["api"] = {
     readProjectFile: (request, options) => {
-      sent.push({ hostId: options?.hostId, name: "readProjectFile" });
+      sent.push({ name: "readProjectFile" });
       return fake.client.readProjectFile(request, options);
     },
     writeProjectFile: (request, options) => {
-      sent.push({ hostId: options?.hostId, name: "writeProjectFile" });
+      sent.push({ name: "writeProjectFile" });
       return fake.client.writeProjectFile(request, options);
     },
   };
@@ -88,9 +88,9 @@ const createHarness = (files: Record<string, string> = {}) => {
     api,
     getProjectScope: (projectId) =>
       projectId === PROJECT_ID
-        ? { hostId: "local", projectPath: control.projectPath }
+        ? { projectPath: control.projectPath }
         : projectId === REMOTE_PROJECT_ID
-          ? { hostId: "devbox", projectPath: PROJECT_PATH }
+          ? { projectPath: PROJECT_PATH }
           : null,
     onSaved: (projectId) => saved.push(projectId),
   });
@@ -449,9 +449,9 @@ test("reads and writes go to the session's own Project Host, whatever shares its
   await flush();
 
   expect(sent).toEqual([
-    { hostId: "devbox", name: "readProjectFile" },
-    { hostId: "devbox", name: "writeProjectFile" },
-    { hostId: "local", name: "readProjectFile" },
+    { name: "readProjectFile" },
+    { name: "writeProjectFile" },
+    { name: "readProjectFile" },
   ]);
 });
 

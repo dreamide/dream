@@ -5,8 +5,7 @@
 //
 //   every open project has a live chat, its active chat is one of them, its
 //   open chats are live chats of that project (the active one among them),
-//   the active project is an open project, and `activeHostId` matches the
-//   active project's Host whenever one is active.
+//   the active project is an open project.
 //
 // The zustand actions are thin wrappers, `set(state => op(state, …))`; the
 // "which chat is showing" question is answered in the workspace operations. The
@@ -41,7 +40,6 @@ export {
 export {
   type CatalogChanges,
   type HostCatalog,
-  reassignHost,
   type SeededChat,
   settle,
   type WorkspaceDocument,
@@ -55,12 +53,10 @@ export {
   type OpenProjectOptions,
   openProject,
   promoteStandaloneChat,
-  removeHostProjects,
   removeProjects,
-  reorderOrdinaryProjectsOnHost,
+  reorderOrdinaryProjects,
   setProjects,
   showCodeView,
   showProject,
   showStandaloneProject,
-  switchHost,
 } from "./workspace-projects";

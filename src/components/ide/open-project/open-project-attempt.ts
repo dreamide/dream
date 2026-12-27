@@ -1,5 +1,3 @@
-import { LOCAL_HOST_ID } from "@/lib/host-routing";
-
 type OpenAttemptResult =
   | { status: "opened" | "cancelled" | "unavailable" }
   | { status: "failed"; error: unknown };
@@ -11,18 +9,10 @@ export const createOpenProjectAttempt = ({
   pickFolder,
   openProject,
 }: {
-  connect: (hostId: string) => Promise<boolean>;
-  resolveFolder: (
-    hostId: string,
-    path: string,
-    signal: AbortSignal,
-  ) => Promise<string>;
+  connect: () => Promise<boolean>;
+  resolveFolder: (path: string, signal: AbortSignal) => Promise<string>;
   pickFolder: () => Promise<string | null | undefined>;
-  openProject: (
-    hostId: string,
-    path: string,
-    signal: AbortSignal,
-  ) => Promise<boolean>;
+  openProject: (path: string, signal: AbortSignal) => Promise<boolean>;
 }) => {
   let active: AbortController | null = null;
   const cancel = () => {
@@ -31,7 +21,6 @@ export const createOpenProjectAttempt = ({
   };
 
   const run = async (
-    hostId: string,
     folder: (signal: AbortSignal) => Promise<string | null | undefined>,
   ): Promise<OpenAttemptResult> => {
     cancel();
@@ -42,7 +31,7 @@ export const createOpenProjectAttempt = ({
       const path = await folder(attempt.signal);
       if (!current()) return { status: "cancelled" };
       if (!path) return { status: "unavailable" };
-      const opened = await openProject(hostId, path, attempt.signal);
+      const opened = await openProject(path, attempt.signal);
       if (!current()) return { status: "cancelled" };
       return { status: opened ? "opened" : "unavailable" };
     } catch (error) {
@@ -54,12 +43,12 @@ export const createOpenProjectAttempt = ({
 
   return {
     cancel,
-    typed: (hostId: string, path: string) =>
-      run(hostId, async (signal) => {
-        if (hostId !== LOCAL_HOST_ID && !(await connect(hostId))) return null;
+    typed: (path: string) =>
+      run(async (signal) => {
+        if (!(await connect())) return null;
         if (signal.aborted) return null;
-        return resolveFolder(hostId, path, signal);
+        return resolveFolder(path, signal);
       }),
-    browse: (hostId: string) => run(hostId, () => pickFolder()),
+    browse: () => run(() => pickFolder()),
   };
 };

@@ -33,28 +33,26 @@ const skillRequest = async <T>(
   }
 };
 
-/** Each request goes to `hostId`: the Host whose skills are shown. */
+/** Each request goes to the Host: the Host whose skills are shown. */
 export const createSkillRequest = async (
   input: ApiRequestOf<"createSkill">,
-  hostId: string,
 ) => {
   const result = await skillRequest(
-    apiClient.createSkill(input, { hostId }),
+    apiClient.createSkill(input, {}),
     "Creating the skill failed.",
   );
-  invalidateProviderCatalogs(hostId);
+  invalidateProviderCatalogs();
   return result;
 };
 
 export const setSkillEnabledRequest = async (
   input: ApiRequestOf<"setSkillEnabled">,
-  hostId: string,
 ) => {
   await skillRequest(
-    apiClient.setSkillEnabled(input, { hostId }),
+    apiClient.setSkillEnabled(input, {}),
     "Updating the skill failed.",
   );
-  invalidateProviderCatalogs(hostId, input.provider);
+  invalidateProviderCatalogs(input.provider);
 };
 
 export type {
@@ -62,32 +60,23 @@ export type {
   SkillFileContents,
 } from "@dream/protocol/types/skills.js";
 
-export const fetchClaudeSkillLinksRequest = (hostId: string) =>
+export const fetchClaudeSkillLinksRequest = () =>
   skillRequest(
-    apiClient.claudeSkillLinks({}, { hostId }),
+    apiClient.claudeSkillLinks({}, {}),
     "Reading the Claude Code skill links failed.",
   );
 
-export const setClaudeSkillLinksRequest = async (
-  enabled: boolean,
-  hostId: string,
-) => {
+export const setClaudeSkillLinksRequest = async (enabled: boolean) => {
   const status = await skillRequest(
-    apiClient.setClaudeSkillLinks({ enabled }, { hostId }),
+    apiClient.setClaudeSkillLinks({ enabled }, {}),
     "Updating the Claude Code skill links failed.",
   );
-  invalidateProviderCatalogs(hostId, "anthropic");
+  invalidateProviderCatalogs("anthropic");
   return status;
 };
 
-export const readSkillFileRequest = (
-  input: ApiRequestOf<"readSkill">,
-  hostId: string,
-) =>
-  skillRequest(
-    apiClient.readSkill(input, { hostId }),
-    "Reading the skill failed.",
-  );
+export const readSkillFileRequest = (input: ApiRequestOf<"readSkill">) =>
+  skillRequest(apiClient.readSkill(input, {}), "Reading the skill failed.");
 
 /**
  * Normalizes a skill name as the user types while keeping leading and trailing

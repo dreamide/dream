@@ -1,4 +1,6 @@
+import { toast } from "sonner";
 import { getDesktopApi } from "@/lib/electron";
+import { BLOCKED_PREVIEW, blockedPreview } from "@/lib/host-ports";
 import type { IdeStoreSet } from "./ide-store-types";
 
 /** The runtime flag actions in the store (`IdeState`). */
@@ -138,6 +140,10 @@ export const createRuntimeActions = (set: IdeStoreSet): RuntimeActions => ({
   setAppReady: (value) => set({ appReady: value }),
 
   openExternalUrl: (url) => {
+    if (blockedPreview(url)) {
+      toast.error(BLOCKED_PREVIEW);
+      return;
+    }
     const desktopApi = getDesktopApi();
     if (desktopApi) {
       void desktopApi.openExternal(url);

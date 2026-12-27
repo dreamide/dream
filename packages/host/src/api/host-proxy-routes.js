@@ -121,6 +121,7 @@ export function registerEndpointProxyRoutes(
         const endpoint = c.get("proxyEndpoint");
         const remoteUrl = `${endpoint.baseUrl.replace(/^http/, "ws")}${HOST_ROUTES.hostSocket.path}?ticket=${encodeURIComponent(c.req.query("ticket") ?? "")}`;
         let remote = null;
+        let closed = false;
         const pending = [];
         let pendingBytes = 0;
         return {
@@ -164,11 +165,11 @@ export function registerEndpointProxyRoutes(
             });
             remote.on("close", () => ws.close());
             remote.on("error", () => {
-              onEndpointError?.();
+              if (!closed) onEndpointError?.();
               ws.close();
             });
-            remote.on("unexpected-response", () => {
-              onEndpointError?.();
+            remote.on("unexpected-response", (_req, res) => {
+              res.resume();
               ws.close();
             });
           },
@@ -188,11 +189,13 @@ export function registerEndpointProxyRoutes(
             pendingBytes += event.data.length;
           },
           onClose: () => {
+            closed = true;
             pending.length = 0;
             pendingBytes = 0;
             remote?.close();
           },
           onError: () => {
+            closed = true;
             pending.length = 0;
             pendingBytes = 0;
             remote?.close();
@@ -233,7 +236,7 @@ export function registerEndpointProxyRoutes(
         signal: c.req.raw.signal,
       });
     } catch (error) {
-      onEndpointError?.();
+      if (!c.req.raw.signal.aborted) onEndpointError?.();
       return c.text(
         `Host could not be reached: ${describeFetchError(error)}`,
         502,

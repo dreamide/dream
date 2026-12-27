@@ -2,10 +2,6 @@ import {
   chatsByProjectOf,
   projectDirectoryKey,
 } from "@dream/desktop-shared/persisted-state-codec.js";
-import {
-  getProjectHostId,
-  LOCAL_HOST_ID,
-} from "@dream/protocol/catalog-entries.js";
 import { createProjectConfig } from "@/lib/ide-defaults";
 import type {
   AppSettings,
@@ -14,16 +10,13 @@ import type {
 } from "@/types/ide";
 import {
   isOrdinaryProject,
-  isProjectOnHost,
   isStandaloneChatProject,
   lastUsedOrdinaryProject,
-  shownStandaloneChatProject,
 } from "../project-kind";
 import {
   allProjectsOf,
-  defaultsFor,
   directoryOf,
-  nextOpenProjectOnHost,
+  nextOpenProject,
   pruneOrphans,
   removalBetween,
   replaceProject,
@@ -41,8 +34,7 @@ import {
 export interface OpenProjectOptions {
   /** `false` opens the project without switching to it. */
   activate?: boolean;
-  /** The host the path is on; the local host when absent. */
-  hostId?: string;
+
   /** Shapes a project that did not exist yet (name, model, initial view). */
   create?: (project: ProjectConfig) => ProjectConfig;
   /** A chat to seed into the project and show alone (a branched chat). */
@@ -76,18 +68,14 @@ export const openProject = (
   // ones of its kind, except those in `keepOpen`: the Chats view stands for
   // tab each stand for one.
   const known = allProjectsOf(doc).find(
-    (project) =>
-      directoryOf(project) ===
-      projectDirectoryKey(path, options.hostId ?? LOCAL_HOST_ID),
+    (project) => directoryOf(project) === projectDirectoryKey(path),
   );
   if (known?.standalone) {
     const kind = known.standalone.kind;
-    const knownHostId = getProjectHostId(known);
     for (const project of doc.projects) {
       if (
         project.id !== known.id &&
         project.standalone?.kind === kind &&
-        getProjectHostId(project) === knownHostId &&
         !options.keepOpen?.has(project.id)
       ) {
         doc = moveProjectToClosed(doc, settings, project.id);
@@ -107,8 +95,7 @@ export const openProject = (
   let closedProjects = doc.closedProjects;
   let draftChatIdByProject = doc.draftChatIdByProject;
 
-  const hostId = options.hostId ?? LOCAL_HOST_ID;
-  const directory = projectDirectoryKey(path, hostId);
+  const directory = projectDirectoryKey(path);
   const atDirectory = (project: ProjectConfig) =>
     directoryOf(project) === directory;
   const openProject = doc.projects.find(atDirectory);
@@ -123,10 +110,7 @@ export const openProject = (
         (item) => item.id !== closedProject.id && !atDirectory(item),
       );
     } else {
-      project = withWorktree(
-        createProjectConfig(path, defaultsFor(doc, settings, hostId)),
-      );
-      if (hostId !== LOCAL_HOST_ID) project = { ...project, hostId };
+      project = withWorktree(createProjectConfig(path, settings));
       project = options.create?.(project) ?? project;
       draftChatIdByProject = { ...draftChatIdByProject, [project.id]: null };
     }
@@ -187,16 +171,14 @@ const moveProjectToClosed = (
     return settle(doc, settings);
   }
   const directory = directoryOf(closedProject);
-  const closedHostId = getProjectHostId(closedProject);
   const projects = doc.projects.filter((project) => project.id !== projectId);
   return settle(
     {
       ...doc,
-      activeHostId:
-        doc.activeProjectId === projectId ? closedHostId : doc.activeHostId,
+
       activeProjectId:
         doc.activeProjectId === projectId
-          ? nextOpenProjectOnHost(projects, closedHostId, closedProject)
+          ? nextOpenProject(projects, closedProject)
           : doc.activeProjectId,
       closedProjects: [
         ...doc.closedProjects.filter(
@@ -224,15 +206,12 @@ export const closeProject = (
 // Standalone projects (GLOSSARY.md, Standalone chat)
 // ---------------------------------------------------------------------------
 
-type OpenStandaloneOptions = Pick<
-  OpenProjectOptions,
-  "hostId" | "create" | "keepOpen"
->;
+type OpenStandaloneOptions = Pick<OpenProjectOptions, "create" | "keepOpen">;
 
 type StandaloneKind = NonNullable<ProjectConfig["standalone"]>["kind"];
 
 /**
- * Shows the standalone project at `path` on `hostId`, opening it (or
+ * Shows the standalone project at `path`, opening it (or
  * creating it with `create`), and closes every other open standalone
  * project of its kind except those in `keepOpen`: the Chats view stands for
  * the one shown, and busy standalone chats keep working unshown until a
@@ -245,13 +224,11 @@ export const openStandaloneProject = (
   options: OpenStandaloneOptions = {},
   kind: StandaloneKind = "chat",
 ) => {
-  const hostId = options.hostId ?? LOCAL_HOST_ID;
-  const directory = projectDirectoryKey(path, hostId);
+  const directory = projectDirectoryKey(path);
   const closedProjectIds = doc.projects
     .filter(
       (project) =>
         project.standalone?.kind === kind &&
-        getProjectHostId(project) === hostId &&
         directoryOf(project) !== directory &&
         !options.keepOpen?.has(project.id),
     )
@@ -260,7 +237,7 @@ export const openStandaloneProject = (
   for (const projectId of closedProjectIds) {
     next = moveProjectToClosed(next, settings, projectId);
   }
-  return openProject(next, defaultsFor(doc, settings, hostId), path, options);
+  return openProject(next, settings, path, options);
 };
 
 export const showStandaloneProject = (
@@ -278,20 +255,16 @@ export const showStandaloneProject = (
 };
 
 /**
- * The standalone project on `hostId`, open or closed, whose only chat is
+ * The standalone project, open or closed, whose only chat is
  * still empty: "New chat" shows it again rather than making another folder.
  */
 export const findStandaloneDraft = (
   doc: WorkspaceDocument,
-  hostId: string,
 ): ProjectConfig | null => {
   const chatsByProject = chatsByProjectOf(doc.chats);
   return (
     allProjectsOf(doc).find((project) => {
-      if (
-        !isStandaloneChatProject(project) ||
-        getProjectHostId(project) !== hostId
-      ) {
+      if (!isStandaloneChatProject(project)) {
         return false;
       }
       const chats = chatsByProject.get(project.id) ?? [];
@@ -325,11 +298,9 @@ export const promoteStandaloneChat = (
     (item) => item.id === chat?.projectId,
   );
   if (!chat || !project) return { doc, chatId: null };
-  const hostId = getProjectHostId(project);
   const alreadyMoved =
     project.standalone === null &&
-    projectDirectoryKey(project.path, hostId) ===
-      projectDirectoryKey(moved.path, hostId);
+    projectDirectoryKey(project.path) === projectDirectoryKey(moved.path);
   if (!isStandaloneChatProject(project) && !alreadyMoved) {
     return { doc, chatId: null };
   }
@@ -348,7 +319,7 @@ export const promoteStandaloneChat = (
     closedProjects: doc.closedProjects.map(promote),
     projects: doc.projects.map(promote),
   };
-  return openProject(promoted, settings, moved.path, { hostId });
+  return openProject(promoted, settings, moved.path, {});
 };
 
 /** Replaces the open project list (a reorder, or the shell's sync). */
@@ -359,39 +330,38 @@ export const setProjects = (
 ): WorkspaceDocument => settle({ ...doc, projects }, settings);
 
 /**
- * Reorders the ordinary (Code view) project tabs belonging to `hostId`
- * without disturbing standalone projects or projects on other Hosts.
+ * Reorders the ordinary (Code view) project tabs
+ * without disturbing standalone projects.
  */
-export const reorderOrdinaryProjectsOnHost = (
+export const reorderOrdinaryProjects = (
   doc: WorkspaceDocument,
   settings: AppSettings,
   fromIndex: number,
   toIndex: number,
-  hostId: string = doc.activeHostId || LOCAL_HOST_ID,
 ): WorkspaceDocument => {
-  const hostIndices: number[] = [];
+  const indices: number[] = [];
   for (let index = 0; index < doc.projects.length; index++) {
     const project = doc.projects[index];
-    if (isOrdinaryProject(project) && isProjectOnHost(project, hostId)) {
-      hostIndices.push(index);
+    if (isOrdinaryProject(project)) {
+      indices.push(index);
     }
   }
   if (
     fromIndex === toIndex ||
     fromIndex < 0 ||
     toIndex < 0 ||
-    fromIndex >= hostIndices.length ||
-    toIndex >= hostIndices.length
+    fromIndex >= indices.length ||
+    toIndex >= indices.length
   ) {
     return doc;
   }
-  const reordered = hostIndices.map((index) => doc.projects[index]);
+  const reordered = indices.map((index) => doc.projects[index]);
   const [moved] = reordered.splice(fromIndex, 1);
   if (!moved) return doc;
   reordered.splice(toIndex, 0, moved);
   const projects = [...doc.projects];
-  for (let i = 0; i < hostIndices.length; i++) {
-    const slot = hostIndices[i];
+  for (let i = 0; i < indices.length; i++) {
+    const slot = indices[i];
     const item = reordered[i];
     if (slot !== undefined && item !== undefined) {
       projects[slot] = item;
@@ -400,62 +370,24 @@ export const reorderOrdinaryProjectsOnHost = (
   return settle({ ...doc, projects }, settings);
 };
 
-/** Makes an open project the active one, aligning `activeHostId`, and marks it used. */
 export const activateProject = (
   doc: WorkspaceDocument,
   projectId: string | null,
 ): WorkspaceDocument => {
-  const currentHostId = doc.activeHostId || LOCAL_HOST_ID;
-  const currentLast = doc.lastActiveProjectIdByHost ?? {};
-  if (projectId === null) {
-    if (
-      doc.activeProjectId === null &&
-      currentLast[currentHostId] === null &&
-      doc.activeHostId === currentHostId
-    ) {
-      return doc;
-    }
-    return {
-      ...doc,
-      activeHostId: currentHostId,
-      activeProjectId: null,
-      lastActiveProjectIdByHost: { ...currentLast, [currentHostId]: null },
-    };
-  }
+  if (projectId === null)
+    return doc.activeProjectId === null
+      ? doc
+      : { ...doc, activeProjectId: null };
   const activeProject =
     doc.projects.find((project) => project.id === projectId) ?? null;
-  const activeProjectId =
-    activeProject?.id ?? nextOpenProjectOnHost(doc.projects, currentHostId);
-  if (!activeProjectId) {
-    return {
-      ...doc,
-      activeHostId: currentHostId,
-      activeProjectId: null,
-      lastActiveProjectIdByHost: { ...currentLast, [currentHostId]: null },
-    };
-  }
-  const resolvedProject =
-    activeProject ??
-    doc.projects.find((project) => project.id === activeProjectId);
-  const nextHostId = resolvedProject
-    ? getProjectHostId(resolvedProject)
-    : currentHostId;
-  if (
-    activeProjectId === doc.activeProjectId &&
-    nextHostId === doc.activeHostId &&
-    currentLast[nextHostId] === activeProjectId
-  ) {
-    return doc;
-  }
+  const activeProjectId = activeProject?.id ?? nextOpenProject(doc.projects);
+  if (activeProjectId === doc.activeProjectId) return doc;
   const lastUsedAt = new Date().toISOString();
   return {
     ...doc,
-    activeHostId: nextHostId,
+
     activeProjectId,
-    lastActiveProjectIdByHost: {
-      ...currentLast,
-      [nextHostId]: activeProjectId,
-    },
+
     projects: doc.projects.map((project) =>
       project.id === activeProjectId ? { ...project, lastUsedAt } : project,
     ),
@@ -463,56 +395,15 @@ export const activateProject = (
 };
 
 /**
- * Switches the Machine switcher to `hostId`, saving the current Host's active
- * project and restoring `hostId`'s remembered (or most recently used) one.
- */
-export const switchHost = (
-  doc: WorkspaceDocument,
-  hostId: string,
-): WorkspaceDocument => {
-  const nextHostId = hostId || LOCAL_HOST_ID;
-  const currentHostId = doc.activeHostId || LOCAL_HOST_ID;
-  if (currentHostId === nextHostId) return doc;
-  const rememberedByHost: Record<string, string | null> = {
-    ...(doc.lastActiveProjectIdByHost ?? {}),
-    [currentHostId]: doc.activeProjectId,
-  };
-  const rememberedId = rememberedByHost[nextHostId] ?? null;
-  const remembered =
-    rememberedId !== null
-      ? doc.projects.find(
-          (project) =>
-            project.id === rememberedId && isProjectOnHost(project, nextHostId),
-        )
-      : null;
-  const restored =
-    remembered ??
-    lastUsedOrdinaryProject(doc.projects, nextHostId) ??
-    shownStandaloneChatProject(doc.projects, null, nextHostId) ??
-    null;
-  return activateProject(
-    {
-      ...doc,
-      activeHostId: nextHostId,
-      lastActiveProjectIdByHost: rememberedByHost,
-    },
-    restored?.id ?? null,
-  );
-};
-
-/**
- * Cycles through the open ordinary Projects (Code view tabs) on `hostId`.
+ * Cycles through the open ordinary Projects (Code view tabs).
  * From the new-project page or Chats view, Next lands on the first tab
  * and Previous on the last.
  */
 export const cycleOrdinaryProject = (
   doc: WorkspaceDocument,
   step: 1 | -1,
-  hostId: string = doc.activeHostId || LOCAL_HOST_ID,
 ): WorkspaceDocument => {
-  const projects = doc.projects.filter(
-    (project) => isOrdinaryProject(project) && isProjectOnHost(project, hostId),
-  );
+  const projects = doc.projects.filter((project) => isOrdinaryProject(project));
   if (projects.length === 0) return doc;
   const index = projects.findIndex(
     (project) => project.id === doc.activeProjectId,
@@ -529,12 +420,10 @@ export const cycleOrdinaryProject = (
     : doc;
 };
 
-/** Switches to the Code view on `activeHostId`: last-used ordinary Project or empty page. */
 export const showCodeView = (doc: WorkspaceDocument): WorkspaceDocument => {
-  const hostId = doc.activeHostId || LOCAL_HOST_ID;
   return activateProject(
     doc,
-    lastUsedOrdinaryProject(doc.projects, hostId)?.id ?? null,
+    lastUsedOrdinaryProject(doc.projects)?.id ?? null,
   );
 };
 
@@ -549,14 +438,11 @@ export const withoutProjects = (
         null)
       : null;
   const projects = doc.projects.filter(keep);
-  const activeHostId = removedActive
-    ? getProjectHostId(removedActive)
-    : doc.activeHostId || LOCAL_HOST_ID;
   return pruneOrphans({
     ...doc,
-    activeHostId,
+
     activeProjectId: removedActive
-      ? nextOpenProjectOnHost(projects, activeHostId, removedActive)
+      ? nextOpenProject(projects, removedActive)
       : doc.activeProjectId,
     chats: doc.chats.filter((chat) => !removed.has(chat.projectId)),
     closedProjects: doc.closedProjects.filter(keep),
@@ -578,41 +464,4 @@ export const removeProjects = (
     return removalBetween(doc, doc);
   }
   return removalBetween(doc, settle(withoutProjects(doc, removed), settings));
-};
-
-/**
- * Removes every project on `hostId`, with their chats. When `hostId` was the
- * active remote Host, switches focus back to the home Host.
- */
-export const removeHostProjects = (
-  doc: WorkspaceDocument,
-  settings: AppSettings,
-  hostId: string,
-): WorkspaceRemoval => {
-  const ids = allProjectsOf(doc)
-    .filter((project) => getProjectHostId(project) === hostId)
-    .map((project) => project.id);
-  const currentLast = doc.lastActiveProjectIdByHost ?? {};
-  const hasHostEntry = hostId in currentLast;
-  const activeProject = doc.activeProjectId
-    ? (doc.projects.find((project) => project.id === doc.activeProjectId) ??
-      null)
-    : null;
-  const switchingAway =
-    hostId !== LOCAL_HOST_ID &&
-    ((doc.activeHostId || LOCAL_HOST_ID) === hostId ||
-      (activeProject !== null && getProjectHostId(activeProject) === hostId));
-  if (ids.length === 0 && !hasHostEntry && !switchingAway) {
-    return removalBetween(doc, doc);
-  }
-  let next = ids.length ? withoutProjects(doc, new Set(ids)) : doc;
-  if (switchingAway) {
-    next = switchHost(next, LOCAL_HOST_ID);
-  }
-  if (hostId in (next.lastActiveProjectIdByHost ?? {})) {
-    const { [hostId]: _dropped, ...rest } =
-      next.lastActiveProjectIdByHost ?? {};
-    next = { ...next, lastActiveProjectIdByHost: rest };
-  }
-  return removalBetween(doc, settle(next, settings));
 };

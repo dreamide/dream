@@ -2,34 +2,15 @@ import { NextIntlClientProvider } from "next-intl";
 import { useEffect, useState } from "react";
 import { loadLocaleFonts, loadWebFonts } from "@/app/fonts";
 import { IdeShell } from "@/components/ide/ide-shell";
-import { RelayUnlockScreen } from "@/components/remote/relay-unlock-screen";
 import { ThemeProvider } from "@/components/theme-provider";
 import { type AppLocale, DEFAULT_LOCALE } from "@/i18n/config";
 import { loadMessages, type Messages } from "@/i18n/messages";
-import { getClientPlatform } from "@/lib/connections/platform";
-import { useWebRelay, webRelay } from "@/lib/connections/relay-web";
 import { useUiStore } from "@/lib/ui-store";
 import { useIdeStore } from "./components/ide/ide-store";
 
-/**
- * In a browser, show the relay unlock / host-picker screen until unlocked
- * with an online host selected, or until bootstrap confirms this origin is
- * a direct paired host (`phase === "unavailable"`). Desktop never gates.
- */
-const useNeedsWebRelayGate = () => {
-  useWebRelay();
-  const platform = getClientPlatform();
-  useEffect(() => {
-    if (platform.kind === "web") {
-      void webRelay.bootstrap();
-    }
-  }, [platform.kind]);
-  return platform.kind === "web" && !platform.canProbeHome;
-};
-
 export const App = () => {
   const locale = useIdeStore((s) => s.settings.locale);
-  const needsRelayGate = useNeedsWebRelayGate();
+
   const [loadedMessages, setLoadedMessages] = useState<{
     locale: AppLocale;
     messages: Messages;
@@ -42,12 +23,9 @@ export const App = () => {
   // Overlap persisted workspace hydration with locale message loading so the
   // IDE does not wait for messages before reading the home host catalog.
   useEffect(() => {
-    if (needsRelayGate) {
-      return;
-    }
     void useIdeStore.getState().hydrate();
     useUiStore.getState().hydrateUi();
-  }, [needsRelayGate]);
+  }, []);
 
   useEffect(() => {
     loadLocaleFonts(locale);
@@ -96,7 +74,7 @@ export const App = () => {
         enableSystem
         storageKey="dream-theme"
       >
-        {needsRelayGate ? <RelayUnlockScreen /> : <IdeShell />}
+        <IdeShell />
       </ThemeProvider>
     </NextIntlClientProvider>
   );

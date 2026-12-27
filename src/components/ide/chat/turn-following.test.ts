@@ -18,7 +18,7 @@ interface Session {
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-const setup = ({ host = "local" }: { host?: string } = {}) => {
+const setup = () => {
   const running = new Set<string>();
   const current = new Map<string, Session>();
   const followed: string[] = [];
@@ -37,7 +37,6 @@ const setup = ({ host = "local" }: { host?: string } = {}) => {
         ),
       );
     },
-    hostOf: () => host,
     isCurrent: (session) => current.get(session.chatId) === session,
     isStreaming: (session) => session.streaming,
     // A transient failure is a lost stream, as the runtime decides.
@@ -244,7 +243,7 @@ test("a follow that starts after an ended one is not ended", async () => {
   assert.deepEqual(stopped, ["c"]);
 });
 
-test("reattaching drops streams being read and follows the rest, on that host only", async () => {
+test("reattaching drops streams being read and follows the rest, on reconnect", async () => {
   const { end, followed, following, running, session, stopped } = setup();
   running.add("open");
   running.add("idle");
@@ -252,10 +251,7 @@ test("reattaching drops streams being read and follows the rest, on that host on
   open.streaming = true;
   const idle = session("idle");
 
-  following.reattach("devbox", [open, idle]);
-  assert.deepEqual([followed, stopped], [[], []]);
-
-  following.reattach("local", [open, idle]);
+  following.reattach([open, idle]);
   assert.deepEqual(stopped, ["open"]);
   assert.deepEqual(followed, ["idle"]);
 

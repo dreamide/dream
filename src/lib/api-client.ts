@@ -123,7 +123,6 @@ import type { FileDiffMetadata } from "@pierre/diffs/react";
 import type { UIMessage } from "ai";
 import type { z } from "zod";
 import { hostFetch } from "./connections/host-endpoint";
-import { resolveRequestHost } from "./host-routing";
 
 // ── Routes ──────────────────────────────────────────────────────────────
 
@@ -539,11 +538,6 @@ export interface ApiCallOptions {
   signal?: AbortSignal;
   /** Let the request outlive the page (for calls made while unloading). */
   keepalive?: boolean;
-  /**
-   * The host to send it to. When absent, the host of the project the body
-   * names (host-routing.ts), or the local host.
-   */
-  hostId?: string;
 }
 
 export type ApiClient = {
@@ -605,7 +599,6 @@ export interface ApiTransportRequest {
   path: string;
   signal?: AbortSignal;
   keepalive?: boolean;
-  hostId?: string;
 }
 
 /** Sends one request; resolves with the JSON body or throws `ApiError`. */
@@ -618,9 +611,8 @@ export type ApiTransport = (request: ApiTransportRequest) => Promise<unknown>;
  */
 export const createHttpTransport =
   (fetchImpl?: typeof fetch): ApiTransport =>
-  async ({ body, hostId, keepalive, method, path, signal }) => {
+  async ({ body, keepalive, method, path, signal }) => {
     const response = await hostFetch(
-      hostId ?? resolveRequestHost(body),
       path,
       {
         body: JSON.stringify(body ?? {}),
@@ -648,7 +640,7 @@ export const createApiClient = (transport: ApiTransport): ApiClient => {
     client[name] = (request, options) =>
       transport({
         body: request,
-        hostId: options?.hostId,
+
         keepalive: options?.keepalive,
         method,
         name,
@@ -666,48 +658,37 @@ export const apiClient = createApiClient(createHttpTransport());
 
 /** A raw route on a host: what fetchApiBlob loads. */
 export interface RawHostRequest {
-  hostId: string;
   /** The route and its query, an `/api/...` path. */
   path: string;
 }
 
-/**
- * A raw route for the project at `projectPath`, on `hostId` when given,
- * otherwise on the host guessed from the path (for callers with only a path).
- */
 const rawRoute = (
   route: string,
   projectPath: string,
   filePath: string,
-  hostId?: string,
 ): RawHostRequest => ({
-  hostId: hostId ?? resolveRequestHost({ projectPath }),
   path: `${route}?projectPath=${encodeURIComponent(projectPath)}&filePath=${encodeURIComponent(filePath)}`,
 });
 
 /** A project file's bytes. */
-export const getProjectFileRawUrl = (
-  projectPath: string,
-  filePath: string,
-  hostId?: string,
-) => rawRoute(HOST_ROUTES.projectFileRaw.path, projectPath, filePath, hostId);
+export const getProjectFileRawUrl = (projectPath: string, filePath: string) =>
+  rawRoute(HOST_ROUTES.projectFileRaw.path, projectPath, filePath);
 
 /** A file's bytes as committed at HEAD. */
 export const getProjectGitFileAtHeadRawUrl = (
   projectPath: string,
   filePath: string,
-  hostId?: string,
-) => rawRoute(HOST_ROUTES.gitFileAtHeadRaw.path, projectPath, filePath, hostId);
+) => rawRoute(HOST_ROUTES.gitFileAtHeadRaw.path, projectPath, filePath);
 
 /**
  * Loads one of the raw routes above as a blob, with its host's credential,
  * failing with `ApiError` the way the JSON routes do.
  */
 export const fetchApiBlob = async (
-  { hostId, path }: RawHostRequest,
+  { path }: RawHostRequest,
   { signal }: ApiCallOptions = {},
 ): Promise<Blob> => {
-  const response = await hostFetch(hostId, path, { signal });
+  const response = await hostFetch(path, { signal });
   if (!response.ok) {
     const reason = await response.text().catch(() => "");
     throw new ApiError(path, response.status, reason.trim());

@@ -143,11 +143,9 @@ export const GitLogRow = ({
 export const GitLog = ({
   active,
   projectPath,
-  hostId,
 }: {
   active: boolean;
   projectPath: string;
-  hostId: string;
 }) => {
   const gitT = useTranslations("git");
   const panelsT = useTranslations("panels");
@@ -160,7 +158,7 @@ export const GitLog = ({
     loadingMore,
     error: loadError,
     loadMore: handleLoadMore,
-  } = useGitHistory(projectPath, hostId, active);
+  } = useGitHistory(projectPath, active);
   const error = loadError === undefined ? null : getErrorMessage(loadError);
   const [searchQuery, setSearchQuery] = useState("");
 

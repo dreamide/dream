@@ -11,7 +11,6 @@
  * is not current, an agent is still writing) the message stays as it is.
  */
 
-import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
@@ -36,7 +35,6 @@ const PUSH_FAILURE_TOAST_DURATION_MS = 8000;
 export type CommitAction = "commit" | "commit-push";
 
 export interface CommitDraftInputs extends GitGenerationSettings {
-  hostId: string;
   projectPath: string;
   /** A full status read of the project (or worktree) being committed. */
   status: ProjectGitStatusResponse | null;
@@ -238,7 +236,7 @@ export class CommitDraft {
       snapshot: inputs.status.changes,
       changes,
       includeUnstaged,
-      hostId: inputs.hostId,
+
       model: inputs.model,
       modelSpeed: inputs.modelSpeed,
       projectPath: inputs.projectPath,
@@ -280,14 +278,7 @@ export const useCommitDraft = ({
   provider,
   reasoningEffort,
   status,
-}: Omit<CommitDraftInputs, "hostId"> & { projectId: string }) => {
-  const hostId = useIdeStore((state) =>
-    getProjectHostId(
-      [...state.projects, ...state.closedProjects].find(
-        (project) => project.id === projectId,
-      ),
-    ),
-  );
+}: CommitDraftInputs & { projectId: string }) => {
   const gitT = useTranslations("git");
   const gitTRef = useRef(gitT);
   gitTRef.current = gitT;
@@ -317,7 +308,7 @@ export const useCommitDraft = ({
   useEffect(() => {
     draft.update({
       canGenerate,
-      hostId,
+
       model,
       modelSpeed,
       projectPath,
@@ -328,7 +319,6 @@ export const useCommitDraft = ({
   }, [
     canGenerate,
     draft,
-    hostId,
     model,
     modelSpeed,
     projectPath,

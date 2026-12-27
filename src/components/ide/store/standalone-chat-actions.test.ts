@@ -26,7 +26,7 @@ const CHATS_ROOT = "/home/me/.dream/chats";
 
 const createTestStore = (
   handlers: FakeApiHandlers = {},
-  reach?: (hostId: string) => Promise<boolean>,
+  reach?: () => Promise<boolean>,
 ) => {
   const api = createFakeApiClient({
     createChatFolder: ({ projectId }) => ({
@@ -285,7 +285,7 @@ test("purging skips a chat whose turn still runs on the host", async () => {
   const { chatId, projectId } = await created(store);
   giveMessage(store, chatId as string);
   store.getState().deleteChat(chatId as string);
-  store.setState({ hostRunningChatIds: { [chatId as string]: "run-1" } });
+  store.setState({ hostRunningChatIds: { [chatId as string]: true } });
 
   store.getState().permanentlyDeleteChats([chatId as string]);
 
@@ -518,7 +518,7 @@ test("a chat that is working, or a Host that refuses, leaves the chat as it was"
   const original = before();
 
   store.setState({
-    hostRunningChatIds: { [chatId as string]: "run-1" },
+    hostRunningChatIds: { [chatId as string]: true },
   });
   assert.deepEqual(
     await store.getState().convertStandaloneChat(chatId as string, "~/x"),

@@ -107,9 +107,14 @@ test("a paired desktop follows local work over verified TLS and revocation leave
   );
   const ca = readFileSync(cert);
   let port;
+  const waitingForHeaders = Promise.withResolvers();
   const proxy = https.createServer(
     { cert: ca, key: readFileSync(key) },
     (req, res) => {
+      if (req.url === "/api/pending") {
+        waitingForHeaders.resolve();
+        return;
+      }
       const upstream = http.request(
         {
           hostname: "127.0.0.1",
@@ -218,6 +223,7 @@ test("a paired desktop follows local work over verified TLS and revocation leave
   };
   const { link, session, onLost } = await connect("Laptop");
   const second = await connect("Second");
+  const open = vi.spyOn(routes, "open");
   const resume = await openExternal({
     profile: {
       read: () => ({ kind: "external", origin: address }),
@@ -231,8 +237,9 @@ test("a paired desktop follows local work over verified TLS and revocation leave
   const edge = resume.host;
   onTestFinished(() => edge.close());
   const edgePort = await edge.listen({ port: 0, apiToken: "edge" });
-  const throughEdge = async (path, body) =>
+  const throughEdge = async (path, body, signal) =>
     fetch(`http://127.0.0.1:${edgePort}/api/${path}`, {
+      signal,
       headers: {
         "x-dream-api-token": "edge",
         "content-type": "application/json",
@@ -294,6 +301,16 @@ test("a paired desktop follows local work over verified TLS and revocation leave
   expect((await admin(`v1/runs/${first.runId}?wait=10`)).status).toBe(
     "finished",
   );
+  expect((await throughEdge("browser-tools/call", {})).status).toBe(404);
+  const edgeReader = (await throughEdge("v1/events")).body.getReader();
+  expect((await edgeReader.read()).done).toBe(false);
+  const controller = new AbortController();
+  const cancelled = throughEdge("pending", undefined, controller.signal).catch(
+    (error) => error.name,
+  );
+  await waitingForHeaders.promise;
+  controller.abort();
+  expect(await cancelled).toBe("AbortError");
   const reader = await observe(link);
   const surviving = await observe(second.link);
   const forbidden = await link.request(`${address}/api/remote/app-tokens`, {
@@ -340,6 +357,10 @@ test("a paired desktop follows local work over verified TLS and revocation leave
     timeout: 3000,
   });
   socket.close();
+  await receives(edgeReader, run.chatId);
+  await edgeReader.cancel();
+  expect((await throughEdge("catalog", {})).status).toBe(200);
+  expect(open).toHaveBeenCalledOnce();
   await receives(reader, run.chatId);
   await receives(surviving, run.chatId);
   await admin("remote/sessions/revoke", { sessionId: session.id });

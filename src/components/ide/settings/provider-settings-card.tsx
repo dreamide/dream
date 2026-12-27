@@ -14,7 +14,6 @@ import {
 import type { AiProvider, AppSettings } from "@/types/ide";
 import { useIdeStore } from "../ide-store";
 import { PROVIDER_PRESENTATION } from "../provider-presentation";
-import { providersForHost, settingsForHost } from "../store/host-preferences";
 import { toggleProviderModelInSettings } from "../store/provider-model-state";
 import { ProviderModelRow, ProviderStatusCard } from "./settings-shared";
 
@@ -150,14 +149,12 @@ const GroupedModelList = ({
  * differs between Providers is read from its presentation row.
  */
 export const ProviderSettingsCard = ({
-  hostId,
   selectedModels,
   setSettings,
   modelGroup,
   onModelGroupChange,
   provider,
 }: {
-  hostId: string;
   selectedModels: ModelOption[];
   setSettings: (change: (prev: AppSettings) => AppSettings) => void;
   /** The model tab chosen on a card that groups its models. */
@@ -169,16 +166,10 @@ export const ProviderSettingsCard = ({
   const uiT = useTranslations("ui");
   const { cardMark, groupsModels, Icon, label, runtimeLabel } =
     PROVIDER_PRESENTATION[provider];
-  const settings = useIdeStore((s) => settingsForHost(s, hostId));
-  const state = useIdeStore(
-    (s) => providersForHost(s, hostId).providerModels[provider],
-  );
-  const latestVersion = useIdeStore(
-    (s) => providersForHost(s, hostId).cliLatestVersions[provider],
-  );
-  const upgrading = useIdeStore(
-    (s) => providersForHost(s, hostId).cliUpgrades[provider] === true,
-  );
+  const settings = useIdeStore((s) => s.settings);
+  const state = useIdeStore((s) => s.providerModels[provider]);
+  const latestVersion = useIdeStore((s) => s.cliLatestVersions[provider]);
+  const upgrading = useIdeStore((s) => s.cliUpgrades[provider] === true);
   const refreshProviderModels = useIdeStore((s) => s.refreshProviderModels);
   const upgradeCli = useIdeStore((s) => s.upgradeCli);
 
@@ -215,7 +206,7 @@ export const ProviderSettingsCard = ({
             aria-label={refreshLabel}
             disabled={state.loading}
             onClick={() => {
-              void refreshProviderModels({ force: true, provider, hostId });
+              void refreshProviderModels({ force: true, provider });
             }}
             size="icon-xs"
             title={refreshLabel}
@@ -249,7 +240,7 @@ export const ProviderSettingsCard = ({
         ) : null
       }
       latestVersion={latestVersion}
-      onUpgrade={() => upgradeCli(provider, hostId)}
+      onUpgrade={() => upgradeCli(provider)}
       upgrading={upgrading}
       version={state.version}
     >

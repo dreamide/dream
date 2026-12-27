@@ -10,11 +10,11 @@ export type CatalogQuery = ProjectScope & {
 
 // A disabled composer can observe cached values without starting the CLI.
 export function useProviderCatalog<Value>(
-  { hostId, projectPath, provider, enabled }: CatalogQuery,
+  { projectPath, provider, enabled }: CatalogQuery,
   subscribe: ReturnType<typeof createProviderCatalog<Value>>["subscribe"],
   snapshot: ReturnType<typeof createProviderCatalog<Value>>["snapshot"],
 ) {
-  const scope = useMemo(() => ({ hostId, projectPath }), [hostId, projectPath]);
+  const scope = useMemo(() => ({ projectPath }), [projectPath]);
   const watch = useCallback(
     (listener: () => void) => subscribe(provider, scope, listener, enabled),
     [subscribe, provider, scope, enabled],

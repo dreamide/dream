@@ -27,6 +27,6 @@ test("after a failed load, nothing is saved", async () => {
   expect(workspaceLoaded).toBe(false);
   expect(homeCatalog).toBeNull();
 
-  savePersistedWorkspace(state, { hostIds: new Set(["local"]), rows: true });
+  savePersistedWorkspace(state, { hasBaseline: true, rows: true });
   expect(desktop.saveWorkspaceChanges).not.toHaveBeenCalled();
 });

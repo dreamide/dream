@@ -1,4 +1,3 @@
-import { LOCAL_HOST_ID } from "@/lib/host-routing";
 import type { ProjectConfig, ProjectWorktreeInfo } from "@/types/ide";
 import { chatTurnOutcomes } from "../chat-turn-outcome";
 import { createHostReach, type HostReach } from "./host-reach";
@@ -12,21 +11,17 @@ import * as workspace from "./workspace-document";
 
 /** The project actions in the store (`IdeState`). */
 export interface ProjectLifecycleActions {
-  /** Reorders the active Host's ordinary Project tabs without touching other Hosts. */
   reorderProjects: (fromIndex: number, toIndex: number) => void;
   /** Cycles across the active Host's ordinary Project tabs. */
   cycleProject: (step: 1 | -1) => void;
   /** Shows the active Host's last-used ordinary Project (or empty Code view). */
   showCodeView: () => void;
   setActiveProjectId: (id: string | null) => void;
-  /** Switches the Machine Switcher to `hostId` and restores its last project. */
-  setActiveHostId: (hostId: string) => void;
   addProject: (
     path: string,
     options?: {
       activate?: boolean;
-      /** The host the folder is on; the local host when absent. */
-      hostId?: string;
+
       /**
        * Marks the project as a Git worktree. Only fills in projects that do
        * not already carry worktree info, so details recorded at creation
@@ -36,14 +31,10 @@ export interface ProjectLifecycleActions {
     },
   ) => void;
   /**
-   * Opens the folder at `path` on a host as a project, the way a person
-   * opens one: an SSH host is connected first (ssh's prompts appear in
-   * their own dialog), so a project already there opens as itself. False
-   * when the host could not be reached; nothing is added then.
    */
   openProject: (
     path: string,
-    options?: { activate?: boolean; hostId?: string; signal?: AbortSignal },
+    options?: { activate?: boolean; signal?: AbortSignal },
   ) => Promise<boolean>;
   closeProject: (projectId: string) => void;
   /**
@@ -77,7 +68,7 @@ export const createProjectLifecycleActions = (
 ): ProjectLifecycleActions => ({
   reorderProjects: (fromIndex: number, toIndex: number) => {
     set((state) =>
-      workspace.reorderOrdinaryProjectsOnHost(
+      workspace.reorderOrdinaryProjects(
         state,
         state.settings,
         fromIndex,
@@ -127,26 +118,11 @@ export const createProjectLifecycleActions = (
       );
   },
 
-  setActiveHostId: (hostId: string) => {
-    get().cancelChatVisit?.();
-    const nextHostId = hostId || LOCAL_HOST_ID;
-    set((state) => workspace.switchHost(state, nextHostId));
-    if (nextHostId !== LOCAL_HOST_ID) {
-      const runtime = get().hosts[nextHostId];
-      if (
-        !runtime ||
-        (runtime.state !== "connected" && runtime.state !== "connecting")
-      ) {
-        void get().connectHost(nextHostId);
-      }
-    }
-  },
-
   addProject: (
     path: string,
     options?: {
       activate?: boolean;
-      hostId?: string;
+
       worktree?: ProjectWorktreeInfo;
     },
   ) => {
@@ -156,7 +132,7 @@ export const createProjectLifecycleActions = (
       terminals,
       workspace.showProject(state, state.settings, path, {
         activate: options?.activate,
-        hostId: options?.hostId,
+
         worktree: options?.worktree,
       }),
     );
@@ -165,13 +141,10 @@ export const createProjectLifecycleActions = (
   openProject: async (path, options) => {
     const trimmed = path.trim();
     if (!trimmed || options?.signal?.aborted) return false;
-    // The local host is no host at all on a project.
-    const hostId =
-      options?.hostId === LOCAL_HOST_ID ? undefined : options?.hostId;
     // The catalog may already contain this folder under a different id.
-    if (!(await hosts.reach(hostId ?? LOCAL_HOST_ID))) return false;
+    if (!(await hosts.reach())) return false;
     if (options?.signal?.aborted) return false;
-    get().addProject(trimmed, { activate: options?.activate, hostId });
+    get().addProject(trimmed, { activate: options?.activate });
     return true;
   },
 

@@ -14,13 +14,13 @@ import { fetchApiBlob, getProjectFileRawUrl } from "@/lib/api-client";
 
 export function useImagePreview({
   describeError,
-  hostId,
+
   projectPath,
   selectedFileIsImage,
   selectedFilePath,
 }: {
   describeError: (error: unknown, fallback: string) => string;
-  hostId: string;
+
   projectPath: string | null;
   selectedFileIsImage: boolean;
   selectedFilePath: string | null;
@@ -69,7 +69,7 @@ export function useImagePreview({
 
       try {
         const blob = await fetchApiBlob(
-          getProjectFileRawUrl(projectPath, selectedFilePath, hostId),
+          getProjectFileRawUrl(projectPath, selectedFilePath),
         );
         const objectUrl = URL.createObjectURL(blob);
 
@@ -97,7 +97,6 @@ export function useImagePreview({
     };
   }, [
     describeError,
-    hostId,
     panelsT,
     projectPath,
     replaceSelectedImagePreviewUrl,

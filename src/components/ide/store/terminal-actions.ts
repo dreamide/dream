@@ -1,7 +1,5 @@
-import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import { TERMINAL_CHANNEL } from "@dream/protocol/host-socket-messages.js";
 import { getDesktopApi } from "@/lib/electron";
-import { LOCAL_HOST_ID } from "@/lib/host-routing";
 import { getHostSocketClient, type HostSocketClient } from "@/lib/host-socket";
 import { type TerminalClient, terminalClient } from "@/lib/terminal-client";
 import type {
@@ -73,7 +71,7 @@ export const createTerminalSessionOwner = (
     client = terminalClient,
     observation = terminalSessions,
     isDetached = () => getDesktopApi()?.hostMode === "detached",
-    localHostSocket = () => getHostSocketClient(LOCAL_HOST_ID),
+    localHostSocket = () => getHostSocketClient(),
   }: TerminalSessionOwnerParts = {},
 ) => {
   const close = async (
@@ -159,11 +157,9 @@ export const createTerminalSessionOwner = (
   const restore = (sessionId: string) => {
     const project = get().projects.find(
       (project) =>
-        getProjectHostId(project) === LOCAL_HOST_ID &&
-        (sessionId.startsWith(
+        sessionId.startsWith(
           `${PROJECT_TERMINAL_SESSION_PREFIX}${project.id}:`,
-        ) ||
-          sessionId === getBrowserTerminalSessionId(project.id)),
+        ) || sessionId === getBrowserTerminalSessionId(project.id),
     );
     if (!project) return;
     observation.open(sessionId, project.id);

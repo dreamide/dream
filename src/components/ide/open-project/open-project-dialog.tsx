@@ -14,9 +14,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { apiClient, getApiErrorMessage } from "@/lib/api-client";
 import { getClientPlatform } from "@/lib/connections/platform";
 import { useConnectionState } from "@/lib/connections/use-connection-state";
-import { LOCAL_HOST_ID } from "@/lib/host-routing";
 import { hostReach, useIdeStore } from "../ide-store";
-import { isHostConnected } from "../store/host-reach";
 import { HOME_FOLDER_INPUT } from "./folder-path";
 import { FolderPathField } from "./folder-path-field";
 import { createOpenProjectAttempt } from "./open-project-attempt";
@@ -36,9 +34,8 @@ const OpenProjectForm = ({ onClose }: { onClose: () => void }) => {
   const desktop = platform.desktop;
   const openProject = useIdeStore((state) => state.openProject);
   const setSettingsOpen = useIdeStore((state) => state.setSettingsOpen);
-  const homeState = useConnectionState(LOCAL_HOST_ID);
+  const homeState = useConnectionState();
 
-  const hostId = LOCAL_HOST_ID;
   const [path, setPath] = useState(HOME_FOLDER_INPUT);
   const [opening, setOpening] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -46,19 +43,14 @@ const OpenProjectForm = ({ onClose }: { onClose: () => void }) => {
   dependencies.current = { desktop, openProject };
   const [attempt] = useState(() =>
     createOpenProjectAttempt({
-      connect: (id) => hostReach.reach(id),
-      resolveFolder: async (id, folder, signal) =>
-        (
-          await apiClient.hostDirectories(
-            { path: folder },
-            { hostId: id, signal },
-          )
-        ).path,
+      connect: () => hostReach.reach(),
+      resolveFolder: async (folder, signal) =>
+        (await apiClient.hostDirectories({ path: folder }, { signal })).path,
       pickFolder: () =>
         dependencies.current.desktop?.pickProjectDirectory() ??
         Promise.resolve(null),
-      openProject: (id, folder, signal) =>
-        dependencies.current.openProject(folder, { hostId: id, signal }),
+      openProject: (folder, signal) =>
+        dependencies.current.openProject(folder, { signal }),
     }),
   );
   useEffect(() => () => attempt.cancel(), [attempt]);
@@ -101,15 +93,13 @@ const OpenProjectForm = ({ onClose }: { onClose: () => void }) => {
           className="grid gap-3"
           onSubmit={(event) => {
             event.preventDefault();
-            if (path.trim()) void handleAttempt(attempt.typed(hostId, path));
+            if (path.trim()) void handleAttempt(attempt.typed(path));
           }}
         >
           <div className="grid gap-1.5">
             <Label htmlFor="open-project-path">{sshT("folderPath")}</Label>
             <FolderPathField
-              hostId={hostId}
               id="open-project-path"
-              key={hostId}
               onChange={(next) => {
                 if (next !== path) cancelAttempt();
                 setPath(next);
@@ -118,7 +108,7 @@ const OpenProjectForm = ({ onClose }: { onClose: () => void }) => {
               trailing={
                 desktop && !desktop.externalOrigin ? (
                   <Button
-                    onClick={() => void handleAttempt(attempt.browse(hostId))}
+                    onClick={() => void handleAttempt(attempt.browse())}
                     type="button"
                     variant="outline"
                   >
@@ -128,11 +118,7 @@ const OpenProjectForm = ({ onClose }: { onClose: () => void }) => {
                 ) : null
               }
               unavailable={
-                isHostConnected(
-                  { hosts: {} },
-                  hostId,
-                  homeState,
-                ) ? undefined : (
+                homeState.status === "ready" ? undefined : (
                   <Spinner className="size-4" />
                 )
               }

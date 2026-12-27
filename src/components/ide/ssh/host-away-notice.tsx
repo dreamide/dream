@@ -4,30 +4,16 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { connectionRecovery } from "@/lib/connections/runtime";
 import { useConnectionState } from "@/lib/connections/use-connection-state";
-import { LOCAL_HOST_ID } from "@/lib/host-routing";
-import type { ProjectConfig } from "@/types/ide";
 import { useIdeStore } from "../ide-store";
 import { awayHost, type HostAway } from "./host-away";
-import { useHostChoices } from "./use-host-choices";
 
 /** `project`'s host while it is away (see isHostAway), or null. */
 export const useHostAway = (
-  project: Pick<ProjectConfig, "hostId"> | null | undefined,
+  project: object | null | undefined,
 ): HostAway | null => {
-  const hostId = project ? (project.hostId ?? LOCAL_HOST_ID) : null;
-  const runtime = useIdeStore((state) =>
-    hostId ? state.hosts[hostId] : undefined,
-  );
   const homeCatalog = useIdeStore((state) => state.homeCatalog);
-  const home = useConnectionState(LOCAL_HOST_ID);
-  const label = useHostChoices().find((host) => host.id === hostId)?.label;
-  if (!hostId) return null;
-  return awayHost(
-    { hosts: runtime ? { [hostId]: runtime } : {}, homeCatalog },
-    hostId,
-    () => label ?? hostId,
-    home,
-  );
+  const home = useConnectionState();
+  return project ? awayHost({ homeCatalog }, home) : null;
 };
 
 /**
@@ -37,9 +23,7 @@ export const useHostAway = (
  */
 export const HostAwayNotice = ({ away }: { away: HostAway }) => {
   const t = useTranslations("sshHosts");
-  const connectHost = useIdeStore((state) => state.connectHost);
-  const home = useConnectionState(LOCAL_HOST_ID);
-  const local = away.hostId === LOCAL_HOST_ID;
+  const home = useConnectionState();
   const pending = away.state === "connecting" || away.state === "reconnecting";
   // Connected with the catalog still loading reads as connecting.
   const loading = away.state === "connected";
@@ -63,14 +47,13 @@ export const HostAwayNotice = ({ away }: { away: HostAway }) => {
               : t("disconnectedFrom", { host: away.label })}
           {!pending && !loading && away.error ? ` ${away.error}` : null}
         </span>
-        {pending || loading || (local && home.status !== "ready") ? null : (
+        {pending ||
+        loading ||
+        home.status === "unauthorized" ||
+        home.status === "incompatible" ? null : (
           <Button
             className="shrink-0"
-            onClick={() =>
-              local
-                ? void connectionRecovery.replace(away.hostId)
-                : void connectHost(away.hostId)
-            }
+            onClick={() => void connectionRecovery.replace()}
             size="sm"
             variant="outline"
           >

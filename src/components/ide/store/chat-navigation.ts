@@ -1,4 +1,3 @@
-import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import type { StoreApi } from "zustand";
 import { chatTurnOutcomes } from "../chat-turn-outcome";
 import type { HostReach } from "./host-reach";
@@ -49,7 +48,6 @@ export const createChatNavigation = (
         initial.setActiveChatId(before.project.id, chatId);
         return true;
       }
-      const hostId = getProjectHostId(before.project);
       if (intent !== "open" && (before.project.standalone || !before.open)) {
         const cancelled = Promise.withResolvers<false>();
         const visit = { chatId, cancel: () => cancelled.resolve(false) };
@@ -57,7 +55,6 @@ export const createChatNavigation = (
         const unsubscribe = store.subscribe((state, previous) => {
           if (
             state.activeProjectId !== previous.activeProjectId ||
-            state.activeHostId !== previous.activeHostId ||
             (state.projects !== previous.projects &&
               focusedChat(state) !== focusedChat(previous)) ||
             (state.chats !== previous.chats &&
@@ -67,10 +64,7 @@ export const createChatNavigation = (
           }
         });
         try {
-          const ready = await Promise.race([
-            hosts.reach(hostId),
-            cancelled.promise,
-          ]);
+          const ready = await Promise.race([hosts.reach(), cancelled.promise]);
           if (!ready || pending !== visit) return false;
         } finally {
           unsubscribe();
@@ -79,12 +73,7 @@ export const createChatNavigation = (
       }
       const state = store.getState();
       const target = workspace.chatDestination(state, chatId, intent);
-      if (
-        !target ||
-        target.project.id !== before.project.id ||
-        getProjectHostId(target.project) !== hostId
-      )
-        return false;
+      if (!target || target.project.id !== before.project.id) return false;
       const removal = workspace.revealChat(
         state,
         state.settings,

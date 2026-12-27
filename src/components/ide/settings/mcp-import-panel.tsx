@@ -34,7 +34,7 @@ const describeCandidate = (candidate: McpImportCandidate) =>
 export const McpImportDialog = ({
   saveError,
   saving,
-  hostId,
+
   existingNames,
   onCancel,
   onImport,
@@ -42,7 +42,7 @@ export const McpImportDialog = ({
 }: {
   saveError: string | null;
   saving: boolean;
-  hostId: string;
+
   existingNames: string[];
   onCancel: () => void;
   onImport: (servers: McpServerInput[]) => void;
@@ -64,10 +64,7 @@ export const McpImportDialog = ({
     setLoading(true);
     setError(null);
     void apiClient
-      .mcpImportCandidates(
-        { projectPath: projectPath ?? undefined },
-        { hostId },
-      )
+      .mcpImportCandidates({ projectPath: projectPath ?? undefined }, {})
       .then((payload) => {
         if (cancelled) {
           return;
@@ -94,7 +91,7 @@ export const McpImportDialog = ({
     return () => {
       cancelled = true;
     };
-  }, [hostId, projectPath, settingsT]);
+  }, [projectPath, settingsT]);
 
   const allSelected =
     candidates.length > 0 && selected.size === candidates.length;

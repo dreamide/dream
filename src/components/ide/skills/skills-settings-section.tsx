@@ -8,7 +8,7 @@ import { SearchInput } from "@/components/ui/search-input";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { LOCAL_HOST_ID } from "@/lib/host-routing";
+import { getDesktopApi } from "@/lib/electron";
 import { cn } from "@/lib/utils";
 import type { AiProvider, ProviderSkill } from "@/types/ide";
 import { useProviderSkills } from "../chat/use-provider-skills";
@@ -107,11 +107,9 @@ const SkillRow = ({
 };
 
 const SkillPreview = ({
-  hostId,
   provider,
   selectedPath,
 }: {
-  hostId: string;
   provider: AiProvider;
   selectedPath: string;
 }) => {
@@ -124,13 +122,10 @@ const SkillPreview = ({
   useEffect(() => {
     let cancelled = false;
     setPreview(null);
-    readSkillFileRequest(
-      {
-        path: selectedPath,
-        provider,
-      },
-      hostId,
-    )
+    readSkillFileRequest({
+      path: selectedPath,
+      provider,
+    })
       .then((contents) => {
         if (!cancelled) {
           setPreview({ contents, error: null });
@@ -147,7 +142,7 @@ const SkillPreview = ({
     return () => {
       cancelled = true;
     };
-  }, [hostId, provider, selectedPath, t]);
+  }, [provider, selectedPath, t]);
 
   return (
     <div className="space-y-2 border-t border-surface-200 pt-4 dark:border-surface-800">
@@ -170,13 +165,7 @@ const SkillPreview = ({
   );
 };
 
-const SkillHeader = ({
-  hostId,
-  skill,
-}: {
-  hostId: string;
-  skill: ProviderSkill;
-}) => {
+const SkillHeader = ({ skill }: { skill: ProviderSkill }) => {
   const t = useTranslations("skills");
   const openLocalPath = useOpenLocalPath();
   const openFolder = () => {
@@ -216,7 +205,7 @@ const SkillHeader = ({
           <Badge variant="outline">{t("disabled")}</Badge>
         ) : null}
       </div>
-      {hostId === LOCAL_HOST_ID && skill.directory ? (
+      {!getDesktopApi()?.externalOrigin && skill.directory ? (
         <Button onClick={openFolder} size="sm" type="button" variant="outline">
           <FolderOpen className="size-4" />
           {t("openFolder")}
@@ -255,11 +244,9 @@ const SkillMetadata = ({ skill }: { skill: ProviderSkill }) => {
 };
 
 const SkillDetails = ({
-  hostId,
   provider,
   selectedSkill,
 }: {
-  hostId: string;
   provider: AiProvider;
   selectedSkill: ProviderSkill;
 }) => {
@@ -275,7 +262,7 @@ const SkillDetails = ({
 
   return (
     <>
-      <SkillHeader hostId={hostId} skill={selectedSkill} />
+      <SkillHeader skill={selectedSkill} />
 
       <div
         className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-5 py-4"
@@ -293,8 +280,7 @@ const SkillDetails = ({
         <SkillMetadata skill={selectedSkill} />
         {selectedSkill.path ? (
           <SkillPreview
-            key={JSON.stringify([hostId, provider, selectedSkill.path])}
-            hostId={hostId}
+            key={JSON.stringify([provider, selectedSkill.path])}
             provider={provider}
             selectedPath={selectedSkill.path}
           />
@@ -311,7 +297,7 @@ const SkillDetails = ({
  * disk (or in the provider's own config), so this page lists and scaffolds
  * them rather than storing them.
  */
-export const SkillsSettingsSection = ({ hostId }: { hostId: string }) => {
+export const SkillsSettingsSection = () => {
   const t = useTranslations("skills");
   const [provider, setProvider] = useState<AiProvider>("anthropic");
   const [pendingToggle, setPendingToggle] = useState<string | null>(null);
@@ -322,7 +308,7 @@ export const SkillsSettingsSection = ({ hostId }: { hostId: string }) => {
   const listScrollRef = useRef<HTMLDivElement>(null);
   const { skills, errors, isLoading, refresh } = useProviderSkills({
     provider,
-    hostId,
+
     projectPath: "",
     enabled: true,
   });
@@ -372,15 +358,12 @@ export const SkillsSettingsSection = ({ hostId }: { hostId: string }) => {
     setPendingToggle(key);
     setActionError(null);
     try {
-      await setSkillEnabledRequest(
-        {
-          enabled,
-          name: skill.name,
-          path: skill.path || undefined,
-          provider,
-        },
-        hostId,
-      );
+      await setSkillEnabledRequest({
+        enabled,
+        name: skill.name,
+        path: skill.path || undefined,
+        provider,
+      });
     } catch (error) {
       setActionError(
         error instanceof Error ? error.message : t("updateFailed"),
@@ -448,7 +431,7 @@ export const SkillsSettingsSection = ({ hostId }: { hostId: string }) => {
 
       {provider === "anthropic" ? (
         <div className="shrink-0">
-          <ClaudeSkillLinksPanel hostId={hostId} />
+          <ClaudeSkillLinksPanel />
         </div>
       ) : null}
 
@@ -528,11 +511,7 @@ export const SkillsSettingsSection = ({ hostId }: { hostId: string }) => {
 
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
             {selectedSkill ? (
-              <SkillDetails
-                hostId={hostId}
-                provider={provider}
-                selectedSkill={selectedSkill}
-              />
+              <SkillDetails provider={provider} selectedSkill={selectedSkill} />
             ) : (
               <div className="flex flex-1 items-center justify-center p-6 text-center">
                 <p className="text-muted-foreground text-sm">
@@ -547,7 +526,6 @@ export const SkillsSettingsSection = ({ hostId }: { hostId: string }) => {
       {showCreateDialog ? (
         <CreateSkillDialog
           onClose={() => setShowCreateDialog(false)}
-          hostId={hostId}
           projectPath={null}
         />
       ) : null}

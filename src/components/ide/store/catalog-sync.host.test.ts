@@ -88,7 +88,6 @@ test("a project opened on a host reaches that host's catalog", async () => {
 
   const project: ProjectConfig = {
     ...createProjectConfig("/root/devops", DEFAULT_SETTINGS),
-    hostId: "dev",
   };
   const draft = createChatConfig(project, { title: "New chat" });
   const live = {

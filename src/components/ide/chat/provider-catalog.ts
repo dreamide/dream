@@ -15,18 +15,15 @@ type CatalogObserver = {
 const MAX_CATALOG_ENTRIES = 64;
 const invalidateCatalogs = new Set<(prefix: string) => void>();
 
-const catalogPrefix = (hostId: string, provider?: AiProvider) =>
-  provider ? `${hostId}\0${provider}\0` : `${hostId}\0`;
+const catalogPrefix = (provider?: AiProvider) =>
+  provider ? `${provider}\0` : "";
 
 const catalogKey = (provider: AiProvider, scope: ProjectScope) =>
-  catalogPrefix(scope.hostId, provider) + scope.projectPath.trim();
+  catalogPrefix(provider) + scope.projectPath.trim();
 
 /** Both Composer catalogs depend on skills on the Host that was edited. */
-export const invalidateProviderCatalogs = (
-  hostId: string,
-  provider?: AiProvider,
-) => {
-  const prefix = catalogPrefix(hostId, provider);
+export const invalidateProviderCatalogs = (provider?: AiProvider) => {
+  const prefix = catalogPrefix(provider);
   for (const invalidate of invalidateCatalogs) invalidate(prefix);
 };
 

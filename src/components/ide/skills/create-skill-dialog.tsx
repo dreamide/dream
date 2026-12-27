@@ -31,7 +31,7 @@ export interface CreateSkillDialogProps {
   };
   onClose: () => void;
   /** The Host the skill is written on: the project's, or the home Host. */
-  hostId: string;
+
   /** The project for project-scoped targets; user targets work without one. */
   projectPath: string | null;
 }
@@ -41,7 +41,6 @@ export interface CreateSkillDialogProps {
  * initialises from `initialValue` without effects.
  */
 export const CreateSkillDialog = ({
-  hostId,
   initialValue,
   onClose,
   projectPath,
@@ -86,17 +85,14 @@ export const CreateSkillDialog = ({
     setIsSubmitting(true);
     setError(null);
     try {
-      await createSkillRequest(
-        {
-          body,
-          description: description.trim(),
-          name: normalizedName,
-          projectPath: projectPath ?? undefined,
-          targets,
-          userInvocationOnly,
-        },
-        hostId,
-      );
+      await createSkillRequest({
+        body,
+        description: description.trim(),
+        name: normalizedName,
+        projectPath: projectPath ?? undefined,
+        targets,
+        userInvocationOnly,
+      });
       onClose();
     } catch (submitError) {
       setError(

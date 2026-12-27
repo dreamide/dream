@@ -61,11 +61,11 @@ const isImageFile = (filePath: string) => {
 
 const DeletedImagePreview = ({
   filePath,
-  hostId,
+
   projectPath,
 }: {
   filePath: string;
-  hostId: string;
+
   projectPath: string;
 }) => {
   const panelsT = useTranslations("panels");
@@ -83,7 +83,7 @@ const DeletedImagePreview = ({
 
       try {
         const blob = await fetchApiBlob(
-          getProjectGitFileAtHeadRawUrl(projectPath, filePath, hostId),
+          getProjectGitFileAtHeadRawUrl(projectPath, filePath),
         );
         objectUrl = URL.createObjectURL(blob);
         if (cancelled) {
@@ -113,7 +113,7 @@ const DeletedImagePreview = ({
         URL.revokeObjectURL(objectUrl);
       }
     };
-  }, [filePath, hostId, panelsT, projectPath, uiT]);
+  }, [filePath, panelsT, projectPath, uiT]);
 
   if (error) {
     return (
@@ -148,7 +148,7 @@ const ExpandedDiffBody = ({
   diffError,
   diffLoading,
   forceRenderDiff,
-  hostId,
+
   mode,
   onForceRenderDiff,
   projectId,
@@ -160,7 +160,7 @@ const ExpandedDiffBody = ({
   diffError: string | null;
   diffLoading: boolean;
   forceRenderDiff: boolean;
-  hostId: string;
+
   mode: DiffViewMode;
   onForceRenderDiff: () => void;
   projectId: string;
@@ -213,7 +213,6 @@ const ExpandedDiffBody = ({
         {showDeletedImage ? (
           <DeletedImagePreview
             filePath={change.path}
-            hostId={hostId}
             projectPath={projectPath}
           />
         ) : (
@@ -273,7 +272,7 @@ export const ChangesRow = ({
   diffLoading,
   expanded,
   forceRenderDiff,
-  hostId,
+
   mode,
   onForceRenderDiff,
   onRevert,
@@ -289,8 +288,7 @@ export const ChangesRow = ({
   diffLoading: boolean;
   expanded: boolean;
   forceRenderDiff: boolean;
-  /** The project's Host (`getProjectHostId`). */
-  hostId: string;
+
   mode: DiffViewMode;
   onForceRenderDiff: () => void;
   onRevert: () => void;
@@ -342,7 +340,6 @@ export const ChangesRow = ({
           diffError={diffError}
           diffLoading={diffLoading}
           forceRenderDiff={forceRenderDiff}
-          hostId={hostId}
           mode={mode}
           onForceRenderDiff={onForceRenderDiff}
           projectId={projectId}

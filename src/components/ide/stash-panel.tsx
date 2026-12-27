@@ -1,4 +1,3 @@
-import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import type { ChatStatus } from "ai";
 import { Inbox } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -12,7 +11,6 @@ import {
 } from "react";
 import { toast } from "sonner";
 import type { PromptInputMessage } from "@/components/ai-elements/prompt-input";
-import { settingsForHost } from "@/components/ide/store/host-preferences";
 import { Switch } from "@/components/ui/switch";
 import { getDefaultModelSelection } from "@/lib/ide-defaults";
 import { DEFAULT_SPARKLES_PALETTE } from "@/lib/sparkles-palettes";
@@ -74,14 +72,13 @@ const StashComposer = (props: ChatComposerProps) => {
 
   const {
     draft,
-    hostId,
+
     projectPath,
     modelSelection: { selectedProvider },
   } = props;
   const matches = (other: ChatComposerProps | null) =>
     other?.isActive &&
     other.draft === draft &&
-    other.hostId === hostId &&
     other.projectPath === projectPath &&
     other.modelSelection.selectedProvider === selectedProvider;
   const submit = async (prompt: PromptInputMessage) => {
@@ -91,7 +88,6 @@ const StashComposer = (props: ChatComposerProps) => {
       pending.current === props && matches(current.current);
     try {
       const sent = await serializeForProvider(draft, selectedProvider, {
-        hostId,
         projectPath,
       }).catch((error) => {
         if (!stillCurrent()) return null;
@@ -113,7 +109,7 @@ const StashComposer = (props: ChatComposerProps) => {
 
 const StashItemComposer = ({
   allModelOptions,
-  hostId,
+
   isActive,
   item,
   onDelete,
@@ -123,8 +119,7 @@ const StashItemComposer = ({
   projectPath,
 }: {
   allModelOptions: ChatPanelModelOption[];
-  /** The project's Host (`getProjectHostId`). */
-  hostId: string;
+
   isActive: boolean;
   item: StashItem;
   onDelete: () => void;
@@ -185,7 +180,6 @@ const StashItemComposer = ({
           {browserT("feedbackNewChat")}
         </label>
       }
-      hostId={hostId}
       isActive={isActive && canSubmit}
       isProcessing={false}
       modelId=""
@@ -240,9 +234,7 @@ const StashDraftComposer = ({
   onSubmit: (item: Omit<StashItem, "createdAt" | "id" | "updatedAt">) => void;
   project: ProjectConfig;
 }) => {
-  const settings = useIdeStore((s) =>
-    settingsForHost(s, getProjectHostId(project)),
-  );
+  const settings = useIdeStore((s) => s.settings);
   const defaultSelection =
     project.useProjectModel && project.model
       ? project
@@ -308,7 +300,6 @@ const StashDraftComposer = ({
       contextWindow={0}
       contextUsedTokens={0}
       hideUsageAndContext
-      hostId={getProjectHostId(project)}
       isActive={isActive}
       isProcessing={false}
       modelId=""
@@ -348,10 +339,7 @@ const StashPanelImpl = ({
   const commonT = useTranslations("common");
   const stashT = useTranslations("stash");
   const away = useHostAway(project);
-  const allModelOptions = useChatModelOptions(
-    getProjectHostId(project),
-    active && !away,
-  );
+  const allModelOptions = useChatModelOptions(active && !away);
   const stashItems = useIdeStore(
     (state) =>
       state.projects.find((entry) => entry.id === project.id)?.ui.stashItems ??
@@ -401,7 +389,6 @@ const StashPanelImpl = ({
                 onUpdate={(updater) =>
                   updateStashItem(project.id, item.id, updater)
                 }
-                hostId={getProjectHostId(project)}
                 projectId={project.id}
                 projectPath={project.path}
               />

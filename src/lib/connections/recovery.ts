@@ -1,5 +1,4 @@
 /** Connection recovery owns lifecycle policy; sockets and catalogs own their state. */
-import { LOCAL_HOST_ID } from "../host-routing";
 import type {
   ConnectionSupervisor,
   LifecycleSignals,
@@ -15,119 +14,85 @@ interface RecoverySocket {
 
 export interface RecoveryWorkspace {
   /** Eligible hosts, empty until the workspace is hydrated. */
-  hosts(): string[];
-  isLoaded(hostId: string): boolean;
+  hydrated(): boolean;
+  isLoaded(): boolean;
   /** Whether an explicit connect flow is currently loading this host. */
-  isConnecting?: (hostId: string) => boolean;
+  isConnecting?: () => boolean;
   catalogs: {
-    suspend(hostId: string): void;
-    resume(hostId: string): void;
-    refresh(hostId: string): Promise<void>;
+    suspend(): void;
+    resume(): void;
+    refresh(): Promise<void>;
   };
-  reattach(hostId: string): void;
+  reattach(): void;
 }
 
-export const createConnectionRecovery = (
-  supervisor: ConnectionSupervisor,
-  transportAvailable: (hostId: string) => boolean = () => true,
-) => {
-  const availability = new Map<string, boolean>();
-  const sockets = new Map<string, RecoverySocket>();
-  const attempts = new Map<string, symbol>();
-  const staleCatalogs = new Set<string>();
+export const createConnectionRecovery = (supervisor: ConnectionSupervisor) => {
+  let socket: RecoverySocket | undefined;
+  let attempt: symbol | undefined;
+  let stale = false;
   let workspace: RecoveryWorkspace | null = null;
-  let probeHome: (() => Promise<unknown>) | undefined;
   let stopLifecycle: (() => void) | undefined;
 
-  const canConnect = (hostId: string) => {
-    const { status } = supervisor.get(hostId);
-    return (
-      transportAvailable(hostId) &&
-      status !== "unauthorized" &&
-      status !== "incompatible"
-    );
+  const canConnect = () => {
+    const { status } = supervisor.get();
+    return status !== "unauthorized" && status !== "incompatible";
   };
-  const suspend = (hostId: string) => {
-    staleCatalogs.add(hostId);
-    attempts.delete(hostId);
-    sockets.get(hostId)?.suspend();
-    workspace?.catalogs.suspend(hostId);
+  const suspend = () => {
+    stale = true;
+    attempt = undefined;
+    socket?.suspend();
+    workspace?.catalogs.suspend();
   };
 
-  const recover = async (hostId: string, replace: boolean, probe = false) => {
-    if (!canConnect(hostId)) return;
+  const recover = async (replace: boolean) => {
+    if (!canConnect()) return;
     const target = workspace;
-    if (replace) suspend(hostId);
-    const token = Symbol(hostId);
-    attempts.set(hostId, token);
-    const current = () => attempts.get(hostId) === token && canConnect(hostId);
+    if (replace) suspend();
+    const token = Symbol();
+    attempt = token;
+    const current = () => attempt === token && canConnect();
     try {
-      if (probe && hostId === LOCAL_HOST_ID) await probeHome?.();
       if (!current()) return;
-      sockets.get(hostId)?.connect();
-      if (target && target === workspace && target.hosts().includes(hostId)) {
-        target.catalogs.resume(hostId);
-        await target.catalogs.refresh(hostId);
-        if (
-          current() &&
-          target === workspace &&
-          target.hosts().includes(hostId)
-        ) {
-          staleCatalogs.delete(hostId);
-          target.reattach(hostId);
+      socket?.connect();
+      if (target && target === workspace && target.hydrated()) {
+        target.catalogs.resume();
+        await target.catalogs.refresh();
+        if (current() && target === workspace && target.hydrated()) {
+          stale = false;
+          target.reattach();
         }
       }
     } catch {
       // Request outcomes and catalog readiness retain the visible error.
     } finally {
-      if (attempts.get(hostId) === token) attempts.delete(hostId);
+      if (attempt === token) attempt = undefined;
     }
-  };
-
-  const observedHosts = () => {
-    const hosts = new Set([
-      ...sockets.keys(),
-      ...attempts.keys(),
-      ...(workspace?.hosts() ?? []),
-    ]);
-    if (probeHome) hosts.add(LOCAL_HOST_ID);
-    return hosts;
   };
 
   const resume = async ({ hiddenMs, reason }: ResumeEvent) => {
-    const replace = reason === "online" || hiddenMs >= STALE_AFTER_HIDDEN_MS;
-    const hosts = observedHosts();
-    if (!replace) {
-      for (const hostId of hosts)
-        if (canConnect(hostId)) sockets.get(hostId)?.connect();
-      return;
-    }
-    await Promise.all([...hosts].map((hostId) => recover(hostId, true, true)));
+    if (reason === "online" || hiddenMs >= STALE_AFTER_HIDDEN_MS)
+      await recover(true);
+    else if (canConnect()) socket?.connect();
   };
-
   const stopResume = supervisor.onResume((event) => {
     void resume(event);
   });
-  const stopState = supervisor.subscribe((hostId, state) => {
-    if (!canConnect(hostId)) {
-      suspend(hostId);
+  const stopState = supervisor.subscribe((state) => {
+    if (!canConnect()) {
+      suspend();
     } else if (state.status === "reconnecting" || state.status === "offline") {
-      staleCatalogs.add(hostId);
-      // Keep the socket retrying. Home has no main-process route change
-      // event to invalidate an old catalog read before the next ready.
-      if (hostId === LOCAL_HOST_ID) {
-        attempts.delete(hostId);
-        workspace?.catalogs.suspend(hostId);
-        sockets.get(hostId)?.connect();
-      }
-    } else if (state.status === "ready" && !attempts.has(hostId)) {
-      sockets.get(hostId)?.connect();
+      stale = true;
+      attempt = undefined;
+      workspace?.catalogs.suspend();
+      socket?.connect();
+    } else if (state.status === "ready" && !attempt) {
+      socket?.connect();
       if (
-        !workspace?.isConnecting?.(hostId) &&
-        workspace?.hosts().includes(hostId) &&
-        (staleCatalogs.has(hostId) || !workspace.isLoaded(hostId))
+        !workspace?.isConnecting?.() &&
+        workspace?.hydrated() &&
+        (stale || !workspace.isLoaded())
       )
-        void recover(hostId, false);
+        void recover(false);
     }
   });
 
@@ -135,56 +100,32 @@ export const createConnectionRecovery = (
     canConnect,
     /** Whether a workspace is bound to handle automatic catalog recovery. */
     hasWorkspace: () => workspace !== null,
-    /** Records that `hostId`'s catalog was just loaded outside recovery. */
-    markFresh: (hostId: string) => {
-      staleCatalogs.delete(hostId);
+    /** Records that the Host's catalog was just loaded outside recovery. */
+    markFresh: () => {
+      stale = false;
     },
     /** A verified replacement route invalidates observers of the old route. */
-    replace: (hostId: string) => recover(hostId, true),
+    replace: () => recover(true),
     resume,
-    start(options: {
-      lifecycle: LifecycleSignals;
-      probeHome?: () => Promise<unknown>;
-      watchTransport?: (listener: () => void) => () => void;
-    }) {
+    start({ lifecycle }: { lifecycle: LifecycleSignals }) {
       stopLifecycle?.();
-      probeHome = options.probeHome;
-      const stopPage = supervisor.follow(options.lifecycle);
-      availability.clear();
-      for (const hostId of observedHosts())
-        availability.set(hostId, transportAvailable(hostId));
-      const stopTransport = options.watchTransport?.(() => {
-        for (const hostId of observedHosts()) {
-          const available = transportAvailable(hostId);
-          if (availability.get(hostId) === available) continue;
-          availability.set(hostId, available);
-          if (available) void recover(hostId, false, true);
-          else suspend(hostId);
-        }
-      });
-      stopLifecycle = () => {
-        stopPage();
-        stopTransport?.();
-      };
-      if (probeHome) void recover(LOCAL_HOST_ID, false, true);
+      stopLifecycle = supervisor.follow(lifecycle);
     },
-    registerSocket(hostId: string, socket: RecoverySocket) {
-      sockets.set(hostId, socket);
-      availability.set(hostId, transportAvailable(hostId));
+    registerSocket(next: RecoverySocket) {
+      socket = next;
       return () => {
-        if (sockets.get(hostId) !== socket) return;
-        suspend(hostId);
-        sockets.delete(hostId);
-        availability.delete(hostId);
-        staleCatalogs.delete(hostId);
+        if (socket === next) {
+          suspend();
+          socket = undefined;
+        }
       };
     },
     bindWorkspace(next: RecoveryWorkspace) {
       workspace = next;
       return () => {
         if (workspace !== next) return;
-        for (const hostId of attempts.keys()) next.catalogs.suspend(hostId);
-        attempts.clear();
+        if (attempt) next.catalogs.suspend();
+        attempt = undefined;
         workspace = null;
       };
     },
@@ -192,12 +133,8 @@ export const createConnectionRecovery = (
       stopLifecycle?.();
       stopResume();
       stopState();
-      for (const hostId of new Set([...sockets.keys(), ...attempts.keys()]))
-        suspend(hostId);
-      sockets.clear();
-      availability.clear();
-      staleCatalogs.clear();
-      probeHome = undefined;
+      suspend();
+      socket = undefined;
       workspace = null;
     },
   };

@@ -1,4 +1,3 @@
-import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import { Check, FolderTree, GitBranch, Plus, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
@@ -31,7 +30,6 @@ import { useProjectGitStatus } from "@/hooks/use-project-git-status";
 import { cn } from "@/lib/utils";
 import { branchDeleteBlockedKey } from "./git-actions/branch-delete-summary";
 import { DeleteBranchDialog } from "./git-actions/delete-branch-dialog";
-import { useIdeStore } from "./ide-store";
 import { PendingSubmitFooter } from "./pending-submit-footer";
 
 const normalizeBranchName = (value: string) => value.trim();
@@ -57,9 +55,6 @@ const BranchSwitcherImpl = ({
   projectPath,
 }: BranchSwitcherProps) => {
   const branchT = useTranslations("branches");
-  const projectHostId = useIdeStore((s) =>
-    getProjectHostId(s.projects.find((project) => project.id === projectId)),
-  );
   // The button shows the branch from the status every footer shares; the
   // branch list is read only when the menu opens.
   const {
@@ -68,7 +63,6 @@ const BranchSwitcherImpl = ({
     loading: statusLoading,
   } = useProjectGitStatus(projectPath, {
     detail: "summary",
-    hostId: projectHostId,
   });
   const {
     branches,
@@ -82,7 +76,7 @@ const BranchSwitcherImpl = ({
     switching,
   } = useProjectGitBranches(projectPath, {
     active: false,
-    hostId: projectHostId,
+
     projectId,
   });
   const currentBranch = statusBranch ?? listedBranch;
@@ -377,7 +371,6 @@ const BranchSwitcherImpl = ({
       {pendingDeleteBranch ? (
         <DeleteBranchDialog
           branchName={pendingDeleteBranch}
-          hostId={projectHostId}
           onClose={() => setPendingDeleteBranch(null)}
           onDelete={deleteBranch}
           projectId={projectId}

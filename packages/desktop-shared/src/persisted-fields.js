@@ -10,7 +10,6 @@ import {
   normalizeProvider,
   normalizeReasoningEffort,
 } from "@dream/protocol/model-selection.js";
-import { normalizeHostConnections } from "./host-connections.js";
 import { normalizeLocalePreference } from "./locales.js";
 
 /** @typedef {import("../../../src/types/ide").AppSettings} AppSettings */
@@ -222,7 +221,6 @@ export const PLAIN_PERSISTED_FIELDS =
   /** @satisfies {{ [K in keyof PersistedIdeState]?: (value: unknown) => PersistedIdeState[K] }} */ ({
     appView: (value) => normalizeAppView(value) ?? DEFAULT_APP_VIEW,
     chatSort: normalizeChatSort,
-    hostConnections: normalizeHostConnections,
   });
 
 /** @typedef {keyof typeof PLAIN_PERSISTED_FIELDS} PlainPersistedField */

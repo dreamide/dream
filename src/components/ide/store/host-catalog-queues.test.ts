@@ -27,11 +27,9 @@ afterEach(() => {
 const setup = async (transport: ApiTransport) => {
   const first = {
     ...createProjectConfig("/first", DEFAULT_SETTINGS),
-    hostId: "first",
   };
   const second = {
     ...createProjectConfig("/second", DEFAULT_SETTINGS),
-    hostId: "second",
   };
   const chat = createChatConfig(first, {});
   const other = createChatConfig(second, {});
@@ -52,17 +50,12 @@ const setup = async (transport: ApiTransport) => {
     { persist: () => {} },
   );
   const clients = vi.spyOn(catalogEvents, "getCatalogEventsClient");
-  const watch = async (hostId: string) => {
+  const watch = async () => {
     const fake = createFakeHostSocket();
     clients.mockReturnValueOnce(
       catalogEvents.createCatalogEventsClient({ socket: fake.socket }),
     );
-    const disconnect = watchHostCatalog(
-      hostId,
-      useIdeStore,
-      catalog,
-      chatQueues,
-    );
+    const disconnect = watchHostCatalog(useIdeStore, catalog, chatQueues);
     await fake.flush();
     const socket = fake.transports[0];
     socket.open();
@@ -79,13 +72,9 @@ const setup = async (transport: ApiTransport) => {
     reset();
     return { disconnect, reset, event };
   };
-  const firstHost = await watch("first");
-  const secondHost = await watch("second");
-  stop = () => {
-    firstHost.disconnect();
-    secondHost.disconnect();
-  };
-  return { chat, other, retry, firstHost, secondHost };
+  const firstHost = await watch();
+  stop = firstHost.disconnect;
+  return { chat, other, retry, firstHost };
 };
 
 test.each([
@@ -98,7 +87,7 @@ test.each([
   const read = chatQueues.refresh(chat.id);
   expect(transport.mock.calls[0][0]).toMatchObject({
     name: "chatQueue",
-    hostId: "first",
+
     body: { chatId: chat.id },
   });
   firstHost.event(1, {
@@ -120,7 +109,7 @@ test.each([
   expect(transport).toHaveBeenCalledTimes(1);
 });
 
-test("a Host reset refreshes its pending and failed reads while another Host keeps its queue", async () => {
+test("a Host reset refreshes its pending and failed reads and paused queues", async () => {
   const pending = Promise.withResolvers<ChatQueueResponse>();
   const resumed = { paused: false, runs: [] };
   const paused = { paused: true, runs: [] };
@@ -130,34 +119,18 @@ test("a Host reset refreshes its pending and failed reads while another Host kee
     .mockRejectedValueOnce(new Error("Retry"))
     .mockResolvedValueOnce(paused)
     .mockResolvedValue(resumed);
-  const { chat, retry, other, firstHost, secondHost } = await setup(transport);
+  const { chat, retry, other, firstHost } = await setup(transport);
   const read = chatQueues.refresh(chat.id);
   await chatQueues.refresh(retry.id);
   await chatQueues.refresh(other.id);
   expect(chatQueues.views.getState().get(retry.id)?.error).toBe("Retry");
   transport.mockClear();
-  firstHost.event(1, { kind: "queue", chatId: other.id, origin: "host" });
   firstHost.reset();
-  expect(
-    transport.mock.calls.map(([request]) => [request.hostId, request.body]),
-  ).toEqual([
-    ["first", { chatId: chat.id }],
-    ["first", { chatId: retry.id }],
-  ]);
+  expect(transport.mock.calls.map(([request]) => request.body)).toEqual(
+    [chat, retry, other].map((row) => ({ chatId: row.id })),
+  );
   pending.resolve(paused);
   await read;
-  for (const row of [chat, retry]) {
+  for (const row of [chat, retry, other])
     expect(chatQueues.views.getState().get(row.id)).toEqual({ queue: resumed });
-  }
-  expect(chatQueues.views.getState().get(other.id)).toEqual({ queue: paused });
-  transport.mockClear();
-  secondHost.reset();
-  expect(
-    transport.mock.calls.map(([request]) => [request.hostId, request.body]),
-  ).toEqual([["second", { chatId: other.id }]]);
-  await vi.waitFor(() =>
-    expect(chatQueues.views.getState().get(other.id)).toEqual({
-      queue: resumed,
-    }),
-  );
 });

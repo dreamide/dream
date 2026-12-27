@@ -2,10 +2,8 @@ const { ipcRenderer } = require("electron");
 window.addEventListener("DOMContentLoaded", () => {
   document.querySelector("form").onsubmit = (event) => {
     event.preventDefault();
-    ipcRenderer.send(
-      "setup:submit",
-      document.querySelector("input").value.trim(),
-    );
+    const value = document.querySelector("input").value.trim();
+    if (value) ipcRenderer.send("setup:submit", value);
   };
   document.querySelector('button[type="button"]').onclick = () =>
     window.close();

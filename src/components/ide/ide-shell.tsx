@@ -17,7 +17,6 @@ import { getDesktopApi, hasDesktopApi, reloadApp } from "@/lib/electron";
 import { terminalClient } from "@/lib/terminal-client";
 import { useUiStore } from "@/lib/ui-store";
 import { cn } from "@/lib/utils";
-import { ConnectionBanner } from "../remote/connection-banner";
 import { startActivityNotifications } from "./activity-notifications";
 import { AppScreenshotToast } from "./app-screenshot-toast";
 import { ChatRuntimeHost } from "./chat/chat-runtime-host";
@@ -96,7 +95,6 @@ export const IdeShell = () => {
   const projects = useIdeStore((s) => s.projects);
   const closedProjects = useIdeStore((s) => s.closedProjects);
   const activeProjectId = useIdeStore((s) => s.activeProjectId);
-  const activeHostId = useIdeStore((s) => s.activeHostId);
   const deferredActiveProjectId = useDeferredValue(activeProjectId);
   const agentBrowserProjectIds = useIdeStore(
     useShallow((s) =>
@@ -179,11 +177,7 @@ export const IdeShell = () => {
   // Drive selection from `activeProjectId` so clicks highlight immediately on
   // frame 1, while keeping visibility aligned with the rendered surface so
   // switching views never flashes an empty gutter.
-  const chatsProject = shownStandaloneChatProject(
-    projects,
-    activeProjectId,
-    activeHostId,
-  );
+  const chatsProject = shownStandaloneChatProject(projects, activeProjectId);
   const renderedProject =
     mountedProjects.find((project) => project.id === renderedActiveProjectId) ??
     null;
@@ -462,7 +456,7 @@ export const IdeShell = () => {
       </Dialog>
 
       <PersistenceBlockedBanner />
-      <ConnectionBanner />
+
       <AppScreenshotToast />
       {stateHydrated ? <ChatSearchDialog /> : null}
       {stateHydrated ? <OpenProjectDialog /> : null}

@@ -1,4 +1,3 @@
-import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import { useTranslations } from "next-intl";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { Spinner } from "@/components/ui/spinner";
@@ -103,13 +102,7 @@ export const GitPanel = ({
       return <GitChanges active={tabActive} projectId={projectId} />;
     }
     if (value === "log") {
-      return (
-        <GitLog
-          active={tabActive}
-          hostId={getProjectHostId(project)}
-          projectPath={project.path}
-        />
-      );
+      return <GitLog active={tabActive} projectPath={project.path} />;
     }
     return (
       <Suspense fallback={<TabLoadingFallback />}>

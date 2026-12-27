@@ -1,4 +1,3 @@
-import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import {
   ArrowRight,
   Folder,
@@ -12,7 +11,6 @@ import {
 import { useTranslations } from "next-intl";
 import { useCallback, useMemo, useState } from "react";
 import dreamSvg from "@/assets/dream.svg";
-import { settingsForHost } from "@/components/ide/store/host-preferences";
 import { Button } from "@/components/ui/button";
 import {
   Empty,
@@ -30,7 +28,7 @@ import { ProjectTabIcon } from "./header/project-tab-icon";
 import { useIdeStore } from "./ide-store";
 import { ALL_PROVIDERS } from "./ide-types";
 import { showOpenProjectDialog } from "./open-project/open-project-dialog-state";
-import { isOrdinaryProject, isProjectOnHost } from "./project-kind";
+import { isOrdinaryProject } from "./project-kind";
 import { PROVIDER_PRESENTATION, ProviderIcon } from "./provider-presentation";
 
 const RECENT_PROJECT_LIMIT = 50;
@@ -114,9 +112,8 @@ export const EmptyProjectWorkspace = () => {
   const panelsT = useTranslations("panels");
   const timeT = useTranslations("time");
   const closedProjects = useIdeStore((s) => s.closedProjects);
-  const activeHostId = useIdeStore((s) => s.activeHostId);
   const chats = useIdeStore((s) => s.chats);
-  const settings = useIdeStore((s) => settingsForHost(s, activeHostId));
+  const settings = useIdeStore((s) => s.settings);
   const openProject = useIdeStore((s) => s.openProject);
 
   const setSettingsOpen = useIdeStore((s) => s.setSettingsOpen);
@@ -158,11 +155,7 @@ export const EmptyProjectWorkspace = () => {
     () =>
       closedProjects
         // Standalone chats are listed under Chats, not as projects.
-        .filter(
-          (project) =>
-            isOrdinaryProject(project) &&
-            isProjectOnHost(project, activeHostId),
-        )
+        .filter((project) => isOrdinaryProject(project))
         .map((project, index) => ({
           index,
           lastUsedAt:
@@ -178,7 +171,7 @@ export const EmptyProjectWorkspace = () => {
         )
         .slice(0, RECENT_PROJECT_LIMIT)
         .map(({ project }) => project),
-    [activeHostId, chatLastUsedAtByProject, closedProjects],
+    [chatLastUsedAtByProject, closedProjects],
   );
   const filteredRecentProjects = useMemo(() => {
     const query = recentProjectQuery.trim().toLocaleLowerCase();
@@ -302,11 +295,7 @@ export const EmptyProjectWorkspace = () => {
                     <div className="group/recent relative" key={project.id}>
                       <button
                         className="group flex min-h-12 w-full min-w-0 items-center gap-3 rounded-sm border border-transparent px-3 py-2 text-left text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:border-surface-300 dark:hover:bg-[color-mix(in_oklab,var(--muted)_70%,var(--background))] dark:focus-visible:border-surface-700 focus-visible:outline-none"
-                        onClick={() =>
-                          void openProject(project.path, {
-                            hostId: project.hostId,
-                          })
-                        }
+                        onClick={() => void openProject(project.path, {})}
                         type="button"
                       >
                         <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
@@ -314,7 +303,6 @@ export const EmptyProjectWorkspace = () => {
                             <FolderTree className="size-4" />
                           ) : project.icon ? (
                             <ProjectTabIcon
-                              hostId={getProjectHostId(project)}
                               fallback={placeholderIcon}
                               icon={project.icon}
                               projectName={project.name}

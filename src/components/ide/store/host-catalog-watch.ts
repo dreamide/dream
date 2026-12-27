@@ -20,25 +20,21 @@ export type CatalogEventTarget = Pick<
 >;
 
 export const watchHostCatalog = (
-  hostId: string,
   store: FollowedStore,
   catalog: CatalogEventTarget,
   queues: Pick<ChatQueues, "refresh" | "refreshHost">,
 ) => {
-  const client = getCatalogEventsClient(hostId);
+  const client = getCatalogEventsClient();
 
   let stopWaiting: (() => void) | null = null;
   const reload = () => {
-    queues.refreshHost(hostId);
+    queues.refreshHost();
     if (store.getState().stateHydrated) {
       void store
         .getState()
-        .refreshHostCatalog(hostId)
+        .refreshHostCatalog()
         .catch((error: unknown) => {
-          console.warn(
-            `Unable to refresh the catalog of host ${hostId}.`,
-            error,
-          );
+          console.warn(`Unable to refresh the catalog.`, error);
         });
       return;
     }
@@ -47,8 +43,8 @@ export const watchHostCatalog = (
       if (!state.stateHydrated) return;
       stopWaiting?.();
       stopWaiting = null;
-      void state.refreshHostCatalog(hostId).catch((error: unknown) => {
-        console.warn(`Unable to refresh the catalog of host ${hostId}.`, error);
+      void state.refreshHostCatalog().catch((error: unknown) => {
+        console.warn(`Unable to refresh the catalog.`, error);
       });
     });
   };
@@ -57,26 +53,23 @@ export const watchHostCatalog = (
     if (event.origin === CLIENT_ID) return;
     if (event.kind === "queue" && Array.isArray(event.chatIds)) {
       for (const chatId of event.chatIds) {
-        if (typeof chatId === "string") void queues.refresh(chatId, hostId);
+        if (typeof chatId === "string") void queues.refresh(chatId);
       }
       return;
     }
     const state = store.getState();
-    if (event.kind === "hostSettings") {
-      void state.refreshRemoteSettings?.(hostId);
-      return;
-    }
+
     if (event.kind === "queue" && typeof event.chatId === "string") {
       // Older Hosts send only the changed Chat.
-      void queues.refresh(event.chatId, hostId);
+      void queues.refresh(event.chatId);
       const parentId = state.chats.find(
         (chat) => chat.id === event.chatId,
       )?.delegatedByChatId;
-      if (parentId) void queues.refresh(parentId, hostId);
+      if (parentId) void queues.refresh(parentId);
       return;
     }
     if (event.kind === "changes") {
-      catalog.applyCatalogChanges(event as CatalogChanges, hostId);
+      catalog.applyCatalogChanges(event as CatalogChanges);
     } else if (
       event.kind === "transcript" &&
       typeof event.chatId === "string"
@@ -88,14 +81,12 @@ export const watchHostCatalog = (
       });
     } else if (event.kind === "turn" && typeof event.chatId === "string") {
       catalog.setHostTurnRunning(
-        hostId,
         event.chatId,
         event.running === true,
         readAgentTurnEnding(event.ending),
       );
     } else if (event.kind === "approval" && typeof event.chatId === "string") {
       catalog.setHostChatAwaitingApproval(
-        hostId,
         event.chatId,
         event.awaiting === true,
       );

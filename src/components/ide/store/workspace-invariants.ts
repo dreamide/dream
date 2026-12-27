@@ -5,10 +5,6 @@ import {
   projectDirectoryKey,
   sanitizeProjectUiForChats,
 } from "@dream/desktop-shared/persisted-state-codec.js";
-import {
-  getProjectHostId,
-  LOCAL_HOST_ID,
-} from "@dream/protocol/catalog-entries.js";
 import { isDeepEqualData, type UIMessage } from "ai";
 import { createDefaultChatConfig } from "@/lib/ide-defaults";
 import type {
@@ -19,17 +15,11 @@ import type {
 } from "@/types/ide";
 import {
   isOrdinaryProject,
-  isProjectOnHost,
   isStandaloneChatProject,
   shownStandaloneChatProject,
 } from "../project-kind";
-import { type RemoteSettings, settingsForHost } from "./host-preferences";
 
 export interface WorkspaceDocument {
-  /** Provided by the live store for new chats. Never written to the workspace. */
-  remoteSettings?: Record<string, RemoteSettings>;
-  /** Which Host the Machine switcher currently scopes tabs and sidebars to. */
-  activeHostId: string;
   activeProjectId: string | null;
   chats: ChatConfig[];
   closedProjects: ProjectConfig[];
@@ -39,8 +29,6 @@ export interface WorkspaceDocument {
    * messages or is deleted.
    */
   draftChatIdByProject: Record<string, string | null>;
-  /** Last active Project remembered for each Host (null for new-project view). */
-  lastActiveProjectIdByHost: Record<string, string | null>;
   messagesByChatId: Record<string, UIMessage[]>;
   projects: ProjectConfig[];
 }
@@ -81,17 +69,11 @@ export interface HostCatalog {
 // Helpers
 // ---------------------------------------------------------------------------
 
-export const defaultsFor = (
-  doc: WorkspaceDocument,
-  settings: AppSettings,
-  hostId: string,
-) => settingsForHost({ settings, remoteSettings: doc.remoteSettings }, hostId);
-
 export const isLiveChatOf = (chat: ChatConfig, projectId: string) =>
   chat.projectId === projectId && chat.deletedAt === null;
 
 export const directoryOf = (project: ProjectConfig) =>
-  projectDirectoryKey(project.path, getProjectHostId(project));
+  projectDirectoryKey(project.path);
 
 export const replaceProject = (
   projects: ProjectConfig[],
@@ -139,37 +121,6 @@ export const allProjectsOf = (doc: WorkspaceDocument) => [
   ...doc.projects,
   ...doc.closedProjects,
 ];
-
-/** Authentication merged two connection ids; retain every tab, chat and draft. */
-export const reassignHost = (
-  doc: WorkspaceDocument,
-  from: string,
-  to: string,
-): WorkspaceDocument => {
-  const reassign = (project: ProjectConfig) =>
-    getProjectHostId(project) === from
-      ? { ...project, hostId: to === "local" ? undefined : to }
-      : project;
-  const activeHostId =
-    (doc.activeHostId || LOCAL_HOST_ID) === from
-      ? to
-      : doc.activeHostId || LOCAL_HOST_ID;
-  const currentLast = doc.lastActiveProjectIdByHost ?? {};
-  let lastActiveProjectIdByHost = currentLast;
-  if (from in currentLast) {
-    const { [from]: moved, ...rest } = currentLast;
-    const preferMoved = (doc.activeHostId || LOCAL_HOST_ID) === from;
-    lastActiveProjectIdByHost =
-      preferMoved || !(to in rest) ? { ...rest, [to]: moved ?? null } : rest;
-  }
-  return {
-    ...doc,
-    activeHostId,
-    closedProjects: doc.closedProjects.map(reassign),
-    lastActiveProjectIdByHost,
-    projects: doc.projects.map(reassign),
-  };
-};
 
 /** Everything that closed or was purged during the transition. */
 export const removalBetween = (
@@ -293,10 +244,6 @@ export const isRecordWithId = (
   typeof value === "object" &&
   typeof (value as Record<string, unknown>).id === "string";
 
-/** Stamps a host's row with its host, which its own catalog does not say. */
-export const withHost = (project: Record<string, unknown>, hostId: string) =>
-  hostId === LOCAL_HOST_ID ? project : { ...project, hostId };
-
 /**
  * Takes a chat out of a project's open chats. When it was the active one,
  * the open chat that took its place (else the one before it) becomes active.
@@ -356,70 +303,19 @@ export const showInActiveColumn = (
   };
 };
 
-/**
- * Next open Project on `hostId` when the active one leaves. Stays on the same
- * Host (falling back to null, i.e. that Host's empty workspace) rather than
- * jumping the user to another machine.
- */
-export const nextOpenProjectOnHost = (
+export const nextOpenProject = (
   projects: readonly ProjectConfig[],
-  hostId: string,
+
   closing?: ProjectConfig | null,
 ): string | null => {
   if (closing && isStandaloneChatProject(closing)) {
-    const busy = shownStandaloneChatProject(projects, null, hostId);
+    const busy = shownStandaloneChatProject(projects, null);
     if (busy) return busy.id;
   }
-  const sameHost = projects.filter((project) =>
-    isProjectOnHost(project, hostId),
-  );
   if (closing && isOrdinaryProject(closing)) {
-    return sameHost.find(isOrdinaryProject)?.id ?? null;
+    return projects.find(isOrdinaryProject)?.id ?? null;
   }
-  return sameHost[0]?.id ?? null;
-};
-
-/**
- * Reconciles `activeHostId` and `lastActiveProjectIdByHost` with the settled
- * `projects` and `activeProjectId`, preserving object identity when unchanged.
- */
-const settleHostFocus = (
-  projects: readonly ProjectConfig[],
-  activeProjectId: string | null,
-  currentHostId: string | undefined,
-  currentLastByHost: Record<string, string | null> | undefined,
-): {
-  activeHostId: string;
-  lastActiveProjectIdByHost: Record<string, string | null>;
-} => {
-  const activeProject = activeProjectId
-    ? (projects.find((project) => project.id === activeProjectId) ?? null)
-    : null;
-  const activeHostId = activeProject
-    ? getProjectHostId(activeProject)
-    : currentHostId || LOCAL_HOST_ID;
-
-  const prev = currentLastByHost ?? {};
-  const openById = new Map(projects.map((project) => [project.id, project]));
-  const next: Record<string, string | null> = {};
-  for (const [hostId, rememberedId] of Object.entries(prev)) {
-    if (rememberedId === null) {
-      next[hostId] = null;
-      continue;
-    }
-    const open = openById.get(rememberedId);
-    if (open && getProjectHostId(open) === hostId) {
-      next[hostId] = rememberedId;
-    }
-  }
-  if (activeProjectId !== null || activeHostId in next) {
-    next[activeHostId] = activeProjectId;
-  }
-
-  return {
-    activeHostId,
-    lastActiveProjectIdByHost: sameRecord(prev, next) ? prev : next,
-  };
+  return projects[0]?.id ?? null;
 };
 
 /**
@@ -474,10 +370,7 @@ export const settle = (
       return [];
     }
     if (!activeChatId) {
-      const chat = createDefaultChatConfig(
-        project,
-        defaultsFor(doc, settings, getProjectHostId(project)),
-      );
+      const chat = createDefaultChatConfig(project, settings);
       chats = [...chats, chat];
       chatsByProject.set(project.id, [...chatsOf(project.id), chat]);
       messagesByChatId = { ...messagesByChatId, [chat.id]: [] };
@@ -505,10 +398,6 @@ export const settle = (
     },
   );
 
-  // A shown standalone chat that closed hands over to another open one on its
-  // Host (a busy chat working unshown) before any other Project on that Host.
-  // Any other vanishing active project stays on its Host rather than jumping
-  // to another machine.
   const closedShownChat = closedStandalone.find(
     (project) => project.id === doc.activeProjectId,
   );
@@ -516,34 +405,23 @@ export const settle = (
   const activeStillOpen =
     doc.activeProjectId !== null &&
     settledProjects.some((project) => project.id === doc.activeProjectId);
-  const fallbackHostId = closedShownChat
-    ? getProjectHostId(closedShownChat)
-    : doc.activeHostId || LOCAL_HOST_ID;
   const activeProjectId =
     doc.activeProjectId === null
       ? null
       : activeStillOpen
         ? doc.activeProjectId
-        : nextOpenProjectOnHost(
+        : nextOpenProject(
             settledProjects,
-            fallbackHostId,
+
             closedShownChat,
           );
 
-  const hostFocus = settleHostFocus(
-    settledProjects,
-    activeProjectId,
-    fallbackHostId,
-    doc.lastActiveProjectIdByHost,
-  );
-
   return {
-    activeHostId: hostFocus.activeHostId,
     activeProjectId,
     chats,
     closedProjects: closedChanged ? closedProjects : doc.closedProjects,
     draftChatIdByProject,
-    lastActiveProjectIdByHost: hostFocus.lastActiveProjectIdByHost,
+
     messagesByChatId,
     projects: settledProjects,
   };

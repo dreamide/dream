@@ -16,7 +16,6 @@ import {
 } from "@/lib/ide-defaults";
 import { chatOptionsForHost } from "../chat/chat-model-selection";
 import { createCatalogActions } from "./catalog-actions";
-import { providersForHost } from "./host-preferences";
 import type { IdeState } from "./ide-store-types";
 import {
   DEFAULT_PROVIDER_MODELS,
@@ -49,7 +48,6 @@ const createTestStore = (handlers: FakeApiHandlers = {}) => {
         cliLatestVersions: {},
         cliUpgrades: {},
         providerModels: DEFAULT_PROVIDER_MODELS,
-        remoteProviders: {},
         hosts: {},
         settings,
       }) as unknown as IdeState,
@@ -58,8 +56,8 @@ const createTestStore = (handlers: FakeApiHandlers = {}) => {
   const catalogs = createCatalogActions(store.setState, store.getState, {
     persist: () => {},
   });
-  catalogs.lifecycle.resume("local");
-  catalogs.lifecycle.resume("box");
+  catalogs.lifecycle.resume();
+  catalogs.lifecycle.resume();
   store.setState(
     createSettingsActions(store.setState, store.getState, {
       api: client,
@@ -167,7 +165,7 @@ const listing = (
 test.each([
   "local",
   "box",
-])("only the current %s connection can publish listings to Chat", async (hostId) => {
+])("only the current %s connection can publish listings to Chat", async () => {
   const first = Promise.withResolvers<ApiResponseOf<"providerModels">>();
   const second = Promise.withResolvers<ApiResponseOf<"providerModels">>();
   const pending = [first, second];
@@ -177,16 +175,16 @@ test.each([
     cliUpdates: () => ({ checkedAt: "now", latest: {} }),
   });
   const refresh = () =>
-    store.getState().refreshProviderModels({ hostId, provider: "openai" });
+    store.getState().refreshProviderModels({ provider: "openai" });
   const count = () =>
     calls.filter((call) => call.name === "providerModels").length;
   const old = refresh();
   const joined = refresh();
   expect(count()).toBe(1);
-  catalogs.suspend(hostId);
+  catalogs.suspend();
   await refresh();
   expect(count()).toBe(1);
-  catalogs.resume(hostId);
+  catalogs.resume();
   const fresh = refresh();
   expect(count()).toBe(2);
   second.resolve(listing("new"));
@@ -195,10 +193,8 @@ test.each([
   await Promise.all([old, joined]);
   await refresh();
   expect(count()).toBe(2);
-  expect(
-    providersForHost(store.getState(), hostId).providerModels.openai.version,
-  ).toBe("new");
-  const option = chatOptionsForHost(store.getState(), hostId).find(
+  expect(store.getState().providerModels.openai.version).toBe("new");
+  const option = chatOptionsForHost(store.getState()).find(
     (model) => model.id === "gpt-b",
   );
   expect(option?.installed).toBe(true);
@@ -214,25 +210,22 @@ test("retired failures cannot delete a replacement read or recreate a forgotten 
   const { store, catalogs, calls } = createTestStore({
     providerModels: () => pending[next++].promise,
   });
-  const refresh = () =>
-    store.getState().refreshProviderModels({ hostId: "box" });
+  const refresh = () => store.getState().refreshProviderModels({});
   const retired = refresh();
-  catalogs.suspend("box");
-  catalogs.resume("box");
+  catalogs.suspend();
+  catalogs.resume();
   const current = refresh();
   old.reject(new Error("Old error"));
   await retired;
   const joined = refresh();
   expect(calls).toHaveLength(2);
-  expect(
-    store.getState().remoteProviders.box.providerModels.openai.error,
-  ).toBeNull();
-  catalogs.forget("box");
+  expect(store.getState().providerModels.openai.error).toBeNull();
+  catalogs.forget();
   fresh.resolve(listing("forgotten"));
   await Promise.all([current, joined]);
   await refresh();
   expect(calls).toHaveLength(2);
-  expect(store.getState().remoteProviders.box).toBeUndefined();
+  expect(store.getState().providerModels.openai.version).not.toBe("forgotten");
 });
 
 test("one fresh home Provider does not suppress a full listing", async () => {
@@ -252,10 +245,10 @@ test("an explicit retry across replacement shares the upgrade and checks the cur
     cliUpgrade: () => upgrade.promise,
     providerModels: () => listing("codex-cli 1.2.3"),
   });
-  const run = () => store.getState().upgradeCli("openai", "box");
+  const run = () => store.getState().upgradeCli("openai");
   const old = run();
-  catalogs.suspend("box");
-  catalogs.resume("box");
+  catalogs.suspend();
+  catalogs.resume();
   const retried = run();
   upgrade.resolve({ ok: true, output: "done" });
   expect(await old).toEqual({ status: "failed", error: "Host disconnected." });
@@ -274,12 +267,12 @@ test("late update checks and upgrades cannot refresh a replacement connection", 
     cliUpdates: () => update.promise,
     cliUpgrade: () => upgrade.promise,
   });
-  const options = { hostId: "box", provider: "openai" as const };
+  const options = { provider: "openai" as const };
   await store.getState().refreshProviderModels(options);
   const check = store.getState().checkCliUpdates(options);
-  const upgrading = store.getState().upgradeCli("openai", "box");
-  catalogs.suspend("box");
-  catalogs.resume("box");
+  const upgrading = store.getState().upgradeCli("openai");
+  catalogs.suspend();
+  catalogs.resume();
   update.resolve({ checkedAt: "now", latest: { openai: "old" } });
   upgrade.resolve({ ok: true, output: "done" });
   await Promise.all([check, upgrading]);
@@ -288,5 +281,5 @@ test("late update checks and upgrades cannot refresh a replacement connection", 
     "cliUpdates",
     "cliUpgrade",
   ]);
-  expect(store.getState().remoteProviders.box).toBeUndefined();
+  expect(store.getState().providerModels.openai.version).not.toBe("forgotten");
 });

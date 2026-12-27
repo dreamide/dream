@@ -11,9 +11,8 @@ import {
   standaloneProjectsById,
 } from "./standalone-chats";
 
-const standalone = (path: string, hostId?: string): ProjectConfig => ({
+const standalone = (path: string): ProjectConfig => ({
   ...createProjectConfig(path, DEFAULT_SETTINGS),
-  ...(hostId ? { hostId } : {}),
   standalone: { createdAt: "2026-11-16T00:00:00.000Z", kind: "chat" },
 });
 
@@ -24,7 +23,6 @@ test("opening Chats creates a Chat only if no destination was listed", async () 
     messageCount: 1,
   };
   const state = {
-    activeHostId: "local",
     activeProjectId: null,
     projects: [],
     closedProjects: [project],
@@ -37,12 +35,12 @@ test("opening Chats creates a Chat only if no destination was listed", async () 
   expect(state.revealChat).toHaveBeenCalledWith(chat.id, "standalone");
   expect(start).not.toHaveBeenCalled();
   await openChatsView({ ...state, chats: [] }, start);
-  expect(start).toHaveBeenCalledWith("local");
+  expect(start).toHaveBeenCalledWith();
 });
 
-test("lists live standalone chats of every Host, open or closed, pinned then newest", () => {
+test("lists live standalone chats open or closed, pinned then newest", () => {
   const open = standalone("/chats/a");
-  const closed = standalone("/chats/b", "ssh-1");
+  const closed = standalone("/chats/b");
   const plain = createProjectConfig("/workspace/app", DEFAULT_SETTINGS);
   const at = (updatedAt: string) => ({ messageCount: 1, updatedAt });
 

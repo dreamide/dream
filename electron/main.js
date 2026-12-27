@@ -8,6 +8,7 @@ import {
   DESKTOP_SYNC_CHANNELS,
   desktopChannel,
 } from "@dream/desktop-shared/desktop-channels.js";
+import { isLoopbackUrl } from "@dream/desktop-shared/preview-url.js";
 import {
   configureHostDataDirectory,
   createHost,
@@ -420,6 +421,24 @@ async function boot() {
       width: 1920,
     });
 
+    if (externalOrigin) {
+      mainWindow.webContents.on(
+        "will-attach-webview",
+        (event, _prefs, params) => {
+          if (isLoopbackUrl(params.src)) event.preventDefault();
+        },
+      );
+      mainWindow.webContents.on("did-attach-webview", (_event, guest) => {
+        const block = (event, url) => {
+          if (isLoopbackUrl(url)) event.preventDefault();
+        };
+        guest.on("will-navigate", block);
+        guest.on("will-redirect", block);
+        guest.setWindowOpenHandler(({ url }) => ({
+          action: isLoopbackUrl(url) ? "deny" : "allow",
+        }));
+      });
+    }
     mainWindow.once("ready-to-show", () => {
       mainWindow.show();
     });
@@ -430,7 +449,7 @@ async function boot() {
         isRendererNavigation(mainWindow.webContents.getURL())
       ) {
         if (!externalOrigin) openHostManager();
-      } else if (isHttpUrl(url)) {
+      } else if (isHttpUrl(url) && !(externalOrigin && isLoopbackUrl(url))) {
         shell.openExternal(url);
       }
       return { action: "deny" };
@@ -453,7 +472,7 @@ async function boot() {
 
       event.preventDefault();
 
-      if (isHttpUrl(url)) {
+      if (isHttpUrl(url) && !(externalOrigin && isLoopbackUrl(url))) {
         shell.openExternal(url);
       }
     });

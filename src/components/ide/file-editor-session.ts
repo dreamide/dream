@@ -297,10 +297,7 @@ const createSession = (
       if (apply()) emit();
     };
     deps.api
-      .readProjectFile(
-        { filePath: path, projectPath: scope.projectPath },
-        { hostId: scope.hostId },
-      )
+      .readProjectFile({ filePath: path, projectPath: scope.projectPath }, {})
       .then(
         (payload) =>
           settle(() => {
@@ -412,7 +409,7 @@ const createSession = (
     try {
       const payload = await deps.api.readProjectFile(
         { filePath: path, projectPath: scope.projectPath },
-        { hostId: scope.hostId },
+        {},
       );
       if (pendingConflictReads.get(path) !== token) return false;
       pendingConflictReads.delete(path);
@@ -478,7 +475,7 @@ const createSession = (
             filePath: path,
             projectPath: scope.projectPath,
           },
-          { hostId: scope.hostId },
+          {},
         );
         if (buffers[path] !== saving) return false;
         clearConflict(path);

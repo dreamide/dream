@@ -1,7 +1,3 @@
-import {
-  getProjectHostId,
-  LOCAL_HOST_ID,
-} from "@dream/protocol/catalog-entries.js";
 import { Folder, FolderOpen, Pencil, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { type FormEvent, useEffect, useRef, useState } from "react";
@@ -61,10 +57,8 @@ export const ProjectEditDialog = ({
   const projectsT = useTranslations("projects");
   const sshT = useTranslations("sshHosts");
   const openT = useTranslations("openProject");
-  const desktop =
-    getProjectHostId(project) === LOCAL_HOST_ID
-      ? getClientPlatform().desktop
-      : null;
+  const bridge = getClientPlatform().desktop;
+  const desktop = bridge?.externalOrigin ? null : bridge;
   // Keep edits local until Save. Only changed fields replace live project data.
   const [changes, setChanges] = useState<ProjectEditChanges>({});
   const draft = { ...project, ...changes };
@@ -132,7 +126,7 @@ export const ProjectEditDialog = ({
     try {
       const payload = await apiClient.projectIcon(
         { projectPath: project.path },
-        { hostId: getProjectHostId(project) },
+        {},
       );
       updateDraft({ icon: normalizeProjectIconResponse(payload.icon) });
     } catch {
@@ -270,7 +264,6 @@ export const ProjectEditDialog = ({
                   <Spinner className="size-5" />
                 ) : (
                   <ProjectTabIcon
-                    hostId={getProjectHostId(project)}
                     className="size-8"
                     icon={draft.icon}
                     projectName={project.name}

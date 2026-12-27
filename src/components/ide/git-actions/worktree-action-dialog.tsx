@@ -1,4 +1,3 @@
-import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -8,7 +7,6 @@ import {
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useCallback, useMemo } from "react";
-import { settingsForHost } from "@/components/ide/store/host-preferences";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -429,7 +427,6 @@ const ConfirmAction = ({
           <WorktreeComparison
             compare={compare}
             baseRef={project.worktree.baseRef}
-            hostId={project.hostId}
             projectPath={project.path}
           />
         ) : null}
@@ -473,9 +470,7 @@ const WorktreeCommit = ({
   finish,
   snapshot,
 }: FinishState & { project: WorktreeProject }) => {
-  const settings = useIdeStore((s) =>
-    settingsForHost(s, getProjectHostId(project)),
-  );
+  const settings = useIdeStore((s) => s.settings);
   const { model, modelSpeed, provider, reasoningEffort } = useMemo(
     () => getDefaultGitGenerationModelSelection(settings),
     [settings],
@@ -524,7 +519,7 @@ export const WorktreeActionDialog = ({
     {
       baseRef: project.worktree.baseRef,
       branch: project.worktree.branch,
-      hostId: project.hostId,
+
       mainWorktreePath: project.worktree.mainWorktreePath,
       path: project.path,
       projectId: project.id,

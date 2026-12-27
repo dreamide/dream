@@ -41,10 +41,7 @@ import {
 } from "@/components/ui/table";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { APP_LOCALES, type AppLocale, LOCALE_LABELS } from "@/i18n/config";
-import { forgetHomeConnection } from "@/lib/connections/forget";
 import { getClientPlatform } from "@/lib/connections/platform";
-import { webRelay } from "@/lib/connections/relay-web";
-import { LOCAL_HOST_ID } from "@/lib/host-routing";
 import { ACCENT_COLORS, BASE_COLORS, useUiStore } from "@/lib/ui-store";
 import { cn } from "@/lib/utils";
 import type { AccentColor, BaseColor } from "@/types/ide";
@@ -53,7 +50,6 @@ import { ConfirmationDialog } from "./confirmation-dialog";
 import { HeaderUpdateButton } from "./header/update-button";
 import { useIdeStore } from "./ide-store";
 import { playNotificationSound } from "./notification-sound";
-import { isProjectOnHost } from "./project-kind";
 import { SavedPromptsSettingsSection } from "./saved-prompts/saved-prompts-settings-section";
 import {
   formatDeletedDate,
@@ -120,15 +116,13 @@ const ColorSwatch = ({
 
 const appVersion = packageJson.version;
 export const SettingsWorkspace = () => {
-  const settingsHostId = LOCAL_HOST_ID;
-  const away = useHostAway({ hostId: settingsHostId });
+  const away = useHostAway({});
   const commonT = useTranslations("common");
   const localeT = useTranslations("locale");
   const settingsT = useTranslations("settings");
-  const remoteT = useTranslations("remote");
+  const _remoteT = useTranslations("remote");
   // A browser client: SSH hosts are the desktop's; signing out is its own.
   const platform = getClientPlatform();
-  const [signingOut, setSigningOut] = useState(false);
   const promptsT = useTranslations("savedPrompts");
   const skillsT = useTranslations("skills");
   const shortcutsT = useTranslations("shortcuts");
@@ -170,9 +164,10 @@ export const SettingsWorkspace = () => {
   const projectsById = useMemo(
     () =>
       new Map(
-        [...projects, ...closedProjects]
-          .filter((project) => isProjectOnHost(project, settingsHostId))
-          .map((project) => [project.id, project]),
+        [...projects, ...closedProjects].map((project) => [
+          project.id,
+          project,
+        ]),
       ),
     [closedProjects, projects],
   );
@@ -298,37 +293,7 @@ export const SettingsWorkspace = () => {
               </button>
             ),
           )}
-          {platform.kind === "web" ? (
-            <div className="flex shrink-0 items-center gap-2 px-3 text-xs md:mt-auto md:grid md:py-2">
-              <span className="font-medium text-foreground text-sm">
-                {remoteT("deviceTitle")}
-              </span>
-              <span className="max-w-72 text-muted-foreground">
-                {remoteT("deviceDescription", { host: platform.homeLabel })}
-              </span>
-              <Button
-                className="w-fit"
-                disabled={signingOut}
-                onClick={() => {
-                  setSigningOut(true);
-                  const signOut =
-                    platform.webMode === "relay"
-                      ? webRelay.lock()
-                      : forgetHomeConnection();
-                  void signOut
-                    .then(() => window.location.replace("/"))
-                    .catch(() => setSigningOut(false));
-                }}
-                size="sm"
-                type="button"
-                variant="outline"
-              >
-                {platform.webMode === "relay"
-                  ? remoteT("relayLockAction")
-                  : remoteT("signOut")}
-              </Button>
-            </div>
-          ) : null}
+
           <div
             className={cn(
               "shrink-0 px-3 py-2 font-mono text-muted-foreground text-xs",
@@ -549,29 +514,19 @@ export const SettingsWorkspace = () => {
               ) : null}
 
               {settingsSection === "providers" && !away ? (
-                <ProviderPreferences
-                  key={settingsHostId}
-                  hostId={settingsHostId}
-                  homeLabel={platform.homeLabel}
-                />
+                <ProviderPreferences />
               ) : null}
 
               {settingsSection === "mcp" && !away ? (
-                <McpServersSection hostId={settingsHostId} />
+                <McpServersSection />
               ) : null}
 
               {settingsSection === "prompts" ? (
-                <SavedPromptsSettingsSection
-                  key={settingsHostId}
-                  skillHostId={away ? null : settingsHostId}
-                />
+                <SavedPromptsSettingsSection />
               ) : null}
 
               {settingsSection === "skills" && !away ? (
-                <SkillsSettingsSection
-                  key={settingsHostId}
-                  hostId={settingsHostId}
-                />
+                <SkillsSettingsSection />
               ) : null}
 
               {settingsSection === "advanced" && platform.kind === "desktop" ? (

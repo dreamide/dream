@@ -1,4 +1,3 @@
-import { LOCAL_HOST_ID } from "@dream/protocol/catalog-entries.js";
 import type { ChatStatus, LanguageModelUsage } from "ai";
 import {
   FolderGit2,
@@ -58,6 +57,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import Sparkles from "@/components/ui/sparkles";
+import { getDesktopApi } from "@/lib/electron";
 import {
   createAccentSparklesPalette,
   type SparklesPaletteName,
@@ -139,18 +139,13 @@ const modelSelectorIconClassName = (provider: AiProvider) =>
  * mention is opened (or reused from a list the file explorer already read),
  * respecting `ProjectResourcesShown` so background projects do not walk disk.
  */
-const useProjectReferenceIndex = (
-  hostId: string,
-  projectPath: string,
-  needed: boolean,
-) => {
+const useProjectReferenceIndex = (projectPath: string, needed: boolean) => {
   const key = useMemo(
     () =>
       projectResourceKey("projectFiles", projectPath, {
-        hostId,
         params: { maxResults: PROJECT_REFERENCE_FILE_LIMIT },
       }),
-    [hostId, projectPath],
+    [projectPath],
   );
   const resource = useProjectResource(key, { active: needed });
   const files =
@@ -290,8 +285,7 @@ export interface ChatComposerProps {
   contextUsage?: LanguageModelUsage;
   contextUsedTokens: number;
   hideUsageAndContext?: boolean;
-  /** The project's Host (`getProjectHostId`). */
-  hostId: string;
+
   isActive: boolean;
   isProcessing: boolean;
   /**
@@ -344,7 +338,7 @@ export const ChatComposer = ({
   contextUsage,
   contextUsedTokens,
   hideUsageAndContext = false,
-  hostId,
+
   isActive,
   isProcessing,
   isWorking = isProcessing,
@@ -413,19 +407,18 @@ export const ChatComposer = ({
   const skillsSupported = providerSupportsSkills(selectedProvider);
   const { skills } = useProviderSkills({
     enabled: composerNeedsSkillCatalog(draft, skillsSupported),
-    hostId,
+
     projectPath,
     provider: selectedProvider,
   });
   const commandsSupported = providerSupportsCommands(selectedProvider);
   const { commands } = useProviderCommands({
     enabled: composerNeedsCommandCatalog(draft, commandsSupported),
-    hostId,
+
     projectPath,
     provider: selectedProvider,
   });
   const projectReferences = useProjectReferenceIndex(
-    hostId,
     projectPath,
     draft.token?.kind === "reference",
   );
@@ -820,13 +813,13 @@ export const ChatComposer = ({
               <div className="flex items-center px-2 py-1.5">
                 <Select
                   onOpenChange={(open) => {
-                    if (!open || hostId === LOCAL_HOST_ID) return;
+                    if (!open || !getDesktopApi()?.externalOrigin) return;
                     for (const provider of new Set(
                       allModelOptions.map((option) => option.provider),
                     ))
                       void useIdeStore
                         .getState()
-                        .refreshProviderModels({ hostId, provider });
+                        .refreshProviderModels({ provider });
                   }}
                   onValueChange={(value) => {
                     if (typeof value !== "string") return;
@@ -976,8 +969,7 @@ export const ChatComposer = ({
                 ) : (
                   <div className="ml-auto flex items-center gap-1">
                     <UsageLimitsPopover
-                      key={`${hostId}:${selectedProvider}`}
-                      hostId={hostId}
+                      key={`${selectedProvider}`}
                       provider={selectedProvider}
                     />
                     <Context

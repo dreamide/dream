@@ -110,7 +110,7 @@ export const recordWorkspace = (
 export const takeWorkspaceChanges = (
   previous: WorkspaceRecord,
   next: Partial<WorkspaceRecord>,
-  describedHostIds: ReadonlySet<string>,
+  hasBaseline: boolean,
 ): WorkspaceChanges | null => {
   const changes: WorkspaceChanges = {};
 
@@ -140,7 +140,7 @@ export const takeWorkspaceChanges = (
     const moveRows: PersistedWorkspaceProject[] = [];
     for (const [key, entry] of next.rows) {
       const before = previous.rows.get(key);
-      if (describedHostIds.has(entry.row.hostId)) {
+      if (hasBaseline) {
         if (before?.json === entry.json) continue;
         upsertRows.push(entry.row);
       } else {
@@ -158,7 +158,7 @@ export const takeWorkspaceChanges = (
     }
     const removeRows: { hostId: string; projectId: string }[] = [];
     for (const [key, entry] of previous.rows) {
-      if (next.rows.has(key) || !describedHostIds.has(entry.row.hostId)) {
+      if (next.rows.has(key) || !hasBaseline) {
         continue;
       }
       removeRows.push({

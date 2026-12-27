@@ -1,4 +1,3 @@
-import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import {
   Archive,
   FolderTree,
@@ -39,9 +38,7 @@ type WorktreeRepoPaths = { mainWorktreePath: string; repoRoot: string };
 /** The project's app-managed worktrees, read while the sidebar is shown. */
 const useAppManagedWorktrees = (project: ProjectConfig, visible: boolean) => {
   const resource = useProjectResource(
-    projectResourceKey("gitWorktrees", project.path, {
-      hostId: getProjectHostId(project),
-    }),
+    projectResourceKey("gitWorktrees", project.path, {}),
     { active: visible },
   );
   const payload = resource.error === undefined ? resource.data : undefined;
@@ -141,20 +138,13 @@ export const ProjectSidebar = ({
       if (repoPaths) {
         void attachWorktreeProject(worktree, {
           ...repoPaths,
-          hostId: project.hostId,
         });
       } else {
-        addProject(worktree.path, { hostId: project.hostId });
+        addProject(worktree.path, {});
       }
       onChatSelect?.();
     },
-    [
-      addProject,
-      attachWorktreeProject,
-      onChatSelect,
-      project.hostId,
-      repoPaths,
-    ],
+    [addProject, attachWorktreeProject, onChatSelect, repoPaths],
   );
 
   const renderChatRow = (

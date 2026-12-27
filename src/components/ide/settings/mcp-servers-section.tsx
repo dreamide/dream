@@ -1,4 +1,3 @@
-import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import { Download, Pencil, Plus, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
@@ -24,7 +23,7 @@ type McpDialog =
   | { kind: "form"; target: McpServerFormTarget; base?: McpServerSnapshot }
   | { kind: "import" };
 
-export function McpServersSection({ hostId }: { hostId: string }) {
+export function McpServersSection() {
   const settingsT = useTranslations("settings");
   const commonT = useTranslations("common");
   const [loaded, setLoaded] = useState<McpServerSnapshot | null>(null);
@@ -38,7 +37,7 @@ export function McpServersSection({ hostId }: { hostId: string }) {
     const controller = new AbortController();
     const load = () => {
       const request = ++latest;
-      void loadHostMcpServers(hostId, { signal: controller.signal })
+      void loadHostMcpServers({ signal: controller.signal })
         .then((servers) => {
           if (!controller.signal.aborted && request === latest)
             setLoaded(servers);
@@ -49,7 +48,7 @@ export function McpServersSection({ hostId }: { hostId: string }) {
         });
     };
     load();
-    const events = getCatalogEventsClient(hostId);
+    const events = getCatalogEventsClient();
     const stopEvent = events.onEvent((event) => {
       if (event.kind === "hostSettings" && event.origin !== CLIENT_ID) load();
     });
@@ -59,14 +58,11 @@ export function McpServersSection({ hostId }: { hostId: string }) {
       stopEvent();
       stopReset();
     };
-  }, [hostId, revision, saving]);
+  }, [revision, saving]);
   const activeProjectPath = useIdeStore(
     (s) =>
-      s.projects.find(
-        (project) =>
-          project.id === s.activeProjectId &&
-          getProjectHostId(project) === hostId,
-      )?.path ?? null,
+      s.projects.find((project) => project.id === s.activeProjectId)?.path ??
+      null,
   );
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [dialog, setDialog] = useState<McpDialog | null>(null);
@@ -102,7 +98,7 @@ export function McpServersSection({ hostId }: { hostId: string }) {
     setError(null);
     // A catalog event may refresh the list while an edit dialog is open.
     const base = (dialog?.kind === "form" && dialog.base) || loaded;
-    void mutateHostMcpServers(hostId, base, updater)
+    void mutateHostMcpServers(base, updater)
       .then((outcome) => {
         setLoaded(outcome);
         if (outcome.status === "conflict") {
@@ -292,7 +288,6 @@ export function McpServersSection({ hostId }: { hostId: string }) {
         <McpImportDialog
           saveError={error}
           saving={saving}
-          hostId={hostId}
           existingNames={existingNames}
           onCancel={closeDialog}
           onImport={handleImport}

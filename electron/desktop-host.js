@@ -73,7 +73,7 @@ export const registerEdgeRoutes = (
   app.use("/api/*", async (c, next) => {
     if (
       c.req.path !== HOST_SOCKET_PATH &&
-      !isProxiedHostSocketPath(c.req.path) &&
+      (external || !isProxiedHostSocketPath(c.req.path)) &&
       c.req.header(API_SESSION_TOKEN_HEADER) !== apiToken
     ) {
       return c.text("Unauthorized", 401);
@@ -89,6 +89,15 @@ export const registerEdgeRoutes = (
     });
   } else {
     app.all("/api/hosts/*", (c) => c.notFound());
+    for (const route of Object.values(HOST_ROUTES)) {
+      if (route.remote !== "local" || route === HOST_ROUTES.hostShutdown)
+        continue;
+      app.all(route.path, (c, next) =>
+        route === HOST_ROUTES.hostInfo && c.req.method === "GET"
+          ? next()
+          : c.notFound(),
+      );
+    }
   }
   registerRoute(app, HOST_ROUTES.hostShutdown, (c) =>
     c.text(shutdownMessage, 409),
@@ -100,7 +109,9 @@ export const registerEdgeRoutes = (
     route: EDGE_FORWARD_ROUTE,
     socketRoute: HOST_ROUTES.hostSocket,
     targetPath: (c) =>
-      external && c.req.path === HOST_ROUTES.hostInfo.path
+      external &&
+      c.req.method === "GET" &&
+      c.req.path === HOST_ROUTES.hostInfo.path
         ? HOST_ROUTES.remoteDescriptor.path
         : c.req.path,
     upgradeWebSocket,

@@ -21,7 +21,6 @@ const accepted = (id: string) => ({
 const setup = () => {
   const project = {
     ...createProjectConfig("/old", DEFAULT_SETTINGS),
-    hostId: "dev",
   };
   const chat = createChatConfig(project, { title: "Kept" });
   const store = createStore<IdeState>(
@@ -74,10 +73,6 @@ const setup = () => {
     {
       persist,
       loadCatalog,
-      getPlatform: () => ({
-        homeLabel: "This computer",
-        homeRoute: { id: "local", kind: "local" },
-      }),
     },
   );
   const change = createProjectFolderChange(store.setState, store.getState, {
@@ -138,11 +133,7 @@ test("a lost acknowledgement is checked against the host before accepting the ed
     chats: [],
   });
   expect(await save()).toBeNull();
-  expect(loadCatalog).toHaveBeenCalledWith(
-    "dev",
-    undefined,
-    expect.any(AbortSignal),
-  );
+  expect(loadCatalog).toHaveBeenCalledWith(undefined, expect.any(AbortSignal));
   expect(store.getState().projects[0].path).toBe("/home/new");
   expect(await sync.push(store.getState(), store.getState())).toBeNull();
 });
@@ -206,14 +197,14 @@ test("editing a folder uses its own host and keeps its identity and chats", asyn
   const { catalog, chat, hostDirectories, project, save, store, write } =
     setup();
   store.setState({
-    closedProjects: [createProjectConfig("/home/new", DEFAULT_SETTINGS)],
+    closedProjects: [createProjectConfig("/home/other", DEFAULT_SETTINGS)],
   });
   expect(await save()).toBeNull();
   expect(hostDirectories).toHaveBeenCalledWith(
     { path: "~/new" },
-    expect.objectContaining({ hostId: "dev" }),
+    expect.objectContaining({}),
   );
-  expect(catalog.sync).toHaveBeenCalledWith("dev");
+  expect(catalog.sync).toHaveBeenCalledWith();
   const expected = { ...project, name: "Updated", path: "/home/new" };
   expect(store.getState().projects).toEqual([expected]);
   expect(store.getState().chats).toEqual([chat]);
@@ -278,7 +269,7 @@ test("a failed lookup or cancelled request changes nothing", async () => {
 
 test("a running turn, a terminal or unsaved files keep the project in place", async () => {
   const { chat, hasDrafts, project, save, store, write } = setup();
-  store.setState({ hostRunningChatIds: { [chat.id]: project.hostId } });
+  store.setState({ hostRunningChatIds: { [chat.id]: true } });
   expect(await save()).toBe("folderBusy");
   store.setState({
     hostRunningChatIds: {},

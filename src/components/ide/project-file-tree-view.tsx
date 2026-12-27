@@ -30,8 +30,7 @@ const FILE_TREE_ITEM_HEIGHT_PX = 24;
 const PROJECT_SEARCH_INDEX_LIMIT = 50_000;
 interface ProjectFileTreeProps {
   active: boolean;
-  /** The project's Host (`getProjectHostId`). */
-  hostId: string;
+
   onSelectedFileMissing: (path: string) => void;
   projectPath: string;
   refreshVersion: number;
@@ -124,7 +123,7 @@ const fileTreeStyle = {
 
 export const ProjectFileTree = ({
   active,
-  hostId,
+
   onPinFile,
   onSelectedFileMissing,
   onSelectFile,
@@ -187,13 +186,12 @@ export const ProjectFileTree = ({
     () =>
       new ProjectFileTreeModule({
         fetchDirectory: (directory) =>
-          apiClient.projectDirectory({ directory, projectPath }, { hostId }),
+          apiClient.projectDirectory({ directory, projectPath }, {}),
         // The project's file list from the project resources, shared with
         // the composer's `@` menu (which takes a prefix of it).
         fetchFiles: async () => {
           const payload = await readProjectResource(
             projectResourceKey("projectFiles", projectPath, {
-              hostId,
               params: { maxResults: PROJECT_SEARCH_INDEX_LIMIT },
             }),
           );
@@ -201,7 +199,7 @@ export const ProjectFileTree = ({
         },
         model,
       }),
-    [hostId, model, projectPath],
+    [model, projectPath],
   );
   treeRef.current = tree;
   const { directoryErrors, rootStatus } = useSyncExternalStore(
@@ -218,7 +216,6 @@ export const ProjectFileTree = ({
   const { status: gitStatus } = useProjectGitStatus(projectPath, {
     active,
     detail: "full",
-    hostId,
   });
   useEffect(() => {
     model.setGitStatus(toFileTreeGitStatus(gitStatus?.changes ?? []));

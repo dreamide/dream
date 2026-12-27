@@ -23,7 +23,6 @@ const createTestStore = (
   const local = createProjectConfig("/work/app", DEFAULT_SETTINGS);
   const remote = {
     ...createProjectConfig("/srv/app", DEFAULT_SETTINGS),
-    hostId: "devbox",
   };
   const api = createFakeApiClient(handlers);
   const store = createStore<IdeState>(
@@ -175,11 +174,10 @@ test("revert sends one file, or everything", async () => {
 });
 
 test("every write runs on its project's own host", async () => {
-  const sent: { hostId: string | undefined; name: string }[] = [];
+  const sent: { name: string }[] = [];
   const local = createProjectConfig("/work/app", DEFAULT_SETTINGS);
   const remote = {
     ...createProjectConfig("/srv/app", DEFAULT_SETTINGS),
-    hostId: "devbox",
   };
   const store = createStore<IdeState>(
     () =>
@@ -193,8 +191,8 @@ test("every write runs on its project's own host", async () => {
   store.setState({
     ...createRuntimeActions(store.setState),
     ...createGitWriteActions(store.setState, store.getState, {
-      api: createApiClient(async ({ hostId, name }) => {
-        sent.push({ hostId, name });
+      api: createApiClient(async ({ name }) => {
+        sent.push({ name });
         return name === "gitCheckout"
           ? { branches: [], currentBranch: "feature" }
           : { url: "https://example/pr/1" };
@@ -227,8 +225,8 @@ test("every write runs on its project's own host", async () => {
     result: { url: "https://example/pr/1" },
   });
   expect(sent).toEqual([
-    { hostId: "devbox", name: "gitCheckout" },
-    { hostId: "local", name: "gitCreatePullRequest" },
+    { name: "gitCheckout" },
+    { name: "gitCreatePullRequest" },
   ]);
 });
 

@@ -1,8 +1,4 @@
 import assert from "node:assert/strict";
-import {
-  getProjectHostId,
-  LOCAL_HOST_ID,
-} from "@dream/protocol/catalog-entries.js";
 import type { UIMessage } from "ai";
 import { test } from "vitest";
 import {
@@ -71,11 +67,6 @@ const assertInvariant = (doc: workspace.WorkspaceDocument) => {
       (project) => project.id === doc.activeProjectId,
     );
     assert.ok(active, "active project exists");
-    assert.equal(
-      doc.activeHostId,
-      getProjectHostId(active),
-      "activeHostId matches activeProjectId's host",
-    );
   }
   for (const chat of doc.chats) {
     assert.ok(
@@ -91,12 +82,11 @@ const message = (id: string): UIMessage =>
   ({ id, parts: [{ text: id, type: "text" }], role: "user" }) as UIMessage;
 
 const emptyDoc = (): workspace.WorkspaceDocument => ({
-  activeHostId: LOCAL_HOST_ID,
   activeProjectId: null,
   chats: [],
   closedProjects: [],
   draftChatIdByProject: {},
-  lastActiveProjectIdByHost: {},
+
   messagesByChatId: {},
   projects: [],
 });
@@ -645,7 +635,7 @@ test("removing every chat of an open project leaves it with a fresh one", () => 
 // Removals and hosts' catalogs
 // ---------------------------------------------------------------------------
 
-const LOCAL = "local";
+const _LOCAL = "local";
 
 /** Two open projects, the second active, each showing one chat. */
 const twoProjectDoc = () => {
@@ -694,42 +684,10 @@ test("removeProjects with no known id changes nothing", () => {
   assert.deepEqual(removal.removedChatIds, []);
 });
 
-test("removeHostProjects removes only that host's projects, open or closed", () => {
-  const { doc: local, project } = seededDoc();
-  const remote = workspace.openProject(local, SETTINGS, "/srv/app", {
-    hostId: "devbox",
-  });
-  const withOld = workspace.openProject(remote.doc, SETTINGS, "/srv/old", {
-    hostId: "devbox",
-  });
-  const { doc: remoteClosed } = workspace.closeProject(
-    withOld.doc,
-    SETTINGS,
-    withOld.projectId,
-  );
-  assert.equal(remoteClosed.closedProjects.length, 1);
-
-  const removal = workspace.removeHostProjects(
-    remoteClosed,
-    SETTINGS,
-    "devbox",
-  );
-
-  assertInvariant(removal.doc);
-  assert.deepEqual(
-    [...removal.doc.projects, ...removal.doc.closedProjects].map(
-      (item) => item.id,
-    ),
-    [project.id],
-  );
-  assert.equal(removal.removedProjectIds.length, 2);
-  assert.equal(removal.doc.activeProjectId, project.id);
-});
-
 test("a host removing an open project's last chat leaves the project a fresh draft", () => {
   const { chat, doc, project } = seededDoc();
 
-  const removal = workspace.applyCatalogChanges(doc, SETTINGS, LOCAL, {
+  const removal = workspace.applyCatalogChanges(doc, SETTINGS, {
     removedChatIds: [chat.id],
   });
 
@@ -747,7 +705,7 @@ test("catalog changes keep this window's workspace fields and its new-tab view",
   const doc = workspace.activateProject(seeded, null);
   const shownUi = projectIn(doc, project.id).ui;
 
-  const removal = workspace.applyCatalogChanges(doc, SETTINGS, LOCAL, {
+  const removal = workspace.applyCatalogChanges(doc, SETTINGS, {
     projects: [{ ...project, runCommand: "pnpm start", ui: {} }],
   });
 
@@ -784,7 +742,7 @@ test("a host's change to one chat leaves every other row, and the projects, as t
   const doc = twoProjectsOfTwoChats();
   const target = doc.chats[1] as ChatConfig;
 
-  const removal = workspace.applyCatalogChanges(doc, SETTINGS, LOCAL, {
+  const removal = workspace.applyCatalogChanges(doc, SETTINGS, {
     chats: [{ ...target, title: "Renamed elsewhere" }],
   });
 
@@ -804,7 +762,7 @@ test("a host's catalog arriving equal to what is held changes nothing", () => {
   const doc = twoProjectsOfTwoChats();
   const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value));
 
-  const removal = workspace.applyCatalogChanges(doc, SETTINGS, LOCAL, {
+  const removal = workspace.applyCatalogChanges(doc, SETTINGS, {
     chats: doc.chats.map(copy),
     projects: doc.projects.map(copy),
   });
@@ -819,7 +777,7 @@ test("a held chat still leaves with its project, and an incoming project still y
   const doc = twoProjectsOfTwoChats();
   const [first, second] = doc.projects as [ProjectConfig, ProjectConfig];
 
-  const removal = workspace.applyCatalogChanges(doc, SETTINGS, LOCAL, {
+  const removal = workspace.applyCatalogChanges(doc, SETTINGS, {
     projects: [{ ...createProjectConfig(second.path, SETTINGS), id: "dup" }],
     removedProjectIds: [first.id],
   });
@@ -836,27 +794,13 @@ test("a held chat still leaves with its project, and an incoming project still y
   );
 });
 
-test("another host's catalog never removes a local project", () => {
-  const { chat, doc, project } = seededDoc();
-
-  const removal = workspace.applyCatalogChanges(doc, SETTINGS, "devbox", {
-    removedChatIds: [chat.id],
-    removedProjectIds: [project.id],
-  });
-
-  assert.deepEqual(removal.removedProjectIds, []);
-  assert.deepEqual(removal.removedChatIds, []);
-});
-
 test("loading a host's catalog reports that host's projects it no longer has", () => {
   const { doc: local, project } = seededDoc();
-  const remote = workspace.openProject(local, SETTINGS, "/srv/gone", {
-    hostId: "devbox",
-  });
+  const remote = workspace.openProject(local, SETTINGS, "/srv/gone", {});
   const remoteChatId = remote.chatId as string;
 
-  const removal = workspace.loadHostCatalog(remote.doc, SETTINGS, "devbox", {
-    catalog: { chats: [], projects: [] },
+  const removal = workspace.loadHostCatalog(remote.doc, SETTINGS, {
+    catalog: { projects: [project], chats: local.chats },
     workspaceProjects: [],
   });
 
@@ -871,16 +815,14 @@ test("loading a host's catalog reports that host's projects it no longer has", (
 
 test("adoptProject puts the host's project in the refused one's place with its chats and draft", () => {
   const { doc: local, project: localProject } = seededDoc();
-  const refused = workspace.openProject(local, SETTINGS, "/srv/app", {
-    hostId: "devbox",
-  });
+  const refused = workspace.openProject(local, SETTINGS, "/srv/app", {});
   const draftId = refused.chatId as string;
   const kept = { ...createProjectConfig("/srv/app", SETTINGS), name: "App" };
 
   const removal = workspace.adoptProject(
     refused.doc,
     SETTINGS,
-    "devbox",
+
     refused.projectId,
     kept as unknown as Record<string, unknown> & { id: string },
   );
@@ -890,7 +832,6 @@ test("adoptProject puts the host's project in the refused one's place with its c
     removal.doc.projects.map((item) => item.id),
     [localProject.id, kept.id],
   );
-  assert.equal(removal.doc.projects[1]?.hostId, "devbox");
   assert.equal(removal.doc.projects[1]?.name, "App");
   assert.equal(removal.doc.activeProjectId, kept.id);
   assert.equal(
@@ -1196,11 +1137,7 @@ test("the standalone draft is the empty one on that host, open or closed", () =>
     "/chats/a",
     { create: standalone() },
   );
-  assert.equal(
-    workspace.findStandaloneDraft(first.doc, "local")?.id,
-    first.projectId,
-  );
-  assert.equal(workspace.findStandaloneDraft(first.doc, "ssh-1"), null);
+  assert.equal(workspace.findStandaloneDraft(first.doc)?.id, first.projectId);
 
   // Once its chat has a message it is a chat, not a draft.
   const withMessage = {
@@ -1210,7 +1147,7 @@ test("the standalone draft is the empty one on that host, open or closed", () =>
       [first.chatId as string]: [message("m1")],
     },
   };
-  assert.equal(workspace.findStandaloneDraft(withMessage, "local"), null);
+  assert.equal(workspace.findStandaloneDraft(withMessage), null);
 
   // Closed (another standalone project shown), it is still found.
   const second = workspace.showStandaloneProject(
@@ -1219,7 +1156,7 @@ test("the standalone draft is the empty one on that host, open or closed", () =>
     "/chats/b",
     { create: standalone() },
   );
-  assert.ok(workspace.findStandaloneDraft(second.doc, "local"));
+  assert.ok(workspace.findStandaloneDraft(second.doc));
 });
 
 test("a standalone project with no chats left is reported for removal", () => {
@@ -1409,145 +1346,16 @@ test("only a Project opened as a folder has split chats", () => {
   assert.deepEqual(ui.openChatIds, [ui.activeChatId]);
 });
 
-test("reorderOrdinaryProjectsOnHost reorders only that Host's tabs and keeps other Hosts intact", () => {
-  const { doc: base, project: localA } = seededDoc();
-  const localB = workspace.openProject(base, SETTINGS, "/workspace/local-b");
-  const remoteA = workspace.openProject(localB.doc, SETTINGS, "/srv/remote-a", {
-    hostId: "devbox",
-  });
-  const remoteB = workspace.openProject(
-    remoteA.doc,
-    SETTINGS,
-    "/srv/remote-b",
-    { hostId: "devbox" },
-  );
-  const withLocalFocus = workspace.switchHost(remoteB.doc, LOCAL_HOST_ID);
-  const reordered = workspace.reorderOrdinaryProjectsOnHost(
-    withLocalFocus,
-    SETTINGS,
-    0,
-    1,
-  );
-  assertInvariant(reordered);
+test("tabs reorder and cycle within the open projects", () => {
+  const { doc, project } = seededDoc();
+  const next = workspace.openProject(doc, SETTINGS, "/another");
+  const moved = workspace.reorderOrdinaryProjects(next.doc, SETTINGS, 1, 0);
   assert.deepEqual(
-    reordered.projects.map((p) => p.id),
-    [localB.projectId, localA.id, remoteA.projectId, remoteB.projectId],
+    moved.projects.map((p) => p.id),
+    [next.projectId, project.id],
   );
-  assert.equal(reordered.activeHostId, LOCAL_HOST_ID);
-});
-
-test("cycleOrdinaryProject and showCodeView stay scoped to activeHostId", () => {
-  const { doc: base, project: localA } = seededDoc();
-  const localB = workspace.openProject(base, SETTINGS, "/workspace/local-b");
-  const remote = workspace.openProject(localB.doc, SETTINGS, "/srv/remote", {
-    hostId: "devbox",
-  });
-  const localChat = workspace.showStandaloneProject(
-    remote.doc,
-    SETTINGS,
-    "/chats/local",
-    { create: standalone() },
+  assert.equal(
+    workspace.cycleOrdinaryProject(moved, 1).activeProjectId,
+    project.id,
   );
-  assert.equal(localChat.doc.activeHostId, LOCAL_HOST_ID);
-
-  // From Chats view on local, Next lands on the first local ordinary tab, never devbox.
-  const first = workspace.cycleOrdinaryProject(localChat.doc, 1);
-  assertInvariant(first);
-  assert.equal(first.activeProjectId, localA.id);
-  const second = workspace.cycleOrdinaryProject(first, 1);
-  assert.equal(second.activeProjectId, localB.projectId);
-  const wrapped = workspace.cycleOrdinaryProject(second, 1);
-  assert.equal(wrapped.activeProjectId, localA.id);
-
-  // Switching to Code view from Chats view on local returns to the last-used local ordinary project.
-  const withStamps = {
-    ...localChat.doc,
-    projects: localChat.doc.projects.map((project) =>
-      project.id === localA.id
-        ? { ...project, lastUsedAt: "2026-11-16T01:00:00.000Z" }
-        : project.id === localB.projectId
-          ? { ...project, lastUsedAt: "2026-11-16T02:00:00.000Z" }
-          : project,
-    ),
-  };
-  const backToCode = workspace.showCodeView(withStamps);
-  assertInvariant(backToCode);
-  assert.equal(backToCode.activeHostId, LOCAL_HOST_ID);
-  assert.equal(backToCode.activeProjectId, localB.projectId);
-});
-
-test("reassignHost and removeHostProjects keep activeHostId and remembered projects consistent", () => {
-  const { doc: local, project: localProj } = seededDoc();
-  const remote = workspace.openProject(local, SETTINGS, "/srv/app", {
-    hostId: "ssh-1",
-  });
-  assert.equal(remote.doc.activeHostId, "ssh-1");
-
-  const merged = workspace.reassignHost(remote.doc, "ssh-1", "relay-1");
-  assertInvariant(merged);
-  assert.equal(merged.activeHostId, "relay-1");
-  assert.equal(merged.lastActiveProjectIdByHost["relay-1"], remote.projectId);
-  assert.equal("ssh-1" in merged.lastActiveProjectIdByHost, false);
-
-  const removed = workspace.removeHostProjects(merged, SETTINGS, "relay-1");
-  assertInvariant(removed.doc);
-  assert.equal(removed.doc.activeHostId, LOCAL_HOST_ID);
-  assert.equal(removed.doc.activeProjectId, localProj.id);
-  assert.equal("relay-1" in removed.doc.lastActiveProjectIdByHost, false);
-});
-
-test("switching to an empty Host does not trap it on the empty page after its projects open", () => {
-  const { doc: local, project: localProj } = seededDoc();
-  // Switch to remote Host before its catalog has loaded (0 projects on devbox).
-  const onEmptyRemote = workspace.switchHost(local, "devbox");
-  assertInvariant(onEmptyRemote);
-  assert.equal(onEmptyRemote.activeHostId, "devbox");
-  assert.equal(onEmptyRemote.activeProjectId, null);
-
-  // Remote catalog arrives with an open project while user is back on local.
-  const backLocal = workspace.switchHost(onEmptyRemote, LOCAL_HOST_ID);
-  assert.equal(backLocal.activeProjectId, localProj.id);
-  const loaded = workspace.openProject(backLocal, SETTINGS, "/srv/api", {
-    activate: false,
-    hostId: "devbox",
-  });
-
-  // Switching back to devbox activates its project instead of staying stuck on null.
-  const backRemote = workspace.switchHost(loaded.doc, "devbox");
-  assertInvariant(backRemote);
-  assert.equal(backRemote.activeHostId, "devbox");
-  assert.equal(backRemote.activeProjectId, loaded.projectId);
-});
-
-test("applyCatalogChanges removing the active remote project stays on that Host", () => {
-  const { doc: local } = seededDoc();
-  const remoteA = workspace.openProject(local, SETTINGS, "/srv/a", {
-    hostId: "devbox",
-  });
-  const remoteB = workspace.openProject(remoteA.doc, SETTINGS, "/srv/b", {
-    hostId: "devbox",
-  });
-  assert.equal(remoteB.doc.activeHostId, "devbox");
-
-  // Deleting remoteB falls back to remoteA on devbox.
-  const afterFirst = workspace.applyCatalogChanges(
-    remoteB.doc,
-    SETTINGS,
-    "devbox",
-    { removedProjectIds: [remoteB.projectId] },
-  );
-  assertInvariant(afterFirst.doc);
-  assert.equal(afterFirst.doc.activeHostId, "devbox");
-  assert.equal(afterFirst.doc.activeProjectId, remoteA.projectId);
-
-  // Deleting remoteA (last project on devbox) stays on devbox empty page instead of jumping to local.
-  const afterLast = workspace.applyCatalogChanges(
-    afterFirst.doc,
-    SETTINGS,
-    "devbox",
-    { removedProjectIds: [remoteA.projectId] },
-  );
-  assertInvariant(afterLast.doc);
-  assert.equal(afterLast.doc.activeHostId, "devbox");
-  assert.equal(afterLast.doc.activeProjectId, null);
 });

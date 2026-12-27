@@ -48,17 +48,12 @@ const createTestCatalog = (
 ) => {
   hostState.reads = 0;
   const catalog = createCatalogActions(store.setState, store.getState, {
-    getPlatform: () => ({
-      homeLabel: "This computer",
-      homeRoute: { id: "local", kind: "local" },
-    }),
     loadCatalog: async () => {
       hostState.reads += 1;
       return { runningChatIds: [], ...hostState.catalog } as CatalogResponse;
     },
     persist,
     persistence: {
-      applyPeerRowsForNewProjects: () => false,
       getLoadedWorkspace: () => ({
         workspaceProjects: hostState.workspaceProjects,
       }),
@@ -71,7 +66,7 @@ const createTestCatalog = (
 
 const onDevbox = (path: string, name: string): ProjectConfig => ({
   ...createProjectConfig(path, DEFAULT_SETTINGS),
-  hostId: "devbox",
+
   name,
 });
 
@@ -101,8 +96,10 @@ test("a host's catalog replaces its snapshot projects in place", async () => {
   hostState.catalog = {
     chats: [remoteChat],
     projects: [
-      { ...remote, hostId: undefined, name: "App" },
-      { ...remoteClosed, hostId: undefined, name: "Old" },
+      localA,
+      localB,
+      { ...remote, name: "App" },
+      { ...remoteClosed, name: "Old" },
     ],
   };
 
@@ -126,7 +123,7 @@ test("a host's catalog replaces its snapshot projects in place", async () => {
   );
   const catalog = createTestCatalog(store);
 
-  await catalog.loadHostCatalog("devbox");
+  await catalog.loadHostCatalog();
 
   const state = store.getState();
   expect(state.projects.map((project) => project.name)).toEqual([
@@ -134,7 +131,6 @@ test("a host's catalog replaces its snapshot projects in place", async () => {
     "App",
     localB.name,
   ]);
-  expect(state.projects[1]?.hostId).toBe("devbox");
   expect(state.projects[1]?.ui.activeChatId).toBe(remoteChat.id);
   expect(state.closedProjects.map((project) => project.name)).toEqual(["Old"]);
   expect(
@@ -156,7 +152,7 @@ test("a project the host refused (it has one at that path) becomes the host's pr
   hostState.workspaceProjects = [];
   hostState.catalog = {
     chats: [],
-    projects: [{ ...kept, hostId: undefined }],
+    projects: [{ ...kept }],
   };
 
   let saves = 0;
@@ -181,16 +177,13 @@ test("a project the host refused (it has one at that path) becomes the host's pr
     saves += 1;
   });
 
-  await catalog.adoptHostProjects("devbox", [
-    { existingId: kept.id, id: refused.id },
-  ]);
+  await catalog.adoptHostProjects([{ existingId: kept.id, id: refused.id }]);
 
   const state = store.getState();
   expect(state.projects.map((project) => project.id)).toEqual([
     localA.id,
     kept.id,
   ]);
-  expect(state.projects[1]?.hostId).toBe("devbox");
   expect(state.closedProjects.map((project) => project.id)).not.toContain(
     kept.id,
   );
@@ -223,8 +216,8 @@ test("a Host snapshot replaces just its own activity, even when the Chat rows ar
   const catalog = createTestCatalog(store);
   hostState.workspaceProjects = [];
   for (const id of [remoteChat.id, "before-row"]) {
-    catalog.setHostTurnRunning("devbox", id, true);
-    catalog.setHostChatAwaitingApproval("devbox", id, true);
+    catalog.setHostTurnRunning(id, true);
+    catalog.setHostChatAwaitingApproval(id, true);
   }
   hostState.catalog = {
     projects: [],
@@ -232,73 +225,13 @@ test("a Host snapshot replaces just its own activity, even when the Chat rows ar
     runningChatIds: ["other"],
     awaitingApprovalChatIds: ["other"],
   };
-  await catalog.loadHostCatalog("second");
-  expect(store.getState().hostRunningChatIds).toEqual({
-    [remoteChat.id]: "devbox",
-    "before-row": "devbox",
-    other: "second",
-  });
+  await catalog.loadHostCatalog();
+  expect(store.getState().hostRunningChatIds).toEqual({ other: true });
+  expect(store.getState().hostAwaitingApprovalChatIds).toEqual({ other: true });
   hostState.catalog = { projects: [], chats: [] };
-  await catalog.loadHostCatalog("devbox");
-  expect(store.getState().chats.some((chat) => chat.id === remoteChat.id)).toBe(
-    false,
-  );
-  expect(store.getState().hostRunningChatIds).toEqual({ other: "second" });
-  expect(store.getState().hostAwaitingApprovalChatIds).toEqual({
-    other: "second",
-  });
-  catalog.setHostTurnRunning("devbox", "other", false);
-  expect(store.getState().hostRunningChatIds).toEqual({ other: "second" });
-  expect(store.getState().hostAwaitingApprovalChatIds).toEqual({
-    other: "second",
-  });
-});
-
-test("the local host's reload never removes an SSH host's project", async () => {
-  const local = createProjectConfig("/local/a", DEFAULT_SETTINGS);
-  const remote = onDevbox("/srv/app", "App");
-  const remoteChat = {
-    ...createChatConfig(remote, { title: "Remote chat" }),
-    messageCount: 1,
-  };
-  const store = createStore<IdeState>(
-    () =>
-      ({
-        ...registeredMaps,
-        activeProjectId: remote.id,
-        chats: [remoteChat],
-        closedProjects: [],
-        draftChatIdByProject: {},
-        hostAwaitingApprovalChatIds: {},
-        hostRunningChatIds: {},
-        messagesByChatId: {},
-        projects: [local, remote],
-        settings: DEFAULT_SETTINGS,
-        stateHydrated: true,
-        streamingChatIds: {},
-      }) as unknown as IdeState,
-  );
-  const catalog = createTestCatalog(store);
-
-  // The local host says these are gone: they were never its own.
-  catalog.applyCatalogChanges({
-    removedChatIds: [remoteChat.id],
-    removedProjectIds: [remote.id],
-  });
-
-  const state = store.getState();
-  expect(state.projects.map((project) => project.id)).toEqual([
-    local.id,
-    remote.id,
-  ]);
-  expect(state.chats.map((chat) => chat.id)).toContain(remoteChat.id);
-  expect(state.activeProjectId).toBe(remote.id);
-
-  // Its own host can remove it.
-  catalog.applyCatalogChanges({ removedProjectIds: [remote.id] }, "devbox");
-  expect(store.getState().projects.map((project) => project.id)).not.toContain(
-    remote.id,
-  );
+  await catalog.loadHostCatalog();
+  expect(store.getState().hostRunningChatIds).toEqual({});
+  expect(store.getState().hostAwaitingApprovalChatIds).toEqual({});
 });
 
 test("forget clears baselines, suspended state, and pending loads for a host", async () => {
@@ -309,7 +242,6 @@ test("forget clears baselines, suspended state, and pending loads for a host", a
         activeProjectId: null,
         chats: [],
         closedProjects: [],
-        hostConnections: [],
         hosts: { devbox: { error: null, loaded: false, state: "connected" } },
         messagesByChatId: {},
         projects: [],
@@ -319,15 +251,15 @@ test("forget clears baselines, suspended state, and pending loads for a host", a
   );
   const catalog = createTestCatalog(store);
   hostState.catalog = { chats: [], projects: [] };
-  await catalog.lifecycle.refresh("devbox");
-  expect(catalog.lifecycle.hasBaseline("devbox")).toBe(true);
+  await catalog.lifecycle.refresh();
+  expect(catalog.lifecycle.hasBaseline()).toBe(true);
 
-  catalog.lifecycle.suspend("devbox");
-  catalog.forget("devbox");
-  expect(catalog.lifecycle.hasBaseline("devbox")).toBe(false);
-  // Refreshing again after forget succeeds because suspended state was cleared.
-  await catalog.lifecycle.refresh("devbox");
-  expect(catalog.lifecycle.hasBaseline("devbox")).toBe(true);
+  catalog.lifecycle.suspend();
+  catalog.forget();
+  expect(catalog.lifecycle.hasBaseline()).toBe(false);
+  catalog.lifecycle.resume();
+  await catalog.lifecycle.refresh();
+  expect(catalog.lifecycle.hasBaseline()).toBe(true);
 });
 
 test("reloadCatalog updates unloaded chat messageCount and refreshes cached transcripts", async () => {
@@ -349,7 +281,6 @@ test("reloadCatalog updates unloaded chat messageCount and refreshes cached tran
         applyCatalogTranscript,
         chats: [loadedChat, unloadedChat],
         closedProjects: [],
-        hostConnections: [],
         hosts: { devbox: { error: null, loaded: true, state: "connected" } },
         messagesByChatId: { [loadedChat.id]: [] },
         projects: [remote],
@@ -358,19 +289,16 @@ test("reloadCatalog updates unloaded chat messageCount and refreshes cached tran
       }) as unknown as IdeState,
   );
   const catalog = createTestCatalog(store);
-  catalog.baselines.adopt("devbox", store.getState(), [
-    loadedChat,
-    unloadedChat,
-  ]);
+  catalog.baselines.adopt(store.getState(), [loadedChat, unloadedChat]);
   hostState.catalog = {
     chats: [
       { ...loadedChat, messageCount: 5 },
       { ...unloadedChat, messageCount: 4 },
     ],
-    projects: [{ ...remote, hostId: undefined }],
+    projects: [{ ...remote }],
   };
 
-  await catalog.reloadCatalog("devbox");
+  await catalog.reloadCatalog();
 
   expect(applyCatalogTranscript).toHaveBeenCalledExactlyOnceWith(loadedChat.id);
   expect(

@@ -26,37 +26,37 @@ const createTestStore = () => {
 
 test("a host's approval events mark and clear a chat", () => {
   const { catalog, store } = createTestStore();
-  catalog.setHostTurnRunning("local", "c1", true);
-  catalog.setHostChatAwaitingApproval("local", "c1", true);
-  expect(store.getState().hostAwaitingApprovalChatIds).toEqual({ c1: "local" });
+  catalog.setHostTurnRunning("c1", true);
+  catalog.setHostChatAwaitingApproval("c1", true);
+  expect(store.getState().hostAwaitingApprovalChatIds).toEqual({ c1: true });
 
   const before = store.getState().hostAwaitingApprovalChatIds;
-  catalog.setHostChatAwaitingApproval("local", "c1", true);
+  catalog.setHostChatAwaitingApproval("c1", true);
   expect(store.getState().hostAwaitingApprovalChatIds).toBe(before);
 
-  catalog.setHostChatAwaitingApproval("local", "c1", false);
+  catalog.setHostChatAwaitingApproval("c1", false);
   expect(store.getState().hostAwaitingApprovalChatIds).toEqual({});
 });
 
 test("a turn that ends waits on nothing", () => {
   const { catalog, store } = createTestStore();
-  catalog.setHostTurnRunning("local", "c1", true);
-  catalog.setHostChatAwaitingApproval("local", "c1", true);
-  catalog.setHostTurnRunning("local", "c1", false);
+  catalog.setHostTurnRunning("c1", true);
+  catalog.setHostChatAwaitingApproval("c1", true);
+  catalog.setHostTurnRunning("c1", false);
   expect(store.getState().hostAwaitingApprovalChatIds).toEqual({});
   expect(store.getState().hostRunningChatIds).toEqual({});
 });
 
-test("only the reporting Host can settle its turn outcome", () => {
+test("the Host can settle its turn outcome", () => {
   const { catalog, store } = createTestStore();
   const stop = chatTurnOutcomes.watch(store);
   try {
-    catalog.setHostTurnRunning("first", "turn", true);
-    catalog.setHostTurnRunning("second", "turn", false, { status: "finished" });
+    catalog.setHostTurnRunning("turn", true);
+
     expect(chatTurnOutcomes.store.getState().turns.turn?.status).toBe(
       "running",
     );
-    catalog.setHostTurnRunning("first", "turn", false, {
+    catalog.setHostTurnRunning("turn", false, {
       status: "failed",
       detail: "Provider disconnected",
     });

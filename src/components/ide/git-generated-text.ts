@@ -40,7 +40,7 @@ export interface CommitMessageRequest extends GitGenerationSettings {
   /** The changes the commit takes (see `selectCommitChanges`). */
   changes: readonly ProjectGitStatusEntry[];
   includeUnstaged: boolean;
-  hostId: string;
+
   projectPath: string;
 }
 
@@ -108,7 +108,7 @@ const generate = <T>(
 const commitMessageKey = ({
   snapshot,
   changes,
-  hostId,
+
   includeUnstaged,
   model,
   modelSpeed,
@@ -119,7 +119,7 @@ const commitMessageKey = ({
   `commit\0${gitChangesKey(changes, {
     snapshot: snapshotId(snapshot),
     includeUnstaged,
-    hostId,
+
     model,
     modelSpeed,
     projectPath,
@@ -133,7 +133,7 @@ const pullRequestDetailsKey = (request: PullRequestDetailsRequest) =>
     baseBranch: request.baseBranch,
     branch: request.branch,
     includeUnstaged: request.includeUnstaged,
-    hostId: request.hostId,
+
     model: request.model,
     modelSpeed: request.modelSpeed,
     nextStep: request.nextStep,
@@ -162,7 +162,7 @@ export const generateCommitMessage = (request: CommitMessageRequest) =>
             provider: request.provider,
             reasoningEffort: request.reasoningEffort,
           },
-          { hostId: request.hostId },
+          {},
         )
       ).commitMessage.trim(),
     (message) => message.length > 0,
@@ -192,7 +192,7 @@ export const generatePullRequestDetails = (
           provider: request.provider,
           reasoningEffort: request.reasoningEffort,
         },
-        { hostId: request.hostId },
+        {},
       ),
     (details) => Boolean(details.title || details.description),
   );
@@ -202,13 +202,10 @@ export const generatePullRequestDetails = (
  * its current full status, so the Changes tab finds it ready. Never fails.
  */
 export const warmProjectCommitMessage = async ({
-  hostId,
   includeUnstaged = true,
   projectPath,
   ...settings
 }: GitGenerationSettings & {
-  /** The project's Host (`getProjectHostId`). */
-  hostId: string;
   includeUnstaged?: boolean;
   projectPath: string;
 }) => {
@@ -217,7 +214,6 @@ export const warmProjectCommitMessage = async ({
     // last status read, and a delayed panel refresh may not have run yet.
     const status = await readProjectResource(
       projectResourceKey("gitStatus", projectPath, {
-        hostId,
         params: { detail: "full" },
       }),
       { force: true },
@@ -229,7 +225,7 @@ export const warmProjectCommitMessage = async ({
       snapshot: status.changes,
       changes,
       includeUnstaged,
-      hostId,
+
       projectPath,
     });
   } catch {

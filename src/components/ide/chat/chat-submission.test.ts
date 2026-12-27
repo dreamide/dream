@@ -5,7 +5,6 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, test, vi } from "vitest";
 import { apiClient } from "@/lib/api-client";
 import { connectionSupervisor } from "@/lib/connections/runtime";
-import { LOCAL_HOST_ID } from "@/lib/host-routing";
 import {
   ALL_PROVIDERS,
   createChatConfig,
@@ -85,7 +84,7 @@ const setUp = () => {
     provider: "anthropic",
   };
   chatIds.push(chat.id);
-  connectionSupervisor.set(LOCAL_HOST_ID, "ready");
+  connectionSupervisor.set("ready");
 
   useIdeStore.setState({
     activeProjectId: project.id,
@@ -166,7 +165,7 @@ beforeEach(() => {
 
 afterEach(() => {
   stopRuntime();
-  invalidateProviderCatalogs(LOCAL_HOST_ID);
+  invalidateProviderCatalogs();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   for (const chatId of chatIds) {
@@ -175,7 +174,6 @@ afterEach(() => {
   }
   chatIds = [];
   useIdeStore.setState(initialState, true);
-  connectionSupervisor.forget(LOCAL_HOST_ID);
   clearGeneratedGitText();
 });
 
@@ -190,11 +188,7 @@ test("a message from outside the composer is sent and saved with no chat panel m
   );
 
   assert.deepEqual(result, { status: "sent" });
-  assert.ok(
-    queueReads.mock.calls.some(
-      ([id, hostId]) => id === chat.id && hostId === LOCAL_HOST_ID,
-    ),
-  );
+  assert.ok(queueReads.mock.calls.some(([id]) => id === chat.id));
   const [request] = submits();
   assert.equal(request?.body.chatId, chat.id);
   assert.equal(request?.body.projectPath, project.path);
@@ -266,7 +260,7 @@ test("a remounted composer sends a retained pick and file once, using the replac
     .spyOn(apiClient, "skills")
     .mockReturnValueOnce(stale.promise)
     .mockReturnValueOnce(fresh.promise);
-  const scope = { hostId: LOCAL_HOST_ID, projectPath: project.path };
+  const scope = { projectPath: project.path };
   const stop = subscribeToProviderSkills("anthropic", scope, () => {}, true);
   try {
     const captured = chatDrafts.get(chat.id);
@@ -279,7 +273,7 @@ test("a remounted composer sends a retained pick and file once, using the replac
     assert.deepEqual(submits(), []);
     const edited = { text: "Next", references: [] };
     chatDrafts.set(chat.id, edited);
-    invalidateProviderCatalogs(LOCAL_HOST_ID, "anthropic");
+    invalidateProviderCatalogs("anthropic");
     stale.resolve(skillCatalog("old"));
     await new Promise((resolve) => setTimeout(resolve, 0));
     assert.deepEqual(submits(), []);
@@ -623,23 +617,15 @@ test("each refusal is a value, says why on the banner, and sends nothing", async
     ],
     [
       "host-away",
-      (_chat, project) =>
-        useIdeStore.setState({
-          projects: [{ ...project, hostId: "ssh-box" }],
-        }),
-      "ssh-box is not connected. Send again once it is back.",
-    ],
-    [
-      "host-away",
       () =>
         useIdeStore.setState({ homeCatalog: { loaded: false, error: null } }),
-      "This host is not connected. Send again once it is back.",
+      "This computer is not connected. Send again once it is back.",
     ],
     [
       // The home host answers by the same rule (store/host-reach.ts).
       "host-away",
-      () => connectionSupervisor.set(LOCAL_HOST_ID, "reconnecting"),
-      "This host is not connected. Send again once it is back.",
+      () => connectionSupervisor.set("reconnecting"),
+      "This computer is not connected. Send again once it is back.",
     ],
     [
       "provider-unavailable",

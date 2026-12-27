@@ -130,19 +130,26 @@ export function createDesktopLaunch({
       exit(1);
       return null;
     }
-    const choice = profile.read();
+    let choice;
+    try {
+      choice = profile.read();
+    } catch (error) {
+      releaseWorkspaceLock();
+      throw error;
+    }
     if (choice.kind === "external") {
       return connectExternal(profile)
-        .then((external) => {
+        .then(async (external) => {
           if (!external) {
             releaseWorkspaceLock();
             return null;
           }
-          const target = profile.workspacePath(external.identity);
-          const unlock = persistence.acquireStateLock(target, {
-            kind: "desktop",
-          });
+          let unlock;
           try {
+            const target = profile.workspacePath(external.identity);
+            unlock = persistence.acquireStateLock(target, {
+              kind: "desktop",
+            });
             (persistence.isolateWorkspace ?? isolateWorkspace)({
               profile,
               identity: external.identity,
@@ -167,7 +174,8 @@ export function createDesktopLaunch({
               externalOrigin: choice.origin,
             };
           } catch (error) {
-            unlock();
+            unlock?.();
+            await external.host.close();
             throw error;
           }
         })

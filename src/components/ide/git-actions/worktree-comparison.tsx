@@ -1,4 +1,3 @@
-import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import {
   ChevronDown,
   ChevronRight,
@@ -36,13 +35,13 @@ type DiffState =
 const CompareFileRow = ({
   baseRef,
   change,
-  hostId,
+
   projectPath,
 }: {
   baseRef: string | null;
   change: ProjectGitStatusEntry;
   /** The worktree's host (absent: the local host). */
-  hostId?: string;
+
   projectPath: string;
 }) => {
   const worktreeT = useTranslations("worktrees");
@@ -66,7 +65,7 @@ const CompareFileRow = ({
             projectPath,
             status,
           },
-          { hostId: getProjectHostId({ hostId }), signal: request.signal },
+          { signal: request.signal },
         );
         if (!request.signal.aborted) {
           setDiffState({ diff, error: null });
@@ -89,7 +88,6 @@ const CompareFileRow = ({
     status,
     diffState,
     expanded,
-    hostId,
     projectPath,
     worktreeT,
   ]);
@@ -262,11 +260,11 @@ const CheckoutSummary = ({ compare }: Comparison) => {
 export const WorktreeComparison = ({
   compare,
   baseRef,
-  hostId,
+
   projectPath,
 }: Comparison & {
   baseRef: string | null;
-  hostId?: string;
+
   projectPath: string;
 }) => (
   <>
@@ -284,9 +282,7 @@ export const WorktreeComparison = ({
             <CompareFileRow
               baseRef={baseRef}
               change={change}
-              hostId={hostId}
               key={JSON.stringify([
-                hostId,
                 projectPath,
                 baseRef,
                 change.status,

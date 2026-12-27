@@ -1,4 +1,3 @@
-import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import { Folder, FolderTree } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { type FormEvent, useEffect, useState } from "react";
@@ -139,7 +138,6 @@ export const ProjectBranchFooter = ({
     {
       active: hasGit && active,
       detail: "summary",
-      hostId: getProjectHostId(project),
     },
   );
   const [createWorktreeOpen, setCreateWorktreeOpen] = useState(false);

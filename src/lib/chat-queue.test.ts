@@ -51,7 +51,7 @@ test("interrupted and failed runs need attention", () => {
 
 const workspace = {
   chats: [{ id: "chat", projectId: "project" }],
-  projects: [{ id: "project", hostId: "first" }],
+  projects: [{ id: "project" }],
   closedProjects: [],
 };
 const paused = { paused: true, runs: [] };
@@ -136,7 +136,6 @@ test.each([
   const control = queues.control({ chatId: "chat", action: "pause" });
   expect(transport.mock.calls[0][0]).toMatchObject({
     name: "controlChatQueue",
-    hostId: "first",
   });
 
   queues.observe({ ...workspace, chats: [] });
@@ -147,60 +146,5 @@ test.each([
   else receipt.reject(new Error("Old control"));
   await control;
   expect(transport).toHaveBeenCalledTimes(2);
-  expect(queues.views.getState().get("chat")).toEqual({ queue: running });
-});
-
-test("a moved Project reads its queue on its new connection and keeps it when closed", async () => {
-  const old = Promise.withResolvers<ChatQueueResponse>();
-  const transport = vi
-    .fn<ApiTransport>()
-    .mockReturnValueOnce(old.promise)
-    .mockResolvedValue(paused);
-  const queues = createChatQueues(createApiClient(transport));
-  queues.observe(workspace);
-  const first = queues.refresh("chat");
-  const moved = {
-    ...workspace,
-    projects: [{ id: "project", hostId: "second" }],
-  };
-  queues.observe(moved, workspace);
-  await vi.waitFor(() =>
-    expect(queues.views.getState().get("chat")).toEqual({ queue: paused }),
-  );
-  queues.observe(
-    { ...moved, projects: [], closedProjects: moved.projects },
-    moved,
-  );
-  await queues.refresh("chat", "first");
-  old.reject(new Error("Old connection"));
-  await first;
-  expect(transport.mock.calls.map(([request]) => request.hostId)).toEqual([
-    "first",
-    "second",
-  ]);
-  expect(queues.views.getState().get("chat")).toEqual({ queue: paused });
-});
-
-test("a control in flight on the old connection cannot refresh the new connection", async () => {
-  const receipt = Promise.withResolvers<ChatQueueResponse>();
-  const transport = vi
-    .fn<ApiTransport>()
-    .mockReturnValueOnce(receipt.promise)
-    .mockResolvedValue(running);
-  const queues = createChatQueues(createApiClient(transport));
-  queues.observe(workspace);
-  const control = queues.control({ chatId: "chat", action: "pause" });
-  queues.observe(
-    { ...workspace, projects: [{ id: "project", hostId: "new" }] },
-    workspace,
-  );
-  receipt.resolve(paused);
-  await control;
-  expect(
-    transport.mock.calls.map(([request]) => [request.name, request.hostId]),
-  ).toEqual([
-    ["controlChatQueue", "first"],
-    ["chatQueue", "new"],
-  ]);
   expect(queues.views.getState().get("chat")).toEqual({ queue: running });
 });

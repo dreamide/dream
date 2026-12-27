@@ -2,10 +2,6 @@ import {
   ensureActiveProject,
   mergeWorkspaceAndCatalog,
 } from "@dream/desktop-shared/persisted-state-codec.js";
-import {
-  getProjectHostId,
-  LOCAL_HOST_ID,
-} from "@dream/protocol/catalog-entries.js";
 import type {
   AppSettings,
   PersistedWorkspaceProject,
@@ -22,7 +18,6 @@ import {
   settleRaw,
   type WorkspaceDocument,
   type WorkspaceRemoval,
-  withHost,
 } from "./workspace-invariants";
 
 /**
@@ -31,13 +26,7 @@ import {
  * instead of creating another.
  */
 export const restore = (
-  loaded: Omit<
-    WorkspaceDocument,
-    "activeHostId" | "draftChatIdByProject" | "lastActiveProjectIdByHost"
-  > &
-    Partial<
-      Pick<WorkspaceDocument, "activeHostId" | "lastActiveProjectIdByHost">
-    >,
+  loaded: Omit<WorkspaceDocument, "draftChatIdByProject">,
   settings: AppSettings,
 ): WorkspaceDocument => {
   const draftChatIdByProject: Record<string, string | null> = {};
@@ -57,11 +46,11 @@ export const restore = (
   return settle(
     {
       ...loaded,
-      activeHostId: loaded.activeHostId ?? LOCAL_HOST_ID,
+
       activeProjectId: ensureActiveProject(projects, loaded.activeProjectId),
       closedProjects,
       draftChatIdByProject,
-      lastActiveProjectIdByHost: loaded.lastActiveProjectIdByHost ?? {},
+
       projects,
     },
     settings,
@@ -83,31 +72,19 @@ const oneOpenPerStandaloneKind = ({
   WorkspaceDocument,
   "activeProjectId" | "closedProjects" | "projects"
 >) => {
-  const hosts = new Set<string>();
   const keep = new Map<string, string>();
-  const keyOf = (hostId: string, kind: string) => `${hostId}\0${kind}`;
   for (const project of projects) {
     const kind = project.standalone?.kind;
     if (!kind) continue;
-    const hostId = getProjectHostId(project);
-    hosts.add(hostId);
-    const key = keyOf(hostId, kind);
+    const key = kind;
     if (keep.get(key) === activeProjectId) continue;
     keep.set(key, project.id);
   }
-  for (const hostId of hosts) {
-    const shownChat = shownStandaloneChatProject(
-      projects,
-      activeProjectId,
-      hostId,
-    );
-    if (shownChat) keep.set(keyOf(hostId, "chat"), shownChat.id);
-  }
+  const shownChat = shownStandaloneChatProject(projects, activeProjectId);
+  if (shownChat) keep.set("chat", shownChat.id);
   const closing = projects.filter(
     (project) =>
-      project.standalone &&
-      keep.get(keyOf(getProjectHostId(project), project.standalone.kind)) !==
-        project.id,
+      project.standalone && keep.get(project.standalone.kind) !== project.id,
   );
   if (closing.length === 0) return { closedProjects, projects };
   const closingIds = new Set(closing.map((project) => project.id));
@@ -124,23 +101,14 @@ const oneOpenPerStandaloneKind = ({
 // a project is open, where it sits and what it shows are this window's.
 // ---------------------------------------------------------------------------
 
-/**
- * Applies catalog changes another client (or the host itself) made on
- * `hostId`. Catalog fields come from the host and this window's workspace
- * fields stay; a project this window did not know arrives closed. A host's
- * changes only ever remove that host's projects and their chats: another
- * host's project with an id it does not know is not gone.
- */
 export const applyCatalogChanges = (
   doc: WorkspaceDocument,
   settings: AppSettings,
-  hostId: string,
+
   changes: CatalogChanges,
 ): WorkspaceRemoval => {
   const hostProjectIds = new Set(
-    allProjectsOf(doc)
-      .filter((project) => getProjectHostId(project) === hostId)
-      .map((project) => project.id),
+    allProjectsOf(doc).map((project) => project.id),
   );
   const removedProjectIds = new Set(
     (changes.removedProjectIds ?? []).filter((id) => hostProjectIds.has(id)),
@@ -155,7 +123,7 @@ export const applyCatalogChanges = (
   const incomingProjects = new Map(
     (changes.projects ?? [])
       .filter(isRecordWithId)
-      .map((project) => [project.id, withHost(project, hostId)]),
+      .map((project) => [project.id, project]),
   );
   const incomingChats = new Map(
     (changes.chats ?? []).filter(isRecordWithId).map((chat) => [chat.id, chat]),
@@ -219,7 +187,7 @@ export const applyCatalogChanges = (
 export const loadHostCatalog = (
   doc: WorkspaceDocument,
   settings: AppSettings,
-  hostId: string,
+
   {
     catalog,
     workspaceProjects,
@@ -227,17 +195,9 @@ export const loadHostCatalog = (
 ): WorkspaceRemoval => {
   const merged = mergeWorkspaceAndCatalog({
     catalog,
-    hostId,
+
     workspace: { workspaceProjects },
   }) as { chats: unknown[]; closedProjects: unknown[]; projects: unknown[] };
-
-  const onOtherHosts = (project: ProjectConfig) =>
-    getProjectHostId(project) !== hostId;
-  const otherProjectIds = new Set(
-    allProjectsOf(doc)
-      .filter(onOtherHosts)
-      .map((project) => project.id),
-  );
 
   const idOf = (project: unknown) => (project as { id: string }).id;
   const openIds = new Set(doc.projects.map((project) => project.id));
@@ -262,21 +222,12 @@ export const loadHostCatalog = (
   return removalBetween(
     doc,
     settleRaw(doc, settings, {
-      chats: [
-        ...doc.chats.filter((chat) => otherProjectIds.has(chat.projectId)),
-        ...merged.chats,
-      ],
+      chats: [...merged.chats],
       closedProjects: inPlace(
-        [
-          ...doc.closedProjects.filter(onOtherHosts),
-          ...hostProjects.filter((project) => !isOpen(project)),
-        ],
+        [...hostProjects.filter((project) => !isOpen(project))],
         doc.closedProjects,
       ),
-      projects: inPlace(
-        [...doc.projects.filter(onOtherHosts), ...hostProjects.filter(isOpen)],
-        doc.projects,
-      ),
+      projects: inPlace(hostProjects.filter(isOpen), doc.projects),
     }),
   );
 };
@@ -290,7 +241,7 @@ export const loadHostCatalog = (
 export const adoptProject = (
   doc: WorkspaceDocument,
   settings: AppSettings,
-  hostId: string,
+
   refusedId: string,
   keptRow: Record<string, unknown> & { id: string },
 ): WorkspaceRemoval => {
@@ -304,7 +255,7 @@ export const adoptProject = (
 
   const adopted: unknown = {
     ...refused,
-    ...withHost(keptRow, hostId),
+    ...keptRow,
     id: keptId,
     lastUsedAt: refused.lastUsedAt,
     ui: refused.ui,
@@ -320,16 +271,6 @@ export const adoptProject = (
 
   const { [refusedId]: draftChatId = null, ...draftChatIdByProject } =
     doc.draftChatIdByProject;
-  const prevLast = doc.lastActiveProjectIdByHost ?? {};
-  const hasRefusedLast = Object.values(prevLast).includes(refusedId);
-  const lastActiveProjectIdByHost = hasRefusedLast
-    ? Object.fromEntries(
-        Object.entries(prevLast).map(([host, id]) => [
-          host,
-          id === refusedId ? keptId : id,
-        ]),
-      )
-    : prevLast;
   return removalBetween(
     doc,
     settleRaw(
@@ -341,7 +282,6 @@ export const adoptProject = (
           ...draftChatIdByProject,
           ...(draftChatId ? { [keptId]: draftChatId } : {}),
         },
-        lastActiveProjectIdByHost,
       },
       settings,
       {

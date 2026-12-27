@@ -38,7 +38,11 @@ import {
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { getDesktopApi } from "@/lib/electron";
-import { fromLoadedUrl, isLoopbackUrl, toLoadableUrl } from "@/lib/host-ports";
+import {
+  BLOCKED_PREVIEW,
+  blockedPreview,
+  toLoadableUrl,
+} from "@/lib/host-ports";
 import { cn } from "@/lib/utils";
 import type { BrowserTabState, ProjectConfig } from "@/types/ide";
 import { BrowserElementFeedback } from "./browser-element-feedback";
@@ -181,15 +185,14 @@ type BrowserWebviewProps = {
     overrides?: Partial<BrowserTabState>,
   ) => void;
   projectId: string;
-  /** The project's SSH host, if any: loopback URLs load through a forward. */
-  hostId?: string;
+
   tab: BrowserTabState;
 };
 
 const BrowserWebview = memo(
   ({
     active,
-    hostId,
+
     onError,
     onLoadingChange,
     onRef,
@@ -299,31 +302,8 @@ const BrowserWebview = memo(
       };
     }, [onError, onLoadingChange, onStateChange, tab.id]);
 
-    // What the webview loads: the tab's URL, or (for a project on an SSH
-    // host) its forwarded address while the tab keeps the host's URL.
     const tabUrl = tab.url || "about:blank";
-    const [src, setSrc] = useState(() =>
-      hostId && isLoopbackUrl(tabUrl) ? "about:blank" : tabUrl,
-    );
-    useEffect(() => {
-      let cancelled = false;
-      void toLoadableUrl(hostId, tabUrl)
-        .then((loadable) => {
-          if (!cancelled) setSrc(loadable);
-        })
-        .catch((error: unknown) => {
-          if (!cancelled) {
-            onError(tab.id, {
-              errorCode: -1,
-              errorDescription:
-                error instanceof Error ? error.message : String(error),
-            } as WebviewFailEvent);
-          }
-        });
-      return () => {
-        cancelled = true;
-      };
-    }, [hostId, onError, tab.id, tabUrl]);
+    const src = tabUrl;
 
     return (
       <webview
@@ -402,7 +382,10 @@ const BrowserPanelImpl = ({
   const activeTab =
     tabs.find((tab) => tab.id === resolvedActiveTabId) ?? tabs[0] ?? null;
   const tabStatus = activeTab ? browserStatusByTab[activeTab.id] : undefined;
-  const browserError = tabStatus?.error;
+  const browserError =
+    activeTab?.url && blockedPreview(activeTab.url)
+      ? BLOCKED_PREVIEW
+      : tabStatus?.error;
   const isBrowserLoading = tabStatus?.loading ?? false;
   const browserZoomFactor = activeTab?.zoomFactor ?? 1;
   const browserZoomPercent = `${Math.round(browserZoomFactor * 100)}%`;
@@ -482,7 +465,7 @@ const BrowserPanelImpl = ({
       overrides: Partial<BrowserTabState> = {},
     ) => {
       // A forwarded address reads back as the host's own URL.
-      const url = fromLoadedUrl(overrides.url ?? getWebviewUrl(webview));
+      const url = overrides.url ?? getWebviewUrl(webview);
       const title = overrides.title ?? getWebviewTitle(webview);
       const zoomFactor = overrides.zoomFactor ?? getWebviewZoomFactor(webview);
 
@@ -583,7 +566,7 @@ const BrowserPanelImpl = ({
     );
     setBrowserUrlDraft(nextUrl);
 
-    void toLoadableUrl(project.hostId, nextUrl)
+    void toLoadableUrl(nextUrl)
       .then((loadable) => getActiveWebview()?.loadURL(loadable))
       .catch(() => {
         handleWebviewLoadingChange(activeTab.id, false);
@@ -596,7 +579,6 @@ const BrowserPanelImpl = ({
     browserT,
     handleWebviewLoadingChange,
     navigateBrowserTab,
-    project.hostId,
   ]);
 
   const handleRefresh = useCallback(() => {
@@ -973,19 +955,20 @@ const BrowserPanelImpl = ({
 
       <div className="min-h-0 flex-1 overflow-hidden" data-right-panel-body>
         <div className="relative h-full">
-          {mountedTabs.map((tab) => (
-            <BrowserWebview
-              active={shouldMountBrowserWebview && tab.id === activeTab?.id}
-              key={tab.id}
-              onError={handleWebviewError}
-              onLoadingChange={handleWebviewLoadingChange}
-              onRef={handleWebviewRef}
-              hostId={project.hostId}
-              onStateChange={handleWebviewStateChange}
-              projectId={projectId}
-              tab={tab}
-            />
-          ))}
+          {mountedTabs
+            .filter((tab) => !blockedPreview(tab.url))
+            .map((tab) => (
+              <BrowserWebview
+                active={shouldMountBrowserWebview && tab.id === activeTab?.id}
+                key={tab.id}
+                onError={handleWebviewError}
+                onLoadingChange={handleWebviewLoadingChange}
+                onRef={handleWebviewRef}
+                onStateChange={handleWebviewStateChange}
+                projectId={projectId}
+                tab={tab}
+              />
+            ))}
           {!shouldMountBrowserWebview ? (
             <div className="flex h-full items-center justify-center bg-background px-6 text-center text-muted-foreground text-sm">
               {browserT("enterUrlToStart")}

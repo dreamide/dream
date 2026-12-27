@@ -109,7 +109,8 @@ export function createHttpsRoutes({
         grant.origin !== origin ||
         (expectedIdentity && !matchesPinnedIdentity(expectedIdentity, grant))
       )
-        throw fatal(
+        throw refused(
+          "unauthorized",
           "This route's device credential belongs to another origin or host. Pair it again.",
         );
       signal.throwIfAborted();

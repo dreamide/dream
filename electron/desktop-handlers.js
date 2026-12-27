@@ -10,6 +10,7 @@
 // register themselves on the same table's channels.
 import path from "node:path";
 import { DESKTOP_METHODS } from "@dream/desktop-shared/desktop-channels.js";
+import { isLoopbackUrl } from "@dream/desktop-shared/preview-url.js";
 import { readConnectRequest } from "@dream/desktop-shared/routes-to-dial.js";
 
 /** @typedef {import("@dream/desktop-shared/desktop-channels.js").DesktopMethod} DesktopMethod */
@@ -197,6 +198,7 @@ export const createDesktopHandlers = ({
     openExternal: (/** @type {unknown} */ payload) => {
       const { url } = fields(payload);
       if (typeof url !== "string" || !url || !isHttpUrl(url)) return false;
+      if (externalOrigin && isLoopbackUrl(url)) return false;
       shell.openExternal(url);
       return true;
     },

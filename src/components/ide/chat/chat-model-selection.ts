@@ -1,4 +1,4 @@
-import { LOCAL_HOST_ID } from "@dream/protocol/catalog-entries.js";
+import { getDesktopApi } from "@/lib/electron";
 import {
   findModelOption as findProtocolModelOption,
   narrowModelSelection,
@@ -11,11 +11,7 @@ import type {
   ReasoningEffort,
 } from "@/types/ide";
 import { MODEL_SPEED_OPTIONS, REASONING_EFFORT_OPTIONS } from "../ide-types";
-import {
-  hostModelGroups,
-  providersForHost,
-  settingsForHost,
-} from "../store/host-preferences";
+import { hostModelGroups } from "../store/host-preferences";
 import type { IdeState } from "../store/ide-store-types";
 
 /** A model the composer's picker offers. */
@@ -72,11 +68,11 @@ export const getChatModelOptions = (
     },
   );
 
-export const chatOptionsForHost = (state: IdeState, hostId: string) =>
+export const chatOptionsForHost = (state: IdeState) =>
   getChatModelOptions(
-    settingsForHost(state, hostId),
-    providersForHost(state, hostId).providerModels,
-    hostId !== LOCAL_HOST_ID,
+    state.settings,
+    state.providerModels,
+    !!getDesktopApi()?.externalOrigin,
   );
 
 /**

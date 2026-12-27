@@ -1,4 +1,3 @@
-import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import type { ApiClient } from "@/lib/api-client";
 import type { ProjectConfig } from "@/types/ide";
 import { isChatRunning, isChatWaitingOnUser } from "../chat-activity";
@@ -45,12 +44,11 @@ export const createProjectFolderChange =
     onCommit?: () => void,
   ): Promise<FolderProblem | null> => {
     const { id } = original;
-    const hostId = getProjectHostId(original);
-    if (!requested.trim() || !(await hosts.reach(hostId)) || signal.aborted)
+    if (!requested.trim() || !(await hosts.reach()) || signal.aborted)
       return "folderFailed";
     const { path } = await api.hostDirectories(
       { path: requested.trim() },
-      { hostId, signal },
+      { signal },
     );
     if (signal.aborted) return "folderFailed";
     const apply = (current: ProjectConfig): ProjectConfig => {
@@ -104,16 +102,16 @@ export const createProjectFolderChange =
       onCommit?.();
       return apply(project);
     };
-    return catalog.sync(hostId).saveProjectFolder(id, {
+    return catalog.sync().saveProjectFolder(id, {
       prepare,
       persist,
-      recover: () => verify(hostId, id, path),
+      recover: () => verify(id, path),
       commit: () => {
         // A peer may have closed the tab since dispatch. Keep its position
         // and any unrelated edits, even if the dialog has unmounted.
         set((state) => {
           const current = allProjectsOf(state).find((item) => item.id === id);
-          if (!current || getProjectHostId(current) !== hostId) return state;
+          if (!current) return state;
           return state.projects.includes(current)
             ? { projects: updateProjectInList(state.projects, id, apply) }
             : {

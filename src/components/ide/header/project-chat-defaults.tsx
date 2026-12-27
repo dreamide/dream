@@ -1,23 +1,16 @@
-import {
-  getProjectHostId,
-  LOCAL_HOST_ID,
-} from "@dream/protocol/catalog-entries.js";
 import { RotateCcw } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { getDesktopApi } from "@/lib/electron";
 import { getDefaultModelSelection } from "@/lib/ide-defaults";
 import type { ProjectConfig } from "@/types/ide";
 import { PermissionSelector } from "../chat/permission-selector";
 import { useIdeStore } from "../ide-store";
 import { ModelSelectionControl } from "../settings/model-selection-control";
 import { HostAwayNotice, useHostAway } from "../ssh/host-away-notice";
-import {
-  hostModelGroups,
-  providersForHost,
-  settingsForHost,
-} from "../store/host-preferences";
+import { hostModelGroups } from "../store/host-preferences";
 
 export type ProjectChatChanges = Partial<
   Pick<
@@ -40,17 +33,14 @@ export function ProjectChatDefaults({
 }) {
   const t = useTranslations("settings");
   const chatT = useTranslations("chat");
-  const hostId = getProjectHostId(project);
   const away = useHostAway(project);
   const ready = !away;
-  const settings = useIdeStore((state) => settingsForHost(state, hostId));
-  const listings = useIdeStore(
-    (state) => providersForHost(state, hostId).providerModels,
-  );
+  const settings = useIdeStore((state) => state.settings);
+  const listings = useIdeStore((state) => state.providerModels);
   const refresh = useIdeStore((state) => state.refreshProviderModels);
   useEffect(() => {
-    if (ready) void refresh({ hostId });
-  }, [hostId, ready, refresh]);
+    if (ready) void refresh({});
+  }, [ready, refresh]);
 
   if (away) return <HostAwayNotice away={away} />;
 
@@ -90,7 +80,11 @@ export function ProjectChatDefaults({
         <Label htmlFor="project-model">{chatT("model")}</Label>
         <ModelSelectionControl
           id="project-model"
-          groups={hostModelGroups(settings, listings, hostId !== LOCAL_HOST_ID)}
+          groups={hostModelGroups(
+            settings,
+            listings,
+            !!getDesktopApi()?.externalOrigin,
+          )}
           value={{
             model: selection.model,
             modelSpeed: selection.modelSpeed,

@@ -1,9 +1,7 @@
 // @ts-check
 import {
   createChatConfig,
-  getProjectHostId,
   getProjectName,
-  LOCAL_HOST_ID,
   normalizeProjectPathKey,
 } from "@dream/protocol/catalog-entries.js";
 import { normalizeChatPermissionMode } from "@dream/protocol/chat-permissions.js";
@@ -331,7 +329,6 @@ export const normalizeProject = (value, settings) => {
   if (!isBuiltInKind(projectKindOf(value.standalone))) {
     return null;
   }
-  const hostId = getProjectHostId(value);
 
   const path = asString(value.path);
   const provider = decodeProvider(value.provider);
@@ -343,7 +340,6 @@ export const normalizeProject = (value, settings) => {
   return {
     id,
     // Only a project on another host says so; absent means the local host.
-    ...(hostId === LOCAL_HOST_ID ? {} : { hostId }),
     icon: normalizeProjectIcon(value.icon),
     lastUsedAt: asTimestamp(value.lastUsedAt),
     name: asString(value.name).trim() || getProjectName(path),
@@ -588,7 +584,5 @@ export const createDefaultChatConfig = (project, settings, overrides) => {
 
 /** A directory is unique within its Host.
  * @param {string} path
- * @param {string} [hostId]
  */
-export const projectDirectoryKey = (path, hostId = LOCAL_HOST_ID) =>
-  `${hostId}\u0000${normalizeProjectPathKey(path)}`;
+export const projectDirectoryKey = normalizeProjectPathKey;

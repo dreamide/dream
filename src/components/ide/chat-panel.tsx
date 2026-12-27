@@ -1,4 +1,3 @@
-import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import type { LanguageModelUsage, UIMessage } from "ai";
 import { useTranslations } from "next-intl";
 import {
@@ -167,10 +166,9 @@ export const ChatPanel = ({
   const chatT = useTranslations("chat");
   const commonT = useTranslations("common");
   const workspaceT = useTranslations("workspace");
-  const hostId = getProjectHostId(project);
   const fileProject = useMemo(
-    () => ({ projectId: project.id, hostId, projectPath: project.path }),
-    [project.id, hostId, project.path],
+    () => ({ projectId: project.id, projectPath: project.path }),
+    [project.id, project.path],
   );
   const panelDomId = `chat-panel-${chat.id}`;
   const conversationDomId = `chat-conversation-${chat.id}`;
@@ -216,13 +214,9 @@ export const ChatPanel = ({
       // its project is shown again. Standalone chats have no Git.
       active: hasGit && isProjectActive,
       detail: "summary",
-      hostId: getProjectHostId(project),
     },
   );
-  const allModelOptions = useChatModelOptions(
-    getProjectHostId(project),
-    hostReady && isProjectActive,
-  );
+  const allModelOptions = useChatModelOptions(hostReady && isProjectActive);
   const modelSelection = useMemo(
     () => resolveChatModelSelection(chat, allModelOptions),
     [allModelOptions, chat],
@@ -706,7 +700,6 @@ export const ChatPanel = ({
           <ChatComposer
             attachmentState={attachmentState}
             chatProvider={chat.provider}
-            hostId={getProjectHostId(project)}
             contextWindow={contextWindow}
             contextUsage={contextUsage}
             contextUsedTokens={contextUsedTokens}

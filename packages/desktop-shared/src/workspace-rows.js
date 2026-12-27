@@ -1,6 +1,5 @@
 // @ts-check
 import {
-  getProjectHostId,
   LOCAL_HOST_ID,
   projectFromRow,
   projectToCatalogRow,
@@ -45,7 +44,7 @@ import { normalizeProjectUi } from "./persisted-projects.js";
  * @returns {ProjectWorkspaceRow}
  */
 export const projectToWorkspaceRow = (project, status, sortOrder) => {
-  const hostId = getProjectHostId(project);
+  const hostId = LOCAL_HOST_ID;
   const catalog = projectToCatalogRow(project);
   return {
     hostId,
@@ -105,28 +104,17 @@ export const workspaceRowsOf = (state) => {
  * catalog no longer has are dropped. Each project is stamped with the host.
  *
  * Other hosts' entries are not this merge's business, except those of
- * `snapshotHostIds`: hosts whose catalog has not loaded yet (an SSH host
- * still connecting). Their projects come from the snapshot their workspace
- * row cached, as last seen, so their tabs show before the host is back;
- * its catalog replaces them when it loads. They have no chats until then.
  * Open projects of every host are in one workspace order.
  * @param {{
  *   workspace: UnknownRecord & { workspaceProjects?: unknown },
  *   catalog: { projects?: unknown, chats?: unknown },
- *   hostId?: string,
- *   snapshotHostIds?: string[],
  * }} parts
  *   `workspace`: the client's state (config fields, saved prompts) and its
  *   `workspaceProjects` rows; `catalog.projects` are raw projects (as from
  *   projectFromRow, without workspace fields) and `catalog.chats` raw chats.
  * @returns {UnknownRecord}
  */
-export const mergeWorkspaceAndCatalog = ({
-  workspace,
-  catalog,
-  hostId = LOCAL_HOST_ID,
-  snapshotHostIds = [],
-}) => {
+export const mergeWorkspaceAndCatalog = ({ workspace, catalog }) => {
   const entries = new Map();
   for (const entry of Array.isArray(workspace.workspaceProjects)
     ? workspace.workspaceProjects
@@ -134,7 +122,7 @@ export const mergeWorkspaceAndCatalog = ({
     if (
       isRecord(entry) &&
       typeof entry.projectId === "string" &&
-      getProjectHostId(entry) === hostId
+      (entry.hostId == null || entry.hostId === LOCAL_HOST_ID)
     ) {
       entries.set(entry.projectId, entry);
     }
@@ -149,7 +137,6 @@ export const mergeWorkspaceAndCatalog = ({
     const entry = entries.get(raw.id);
     const project = {
       ...raw,
-      ...(hostId === LOCAL_HOST_ID ? {} : { hostId }),
       lastUsedAt: entry ? entry.lastUsedAt : raw.lastUsedAt,
       ui: entry ? entry.ui : raw.ui,
     };
@@ -158,29 +145,6 @@ export const mergeWorkspaceAndCatalog = ({
     (entry?.status === "open" ? open : closed).push({ project, sortOrder });
   }
 
-  const snapshotHosts = new Set(
-    snapshotHostIds.filter((id) => id !== hostId && id !== LOCAL_HOST_ID),
-  );
-  for (const entry of Array.isArray(workspace.workspaceProjects)
-    ? workspace.workspaceProjects
-    : []) {
-    if (!isRecord(entry) || typeof entry.projectId !== "string") continue;
-    const entryHostId = getProjectHostId(entry);
-    if (!snapshotHosts.has(entryHostId)) continue;
-    const snapshot = asRecord(entry.snapshot);
-    // A row without a cached path has nothing to show.
-    if (typeof snapshot.path !== "string" || !snapshot.path.trim()) continue;
-    const project = {
-      ...snapshot,
-      hostId: entryHostId,
-      id: entry.projectId,
-      lastUsedAt: entry.lastUsedAt,
-      ui: entry.ui,
-    };
-    const sortOrder =
-      typeof entry.sortOrder === "number" ? entry.sortOrder : Infinity;
-    (entry.status === "open" ? open : closed).push({ project, sortOrder });
-  }
   /**
    * @param {{ sortOrder: number }} a
    * @param {{ sortOrder: number }} b

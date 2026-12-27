@@ -14,7 +14,7 @@ import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
 import { getApiErrorMessage } from "@/lib/api-client";
 import { getClientPlatform } from "@/lib/connections/platform";
-import { LOCAL_HOST_ID } from "@/lib/host-routing";
+import { getDesktopApi } from "@/lib/electron";
 import type { ChatConfig } from "@/types/ide";
 import { useIdeStore } from "../ide-store";
 import { HOME_FOLDER_INPUT } from "../open-project/folder-path";
@@ -37,7 +37,7 @@ export const folderNameForChat = (title: string) =>
 export interface ConvertChatDialogProps {
   chat: Pick<ChatConfig, "id" | "title">;
   /** The Host the chat's folder is on; the new folder is there too. */
-  hostId: string;
+
   onClose: () => void;
 }
 
@@ -48,7 +48,7 @@ export interface ConvertChatDialogProps {
  */
 export const ConvertChatDialog = ({
   chat,
-  hostId,
+
   onClose,
 }: ConvertChatDialogProps) => {
   const t = useTranslations("projects");
@@ -111,14 +111,13 @@ export const ConvertChatDialog = ({
           <div className="grid gap-1.5">
             <Label htmlFor="convert-chat-path">{t("convertFolderLabel")}</Label>
             <FolderPathField
-              hostId={hostId}
               id="convert-chat-path"
               onChange={(next) => {
                 setPath(next);
                 setError(null);
               }}
               trailing={
-                desktop && hostId === LOCAL_HOST_ID ? (
+                desktop && !getDesktopApi()?.externalOrigin ? (
                   <Button
                     disabled={converting}
                     onClick={() => void browse()}

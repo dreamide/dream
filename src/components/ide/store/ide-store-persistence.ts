@@ -1,15 +1,11 @@
 import {
-  acceptHostDescriptor,
-  normalizeHostConnections,
-} from "@dream/desktop-shared/host-connections.js";
-import {
   createEmptyPersistedState,
   decodePersistedState,
   encodePersistedState,
   mergeWorkspaceAndCatalog,
-  normalizeSshHosts,
   plainPersistedFieldsOf,
 } from "@dream/desktop-shared/persisted-state-codec.js";
+import { hostProtocolProblem } from "@dream/protocol/host-verification.js";
 import type { CatalogResponse } from "@dream/protocol/types/catalog.js";
 import type { UIMessage } from "ai";
 import { ApiError, apiClient } from "@/lib/api-client";
@@ -19,16 +15,13 @@ import {
 } from "@/lib/connections/platform";
 import { connectionSupervisor } from "@/lib/connections/runtime";
 import type { WorkspaceStorage } from "@/lib/connections/workspace-storage";
-import { LOCAL_HOST_ID } from "@/lib/host-routing";
 import { SHOWN_PROJECT_KINDS } from "@/lib/host-socket";
 import type {
   PersistedIdeState,
   PersistedWorkspace,
-  PersistedWorkspaceProject,
   WorkspaceChanges,
 } from "@/types/ide";
 import type { IdeState } from "./ide-store-types";
-import { isPeerSharedConfigKey, mergePeerWorkspace } from "./workspace-peers";
 import {
   copyWorkspaceRecord,
   recordLoadedWorkspace,
@@ -38,17 +31,7 @@ import {
   workspaceBaselineOf,
 } from "./workspace-save";
 
-// Where persisted state lives. The client's workspace (config, saved
-// prompts, which projects are open on which host, their UI) is the
-// client's own: the main process's database on the desktop, IndexedDB in
-// a browser (connections/workspace-storage.ts). Projects, chats and
-// transcripts are each host's catalog, over that host's API
-// (catalog-baselines.ts keeps them in step). The home host's catalog loads with
-// the workspace; an SSH host's when it connects. Until then its projects
-// show as their workspace rows cached them (codec mergeWorkspaceAndCatalog,
-// snapshotHostIds). A browser client whose home host cannot be reached at
-// startup shows the home host's projects that way too, until it can.
-
+// Workspace rows describe this desktop. Only a verified catalog establishes a save baseline.
 const STATE_LOAD_TIMEOUT_MS = 8000;
 /**
  * Loading at startup: the local API can be slow while the app starts, so
@@ -65,12 +48,8 @@ export interface PersistenceTimers {
 }
 
 export interface WorkspacePersistenceDeps {
-  getPlatform?: () => Pick<
-    ClientPlatform,
-    "desktop" | "homeLabel" | "homeRoute" | "kind" | "workspace"
-  >;
+  getPlatform?: () => Pick<ClientPlatform, "desktop" | "kind" | "workspace">;
   loadCatalog?: (
-    hostId: string,
     timeoutMs: number,
     signal?: AbortSignal,
   ) => Promise<CatalogResponse>;
@@ -173,16 +152,15 @@ const withTimeout = async <T>(
   }
 };
 
-/** `hostId`'s catalog, raw. */
+/** the Host's catalog, raw. */
 export const loadCatalog = (
-  hostId: string = LOCAL_HOST_ID,
   timeoutMs: number = STATE_LOAD_TIMEOUT_MS,
   signal?: AbortSignal,
 ): Promise<CatalogResponse> =>
   withTimeout(
-    apiClient.catalog({ kinds: SHOWN_PROJECT_KINDS }, { hostId, signal }),
+    apiClient.catalog({ kinds: SHOWN_PROJECT_KINDS }, { signal }),
     timeoutMs,
-    `Timed out loading the catalog of host ${hostId}.`,
+    "Timed out loading the catalog.",
   );
 
 export const loadPersistedChatMessages = async (
@@ -210,7 +188,7 @@ const snapshotCatalog = (workspace: PersistedWorkspace): CatalogResponse => ({
   projects: workspace.workspaceProjects
     .filter(
       (entry) =>
-        entry.hostId === LOCAL_HOST_ID &&
+        entry.hostId === "local" &&
         typeof entry.snapshot?.path === "string" &&
         entry.snapshot.path.trim() !== "",
     )
@@ -219,7 +197,7 @@ const snapshotCatalog = (workspace: PersistedWorkspace): CatalogResponse => ({
 
 type DesiredWorkspace = {
   record: ReturnType<typeof recordWorkspace>;
-  hosts: ReadonlySet<string>;
+  hasBaseline: boolean;
 };
 
 function combineDesired(
@@ -229,7 +207,7 @@ function combineDesired(
   if (!earlier || later.record.rows) return later;
   return {
     record: { ...later.record, rows: earlier.record.rows },
-    hosts: earlier.hosts,
+    hasBaseline: earlier.hasBaseline,
   };
 }
 
@@ -269,23 +247,11 @@ export interface WorkspacePersistence {
   load(signal?: AbortSignal): Promise<StartupState>;
   save(
     encoded: PersistedIdeState,
-    options: { hostIds: ReadonlySet<string>; rows: boolean },
+    options: { hasBaseline: boolean; rows: boolean },
   ): void;
   flushPending(): Promise<void>;
   flushForClose(): Promise<boolean>;
   getLoadedWorkspace(): PersistedWorkspace;
-  peerProjectRows(): PersistedWorkspaceProject[];
-  followPeers(
-    flush: () => void,
-    hasEdits: () => boolean,
-    apply: (peer: PersistedWorkspace) => PersistedIdeState | undefined,
-  ): (() => void) | undefined;
-  applyPeerRowsForNewProjects(options: {
-    hostId: string;
-    priorProjectIds: ReadonlySet<string>;
-    getState: () => IdeState;
-    applyPatch: (patch: Partial<IdeState>) => void;
-  }): boolean;
   dispose(): void;
 }
 
@@ -296,7 +262,7 @@ export function createWorkspacePersistence(
   const fetchCatalog = deps.loadCatalog ?? loadCatalog;
   const supervisor = deps.supervisor ?? connectionSupervisor;
   const timers = deps.timers ?? defaultTimers;
-  const onPageShow = deps.onPageShow ?? defaultOnPageShow;
+  const _onPageShow = deps.onPageShow ?? defaultOnPageShow;
   const startupAttempts = deps.startupAttempts ?? STARTUP_LOAD_ATTEMPTS;
   const startupTimeoutMs = deps.startupTimeoutMs ?? STARTUP_LOAD_TIMEOUT_MS;
   const stateLoadTimeoutMs = deps.stateLoadTimeoutMs ?? STATE_LOAD_TIMEOUT_MS;
@@ -313,10 +279,9 @@ export function createWorkspacePersistence(
   let writing: Promise<void> | undefined;
   let retry: ReturnType<typeof setTimeout> | undefined;
   let failures = 0;
-  let stopPeers: (() => void) | undefined;
 
   const loadHomeCatalog = async (
-    workspace: PersistedWorkspace,
+    _workspace: PersistedWorkspace,
     signal?: AbortSignal,
   ): Promise<CatalogResponse | null> => {
     if (signal?.aborted) return null;
@@ -324,17 +289,12 @@ export function createWorkspacePersistence(
     let catalog: CatalogResponse;
     try {
       catalog = await fetchCatalog(
-        LOCAL_HOST_ID,
         platform.kind === "desktop" ? startupTimeoutMs : stateLoadTimeoutMs,
         signal,
       );
     } catch (error) {
       if (signal?.aborted) return null;
-      if (platform.kind === "web") {
-        console.warn("The home host's catalog is not available yet.", error);
-        return null;
-      }
-      const status = supervisor.get(LOCAL_HOST_ID).status;
+      const status = supervisor.get().status;
       if (
         platform.desktop?.hostMode === "detached" &&
         error instanceof ApiError &&
@@ -345,17 +305,9 @@ export function createWorkspacePersistence(
       throw error;
     }
     if (signal?.aborted) return null;
-    const { error } = acceptHostDescriptor(
-      normalizeHostConnections(workspace.hostConnections),
-      {
-        connectionId: LOCAL_HOST_ID,
-        descriptor: catalog.host,
-        homeRoute: platform.homeRoute,
-        labelOf: () => platform.homeLabel,
-      },
-    );
+    const error = hostProtocolProblem(catalog.host?.hostProtocolVersion ?? 1);
     if (error) {
-      supervisor.set(LOCAL_HOST_ID, "incompatible", error);
+      supervisor.set("incompatible", error);
       return null;
     }
     return catalog;
@@ -380,20 +332,10 @@ export function createWorkspacePersistence(
     savedWorkspace = recordLoadedWorkspace(workspace);
     const loadedCatalog = await loadHomeCatalog(workspace, signal);
     const catalog = loadedCatalog ?? snapshotCatalog(workspace);
-    // SSH hosts still in Settings show their projects from the snapshot.
-    const snapshotHostIds = [
-      ...normalizeHostConnections(workspace.hostConnections).map(
-        (host) => host.id,
-      ),
-      ...normalizeSshHosts(
-        (workspace.settings as { sshHosts?: unknown } | undefined)?.sshHosts,
-      ).map((host) => host.id),
-    ];
     const state = decodePersistedState(
       mergeWorkspaceAndCatalog({
         catalog,
-        hostId: LOCAL_HOST_ID,
-        snapshotHostIds,
+
         workspace,
       }),
     );
@@ -409,7 +351,11 @@ export function createWorkspacePersistence(
       const generation = loadGeneration;
       const before = savedWorkspace;
       const next = copyWorkspaceRecord(before);
-      const changes = takeWorkspaceChanges(next, sending.record, sending.hosts);
+      const changes = takeWorkspaceChanges(
+        next,
+        sending.record,
+        sending.hasBaseline,
+      );
       if (!changes) continue;
       try {
         const storage = activeWorkspaceStorage ?? getPlatform().workspace;
@@ -445,28 +391,6 @@ export function createWorkspacePersistence(
     });
   }
 
-  const rebasePeerRecord = (
-    revision: WorkspaceRecord,
-    accepted: PersistedIdeState,
-    onlyRowProjectIds?: ReadonlySet<string>,
-  ): WorkspaceRecord => {
-    const next = copyWorkspaceRecord(revision);
-    const record = recordWorkspace(accepted, { rows: true });
-    if (!onlyRowProjectIds) {
-      for (const [key, value] of record.config) {
-        if (isPeerSharedConfigKey(key)) next.config.set(key, value);
-      }
-      next.savedPrompts = record.savedPrompts;
-      next.savedPromptItems = record.savedPromptItems;
-    }
-    for (const [key, entry] of record.rows ?? []) {
-      if (!onlyRowProjectIds || onlyRowProjectIds.has(entry.row.projectId)) {
-        next.rows.set(key, entry);
-      }
-    }
-    return next;
-  };
-
   return {
     async load(signal?: AbortSignal) {
       for (let attempt = 1; attempt <= startupAttempts; attempt += 1) {
@@ -488,7 +412,7 @@ export function createWorkspacePersistence(
       };
     },
 
-    save(encoded, { hostIds, rows }) {
+    save(encoded, { hasBaseline, rows }) {
       if (!workspaceLoaded || !savedWorkspace) return;
       const record = recordWorkspace(encoded, { rows });
       // The raw workspace codec must still round-trip legacy records. Never
@@ -496,7 +420,7 @@ export function createWorkspacePersistence(
       record.config.delete("settings.mcpServers");
       desired = combineDesired(desired, {
         record,
-        hosts: hostIds,
+        hasBaseline,
       });
       if (failures > maxRetries) failures = 0;
       startWrite();
@@ -519,117 +443,9 @@ export function createWorkspacePersistence(
 
     getLoadedWorkspace: () => loadedWorkspace,
 
-    peerProjectRows: () =>
-      activeWorkspaceStorage?.subscribe
-        ? loadedWorkspace.workspaceProjects
-        : [],
-
-    followPeers(flush, hasEdits, apply) {
-      const storage = activeWorkspaceStorage;
-      if (!storage?.subscribe || !workspaceLoaded) return;
-      stopPeers?.();
-      let stopped = false;
-      let requested = false;
-      let reading = false;
-      const pull = async () => {
-        requested = true;
-        if (reading) return;
-        reading = true;
-        try {
-          while (requested && !stopped) {
-            requested = false;
-            flush();
-            while (writing) await writing;
-            if (desired) return; // Never overwrite edits waiting for a retry.
-            const revision = savedWorkspace;
-            const generation = loadGeneration;
-            const peer = await storage.load();
-            if (
-              writing ||
-              generation !== loadGeneration ||
-              revision !== savedWorkspace ||
-              hasEdits()
-            ) {
-              requested = true;
-              continue;
-            }
-            if (!revision || desired || stopped) return;
-            loadedWorkspace = peer;
-            const accepted = apply(peer);
-            if (!accepted) continue;
-            // Baseline the merged view including this tab's focus. The next
-            // scheduled save must not echo a peer's layout back to the channel.
-            if (
-              !writing &&
-              !desired &&
-              !stopped &&
-              savedWorkspace === revision
-            ) {
-              savedWorkspace = rebasePeerRecord(revision, accepted);
-            }
-          }
-        } catch (error) {
-          console.warn("Unable to refresh browser workspace.", error);
-        } finally {
-          reading = false;
-        }
-      };
-      const refresh = () => void pull();
-      const stopStorage = storage.subscribe(refresh);
-      // Catch a write during startup or while the tab was frozen.
-      const stopPageShow = onPageShow(refresh);
-      refresh();
-      const stop = () => {
-        stopped = true;
-        stopStorage();
-        stopPageShow();
-      };
-      stopPeers = stop;
-      return stop;
-    },
-
-    applyPeerRowsForNewProjects({
-      hostId,
-      priorProjectIds,
-      getState,
-      applyPatch,
-    }) {
-      if (!activeWorkspaceStorage?.subscribe) return false;
-      const rows = loadedWorkspace.workspaceProjects;
-      if (!rows.length) return false;
-      const added = rows.filter(
-        (row) =>
-          row.hostId === hostId &&
-          row.status === "open" &&
-          !priorProjectIds.has(row.projectId),
-      );
-      if (!added.length) return false;
-      const addedIds = new Set(added.map((row) => row.projectId));
-      const patch = mergePeerWorkspace(
-        getState(),
-        { workspaceProjects: rows },
-        () => true,
-        addedIds,
-      );
-      if (!patch) return false;
-      applyPatch(patch);
-      // Rebase the adopted rows so the next scheduled save does not echo the
-      // peer's open layout back into browser storage.
-      if (savedWorkspace) {
-        savedWorkspace = rebasePeerRecord(
-          savedWorkspace,
-          encodeIdeWorkspace(getState(), true),
-          addedIds,
-        );
-      }
-      return true;
-    },
-
     dispose() {
       if (retry) timers.clearTimeout(retry);
       retry = undefined;
-      stopPeers?.();
-      stopPeers = undefined;
     },
   };
 }
@@ -643,11 +459,5 @@ export const loadPersistedIdeState = (signal?: AbortSignal) =>
   workspacePersistence.load(signal);
 export const savePersistedWorkspace = (
   encoded: PersistedIdeState,
-  options: { hostIds: ReadonlySet<string>; rows: boolean },
+  options: { hasBaseline: boolean; rows: boolean },
 ) => workspacePersistence.save(encoded, options);
-export const peerProjectRows = () => workspacePersistence.peerProjectRows();
-export const followWorkspacePeers = (
-  flush: () => void,
-  hasEdits: () => boolean,
-  apply: (peer: PersistedWorkspace) => PersistedIdeState | undefined,
-) => workspacePersistence.followPeers(flush, hasEdits, apply);

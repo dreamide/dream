@@ -1,4 +1,3 @@
-import { LOCAL_HOST_ID } from "@dream/protocol/catalog-entries.js";
 import type { UIMessage } from "ai";
 import {
   useCallback,
@@ -8,10 +7,10 @@ import {
   useSyncExternalStore,
 } from "react";
 import type { StickToBottomContext } from "use-stick-to-bottom";
+import { getDesktopApi } from "@/lib/electron";
 import { getConnectedProviders } from "@/lib/ide-defaults";
 import { scrollElementToChatBottom } from "../chat";
 import { useIdeStore } from "../ide-store";
-import { providersForHost, settingsForHost } from "../store/host-preferences";
 import { getChatModelOptions } from "./chat-model-selection";
 import {
   flushChatSession,
@@ -23,21 +22,23 @@ import {
 
 const CHAT_AUTO_SCROLL_MIN_INTERVAL_MS = 100;
 
-export const useChatModelOptions = (hostId: string, active: boolean) => {
-  const settings = useIdeStore((state) => settingsForHost(state, hostId));
-  const providerModels = useIdeStore(
-    (state) => providersForHost(state, hostId).providerModels,
-  );
+export const useChatModelOptions = (active: boolean) => {
+  const settings = useIdeStore((state) => state.settings);
+  const providerModels = useIdeStore((state) => state.providerModels);
   const refresh = useIdeStore((state) => state.refreshProviderModels);
   useEffect(() => {
-    if (!active || hostId === LOCAL_HOST_ID) return;
+    if (!active || !getDesktopApi()?.externalOrigin) return;
     for (const provider of getConnectedProviders(settings))
-      void refresh({ hostId, provider });
-  }, [active, hostId, refresh, settings]);
+      void refresh({ provider });
+  }, [active, refresh, settings]);
   return useMemo(
     () =>
-      getChatModelOptions(settings, providerModels, hostId !== LOCAL_HOST_ID),
-    [hostId, providerModels, settings],
+      getChatModelOptions(
+        settings,
+        providerModels,
+        !!getDesktopApi()?.externalOrigin,
+      ),
+    [providerModels, settings],
   );
 };
 

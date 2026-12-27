@@ -197,7 +197,7 @@ Validation. `pnpm typecheck` and 121 tests in 14 suites passed, including deskto
 
 ## SH-04: Remove routing from the workspace and feature code
 
-Status: proposed
+Status: implemented
 
 Problem and trigger. A single visible machine still leaves features
 responsible for resolving a Host and reconciling per-machine state.
@@ -228,8 +228,7 @@ Completion criteria
 - No feature imports a machine list, guesses a Host by path or passes a
   constant `local` through the former routing API.
 
-Validation pending. Run workspace, socket, recovery and feature suites.
-Inspect remaining Host IDs and document identity and storage uses.
+Validation. `pnpm typecheck` and 943 tests across 126 suites passed. A focused 50-test rerun covers review fixes including a cancelled folder/search request alongside a live HTTPS stream, blocked local-only routes and loopback previews. Project IDs and normalized paths now select work. Host IDs remain for descriptor verification and the legacy SQL workspace row key. Web bootstrap and peer listeners were disconnected here because they depended on the removed supervisor API. SH-05 removes the remaining storage and IPC plumbing. The second review also covers the SH-03 cleanup on failed startup and refusal classification.
 
 ## SH-05: Retire desktop machine management and simplify Host Manager
 
@@ -339,7 +338,7 @@ actual platform coverage and outstanding checks before release.
 
 ## Recovery
 
-Task: docs/architecture/tasks/single-host.md#SH-04
+Task: docs/architecture/tasks/single-host.md#SH-05
 
-Status: SH-01 through SH-03 implemented. Next SH-04.
+Status: SH-01 through SH-04 implemented. Next SH-05.
 Keep the cutover together. No release until the full validation pass.

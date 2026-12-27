@@ -7,7 +7,6 @@ import { cn } from "@/lib/utils";
 import { useIdeStore } from "../ide-store";
 import {
   isOrdinaryProject,
-  isProjectOnHost,
   isStandaloneChatProject,
   type ShellView,
   shellViewOf,
@@ -49,7 +48,6 @@ export const ViewSwitcher = () => {
   const projects = useIdeStore((s) => s.projects);
   const closedProjects = useIdeStore((s) => s.closedProjects);
   const activeProjectId = useIdeStore((s) => s.activeProjectId);
-  const activeHostId = useIdeStore((s) => s.activeHostId);
   const showCodeView = useIdeStore((s) => s.showCodeView);
   const openChatsView = useOpenChatsView();
   const activity = useProjectActivity();
@@ -59,13 +57,8 @@ export const ViewSwitcher = () => {
   );
 
   const options = useMemo<ViewOption[]>(() => {
-    const hostProjects = projects.filter((p) =>
-      isProjectOnHost(p, activeHostId),
-    );
-    const everyProject = [
-      ...hostProjects,
-      ...closedProjects.filter((p) => isProjectOnHost(p, activeHostId)),
-    ];
+    const hostProjects = projects;
+    const everyProject = [...hostProjects, ...closedProjects];
     const idsOf = (list: typeof projects) => list.map((project) => project.id);
     return [
       {
@@ -91,15 +84,7 @@ export const ViewSwitcher = () => {
         label: t("workspaceCode"),
       },
     ];
-  }, [
-    activeHostId,
-    activeProjectId,
-    activity,
-    closedProjects,
-    commonT,
-    projects,
-    t,
-  ]);
+  }, [activeProjectId, activity, closedProjects, commonT, projects, t]);
 
   const show = (view: ShellView) => {
     if (view === currentView) {

@@ -17,16 +17,19 @@ export function externalHost({ routes, choice }) {
   const { signal } = controller;
   let pending = null;
   let active = null;
+  let refusal = null;
   let server;
   const connect = async () => {
     signal.throwIfAborted();
     let lost;
-    const link = await routes.open(choice, {
+    let link;
+    link = await routes.open(choice, {
       signal,
       expectedIdentity: choice.identity,
       onLost(error) {
         lost = error ?? new Error("The Host disconnected.");
-        if (active?.link === link) {
+        if (lost.refusal) refusal = lost;
+        if (active && active.link === link) {
           active = null;
           link.close();
         }
@@ -47,10 +50,16 @@ export function externalHost({ routes, choice }) {
     }
   };
   const resolveEndpoint = () => {
+    if (refusal) return Promise.reject(refusal);
     if (active) return Promise.resolve(active.endpoint);
-    pending ??= connect().finally(() => {
-      pending = null;
-    });
+    pending ??= connect()
+      .catch((error) => {
+        if (error.refusal) refusal = error;
+        throw error;
+      })
+      .finally(() => {
+        pending = null;
+      });
     return pending;
   };
   return {
@@ -61,12 +70,21 @@ export function externalHost({ routes, choice }) {
     async listen({ apiToken, port }) {
       const app = new Hono();
       app.onError((error, c) => {
+        if (refusal || error.refusal) {
+          const reason = refusal ?? error;
+          c.header("X-Dream-Host-Refusal", reason.refusal);
+          return c.text(
+            reason.message,
+            reason.refusal === "unauthorized" ? 401 : 409,
+          );
+        }
         c.header("X-Dream-Host-Offline", "1");
         return c.text(error.message, 503);
       });
       registerEdgeRoutes(app, {
         apiToken,
         external: true,
+        // The verified transport distinguishes a lost session from a cancelled request.
         resolveEndpoint,
         shutdownMessage: "Manage this Host on its own computer.",
       });

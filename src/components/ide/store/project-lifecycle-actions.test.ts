@@ -47,21 +47,21 @@ test("a home folder cannot become a Project before the current catalog arrives",
   const store = createStore<IdeState>(
     () => ({ addProject }) as unknown as IdeState,
   );
-  const reach = vi.fn(async (_id: string) => false);
+  const reach = vi.fn(async () => false);
   const { openProject } = createProjectLifecycleActions(
     store.setState,
     store.getState,
     { hosts: { reach }, persist: () => {} },
   );
   expect(await openProject("/work/app")).toBe(false);
-  expect(reach).toHaveBeenCalledWith("local");
+  expect(reach).toHaveBeenCalledWith();
   expect(addProject).not.toHaveBeenCalled();
   reach.mockResolvedValue(true);
-  expect(await openProject("/work/app", { hostId: "local" })).toBe(true);
+  expect(await openProject("/work/app", {})).toBe(true);
   expect(addProject).toHaveBeenCalledOnce();
 });
 
-test("a cancelled open cannot add a Project after a delayed SSH connection", async () => {
+test("a cancelled open cannot add a Project after a delayed readiness check", async () => {
   let finishConnection!: (connected: boolean) => void;
   const connectHost = vi.fn(
     () =>
@@ -76,13 +76,14 @@ test("a cancelled open cannot add a Project after a delayed SSH connection", asy
   store.setState({
     ...createProjectLifecycleActions(store.setState, store.getState, {
       persist: () => {},
+      hosts: { reach: connectHost },
     }),
     addProject,
   });
   const controller = new AbortController();
   const opening = store
     .getState()
-    .openProject("/work/app", { hostId: "remote", signal: controller.signal });
+    .openProject("/work/app", { signal: controller.signal });
   controller.abort();
   finishConnection(true);
   expect(await opening).toBe(false);

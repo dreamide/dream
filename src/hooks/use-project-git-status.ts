@@ -24,7 +24,6 @@ export const useProjectGitStatus = (
      * The project's Host (`getProjectHostId`). The same path on two hosts
      * is two repositories, each read from its own host.
      */
-    hostId: string;
   },
 ) => {
   const uiT = useTranslations("ui");
@@ -32,7 +31,6 @@ export const useProjectGitStatus = (
   const path = projectPath?.trim() ?? "";
   const key = path
     ? projectResourceKey("gitStatus", path, {
-        hostId: options.hostId,
         params: { detail },
       })
     : null;

@@ -1,15 +1,12 @@
 import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useState } from "react";
-import { useShallow } from "zustand/react/shallow";
-import { Button } from "@/components/ui/button";
-import { LOCAL_HOST_ID } from "@/lib/host-routing";
+import { getDesktopApi } from "@/lib/electron";
 import {
   getDefaultGitGenerationModelSelection,
   getDefaultModelSelection,
 } from "@/lib/ide-defaults";
-import type { AiProvider, AppSettings } from "@/types/ide";
+import type { AiProvider } from "@/types/ide";
 import { PermissionSelector } from "../chat/permission-selector";
-import { ConfirmationDialog } from "../confirmation-dialog";
 import { useIdeStore } from "../ide-store";
 import { ALL_PROVIDERS } from "../ide-types";
 import {
@@ -19,41 +16,22 @@ import {
   SettingsSectionHeader,
   SettingsSwitchRow,
 } from "../settings";
-import {
-  hostModelGroups,
-  providersForHost,
-  settingsForHost,
-} from "../store/host-preferences";
+import { hostModelGroups } from "../store/host-preferences";
 import { isCatalogLoaded } from "../store/host-reach";
-import { hostSettingsStatus } from "../store/host-settings-sync";
 import { ProviderSettingsCard } from "./provider-settings-card";
 
-export function ProviderPreferences({
-  hostId,
-  homeLabel,
-}: {
-  hostId: string;
-  homeLabel: string;
-}) {
+export function ProviderPreferences() {
   const commonT = useTranslations("common");
   const settingsT = useTranslations("settings");
-  const local = hostId === LOCAL_HOST_ID;
-  const settings = useIdeStore((s) => settingsForHost(s, hostId));
-  const providerModels = useIdeStore(
-    (s) => providersForHost(s, hostId).providerModels,
-  );
-  const status = useIdeStore(useShallow((s) => hostSettingsStatus(s, hostId)));
-  const loaded = useIdeStore((s) => isCatalogLoaded(s, hostId));
+  const local = !getDesktopApi()?.externalOrigin;
+  const settings = useIdeStore((s) => s.settings);
+  const providerModels = useIdeStore((s) => s.providerModels);
+  const loaded = useIdeStore((s) => isCatalogLoaded(s));
   const refresh = useIdeStore((s) => s.refreshProviderModels);
-  const refreshSettings = useIdeStore((s) => s.refreshRemoteSettings);
-  const updateHostSettings = useIdeStore((s) => s.updateHostSettings);
-  const [confirmReset, setConfirmReset] = useState(false);
-  const setSettings = (change: (previous: AppSettings) => AppSettings) => {
-    void updateHostSettings(hostId, change);
-  };
+  const setSettings = useIdeStore((s) => s.setSettings);
   useEffect(() => {
-    if (loaded) void refresh({ hostId });
-  }, [hostId, loaded, refresh]);
+    if (loaded) void refresh({});
+  }, [loaded, refresh]);
   // The model tab chosen on each card that groups its models.
   const [providerModelGroups, setProviderModelGroups] = useState<
     Partial<Record<AiProvider, string>>
@@ -70,51 +48,9 @@ export function ProviderPreferences({
     (provider) => providerModels[provider].installed,
   ).length;
 
-  if (!status.supported)
-    return (
-      <p className="text-muted-foreground text-sm">
-        {settingsT("hostSettingsUnsupported")}
-      </p>
-    );
-  if (status.loading) return <p>{commonT("loading")}</p>;
-  if (status.error)
-    return (
-      <div role="alert" className="flex items-center gap-3 text-sm">
-        {status.error}
-        <Button variant="outline" onClick={() => void refreshSettings(hostId)}>
-          {commonT("refresh")}
-        </Button>
-      </div>
-    );
-
   return (
     <div className="space-y-5">
-      {status.hasOverrides && status.canInherit && (
-        <div className="flex justify-end">
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={status.saving}
-            onClick={() => setConfirmReset(true)}
-          >
-            {settingsT("inheritDefaults")}
-          </Button>
-        </div>
-      )}
-      <ConfirmationDialog
-        open={confirmReset}
-        onOpenChange={setConfirmReset}
-        title={settingsT("inheritDefaults")}
-        description={settingsT("inheritConfirm", { home: homeLabel })}
-        cancelLabel={commonT("cancel")}
-        confirmLabel={settingsT("inheritDefaults")}
-        onConfirm={() => void updateHostSettings(hostId, "inherit")}
-      />
-      <div
-        inert={status.saving}
-        aria-busy={status.saving}
-        className="space-y-7"
-      >
+      <div className="space-y-7">
         <SettingsGroup label={settingsT("models")}>
           <SettingsControlRow
             controlClassName="@2xl:w-3/5"
@@ -216,7 +152,6 @@ export function ProviderPreferences({
           <div className="grid gap-3">
             {ALL_PROVIDERS.map((provider) => (
               <ProviderSettingsCard
-                hostId={hostId}
                 setSettings={setSettings}
                 key={provider}
                 selectedModels={

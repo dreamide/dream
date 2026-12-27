@@ -11,14 +11,13 @@ import type { ProjectGitBranchDeletePreview } from "@/types/ide";
 export const useBranchDeletePreview = ({
   branchName,
   enabled,
-  hostId,
+
   projectPath,
   removingWorktreePath = null,
 }: {
   branchName: string;
   enabled: boolean;
-  /** The project's Host (`getProjectHostId`). */
-  hostId: string;
+
   projectPath: string;
   /** Asks on behalf of removing this worktree, which has the branch open. */
   removingWorktreePath?: string | null;
@@ -43,7 +42,7 @@ export const useBranchDeletePreview = ({
       try {
         const answer = await apiClient.gitBranchDeletePreview(
           { branchName, projectPath, removingWorktreePath },
-          { hostId, signal: controller.signal },
+          { signal: controller.signal },
         );
         if (!controller.signal.aborted) {
           setPreview(answer);
@@ -62,7 +61,7 @@ export const useBranchDeletePreview = ({
     return () => {
       controller.abort();
     };
-  }, [branchName, branchT, enabled, hostId, projectPath, removingWorktreePath]);
+  }, [branchName, branchT, enabled, projectPath, removingWorktreePath]);
 
   return { error, loading, preview };
 };

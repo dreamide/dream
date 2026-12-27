@@ -1,4 +1,3 @@
-import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import { CheckIcon, CircleAlert, ListChecks } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
@@ -14,7 +13,6 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 import { chatQueues, useIdeStore } from "../ide-store";
-import { providersForHost } from "../store/host-preferences";
 import type { ChatTodoItem, ChatTodoSummary } from "./todo-list";
 
 const statusLabels = {
@@ -162,9 +160,9 @@ function DelegatedTodoRow({
   const model = run?.model || todo.description || child?.model;
   const modelLabel = useIdeStore((s) =>
     child
-      ? (providersForHost(s, getProjectHostId(project)).providerModels[
-          child.provider
-        ].models.find((entry) => entry.id === model)?.label ?? model)
+      ? (s.providerModels[child.provider].models.find(
+          (entry) => entry.id === model,
+        )?.label ?? model)
       : model,
   );
   const detail = [modelLabel, t(statusLabels[todo.status])]

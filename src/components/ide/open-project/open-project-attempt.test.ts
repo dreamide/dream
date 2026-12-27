@@ -14,7 +14,7 @@ const deferred = <T>() => {
 test("cancelling a delayed typed open retires its folder result", async () => {
   const folder = deferred<string>();
   const resolveFolder = vi.fn(
-    (_host: string, _path: string, _signal: AbortSignal) => folder.promise,
+    (_path: string, _signal: AbortSignal) => folder.promise,
   );
   const openProject = vi.fn(async () => true);
   const attempt = createOpenProjectAttempt({
@@ -23,9 +23,9 @@ test("cancelling a delayed typed open retires its folder result", async () => {
     pickFolder: async () => null,
     openProject,
   });
-  const pending = attempt.typed("local", "~/old");
+  const pending = attempt.typed("~/old");
   await Promise.resolve();
-  const signal = resolveFolder.mock.calls[0]?.[2];
+  const signal = resolveFolder.mock.calls[0]?.[1];
   attempt.cancel();
   folder.resolve("/home/me/old");
   expect(await pending).toEqual({ status: "cancelled" });
@@ -33,28 +33,24 @@ test("cancelling a delayed typed open retires its folder result", async () => {
   expect(openProject).not.toHaveBeenCalled();
 });
 
-test("a newer Host and path supersede an older resolution", async () => {
+test("a newer path supersede an older resolution", async () => {
   const oldFolder = deferred<string>();
   const openProject = vi.fn(async () => true);
   const attempt = createOpenProjectAttempt({
     connect: async () => true,
-    resolveFolder: async (hostId) =>
-      hostId === "host-a" ? oldFolder.promise : "/new",
+    resolveFolder: async (path) =>
+      path === "~/old" ? oldFolder.promise : "/new",
     pickFolder: async () => null,
     openProject,
   });
-  const old = attempt.typed("host-a", "~/old");
+  const old = attempt.typed("~/old");
   await Promise.resolve();
-  const current = attempt.typed("host-b", "~/new");
+  const current = attempt.typed("~/new");
   expect(await current).toEqual({ status: "opened" });
   oldFolder.resolve("/old");
   expect(await old).toEqual({ status: "cancelled" });
   expect(openProject).toHaveBeenCalledOnce();
-  expect(openProject).toHaveBeenCalledWith(
-    "host-b",
-    "/new",
-    expect.any(AbortSignal),
-  );
+  expect(openProject).toHaveBeenCalledWith("/new", expect.any(AbortSignal));
 });
 
 test("a dismissed native picker cannot open its late selection", async () => {
@@ -66,7 +62,7 @@ test("a dismissed native picker cannot open its late selection", async () => {
     pickFolder: () => picker.promise,
     openProject,
   });
-  const pending = attempt.browse("local");
+  const pending = attempt.browse();
   attempt.cancel();
   picker.resolve("/late");
   expect(await pending).toEqual({ status: "cancelled" });
@@ -86,21 +82,21 @@ test("failed connections and directory reads can be retried", async () => {
     pickFolder: async () => null,
     openProject,
   });
-  expect(await attempt.typed("host", "~/ok")).toEqual({
+  expect(await attempt.typed("~/ok")).toEqual({
     status: "unavailable",
   });
-  expect(await attempt.typed("host", "~/ok")).toMatchObject({
+  expect(await attempt.typed("~/ok")).toMatchObject({
     status: "failed",
     error: expect.any(Error),
   });
-  expect(await attempt.typed("host", "~/ok")).toEqual({ status: "opened" });
+  expect(await attempt.typed("~/ok")).toEqual({ status: "opened" });
   expect(openProject).toHaveBeenCalledOnce();
 });
 
 test("cancelling while the store is opening aborts its commit signal", async () => {
   const opening = deferred<boolean>();
   const openProject = vi.fn(
-    (_host: string, _path: string, _signal: AbortSignal) => opening.promise,
+    (_path: string, _signal: AbortSignal) => opening.promise,
   );
   const attempt = createOpenProjectAttempt({
     connect: async () => true,
@@ -108,9 +104,9 @@ test("cancelling while the store is opening aborts its commit signal", async () 
     pickFolder: async () => null,
     openProject,
   });
-  const pending = attempt.typed("local", "/ok");
+  const pending = attempt.typed("/ok");
   await vi.waitFor(() => expect(openProject).toHaveBeenCalledOnce());
-  const signal = openProject.mock.calls[0]?.[2];
+  const signal = openProject.mock.calls[0]?.[1];
   attempt.cancel();
   expect(signal?.aborted).toBe(true);
   opening.resolve(false);

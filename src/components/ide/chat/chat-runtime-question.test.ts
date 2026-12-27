@@ -218,7 +218,7 @@ test.each([
       return new Response("{}", { status: 404 });
     }),
   );
-  useIdeStore.setState({ hostRunningChatIds: { [chat.id]: "local" } });
+  useIdeStore.setState({ hostRunningChatIds: { [chat.id]: true as const } });
   const session = getChatSession(chat.id);
   await vi.waitFor(() => assert.equal(session.chat.status, "streaming"));
   await vi.advanceTimersByTimeAsync(200);
@@ -226,7 +226,7 @@ test.each([
 
   await vi.advanceTimersByTimeAsync(wait);
   if (reattach) {
-    reattachChatStreams("local");
+    reattachChatStreams();
     await vi.advanceTimersByTimeAsync(1_000);
   }
   console.log(

@@ -21,7 +21,6 @@ import {
 import { cn } from "@/lib/utils";
 import type { SavedPrompt } from "@/types/ide";
 import { useIdeStore } from "../ide-store";
-import { isProjectOnHost } from "../project-kind";
 import {
   SettingsEmptyState,
   SettingsSectionHeader,
@@ -39,11 +38,7 @@ type DialogState =
  * Run prompt menu in a chat's composer, not from here. The list sits on the
  * left; the selected prompt's text is shown on the right.
  */
-export const SavedPromptsSettingsSection = ({
-  skillHostId,
-}: {
-  skillHostId: string | null;
-}) => {
+export const SavedPromptsSettingsSection = () => {
   const t = useTranslations("savedPrompts");
   const settingsT = useTranslations("settings");
   const commonT = useTranslations("common");
@@ -166,7 +161,6 @@ export const SavedPromptsSettingsSection = ({
                         className="w-auto min-w-40"
                       >
                         <DropdownMenuItem
-                          disabled={!skillHostId}
                           onClick={() => setSkillSource(savedPrompt)}
                         >
                           <Package />
@@ -236,7 +230,7 @@ export const SavedPromptsSettingsSection = ({
           }}
         />
       ) : null}
-      {skillSource && skillHostId ? (
+      {skillSource ? (
         <CreateSkillDialog
           initialValue={{
             body: skillSource.prompt,
@@ -244,13 +238,8 @@ export const SavedPromptsSettingsSection = ({
             name: skillSource.name,
             userInvocationOnly: true,
           }}
-          hostId={skillHostId}
           onClose={() => setSkillSource(null)}
-          projectPath={
-            activeProject && isProjectOnHost(activeProject, skillHostId)
-              ? activeProject.path
-              : null
-          }
+          projectPath={activeProject ? activeProject.path : null}
         />
       ) : null}
     </div>

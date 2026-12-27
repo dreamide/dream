@@ -12,7 +12,6 @@
 //   it answers an outcome and never throws: how a failure shows (a toast,
 //   a line under the message) is the surface's.
 
-import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import {
   type ApiRequestOf,
   type ApiResponseOf,
@@ -99,10 +98,7 @@ export const createGitWriteActions = (
   const run = async <Result>(
     projectId: string,
     write: GitWrite,
-    perform: (
-      project: ProjectConfig,
-      host: { hostId: string },
-    ) => Promise<Result>,
+    perform: (project: ProjectConfig) => Promise<Result>,
   ): Promise<GitWriteOutcome<Result>> => {
     const state = get();
     const project = [...state.projects, ...state.closedProjects].find(
@@ -119,7 +115,7 @@ export const createGitWriteActions = (
     try {
       return {
         ok: true,
-        result: await perform(project, { hostId: getProjectHostId(project) }),
+        result: await perform(project),
       };
     } catch (error) {
       return { error, ok: false };
@@ -131,70 +127,56 @@ export const createGitWriteActions = (
 
   return {
     commitProject: (projectId, { includeUnstaged, message, push }) =>
-      run<unknown>(
-        projectId,
-        push ? "commit-push" : "commit",
-        (project, host) =>
-          push
-            ? api.gitPush(
-                {
-                  commitMessage: message,
-                  includeUnstaged,
-                  nextStep: "commit-push",
-                  projectPath: project.path,
-                },
-                host,
-              )
-            : api.gitCommit(
-                { includeUnstaged, message, projectPath: project.path },
-                host,
-              ),
+      run<unknown>(projectId, push ? "commit-push" : "commit", (project) =>
+        push
+          ? api.gitPush({
+              commitMessage: message,
+              includeUnstaged,
+              nextStep: "commit-push",
+              projectPath: project.path,
+            })
+          : api.gitCommit({
+              includeUnstaged,
+              message,
+              projectPath: project.path,
+            }),
       ),
 
     pushProject: (projectId) =>
-      run(projectId, "push", (project, host) =>
-        api.gitPush(
-          {
-            commitMessage: null,
-            includeUnstaged: true,
-            nextStep: "push",
-            projectPath: project.path,
-          },
-          host,
-        ),
+      run(projectId, "push", (project) =>
+        api.gitPush({
+          commitMessage: null,
+          includeUnstaged: true,
+          nextStep: "push",
+          projectPath: project.path,
+        }),
       ),
 
     pullProject: (projectId, { strategy = "merge" } = {}) =>
-      run(projectId, "pull", (project, host) =>
-        api.gitPull({ projectPath: project.path, strategy }, host),
+      run(projectId, "pull", (project) =>
+        api.gitPull({ projectPath: project.path, strategy }),
       ),
 
     fetchProject: (projectId) =>
-      run(projectId, "fetch", (project, host) =>
-        api.gitFetch({ projectPath: project.path }, host),
+      run(projectId, "fetch", (project) =>
+        api.gitFetch({ projectPath: project.path }),
       ),
 
     revertProjectChanges: (projectId, target) =>
-      run(projectId, "revert", (project, host) =>
+      run(projectId, "revert", (project) =>
         target === "all"
-          ? api.gitRevertAll({ projectPath: project.path }, host)
-          : api.gitRevertFile(
-              {
-                filePath: target.path,
-                previousPath: target.previousPath,
-                projectPath: project.path,
-                status: target.status,
-              },
-              host,
-            ),
+          ? api.gitRevertAll({ projectPath: project.path })
+          : api.gitRevertFile({
+              filePath: target.path,
+              previousPath: target.previousPath,
+              projectPath: project.path,
+              status: target.status,
+            }),
       ),
 
     checkoutProjectBranch: (projectId, branchName, { create = false } = {}) =>
-      run(projectId, "checkout", (project, host) =>
-        api.gitCheckout(
-          { branchName, create, projectPath: project.path },
-          host,
-        ),
+      run(projectId, "checkout", (project) =>
+        api.gitCheckout({ branchName, create, projectPath: project.path }),
       ),
 
     deleteProjectBranch: (
@@ -202,19 +184,17 @@ export const createGitWriteActions = (
       branchName,
       { confirmedHead = null } = {},
     ) =>
-      run(projectId, "delete-branch", (project, host) =>
-        api.gitBranchDelete(
-          { branchName, confirmedHead, projectPath: project.path },
-          host,
-        ),
+      run(projectId, "delete-branch", (project) =>
+        api.gitBranchDelete({
+          branchName,
+          confirmedHead,
+          projectPath: project.path,
+        }),
       ),
 
     createProjectPullRequest: (projectId, request) =>
-      run(projectId, "pull-request", (project, host) =>
-        api.gitCreatePullRequest(
-          { ...request, projectPath: project.path },
-          host,
-        ),
+      run(projectId, "pull-request", (project) =>
+        api.gitCreatePullRequest({ ...request, projectPath: project.path }),
       ),
   };
 };

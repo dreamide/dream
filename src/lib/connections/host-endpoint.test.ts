@@ -3,7 +3,6 @@
 // reached. The network is a fake.
 
 import assert from "node:assert/strict";
-import { refused } from "@dream/protocol/host-verification.js";
 import { afterEach, test, vi } from "vitest";
 import { fetchFromHost, isTransientHostStatus } from "./host-endpoint";
 import { connectionSupervisor } from "./runtime";
@@ -21,8 +20,8 @@ const reports = () => {
     .spyOn(connectionSupervisor, "set")
     .mockImplementation(() => {});
   return {
-    reported: () => report.mock.calls.map(([hostId, state]) => [hostId, state]),
-    set: () => set.mock.calls.map(([hostId, status]) => [hostId, status]),
+    reported: () => report.mock.calls.map(([state]) => state),
+    set: () => set.mock.calls.map(([status]) => status),
   };
 };
 
@@ -30,8 +29,7 @@ test("a request never follows a redirect, and the host's answer is reported", as
   const seen = reports();
   const sent: RequestInit[] = [];
   const response = await fetchFromHost(
-    "devbox",
-    "/api/hosts/devbox/api/chat",
+    "/api/chat",
     { method: "POST", redirect: "follow" },
     async (_input, init) => {
       sent.push(init ?? {});
@@ -41,33 +39,28 @@ test("a request never follows a redirect, and the host's answer is reported", as
   assert.equal(await response.text(), "ok");
   assert.equal(sent[0].redirect, "error");
   assert.equal(sent[0].method, "POST");
-  assert.deepEqual(seen.reported(), [["devbox", "ok"]]);
+  assert.deepEqual(seen.reported(), ["ok"]);
 });
 
 test("an unauthorized answer says so; a failed request says the host is unreachable", async () => {
   const seen = reports();
   await fetchFromHost(
-    "devbox",
     "/api/x",
     {},
     async () => new Response("", { status: 401 }),
   );
   await assert.rejects(
-    fetchFromHost("devbox", "/api/x", {}, async () => {
+    fetchFromHost("/api/x", {}, async () => {
       throw new TypeError("Failed to fetch");
     }),
     /Failed to fetch/,
   );
-  assert.deepEqual(seen.reported(), [
-    ["devbox", "unauthorized"],
-    ["devbox", "unreachable"],
-  ]);
+  assert.deepEqual(seen.reported(), ["unauthorized", "unreachable"]);
 });
 
 test("a 200 text/html SPA fallback never marks a host ready", async () => {
   const seen = reports();
   await fetchFromHost(
-    "local",
     "/api/remote/session",
     {},
     async () =>
@@ -81,20 +74,23 @@ test("a 200 text/html SPA fallback never marks a host ready", async () => {
 
 test("a fatal identity or protocol refusal marks the host incompatible instead of unreachable", async () => {
   const seen = reports();
-  await assert.rejects(
-    fetchFromHost("devbox", "/api/catalog", {}, async () => {
-      throw refused("identity", "Host identity mismatch.");
-    }),
-    /Host identity mismatch/,
+  await fetchFromHost(
+    "/api/catalog",
+    {},
+    async () =>
+      new Response("", {
+        status: 409,
+        headers: { "X-Dream-Host-Refusal": "identity" },
+      }),
   );
   assert.deepEqual(seen.reported(), []);
-  assert.deepEqual(seen.set(), [["devbox", "incompatible"]]);
+  assert.deepEqual(seen.set(), ["incompatible"]);
 });
 
 test("a request its caller aborted says nothing about the host", async () => {
   const seen = reports();
   await assert.rejects(
-    fetchFromHost("devbox", "/api/x", {}, async () => {
+    fetchFromHost("/api/x", {}, async () => {
       throw new DOMException("The user aborted a request.", "AbortError");
     }),
     /aborted/,

@@ -13,18 +13,12 @@ import {
 import { createProjectConfig, DEFAULT_SETTINGS } from "@/lib/ide-defaults";
 import type {
   PersistedIdeState,
-  PersistedWorkspace,
   ProjectConfig,
   WorkspaceChanges,
 } from "@/types/ide";
-import {
-  createWorkspacePersistence,
-  encodeIdeWorkspace,
-} from "./ide-store-persistence";
-import type { IdeState } from "./ide-store-types";
-import { isPeerSharedConfigKey, mergePeerWorkspace } from "./workspace-peers";
+import { createWorkspacePersistence } from "./ide-store-persistence";
 
-const LOCAL = new Set(["local"]);
+const _LOCAL = new Set(["local"]);
 
 const makeProject = (name: string, overrides: Partial<ProjectConfig> = {}) => ({
   ...createProjectConfig(`/work/${name}`, DEFAULT_SETTINGS),
@@ -43,7 +37,6 @@ const makeEncoded = (
     chats: [],
     chatSort: "recent",
     closedProjects: [],
-    hostConnections: [],
     messagesByChatId: {},
     projects,
     savedPrompts: [],
@@ -175,7 +168,7 @@ describe("createWorkspacePersistence", () => {
           kind: "origin",
           origin: "https://dream.test",
         },
-        kind: "web",
+        kind: "desktop",
         workspace: mem.storage,
       }),
       loadCatalog: async () => catalog,
@@ -190,7 +183,7 @@ describe("createWorkspacePersistence", () => {
     // First write returns false (refused) -> should schedule retry and keep baseline intact.
     mem.failNext(() => false);
     persistence.save(makeEncoded([project], { chatSort: "titleAsc" }), {
-      hostIds: LOCAL,
+      hasBaseline: true,
       rows: true,
     });
     await persistence.flushPending();
@@ -201,142 +194,13 @@ describe("createWorkspacePersistence", () => {
 
     // A config-only edit arriving before retry must preserve the pending row write.
     persistence.save(makeEncoded([project], { chatSort: "createdAsc" }), {
-      hostIds: LOCAL,
+      hasBaseline: true,
       rows: false,
     });
     await persistence.flushPending();
     expect(mem.writes).toHaveLength(2);
     expect(mem.getStored().config.chatSort).toBe("createdAsc");
     expect(mem.getStored().rows.map((r) => r.projectId)).toEqual([project.id]);
-    persistence.dispose();
-  });
-
-  test("shared-key filter excludes host-owned settings consistently during peer sync", () => {
-    expect(isPeerSharedConfigKey("chatSort")).toBe(true);
-    expect(isPeerSharedConfigKey("settings.theme")).toBe(true);
-    expect(isPeerSharedConfigKey("settings.defaultModel")).toBe(false);
-    expect(isPeerSharedConfigKey("settings.mcpServers")).toBe(false);
-    expect(isPeerSharedConfigKey("settings.sshHosts")).toBe(false);
-  });
-
-  test("peer sync and late-catalog peer rows rebase without echoing back to storage", async () => {
-    const existing = makeProject("existing");
-    const late = makeProject("late");
-    const mem = createMemoryWorkspaceStorage();
-    const fakeTimers = createFakeTimers();
-
-    const persistence = createWorkspacePersistence({
-      getPlatform: () => ({
-        desktop: null,
-        homeLabel: "This computer",
-        homeRoute: {
-          id: "origin",
-          kind: "origin",
-          origin: "https://dream.test",
-        },
-        kind: "web",
-        workspace: mem.storage,
-      }),
-      loadCatalog: async () => ({
-        chats: [],
-        projects: [
-          { id: existing.id, name: existing.name, path: existing.path },
-        ],
-      }),
-      onPageShow: () => () => {},
-      timers: fakeTimers.timers,
-    });
-
-    const loaded = await persistence.load();
-    let state = {
-      ...loaded.state,
-      chats: [],
-      projects: [existing],
-      closedProjects: [],
-      activeProjectId: existing.id,
-      activeBrowserTabIdByProject: {},
-      browserTabsByProject: {},
-      projectTerminalSessionIds: {},
-      hostConnections: [],
-    } as unknown as IdeState;
-
-    // Persist the initial baseline before peer updates arrive.
-    persistence.save(encodeIdeWorkspace(state, true), {
-      hostIds: LOCAL,
-      rows: true,
-    });
-    await persistence.flushPending();
-
-    const applyPeer = vi.fn((peer: PersistedWorkspace) => {
-      const patch = mergePeerWorkspace(state, peer, () => false);
-      if (!patch) return undefined;
-      state = { ...state, ...patch };
-      return encodeIdeWorkspace(state, true);
-    });
-
-    const stop = persistence.followPeers(
-      () => {},
-      () => false,
-      applyPeer,
-    );
-    await Promise.resolve();
-
-    // Peer opens `late` (which this tab does not have in its catalog yet)
-    // and changes chatSort.
-    mem.writeFromPeer({
-      config: { chatSort: "titleAsc" },
-      upsertRows: [
-        {
-          hostId: "local",
-          lastUsedAt: "2026-01-01T00:00:00.000Z",
-          projectId: late.id,
-          snapshot: {},
-          sortOrder: 1,
-          status: "open",
-          ui: { ...late.ui, rightPanelOpen: true, rightPanelView: "files" },
-        },
-      ],
-    });
-    await new Promise((r) => setTimeout(r, 10));
-    expect(state.chatSort).toBe("titleAsc");
-
-    // Saving immediately after peer sync should NOT echo chatSort back.
-    const writesBefore = mem.writes.length;
-    persistence.save(encodeIdeWorkspace(state, false), {
-      hostIds: LOCAL,
-      rows: false,
-    });
-    await persistence.flushPending();
-    expect(mem.writes).toHaveLength(writesBefore);
-
-    // Now the late project arrives in the catalog as closed, and peer row adopts it open.
-    const priorIds = new Set([existing.id]);
-    state = { ...state, closedProjects: [late] };
-    const adopted = persistence.applyPeerRowsForNewProjects({
-      applyPatch: (patch) => {
-        state = { ...state, ...patch };
-      },
-      getState: () => state,
-      hostId: "local",
-      priorProjectIds: priorIds,
-    });
-    expect(adopted).toBe(true);
-    expect(state.projects.some((p) => p.id === late.id)).toBe(true);
-
-    // Rebased! Saving rows now must not echo the peer's open row for `late` back.
-    persistence.save(encodeIdeWorkspace(state, true), {
-      hostIds: LOCAL,
-      rows: true,
-    });
-    await persistence.flushPending();
-    const echoedLate = mem.writes
-      .slice(writesBefore)
-      .some((w) =>
-        w.changes.upsertRows?.some((row) => row.projectId === late.id),
-      );
-    expect(echoedLate).toBe(false);
-
-    stop?.();
     persistence.dispose();
   });
 });
@@ -349,7 +213,7 @@ test("close waits for delayed storage, retries a refusal, and reports persistent
       desktop: null,
       homeLabel: "Local",
       homeRoute: { id: "origin", kind: "origin", origin: "https://dream.test" },
-      kind: "web",
+      kind: "desktop",
       workspace: mem.storage,
     }),
     loadCatalog: async () => ({ chats: [], projects: [] }),
@@ -357,7 +221,7 @@ test("close waits for delayed storage, retries a refusal, and reports persistent
   });
   await p.load();
   const save = (chatSort: "titleAsc" | "createdAsc") =>
-    p.save(makeEncoded([], { chatSort }), { hostIds: LOCAL, rows: false });
+    p.save(makeEncoded([], { chatSort }), { hasBaseline: true, rows: false });
   let release!: (ok: boolean) => void;
   mem.failNext(
     () =>

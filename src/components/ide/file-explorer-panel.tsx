@@ -1,4 +1,3 @@
-import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import { FileIcon, Files, Save, Search, TextSearch } from "lucide-react";
 import { useTranslations } from "next-intl";
 import {
@@ -261,7 +260,7 @@ function useTreeResize() {
 
 function useSelectedFile(
   snapshot: FileEditorSnapshot,
-  hostId: string,
+
   projectPath: string | null,
 ) {
   const panelsT = useTranslations("panels");
@@ -297,7 +296,7 @@ function useSelectedFile(
   const { imageError, imageLoading, selectedImagePreviewUrl } = useImagePreview(
     {
       describeError,
-      hostId,
+
       projectPath,
       selectedFileIsImage,
       selectedFilePath,
@@ -338,7 +337,7 @@ type EditorPaneProps = ReturnType<typeof useFileEditorSession> & {
   isEditorSearchOpen: boolean;
   onSearch: () => void;
   wordWrapEnabled: boolean;
-  hostId: string;
+
   projectPath: string;
 };
 
@@ -351,7 +350,7 @@ const EditorPane = ({
   isEditorSearchOpen,
   onSearch,
   wordWrapEnabled,
-  hostId,
+
   projectPath,
 }: EditorPaneProps) => {
   const commonT = useTranslations("common");
@@ -364,7 +363,7 @@ const EditorPane = ({
     handlePinFile,
     handleReorderTabs,
   } = tabs;
-  const selected = useSelectedFile(snapshot, hostId, projectPath);
+  const selected = useSelectedFile(snapshot, projectPath);
   const {
     selectedFilePath,
     selectedFileBuffer,
@@ -646,7 +645,6 @@ const FileExplorerPanelImpl = ({
     handleTreeResize,
   } = useTreeResize();
   const projectId = activeProject?.id ?? null;
-  const hostId = getProjectHostId(activeProject);
   const { session, snapshot } = useFileEditorSession(projectId);
   const [editorSearchRequest, setEditorSearchRequest] = useState(0);
   const [isEditorSearchOpen, setIsEditorSearchOpen] = useState(false);
@@ -838,7 +836,6 @@ const FileExplorerPanelImpl = ({
             >
               <ProjectFileTree
                 active={active}
-                hostId={hostId}
                 onPinFile={handlePinFile}
                 onSelectedFileMissing={handleSelectedFileMissing}
                 onSelectFile={handleSelectFile}
@@ -857,7 +854,6 @@ const FileExplorerPanelImpl = ({
               <ProjectSearchView
                 active={active && treeMode === "search"}
                 focusRequest={projectSearchFocusRequest}
-                hostId={hostId}
                 toolbarSlot={treeMode === "search" ? treeToolbarSlot : null}
                 onOpenResult={handleOpenSearchResult}
                 projectPath={activeProject.path}
@@ -882,7 +878,6 @@ const FileExplorerPanelImpl = ({
           isEditorSearchOpen={isEditorSearchOpen}
           onSearch={() => setEditorSearchRequest((current) => current + 1)}
           wordWrapEnabled={wordWrapEnabled}
-          hostId={hostId}
           projectPath={activeProject.path}
         />
       </div>

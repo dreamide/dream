@@ -277,7 +277,7 @@ test("a refreshed chat shows its saved history and follows its running turn", as
   );
   useIdeStore.setState({
     messagesByChatId: {},
-    hostRunningChatIds: { [chat.id]: "local" },
+    hostRunningChatIds: { [chat.id]: true as const },
   });
 
   // The panel creates the session during render and asks for the page in an effect.
@@ -368,7 +368,7 @@ test("a dropped response body reconnects to the host turn without a refresh or r
       );
     }),
   );
-  useIdeStore.setState({ hostRunningChatIds: { [chat.id]: "local" } });
+  useIdeStore.setState({ hostRunningChatIds: { [chat.id]: true as const } });
   const session = getChatSession(chat.id);
   await vi.waitFor(() => assert.equal(session.chat.status, "streaming"));
   controller.error(new TypeError("network connection lost"));
@@ -430,7 +430,7 @@ test("a stream that stalls after its turn ends settles on the saved transcript",
       );
     }),
   );
-  useIdeStore.setState({ hostRunningChatIds: { [chat.id]: "local" } });
+  useIdeStore.setState({ hostRunningChatIds: { [chat.id]: true as const } });
   const session = getChatSession(chat.id);
   await vi.waitFor(() => assert.equal(session.chat.status, "streaming"));
 
@@ -503,7 +503,7 @@ test.each([
   );
   useIdeStore.setState({
     stateHydrated: true,
-    hostRunningChatIds: { [chat.id]: "local" },
+    hostRunningChatIds: { [chat.id]: true as const },
   });
   const session = getChatSession(chat.id);
 
@@ -542,7 +542,7 @@ test.each([
           );
     }),
   );
-  useIdeStore.setState({ hostRunningChatIds: { [chat.id]: "local" } });
+  useIdeStore.setState({ hostRunningChatIds: { [chat.id]: true as const } });
   const session = getChatSession(chat.id);
   await vi.waitFor(() => assert.equal(session.chat.status, "error"));
   await vi.advanceTimersByTimeAsync(10_000);
@@ -567,14 +567,14 @@ test("recovery retries back off, deduplicate lifecycle resumes, and stop when th
       throw new TypeError("Failed to fetch");
     }),
   );
-  useIdeStore.setState({ hostRunningChatIds: { [chat.id]: "local" } });
+  useIdeStore.setState({ hostRunningChatIds: { [chat.id]: true as const } });
   const session = getChatSession(chat.id);
   await vi.waitFor(() => assert.equal(session.chat.status, "error"));
   await vi.advanceTimersByTimeAsync(250);
   assert.equal(streamRequests, 2);
   await vi.advanceTimersByTimeAsync(250);
   assert.equal(streamRequests, 2);
-  reattachChatStreams("local");
+  reattachChatStreams();
   await vi.advanceTimersByTimeAsync(0);
   assert.equal(streamRequests, 3);
   await vi.advanceTimersByTimeAsync(500);
@@ -592,11 +592,11 @@ test("the commit message is generated once the project's last running turn ends"
     requests.filter(({ url }) => url === "/api/project-git-commit-message");
 
   // Neither chat has a session here: their turns ran from elsewhere.
-  useIdeStore.setState({ hostRunningChatIds: { [chat.id]: "local" } });
+  useIdeStore.setState({ hostRunningChatIds: { [chat.id]: true as const } });
   useIdeStore.setState({
-    hostRunningChatIds: { [chat.id]: "local", [other.id]: "local" },
+    hostRunningChatIds: { [chat.id]: true as const, [other.id]: true as const },
   });
-  useIdeStore.setState({ hostRunningChatIds: { [other.id]: "local" } });
+  useIdeStore.setState({ hostRunningChatIds: { [other.id]: true as const } });
   await new Promise((resolve) => setTimeout(resolve, 20));
   assert.equal(generations().length, 0, "another turn is still running");
 

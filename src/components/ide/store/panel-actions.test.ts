@@ -29,7 +29,7 @@ const createTestStore = (
         writable: true,
       }),
     }).client,
-    getProjectScope: () => ({ hostId: "local", projectPath: project.path }),
+    getProjectScope: () => ({ projectPath: project.path }),
   });
   const discardUntouchedTerminals = vi.fn();
   const openProjectTerminal = vi.fn(async () => {});

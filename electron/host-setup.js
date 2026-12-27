@@ -9,7 +9,7 @@ function prompt({ label, detail, value = "", secret = false }) {
     title: "Dream Host",
     width: 480,
     height: 290,
-    resizable: false,
+    resizable: true,
     show: false,
     autoHideMenuBar: true,
     webPreferences: {

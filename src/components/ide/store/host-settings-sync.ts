@@ -1,54 +1,19 @@
-/**
- * Unified client-side Host settings module:
- *  - Home host synchronization (debounced write, one-time desktop import,
- *    legacy MCP server retirement, and catalog `hostSettings` event pulls)
- *  - Remote host run-preference overrides (fail-closed initial read,
- *    serialized updates, legacy first-write snapshot seeding, `"inherit"`)
- *  - Per-Host MCP server reads and compare-and-swap updates with `CLIENT_ID`
- *    origin and timeout/capability guards
- *
- * One diff helper (`diffHostSettings`) over `@dream/protocol/host-settings.js`
- * drives both local and remote updates; callers ask `hostSettingsStatus` and
- * `updateHostSettings(hostId, ...)` instead of branching on local vs remote.
- */
-
 import { pickHostSettings } from "@dream/protocol/host-settings.js";
 import type { HostSettingsResponse } from "@dream/protocol/types/host-settings.js";
 import { type ApiClient, ApiError, apiClient } from "@/lib/api-client";
 import { getCatalogEventsClient } from "@/lib/catalog-events";
 import { CLIENT_ID } from "@/lib/client-id";
 import { getClientPlatform } from "@/lib/connections/platform";
-import { LOCAL_HOST_ID } from "@/lib/host-routing";
 import type { AppSettings, McpServerConfig } from "@/types/ide";
 import {
   HOST_SETTINGS_CAPABILITY,
   hostHasCapability,
 } from "./host-capabilities";
-import {
-  type RemoteSettings,
-  remotePreferences,
-  settingsForHost,
-} from "./host-preferences";
-import type { IdeState, IdeStoreGet, IdeStoreSet } from "./ide-store-types";
 
 export { HOST_SETTINGS_CAPABILITY };
 
-const HOST_SETTINGS_TIMEOUT_MS = 15_000;
-
-/** Home host initialization tracking (a home host starts uninitialized until seeded). */
-const keepingHomeHosts = new Set<string>();
-
-/**
- * Whether runs on `hostId` take their MCP servers and checkpoints setting
- * from the host, so a submission leaves them out.
- */
-export const hostKeepsSettings = (
-  hostId: string,
-  hasCapability = hostHasCapability,
-) =>
-  hostId === LOCAL_HOST_ID
-    ? keepingHomeHosts.has(LOCAL_HOST_ID)
-    : hasCapability(hostId, HOST_SETTINGS_CAPABILITY);
+let initialized = false;
+export const hostKeepsSettings = () => initialized;
 
 interface SettingsStore {
   getState: () => {
@@ -120,6 +85,7 @@ export const settingsServers = (
     }) => server,
   );
 
+const HOST_SETTINGS_TIMEOUT_MS = 15000;
 const combineSignal = (signal?: AbortSignal) => {
   const timeout = AbortSignal.timeout(HOST_SETTINGS_TIMEOUT_MS);
   return signal ? AbortSignal.any([signal, timeout]) : timeout;
@@ -129,50 +95,6 @@ export type HostSettingsApi = Pick<
   ApiClient,
   "hostSettings" | "importHostSettings" | "updateHostSettings"
 >;
-
-export interface HostSettingsStatus {
-  supported: boolean;
-  loading: boolean;
-  error?: string;
-  saving: boolean;
-  canInherit: boolean;
-  hasOverrides: boolean;
-}
-
-/** UI-facing status for editing `hostId`'s run preferences. */
-export const hostSettingsStatus = (
-  state: Pick<IdeState, "remoteSettings">,
-  hostId: string,
-  hasCapability = hostHasCapability,
-): HostSettingsStatus => {
-  if (hostId === LOCAL_HOST_ID) {
-    return {
-      canInherit: false,
-      hasOverrides: false,
-      loading: false,
-      saving: false,
-      supported: true,
-    };
-  }
-  if (!hasCapability(hostId, HOST_SETTINGS_CAPABILITY)) {
-    return {
-      canInherit: false,
-      hasOverrides: false,
-      loading: false,
-      saving: false,
-      supported: false,
-    };
-  }
-  const remote = state.remoteSettings[hostId];
-  return {
-    canInherit: Boolean(remote?.canInherit),
-    error: remote?.error,
-    hasOverrides: Boolean(remote && Object.keys(remote.overrides).length > 0),
-    loading: !remote,
-    saving: Boolean(remote?.saving),
-    supported: true,
-  };
-};
 
 export interface McpServerSnapshot {
   servers: McpServerConfig[];
@@ -184,28 +106,22 @@ const snapshotOf = (response: HostSettingsResponse): McpServerSnapshot => ({
   revision: response.mcpRevision,
 });
 
-/** Reads `hostId`'s MCP servers through the Host settings route. */
-export const loadHostMcpServers = async (
-  hostId: string,
-  {
-    api = apiClient,
-    hasCapability = hostHasCapability,
-    signal,
-  }: {
-    api?: Pick<ApiClient, "hostSettings">;
-    hasCapability?: (hostId: string, capability: string) => boolean;
-    signal?: AbortSignal;
-  } = {},
-): Promise<McpServerSnapshot> => {
-  if (
-    hostId !== LOCAL_HOST_ID &&
-    !hasCapability(hostId, HOST_SETTINGS_CAPABILITY)
-  ) {
+/** Reads the Host's MCP servers through the Host settings route. */
+export const loadHostMcpServers = async ({
+  api = apiClient,
+  hasCapability = hostHasCapability,
+  signal,
+}: {
+  api?: Pick<ApiClient, "hostSettings">;
+  hasCapability?: (capability: string) => boolean;
+  signal?: AbortSignal;
+} = {}): Promise<McpServerSnapshot> => {
+  if (!hasCapability(HOST_SETTINGS_CAPABILITY)) {
     throw new Error("This host does not support Host settings.");
   }
   const response = await api.hostSettings(
     {},
-    { hostId, signal: combineSignal(signal) },
+    { signal: combineSignal(signal) },
   );
   return snapshotOf(response);
 };
@@ -215,12 +131,11 @@ export type MutateMcpServersResult = McpServerSnapshot & {
 };
 
 /**
- * Updates `hostId`'s MCP servers with optimistic concurrency against
+ * Updates the Host's MCP servers with optimistic concurrency against
  * `expected`, tagging the write with `CLIENT_ID` so the home sync
  * loop does not self-echo.
  */
 export const mutateHostMcpServers = async (
-  hostId: string,
   expected: McpServerSnapshot,
   updater: (servers: McpServerConfig[]) => McpServerConfig[],
   {
@@ -229,18 +144,14 @@ export const mutateHostMcpServers = async (
     signal,
   }: {
     api?: Pick<ApiClient, "hostSettings" | "updateHostSettings">;
-    hasCapability?: (hostId: string, capability: string) => boolean;
+    hasCapability?: (capability: string) => boolean;
     signal?: AbortSignal;
   } = {},
 ): Promise<MutateMcpServersResult> => {
-  if (
-    hostId !== LOCAL_HOST_ID &&
-    !hasCapability(hostId, HOST_SETTINGS_CAPABILITY)
-  ) {
+  if (!hasCapability(HOST_SETTINGS_CAPABILITY)) {
     throw new Error("This host does not support Host settings.");
   }
-  const reload = () =>
-    loadHostMcpServers(hostId, { api, hasCapability, signal });
+  const reload = () => loadHostMcpServers({ api, hasCapability, signal });
   // Older Hosts can only check for edits that already landed before our read.
   if (expected.revision === undefined) {
     const current = await reload();
@@ -256,188 +167,13 @@ export const mutateHostMcpServers = async (
         expectedMcpRevision: expected.revision,
         origin: CLIENT_ID,
       },
-      { hostId, signal: combineSignal(signal) },
+      { signal: combineSignal(signal) },
     );
     return { ...snapshotOf(result), status: "updated" };
   } catch (error) {
     if (!(error instanceof ApiError && error.status === 409)) throw error;
     return { ...(await reload()), status: "conflict" };
   }
-};
-
-export interface HostSettingsActions {
-  refreshRemoteSettings: (hostId: string) => Promise<void>;
-  changeRemoteSettings: (
-    hostId: string,
-    update: ((settings: AppSettings) => AppSettings) | "inherit",
-  ) => Promise<void>;
-  /** Updates run preferences for either the home host or a remote host. */
-  updateHostSettings: (
-    hostId: string,
-    update: ((settings: AppSettings) => AppSettings) | "inherit",
-  ) => Promise<void>;
-}
-
-// A transport may ignore cancellation. Release catalog and settings callers
-// immediately and keep observing the original promise in case it rejects.
-async function untilAborted<T>(signal: AbortSignal, request: Promise<T>) {
-  const retired = Promise.withResolvers<never>();
-  const abort = () => retired.reject(signal.reason);
-  signal.addEventListener("abort", abort, { once: true });
-  if (signal.aborted) abort();
-  try {
-    return await Promise.race([request, retired.promise]);
-  } finally {
-    signal.removeEventListener("abort", abort);
-  }
-}
-
-export const createHostSettingsActions = (
-  set: IdeStoreSet,
-  get: IdeStoreGet,
-  {
-    api = apiClient,
-    hasCapability = hostHasCapability,
-    connectionSignal,
-  }: {
-    api?: Pick<ApiClient, "hostSettings" | "updateHostSettings">;
-    hasCapability?: (hostId: string, capability: string) => boolean;
-    connectionSignal: (hostId: string) => AbortSignal;
-  },
-): HostSettingsActions => {
-  // A connection owns both ordering and pending work. A replacement can
-  // read immediately even when a retired transport ignores cancellation.
-  const connections = new WeakMap<
-    AbortSignal,
-    {
-      generation: number;
-      write?: Promise<void>;
-    }
-  >();
-  const forConnection = (hostId: string) => {
-    const signal = connectionSignal(hostId);
-    if (signal.aborted) return;
-    let work = connections.get(signal);
-    if (!work) {
-      work = { generation: 0 };
-      connections.set(signal, work);
-      signal.addEventListener(
-        "abort",
-        () => {
-          const current = get().remoteSettings[hostId];
-          if (current?.saving) put(hostId, { ...current, saving: false });
-        },
-        { once: true },
-      );
-    }
-    return { signal, work };
-  };
-  const put = (id: string, value: RemoteSettings) =>
-    set((state) => ({
-      remoteSettings: { ...state.remoteSettings, [id]: value },
-    }));
-
-  const refreshRemoteSettings = async (hostId: string) => {
-    if (
-      hostId === LOCAL_HOST_ID ||
-      !hasCapability(hostId, HOST_SETTINGS_CAPABILITY)
-    )
-      return;
-    const connection = forConnection(hostId);
-    if (!connection) return;
-    const { signal, work } = connection;
-    const generation = ++work.generation;
-    const current = () => !signal.aborted && generation === work.generation;
-    if (work.write) await work.write;
-    if (!current()) return;
-    try {
-      const deadline = combineSignal(signal);
-      const result = await untilAborted(
-        deadline,
-        api.hostSettings({}, { hostId, signal: deadline }),
-      );
-      if (current()) put(hostId, remotePreferences(result));
-    } catch (error) {
-      if (current())
-        put(hostId, {
-          ...(get().remoteSettings[hostId] ?? {
-            // A failed initial read must not grant the home's permissions.
-            overrides: { defaultPermissionMode: "ask" },
-            canInherit: false,
-          }),
-          error: String(error),
-        });
-    }
-  };
-
-  const changeRemoteSettings: HostSettingsActions["changeRemoteSettings"] =
-    async (hostId, update) => {
-      const current = get().remoteSettings[hostId];
-      if (
-        !current ||
-        current.saving ||
-        hostId === LOCAL_HOST_ID ||
-        !get().hosts[hostId]?.loaded
-      )
-        return;
-      const before = settingsForHost(get(), hostId);
-      const inherit = update === "inherit";
-      if (inherit && !current.canInherit) return;
-      const previous = pickHostSettings(before);
-      const changes = inherit ? {} : diffHostSettings(before, update(before));
-      if (!inherit && !Object.keys(changes).length) return;
-      const connection = forConnection(hostId);
-      if (!connection) return;
-      const { signal, work } = connection;
-      work.generation++;
-      put(hostId, { ...current, error: undefined, saving: true });
-      // Legacy hosts return a full snapshot after their first write. Seed
-      // their other preferences too so they do not revert to built-in defaults.
-      const firstLegacyWrite =
-        !current.canInherit && !Object.keys(current.overrides).length;
-      const write = untilAborted(
-        signal,
-        api.updateHostSettings(
-          {
-            origin: CLIENT_ID,
-            ...(inherit
-              ? { inherit: Object.keys(current.overrides) }
-              : {
-                  settings: firstLegacyWrite
-                    ? { ...previous, ...changes }
-                    : changes,
-                }),
-          },
-          { hostId, signal },
-        ),
-      )
-        .then(
-          (result) => {
-            if (!signal.aborted) put(hostId, remotePreferences(result));
-          },
-          (error: unknown) => {
-            if (!signal.aborted)
-              put(hostId, { ...current, error: String(error) });
-          },
-        )
-        .finally(() => {
-          if (work.write === write) work.write = undefined;
-        });
-      work.write = write;
-      await write;
-    };
-
-  return {
-    changeRemoteSettings,
-    refreshRemoteSettings,
-    updateHostSettings: async (hostId, update) => {
-      if (hostId === LOCAL_HOST_ID) {
-        if (typeof update === "function") get().setSettings(update);
-        return;
-      }
-      await changeRemoteSettings(hostId, update);
-    },
-  };
 };
 
 interface SyncDependencies {
@@ -463,7 +199,7 @@ export const startHostSettingsSync = (
   {
     clearLegacyServers,
     api = apiClient,
-    events = getCatalogEventsClient(LOCAL_HOST_ID),
+    events = getCatalogEventsClient(),
     offerOwn = getClientPlatform().kind === "desktop" &&
       !getClientPlatform().desktop?.externalOrigin,
     delayMs = 300,
@@ -502,7 +238,7 @@ export const startHostSettingsSync = (
       };
       return;
     }
-    keepingHomeHosts.add(LOCAL_HOST_ID);
+    initialized = true;
     if (retireLegacy && clearLegacyServers) {
       retireLegacy = false;
       void clearLegacyServers().catch((error: unknown) => {
@@ -584,7 +320,7 @@ export const startHostSettingsSync = (
       .then(
         () => {
           // A host given its first settings is followed from now on.
-          if (!keepingHomeHosts.has(LOCAL_HOST_ID)) readAgain = true;
+          if (!initialized) readAgain = true;
         },
         (error: unknown) => {
           console.warn("Unable to save the home host's settings.", error);
@@ -636,7 +372,7 @@ export const startHostSettingsSync = (
 
   return () => {
     stopped = true;
-    keepingHomeHosts.delete(LOCAL_HOST_ID);
+    initialized = false;
     if (pending) clearTimeout(pending);
     removeSubscription();
     removeEvents();

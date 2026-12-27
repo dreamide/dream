@@ -24,7 +24,7 @@ const skills = createProviderCatalog<ProviderSkillsResponse>(
     try {
       const payload = await apiClient.skills(
         { force, projectPath: scope.projectPath, provider },
-        { hostId: scope.hostId },
+        {},
       );
       return {
         errors: Array.isArray(payload.errors) ? payload.errors : [],

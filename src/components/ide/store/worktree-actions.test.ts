@@ -578,44 +578,6 @@ test("attachWorktreeProject takes the Host's record for a Project already open",
   assert.equal(projects[0]?.worktree?.branch, "listed");
 });
 
-test("attachWorktreeProject opens a worktree listed on an SSH host on that host", async () => {
-  const { calls, parent, store } = createTestStore({
-    hubCreateProject: ({ path }) => ({
-      created: true,
-      project: {
-        id: "devbox-listed",
-        name: "source-listed",
-        path: path ?? "",
-        // The Host's own Project at the main checkout, if any: not the
-        // local one at the same path, which is another machine's folder.
-        worktree: worktreeRecord({
-          branch: "listed",
-          mainWorktreePath: parent.path,
-          parentProjectId: null,
-        }),
-      },
-    }),
-  });
-  const listedPath = "/workspace/worktrees/source-listed";
-
-  await store.getState().attachWorktreeProject(listedWorktree(listedPath), {
-    hostId: "devbox",
-    mainWorktreePath: parent.path,
-    repoRoot: parent.path,
-  });
-
-  assert.equal(
-    calls.filter((call) => call.name === "hubCreateProject").length,
-    1,
-  );
-  const opened = store
-    .getState()
-    .projects.find((project) => project.path === listedPath);
-  assert.equal(opened?.id, "devbox-listed");
-  assert.equal(opened?.hostId, "devbox");
-  assert.equal(opened?.worktree?.parentProjectId, null);
-});
-
 test("attachWorktreeProject still opens the folder when its Host cannot record it", async () => {
   const { parent, store } = createTestStore({
     hubCreateProject: () => {

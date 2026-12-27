@@ -33,7 +33,7 @@ afterEach(async () => {
   directory = null;
 });
 
-const LOCAL = new Set(["local"]);
+const LOCAL = true;
 
 const open = async () => {
   directory = await mkdtemp(path.join(tmpdir(), "dream-workspace-save-"));
@@ -73,7 +73,6 @@ const encode = (
     chats: [],
     chatSort: "recent",
     closedProjects: [],
-    hostConnections: [],
     messagesByChatId: {},
     projects,
     savedPrompts: [],
@@ -184,13 +183,13 @@ test("a removed project's row goes; a stale stored row goes with the first save"
 test("a host this window has not loaded only has its rows moved, never removed", async () => {
   const db = await open();
   const local = project("a");
-  const remote = project("r", { hostId: "ssh-1" });
+  const remote = project("r");
   db.saveWhole(encode([local, remote]));
   const record = recordLoadedWorkspace(db.load());
   takeWorkspaceChanges(
     record,
     recordWorkspace(encode([local, remote]), { rows: true }),
-    LOCAL,
+    false,
   );
 
   // Its UI changed here (no chats loaded for it): not this window's to save.
@@ -203,7 +202,7 @@ test("a host this window has not loaded only has its rows moved, never removed",
       ]),
       { rows: true },
     ),
-    LOCAL,
+    false,
   );
   assert.equal(uiOnly, null);
 
@@ -213,7 +212,7 @@ test("a host this window has not loaded only has its rows moved, never removed",
     recordWorkspace(encode([local], { closedProjects: [remote] }), {
       rows: true,
     }),
-    LOCAL,
+    false,
   );
   assert.deepEqual(
     closed?.moveRows?.map((row) => [row.projectId, row.status]),

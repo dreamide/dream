@@ -1,4 +1,3 @@
-import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import {
   ArrowDown,
   ArrowUp,
@@ -14,7 +13,6 @@ import {
 import { useTranslations } from "next-intl";
 import { lazy, memo, Suspense, useCallback, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { settingsForHost } from "@/components/ide/store/host-preferences";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -125,7 +123,6 @@ const GitFooterActionsImpl = ({
   const worktreeT = useTranslations("worktrees");
   const projectId = project.id;
   const projectPath = project.path;
-  const hostId = getProjectHostId(project);
   const worktreeProject = project.worktree
     ? (project as WorktreeProject)
     : null;
@@ -133,12 +130,10 @@ const GitFooterActionsImpl = ({
   const { status } = useProjectGitStatus(projectPath, {
     active,
     detail: "full",
-    hostId,
   });
   const { data: pullRequestContext, lookupFailed } = usePullRequestContext(
     projectPath,
     active && Boolean(status?.isRepo),
-    hostId,
   );
   const gitRefreshKey = useIdeStore(
     (s) => s.projectGitRefreshKeys[projectId] ?? 0,
@@ -146,7 +141,7 @@ const GitFooterActionsImpl = ({
   // The git write running for this project, from any surface.
   const gitWrite = useIdeStore((s) => s.gitWriteByProject[projectId] ?? null);
   const openExternalUrl = useIdeStore((s) => s.openExternalUrl);
-  const settings = useIdeStore((s) => settingsForHost(s, hostId));
+  const settings = useIdeStore((s) => s.settings);
   const modelSelection = useMemo(
     () => getDefaultGitGenerationModelSelection(settings),
     [settings],
@@ -178,7 +173,7 @@ const GitFooterActionsImpl = ({
     if (openingRepository) return;
     setOpeningRepository(true);
     try {
-      const { url } = await apiClient.gitRemoteUrl({ projectPath }, { hostId });
+      const { url } = await apiClient.gitRemoteUrl({ projectPath }, {});
       openExternalUrl(url);
     } catch (error) {
       toast.error(getApiErrorMessage(error, gitT("unableToOpenRepository")));
@@ -325,7 +320,6 @@ const GitFooterActionsImpl = ({
         <PushDialog
           branch={status.branch}
           canPush={actions.push.enabled}
-          hostId={hostId}
           onOpenChange={setPushOpen}
           open
           projectId={projectId}

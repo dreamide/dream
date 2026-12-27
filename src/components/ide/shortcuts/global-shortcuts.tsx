@@ -18,10 +18,7 @@ export const GlobalShortcuts = () => {
   useShortcut("searchChats", () => openChatSearch(true));
   useShortcut("openProject", showOpenProjectDialog);
   const startStandaloneChat = useStartStandaloneChat();
-  useShortcut(
-    "newStandaloneChat",
-    () => void startStandaloneChat(useIdeStore.getState().activeHostId),
-  );
+  useShortcut("newStandaloneChat", () => void startStandaloneChat());
   useShortcut("nextProject", () => useIdeStore.getState().cycleProject(1));
   useShortcut("previousProject", () => useIdeStore.getState().cycleProject(-1));
 

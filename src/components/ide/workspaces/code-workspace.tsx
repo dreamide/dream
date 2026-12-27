@@ -1,4 +1,3 @@
-import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import type { BrowserTabState, GitPanelTab, ProjectConfig } from "@/types/ide";
@@ -51,7 +50,6 @@ const useChatFolderHasFiles = (project: ProjectConfig, read: boolean) => {
   const resource = useProjectResource(
     read
       ? projectResourceKey("projectFiles", project.path, {
-          hostId: getProjectHostId(project),
           params: { maxResults: 1 },
         })
       : null,
@@ -312,17 +310,16 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
   }, [projectId, setProjectChatHistoryPanelOpen]);
 
   const startStandaloneChat = useStartStandaloneChat();
-  const projectHostId = getProjectHostId(project);
 
   const handleAddChat = useCallback(() => {
     // Alone, a new standalone chat gets a folder of its own, never this one's.
     if (standaloneChat) {
-      void startStandaloneChat(projectHostId);
+      void startStandaloneChat();
       return;
     }
 
     addChat(projectId);
-  }, [addChat, projectHostId, projectId, standaloneChat, startStandaloneChat]);
+  }, [addChat, projectId, standaloneChat, startStandaloneChat]);
 
   const handleAddSplitChat = useCallback(() => {
     addSplitChat(projectId);
@@ -634,7 +631,6 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
           browserHiddenWithActiveTab={browserHiddenWithActiveTab}
           onOpenTerminal={handleOpenTerminal}
           onSelectRightPanelView={handleSelectRightPanelView}
-          projectId={projectId}
           projectPath={project.path}
           rightPanelView={rightPanelView}
           rightVisible={rightVisible}

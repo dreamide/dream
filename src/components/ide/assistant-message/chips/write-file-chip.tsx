@@ -285,18 +285,16 @@ function useWriteGitDiff(
     diff?: string;
     error?: string;
   } | null>(null);
-  const hostId = project?.hostId;
   const projectPath = project?.projectPath;
   const current =
     result &&
-    result.project.hostId === hostId &&
     result.project.projectPath === projectPath &&
     result.filePath === filePath
       ? result
       : null;
   useEffect(() => {
-    if (!hostId || !projectPath || !filePath || current) return;
-    const scope = { hostId, projectPath };
+    if (!projectPath || !filePath || current) return;
+    const scope = { projectPath };
     const controller = new AbortController();
     const { signal } = controller;
     void readProjectFileDiff(
@@ -322,7 +320,7 @@ function useWriteGitDiff(
       },
     );
     return () => controller.abort();
-  }, [hostId, projectPath, filePath, changeStatus, current, assistantT, uiT]);
+  }, [projectPath, filePath, changeStatus, current, assistantT, uiT]);
   return {
     fetchedGitDiffCode: current?.diff?.trim() ? current.diff : null,
     currentGitDiffError: current?.error ?? null,

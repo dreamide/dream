@@ -17,6 +17,7 @@ export function HostSettings() {
     : Boolean(desktop.externalOrigin);
   return (
     <form
+      noValidate
       className="max-w-xl space-y-5"
       onSubmit={async (event) => {
         event.preventDefault();

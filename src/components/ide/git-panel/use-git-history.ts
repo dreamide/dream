@@ -13,12 +13,11 @@ import { createGitHistory, GIT_LOG_PAGE_SIZE } from "./git-history";
 /** Binds one history to its host and project; the view only observes its snapshot. */
 export function useGitHistory(
   projectPath: string,
-  hostId: string,
+
   active: boolean,
 ) {
   const history = useMemo(() => {
     const key = projectResourceKey("gitLog", projectPath, {
-      hostId,
       params: { limit: GIT_LOG_PAGE_SIZE },
     });
     return createGitHistory({
@@ -33,10 +32,10 @@ export function useGitHistory(
       loadPage: (skip, signal) =>
         apiClient.gitLog(
           { projectPath, skip, limit: GIT_LOG_PAGE_SIZE },
-          { hostId, signal },
+          { signal },
         ),
     });
-  }, [projectPath, hostId]);
+  }, [projectPath]);
   const snapshot = useSyncExternalStore(
     history.subscribe,
     history.getSnapshot,

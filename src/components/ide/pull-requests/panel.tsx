@@ -466,7 +466,7 @@ export function PullRequestView({
 }) {
   const t = useTranslations();
   const scope = projectScope(project);
-  const context = usePullRequestContext(project.path, active, scope.hostId);
+  const context = usePullRequestContext(project.path, active);
   const [mergeTarget, setMergeTarget] = useState<{
     repository: string;
     number: number;
@@ -513,7 +513,7 @@ export function PullRequestView({
       ) : current ? (
         <div className="flex-1 min-h-0">
           <Detail
-            key={`${scope.hostId}:${project.path}:${repository}:${context.data?.branch}:${current.number}`}
+            key={`${project.path}:${repository}:${context.data?.branch}:${current.number}`}
             active={active}
             scope={scope}
             repository={repository}
@@ -527,7 +527,7 @@ export function PullRequestView({
       )}
       {mergeTarget ? (
         <MergePrDialog
-          key={`${scope.hostId}:${project.path}:${mergeTarget.repository}:${mergeTarget.number}`}
+          key={`${project.path}:${mergeTarget.repository}:${mergeTarget.number}`}
           scope={scope}
           repository={mergeTarget.repository}
           number={mergeTarget.number}

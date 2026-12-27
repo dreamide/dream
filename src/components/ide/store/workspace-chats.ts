@@ -1,9 +1,7 @@
-import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import { createDefaultChatConfig } from "@/lib/ide-defaults";
 import type { AppSettings, ProjectConfig } from "@/types/ide";
 import { isOrdinaryProject, isStandaloneChatProject } from "../project-kind";
 import {
-  defaultsFor,
   isLiveChatOf,
   removalBetween,
   type SeededChat,
@@ -34,13 +32,9 @@ const appendDraft = (
   title?: string,
 ) => {
   const projectId = project.id;
-  const chat = createDefaultChatConfig(
-    project,
-    defaultsFor(doc, settings, getProjectHostId(project)),
-    {
-      title,
-    },
-  );
+  const chat = createDefaultChatConfig(project, settings, {
+    title,
+  });
   return {
     chatId: chat.id,
     doc: settle(
@@ -224,7 +218,7 @@ export const revealChat = (
   let next =
     chat.deletedAt === null ? doc : restoreChats(doc, settings, [chat.id]);
   if (project.standalone || !open) {
-    const options = { hostId: getProjectHostId(project), keepOpen };
+    const options = { keepOpen };
     const opened = project.standalone
       ? openStandaloneProject(
           next,
