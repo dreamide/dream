@@ -1461,3 +1461,41 @@ test("a pre-relational database a Host holds is left to that Host", async () => 
     await rm(directory, { force: true, recursive: true });
   }
 });
+
+test("the mixed upgrade fixture round-trips through the legacy row format", async () => {
+  const { default: fixture } = await import("./fixtures/mixed-workspace.json", {
+    with: { type: "json" },
+  });
+  const dir = await mkdtemp(path.join(tmpdir(), "dream-mixed-"));
+  const options = { databasePath: path.join(dir, "workspace.db") };
+  try {
+    writeWorkspace(
+      "workspace-changes",
+      {
+        config: {
+          hostConnections: fixture.hostConnections,
+          activeProjectId: fixture.activeProjectId,
+          "settings.sshHosts": fixture.settings.sshHosts,
+          "settings.locale": fixture.settings.locale,
+        },
+        upsertRows: fixture.workspaceProjects,
+        savedPrompts: fixture.savedPrompts,
+      },
+      options,
+    );
+    closePersistedStateDatabase();
+    const state = loadPersistedState(options);
+    assert.equal(state.workspaceProjects.length, 3);
+    for (const row of fixture.workspaceProjects)
+      assert.deepEqual(
+        state.workspaceProjects.find(
+          (entry) => entry.projectId === row.projectId,
+        ),
+        row,
+      );
+    assert.deepEqual(state.hostConnections, fixture.hostConnections);
+  } finally {
+    closePersistedStateDatabase();
+    await rm(dir, { recursive: true, force: true, maxRetries: 5 });
+  }
+});

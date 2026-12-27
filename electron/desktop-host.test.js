@@ -29,7 +29,7 @@ import {
   HOST_PROTOCOL_VERSION,
   SUPPORTED_HOST_PROTOCOLS,
 } from "@dream/protocol/host-protocol.js";
-import { afterAll, afterEach, expect, test } from "vitest";
+import { afterAll, afterEach, expect, test, vi } from "vitest";
 import {
   createHomeHostAttachment,
   withInProcessFallback,
@@ -135,6 +135,71 @@ test("a host the user started is attached to and left running", {
 
   await edge.close();
   expect((await probeDaemon(userRun))?.pid).toBe(record.pid);
+});
+
+test("a second attachment discovers the terminal after the first desktop closes", {
+  timeout: 120000,
+}, async () => {
+  await ensureDaemon({
+    env,
+    flags: hostOptionFlags({
+      dataDir: dataDirectory,
+      database: stateDatabasePath,
+      idleTimeout: 0,
+    }),
+    home: userHome,
+  });
+  const post = async (port, route, body) =>
+    fetch(`http://127.0.0.1:${port}/api/${route}`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        [API_SESSION_TOKEN_HEADER]: "edge-token",
+      },
+      body: JSON.stringify(body),
+    }).then((r) => r.json());
+  const first = attach();
+  const port = await first.listen({ apiToken: "edge-token", port: 0 });
+  const sessionId = "survivor";
+  try {
+    expect(
+      await post(port, "terminal-start", { sessionId, cwd: dataDirectory }),
+    ).toMatchObject({ status: "running" });
+  } finally {
+    await first.close();
+  }
+  const second = attach();
+  const next = await second.listen({ apiToken: "edge-token", port: 0 });
+  try {
+    const { ticket } = await post(next, "host-socket-ticket", {});
+    const socket = new WebSocket(
+      `ws://127.0.0.1:${next}/api/host-socket?ticket=${ticket}`,
+    );
+    try {
+      const messages = [];
+      socket.onmessage = (e) => messages.push(JSON.parse(e.data));
+      await new Promise((resolve, reject) => {
+        socket.onopen = resolve;
+        socket.onerror = reject;
+      });
+      socket.send(JSON.stringify({ channel: "terminal", type: "discover" }));
+      await vi.waitFor(
+        () =>
+          expect(messages).toContainEqual(
+            expect.objectContaining({
+              channel: "terminal",
+              sessionId,
+              status: "running",
+            }),
+          ),
+        { timeout: 5000 },
+      );
+    } finally {
+      socket.close();
+    }
+  } finally {
+    await second.close();
+  }
 });
 
 test("a desktop's host left running is reused, or replaced for another version or in development", {

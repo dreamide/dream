@@ -377,13 +377,52 @@ describe.each(["local", "remote"])("on the %s listener", (listener) => {
     });
     expect(response.status).toBe(200);
     const other = await othersWork();
+    const visible = await admin("POST", "/api/v1/projects", { kind: "chat" });
     const mine = await request(listener, token, "POST", "/api/v1/projects", {
-      kind: "example.events",
+      kind: "studio.animation",
+      app: { studio: { fps: 24 } },
     });
     expect(mine.status).toBe(200);
+    const projectId = mine.json.project.id;
+    const listed = await request(listener, token, "GET", "/api/v1/projects");
+    expect(listed.json.projects).toMatchObject([
+      { id: projectId, app: { studio: { fps: 24 } } },
+    ]);
+    const mcp = await request(
+      listener,
+      token,
+      "POST",
+      "/api/v1/mcp",
+      {
+        id: 1,
+        jsonrpc: "2.0",
+        method: "tools/call",
+        params: { name: "projects_list", arguments: {} },
+      },
+      { accept: "application/json, text/event-stream" },
+    );
+    expect(JSON.parse(mcp.json.result.content[0].text).projects).toEqual(
+      listed.json.projects,
+    );
+    const ide = await admin("POST", "/api/catalog", {});
+    expect(ide.status).toBe(200);
+    expect(ide.text).toContain(visible.json.project.id);
+    expect(ide.text).not.toContain(projectId);
+    const started = await request(listener, token, "POST", "/api/v1/runs", {
+      projectId,
+      prompt: "Render",
+    });
+    expect(started.status).toBe(202);
+    const finished = await request(
+      listener,
+      token,
+      "GET",
+      `/api/v1/runs/${started.json.runId}?wait=30`,
+    );
+    expect(finished.json.status).toBe("finished");
     const { seen, reader } = await readUntil(
       response,
-      (text) => text.includes(mine.json.project.id),
+      (text) => text.includes(started.json.chatId),
       "its own Project's event arrives",
     );
     expect(seen).not.toContain(other.projectId);
@@ -400,7 +439,7 @@ describe.each(["local", "remote"])("on the %s listener", (listener) => {
     );
     const replay = await readUntil(
       resumed,
-      (text) => text.includes(mine.json.project.id),
+      (text) => text.includes(started.json.chatId),
       "its own Project's event is replayed",
     );
     expect(replay.seen).not.toContain(other.projectId);

@@ -1,0 +1,280 @@
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import http from "node:http";
+import https from "node:https";
+import os from "node:os";
+import path from "node:path";
+import {
+  decodePersistedState,
+  mergeWorkspaceAndCatalog,
+} from "@dream/desktop-shared/persisted-state-codec.js";
+import { expect, test, vi } from "vitest";
+import { createDeviceCredentials } from "./device-credentials.js";
+import { createHttpsRoutes } from "./https-route.js";
+
+vi.mock("../../packages/host/src/api/providers/registry.js", async () => {
+  const { streamAgentTurn } = await import(
+    "../../packages/host/src/api/chat/agent-turn.js"
+  );
+  let calls = 0;
+  const provider = (id) => ({
+    browserTools: "none",
+    checkReady: async () => null,
+    generateText: async () => "",
+    id,
+    modelSwitchInSession: true,
+    stream: ({
+      abortSignal,
+      messages,
+      model,
+      permissionMode,
+      projectPath,
+      responseMessageMetadata,
+    }) =>
+      streamAgentTurn({
+        abortSignal,
+        execute: async (turn) => {
+          const prompt = messages
+            .at(-1)
+            .parts.filter((part) => part.type === "text")
+            .map((part) => part.text)
+            .join("");
+          let reply = `mode=${permissionMode}`;
+          if (prompt.includes("ask first")) {
+            calls += 1;
+            const answer = await turn.approval({
+              input: { command: "ls" },
+              title: "Run ls",
+              toolCallId: `call-${calls}`,
+              toolName: "runCommand",
+            });
+            reply = answer.approved ? "Approved." : "Denied.";
+          }
+          turn.text(reply, "t");
+          turn.endText("t");
+        },
+        label: "Test",
+        messages,
+        model,
+        projectPath,
+        provider: id,
+        responseMessageMetadata,
+      }),
+    titleModel: () => null,
+  });
+  return {
+    getProvider: provider,
+    listProviders: () => [provider("openai")],
+  };
+});
+
+test("a paired desktop follows local work over verified TLS and revocation leaves the Host running", {
+  timeout: 30000,
+}, async ({ onTestFinished }) => {
+  const home = mkdtempSync(path.join(os.tmpdir(), "dream-native-"));
+  vi.stubEnv("HOME", home);
+  vi.stubEnv("USERPROFILE", home);
+  onTestFinished(() => {
+    vi.unstubAllEnvs();
+    rmSync(home, { recursive: true, force: true, maxRetries: 5 });
+  });
+  const key = path.join(home, "key.pem"),
+    cert = path.join(home, "cert.pem");
+  const config = path.join(home, "tls.cnf");
+  writeFileSync(
+    config,
+    "[req]\ndistinguished_name=dn\nx509_extensions=ext\nprompt=no\n[dn]\nCN=localhost\n[ext]\nsubjectAltName=IP:127.0.0.1\n",
+  );
+  execFileSync(
+    "openssl",
+    [
+      "req",
+      "-x509",
+      "-newkey",
+      "rsa:2048",
+      "-nodes",
+      "-config",
+      config,
+      "-keyout",
+      key,
+      "-out",
+      cert,
+      "-days",
+      "1",
+    ],
+    { stdio: "ignore" },
+  );
+  const ca = readFileSync(cert);
+  let port;
+  const proxy = https.createServer(
+    { cert: ca, key: readFileSync(key) },
+    (req, res) => {
+      const upstream = http.request(
+        {
+          hostname: "127.0.0.1",
+          port,
+          path: req.url,
+          headers: req.headers,
+          method: req.method,
+        },
+        (reply) => {
+          res.writeHead(reply.statusCode, reply.headers);
+          reply.on("aborted", () => res.destroy());
+          reply.pipe(res);
+        },
+      );
+      upstream.on("error", () => res.destroy());
+      res.on("close", () => upstream.destroy());
+      req.pipe(upstream);
+    },
+  );
+  await new Promise((resolve) => proxy.listen(0, "127.0.0.1", resolve));
+  onTestFinished(() => {
+    proxy.closeAllConnections();
+    return new Promise((resolve) => proxy.close(resolve));
+  });
+  const address = `https://127.0.0.1:${proxy.address().port}`;
+  const { createHost } = await import("@dream/host");
+  const host = createHost({
+    dataDirectory: home,
+    remoteOverride: {
+      origins: [address],
+      port: 0,
+      sources: { remotePort: "--remote-port" },
+      trustForwardedHost: false,
+    },
+  });
+  const local = await host.listen({ apiToken: "test", port: 0 });
+  onTestFinished(() => host.close());
+  port = (await host.startRemoteAccess()).port;
+  const admin = async (route, body) =>
+    fetch(`http://127.0.0.1:${local}/api/${route}`, {
+      method: body ? "POST" : "GET",
+      headers: {
+        authorization: "Bearer test",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify(body),
+    }).then((r) => r.json());
+  const credentials = createDeviceCredentials({
+    file: path.join(home, "devices"),
+    safeStorage: {
+      isEncryptionAvailable: () => true,
+      encryptString: (s) => Buffer.from(s),
+      decryptString: (b) => b.toString(),
+    },
+  });
+  const routes = createHttpsRoutes({ ca, credentials });
+  const signal = new AbortController().signal;
+  const connect = async (deviceName) => {
+    const { code } = await admin("remote/pairings", {
+      scopes: ["view", "operate"],
+    });
+    const paired = await routes.pairWithCode({
+      address,
+      code,
+      deviceName,
+      signal,
+    });
+    const onLost = vi.fn();
+    const link = await routes.open(paired, {
+      expectedIdentity: paired.host,
+      signal,
+      onLost,
+    });
+    onTestFinished(() => link.close());
+    const renewal = await link.authorize(signal);
+    expect(renewal.status).toBe(200);
+    const { session } = await renewal.json();
+    return { link, session, onLost };
+  };
+  const { link, session, onLost } = await connect("Laptop");
+  const second = await connect("Second");
+  const observe = async (connection) => {
+    const response = await connection.request(`${address}/api/v1/events`);
+    expect(response.status).toBe(200);
+    const reader = response.body.getReader();
+    expect((await reader.read()).done).toBe(false);
+    return reader;
+  };
+  const receives = async (reader, id) => {
+    let seen = "";
+    const decoder = new TextDecoder();
+    while (!seen.includes(id)) {
+      const { value, done } = await reader.read();
+      expect(done).toBe(false);
+      seen += decoder.decode(value, { stream: true });
+    }
+  };
+  const remote = async (route, body) =>
+    link
+      .request(`${address}/api/${route}`, {
+        method: body ? "POST" : "GET",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      })
+      .then((r) => r.json());
+  const first = await remote("v1/runs", {
+    project: { kind: "chat" },
+    prompt: "From Laptop",
+  });
+  expect((await admin(`v1/runs/${first.runId}?wait=10`)).status).toBe(
+    "finished",
+  );
+  const reader = await observe(link);
+  const surviving = await observe(second.link);
+  const run = await admin("v1/runs", {
+    chatId: first.chatId,
+    prompt: "ask first",
+  });
+  const waiting = await remote(`v1/runs/${run.runId}?wait=10`);
+  expect(waiting.approvals).toHaveLength(1);
+  const other = await admin("v1/projects", { kind: "chat" });
+  const view = (catalog, activeProjectId) =>
+    decodePersistedState(
+      mergeWorkspaceAndCatalog({
+        catalog,
+        workspace: {
+          activeProjectId,
+          workspaceProjects: [run.projectId, other.project.id].map(
+            (projectId, sortOrder) => ({
+              projectId,
+              hostId: "local",
+              status: "open",
+              sortOrder,
+            }),
+          ),
+        },
+      }),
+    );
+  const laptop = view(await remote("catalog", {}), run.projectId);
+  const desktop = view(await admin("catalog", {}), other.project.id);
+  expect(laptop.activeProjectId).toBe(run.projectId);
+  expect(desktop.activeProjectId).toBe(other.project.id);
+  expect(laptop.chats.map((chat) => chat.id)).toContain(run.chatId);
+  expect(desktop.chats.map((chat) => chat.id)).toContain(run.chatId);
+  expect(JSON.stringify(await remote(`v1/chats/${run.chatId}`))).toContain(
+    "ask first",
+  );
+  await receives(reader, run.chatId);
+  await receives(surviving, run.chatId);
+  await admin("remote/sessions/revoke", { sessionId: session.id });
+  const closed = vi.fn();
+  reader.closed.then(closed, closed);
+  await vi.waitFor(() => expect(closed).toHaveBeenCalledOnce(), {
+    timeout: 3000,
+  });
+  expect((await link.request(`${address}/api/v1/projects`)).status).toBe(401);
+  expect(onLost).toHaveBeenCalled();
+  expect((await admin(`v1/runs/${run.runId}`)).approvals).toHaveLength(1);
+  const created = await admin("v1/projects", { kind: "chat" });
+  await receives(surviving, created.project.id);
+  await surviving.cancel();
+  const follow = await fetch(
+    `http://127.0.0.1:${local}/api/v1/runs/${run.runId}/events`,
+    { headers: { authorization: "Bearer test" } },
+  );
+  expect(follow.status).toBe(200);
+  await admin(`v1/runs/${run.runId}/stop`, {});
+  expect(await follow.text()).toContain("tool-approval-request");
+});

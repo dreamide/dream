@@ -1,0 +1,47 @@
+{
+  "activeProjectId": "remote",
+  "hostConnections": [
+    {
+      "id": "box",
+      "hostId": "host_a",
+      "fingerprint": "SHA256:a",
+      "routes": [{ "id": "ssh:box", "kind": "ssh", "sshHostId": "box" }],
+      "version": 1,
+      "verifiedAt": "2026-12-26T00:00:00.000Z"
+    }
+  ],
+  "settings": {
+    "locale": "ja",
+    "sshHosts": [{ "id": "box", "target": "box", "label": "Box" }]
+  },
+  "savedPrompts": [{ "id": "prompt", "name": "Check", "prompt": "Check this" }],
+  "workspaceProjects": [
+    {
+      "hostId": "box",
+      "projectId": "remote",
+      "status": "open",
+      "sortOrder": 0,
+      "ui": { "openChatIds": ["remote-chat"] },
+      "snapshot": { "id": "remote", "path": "/same" },
+      "lastUsedAt": null
+    },
+    {
+      "hostId": "local",
+      "projectId": "local-project",
+      "status": "open",
+      "sortOrder": 1,
+      "ui": { "multiChat": true, "openChatIds": ["one", "two"] },
+      "snapshot": { "id": "local-project", "path": "/same" },
+      "lastUsedAt": null
+    },
+    {
+      "hostId": "local",
+      "projectId": "closed",
+      "status": "closed",
+      "sortOrder": 2,
+      "ui": {},
+      "snapshot": { "id": "closed", "path": "/closed" },
+      "lastUsedAt": null
+    }
+  ]
+}
