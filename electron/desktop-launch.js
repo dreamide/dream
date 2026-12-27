@@ -20,6 +20,11 @@
 
 import { StateLockedError } from "@dream/host/storage";
 import { resolveDesktopHostMode } from "./desktop-host-mode.js";
+import { desktopProfile } from "./desktop-profile.js";
+import {
+  isolateWorkspace,
+  resolveWorkspaceDatabasePath,
+} from "./workspace-database.js";
 
 /** @typedef {import("@dream/host").HomeHost} HomeHost */
 
@@ -94,7 +99,7 @@ export function createDesktopLaunch({
 
   /**
    * The workspace database, its lock, its save queue and the home host.
-   * Synchronous: it runs at import, before either writer starts. A
+   * Synchronous, before either writer starts. A
    * workspace another desktop holds shows a dialog and exits with 1 (and
    * answers null should `exit` return).
    */
@@ -106,54 +111,36 @@ export function createDesktopLaunch({
     // backed-up copy.
     persistence.configureHostDataDirectory(paths.dataDirectory);
     const stateDatabasePath = persistence.resolveStateDatabasePath();
-    // A state database from before the relational schema is split into
-    // the Host's catalog and the workspace first; one a Host holds is left
-    // to it.
+    const profile = (persistence.desktopProfile ?? desktopProfile)(
+      resolveWorkspaceDatabasePath(stateDatabasePath),
+    );
+    const workspaceDatabasePath = profile.localPath;
+    let releaseWorkspaceLock;
     try {
-      if (persistence.importLegacyStateDatabase(stateDatabasePath)) {
-        console.log(`Imported the saved state in ${stateDatabasePath}.`);
-      }
+      releaseWorkspaceLock = persistence.acquireStateLock(
+        workspaceDatabasePath,
+        { kind: "desktop" },
+      );
     } catch (error) {
-      console.error("Could not import the saved state:", error);
+      if (!(error instanceof StateLockedError)) throw error;
+      dialog.showErrorBox(
+        "Dream is already running",
+        `Another Dream window (process ${error.holder?.pid ?? "unknown"}) is using this workspace. Switch to it (it may be in the system tray or menu bar), or quit it first.`,
+      );
+      exit(1);
+      return null;
     }
-    let workspaceDatabasePath = stateDatabasePath;
-    let workspaceSeparate = false;
+    let backupPath;
     try {
-      const moved = persistence.prepareWorkspaceDatabase({ stateDatabasePath });
-      workspaceDatabasePath = moved.workspaceDatabasePath;
-      workspaceSeparate = true;
-      if (moved.migrated) {
-        console.log(
-          `Moved the workspace to ${moved.workspaceDatabasePath} (backup: ${moved.backupPath}).`,
-        );
-      }
+      persistence.importLegacyStateDatabase(stateDatabasePath);
+      persistence.prepareWorkspaceDatabase({ stateDatabasePath });
+      backupPath = (persistence.isolateWorkspace ?? isolateWorkspace)({
+        profile,
+      });
     } catch (error) {
-      // The workspace stays where it was, with the one shared writer it
-      // had: nothing is lost, and the move is tried again at the next start.
-      console.error("Could not move the workspace to its own database:", error);
+      releaseWorkspaceLock();
+      throw error;
     }
-
-    // One desktop per workspace: two would be two writers of one file. A
-    // host in this process on the shared database takes the state lock
-    // instead.
-    let releaseWorkspaceLock = () => {};
-    if (workspaceSeparate) {
-      try {
-        releaseWorkspaceLock = persistence.acquireStateLock(
-          workspaceDatabasePath,
-          { kind: "desktop" },
-        );
-      } catch (error) {
-        if (!(error instanceof StateLockedError)) throw error;
-        dialog.showErrorBox(
-          "Dream is already running",
-          `Another Dream window (process ${error.holder?.pid ?? "unknown"}) is using this workspace. Switch to it (it may be in the system tray or menu bar), or quit it first.`,
-        );
-        exit(1);
-        return null;
-      }
-    }
-
     // The workspace's reads and writes stay off the main thread. The queue
     // runs them in order: workspace changes, config values and the
     // workspace load a reloaded window makes. Created here, once the file
@@ -161,9 +148,7 @@ export function createDesktopLaunch({
     // worker starts at the first read or write.
     const saveQueue = persistence.createWorkspaceSaveQueue({
       databasePath: workspaceDatabasePath,
-      // The workspace still in the state database: the Host's writes share
-      // this queue, one writer for the one file.
-      withCatalog: !workspaceSeparate,
+      withCatalog: false,
     });
 
     // The home host: the host running on this desktop's database (whoever
@@ -171,7 +156,7 @@ export function createDesktopLaunch({
     // of them use this desktop's identity and catalog.
     const resolvedHostMode = resolveDesktopHostMode({
       envMode: env.DREAM_HOST_MODE?.trim() || "",
-      workspaceSeparate,
+      workspaceSeparate: true,
     });
     const hostOptions = {
       // The browser client paired devices load: this app's renderer build.
@@ -188,9 +173,6 @@ export function createDesktopLaunch({
       hosts.createHost({
         ...hostOptions,
         kind: "desktop",
-        // Only while the workspace could not move out: then the host's
-        // writes share the workspace's queue, one writer for the one file.
-        ...(workspaceSeparate ? {} : { getStateWriter: () => saveQueue }),
       });
     const host =
       resolvedHostMode.mode === "detached"
@@ -208,9 +190,17 @@ export function createDesktopLaunch({
           })
         : createInProcessHost();
 
-    prepared = { host, releaseWorkspaceLock, saveQueue, workspaceDatabasePath };
+    prepared = {
+      profile,
+      host,
+      releaseWorkspaceLock,
+      saveQueue,
+      workspaceDatabasePath,
+    };
     return {
       host,
+      profile,
+      backupPath,
       /** The host mode now: a detached host that could not start fell back. */
       hostMode: () => host.mode,
       saveQueue,
@@ -299,24 +289,17 @@ export function createDesktopLaunch({
 
   /** This install's id, created and saved the first time; null if unread. */
   const readInstallId = () => {
-    const { saveQueue, workspaceDatabasePath } = requirePrepared();
-    let installId = null;
+    const { profile, workspaceDatabasePath } = requirePrepared();
     try {
-      const persisted = persistence.readOrCreatePersistedInstallId({
-        databasePath: workspaceDatabasePath,
-      });
-      installId = persisted.installId;
-      if (persisted.created) {
-        saveQueue
-          .write("config", persistence.installIdConfigValue(installId))
-          .catch((error) => {
-            console.error("Failed to save install ID:", error);
-          });
-      }
+      return profile.installId(
+        persistence.readOrCreatePersistedInstallId({
+          databasePath: workspaceDatabasePath,
+        }).installId,
+      );
     } catch (error) {
-      console.error("Failed to initialize install ID:", error);
+      console.warn("Could not initialize the installation ID", error);
+      return null;
     }
-    return installId;
   };
 
   /**

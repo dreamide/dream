@@ -1436,7 +1436,10 @@ test("a pre-relational database a Host holds is left to that Host", async () => 
 
   const releaseHost = acquireStateLock(databasePath, { kind: "host" });
   try {
-    assert.equal(importLegacyStateDatabase(databasePath), false);
+    assert.throws(
+      () => importLegacyStateDatabase(databasePath),
+      /Stop the Host/,
+    );
     // Not opened to write: no relational tables yet.
     const probe = new DatabaseSync(databasePath, { readOnly: true });
     try {

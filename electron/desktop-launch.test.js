@@ -1,5 +1,5 @@
 // The desktop's launch and quit with fake Electron parts, databases and
-// hosts: a held workspace ends the launch, a failed workspace move shares
+// hosts: a held workspace ends the launch, a failed workspace move blocks
 // the writer, host options are built once, and quit tears down in order.
 
 import { StateLockedError } from "@dream/host/storage";
@@ -62,6 +62,8 @@ const createFakes = ({
       dataDirectory: "/data",
     },
     persistence: {
+      desktopProfile: (localPath) => ({ localPath, installId: (id) => id }),
+      isolateWorkspace: () => null,
       acquireStateLock: (databasePath, options) => {
         steps.push(["lock", databasePath, options]);
         if (locked) {
@@ -147,8 +149,6 @@ describe("createDesktopLaunch", () => {
 
     expect(steps).toEqual([
       ["dataDirectory", "/data"],
-      ["importLegacy", STATE_DB],
-      ["prepareWorkspace", STATE_DB],
       ["lock", WORKSPACE_DB, { kind: "desktop" }],
     ]);
     expect(shown).toEqual([
@@ -163,26 +163,12 @@ describe("createDesktopLaunch", () => {
     expect(created.attachments).toEqual([]);
   });
 
-  it("shares the writer with a host in this process when the workspace cannot move", () => {
+  it("blocks autosave and releases the lock if migration fails", () => {
     const { created, launch, steps } = createFakes({ moveFails: true });
-
-    const prepared = launch.prepare();
-
-    // No workspace lock: the in-process host takes the state lock.
-    expect(steps.some((step) => step[0] === "lock")).toBe(false);
-    expect(prepared.workspaceDatabasePath).toBe(STATE_DB);
-    // One queue for the one file, taking the Host's writes too.
-    expect(
-      created.queues.map(({ databasePath, withCatalog }) => [
-        databasePath,
-        withCatalog,
-      ]),
-    ).toEqual([[STATE_DB, true]]);
-    expect(created.attachments).toEqual([]);
-    expect(created.hosts).toHaveLength(1);
-    expect(created.hosts[0].kind).toBe("desktop");
-    expect(created.hosts[0].getStateWriter()).toBe(prepared.saveQueue);
-    expect(prepared.hostMode()).toBe("in-process");
+    expect(() => launch.prepare()).toThrow("disk full");
+    expect(steps.at(-1)).toBe("lock.release");
+    expect(created.queues).toEqual([]);
+    expect(created.hosts).toEqual([]);
   });
 
   it("builds the host options once for the home host and its in-process fallback", () => {
@@ -264,11 +250,6 @@ describe("createDesktopLaunch", () => {
     ]);
 
     expect(launch.readInstallId()).toBe("install-1");
-    expect(steps.at(-1)).toEqual([
-      "queue.write",
-      "config",
-      { installId: "install-1", key: "installId" },
-    ]);
     expect(prepared.saveQueue).toBe(created.queues[0]);
   });
 

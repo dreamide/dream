@@ -102,7 +102,7 @@ Validation. `pnpm test desktop-host.test desktop-edge.test https-route.test app-
 
 ## SH-02: Preserve existing workspaces and isolate each Host's layout
 
-Status: proposed
+Status: implemented
 
 Problem and trigger. Two Hosts can have identical Project IDs or paths. A
 remote snapshot restored as local could direct a write to the wrong checkout.
@@ -147,8 +147,7 @@ Completion criteria
 - A workspace backup restores client metadata. Chat history stays in the
   original Host database. Exports and logs contain no device secrets.
 
-Validation pending. Exercise database, codec, save, import and recovery
-tests with disposable copies. Verify rollback before enabling SH-03.
+Validation. `pnpm test workspace-database.test workspace-state.test desktop-launch.test persisted-state-codec ide-store-persistence workspace-save` passed (92 tests). Disposable copies exercised rollback before rename, backup restore, duplicate identities, changed fingerprints and layout reuse. External startup selects these stores in SH-03. The legacy SQL host key remains private to the workspace format after SH-04.
 
 ## SH-03: Choose Local or External once at desktop startup
 
@@ -342,7 +341,7 @@ actual platform coverage and outstanding checks before release.
 
 ## Recovery
 
-Task: docs/architecture/tasks/single-host.md#SH-02
+Task: docs/architecture/tasks/single-host.md#SH-03
 
-Status: SH-01 implemented. Next SH-02.
+Status: SH-01 through SH-02 implemented. Next SH-03.
 Keep the cutover together. No release until the full validation pass.

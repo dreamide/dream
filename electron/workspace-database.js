@@ -24,12 +24,24 @@
 // An interruption before the rename leaves only a partial file, which the
 // next start discards and does again; after it, the move is done. The
 // workspace tables left in the state database are no longer read or written.
-import { existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import {
+  closeSync,
+  copyFileSync,
+  existsSync,
+  fsyncSync,
+  mkdirSync,
+  openSync,
+  renameSync,
+  rmSync,
+} from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { workspaceKey } from "./desktop-profile.js";
 import {
   closeWorkspaceDatabase,
   openWorkspaceDatabase,
+  writeConfigValue,
 } from "./workspace-state.js";
 
 /** The tables that are the client's workspace, not the host's catalog. */
@@ -152,4 +164,162 @@ export function prepareWorkspaceDatabase({
   // 3. In place: from here on, the move is done.
   renameSync(partialPath, workspaceDatabasePath);
   return { backupPath, migrated: true, workspaceDatabasePath };
+}
+
+// Called under the selected workspace's lifetime lock, before starting its writer.
+// Keep the original rows until the replacement is complete and self-contained.
+const OWNER = "desktop.workspaceOwner";
+const BACKUP = "desktop.mixedBackup";
+
+const configValue = (db, key) =>
+  JSON.parse(
+    db.prepare("SELECT value FROM config WHERE key=?").get(key)?.value ??
+      "null",
+  );
+
+function recoverLayout(db, localPath, identity) {
+  if (!existsSync(localPath)) return;
+  const local = new DatabaseSync(localPath, { readOnly: true });
+  let backup;
+  try {
+    backup = configValue(local, BACKUP);
+  } finally {
+    local.close();
+  }
+  if (!backup || !existsSync(backup)) return;
+  const original = new DatabaseSync(backup, { readOnly: true });
+  try {
+    const connections = configValue(original, "hostConnections");
+    if (!Array.isArray(connections)) return;
+    const matches = connections.filter((c) => c?.hostId === identity.hostId);
+    const match = matches[0];
+    if (
+      matches.length !== 1 ||
+      !match.id ||
+      match.id === "local" ||
+      match.version !== 1 ||
+      !match.verifiedAt ||
+      match.fingerprint !== identity.fingerprint ||
+      connections.filter((c) => c?.id === match.id).length !== 1
+    )
+      return;
+    // Import only layout. A stale snapshot must never supply a project or path.
+    const rows = original
+      .prepare(
+        "SELECT project_id,status,sort_order,ui,last_used_at,updated_at FROM workspace_projects WHERE host_id=?",
+      )
+      .all(match.id);
+    const insert = db.prepare(
+      "INSERT INTO workspace_projects(host_id,project_id,status,sort_order,ui,last_used_at,snapshot,updated_at) VALUES ('local',?,?,?,?,?,'{}',?)",
+    );
+    for (const row of rows)
+      insert.run(
+        row.project_id,
+        row.status,
+        row.sort_order,
+        row.ui,
+        row.last_used_at,
+        row.updated_at,
+      );
+    const active = configValue(original, "activeProjectId");
+    if (rows.some((row) => row.project_id === active && row.status === "open"))
+      writeConfigValue(db, { key: "activeProjectId", value: active });
+  } finally {
+    original.close();
+  }
+}
+
+export function isolateWorkspace({ profile, identity = null, beforeReplace }) {
+  const target = profile.workspacePath(identity);
+  const owner = identity ? workspaceKey(identity) : "local";
+  const partial = `${target}.converting`;
+  removeWithSidecars(partial);
+  let backup = null;
+  if (existsSync(target)) {
+    const source = new DatabaseSync(target);
+    try {
+      const previous = configValue(source, OWNER);
+      if (previous === owner) return null;
+      if (previous !== null || identity)
+        throw new Error("This workspace belongs to another Host.");
+      const directory = path.join(path.dirname(target), "backups");
+      mkdirSync(directory, { recursive: true, mode: 0o700 });
+      backup = path.join(
+        directory,
+        `${path.basename(target)}-mixed-${randomUUID()}.db`,
+      );
+      source.exec(`VACUUM INTO ${quote(backup)}`);
+      const checkpoint = source
+        .prepare("PRAGMA wal_checkpoint(TRUNCATE)")
+        .get();
+      if (
+        checkpoint.busy ||
+        source.prepare("PRAGMA journal_mode=DELETE").get().journal_mode !==
+          "delete"
+      )
+        throw new Error("Close other readers before upgrading the workspace.");
+    } finally {
+      source.close();
+    }
+    const fd = openSync(backup, "r+");
+    try {
+      fsyncSync(fd);
+    } finally {
+      closeSync(fd);
+    }
+    copyFileSync(backup, partial);
+  }
+  const db = openWorkspaceDatabase(partial);
+  try {
+    db.exec("PRAGMA journal_mode=DELETE");
+    if (identity) recoverLayout(db, profile.localPath, identity);
+    else if (backup) {
+      const local = db
+        .prepare(
+          "SELECT project_id,status FROM workspace_projects WHERE host_id='local' ORDER BY sort_order",
+        )
+        .all();
+      const foreign = new Set(
+        db
+          .prepare(
+            "SELECT project_id FROM workspace_projects WHERE host_id<>'local'",
+          )
+          .all()
+          .map((row) => row.project_id),
+      );
+      const ids = new Set(local.map((row) => row.project_id));
+      for (const key of [
+        "activeBrowserTabIdByProject",
+        "browserTabsByProject",
+      ]) {
+        const raw = configValue(db, key);
+        if (raw)
+          writeConfigValue(db, {
+            key,
+            value: Object.fromEntries(
+              Object.entries(raw).filter(
+                ([id]) => ids.has(id) && !foreign.has(id),
+              ),
+            ),
+          });
+      }
+      const open = local.filter((row) => row.status === "open");
+      const active = configValue(db, "activeProjectId");
+      if (foreign.has(active) || !open.some((row) => row.project_id === active))
+        writeConfigValue(db, {
+          key: "activeProjectId",
+          value: open[0]?.project_id ?? null,
+        });
+      db.exec(
+        "DELETE FROM workspace_projects WHERE host_id<>'local'; DELETE FROM config WHERE key IN ('hostConnections','settings.sshHosts','activeHostId','lastActiveProjectIdByHost')",
+      );
+      writeConfigValue(db, { key: BACKUP, value: backup });
+    }
+    writeConfigValue(db, { key: OWNER, value: owner });
+  } finally {
+    closeWorkspaceDatabase();
+  }
+  beforeReplace?.();
+  renameSync(partial, target);
+  return backup;
 }
