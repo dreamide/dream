@@ -1,5 +1,11 @@
 # Independent local host management
 
+Direction change (2026-12-27). Use [One Host per Dream client](../../desktop-connections.md)
+for implementation. It supersedes HM-01 and HM-02's sharing and remote
+workspace design. SH-03 selects Local or one direct External Host at
+startup. SH-05 retains independent local lifecycle controls.
+The original scope below records the earlier work.
+
 ## HM-01: Use hosts in the IDE
 
 Status: superseded by [one Host per desktop](../../desktop-connections.md).

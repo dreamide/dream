@@ -1824,6 +1824,13 @@ Not candidates. Each needs its own specification.
 
 ## Recovery
 
+Direction change (2026-12-27). Follow [One Host per Dream client](../../desktop-connections.md)
+before resuming client work. Keep the Hub API, MCP and independent Host.
+Plan HUB-10 around one endpoint per client. The desktop runs against
+Local or one direct External Host until restart. Retire the standalone
+browser IDE and replace its validation cases with native clients in both
+modes. New apps can use the Host without registering a view in the IDE.
+
 Task: docs/architecture/tasks/host-hub.md
 Status: HUB-01 to HUB-08 implemented. On 2026-12-06 the user agreed
 HUB-06's proposals and asked to finish the remaining candidates on the
