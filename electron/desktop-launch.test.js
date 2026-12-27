@@ -2,12 +2,14 @@
 // hosts: a held workspace ends the launch, a failed workspace move blocks
 // the writer, host options are built once, and quit tears down in order.
 
+import path from "node:path";
 import { StateLockedError } from "@dream/host/storage";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createDesktopLaunch } from "./desktop-launch.js";
 
 const STATE_DB = "/data/dream.db";
-const WORKSPACE_DB = "/data/dream.workspace.db";
+// Derived with the platform separator (workspace-database.js).
+const WORKSPACE_DB = path.join("/data", "dream.workspace.db");
 
 const createFakes = ({
   env = {},

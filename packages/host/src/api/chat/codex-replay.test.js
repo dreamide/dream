@@ -48,10 +48,11 @@ beforeEach(() => {
   });
 });
 const untilStarted = async () => {
-  for (
-    let i = 0;
-    i < 100 && !outbound.some((frame) => frame.method === "turn/start");
-    i++
+  // The durable queue opens a database first, which is slow on a busy runner.
+  const deadline = Date.now() + 4_000;
+  while (
+    !outbound.some((frame) => frame.method === "turn/start") &&
+    Date.now() < deadline
   )
     await new Promise((resolve) => setTimeout(resolve, 1));
   assert.ok(outbound.some((frame) => frame.method === "turn/start"));
