@@ -1,6 +1,6 @@
 # Dream
 
-Dream is a desktop IDE for working with multiple AI coding agents.
+[Dream](https://dream.umami.is) is a desktop IDE for working with multiple AI coding agents.
 
 <img width="1920" height="1080" alt="image" src="https://github.com/user-attachments/assets/8b863bec-76ff-4973-b6c3-a66b1683500f" />
 
@@ -32,16 +32,16 @@ At least one supported agent CLI:
 ## Download
 
 ### macOS
-- [ARM64](https://github.com/dreamide/dream/releases/latest/download/Dream-mac-arm64.dmg)
-- [x64](https://github.com/dreamide/dream/releases/latest/download/Dream-mac-x64.dmg)
+- [ARM64](https://github.com/umami-software/dream/releases/latest/download/Dream-mac-arm64.dmg)
+- [x64](https://github.com/umami-software/dream/releases/latest/download/Dream-mac-x64.dmg)
 
 ### Windows
-- [x64](https://github.com/dreamide/dream/releases/latest/download/Dream-windows-x64.exe)
+- [x64](https://github.com/umami-software/dream/releases/latest/download/Dream-windows-x64.exe)
 
 ### Linux
-- [DEB x64](https://github.com/dreamide/dream/releases/latest/download/Dream-linux-amd64.deb)
-- [RPM x64](https://github.com/dreamide/dream/releases/latest/download/Dream-linux-x86_64.rpm)
-- [AppImage x64](https://github.com/dreamide/dream/releases/latest/download/Dream-linux-x86_64.AppImage)
+- [DEB x64](https://github.com/umami-software/dream/releases/latest/download/Dream-linux-amd64.deb)
+- [RPM x64](https://github.com/umami-software/dream/releases/latest/download/Dream-linux-x86_64.rpm)
+- [AppImage x64](https://github.com/umami-software/dream/releases/latest/download/Dream-linux-x86_64.AppImage)
 
 ## Installation
 
@@ -88,7 +88,7 @@ Artifacts are written to `release/` by `electron-builder`.
 
 No environment variables are required to package locally. Pushing a `v*` tag runs the
 `Package installers` workflow, which builds all platforms and publishes the installers and
-`latest*.yml` update metadata to [GitHub Releases](https://github.com/dreamide/dream/releases).
+`latest*.yml` update metadata to [GitHub Releases](https://github.com/umami-software/dream/releases).
 Installer filenames are unversioned (for example `Dream-mac-arm64.dmg`) so
 `releases/latest/download/<file>` links always point at the newest stable release. The app
 auto-updates from those releases via `electron-updater`.
@@ -101,13 +101,6 @@ pnpm package:mac
 pnpm package:win
 pnpm package:linux
 ```
-
-## Telemetry
-
-When it opens, the packaged app sends one request to `dreamide.app/hello`. The request
-contains the app version and release channel, the OS platform and CPU architecture, and a
-random install ID. To turn this off, set `DO_NOT_TRACK=1` in the app's environment (any
-value except empty, `0` or `false` works).
 
 ## License
 

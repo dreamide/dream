@@ -34,7 +34,7 @@ import os from "node:os";
 import path from "node:path";
 
 export const RELEASES_URL =
-  "https://github.com/dreamide/dream/releases/download";
+  "https://github.com/umami-software/dream/releases/download";
 
 /** The platforms a release has a runtime for, as its archives name them. */
 export const SUPPORTED_TARGETS = Object.freeze([

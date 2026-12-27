@@ -94,9 +94,9 @@ services and credentials](relay.md). Finish active work before confirming a
 restart of an older bundled Host in Host Manager. A separately managed
 Host must be stopped and upgraded through its original service or CLI.
 
-The first launch defaults to Local. The desktop locks the workspace, makes
-a consistent backup of a mixed layout under `backups/` beside the database,
-and shows the path. The converted Local layout keeps local Projects and
+The first launch defaults to Local. The desktop locks the workspace and
+automatically backs up a mixed layout under `backups/` beside the database.
+The converted Local layout keeps local Projects and
 settings. To reconnect, select the original Host's direct HTTPS origin. Only
 rows matching a verified Host ID and fingerprint can seed a new External
 layout. An ambiguous match starts a fresh layout. An empty layout does

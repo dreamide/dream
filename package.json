@@ -1,6 +1,7 @@
 {
   "name": "dream",
   "productName": "Dream",
+  "homepage": "https://dream.umami.is",
   "description": "Dream is a desktop IDE for working with AI coding agents.",
   "version": "0.45.0",
   "private": true,
@@ -156,7 +157,7 @@
     "publish": [
       {
         "provider": "github",
-        "owner": "dreamide",
+        "owner": "umami-software",
         "repo": "dream"
       }
     ],

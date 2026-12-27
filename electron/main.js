@@ -229,7 +229,6 @@ async function boot() {
   const {
     host,
     profile,
-    backupPath,
     externalOrigin,
     hostMode: currentHostMode,
     saveQueue: stateSaveQueue,
@@ -608,12 +607,6 @@ async function boot() {
     desktop.paintWindowBackground();
   });
 
-  if (backupPath)
-    await dialog.showMessageBox({
-      type: "info",
-      message: "Your workspace was backed up",
-      detail: `The local layout is ready. To reconnect to the original Host, choose External in Settings → Advanced and enter its HTTPS address. Chat history stays on that Host.\n\nBackup: ${backupPath}`,
-    });
   const projectRoot = path.resolve(__dirname, "..");
   if (devInspectionEnabled) {
     devLogger = await createDevLogger(projectRoot).catch(() => null);

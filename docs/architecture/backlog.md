@@ -16,7 +16,7 @@ written. The originals are in git history:
   cancellation with unsaved files, OS credential storage, changed identity,
   revoked credentials and Local → External A → External B → Local. (SH-01–07)
 - Repeat the upgrade and rollback with installed desktops. Check the
-  mixed-layout notice, older desktop daemon, manual service, clean profile,
+  mixed-layout backup, older desktop daemon, manual service, clean profile,
   identity and secrets backup, and operator retirement of an old relay.
   The standalone rehearsal used the v0.44.0 source Host, the installed
   0.45.0 archive and a stopped backup restored under v0.44.0. The Project,

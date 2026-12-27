@@ -61,12 +61,12 @@ writeFileSync(
         "Run the Dream host (agents, terminals and git for Dream clients) on this machine.",
       engines: { node: ">=20.11" },
       files: ["bin", "lib"],
-      homepage: "https://github.com/dreamide/dream",
+      homepage: "https://dream.umami.is",
       license: manifest.license ?? "UNLICENSED",
       name: "dream-host",
       repository: {
         type: "git",
-        url: "git+https://github.com/dreamide/dream.git",
+        url: "git+https://github.com/umami-software/dream.git",
       },
       type: "module",
       version,
@@ -114,7 +114,7 @@ writeFileSync(
   `#!/bin/sh
 # Installs the Dream host runtime (dream-host) for this machine.
 #
-#   curl -fsSL https://github.com/dreamide/dream/releases/download/v${version}/install-host.sh | sh
+#   curl -fsSL https://github.com/umami-software/dream/releases/download/v${version}/install-host.sh | sh
 #   sh install-host.sh [version]
 #
 # It goes in ~/.dream/host/versions/<version>/ (checked against the

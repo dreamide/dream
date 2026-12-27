@@ -115,10 +115,10 @@ const createFakes = ({ window = true, externalOrigin = null } = {}) => {
 
 test("links and paths open only when they are what they claim", async () => {
   const { handlers, log } = createFakes();
-  assert.equal(handlers.openExternal({ url: "https://dream.dev" }), true);
+  assert.equal(handlers.openExternal({ url: "https://dream.umami.is" }), true);
   assert.equal(handlers.openExternal({ url: "file:///etc/passwd" }), false);
   assert.equal(handlers.openExternal(undefined), false);
-  assert.deepEqual(log, [["open external", "https://dream.dev"]]);
+  assert.deepEqual(log, [["open external", "https://dream.umami.is"]]);
 
   assert.equal(await handlers.openPath({ path: "/work" }), true);
   assert.equal(await handlers.openPath({ path: "/missing" }), false);

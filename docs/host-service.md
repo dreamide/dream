@@ -18,12 +18,12 @@ on the `v<version>` release. Install and update each Host on its computer.
 npx dream-host@<version> serve
 
 # macOS and Linux: links dream-host into ~/.local/bin.
-curl -fsSL https://github.com/dreamide/dream/releases/download/v<version>/install-host.sh | sh
+curl -fsSL https://github.com/umami-software/dream/releases/download/v<version>/install-host.sh | sh
 ```
 
 ```powershell
 # Windows: puts dream-host in %USERPROFILE%\.dream\bin and on your user PATH.
-irm https://github.com/dreamide/dream/releases/download/v<version>/install-host.ps1 | iex
+irm https://github.com/umami-software/dream/releases/download/v<version>/install-host.ps1 | iex
 ```
 
 Runtimes are built for macOS on Apple silicon, Linux x64 and arm64, and

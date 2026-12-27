@@ -179,13 +179,10 @@ export function createDesktopLaunch({
           throw error;
         });
     }
-    let backupPath;
     try {
       persistence.importLegacyStateDatabase(stateDatabasePath);
       persistence.prepareWorkspaceDatabase({ stateDatabasePath });
-      backupPath = (persistence.isolateWorkspace ?? isolateWorkspace)({
-        profile,
-      });
+      (persistence.isolateWorkspace ?? isolateWorkspace)({ profile });
     } catch (error) {
       releaseWorkspaceLock();
       throw error;
@@ -244,7 +241,6 @@ export function createDesktopLaunch({
     return {
       host,
       profile,
-      backupPath,
       /** The host mode now: a detached host that could not start fell back. */
       hostMode: () => host.mode,
       saveQueue,

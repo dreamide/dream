@@ -3,7 +3,7 @@ export const quoteShellWord = (value) =>
   `'${String(value).replaceAll("'", `'\\''`)}'`;
 
 export const RUNTIME_RELEASES_URL =
-  "https://github.com/dreamide/dream/releases/download";
+  "https://github.com/umami-software/dream/releases/download";
 
 /**
  * Where a Host version's runtimes, SHA256SUMS and installers are: the Dream
