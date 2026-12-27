@@ -11,6 +11,7 @@ import {
 import { MarkdownFileLink } from "@/components/ide/chat/markdown-file-link";
 import { invalidateProviderCatalogs } from "@/components/ide/chat/provider-catalog";
 import { GitFooterActions } from "@/components/ide/git-panel/footer-actions";
+import { ProjectTabs } from "@/components/ide/header/project-tabs";
 import { useIdeStore } from "@/components/ide/ide-store";
 import { SettingsWorkspace } from "@/components/ide/settings-workspace";
 import { SkillsSettingsSection } from "@/components/ide/skills/skills-settings-section";
@@ -770,6 +771,70 @@ async function checkShellSetting() {
   }
 }
 
+async function checkProjectFolder() {
+  const state = useIdeStore.getState();
+  const home = connectionSupervisor.get(LOCAL_HOST_ID);
+  const project = createProjectConfig("/old", state.settings);
+  const other = createProjectConfig("/taken", state.settings);
+  const { projectIcon, hostDirectories, catalogChanges } = apiClient;
+  try {
+    apiClient.projectIcon = async () => ({ icon: null });
+    apiClient.hostDirectories = async ({ path }) => ({ path });
+    apiClient.catalogChanges = async ({ projects }) => ({
+      projectIds: projects.map((p) => p.id),
+      conflicts: [],
+    });
+    connectionSupervisor.set(LOCAL_HOST_ID, "ready");
+    useIdeStore.setState({
+      appReady: true,
+      homeCatalog: { loaded: true, error: null },
+      refreshProviderModels: async () => {},
+      activeHostId: LOCAL_HOST_ID,
+      activeProjectId: project.id,
+      projects: [project],
+      closedProjects: [other],
+    });
+    render(<ProjectTabs />);
+    document
+      .querySelector('[role="tab"]')
+      .dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    const field = () => document.querySelector("#edit-project-folder");
+    await waitFor(field, "Edit project has no folder field");
+    check(field().value === project.path, "Wrong starting folder");
+    const submit = (path) => {
+      flushSync(() => {
+        Object.getOwnPropertyDescriptor(
+          HTMLInputElement.prototype,
+          "value",
+        ).set.call(field(), path);
+        field().dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      field().form.requestSubmit();
+    };
+    submit(other.path);
+    await waitFor(
+      () => document.body.innerText.includes(messages.projects.folderTaken),
+      "Missing folder conflict",
+    );
+    check(
+      useIdeStore.getState().projects[0].path === project.path,
+      "Conflict changed project",
+    );
+    submit("/new");
+    await waitFor(() => !field(), "Folder change did not close the dialog");
+    const saved = useIdeStore.getState().projects[0];
+    check(
+      saved.id === project.id && saved.path === "/new",
+      "Folder edit lost project",
+    );
+  } finally {
+    render(null);
+    Object.assign(apiClient, { projectIcon, hostDirectories, catalogChanges });
+    useIdeStore.setState(state);
+    connectionSupervisor.set(LOCAL_HOST_ID, home.status, home.error);
+  }
+}
+
 function checkProvidersSetting() {
   const { homeCatalog, refreshProviderModels, settingsSection } =
     useIdeStore.getState();
@@ -955,6 +1020,7 @@ window.checkRenderer = async () => {
       await checkInspector();
       await checkPanel();
       await checkShellSetting();
+      await checkProjectFolder();
       checkProvidersSetting();
     } finally {
       render(null);

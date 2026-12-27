@@ -39,6 +39,7 @@ import {
 } from "./store/ide-store-persistence";
 import type { IdeState, IdeStoreSet } from "./store/ide-store-types";
 import { createPanelActions } from "./store/panel-actions";
+import { createProjectFolderChange } from "./store/project-folder";
 import { createProjectLifecycleActions } from "./store/project-lifecycle-actions";
 import { readCachedProviderModels } from "./store/provider-model-cache";
 import { createRuntimeActions } from "./store/runtime-actions";
@@ -128,6 +129,13 @@ export const hostReach = createHostReach(() => useIdeStore.getState(), {
   setHostStatus: hostConnections.setHostStatus,
   watchCatalog: (hostId, store) =>
     watchHostCatalog(hostId, store, hostCatalog, chatQueues),
+});
+
+export const changeProjectFolder = createProjectFolderChange(getStore, {
+  api: apiClient,
+  catalog: hostCatalog.baselines,
+  hasDrafts: (id) => fileEditorSessions.dirty(id).length > 0,
+  hosts: hostReach,
 });
 
 // Deduplicates concurrent hydration requests (e.g. App pre-warming hydration in
@@ -412,7 +420,7 @@ useIdeStore.subscribe((state, previous) => {
 });
 
 // The Files sessions follow the store: a files refresh revalidates clean
-// files, and a project that is no longer open drops its sessions.
+// files. Clean tabs belong to the folder where they were opened.
 useIdeStore.subscribe((state, previous) => {
   if (state.projectFilesRefreshKeys !== previous.projectFilesRefreshKeys) {
     for (const [projectId, key] of Object.entries(
@@ -424,10 +432,16 @@ useIdeStore.subscribe((state, previous) => {
     }
   }
   if (state.projects !== previous.projects) {
-    const openIds = new Set(state.projects.map((project) => project.id));
+    const paths = new Map(
+      state.projects.map((project) => [project.id, project.path]),
+    );
     for (const project of previous.projects) {
-      if (!openIds.has(project.id)) {
+      if (!paths.has(project.id)) {
         fileEditorSessions.drop(project.id);
+      } else if (paths.get(project.id) !== project.path) {
+        if (fileEditorSessions.dirty(project.id).length)
+          fileEditorSessions.refresh(project.id);
+        else fileEditorSessions.drop(project.id);
       }
     }
   }

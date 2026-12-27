@@ -42,6 +42,40 @@ const client = () =>
     ),
   );
 
+test("a folder edit keeps the original chat and never adopts a conflicting project", async () => {
+  const api = client();
+  const sync = createCatalogSync({
+    api,
+    onConflicts: () => {
+      throw new Error("A folder edit must not adopt the conflicting project.");
+    },
+  });
+  const project = createProjectConfig("/original", DEFAULT_SETTINGS);
+  const other = createProjectConfig("/taken", DEFAULT_SETTINGS);
+  const chat = createChatConfig(project, { title: "Keep this chat" });
+  await api.catalogChanges({
+    projects: [project, other],
+    chats: [chat],
+    removedProjectIds: [],
+    removedChatIds: [],
+  });
+  expect(await sync.saveProjectFolder({ ...project, path: other.path })).toBe(
+    "folderTaken",
+  );
+  expect((await api.catalog({})).projects).toContainEqual(
+    expect.objectContaining({ id: project.id, path: project.path }),
+  );
+  const next = { ...project, path: "/changed" };
+  expect(await sync.saveProjectFolder(next)).toBeNull();
+  const catalog = await api.catalog({});
+  expect(catalog.projects).toContainEqual(
+    expect.objectContaining({ id: project.id, path: next.path }),
+  );
+  expect(catalog.chats).toContainEqual(
+    expect.objectContaining({ id: chat.id, projectId: project.id }),
+  );
+});
+
 test("a project opened on a host reaches that host's catalog", async () => {
   const api = client();
   const sync = createCatalogSync({ api });

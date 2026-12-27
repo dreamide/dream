@@ -28,6 +28,7 @@ const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 const createHarness = (files: Record<string, string> = {}) => {
   const disk = new Map(Object.entries(files));
   const control = {
+    projectPath: PROJECT_PATH,
     readGate: new Map<string, Promise<void>>(),
     readStatus: new Map<string, number>(),
     writeStatus: null as number | null,
@@ -86,7 +87,7 @@ const createHarness = (files: Record<string, string> = {}) => {
     api,
     getProjectScope: (projectId) =>
       projectId === PROJECT_ID
-        ? { hostId: "local", projectPath: PROJECT_PATH }
+        ? { hostId: "local", projectPath: control.projectPath }
         : projectId === REMOTE_PROJECT_ID
           ? { hostId: "devbox", projectPath: PROJECT_PATH }
           : null,
@@ -117,6 +118,20 @@ test("opening a file shows it in the preview tab and reads it", async () => {
     metadata: { lineEnding: "lf", writable: true },
     status: "ready",
   });
+});
+
+test("a draft cannot overwrite the same relative file in a newly selected folder", async () => {
+  const { control, disk, session, sessions } = createHarness({
+    "a.ts": "same",
+  });
+  session.open("a.ts");
+  await flush();
+  session.edit("a.ts", "draft");
+  control.projectPath = "/another";
+  sessions.refresh(PROJECT_ID);
+  expect(await session.save("a.ts")).toBe(false);
+  expect(disk.get("a.ts")).toBe("same");
+  expect(session.getSnapshot().buffers["a.ts"].draftContent).toBe("draft");
 });
 
 test("an image is shown, never read as text", async () => {

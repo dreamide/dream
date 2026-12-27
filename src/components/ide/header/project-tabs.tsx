@@ -12,7 +12,7 @@ import {
 } from "@/lib/sparkles-palettes";
 import { useUiStore } from "@/lib/ui-store";
 import { cn } from "@/lib/utils";
-import { useIdeStore } from "../ide-store";
+import { changeProjectFolder, useIdeStore } from "../ide-store";
 import {
   isOrdinaryProject,
   isProjectOnHost,
@@ -196,21 +196,32 @@ export const ProjectTabs = () => {
   }, []);
 
   const handleEditSubmit = useCallback(
-    (changes: ProjectEditChanges) => {
+    async (
+      changes: ProjectEditChanges,
+      folder?: { path: string; signal: AbortSignal },
+    ) => {
       const nextName = editValue.trim();
-      if (!editTarget || !nextName) {
-        return;
-      }
-
-      updateProject(editTarget.id, (current) => ({
+      if (!editingProject || !nextName) return null;
+      const edit = (current: typeof editingProject) => ({
         ...current,
         ...changes,
         name: nextName,
-      }));
-
+      });
+      if (folder) {
+        const problem = await changeProjectFolder(
+          editingProject,
+          folder.path,
+          edit,
+          folder.signal,
+        );
+        if (problem || folder.signal.aborted) return problem;
+      } else {
+        updateProject(editingProject.id, edit);
+      }
       closeEditDialog();
+      return null;
     },
-    [closeEditDialog, editTarget, editValue, updateProject],
+    [closeEditDialog, editingProject, editValue, updateProject],
   );
 
   const projectTabItems = useMemo<ProjectTabItem[]>(

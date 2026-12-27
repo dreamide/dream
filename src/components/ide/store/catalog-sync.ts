@@ -162,6 +162,23 @@ export const createCatalogSync = ({
 
     remember,
     forget,
+    // A folder edit must be accepted before the window switches directories.
+    // Unlike opening a folder, a conflict must never adopt another project's id.
+    saveProjectFolder: (project: ProjectConfig) =>
+      enqueue(async () => {
+        const result = await api.catalogChanges({
+          projects: [project],
+          chats: [],
+          removedProjectIds: [],
+          removedChatIds: [],
+        });
+        if (result.conflicts.length) return "folderTaken" as const;
+        if (!result.projectIds.includes(project.id))
+          return "folderFailed" as const;
+        remember({ projects: [project] });
+        return null;
+      }),
+
     /** Makes sure the host has `project`, and `chat` when given. */
     ensureChat: (project: ProjectConfig, chat: ChatConfig | null) =>
       enqueue(async () => {

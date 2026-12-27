@@ -50,6 +50,7 @@ const isPreviewUnavailable = (error: unknown) =>
 
 /** How an open file was read. */
 export interface FileMetadata {
+  projectPath: string;
   lineEnding: FileLineEnding;
   readOnlyReason: string | null;
   writable: boolean;
@@ -212,6 +213,7 @@ const metadataEqual = (a: FileMetadata | null, b: FileMetadata | null) =>
   a === b ||
   (a !== null &&
     b !== null &&
+    a.projectPath === b.projectPath &&
     a.lineEnding === b.lineEnding &&
     a.readOnlyReason === b.readOnlyReason &&
     a.writable === b.writable);
@@ -300,6 +302,7 @@ const createSession = (
         (payload) =>
           settle(() => {
             const nextMetadata: FileMetadata = {
+              projectPath: scope.projectPath,
               lineEnding: payload.lineEnding,
               readOnlyReason: payload.readOnlyReason,
               writable: payload.writable,
@@ -446,6 +449,19 @@ const createSession = (
       return Promise.resolve(false);
     }
 
+    // Another window can change the folder while this one has a draft.
+    // Even matching disk content there does not make it the same file.
+    if (reads[path].metadata.projectPath !== scope.projectPath) {
+      reduceBuffers({
+        type: "save-failure",
+        key: path,
+        error: new Error(
+          "The project folder changed. Copy your edits before reloading the file.",
+        ),
+      });
+      emit();
+      return Promise.resolve(false);
+    }
     reduceBuffers({ type: "save-start", key: path });
     const saving = buffers[path];
     emit();
