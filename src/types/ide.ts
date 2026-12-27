@@ -355,6 +355,10 @@ export interface ProjectUiState {
   chatHistoryPanelOpen: boolean;
   changesDiffWordWrap: boolean;
   fileEditorWordWrap: boolean;
+  /**
+   * Whether split chats are open: more than one of `openChatIds`. A saved
+   * key that older versions read, so it keeps its name.
+   */
   multiChat: boolean;
   panelSizes: PanelSizes;
   rightPanelOpen: boolean;

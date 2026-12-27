@@ -53,6 +53,7 @@ export interface WorkspaceChatStackProps {
   onActivateChat: (chatId: string) => void;
   onChatColumnWidthsChange: (widths: Record<string, number>) => void;
   onCloseChat: (chatId: string) => void;
+  onCloseOtherChats: (chatId: string) => void;
   onChatReorder: (fromIndex: number, toIndex: number) => void;
   openChatIds: string[];
   project: ProjectConfig;
@@ -177,6 +178,7 @@ const WorkspaceChatStackImpl = ({
   onActivateChat,
   onChatColumnWidthsChange,
   onCloseChat,
+  onCloseOtherChats,
   onChatReorder,
   openChatIds,
   project,
@@ -822,6 +824,7 @@ const WorkspaceChatStackImpl = ({
                   isProjectActive={active}
                   onActivateChat={() => onActivateChat(chat.id)}
                   onCloseChat={() => handleCloseChat(chat.id)}
+                  onCloseOtherChats={() => onCloseOtherChats(chat.id)}
                   onHeaderPointerDown={
                     visibleChats.length > 1
                       ? (event) =>

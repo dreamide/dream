@@ -318,7 +318,7 @@ export const withoutOpenChats = (
   return { ...ui, activeChatId, openChatIds };
 };
 
-/** Shows one chat alone: the single-column focus. */
+/** Shows one chat alone, closing every other column. */
 export const showOnly = (
   ui: ProjectUiState,
   chatId: string,
@@ -328,6 +328,33 @@ export const showOnly = (
   openChatIds: [chatId],
   chatColumnWidths: {},
 });
+
+/**
+ * Focuses a chat where it is already open; otherwise shows it in the active
+ * chat's column, at that column's width, leaving the split chats alone.
+ */
+export const showInActiveColumn = (
+  ui: ProjectUiState,
+  chatId: string,
+): ProjectUiState => {
+  if (ui.openChatIds.includes(chatId)) return { ...ui, activeChatId: chatId };
+  const replacedId = ui.activeChatId;
+  if (
+    ui.openChatIds.length <= 1 ||
+    !replacedId ||
+    !ui.openChatIds.includes(replacedId)
+  ) {
+    return showOnly(ui, chatId);
+  }
+  const { [replacedId]: width, ...widths } = ui.chatColumnWidths;
+  return {
+    ...ui,
+    activeChatId: chatId,
+    chatColumnWidths:
+      width === undefined ? widths : { ...widths, [chatId]: width },
+    openChatIds: ui.openChatIds.map((id) => (id === replacedId ? chatId : id)),
+  };
+};
 
 /**
  * Next open Project on `hostId` when the active one leaves. Stays on the same
@@ -414,16 +441,18 @@ export const settle = (
   const chatsOf = (projectId: string) => chatsByProject.get(projectId) ?? [];
 
   const sanitized = (project: ProjectConfig, activeChatId: string | null) => {
-    const ui = sanitizeProjectUiForChats(
+    const shown = sanitizeProjectUiForChats(
       chatsOf(project.id),
       project.id,
-      // Only a Project opened as a folder shows chats side by side; the
-      // Chats view shows one chat at a time.
+      // Only a Project opened as a folder has split chats; the Chats view
+      // shows one chat at a time.
       isOrdinaryProject(project)
         ? project.ui
         : { ...project.ui, multiChat: false },
       activeChatId,
     );
+    // Not a mode of its own: saved state says whether split chats are open.
+    const ui = { ...shown, multiChat: shown.openChatIds.length > 1 };
     return sameUi(ui, project.ui) ? project : { ...project, ui };
   };
 

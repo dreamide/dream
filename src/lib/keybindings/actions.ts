@@ -13,7 +13,7 @@ import type { KeyPlatform } from "./chord";
  *   Ctrl+Tab          Next tab (Chrome, VS Code, Safari)
  *   Mod+L             Focus the chat input (Cursor, and the browser address bar)
  *   Ctrl+H / ⌘Y       History (Chrome)
- *   Mod+\             Split side by side (VS Code split editor)
+ *   Mod+\             New split chat (VS Code split editor)
  *   Mod+B             Toggle side bar (VS Code)
  *   Ctrl+`            Toggle terminal (VS Code, every platform)
  *   Mod+Shift+E       Explorer (VS Code)
@@ -82,6 +82,7 @@ export const SHORTCUT_ACTIONS = [
     defaults: { mac: "Mod+Y", other: "Mod+H" },
     id: "toggleChatHistory",
   },
+  // Opens a new split chat; the id is from when it toggled a mode.
   { category: "chat", defaults: same("Mod+\\"), id: "toggleSideBySide" },
   { category: "panels", defaults: same("Mod+B"), id: "toggleSidePanel" },
   { category: "panels", defaults: same("Ctrl+`"), id: "toggleTerminal" },

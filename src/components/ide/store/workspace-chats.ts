@@ -8,6 +8,7 @@ import {
   removalBetween,
   type SeededChat,
   settle,
+  showInActiveColumn,
   showOnly,
   updateUi,
   type WorkspaceDocument,
@@ -29,7 +30,7 @@ const appendDraft = (
   doc: WorkspaceDocument,
   settings: AppSettings,
   project: ProjectConfig,
-  placement: "alone" | "beside",
+  placement: "active-column" | "split",
   title?: string,
 ) => {
   const projectId = project.id;
@@ -53,8 +54,8 @@ const appendDraft = (
         },
         messagesByChatId: { ...doc.messagesByChatId, [chat.id]: [] },
         projects: updateUi(doc.projects, projectId, (ui) =>
-          placement === "alone"
-            ? showOnly(ui, chat.id)
+          placement === "active-column"
+            ? showInActiveColumn(ui, chat.id)
             : {
                 ...ui,
                 activeChatId: chat.id,
@@ -69,9 +70,9 @@ const appendDraft = (
 };
 
 /**
- * Shows a fresh chat alone in the project. The project's draft (an empty
- * chat from an earlier `addChat`) is shown again instead of a new one being
- * created, unless `forceNew`.
+ * Shows a fresh chat in the active chat's column. The project's draft (an
+ * empty chat from an earlier `addChat`) is shown again instead of a new one
+ * being created, unless `forceNew`.
  */
 export const addChat = (
   doc: WorkspaceDocument,
@@ -99,7 +100,7 @@ export const addChat = (
           ...doc,
           activeProjectId: projectId,
           projects: updateUi(doc.projects, projectId, (ui) =>
-            showOnly(ui, draftChatId),
+            showInActiveColumn(ui, draftChatId),
           ),
         },
         settings,
@@ -107,11 +108,11 @@ export const addChat = (
     };
   }
 
-  return appendDraft(doc, settings, project, "alone", options.title);
+  return appendDraft(doc, settings, project, "active-column", options.title);
 };
 
-/** Opens a fresh chat in a new column beside the project's open chats. */
-export const addChatBeside = (
+/** Opens a fresh split chat: a new column beside the project's open chats. */
+export const addSplitChat = (
   doc: WorkspaceDocument,
   settings: AppSettings,
   projectId: string,
@@ -121,12 +122,13 @@ export const addChatBeside = (
     return { chatId: null, doc };
   }
 
-  return appendDraft(doc, settings, project, "beside");
+  return appendDraft(doc, settings, project, "split");
 };
 
 /**
  * Adds a chat branched from `sourceChatId`, with its transcript, and shows
- * it: beside the source in multi-chat, alone otherwise.
+ * it as a split chat next to the source. (`settle` shows a standalone
+ * project's branch alone.)
  */
 export const branchChat = (
   doc: WorkspaceDocument,
@@ -141,15 +143,13 @@ export const branchChat = (
       chats: [...doc.chats, chat],
       messagesByChatId: { ...doc.messagesByChatId, [chat.id]: messages },
       projects: updateUi(doc.projects, chat.projectId, (ui) => {
-        if (!ui.multiChat) {
-          return showOnly(ui, chat.id);
-        }
         const sourceIndex = ui.openChatIds.indexOf(sourceChatId);
         const insertAt =
           sourceIndex >= 0 ? sourceIndex + 1 : ui.openChatIds.length;
         return {
           ...ui,
           activeChatId: chat.id,
+          multiChat: true,
           openChatIds: [
             ...ui.openChatIds.slice(0, insertAt),
             chat.id,
@@ -162,8 +162,9 @@ export const branchChat = (
   );
 
 /**
- * Makes `chatId` the project's active chat (revealing it in multi-chat). An
- * id that is not a live chat of the project falls back to the first one.
+ * Makes `chatId` the project's active chat, showing it in the active column
+ * unless it is already open. An id that is not a live chat of the project
+ * falls back to the first one.
  */
 export const focusChat = (
   doc: WorkspaceDocument,
@@ -174,10 +175,14 @@ export const focusChat = (
   settle(
     {
       ...doc,
-      projects: updateUi(doc.projects, projectId, (ui) => ({
-        ...ui,
-        activeChatId: chatId,
-      })),
+      projects: updateUi(doc.projects, projectId, (ui) =>
+        chatId &&
+        doc.chats.some(
+          (chat) => chat.id === chatId && isLiveChatOf(chat, projectId),
+        )
+          ? showInActiveColumn(ui, chatId)
+          : { ...ui, activeChatId: chatId },
+      ),
     },
     settings,
   );
@@ -237,28 +242,33 @@ export const revealChat = (
 };
 
 /**
- * Switches a project between one chat at a time and chats side by side.
- * Only a Project opened as a folder has chats side by side.
+ * Opens an existing chat as a split chat, or focuses it where it is already
+ * open. Only a Project opened as a folder has split chats.
  */
-export const toggleMultiChat = (
+export const openSplitChat = (
   doc: WorkspaceDocument,
   settings: AppSettings,
   projectId: string,
+  chatId: string,
 ): WorkspaceDocument =>
-  !isOrdinaryProject(doc.projects.find((project) => project.id === projectId))
+  !isOrdinaryProject(
+    doc.projects.find((project) => project.id === projectId),
+  ) ||
+  !doc.chats.some((chat) => chat.id === chatId && isLiveChatOf(chat, projectId))
     ? doc
     : settle(
         {
           ...doc,
-          projects: updateUi(doc.projects, projectId, (ui) => {
-            const multiChat = !ui.multiChat;
-            return {
-              ...ui,
-              activeChatId: ui.activeChatId ?? ui.openChatIds[0] ?? null,
-              chatColumnWidths: multiChat ? ui.chatColumnWidths : {},
-              multiChat,
-            };
-          }),
+          projects: updateUi(doc.projects, projectId, (ui) =>
+            ui.openChatIds.includes(chatId)
+              ? { ...ui, activeChatId: chatId }
+              : {
+                  ...ui,
+                  activeChatId: chatId,
+                  multiChat: true,
+                  openChatIds: [...ui.openChatIds, chatId],
+                },
+          ),
         },
         settings,
       );
@@ -322,8 +332,8 @@ export const archiveChats = (
 };
 
 /**
- * Closes a chat's column in side-by-side chats; the chat itself stays. The
- * last open column cannot be closed.
+ * Closes a chat's column beside others; the chat itself stays. The last
+ * open column cannot be closed.
  */
 export const closeChatColumn = (
   doc: WorkspaceDocument,
@@ -345,6 +355,30 @@ export const closeChatColumn = (
       projects: updateUi(doc.projects, projectId, (ui) =>
         withoutOpenChats(ui, new Set([chatId])),
       ),
+    },
+    settings,
+  );
+};
+
+/** Closes every column but `chatId`'s; the chats themselves stay. */
+export const closeOtherChatColumns = (
+  doc: WorkspaceDocument,
+  settings: AppSettings,
+  projectId: string,
+  chatId: string,
+): WorkspaceDocument => {
+  const project = doc.projects.find((item) => item.id === projectId);
+  if (
+    !project ||
+    project.ui.openChatIds.length <= 1 ||
+    !project.ui.openChatIds.includes(chatId)
+  ) {
+    return doc;
+  }
+  return settle(
+    {
+      ...doc,
+      projects: updateUi(doc.projects, projectId, (ui) => showOnly(ui, chatId)),
     },
     settings,
   );

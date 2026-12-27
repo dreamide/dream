@@ -420,16 +420,18 @@ the document still carries them):
 reorder on a Host, cycle on a Host, show the Code view, switch Host,
 activate and remove projects; remove a host's projects; apply a host's
 catalog changes, load a host's catalog, adopt a project the host refused;
-restore at startup; add, add beside, branch, focus, delete, remove, restore
-chats; close, reorder and size chat columns; toggle multi-chat) is a pure
+restore at startup; add, add or open as a split chat, branch, focus, delete,
+remove, restore chats; close, close others, reorder and size chat columns) is a pure
 function ending in `settle`, which enforces the invariants the app relies
 on: every open project has a live chat, its active chat is one of them, its
 open chats are live chats of that project with the active one among them,
 the active project is open, and `activeHostId` matches the active project's
-Host whenever one is active. Only a Project opened as a folder shows its
-chats side by side (multi-chat); a standalone chat shows one at a time, per
-Host. An operation that can take projects or chats out returns a
-**workspace removal**: the next document and the ids of everything that
+Host whenever one is active. Only a Project opened as a folder has **split
+chats**, further chats open in columns beside the first; a standalone chat
+shows one at a time, per Host. There is no split chat mode: a new or selected
+chat takes the active column, and the saved `multiChat` key only records that
+more than one chat is open. An operation that can take projects or chats out
+returns a **workspace removal**: the next document and the ids of everything that
 left it. The zustand actions are thin wrappers around these operations; the
 main process settles persisted state with the same codec primitives, and
 raw rows from a host are validated by the codec's `decodeCatalogEntries`

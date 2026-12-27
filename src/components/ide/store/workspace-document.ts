@@ -21,21 +21,22 @@ export {
 } from "./workspace-catalog";
 export {
   addChat,
-  addChatBeside,
+  addSplitChat,
   archiveChats,
   branchChat,
   type ChatReveal,
   chatDestination,
   closeChatColumn,
+  closeOtherChatColumns,
   deleteChat,
   focusChat,
+  openSplitChat,
   removeChats,
   reorderChatColumns,
   restoreChats,
   revealChat,
   setChatColumnWidths,
   standaloneProjectsEmptiedBy,
-  toggleMultiChat,
 } from "./workspace-chats";
 export {
   type CatalogChanges,

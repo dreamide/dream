@@ -100,7 +100,7 @@ test("branches a transcript prefix without mutating the source", () => {
   });
   assert.equal(branch?.remoteConversationId, null);
   assert.equal(state.projects[0].ui.activeChatId, branchId);
-  assert.deepEqual(state.projects[0].ui.openChatIds, [branchId]);
+  assert.deepEqual(state.projects[0].ui.openChatIds, [sourceChat.id, branchId]);
   assert.equal(state.activeProjectId, project.id);
 });
 

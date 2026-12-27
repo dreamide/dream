@@ -27,6 +27,7 @@ export interface ChatPanelHeaderProps {
   isPinned: boolean;
   onTogglePinned: () => void;
   onCloseChat?: () => void;
+  onCloseOtherChats?: () => void;
   onChatMenuOpenChange: (open: boolean) => void;
   /** Absent when the chat cannot be deleted on its own (task chats). */
   onDeleteChat?: () => void;
@@ -46,6 +47,7 @@ export const ChatPanelHeader = ({
   isPinned,
   onTogglePinned,
   onCloseChat,
+  onCloseOtherChats,
   onChatMenuOpenChange,
   onDeleteChat,
   onEditChat,
@@ -155,6 +157,12 @@ export const ChatPanelHeader = ({
                     <DropdownMenuItem onClick={onDeleteChat}>
                       <Archive className="size-4" />
                       {commonT("archive")}
+                    </DropdownMenuItem>
+                  ) : null}
+                  {canCloseChat && onCloseOtherChats ? (
+                    <DropdownMenuItem onClick={onCloseOtherChats}>
+                      <X className="size-4" />
+                      {chatT("closeOtherChats")}
                     </DropdownMenuItem>
                   ) : null}
                 </DropdownMenuContent>

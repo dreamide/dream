@@ -111,11 +111,11 @@ test("executeStashItem opens a new chat and sends the prompt to it", () => {
   assert.deepEqual(state.projects[0]?.ui.openChatIds, [chatId]);
 });
 
-test("executeStashItem adds a chat beside open chats in multi-chat mode", () => {
+test("executeStashItem adds a chat beside open split chats", () => {
   const { project, store } = createTestStore();
   const firstChatId = store.getState().addChat(project.id);
   assert.ok(firstChatId);
-  store.getState().addChatBeside(project.id);
+  store.getState().addSplitChat(project.id);
 
   const itemId = store.getState().addStashItem(project.id, {
     model: "gpt-5",

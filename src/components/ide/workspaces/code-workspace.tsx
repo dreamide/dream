@@ -86,10 +86,9 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
   const activeChatId = projectUi.activeChatId;
   const openChatIds = projectUi.openChatIds;
   const chatColumnWidths = projectUi.chatColumnWidths;
-  // Chats side by side are a Code view Project's; the Chats view shows one
-  // chat at a time.
-  const multiChatAvailable = isOrdinaryProject(project);
-  const multiChat = multiChatAvailable && projectUi.multiChat;
+  // Split chats are a Code view Project's; the Chats view shows one chat at a
+  // time.
+  const splitChatsAvailable = isOrdinaryProject(project);
   const chats = useIdeStore(
     useShallow((s) => s.chats.filter((chat) => chat.projectId === projectId)),
   );
@@ -129,12 +128,10 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
   const closeRightPanel = useIdeStore((s) => s.closeRightPanel);
   const toggleRightPanel = useIdeStore((s) => s.toggleRightPanel);
   const addChat = useIdeStore((s) => s.addChat);
-  const addChatBeside = useIdeStore((s) => s.addChatBeside);
+  const addSplitChat = useIdeStore((s) => s.addSplitChat);
   const setActiveChatId = useIdeStore((s) => s.setActiveChatId);
-  const toggleProjectMultiChatMode = useIdeStore(
-    (s) => s.toggleProjectMultiChatMode,
-  );
   const closeChatColumn = useIdeStore((s) => s.closeChatColumn);
+  const closeOtherChatColumns = useIdeStore((s) => s.closeOtherChatColumns);
   const reorderChatColumns = useIdeStore((s) => s.reorderChatColumns);
   const setChatColumnWidths = useIdeStore((s) => s.setChatColumnWidths);
   const openProjectTerminal = useIdeStore((s) => s.openProjectTerminal);
@@ -318,11 +315,6 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
   const projectHostId = getProjectHostId(project);
 
   const handleAddChat = useCallback(() => {
-    // Side by side, a new chat opens in a column beside the others.
-    if (multiChat) {
-      addChatBeside(projectId);
-      return;
-    }
     // Alone, a new standalone chat gets a folder of its own, never this one's.
     if (standaloneChat) {
       void startStandaloneChat(projectHostId);
@@ -330,19 +322,11 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
     }
 
     addChat(projectId);
-  }, [
-    addChat,
-    addChatBeside,
-    multiChat,
-    projectHostId,
-    projectId,
-    standaloneChat,
-    startStandaloneChat,
-  ]);
+  }, [addChat, projectHostId, projectId, standaloneChat, startStandaloneChat]);
 
-  const handleToggleMultiChat = useCallback(() => {
-    toggleProjectMultiChatMode(projectId);
-  }, [projectId, toggleProjectMultiChatMode]);
+  const handleAddSplitChat = useCallback(() => {
+    addSplitChat(projectId);
+  }, [addSplitChat, projectId]);
 
   const handleActivateChat = useCallback(
     (chatId: string) => {
@@ -372,6 +356,13 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
       closeChatColumn(projectId, chatId);
     },
     [closeChatColumn, projectId],
+  );
+
+  const handleCloseOtherChats = useCallback(
+    (chatId: string) => {
+      closeOtherChatColumns(projectId, chatId);
+    },
+    [closeOtherChatColumns, projectId],
   );
 
   const handleToggleHistory = useCallback(() => {
@@ -500,8 +491,8 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
   useShortcut("toggleChatHistory", handleToggleHistory, active && ownSidebar);
   useShortcut(
     "toggleSideBySide",
-    handleToggleMultiChat,
-    active && multiChatAvailable,
+    handleAddSplitChat,
+    active && splitChatsAvailable,
   );
   useShortcut("toggleSidePanel", handleToggleRightPanel, active);
   useShortcut("toggleTerminal", handleOpenTerminal, active);
@@ -578,11 +569,10 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
             historyButtonRef={historyButtonRef}
             historyHasUnseenChats={historyHasUnseenChats}
             historyOpen={historyOpen}
-            multiChat={multiChat}
             onAddChat={handleAddChat}
             onToggleHistory={handleToggleHistory}
-            onToggleMultiChat={
-              multiChatAvailable ? handleToggleMultiChat : undefined
+            onAddSplitChat={
+              splitChatsAvailable ? handleAddSplitChat : undefined
             }
           />
 
@@ -612,6 +602,7 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
             onActivateChat={handleActivateChat}
             onChatColumnWidthsChange={handleChatColumnWidthsChange}
             onCloseChat={handleCloseChat}
+            onCloseOtherChats={handleCloseOtherChats}
             onChatReorder={handleChatReorder}
             openChatIds={openChatIds}
             project={project}

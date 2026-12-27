@@ -47,9 +47,7 @@ const assertInvariant = (doc: workspace.WorkspaceDocument) => {
       project.ui.openChatIds.includes(project.ui.activeChatId),
       `${project.name} active chat is not open`,
     );
-    if (!project.ui.multiChat) {
-      assert.equal(project.ui.openChatIds.length, 1);
-    }
+    assert.equal(project.ui.multiChat, project.ui.openChatIds.length > 1);
     for (const chatId of Object.keys(project.ui.chatColumnWidths)) {
       assert.ok(project.ui.openChatIds.includes(chatId));
     }
@@ -346,10 +344,10 @@ test("addChat creates a draft once and shows it again until it has messages", ()
   assert.equal(unknown.doc, forced.doc);
 });
 
-test("addChatBeside opens a column and branchChat inserts after its source", () => {
+test("addSplitChat opens a column and branchChat inserts after its source", () => {
   const { chat: first, doc: initial, project } = seededDoc();
 
-  const beside = workspace.addChatBeside(initial, SETTINGS, project.id);
+  const beside = workspace.addSplitChat(initial, SETTINGS, project.id);
   assertInvariant(beside.doc);
   const ui = projectIn(beside.doc, project.id).ui;
   assert.equal(ui.multiChat, true);
@@ -372,18 +370,26 @@ test("addChatBeside opens a column and branchChat inserts after its source", () 
   assert.equal(projectIn(doc, project.id).ui.activeChatId, branched.id);
   assert.equal(doc.messagesByChatId[branched.id]?.length, 1);
 
-  // Outside multi-chat a branch shows alone.
-  const single = workspace.toggleMultiChat(doc, SETTINGS, project.id);
+  // A branch opens beside a source that was alone, too.
+  const single = workspace.closeOtherChatColumns(
+    doc,
+    SETTINGS,
+    project.id,
+    first.id,
+  );
   assertInvariant(single);
   const another = createChatConfig(project, { title: "Another branch" });
-  const soloDoc = workspace.branchChat(
+  const branchedAgain = workspace.branchChat(
     single,
     SETTINGS,
     { chat: another, messages: [] },
     first.id,
   );
-  assertInvariant(soloDoc);
-  assert.deepEqual(projectIn(soloDoc, project.id).ui.openChatIds, [another.id]);
+  assertInvariant(branchedAgain);
+  assert.deepEqual(projectIn(branchedAgain, project.id).ui.openChatIds, [
+    first.id,
+    another.id,
+  ]);
 });
 
 test("focusChat falls back to a live chat when the id is not one", () => {
@@ -395,35 +401,79 @@ test("focusChat falls back to a live chat when the id is not one", () => {
   assert.equal(projectIn(focused, project.id).ui.activeChatId, chat.id);
 });
 
-test("toggleMultiChat keeps widths when turning on and drops them when turning off", () => {
-  const { chat, doc, project } = seededDoc();
-  const beside = workspace.addChatBeside(doc, SETTINGS, project.id);
-  const widths = { [chat.id]: 400, [beside.chatId as string]: 300 };
-  const withWidths: workspace.WorkspaceDocument = {
-    ...beside.doc,
-    projects: beside.doc.projects.map((item) => ({
-      ...item,
-      ui: { ...item.ui, chatColumnWidths: widths },
-    })),
-  };
+test("new and selected chats take the active column and its width", () => {
+  const { doc, ids, projectId } = columnsDoc();
+  const [left, middle, right] = ids as [string, string, string];
+  const sized = workspace.setChatColumnWidths(doc, SETTINGS, projectId, {
+    [left]: 400,
+    [middle]: 500,
+    [right]: 600,
+  });
 
-  const single = workspace.toggleMultiChat(withWidths, SETTINGS, project.id);
+  const added = workspace.addChat(sized, SETTINGS, projectId, {
+    forceNew: true,
+  });
+  assertInvariant(added.doc);
+  const fresh = added.chatId as string;
+  const ui = projectIn(added.doc, projectId).ui;
+  assert.deepEqual(ui.openChatIds, [left, fresh, right]);
+  assert.equal(ui.activeChatId, fresh);
+  assert.deepEqual(ui.chatColumnWidths, {
+    [left]: 400,
+    [fresh]: 500,
+    [right]: 600,
+  });
+
+  // The replaced chat comes back into the active column.
+  const back = workspace.focusChat(added.doc, SETTINGS, projectId, middle);
+  assertInvariant(back);
+  assert.deepEqual(projectIn(back, projectId).ui.openChatIds, ids);
+
+  // One already open is only focused.
+  const focused = workspace.focusChat(back, SETTINGS, projectId, left);
+  assert.deepEqual(projectIn(focused, projectId).ui.openChatIds, ids);
+  assert.equal(projectIn(focused, projectId).ui.activeChatId, left);
+});
+
+test("openSplitChat adds a column once, and closing others leaves one chat", () => {
+  const { doc, ids, projectId } = columnsDoc();
+  const [left, middle, right] = ids as [string, string, string];
+
+  const single = workspace.closeOtherChatColumns(
+    doc,
+    SETTINGS,
+    projectId,
+    left,
+  );
   assertInvariant(single);
-  assert.equal(projectIn(single, project.id).ui.multiChat, false);
-  assert.deepEqual(projectIn(single, project.id).ui.chatColumnWidths, {});
-  assert.deepEqual(projectIn(single, project.id).ui.openChatIds, [
-    beside.chatId,
-  ]);
+  assert.deepEqual(projectIn(single, projectId).ui.openChatIds, [left]);
+  assert.equal(single.chats.length, doc.chats.length);
 
-  const multi = workspace.toggleMultiChat(single, SETTINGS, project.id);
-  assertInvariant(multi);
-  assert.equal(projectIn(multi, project.id).ui.multiChat, true);
+  const side = workspace.openSplitChat(single, SETTINGS, projectId, right);
+  assertInvariant(side);
+  assert.deepEqual(projectIn(side, projectId).ui.openChatIds, [left, right]);
+  assert.equal(projectIn(side, projectId).ui.activeChatId, right);
+
+  const again = workspace.openSplitChat(side, SETTINGS, projectId, left);
+  assert.deepEqual(projectIn(again, projectId).ui.openChatIds, [left, right]);
+  assert.equal(projectIn(again, projectId).ui.activeChatId, left);
+
+  assert.equal(
+    workspace.openSplitChat(again, SETTINGS, projectId, "missing"),
+    again,
+  );
+
+  // Back to one column, a new chat replaces it rather than adding another.
+  const closed = workspace.closeChatColumn(again, SETTINGS, projectId, right);
+  assertInvariant(closed);
+  const next = workspace.focusChat(closed, SETTINGS, projectId, middle);
+  assert.deepEqual(projectIn(next, projectId).ui.openChatIds, [middle]);
 });
 
 test("deleteChat hands focus to the neighbour, and the last chat's deletion makes a fresh one", () => {
   const { chat: first, doc: initial, project } = seededDoc();
-  const second = workspace.addChatBeside(initial, SETTINGS, project.id);
-  const third = workspace.addChatBeside(second.doc, SETTINGS, project.id);
+  const second = workspace.addSplitChat(initial, SETTINGS, project.id);
+  const third = workspace.addSplitChat(second.doc, SETTINGS, project.id);
   const focusedMiddle = workspace.focusChat(
     third.doc,
     SETTINGS,
@@ -887,10 +937,9 @@ test("restore registers each project's empty active chat as its draft", () => {
 /** One project showing three chats side by side, the middle one active. */
 const columnsDoc = () => {
   const { doc: seeded, project } = seededDoc();
-  let doc = workspace.toggleMultiChat(seeded, SETTINGS, project.id);
-  const second = workspace.addChatBeside(doc, SETTINGS, project.id);
-  const third = workspace.addChatBeside(second.doc, SETTINGS, project.id);
-  doc = workspace.focusChat(
+  const second = workspace.addSplitChat(seeded, SETTINGS, project.id);
+  const third = workspace.addSplitChat(second.doc, SETTINGS, project.id);
+  const doc = workspace.focusChat(
     third.doc,
     SETTINGS,
     project.id,
@@ -1323,7 +1372,7 @@ test("promoting a standalone project makes it an ordinary tab in its moved folde
   );
 });
 
-test("only a Project opened as a folder shows chats side by side", () => {
+test("only a Project opened as a folder has split chats", () => {
   const chat = workspace.showStandaloneProject(
     emptyDoc(),
     SETTINGS,
@@ -1332,8 +1381,15 @@ test("only a Project opened as a folder shows chats side by side", () => {
   );
   const { doc } = chat;
 
-  // A standalone chat cannot turn multi-chat on.
-  assert.equal(workspace.toggleMultiChat(doc, SETTINGS, chat.projectId), doc);
+  assert.equal(
+    workspace.openSplitChat(
+      doc,
+      SETTINGS,
+      chat.projectId,
+      chat.chatId as string,
+    ),
+    doc,
+  );
 
   // Saved state that has it on is shown one chat at a time.
   const forced = workspace.settle(

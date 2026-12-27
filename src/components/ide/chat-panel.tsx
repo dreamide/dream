@@ -148,6 +148,7 @@ export const ChatPanel = ({
   readOnly = false,
   onActivateChat,
   onCloseChat,
+  onCloseOtherChats,
   onHeaderPointerDown,
   project,
   chat,
@@ -158,6 +159,7 @@ export const ChatPanel = ({
   readOnly?: boolean;
   onActivateChat?: () => void;
   onCloseChat?: () => void;
+  onCloseOtherChats?: () => void;
   onHeaderPointerDown?: (event: ReactPointerEvent<HTMLDivElement>) => void;
   project: ProjectConfig;
   chat: ChatConfig;
@@ -553,6 +555,7 @@ export const ChatPanel = ({
             isPinned={chat.pinned}
             onTogglePinned={() => toggleChatPinned(chat.id)}
             onCloseChat={onCloseChat}
+            onCloseOtherChats={onCloseOtherChats}
             onChatMenuOpenChange={setChatMenuOpen}
             onDeleteChat={() => deleteChat(chat.id)}
             onEditChat={handleEditChat}
