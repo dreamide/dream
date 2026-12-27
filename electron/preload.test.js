@@ -29,11 +29,13 @@ vi.mock("electron", () => ({
       calls.push(["send", ...args]);
     },
     sendSync: (channel) =>
-      channel === "api:get-session-token"
-        ? "session-token"
-        : channel === "host:get-mode"
-          ? "detached"
-          : { accentColor: "rose", baseColor: "neutral", theme: "light" },
+      channel === "host:external-origin"
+        ? null
+        : channel === "api:get-session-token"
+          ? "session-token"
+          : channel === "host:get-mode"
+            ? "detached"
+            : { accentColor: "rose", baseColor: "neutral", theme: "light" },
   },
 }));
 
@@ -97,6 +99,7 @@ const SENT = [
   ["windowMinimize", [], ["invoke", "window:minimize"]],
   ["windowMaximize", [], ["invoke", "window:maximize"]],
   ["windowClose", [], ["invoke", "window:close"]],
+  ["restartWithHost", [payload], ["invoke", "host:restart-with", payload]],
   ["windowReload", [], ["send", "window:reload", undefined]],
   [
     "answerConfirmEditorDrafts",
@@ -218,6 +221,7 @@ const SUBSCRIBED = [
 test("window.dream has exactly the methods above, and its values", () => {
   const {
     apiSessionToken,
+    externalOrigin,
     hostMode,
     initialThemePreferences,
     isElectron,
@@ -225,6 +229,7 @@ test("window.dream has exactly the methods above, and its values", () => {
   } = exposed.dream;
   assert.equal(isElectron, true);
   assert.equal(apiSessionToken, "session-token");
+  assert.equal(externalOrigin, null);
   assert.equal(hostMode, "detached");
   assert.deepEqual(initialThemePreferences, {
     accentColor: "rose",

@@ -729,6 +729,10 @@ export type HomeHostMode = "detached" | "in-process";
 export interface DesktopApi {
   isElectron: true;
   apiSessionToken: string;
+  externalOrigin?: string | null;
+  restartWithHost: (
+    choice: { kind: "local" } | { kind: "external"; origin: string },
+  ) => Promise<void>;
   hostMode?: HomeHostMode;
   initialThemePreferences?: {
     accentColor?: string;

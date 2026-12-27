@@ -409,6 +409,14 @@
     "themeDescription": "控制界面主题。"
   },
   "settings": {
+    "advanced": "高级",
+    "host": "主机",
+    "localHost": "本地",
+    "externalHost": "外部",
+    "useComputer": "使用此电脑",
+    "connectHost": "连接到 Dream 主机",
+    "hostAddress": "主机地址",
+    "restartHostChoice": "保存并重启",
     "archiveNow": "立即归档",
     "archiveChatsAfterDays": "在以下天数后归档聊天",
     "archiveDays": "归档前的天数",

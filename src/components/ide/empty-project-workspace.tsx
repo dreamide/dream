@@ -5,9 +5,7 @@ import {
   FolderOpen,
   FolderTree,
   History,
-  Laptop,
   Plug,
-  Server,
   Settings,
   X,
 } from "lucide-react";
@@ -25,7 +23,6 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import { SearchInput } from "@/components/ui/search-input";
-import { getClientPlatform } from "@/lib/connections/platform";
 import { getConnectedProviders } from "@/lib/ide-defaults";
 import type { ProjectConfig } from "@/types/ide";
 import { ConfirmationDialog } from "./confirmation-dialog";
@@ -35,7 +32,6 @@ import { ALL_PROVIDERS } from "./ide-types";
 import { showOpenProjectDialog } from "./open-project/open-project-dialog-state";
 import { isOrdinaryProject, isProjectOnHost } from "./project-kind";
 import { PROVIDER_PRESENTATION, ProviderIcon } from "./provider-presentation";
-import { useHostChoices } from "./ssh/use-host-choices";
 
 const RECENT_PROJECT_LIMIT = 50;
 const RECENT_PROJECT_VISIBLE_COUNT = 10;
@@ -122,12 +118,12 @@ export const EmptyProjectWorkspace = () => {
   const chats = useIdeStore((s) => s.chats);
   const settings = useIdeStore((s) => settingsForHost(s, activeHostId));
   const openProject = useIdeStore((s) => s.openProject);
-  const sshHosts = useHostChoices();
+
   const setSettingsOpen = useIdeStore((s) => s.setSettingsOpen);
   const setSettingsSection = useIdeStore((s) => s.setSettingsSection);
   const [recentProjectQuery, setRecentProjectQuery] = useState("");
   const commonT = useTranslations("common");
-  const sshT = useTranslations("sshHosts");
+
   const forgetClosedProject = useIdeStore((s) => s.forgetClosedProject);
   // The closed project whose removal awaits confirmation.
   const [pendingRemove, setPendingRemove] = useState<ProjectConfig | null>(
@@ -184,23 +180,6 @@ export const EmptyProjectWorkspace = () => {
         .map(({ project }) => project),
     [activeHostId, chatLastUsedAtByProject, closedProjects],
   );
-  // Where each project lives, named the same way as the project host label:
-  // an SSH host's label, or the home host ("Local" on the desktop).
-  const getLocationLabel = useCallback(
-    (project: ProjectConfig) => {
-      if (project.hostId) {
-        return (
-          sshHosts.find((host) => host.id === project.hostId)?.label ??
-          project.hostId
-        );
-      }
-      const platform = getClientPlatform();
-      return platform.kind === "web"
-        ? platform.homeLabel
-        : sshT("localMachine");
-    },
-    [sshHosts, sshT],
-  );
   const filteredRecentProjects = useMemo(() => {
     const query = recentProjectQuery.trim().toLocaleLowerCase();
     if (!query) {
@@ -210,10 +189,9 @@ export const EmptyProjectWorkspace = () => {
     return recentProjects.filter(
       (project) =>
         project.name.toLocaleLowerCase().includes(query) ||
-        project.path.toLocaleLowerCase().includes(query) ||
-        getLocationLabel(project).toLocaleLowerCase().includes(query),
+        project.path.toLocaleLowerCase().includes(query),
     );
-  }, [getLocationLabel, recentProjectQuery, recentProjects]);
+  }, [recentProjectQuery, recentProjects]);
 
   const handleOpenProviders = useCallback(() => {
     setSettingsSection("providers");
@@ -307,16 +285,6 @@ export const EmptyProjectWorkspace = () => {
               >
                 {filteredRecentProjects.map((project) => {
                   const isWorktree = project.worktree?.kind === "worktree";
-                  // A project on an SSH host reopens there (connecting first
-                  // if needed), never as a local folder at the same path.
-                  const locationLabel = getLocationLabel(project);
-                  // Same icons as the project host label: this computer is
-                  // a laptop; an SSH host, or the home host in a browser, a
-                  // server.
-                  const LocationIcon =
-                    !project.hostId && getClientPlatform().kind === "desktop"
-                      ? Laptop
-                      : Server;
                   const placeholderIcon = <Folder className="size-4" />;
                   const lastUsedAt =
                     project.lastUsedAt ??
@@ -373,11 +341,8 @@ export const EmptyProjectWorkspace = () => {
                             </span>
                           ) : null}
                           <span className="col-start-1 flex min-w-0 items-center gap-1 text-muted-foreground text-xs">
-                            <LocationIcon className="size-3 shrink-0" />
                             <span className="truncate">
-                              {`${locationLabel} · ${
-                                isWorktree ? emptyT("worktree") : project.path
-                              }`}
+                              {isWorktree ? emptyT("worktree") : project.path}
                             </span>
                           </span>
                         </span>

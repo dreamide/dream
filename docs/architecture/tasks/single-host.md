@@ -151,7 +151,7 @@ Validation. `pnpm test workspace-database.test workspace-state.test desktop-laun
 
 ## SH-03: Choose Local or External once at desktop startup
 
-Status: proposed
+Status: implemented
 
 Problem and trigger. The machine switcher currently changes which tabs,
 Chats, settings and folders are available during a session.
@@ -193,9 +193,7 @@ Completion criteria
 - No desktop can issue work to two Hosts during a switch. The old session
   closes before the new one starts. Losing the client leaves Host runs intact.
 
-Validation pending. Exercise startup, credential, restart and failure paths.
-Inspect both themes, keyboard access and offline recovery using the existing
-instance and [development tools](../../development-tools.md).
+Validation. `pnpm typecheck` and 121 tests in 14 suites passed, including desktop launch, lifecycle, preload, edge, HTTPS, Host settings, workspace and locales. The disposable HTTPS proxy exercised HTTP and ticketed WebSocket delivery. Review fixes cover setup lifetime, cancellation, returning grants, scoped 403 responses, and the SH-02 follow-up on local-only notices, durable replacement and trimmed legacy IDs. `pnpm inspect:dev` found no running renderer. Native visual inspection remains open.
 
 ## SH-04: Remove routing from the workspace and feature code
 
@@ -341,7 +339,7 @@ actual platform coverage and outstanding checks before release.
 
 ## Recovery
 
-Task: docs/architecture/tasks/single-host.md#SH-03
+Task: docs/architecture/tasks/single-host.md#SH-04
 
-Status: SH-01 through SH-02 implemented. Next SH-03.
+Status: SH-01 through SH-03 implemented. Next SH-04.
 Keep the cutover together. No release until the full validation pass.

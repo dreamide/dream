@@ -327,12 +327,14 @@ export function saveWorkspaceChanges(database, changes) {
       changes.removeRows,
     ]) {
       if (
-        group?.some(
-          (row) =>
-            row.hostId !== "local" ||
-            (row.snapshot?.hostId !== undefined &&
-              row.snapshot.hostId !== "local"),
-        )
+        group !== undefined &&
+        (!Array.isArray(group) ||
+          group.some(
+            (row) =>
+              !isRecord(row) ||
+              row.hostId !== "local" ||
+              (row.snapshot?.hostId != null && row.snapshot.hostId !== "local"),
+          ))
       )
         throw new Error("Foreign workspace row");
     }
@@ -418,35 +420,41 @@ function loadWorkspaceFromRelationalDatabase(database) {
 // An ambiguous transcript stays in the original blob, never in a local chat.
 export function localLegacyState(raw) {
   const rows = (value) => (Array.isArray(value) ? value.filter(isRecord) : []);
+  const key = (value) => (typeof value === "string" ? value.trim() : null);
   const local = (row) =>
-    row.hostId === undefined || row.hostId === null || row.hostId === "local";
+    row.hostId == null ||
+    (typeof row.hostId === "string" && ["", "local"].includes(key(row.hostId)));
   const projects = rows(raw.projects),
     closed = rows(raw.closedProjects);
   const foreign = new Set(
-    [...projects, ...closed].filter((p) => !local(p)).map((p) => p.id),
+    [...projects, ...closed].filter((p) => !local(p)).map((p) => key(p.id)),
   );
   const chats = rows(raw.chats);
   const unrelated = new Set(
-    chats.filter((c) => !local(c) || foreign.has(c.projectId)).map((c) => c.id),
+    chats
+      .filter((c) => !local(c) || foreign.has(key(c.projectId)))
+      .map((c) => key(c.id)),
   );
   const keepMap = (map) =>
     Object.fromEntries(
-      Object.entries(map ?? {}).filter(([id]) => !foreign.has(id)),
+      Object.entries(isRecord(map) ? map : {}).filter(
+        ([id]) => !foreign.has(key(id)),
+      ),
     );
   return {
     ...raw,
     projects: projects.filter(local),
     closedProjects: closed.filter(local),
-    chats: chats.filter((c) => !unrelated.has(c.id)),
+    chats: chats.filter((c) => !unrelated.has(key(c.id))),
     browserTabsByProject: keepMap(raw.browserTabsByProject),
     activeBrowserTabIdByProject: keepMap(raw.activeBrowserTabIdByProject),
-    activeProjectId: foreign.has(raw.activeProjectId)
+    activeProjectId: foreign.has(key(raw.activeProjectId))
       ? null
       : raw.activeProjectId,
     messagesByChatId: Object.fromEntries(
-      Object.entries(raw.messagesByChatId ?? {}).filter(
-        ([id]) => !unrelated.has(id),
-      ),
+      Object.entries(
+        isRecord(raw.messagesByChatId) ? raw.messagesByChatId : {},
+      ).filter(([id]) => !unrelated.has(key(id))),
     ),
   };
 }

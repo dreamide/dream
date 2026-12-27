@@ -464,7 +464,8 @@ export const startHostSettingsSync = (
     clearLegacyServers,
     api = apiClient,
     events = getCatalogEventsClient(LOCAL_HOST_ID),
-    offerOwn = getClientPlatform().kind === "desktop",
+    offerOwn = getClientPlatform().kind === "desktop" &&
+      !getClientPlatform().desktop?.externalOrigin,
     delayMs = 300,
   }: SyncDependencies = {},
 ): (() => void) => {

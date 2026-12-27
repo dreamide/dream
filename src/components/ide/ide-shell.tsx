@@ -47,7 +47,6 @@ import { flushProjectPanelRefresh } from "./project-panel-refresh";
 import { ProjectWorkspace } from "./project-workspace";
 import { watchRendererUnload } from "./renderer-unload-guard";
 import { GlobalShortcuts } from "./shortcuts/global-shortcuts";
-import { SshPromptDialog } from "./ssh/ssh-prompt-dialog";
 import { useTrayLabels } from "./tray-labels";
 import { useBrowserAgentCommands } from "./use-browser-agent-commands";
 import { watchWindowReturn } from "./window-return";
@@ -472,7 +471,6 @@ export const IdeShell = () => {
         sessions={fileEditorSessions}
         projects={projects}
       />
-      <SshPromptDialog />
       <Toaster />
     </div>
   );

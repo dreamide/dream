@@ -37,6 +37,7 @@ import {
 } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { tableExists } from "@dream/host/storage";
 import { workspaceKey } from "./desktop-profile.js";
 import {
   closeWorkspaceDatabase,
@@ -172,10 +173,12 @@ const OWNER = "desktop.workspaceOwner";
 const BACKUP = "desktop.mixedBackup";
 
 const configValue = (db, key) =>
-  JSON.parse(
-    db.prepare("SELECT value FROM config WHERE key=?").get(key)?.value ??
-      "null",
-  );
+  !tableExists(db, "config")
+    ? null
+    : JSON.parse(
+        db.prepare("SELECT value FROM config WHERE key=?").get(key)?.value ??
+          "null",
+      );
 
 function recoverLayout(db, localPath, identity) {
   if (!existsSync(localPath)) return;
@@ -186,7 +189,7 @@ function recoverLayout(db, localPath, identity) {
   } finally {
     local.close();
   }
-  if (!backup || !existsSync(backup)) return;
+  if (typeof backup !== "string" || !existsSync(backup)) return;
   const original = new DatabaseSync(backup, { readOnly: true });
   try {
     const connections = configValue(original, "hostConnections");
@@ -195,7 +198,11 @@ function recoverLayout(db, localPath, identity) {
     const match = matches[0];
     if (
       matches.length !== 1 ||
-      !match.id ||
+      typeof match.id !== "string" ||
+      !match.id.trim() ||
+      match.id.trim() !== match.id ||
+      connections.filter((c) => c?.fingerprint === identity.fingerprint)
+        .length !== 1 ||
       match.id === "local" ||
       match.version !== 1 ||
       !match.verifiedAt ||
@@ -235,6 +242,7 @@ export function isolateWorkspace({ profile, identity = null, beforeReplace }) {
   const partial = `${target}.converting`;
   removeWithSidecars(partial);
   let backup = null;
+  let mixed = false;
   if (existsSync(target)) {
     const source = new DatabaseSync(target);
     try {
@@ -249,15 +257,6 @@ export function isolateWorkspace({ profile, identity = null, beforeReplace }) {
         `${path.basename(target)}-mixed-${randomUUID()}.db`,
       );
       source.exec(`VACUUM INTO ${quote(backup)}`);
-      const checkpoint = source
-        .prepare("PRAGMA wal_checkpoint(TRUNCATE)")
-        .get();
-      if (
-        checkpoint.busy ||
-        source.prepare("PRAGMA journal_mode=DELETE").get().journal_mode !==
-          "delete"
-      )
-        throw new Error("Close other readers before upgrading the workspace.");
     } finally {
       source.close();
     }
@@ -271,7 +270,7 @@ export function isolateWorkspace({ profile, identity = null, beforeReplace }) {
   }
   const db = openWorkspaceDatabase(partial);
   try {
-    db.exec("PRAGMA journal_mode=DELETE");
+    db.exec("PRAGMA journal_mode=DELETE; BEGIN");
     if (identity) recoverLayout(db, profile.localPath, identity);
     else if (backup) {
       const local = db
@@ -287,13 +286,17 @@ export function isolateWorkspace({ profile, identity = null, beforeReplace }) {
           .all()
           .map((row) => row.project_id),
       );
+      mixed =
+        foreign.size > 0 ||
+        configValue(db, "hostConnections")?.some?.((c) => c?.id !== "local") ||
+        Boolean(configValue(db, "settings.sshHosts")?.length);
       const ids = new Set(local.map((row) => row.project_id));
       for (const key of [
         "activeBrowserTabIdByProject",
         "browserTabsByProject",
       ]) {
         const raw = configValue(db, key);
-        if (raw)
+        if (raw && typeof raw === "object" && !Array.isArray(raw))
           writeConfigValue(db, {
             key,
             value: Object.fromEntries(
@@ -313,13 +316,38 @@ export function isolateWorkspace({ profile, identity = null, beforeReplace }) {
       db.exec(
         "DELETE FROM workspace_projects WHERE host_id<>'local'; DELETE FROM config WHERE key IN ('hostConnections','settings.sshHosts','activeHostId','lastActiveProjectIdByHost')",
       );
-      writeConfigValue(db, { key: BACKUP, value: backup });
+      if (mixed) writeConfigValue(db, { key: BACKUP, value: backup });
     }
     writeConfigValue(db, { key: OWNER, value: owner });
+    db.exec("COMMIT");
   } finally {
     closeWorkspaceDatabase();
   }
+  const partialFd = openSync(partial, "r+");
+  try {
+    fsyncSync(partialFd);
+  } finally {
+    closeSync(partialFd);
+  }
   beforeReplace?.();
+  if (backup) {
+    const source = new DatabaseSync(target);
+    try {
+      const checkpoint = source
+        .prepare("PRAGMA wal_checkpoint(TRUNCATE)")
+        .get();
+      if (
+        checkpoint.busy ||
+        source.prepare("PRAGMA journal_mode=DELETE").get().journal_mode !==
+          "delete"
+      )
+        throw new Error("Close other readers before upgrading the workspace.");
+    } finally {
+      source.close();
+    }
+  } else if (sidecars(target).some((file) => existsSync(file)))
+    throw new Error("Restore the complete workspace before continuing.");
+
   renameSync(partial, target);
-  return backup;
+  return mixed ? backup : null;
 }

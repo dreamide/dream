@@ -409,6 +409,14 @@
     "themeDescription": "控制介面主題。"
   },
   "settings": {
+    "advanced": "進階",
+    "host": "主機",
+    "localHost": "本機",
+    "externalHost": "外部",
+    "useComputer": "使用這部電腦",
+    "connectHost": "連線至 Dream 主機",
+    "hostAddress": "主機位址",
+    "restartHostChoice": "儲存並重新啟動",
     "archiveNow": "立即封存",
     "archiveChatsAfterDays": "在以下天數後封存聊天",
     "archiveDays": "封存前的天數",

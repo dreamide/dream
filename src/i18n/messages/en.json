@@ -409,6 +409,14 @@
     "themeDescription": "Controls the interface theme."
   },
   "settings": {
+    "advanced": "Advanced",
+    "host": "Host",
+    "localHost": "Local",
+    "externalHost": "External",
+    "useComputer": "Use this computer",
+    "connectHost": "Connect to a Dream Host",
+    "hostAddress": "Host address",
+    "restartHostChoice": "Save and restart",
     "archiveNow": "Archive now",
     "archiveChatsAfterDays": "Archive chats after",
     "archiveDays": "Days before archiving",

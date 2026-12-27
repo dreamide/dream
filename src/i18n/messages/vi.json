@@ -409,6 +409,14 @@
     "themeDescription": "Điều khiển chủ đề giao diện."
   },
   "settings": {
+    "advanced": "Nâng cao",
+    "host": "Máy chủ",
+    "localHost": "Cục bộ",
+    "externalHost": "Bên ngoài",
+    "useComputer": "Dùng máy tính này",
+    "connectHost": "Kết nối với máy chủ Dream",
+    "hostAddress": "Địa chỉ máy chủ",
+    "restartHostChoice": "Lưu và khởi động lại",
     "archiveNow": "Lưu trữ ngay",
     "archiveChatsAfterDays": "Lưu trữ chat sau",
     "archiveDays": "Số ngày trước khi lưu trữ",

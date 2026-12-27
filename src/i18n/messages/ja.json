@@ -409,6 +409,14 @@
     "themeDescription": "インターフェイスのテーマを制御します。"
   },
   "settings": {
+    "advanced": "詳細設定",
+    "host": "ホスト",
+    "localHost": "ローカル",
+    "externalHost": "外部",
+    "useComputer": "このコンピュータを使用",
+    "connectHost": "Dream ホストに接続",
+    "hostAddress": "ホストのアドレス",
+    "restartHostChoice": "保存して再起動",
     "archiveNow": "今すぐアーカイブ",
     "archiveChatsAfterDays": "指定日数後にチャットをアーカイブ",
     "archiveDays": "アーカイブまでの日数",

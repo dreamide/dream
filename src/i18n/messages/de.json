@@ -409,6 +409,14 @@
     "themeDescription": "Steuert das Oberflächen-Theme."
   },
   "settings": {
+    "advanced": "Erweitert",
+    "host": "Host",
+    "localHost": "Lokal",
+    "externalHost": "Extern",
+    "useComputer": "Diesen Computer verwenden",
+    "connectHost": "Mit einem Dream-Host verbinden",
+    "hostAddress": "Hostadresse",
+    "restartHostChoice": "Speichern und neu starten",
     "archiveNow": "Jetzt archivieren",
     "archiveChatsAfterDays": "Chats archivieren nach",
     "archiveDays": "Tage bis zur Archivierung",

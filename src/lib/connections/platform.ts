@@ -169,7 +169,7 @@ export const getClientPlatform = (): ClientPlatform => {
     return {
       canProbeHome: false,
       desktop,
-      homeLabel: "This computer",
+      homeLabel: desktop.externalOrigin ?? "This computer",
       homeRoute: LOCAL_ROUTE as HostRoute,
       kind: "desktop",
       transport: desktopTransport,

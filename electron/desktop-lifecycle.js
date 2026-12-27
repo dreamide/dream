@@ -2,6 +2,7 @@
 // waits for durable workspace writes before letting Electron close windows.
 export function createDesktopLifecycle({
   app,
+  relaunch = () => app.relaunch(),
   confirmEditorDrafts,
   currentHostMode,
   trayMode,
@@ -14,6 +15,7 @@ export function createDesktopLifecycle({
   // the final renderer-side persist could be lost on exit.
   let quitCleanupDone = false;
   let quitting = false;
+  let next = null;
   app.on("before-quit", (event) => {
     if (quitCleanupDone) {
       return;
@@ -23,6 +25,7 @@ export function createDesktopLifecycle({
     quitting = true;
     void confirmEditorDrafts().then((approved) => {
       if (!approved) {
+        next = null;
         quitting = false;
         return;
       }
@@ -33,7 +36,10 @@ export function createDesktopLifecycle({
       // The host, the connections, the renderer server, the save queue's
       // flush, the database, then the workspace lock (desktop-launch.js).
       Promise.resolve()
-        .then(() => launch.quit())
+        .then(() => launch.quit(next))
+        .then(() => {
+          if (next) relaunch();
+        })
         .catch((error) => {
           console.error("Error during quit cleanup:", error);
         })
@@ -45,6 +51,11 @@ export function createDesktopLifecycle({
   });
 
   return {
+    restart(choice) {
+      if (quitting || next) return;
+      next = choice;
+      app.quit();
+    },
     watchWindow(mainWindow) {
       // Only an in-process host needs the IDE to stay alive for sharing.
       let closeApproved = false;

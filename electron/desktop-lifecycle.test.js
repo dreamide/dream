@@ -35,6 +35,7 @@ function setup(mode = "detached") {
     return request.defaultPrevented;
   }
   return {
+    lifecycle,
     app,
     window,
     launch,
@@ -72,4 +73,22 @@ test("tray close skips confirmation, approved window close does not prompt twice
   expect(desktop.window.close).toHaveBeenCalledOnce();
   expect(desktop.close()).toBe(false);
   expect(desktop.confirmEditorDrafts).toHaveBeenCalledOnce();
+});
+
+test("cancelling a restart forgets the change and relaunch waits for teardown", async () => {
+  const { app, lifecycle, quit, confirmEditorDrafts, launch, cleanup } =
+    setup();
+  app.relaunch = vi.fn();
+  const choice = { kind: "external", origin: "https://host.example" };
+  confirmEditorDrafts.mockResolvedValueOnce(false);
+  lifecycle.restart(choice);
+  quit();
+  await Promise.resolve();
+  expect(launch.quit).not.toHaveBeenCalled();
+  lifecycle.restart(choice);
+  quit();
+  await vi.waitFor(() => expect(launch.quit).toHaveBeenCalledWith(choice));
+  expect(app.relaunch).not.toHaveBeenCalled();
+  cleanup.resolve();
+  await vi.waitFor(() => expect(app.relaunch).toHaveBeenCalledOnce());
 });

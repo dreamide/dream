@@ -409,6 +409,14 @@
     "themeDescription": "인터페이스 테마를 제어합니다."
   },
   "settings": {
+    "advanced": "고급",
+    "host": "호스트",
+    "localHost": "로컬",
+    "externalHost": "외부",
+    "useComputer": "이 컴퓨터 사용",
+    "connectHost": "Dream 호스트에 연결",
+    "hostAddress": "호스트 주소",
+    "restartHostChoice": "저장 후 다시 시작",
     "archiveNow": "지금 보관",
     "archiveChatsAfterDays": "다음 일수 후 채팅 보관",
     "archiveDays": "보관 전 일수",

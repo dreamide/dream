@@ -50,7 +50,6 @@ import { cn } from "@/lib/utils";
 import type { AccentColor, BaseColor } from "@/types/ide";
 import packageJson from "../../../package.json";
 import { ConfirmationDialog } from "./confirmation-dialog";
-import { MachineSwitcher } from "./header/machine-switcher";
 import { HeaderUpdateButton } from "./header/update-button";
 import { useIdeStore } from "./ide-store";
 import { playNotificationSound } from "./notification-sound";
@@ -64,7 +63,8 @@ import {
   SettingsSectionHeader,
   SettingsSwitchRow,
 } from "./settings";
-import { ConnectionsSettings } from "./settings/connections-settings";
+import { HostSettings } from "./settings/host-settings";
+
 import { KeyboardShortcutsSection } from "./settings/keyboard-shortcuts-section";
 import { McpServersSection } from "./settings/mcp-servers-section";
 import { ProviderPreferences } from "./settings/provider-preferences";
@@ -72,7 +72,7 @@ import { SettingsVersionButton } from "./settings/settings-version-button";
 import { TerminalShellSelect } from "./settings/terminal-shell-select";
 import { SkillsSettingsSection } from "./skills/skills-settings-section";
 import { HostAwayNotice, useHostAway } from "./ssh/host-away-notice";
-import { useHostChoices } from "./ssh/use-host-choices";
+
 import { standaloneProjectsEmptiedBy } from "./store/workspace-document";
 
 const getAccentColorSwatch = (color: AccentColor) =>
@@ -120,13 +120,7 @@ const ColorSwatch = ({
 
 const appVersion = packageJson.version;
 export const SettingsWorkspace = () => {
-  const [selectedHostId, setSettingsHostId] = useState(
-    () => useIdeStore.getState().activeHostId,
-  );
-  // Removing a connection in Settings also removes it from the switcher.
-  const hostChoices = useHostChoices();
-  const selectedHost = hostChoices.find((host) => host.id === selectedHostId);
-  const settingsHostId = selectedHost?.id ?? LOCAL_HOST_ID;
+  const settingsHostId = LOCAL_HOST_ID;
   const away = useHostAway({ hostId: settingsHostId });
   const commonT = useTranslations("common");
   const localeT = useTranslations("locale");
@@ -147,7 +141,7 @@ export const SettingsWorkspace = () => {
   const localOnly =
     settingsSection === "appearance" ||
     settingsSection === "shortcuts" ||
-    settingsSection === "connections";
+    settingsSection === "advanced";
   const showAway = away && !localOnly && settingsSection !== "prompts";
   const chats = useIdeStore((s) => s.chats);
   const projects = useIdeStore((s) => s.projects);
@@ -180,7 +174,7 @@ export const SettingsWorkspace = () => {
           .filter((project) => isProjectOnHost(project, settingsHostId))
           .map((project) => [project.id, project]),
       ),
-    [closedProjects, projects, settingsHostId],
+    [closedProjects, projects],
   );
   const deletedChats = useMemo(
     () =>
@@ -261,7 +255,7 @@ export const SettingsWorkspace = () => {
     { id: "prompts", icon: MessageSquareText, label: promptsT("title") },
     { id: "skills", icon: Package, label: skillsT("title") },
     { id: "mcp", icon: McpIcon, label: settingsT("mcpServers") },
-    { id: "connections", icon: Server, label: settingsT("connections") },
+    { id: "advanced", icon: Server, label: settingsT("advanced") },
     { id: "chats", icon: Archive, label: settingsT("archivedChats") },
   ] as const;
 
@@ -272,9 +266,6 @@ export const SettingsWorkspace = () => {
           {commonT("settings")}
         </DialogTitle>
         <HeaderUpdateButton />
-        <MachineSwitcher
-          selection={{ hostId: settingsHostId, onChange: setSettingsHostId }}
-        />
         <DialogClose
           aria-label={commonT("close")}
           render={<Button size="icon-sm" variant="ghost" />}
@@ -289,7 +280,7 @@ export const SettingsWorkspace = () => {
           className="flex shrink-0 items-center gap-1 overflow-auto p-2 md:w-56 md:flex-col md:items-stretch md:p-3"
         >
           {sections.map(({ id, icon: Icon, label }) =>
-            id === "connections" && platform.kind !== "desktop" ? null : (
+            id === "advanced" && platform.kind !== "desktop" ? null : (
               <button
                 key={id}
                 aria-current={settingsSection === id ? "page" : undefined}
@@ -366,12 +357,6 @@ export const SettingsWorkspace = () => {
                   : "space-y-4",
               )}
             >
-              {localOnly && settingsHostId !== LOCAL_HOST_ID ? (
-                <span className="inline-flex items-center gap-1.5 text-muted-foreground text-xs">
-                  <Monitor className="size-3.5" />
-                  {settingsT("localOnly")}
-                </span>
-              ) : null}
               {showAway ? <HostAwayNotice away={away} /> : null}
               {settingsSection === "appearance" ? (
                 <div className="space-y-8">
@@ -572,10 +557,7 @@ export const SettingsWorkspace = () => {
               ) : null}
 
               {settingsSection === "mcp" && !away ? (
-                <McpServersSection
-                  hostId={settingsHostId}
-                  onHostChange={setSettingsHostId}
-                />
+                <McpServersSection hostId={settingsHostId} />
               ) : null}
 
               {settingsSection === "prompts" ? (
@@ -592,9 +574,8 @@ export const SettingsWorkspace = () => {
                 />
               ) : null}
 
-              {settingsSection === "connections" &&
-              platform.kind === "desktop" ? (
-                <ConnectionsSettings appVersion={appVersion} />
+              {settingsSection === "advanced" && platform.kind === "desktop" ? (
+                <HostSettings />
               ) : null}
 
               {settingsSection === "chats" && !away ? (
@@ -759,11 +740,6 @@ export const SettingsWorkspace = () => {
                         >
                           <Archive className="size-4" />
                           {settingsT("archiveNow")}
-                          {hostChoices.length > 0 && (
-                            <span className="max-w-36 truncate">
-                              · {selectedHost?.label ?? platform.homeLabel}
-                            </span>
-                          )}
                         </Button>
                       </div>
                     </SettingsControlRow>

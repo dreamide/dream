@@ -83,6 +83,7 @@ if (typeof document !== "undefined" && document.documentElement) {
 contextBridge.exposeInMainWorld("dream", {
   isElectron: true,
   apiSessionToken,
+  externalOrigin: ipcRenderer.sendSync(DESKTOP_SYNC_CHANNELS.externalOrigin),
   hostMode: ipcRenderer.sendSync(DESKTOP_SYNC_CHANNELS.hostMode),
   initialThemePreferences,
   ...createDesktopMethods({

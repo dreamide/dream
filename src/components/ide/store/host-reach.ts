@@ -128,11 +128,12 @@ export const lendsBrowser = ({
   hostId,
   route,
 }: {
-  desktop: Pick<DesktopApi, "hostMode"> | null;
+  desktop: Pick<DesktopApi, "externalOrigin" | "hostMode"> | null;
   hostId: string;
   route: Pick<HostRoute, "kind"> | undefined;
 }): boolean =>
   !!desktop &&
+  !desktop.externalOrigin &&
   route?.kind !== "https" &&
   route?.kind !== "relay" &&
   route?.kind !== "origin" &&
@@ -156,7 +157,10 @@ export interface HostReachParts {
    */
   setHostStatus?: (event: HostStatusEvent) => void;
   /** The desktop bridge; null in a browser. */
-  desktop?: () => Pick<DesktopApi, "hostMode" | "onHostStatus"> | null;
+  desktop?: () => Pick<
+    DesktopApi,
+    "externalOrigin" | "hostMode" | "onHostStatus"
+  > | null;
 }
 
 /** The Host reach owner over a store's state. */

@@ -24,6 +24,7 @@
 
 export const DESKTOP_METHODS =
   /** @satisfies {Record<string, DesktopMethodSpec>} */ ({
+    restartWithHost: { channel: "host:restart-with", kind: "invoke" },
     openExternal: {
       channel: "shell:open-external",
       kind: "invoke",
@@ -228,6 +229,7 @@ export const DESKTOP_METHODS =
  * The values the preload reads synchronously, before the page runs.
  */
 export const DESKTOP_SYNC_CHANNELS = {
+  externalOrigin: "host:external-origin",
   hostMode: "host:get-mode",
   apiSessionToken: "api:get-session-token",
   initialThemePreferences: "theme:get-initial-preferences",

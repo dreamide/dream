@@ -63,6 +63,7 @@ export const registerEdgeRoutes = (
   app,
   {
     apiToken,
+    external = false,
     onEndpointError,
     resolveEndpoint,
     resolveRemoteHost,
@@ -80,11 +81,15 @@ export const registerEdgeRoutes = (
     return next();
   });
   // These calls must execute in the process that owns the browser.
-  registerBrowserToolCallRoutes(app);
-  registerHostProxyRoutes(app, {
-    resolveHost: resolveRemoteHost,
-    upgradeWebSocket,
-  });
+  if (!external) {
+    registerBrowserToolCallRoutes(app);
+    registerHostProxyRoutes(app, {
+      resolveHost: resolveRemoteHost,
+      upgradeWebSocket,
+    });
+  } else {
+    app.all("/api/hosts/*", (c) => c.notFound());
+  }
   registerRoute(app, HOST_ROUTES.hostShutdown, (c) =>
     c.text(shutdownMessage, 409),
   );
@@ -94,7 +99,10 @@ export const registerEdgeRoutes = (
     resolveEndpoint,
     route: EDGE_FORWARD_ROUTE,
     socketRoute: HOST_ROUTES.hostSocket,
-    targetPath: (c) => c.req.path,
+    targetPath: (c) =>
+      external && c.req.path === HOST_ROUTES.hostInfo.path
+        ? HOST_ROUTES.remoteDescriptor.path
+        : c.req.path,
     upgradeWebSocket,
   });
 };

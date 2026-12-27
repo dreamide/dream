@@ -14,6 +14,7 @@ const createFakes = ({
   isDevelopment = false,
   moveFails = false,
   locked = false,
+  external = false,
 } = {}) => {
   const steps = [];
   const shown = [];
@@ -62,7 +63,16 @@ const createFakes = ({
       dataDirectory: "/data",
     },
     persistence: {
-      desktopProfile: (localPath) => ({ localPath, installId: (id) => id }),
+      desktopProfile: (localPath) => ({
+        localPath,
+        read: () =>
+          external
+            ? { kind: "external", origin: "https://host.example" }
+            : { kind: "local" },
+        workspacePath: () => "/data/external.db",
+        save: (choice) => steps.push(["save", choice]),
+        installId: (id) => id,
+      }),
       isolateWorkspace: () => null,
       acquireStateLock: (databasePath, options) => {
         steps.push(["lock", databasePath, options]);
@@ -283,4 +293,26 @@ describe("createDesktopLaunch", () => {
     expect(steps).not.toContain("queue.flushAndClose");
     expect(steps).not.toContain("lock.release");
   });
+});
+
+it("External verifies before opening a writer and skips every local Host path", async () => {
+  const { launch, created, steps } = createFakes({
+    external: true,
+    env: { DREAM_HOST_MODE: "in-process" },
+  });
+  const host = { mode: "detached", close: vi.fn() };
+  const prepared = await launch.prepare(async () => {
+    expect(created.queues).toEqual([]);
+    return { host, identity: { hostId: "h", fingerprint: "a" } };
+  });
+  expect(prepared.host).toBe(host);
+  expect(created.hosts).toEqual([]);
+  expect(created.attachments).toEqual([]);
+  expect(steps.flat()).not.toContain("importLegacy");
+  expect(steps.flat()).not.toContain("prepareWorkspace");
+  expect(created.queues[0].databasePath).toBe("/data/external.db");
+  await launch.quit({ kind: "local" });
+  expect(steps.indexOf("queue.flushAndClose")).toBeLessThan(
+    steps.findIndex((step) => step[0] === "save"),
+  );
 });

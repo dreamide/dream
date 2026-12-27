@@ -9,6 +9,7 @@ import {
   mergeWorkspaceAndCatalog,
 } from "@dream/desktop-shared/persisted-state-codec.js";
 import { expect, test, vi } from "vitest";
+import { openExternal } from "../external-host.js";
 import { createDeviceCredentials } from "./device-credentials.js";
 import { createHttpsRoutes } from "./https-route.js";
 
@@ -128,6 +129,33 @@ test("a paired desktop follows local work over verified TLS and revocation leave
       req.pipe(upstream);
     },
   );
+  proxy.on("upgrade", (req, client, head) => {
+    const upstream = http.request({
+      hostname: "127.0.0.1",
+      port,
+      path: req.url,
+      headers: req.headers,
+    });
+    upstream.on("upgrade", (res, server, rest) => {
+      client.write(
+        [
+          "HTTP/1.1 101 Switching Protocols",
+          ...Object.entries(res.headers).map(
+            ([key, value]) => `${key}: ${value}`,
+          ),
+          "",
+          "",
+        ].join("\r\n"),
+      );
+      client.write(rest);
+      server.write(head);
+      server.on("error", () => client.destroy());
+      client.on("error", () => server.destroy());
+      server.pipe(client).pipe(server);
+    });
+    upstream.on("error", () => client.destroy());
+    upstream.end();
+  });
   await new Promise((resolve) => proxy.listen(0, "127.0.0.1", resolve));
   onTestFinished(() => {
     proxy.closeAllConnections();
@@ -190,6 +218,51 @@ test("a paired desktop follows local work over verified TLS and revocation leave
   };
   const { link, session, onLost } = await connect("Laptop");
   const second = await connect("Second");
+  const resume = await openExternal({
+    profile: {
+      read: () => ({ kind: "external", origin: address }),
+      save: vi.fn(),
+    },
+    routes,
+    requestCode: vi.fn(),
+    recover: vi.fn(),
+  });
+  expect(resume.identity.hostId).toBe(link.endpoint.hostId);
+  const edge = resume.host;
+  onTestFinished(() => edge.close());
+  const edgePort = await edge.listen({ port: 0, apiToken: "edge" });
+  const throughEdge = async (path, body) =>
+    fetch(`http://127.0.0.1:${edgePort}/api/${path}`, {
+      headers: {
+        "x-dream-api-token": "edge",
+        "content-type": "application/json",
+      },
+      method: body ? "POST" : "GET",
+      body: JSON.stringify(body),
+    });
+  expect((await throughEdge("hosts/box/catalog", {})).status).toBe(404);
+  expect((await (await throughEdge("host-info")).json()).hostId).toBe(
+    link.endpoint.hostId,
+  );
+  expect((await throughEdge("catalog", {})).status).toBe(200);
+  const { ticket } = await (await throughEdge("host-socket-ticket", {})).json();
+  const socket = new WebSocket(
+    `ws://127.0.0.1:${edgePort}/api/host-socket?ticket=${ticket}`,
+  );
+  const updates = [];
+  socket.onmessage = (e) => updates.push(e.data);
+  onTestFinished(() => socket.close());
+  await new Promise((resolve, reject) => {
+    socket.onopen = resolve;
+    socket.onerror = reject;
+  });
+  socket.send(
+    JSON.stringify({
+      channel: "host",
+      type: "resume",
+      cursors: { terminal: [], catalog: null },
+    }),
+  );
   const observe = async (connection) => {
     const response = await connection.request(`${address}/api/v1/events`);
     expect(response.status).toBe(200);
@@ -223,6 +296,13 @@ test("a paired desktop follows local work over verified TLS and revocation leave
   );
   const reader = await observe(link);
   const surviving = await observe(second.link);
+  const forbidden = await link.request(`${address}/api/remote/app-tokens`, {
+    method: "POST",
+    body: "{}",
+    headers: { "content-type": "application/json" },
+  });
+  expect(forbidden.status).toBe(403);
+  expect(onLost).not.toHaveBeenCalled();
   const run = await admin("v1/runs", {
     chatId: first.chatId,
     prompt: "ask first",
@@ -256,6 +336,10 @@ test("a paired desktop follows local work over verified TLS and revocation leave
   expect(JSON.stringify(await remote(`v1/chats/${run.chatId}`))).toContain(
     "ask first",
   );
+  await vi.waitFor(() => expect(updates.join("")).toContain(run.chatId), {
+    timeout: 3000,
+  });
+  socket.close();
   await receives(reader, run.chatId);
   await receives(surviving, run.chatId);
   await admin("remote/sessions/revoke", { sessionId: session.id });

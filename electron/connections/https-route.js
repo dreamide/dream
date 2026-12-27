@@ -39,6 +39,7 @@ export function createHttpsRoutes({
   };
 
   return {
+    matching: (origin) => credentials.matching(origin),
     /**
      * Pairs with a short code created on the host (Settings > Sharing &
      * access, or `dream-host pair`): the host proves who it is on this
@@ -56,7 +57,7 @@ export function createHttpsRoutes({
       credentials.check?.();
       let origin;
       try {
-        origin = httpsOrigin(new URL(address).origin);
+        origin = httpsOrigin(address);
       } catch {
         throw fatal("Enter the host's HTTPS address.");
       }
@@ -133,7 +134,7 @@ export function createHttpsRoutes({
         headers.delete("cookie");
         headers.set("authorization", `Bearer ${grant.token}`);
         const response = await transport.request(url, { ...init, headers });
-        if (response.status === 401 || response.status === 403)
+        if (response.status === 401)
           onLost(
             refused(
               "unauthorized",

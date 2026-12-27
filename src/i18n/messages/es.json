@@ -409,6 +409,14 @@
     "themeDescription": "Controla el tema de la interfaz."
   },
   "settings": {
+    "advanced": "Avanzado",
+    "host": "Host",
+    "localHost": "Local",
+    "externalHost": "Externo",
+    "useComputer": "Usar este equipo",
+    "connectHost": "Conectar a un Host de Dream",
+    "hostAddress": "Dirección del Host",
+    "restartHostChoice": "Guardar y reiniciar",
     "archiveNow": "Archivar ahora",
     "archiveChatsAfterDays": "Archivar chats después de",
     "archiveDays": "Días antes de archivar",

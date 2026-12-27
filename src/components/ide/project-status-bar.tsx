@@ -33,7 +33,7 @@ import { OpenInEditorIcon } from "./header/open-in-editor-icon";
 import { useIdeStore } from "./ide-store";
 import { PendingSubmitFooter } from "./pending-submit-footer";
 import { isStandaloneChatProject } from "./project-kind";
-import { ProjectHostLabel } from "./ssh/project-host-label";
+
 import { useProjectEditorDestinations } from "./use-open-project-folder";
 import { slugifyWorktreeBranchName, WorktreeFields } from "./worktree-fields";
 
@@ -160,10 +160,6 @@ export const ProjectBranchFooter = ({
         <div className="mx-auto flex h-8 w-full max-w-[700px] items-center justify-between gap-2">
           <Breadcrumb className="-ml-2 min-w-0">
             <BreadcrumbList className="flex-nowrap gap-0 text-xs sm:gap-0">
-              <BreadcrumbItem className="min-w-0">
-                <ProjectHostLabel project={project} />
-              </BreadcrumbItem>
-              <BreadcrumbSeparator className="shrink-0 [&>svg]:size-3" />
               <BreadcrumbItem className="min-w-0">
                 {destinations.length === 0 ? (
                   <div

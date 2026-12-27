@@ -3,10 +3,12 @@ import { createHash, randomUUID } from "node:crypto";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { httpsOrigin } from "@dream/host";
 
-export const workspaceKey = ({ hostId, fingerprint }) => {
+export const workspaceKey = (identity) => {
+  const { hostId, fingerprint } = identity ?? {};
   if (
     ![hostId, fingerprint].every(
-      (value) => typeof value === "string" && value.trim(),
+      (value) =>
+        typeof value === "string" && value.trim() && value === value.trim(),
     )
   )
     throw new Error("The Host identity is incomplete.");
@@ -27,15 +29,15 @@ export function desktopProfile(localPath) {
     renameSync(temp, file);
   };
   const choice = (value) => {
-    if (value.kind === "local") return { kind: "local" };
-    if (value.kind !== "external")
+    if (value?.kind === "local") return { kind: "local" };
+    if (value?.kind !== "external")
       throw new Error("Unknown desktop Host preference.");
     const origin = httpsOrigin(value.origin);
     if (!value.identity && !value.credentialId)
       return { kind: "external", origin };
     workspaceKey(value.identity);
     const { hostId, fingerprint } = value.identity;
-    if (typeof value.credentialId !== "string" || !value.credentialId)
+    if (typeof value.credentialId !== "string" || !value.credentialId.trim())
       throw new Error("Missing device credential reference.");
     return {
       kind: "external",
@@ -52,6 +54,7 @@ export function desktopProfile(localPath) {
       const { installId } = read();
       write({ installId, ...choice(value) });
     },
+    readInstallation: () => read().installId,
     installId(legacy) {
       const current = read();
       if (current.installId) return current.installId;

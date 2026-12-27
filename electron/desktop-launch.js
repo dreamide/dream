@@ -103,7 +103,7 @@ export function createDesktopLaunch({
    * workspace another desktop holds shows a dialog and exits with 1 (and
    * answers null should `exit` return).
    */
-  const prepare = () => {
+  const prepare = (connectExternal) => {
     // The desktop's workspace and its local host's catalog are separate
     // files, each with its own writer (workspace-database.js): the
     // desktop's save queue writes the workspace, the host its catalog. An
@@ -129,6 +129,52 @@ export function createDesktopLaunch({
       );
       exit(1);
       return null;
+    }
+    const choice = profile.read();
+    if (choice.kind === "external") {
+      return connectExternal(profile)
+        .then((external) => {
+          if (!external) {
+            releaseWorkspaceLock();
+            return null;
+          }
+          const target = profile.workspacePath(external.identity);
+          const unlock = persistence.acquireStateLock(target, {
+            kind: "desktop",
+          });
+          try {
+            (persistence.isolateWorkspace ?? isolateWorkspace)({
+              profile,
+              identity: external.identity,
+            });
+            const saveQueue = persistence.createWorkspaceSaveQueue({
+              databasePath: target,
+              withCatalog: false,
+            });
+            prepared = {
+              host: external.host,
+              profile,
+              saveQueue,
+              workspaceDatabasePath: target,
+              releaseWorkspaceLock: () => {
+                unlock();
+                releaseWorkspaceLock();
+              },
+            };
+            return {
+              ...prepared,
+              hostMode: () => external.host.mode,
+              externalOrigin: choice.origin,
+            };
+          } catch (error) {
+            unlock();
+            throw error;
+          }
+        })
+        .catch((error) => {
+          releaseWorkspaceLock();
+          throw error;
+        });
     }
     let backupPath;
     try {
@@ -289,12 +335,15 @@ export function createDesktopLaunch({
 
   /** This install's id, created and saved the first time; null if unread. */
   const readInstallId = () => {
-    const { profile, workspaceDatabasePath } = requirePrepared();
+    const { profile } = requirePrepared();
     try {
-      return profile.installId(
-        persistence.readOrCreatePersistedInstallId({
-          databasePath: workspaceDatabasePath,
-        }).installId,
+      return (
+        profile.readInstallation?.() ??
+        profile.installId(
+          persistence.readOrCreatePersistedInstallId({
+            databasePath: profile.localPath,
+          }).installId,
+        )
       );
     } catch (error) {
       console.warn("Could not initialize the installation ID", error);
@@ -307,14 +356,18 @@ export function createDesktopLaunch({
    * server, every queued workspace write, the database, then the workspace
    * lock. A step that fails rejects and skips the rest.
    */
-  const quit = async () => {
+  const quit = async (next) => {
     const { host, releaseWorkspaceLock, saveQueue } = requirePrepared();
     await host.close();
     await getConnections().disconnectAll();
     await rendererServer?.stop();
     await saveQueue.flushAndClose();
     persistence.closeWorkspaceDatabase();
-    releaseWorkspaceLock();
+    try {
+      if (next) prepared.profile.save(next);
+    } finally {
+      releaseWorkspaceLock();
+    }
   };
 
   return {

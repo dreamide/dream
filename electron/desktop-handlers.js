@@ -129,6 +129,8 @@ export const createDesktopHandlers = ({
   getPath,
   getWindow,
   hostname,
+  externalOrigin,
+  restartWithHost,
   reloadWindow,
   sendToRenderer,
   relay = null,
@@ -191,6 +193,7 @@ export const createDesktopHandlers = ({
 
   /** @satisfies {Partial<Record<DesktopMethod, (payload: any) => unknown>>} */
   const handlers = {
+    restartWithHost: (payload) => restartWithHost(payload),
     openExternal: (/** @type {unknown} */ payload) => {
       const { url } = fields(payload);
       if (typeof url !== "string" || !url || !isHttpUrl(url)) return false;
@@ -199,6 +202,7 @@ export const createDesktopHandlers = ({
     },
 
     openPath: async (/** @type {unknown} */ payload) => {
+      if (externalOrigin) return false;
       const { path: targetPath } = fields(payload);
       if (
         typeof targetPath !== "string" ||
@@ -334,6 +338,7 @@ export const createDesktopHandlers = ({
     },
 
     pickProjectDirectory: async () => {
+      if (externalOrigin) return null;
       const window = getWindow();
       if (!window) return null;
       const result = await dialog.showOpenDialog(window, {
@@ -503,6 +508,7 @@ export const createDesktopHandlers = ({
 
     detectEditors: () => editors.detect(),
     openInEditor: (/** @type {unknown} */ payload) => {
+      if (externalOrigin) return false;
       const { editorId, projectPath, sshTarget, hostId } = fields(payload);
       if (hostId && (typeof sshTarget !== "string" || !sshTarget.trim()))
         return false;
