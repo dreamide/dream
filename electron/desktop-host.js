@@ -16,12 +16,10 @@ import {
   ensureDaemon,
   findRunningHost,
   HOST_SOCKET_PATH,
-  isProxiedHostSocketPath,
   NO_PROCESS_SESSIONS,
   readHostRecord,
   registerBrowserToolCallRoutes,
   registerEndpointProxyRoutes,
-  registerHostProxyRoutes,
   registerRoute,
   serveApp,
   startLocalHost,
@@ -55,7 +53,6 @@ export const EDGE_FORWARD_ROUTE = Object.freeze({
  *   apiToken: string,
  *   onEndpointError: () => void,
  *   resolveEndpoint: () => Promise<unknown>,
- *   resolveRemoteHost: (hostId: string) => unknown,
  *   shutdownMessage: string,
  * }} options
  */
@@ -66,29 +63,24 @@ export const registerEdgeRoutes = (
     external = false,
     onEndpointError,
     resolveEndpoint,
-    resolveRemoteHost,
     shutdownMessage,
   },
 ) => {
   app.use("/api/*", async (c, next) => {
     if (
       c.req.path !== HOST_SOCKET_PATH &&
-      (external || !isProxiedHostSocketPath(c.req.path)) &&
       c.req.header(API_SESSION_TOKEN_HEADER) !== apiToken
     ) {
       return c.text("Unauthorized", 401);
     }
+    if (c.req.path.startsWith("/api/hosts/")) return c.notFound();
     return next();
   });
+
   // These calls must execute in the process that owns the browser.
   if (!external) {
     registerBrowserToolCallRoutes(app);
-    registerHostProxyRoutes(app, {
-      resolveHost: resolveRemoteHost,
-      upgradeWebSocket,
-    });
   } else {
-    app.all("/api/hosts/*", (c) => c.notFound());
     for (const route of Object.values(HOST_ROUTES)) {
       if (route.remote !== "local" || route === HOST_ROUTES.hostShutdown)
         continue;
@@ -123,7 +115,6 @@ export const registerEdgeRoutes = (
  * desktop's database and identity may be its home host.
  * @param {{
  *   stateDatabasePath: string,
- *   resolveRemoteHost: (hostId: string) => unknown,
  *   getRunDirectory: () => string | null,
  *   rediscover?: () => Promise<string | null>,
  *   start: () => Promise<void | boolean>,
@@ -139,7 +130,6 @@ export const registerEdgeRoutes = (
  */
 function createHostAttachment({
   stateDatabasePath,
-  resolveRemoteHost,
   getRunDirectory: currentRunDirectory,
   rediscover,
   start,
@@ -246,7 +236,6 @@ function createHostAttachment({
         apiToken,
         onEndpointError: invalidateVerified,
         resolveEndpoint: () => verify(),
-        resolveRemoteHost,
         shutdownMessage,
       });
       server = await serveApp(app, { hostname: "127.0.0.1", port });
@@ -271,7 +260,6 @@ function createHostAttachment({
  * @param {{
  *   dataDirectory: string,
  *   stateDatabasePath: string,
- *   resolveRemoteHost: (hostId: string) => unknown,
  *   version: string | null,
  *   clientDirectory: string,
  *   diagnosticsEnabled?: boolean,
@@ -291,7 +279,6 @@ function createHostAttachment({
 export function createHomeHostAttachment({
   dataDirectory,
   stateDatabasePath,
-  resolveRemoteHost,
   version,
   clientDirectory,
   diagnosticsEnabled = false,
@@ -393,7 +380,6 @@ export function createHomeHostAttachment({
   return createHostAttachment({
     getRunDirectory: () => current?.runDirectory ?? null,
     rediscover,
-    resolveRemoteHost,
     shutdownMessage: "Start the local host in Dream Host Manager.",
     start,
     async stop() {

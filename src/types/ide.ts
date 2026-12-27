@@ -55,7 +55,6 @@ import type {
   ProviderSkillScope,
   ProviderSkillsResponse,
 } from "@dream/protocol/types/providers.js";
-import type { RemoteAccessStatus } from "@dream/protocol/types/remote-access.js";
 import type {
   TerminalDataEvent,
   TerminalOutputAcknowledgment,
@@ -313,8 +312,6 @@ export interface AppSettings {
   mcpServers: McpServerConfig[];
   showReasoningSummaries: boolean;
   shellPath: string;
-  /** SSH hosts projects can live on. */
-  sshHosts: SshHostConfig[];
 }
 
 export interface PanelVisibility {
@@ -361,108 +358,6 @@ export interface ProjectUiState {
   stashItems: StashItem[];
 }
 
-/** An SSH host the user has added (Settings > Connections > Hosts). */
-export interface SshHostConfig {
-  /** The app's id for the host; projects and requests are routed by it. */
-  id: string;
-  /** What to call it in the UI. */
-  label: string;
-  /** What you would type after `ssh`: an ~/.ssh/config alias or user@host. */
-  target: string;
-}
-
-/** One way this client reaches a host. */
-export type HostRoute =
-  /** The host inside this app. */
-  | { id: string; kind: "local" }
-  /** An SSH host from Settings, by its id there. */
-  | { id: string; kind: "ssh"; sshHostId: string }
-  /** Outbound E2EE Dream Relay route. */
-  | {
-      id: string;
-      kind: "relay";
-      relayUrl: string;
-      machineId: string;
-      publicKey?: string | null;
-      fingerprint?: string | null;
-    }
-  /** Native desktop route; its opaque credential reference contains no secret. */
-  | { id: string; kind: "https"; origin: string; credentialId: string }
-  /**
-   * The paired host that serves this page (a browser client): its origin.
-   * Unlike `local`, it is pinned like any route: a different host there is
-   * refused.
-   */
-  | { id: string; kind: "origin"; origin: string };
-
-/**
- * One route to dial, as the desktop bridge carries it: an SSH route with
- * its target from Settings, or a paired HTTPS route
- * (@dream/desktop-shared/routes-to-dial.js).
- */
-export type DialRoute =
-  | { id: string; kind: "ssh"; target: string }
-  | {
-      id: string;
-      kind: "relay";
-      relayUrl: string;
-      machineId: string;
-      publicKey?: string | null;
-      fingerprint?: string | null;
-    }
-  | { id: string; kind: "https"; origin: string; credentialId: string };
-
-export interface RelayConfigState {
-  configured: boolean;
-  relayUrl: string;
-}
-
-export interface RelayUserInfo {
-  id: string;
-  email: string;
-  name: string;
-}
-
-export interface RelayMachineInfo {
-  id: string;
-  name: string;
-  platform: string;
-  publicKey: string;
-  fingerprint: string;
-  version: string | null;
-  lastSeenAt: string;
-  createdAt: string;
-  online: boolean;
-}
-
-/** Connecting one connection id: its routes to dial and its pinned host. */
-export interface HostConnectRequest {
-  hostId: string;
-  routes: DialRoute[];
-  expectedIdentity: { hostId: string; fingerprint: string | null } | null;
-}
-
-/**
- * A host this client has verified (@dream/desktop-shared/host-connections.js):
- * which persistent host one of its connection ids reaches. Saved the first
- * time a route is verified; a connection without one routes by its id.
- */
-export interface SavedHostConnection {
-  version: 1;
-  /**
-   * The client's connection id: what its projects, workspace rows and
-   * requests name the host by (`local`, or an SSH host's id).
-   */
-  id: string;
-  /** The persistent host it reaches (HostDescriptor.hostId). */
-  hostId: string;
-  fingerprint: string | null;
-  label?: string;
-  /** When a route first confirmed this host. */
-  verifiedAt: string | null;
-  routes: HostRoute[];
-}
-
 export type HostConnectionState =
   | "idle"
   | "connecting"
@@ -470,33 +365,6 @@ export type HostConnectionState =
   | "reconnecting"
   | "disconnected"
   | "failed";
-
-export interface HostStatusEvent {
-  state: HostConnectionState;
-  error: string | null;
-  version: string | null;
-  /** Set when `failed` because every route was refused for this reason. */
-  refusal?: HostRefusal | null;
-  routeId?: string | null;
-  routes?: HostRouteRuntimeState[];
-}
-
-/** Public route readiness; credentials and endpoints remain with the adapter. */
-export interface HostRouteRuntimeState {
-  routeId: string;
-  state: "idle" | "connecting" | "ready" | "cooldown" | "blocked";
-  error: string | null;
-  retryAt: number | null;
-}
-
-export interface HostPromptEvent {
-  promptId: number;
-
-  target: string | null;
-  /** `confirm` for yes/no (an unknown host key), `secret` otherwise. */
-  kind: "secret" | "confirm";
-  message: string;
-}
 
 /** One client's workspace row for a project on some host. */
 export interface PersistedWorkspaceProject {
@@ -723,6 +591,7 @@ export interface DesktopApi {
   isElectron: true;
   apiSessionToken: string;
   externalOrigin?: string | null;
+  openHostManager: () => Promise<void>;
   restartWithHost: (
     choice: { kind: "local" } | { kind: "external"; origin: string },
   ) => Promise<void>;
@@ -787,68 +656,6 @@ export interface DesktopApi {
 
   pickProjectDirectory: () => Promise<string | null>;
 
-  /** The host aliases in the user's ssh config, for suggesting targets. */
-  listSshConfigHosts: () => Promise<string[]>;
-
-  /**
-   * Connects a host over its routes to dial (an SSH host's daemon is started
-   * or reused there). With an expected identity, only that host: any other
-   * is refused, then and on every reconnect.
-   */
-  connectHost: (payload: HostConnectRequest) => Promise<{
-    hostProtocolVersion: number;
-    version: string | null;
-    /** The host's persistent id; null from a host too old to say. */
-    hostId: string | null;
-    fingerprint: string | null;
-    routeId?: string;
-    routes?: HostRouteRuntimeState[];
-  }>;
-  /**
-   * Pairs with a short code created on the host, which redeems it for this
-   * desktop's session at once. `cancelHostPairing` with the same attempt id
-   * stops an attempt in flight.
-   */
-  pairHostWithCode: (payload: {
-    address: string;
-    code: string;
-    attemptId: string;
-    knownIdentities?: { hostId: string; fingerprint: string | null }[];
-    deviceName?: string;
-    expectedHostId?: string;
-    expectedFingerprint?: string | null;
-  }) => Promise<{ credentialId: string; origin: string; host: HostDescriptor }>;
-  cancelHostPairing: (attemptId: string) => Promise<boolean>;
-  forgetHostCredential: (credentialId: string) => Promise<boolean>;
-  disconnectHost: () => Promise<boolean>;
-  getHostState: () => Promise<HostConnectionState>;
-  /** Forwards an SSH host's port here; resolves with the local port. */
-  forwardHostPort: (port: number) => Promise<number>;
-  relayGetConfig?: () => Promise<RelayConfigState>;
-  relayConnect?: (payload: {
-    relayUrl: string;
-    apiKey: string;
-  }) => Promise<RelayConfigState>;
-  relayDisconnect?: () => Promise<RelayConfigState>;
-  relayListMachines?: () => Promise<{
-    relayUrl: string;
-    machines: RelayMachineInfo[];
-  }>;
-  relayEnableThisMachine?: (payload?: {
-    name?: string;
-  }) => Promise<RemoteAccessStatus>;
-  relayDisableThisMachine?: () => Promise<RemoteAccessStatus>;
-  relayRenameMachine?: (
-    machineId: string,
-    name: string,
-  ) => Promise<RelayMachineInfo>;
-  relayDeleteMachine?: (machineId: string) => Promise<boolean>;
-  onHostStatus: (listener: (event: HostStatusEvent) => void) => () => void;
-  /** ssh asks something (a password, a 2FA code, an unknown host key). */
-  onHostPrompt: (listener: (event: HostPromptEvent) => void) => () => void;
-  /** Answers a prompt; null declines it. */
-  answerHostPrompt: (promptId: number, answer: string | null) => void;
-
   /** This client's workspace; the renderer merges it with host catalogs. */
   loadState: () => Promise<PersistedWorkspace>;
   /** Saves what changed in the workspace (not catalog rows). */
@@ -881,8 +688,6 @@ export interface DesktopApi {
   openInEditor: (payload: {
     projectPath: string;
     editorId: string;
-    /** The project is on this SSH target: open it in the editor's remote mode. */
-    sshTarget?: string;
   }) => Promise<boolean>;
 
   getUpdateStatus: () => Promise<UpdateStatusEvent>;
@@ -897,6 +702,4 @@ export interface DetectedEditor {
   executable: string;
   isFileExplorer: boolean;
   isTerminal: boolean;
-  /** Can open a folder on an SSH host (VS Code's Remote-SSH, Zed's ssh://). */
-  supportsRemote?: boolean;
 }

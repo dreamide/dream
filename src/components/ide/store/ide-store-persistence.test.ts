@@ -1,15 +1,7 @@
 import { encodePersistedState } from "@dream/desktop-shared/persisted-state-codec.js";
 import type { CatalogResponse } from "@dream/protocol/types/catalog.js";
 import { describe, expect, test, vi } from "vitest";
-import {
-  applyWorkspaceChanges,
-  emptyStoredWorkspace,
-  mergeBrowserChanges,
-  type StoredWorkspace,
-  type WorkspaceBaseline,
-  type WorkspaceStorage,
-  workspaceFromStored,
-} from "@/lib/connections/workspace-storage";
+import type { WorkspaceStorage } from "@/lib/connections/workspace-storage";
 import { createProjectConfig, DEFAULT_SETTINGS } from "@/lib/ide-defaults";
 import type {
   PersistedIdeState,
@@ -44,39 +36,29 @@ const makeEncoded = (
     ...patch,
   }) as PersistedIdeState;
 
-function createMemoryWorkspaceStorage(initial?: StoredWorkspace) {
-  let stored: StoredWorkspace = initial ?? emptyStoredWorkspace();
-  const listeners = new Set<() => void>();
-  const writes: Array<{
-    changes: WorkspaceChanges;
-    previous?: WorkspaceBaseline;
-  }> = [];
+function createMemoryWorkspaceStorage() {
+  const stored = {
+    config: {} as Record<string, unknown>,
+    rows: [] as NonNullable<WorkspaceChanges["upsertRows"]>,
+  };
+  const writes: WorkspaceChanges[] = [];
   let nextResult: (() => Promise<boolean> | boolean) | null = null;
 
   const storage: WorkspaceStorage = {
     async load() {
-      return workspaceFromStored(stored);
+      return { workspaceProjects: [] };
     },
-    async saveChanges(changes, previous) {
-      writes.push({ changes, previous });
+    async saveChanges(changes) {
+      writes.push(changes);
       if (nextResult) {
         const run = nextResult;
         nextResult = null;
         const ok = await run();
         if (!ok) return false;
       }
-      stored = applyWorkspaceChanges(
-        stored,
-        mergeBrowserChanges(stored, changes, previous),
-      );
+      Object.assign(stored.config, changes.config);
+      if (changes.upsertRows) stored.rows = changes.upsertRows;
       return true;
-    },
-    subscribe(notify) {
-      listeners.add(notify);
-      return () => listeners.delete(notify);
-    },
-    async clear() {
-      stored = emptyStoredWorkspace();
     },
   };
 
@@ -85,10 +67,6 @@ function createMemoryWorkspaceStorage(initial?: StoredWorkspace) {
     writes,
     failNext(result: () => Promise<boolean> | boolean) {
       nextResult = result;
-    },
-    writeFromPeer(changes: WorkspaceChanges) {
-      stored = applyWorkspaceChanges(stored, changes);
-      for (const listener of listeners) listener();
     },
     getStored: () => stored,
   };
@@ -172,7 +150,6 @@ describe("createWorkspacePersistence", () => {
         workspace: mem.storage,
       }),
       loadCatalog: async () => catalog,
-      onPageShow: () => () => {},
       retryBaseMs: 50,
       timers: fakeTimers.timers,
     });

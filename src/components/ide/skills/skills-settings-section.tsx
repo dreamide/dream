@@ -12,12 +12,12 @@ import { getDesktopApi } from "@/lib/electron";
 import { cn } from "@/lib/utils";
 import type { AiProvider, ProviderSkill } from "@/types/ide";
 import { useProviderSkills } from "../chat/use-provider-skills";
+import { useOpenLocalPath } from "../connection/use-open-local-path";
 import { PROVIDER_PRESENTATION, ProviderIcon } from "../provider-presentation";
 import {
   SettingsEmptyState,
   SettingsSectionHeader,
 } from "../settings/settings-shared";
-import { useOpenLocalPath } from "../ssh/use-open-local-path";
 import { ClaudeSkillLinksPanel } from "./claude-skill-links-panel";
 import { CreateSkillDialog } from "./create-skill-dialog";
 import {

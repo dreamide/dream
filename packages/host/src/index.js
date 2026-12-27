@@ -31,11 +31,7 @@ export {
 export { setBrowserBridge } from "./api/browser-bridge.js";
 export { registerBrowserToolCallRoutes } from "./api/browser-tool-call-routes.js";
 export { createTurnRegistry } from "./api/chat/turn-registry.js";
-export {
-  isProxiedHostSocketPath,
-  registerEndpointProxyRoutes,
-  registerHostProxyRoutes,
-} from "./api/host-proxy-routes.js";
+export { registerEndpointProxyRoutes } from "./api/host-proxy-routes.js";
 export { HOST_SOCKET_PATH } from "./api/host-socket-routes.js";
 export { registerRoute } from "./api/shared/register-route.js";
 export { API_SESSION_TOKEN_HEADER } from "./api/shared/session-token.js";

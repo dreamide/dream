@@ -232,7 +232,7 @@ Validation. `pnpm typecheck` and 943 tests across 126 suites passed. A focused 5
 
 ## SH-05: Retire desktop machine management and simplify Host Manager
 
-Status: proposed
+Status: implemented
 
 Problem and trigger. Provisioning, route selection and tunnels remain in
 Electron after the renderer stops requesting them.
@@ -260,8 +260,13 @@ Completion criteria
 - The packaged desktop has no browser IDE entry point, relay chooser or
   SSH resources. Development rendering and inspection still work.
 
-Validation pending. Run launch, edge, lifecycle, preload, manager and
-browser tool tests. Inspect a packaged desktop.
+Validation. Typecheck and Vite build passed. 1,055 desktop, IDE, shared,
+Host Manager, browser tool and route tests passed. The isolated Electron
+renderer checks passed in both themes. Rechecked 29 IPC, package boundary
+and native TLS tests after adding Local access to Manager in Advanced and
+moving the cross-package continuity test to tests/integration. Installer
+generation and shell syntax passed. Packaged inspection follows in SH-07.
+Protocol lock replacement is coupled to the remaining SH-06 removals.
 
 ## SH-06: Retire Dream Relay and the browser IDE from the Host
 
@@ -338,7 +343,7 @@ actual platform coverage and outstanding checks before release.
 
 ## Recovery
 
-Task: docs/architecture/tasks/single-host.md#SH-05
+Task: docs/architecture/tasks/single-host.md#SH-06
 
-Status: SH-01 through SH-04 implemented. Next SH-05.
+Status: SH-01 through SH-05 implemented. Next SH-06.
 Keep the cutover together. No release until the full validation pass.

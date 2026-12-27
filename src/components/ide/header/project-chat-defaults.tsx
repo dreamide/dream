@@ -7,9 +7,9 @@ import { getDesktopApi } from "@/lib/electron";
 import { getDefaultModelSelection } from "@/lib/ide-defaults";
 import type { ProjectConfig } from "@/types/ide";
 import { PermissionSelector } from "../chat/permission-selector";
+import { HostAwayNotice, useHostAway } from "../connection/host-away-notice";
 import { useIdeStore } from "../ide-store";
 import { ModelSelectionControl } from "../settings/model-selection-control";
-import { HostAwayNotice, useHostAway } from "../ssh/host-away-notice";
 import { hostModelGroups } from "../store/host-preferences";
 
 export type ProjectChatChanges = Partial<

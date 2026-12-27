@@ -1,3 +1,4 @@
+import { getDesktopApi } from "@/lib/electron";
 import type { ModelOption } from "@/lib/models";
 import { ALL_PROVIDERS, type ProviderModelState } from "../ide-types";
 import type { IdeState } from "./ide-store-types";
@@ -5,7 +6,7 @@ import { DEFAULT_PROVIDER_MODELS } from "./provider-model-state";
 
 type ProviderModels = IdeState["providerModels"];
 
-const STORAGE_KEY = "dream-provider-models-v1";
+const STORAGE_KEY = "dream-provider-models-local-v2";
 
 const isStringArray = (value: unknown): value is string[] =>
   Array.isArray(value) && value.every((entry) => typeof entry === "string");
@@ -74,7 +75,10 @@ const readProviderState = (
  */
 export const readCachedProviderModels = (): ProviderModels => {
   try {
-    if (typeof localStorage === "undefined") {
+    if (
+      getDesktopApi()?.externalOrigin ||
+      typeof localStorage === "undefined"
+    ) {
       return DEFAULT_PROVIDER_MODELS;
     }
 
@@ -104,7 +108,10 @@ export const writeCachedProviderModels = (
   providerModels: ProviderModels,
 ): void => {
   try {
-    if (typeof localStorage === "undefined") {
+    if (
+      getDesktopApi()?.externalOrigin ||
+      typeof localStorage === "undefined"
+    ) {
       return;
     }
 

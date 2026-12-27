@@ -73,11 +73,11 @@ import {
 } from "./chat/transcript-window";
 import { isChatRunning } from "./chat-activity";
 import { chatTurnOutcomes, useChatTurnOutcomes } from "./chat-turn-outcome";
+import { HostAwayNotice, useHostAway } from "./connection/host-away-notice";
 import { chatQueues, useIdeStore } from "./ide-store";
 import { isStandaloneChatProject } from "./project-kind";
 import { ProjectBranchFooter } from "./project-status-bar";
 import { RunSavedPromptSubmenu } from "./saved-prompts/run-saved-prompt-submenu";
-import { HostAwayNotice, useHostAway } from "./ssh/host-away-notice";
 import { ChatFileProject } from "./use-open-project-file";
 import { WORKSPACE_VIEWPORT_BACKGROUND } from "./workspace";
 

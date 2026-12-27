@@ -31,7 +31,6 @@ const services = {
   hostSocket: { socket: {}, tickets: {} },
   onShutdownRequest: () => {},
   remoteAccess: {},
-  resolveRemoteHost: () => null,
   scheduler: {},
   terminals: { detectShells: () => [], sessions: {} },
 };

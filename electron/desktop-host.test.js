@@ -54,7 +54,6 @@ const attach = ({ appVersion = version, replaceDesktopHost = false } = {}) =>
     env,
     log: () => {},
     replaceDesktopHost,
-    resolveRemoteHost: () => null,
     stateDatabasePath,
     version: appVersion,
   });
@@ -504,7 +503,6 @@ test("a custom database in the same data directory gets its own host identity", 
     env: { ...env, DREAM_DB_PATH: devDatabasePath },
     log: () => {},
     replaceDesktopHost: false,
-    resolveRemoteHost: () => null,
     stateDatabasePath: devDatabasePath,
     version,
   });
@@ -533,7 +531,6 @@ test("independent manual-start stays offline until an external daemon starts, th
     env,
     independent: true,
     log: () => {},
-    resolveRemoteHost: () => null,
     stateDatabasePath,
     version,
   });

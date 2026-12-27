@@ -939,13 +939,6 @@ const FULL_SETTINGS = {
   openCodeSelectedModels: ["opencode/gpt-5"],
   showReasoningSummaries: false,
   shellPath: "/bin/zsh",
-  sshHosts: [
-    {
-      id: "devbox",
-      label: "Devbox",
-      target: "me@devbox",
-    },
-  ],
 };
 
 const FULL_PROJECT_UI = {

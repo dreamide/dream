@@ -15,8 +15,6 @@
     "db:generate": "drizzle-kit generate",
     "host:manager": "electron electron/entry.js --host-manager",
     "host": "node packages/host/src/host/dream-host.js",
-    "host:install-dev": "node scripts/install-dev-host.mjs",
-    "ssh-host-check": "node scripts/ssh-host-check.mjs",
     "postinstall": "node scripts/fix-node-pty-permissions.mjs && node scripts/prepare-electron-dev-app.mjs",
     "start": "node scripts/prepare-electron-dev-app.mjs && cross-env NODE_ENV=production electron electron/main.js",
     "package": "pnpm package:dir",
@@ -163,9 +161,6 @@
       }
     ],
     "afterPack": "scripts/prune-packaged-app.cjs",
-    "asarUnpack": [
-      "electron/ssh/askpass.js"
-    ],
     "files": [
       "electron/**/*",
       "dist/**/*",

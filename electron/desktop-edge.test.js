@@ -16,7 +16,6 @@ describe("the desktop edge", () => {
       apiToken: "token",
       onEndpointError: () => {},
       resolveEndpoint: async () => null,
-      resolveRemoteHost: () => null,
       shutdownMessage: "",
     });
     const listed = new Set([...rows.map(keyOf), keyOf(EDGE_FORWARD_ROUTE)]);
@@ -29,4 +28,29 @@ describe("the desktop edge", () => {
     );
     expect(catchAll.length).toBeGreaterThanOrEqual(2);
   });
+});
+
+test.each([
+  true,
+  false,
+])("blocks retired dispatch before resolving a Host (external %s)", async (external) => {
+  const app = new Hono();
+  let resolved = false;
+  registerEdgeRoutes(app, {
+    external,
+    apiToken: "token",
+    resolveEndpoint: async () => {
+      resolved = true;
+      return null;
+    },
+  });
+  for (const route of ["projects", "host-socket"])
+    expect(
+      (
+        await app.request(`/api/hosts/box/${route}`, {
+          headers: { "x-dream-api-token": "token" },
+        })
+      ).status,
+    ).toBe(404);
+  expect(resolved).toBe(false);
 });

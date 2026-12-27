@@ -81,14 +81,6 @@ export const HOST_ROUTES = Object.freeze(
       remote: "local",
     },
 
-    // The desktop's forwarding to its SSH hosts (host-proxy-routes.js)
-    hostProxy: { method: "ALL", path: "/api/hosts/:hostId/*", remote: "local" },
-    hostProxySocket: {
-      method: "GET",
-      path: "/api/hosts/:hostId/host-socket",
-      remote: "local",
-    },
-
     // Host catalog (projects, chats, transcripts)
     catalog: { method: "POST", path: "/api/catalog", remote: "view" },
     catalogSearch: {

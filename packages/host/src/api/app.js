@@ -35,10 +35,6 @@ import { registerCodePullRequestRoutes } from "./code-pull-request-routes.js";
 import { registerCommandsRoutes } from "./commands-routes.js";
 import { registerHostDirectoryRoutes } from "./host-directory-routes.js";
 import { registerHostInfoRoute } from "./host-info-routes.js";
-import {
-  isProxiedHostSocketPath,
-  registerHostProxyRoutes,
-} from "./host-proxy-routes.js";
 import { registerHostSettingsRoutes } from "./host-settings-routes.js";
 import {
   HOST_SOCKET_PATH,
@@ -96,7 +92,6 @@ export function registerHostRoutes(
     catalog,
     hostSettings,
     hub,
-    resolveRemoteHost,
     turns,
     getHostDescriptor,
     signHostProof,
@@ -123,13 +118,6 @@ export function registerHostRoutes(
       registerRoute(app, HOST_ROUTES.orchestrationMcp, (c) =>
         delegation.handle(c.req.raw),
       );
-    // Projects on other hosts, through this one (see host-proxy-routes.js).
-    if (resolveRemoteHost) {
-      registerHostProxyRoutes(app, {
-        resolveHost: resolveRemoteHost,
-        upgradeWebSocket,
-      });
-    }
     registerBrowserMcpRoutes(app);
     registerBrowserToolCallRoutes(app);
   }
@@ -229,8 +217,7 @@ function createApiApp(deps) {
     // host-socket-routes.js): a browser WebSocket cannot send this header.
     if (
       c.req.path === HOST_SOCKET_PATH ||
-      (delegation && c.req.path === ORCHESTRATION_MCP_PATH) ||
-      isProxiedHostSocketPath(c.req.path)
+      (delegation && c.req.path === ORCHESTRATION_MCP_PATH)
     ) {
       await next();
       return;
@@ -310,8 +297,6 @@ export function createRelayApiApp(deps) {
  * Starts the host's API server on loopback. Resolves with the port it
  * listens on and `close`, which drops socket clients and stops listening.
  *
- * `catalog` serves the catalog routes (host/catalog.js). `resolveRemoteHost`
- * enables `/api/hosts/:hostId/*`, forwarded to that host's endpoint.
  * `getHostInfo` answers `GET /api/host-info`; `getHostDescriptor` (the
  * host's identity and protocol) is listed with the catalog. `hostSocket` is
  * `{ socket, tickets }` for the host socket (host-socket-routes.js).

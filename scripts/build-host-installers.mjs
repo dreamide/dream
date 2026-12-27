@@ -10,10 +10,7 @@
 //
 //   node scripts/build-host-installers.mjs [--out dir] [--version x.y.z]
 //
-// Both scripts install into ~/.dream/host/versions/<version>/, as an SSH
-// install and the npm launcher do, verify the archive against the release's
-// SHA256SUMS, and put a `dream-host` command on PATH. The shell script runs
-// the same install script Dream runs over SSH (electron/ssh/host-install.js).
+// Install the verified versioned runtime in the same directory as the npm launcher.
 import {
   copyFileSync,
   mkdirSync,
@@ -24,10 +21,7 @@ import {
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import {
-  buildInstallScript,
-  RUNTIME_RELEASES_URL,
-} from "../electron/ssh/host-install.js";
+import { buildInstallScript, RUNTIME_RELEASES_URL } from "./host-install.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const { values } = parseArgs({
@@ -99,7 +93,7 @@ runs it directly. To keep it running, run it under your service manager.
 `,
 );
 
-// 2. The shell installer: Dream's own SSH install script, then a command on
+// 2. The shell installer: the verified runtime installer, then a command on
 // PATH. Its version can be chosen with an argument or DREAM_HOST_VERSION.
 const PLACEHOLDER = "0.0.0-dream-installer";
 const body = buildInstallScript({ version: PLACEHOLDER })
@@ -109,7 +103,7 @@ const body = buildInstallScript({ version: PLACEHOLDER })
     `base_url="\${DREAM_HOST_RELEASES_URL:-${RUNTIME_RELEASES_URL}/v$version}"`,
   );
 if (body.includes(PLACEHOLDER)) {
-  throw new Error("The SSH install script changed shape; update this build.");
+  throw new Error("The install script changed shape; update this build.");
 }
 writeFileSync(
   path.join(out, "install-host.sh"),

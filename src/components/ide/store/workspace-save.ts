@@ -17,7 +17,6 @@ import {
   stateToConfig,
   workspaceRowsOf,
 } from "@dream/desktop-shared/persisted-state-codec.js";
-import type { WorkspaceBaseline } from "@/lib/connections/workspace-storage";
 import type {
   PersistedIdeState,
   PersistedWorkspace,
@@ -33,7 +32,6 @@ export interface WorkspaceRecord {
   /** JSON of the saved prompts; null when unknown. */
   savedPrompts: string | null;
   /** Structured saved prompts for storage-neutral baselines. */
-  savedPromptItems: SavedPrompt[];
   /** `hostId\0projectId` -> the row and its JSON. */
   rows: Map<string, { json: string; row: PersistedWorkspaceProject }>;
 }
@@ -74,7 +72,6 @@ export const recordLoadedWorkspace = (
       stateToConfig(loaded as unknown as PersistedIdeState),
     ),
     savedPrompts: prompts ? JSON.stringify(prompts) : null,
-    savedPromptItems: prompts ?? [],
     rows: recordRows(loaded.workspaceProjects ?? []),
   };
 };
@@ -88,10 +85,9 @@ export const recordWorkspace = (
   encoded: PersistedIdeState,
   { rows }: { rows: boolean },
 ): Partial<WorkspaceRecord> &
-  Pick<WorkspaceRecord, "config" | "savedPrompts" | "savedPromptItems"> => ({
+  Pick<WorkspaceRecord, "config" | "savedPrompts"> => ({
   config: recordConfig(stateToConfig(encoded)),
   savedPrompts: JSON.stringify(encoded.savedPrompts),
-  savedPromptItems: encoded.savedPrompts,
   ...(rows
     ? {
         rows: recordRows(
@@ -132,7 +128,6 @@ export const takeWorkspaceChanges = (
     const parsed = JSON.parse(next.savedPrompts) as SavedPrompt[];
     changes.savedPrompts = parsed;
     previous.savedPrompts = next.savedPrompts;
-    previous.savedPromptItems = parsed;
   }
 
   if (next.rows) {
@@ -181,14 +176,5 @@ export const copyWorkspaceRecord = (
 ): WorkspaceRecord => ({
   config: new Map(record.config),
   savedPrompts: record.savedPrompts,
-  savedPromptItems: record.savedPromptItems,
   rows: new Map(record.rows),
-});
-
-/** Storage-neutral view of `record` for crossing the `WorkspaceStorage` seam. */
-export const workspaceBaselineOf = (
-  record: WorkspaceRecord,
-): WorkspaceBaseline => ({
-  rows: Array.from(record.rows.values(), (entry) => entry.row),
-  savedPrompts: record.savedPromptItems,
 });

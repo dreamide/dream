@@ -633,6 +633,7 @@ test("each refusal is a value, says why on the banner, and sends nothing", async
         useIdeStore.setState((state) => ({
           providerModels: {
             ...state.providerModels,
+            fetchedAt: new Date().toISOString(),
             anthropic: { ...state.providerModels.anthropic, installed: false },
           },
         })),

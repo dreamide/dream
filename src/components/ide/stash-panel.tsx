@@ -31,12 +31,12 @@ import type { ComposerDraft } from "./chat/composer-draft";
 import { serializeForProvider } from "./chat/provider-skills";
 import type { ChatTodoSummary } from "./chat/todo-list";
 import { chatAcceptsMessage } from "./chat-activity";
+import { useHostAway } from "./connection/host-away-notice";
 import { getFirstActiveDiffChatId } from "./diff-feedback";
 import { AppShellPlaceholder } from "./ide-helpers";
 import { useIdeStore } from "./ide-store";
 import { RightPanelExpandButton } from "./right-panel-expand-button";
 import { RightPanelHeaderIconButton } from "./right-panel-header-icon-button";
-import { useHostAway } from "./ssh/host-away-notice";
 
 const EMPTY_TODO_SUMMARY: ChatTodoSummary = {
   completedCount: 0,

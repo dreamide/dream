@@ -7,7 +7,7 @@ let detectedEditorsPromise: Promise<DetectedEditor[]> | null = null;
 /** Installed editors don't change while the app runs; ask main once. */
 const detectEditorsOnce = () => {
   const api = getDesktopApi();
-  if (!api) {
+  if (!api || api.externalOrigin) {
     return null;
   }
 

@@ -26,12 +26,11 @@
  * send through.
  */
 import type { FileUIPart } from "ai";
-import { getDesktopApi } from "@/lib/electron";
 import { projectScope } from "@/lib/project-resource-cache";
 import { chatTurnOutcomes } from "../chat-turn-outcome";
+import { isHostAway } from "../connection/host-away";
 import { useIdeStore } from "../ide-store";
 import { PROVIDER_PRESENTATION } from "../provider-presentation";
-import { isHostAway } from "../ssh/host-away";
 import { setChatSubmitter } from "../store/chat-submitter";
 import { chatDrafts } from "./chat-drafts";
 import {
@@ -131,7 +130,7 @@ const refusalOf = (
   const provider = state.providerModels[selectedProvider];
   if (
     !provider.installed &&
-    (!getDesktopApi()?.externalOrigin || provider.error)
+    (provider.error || (state.providerModels.fetchedAt && !provider.loading))
   )
     return refused(
       "provider-unavailable",

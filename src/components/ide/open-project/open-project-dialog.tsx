@@ -13,7 +13,7 @@ import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
 import { apiClient, getApiErrorMessage } from "@/lib/api-client";
 import { getClientPlatform } from "@/lib/connections/platform";
-import { useConnectionState } from "@/lib/connections/use-connection-state";
+import { HostAwayNotice, useHostAway } from "../connection/host-away-notice";
 import { hostReach, useIdeStore } from "../ide-store";
 import { HOME_FOLDER_INPUT } from "./folder-path";
 import { FolderPathField } from "./folder-path-field";
@@ -34,7 +34,7 @@ const OpenProjectForm = ({ onClose }: { onClose: () => void }) => {
   const desktop = platform.desktop;
   const openProject = useIdeStore((state) => state.openProject);
   const setSettingsOpen = useIdeStore((state) => state.setSettingsOpen);
-  const homeState = useConnectionState();
+  const away = useHostAway({});
 
   const [path, setPath] = useState(HOME_FOLDER_INPUT);
   const [opening, setOpening] = useState(false);
@@ -117,11 +117,7 @@ const OpenProjectForm = ({ onClose }: { onClose: () => void }) => {
                   </Button>
                 ) : null
               }
-              unavailable={
-                homeState.status === "ready" ? undefined : (
-                  <Spinner className="size-4" />
-                )
-              }
+              unavailable={away ? <HostAwayNotice away={away} /> : undefined}
               value={path}
             />
             {error ? (
@@ -133,7 +129,10 @@ const OpenProjectForm = ({ onClose }: { onClose: () => void }) => {
               <Button onClick={close} type="button" variant="ghost">
                 {sshT("cancel")}
               </Button>
-              <Button disabled={opening || !path.trim()} type="submit">
+              <Button
+                disabled={Boolean(away) || opening || !path.trim()}
+                type="submit"
+              >
                 {opening ? <Spinner className="size-3.5" /> : null}
                 {sshT("open")}
               </Button>

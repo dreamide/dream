@@ -20,7 +20,6 @@ import { ChatFileProject } from "@/components/ide/use-open-project-file";
 import { CodeWorkspace } from "@/components/ide/workspaces/code-workspace";
 import { Dialog } from "@/components/ui/dialog";
 import { connectionSupervisor } from "@/lib/connections/runtime";
-import { LOCAL_HOST_ID } from "@/lib/host-routing";
 import { createProjectConfig } from "@/lib/ide-defaults";
 import { terminalClient } from "@/lib/terminal-client";
 import "@/app/globals.css";
@@ -212,25 +211,21 @@ async function checkChatFiles(theme) {
   } = useIdeStore.getState();
   const projectPath = `/fixture/${theme}/shared`;
   const home = createProjectConfig(projectPath, settings);
-  const remote = {
-    ...createProjectConfig(projectPath, settings),
-    hostId: "devbox",
-  };
+  const remote = createProjectConfig(`${projectPath}/other`, settings);
   const origin = theme === "light" ? home : remote;
   const other = origin === home ? remote : home;
-  const hostId = origin.hostId ?? LOCAL_HOST_ID;
-  const fileProject = { projectId: origin.id, hostId, projectPath };
+  const fileProject = { projectId: origin.id, projectPath: origin.path };
   const status = Promise.withResolvers();
-  const hosts = [];
+  let calls = 0;
   const opened = [];
-  apiClient.gitStatus = (_query, options) => {
-    hosts.push(options.hostId);
+  apiClient.gitStatus = () => {
+    calls++;
     return status.promise;
   };
-  apiClient.gitDiff = async (query, options) => {
-    hosts.push(options.hostId);
+  apiClient.gitDiff = async (query) => {
+    calls++;
     check(query.previousPath === "old.ts", "Lost rename metadata");
-    return { filePath: query.filePath, diff: `patch-from-${options.hostId}` };
+    return { filePath: query.filePath, diff: "fixture patch" };
   };
   try {
     useIdeStore.setState({
@@ -262,29 +257,23 @@ async function checkChatFiles(theme) {
         </MarkdownFileLink>
       </ChatFileProject.Provider>,
     );
-    await waitFor(() => hosts.length === 1, "Missing status read");
+    await waitFor(() => calls === 1, "Missing status read");
     flushSync(() => useIdeStore.setState({ activeProjectId: other.id }));
     status.resolve({
       changes: [{ path: "foo.ts", previousPath: "old.ts", status: "renamed" }],
     });
     await waitFor(
-      () => document.body.innerText.includes(`patch-from-${hostId}`),
+      () => document.body.innerText.includes("fixture patch"),
       "Wrong Chat diff",
     );
-    check(
-      hosts.length === 2 && hosts.every((id) => id === hostId),
-      "Chat reads changed Host",
-    );
+    check(calls === 2, "Unexpected Git requests");
     for (const name of ["foo.ts", "read.ts"]) {
       document
         .querySelector(`button[aria-label="Open ${name} in Files"]`)
         ?.click();
     }
     document.querySelector('a[href="/outside.txt"]')?.click();
-    check(
-      external.join() === (origin === home ? "/outside.txt" : ""),
-      "External path followed focus",
-    );
+    check(external.join() === "/outside.txt", "External path followed focus");
     document.querySelector('a[href="link.ts"]')?.click();
     check(
       opened.map(([, path]) => path).join() === "foo.ts,read.ts,link.ts" &&
@@ -353,7 +342,7 @@ async function checkRemountedComposer(theme) {
     form.requestSubmit();
     form.requestSubmit();
     await new Promise((resolve) => setTimeout(resolve, 0));
-    invalidateProviderCatalogs(LOCAL_HOST_ID, "anthropic");
+    invalidateProviderCatalogs("anthropic");
     await waitFor(() => reads.length === 2, "No replacement catalog");
     reads[0].resolve({ skills: [], errors: [] });
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -382,12 +371,12 @@ async function checkRemountedComposer(theme) {
   } finally {
     render(null);
     apiClient.skills = originalSkills;
-    invalidateProviderCatalogs(LOCAL_HOST_ID, "anthropic");
+    invalidateProviderCatalogs("anthropic");
     useIdeStore.setState(original, true);
   }
 }
 
-async function checkSkills(theme) {
+async function checkSkills(_theme) {
   const makeSkill = (name, scope) => ({
     name,
     scope,
@@ -415,7 +404,7 @@ async function checkSkills(theme) {
     requested = true;
     return first.promise;
   };
-  render(<SkillsSettingsSection hostId={`skills-${theme}`} />);
+  render(<SkillsSettingsSection />);
   await waitFor(() => requested, "First skill not requested");
   check(
     document.querySelector("li button[aria-current=true]")?.title === "/First",
@@ -680,7 +669,8 @@ async function checkInspector() {
 }
 
 async function checkShellSetting() {
-  const { settings, settingsSection, setSettings } = useIdeStore.getState();
+  const { homeCatalog, settings, settingsSection, setSettings } =
+    useIdeStore.getState();
   const { detectShells } = terminalClient;
   const custom = '"/opt/My Tools/bash" --noprofile';
   const detected = { id: "bash", label: "bash", shellPath: "/bin/bash" };
@@ -695,6 +685,7 @@ async function checkShellSetting() {
       );
     useIdeStore.setState({
       settingsSection: "appearance",
+      homeCatalog: { loaded: true, error: null },
       settings: { ...settings, shellPath: custom },
       setSettings: (update) =>
         useIdeStore.setState((state) => ({
@@ -767,13 +758,18 @@ async function checkShellSetting() {
   } finally {
     render(null);
     terminalClient.detectShells = detectShells;
-    useIdeStore.setState({ settings, settingsSection, setSettings });
+    useIdeStore.setState({
+      homeCatalog,
+      settings,
+      settingsSection,
+      setSettings,
+    });
   }
 }
 
 async function checkProjectFolder() {
   const state = useIdeStore.getState();
-  const home = connectionSupervisor.get(LOCAL_HOST_ID);
+  const home = connectionSupervisor.get();
   const project = createProjectConfig("/old", state.settings);
   const other = createProjectConfig("/taken", state.settings);
   const { projectIcon, hostDirectories, catalogChanges } = apiClient;
@@ -783,12 +779,11 @@ async function checkProjectFolder() {
       projectIds: projects.map((p) => p.id),
       conflicts: [],
     });
-    connectionSupervisor.set(LOCAL_HOST_ID, "ready");
+    connectionSupervisor.set("ready");
     useIdeStore.setState({
       appReady: true,
       homeCatalog: { loaded: true, error: null },
       refreshProviderModels: async () => {},
-      activeHostId: LOCAL_HOST_ID,
       activeProjectId: project.id,
       projects: [project],
       closedProjects: [other],
@@ -855,20 +850,18 @@ async function checkProjectFolder() {
   } finally {
     render(null);
     Object.assign(apiClient, { projectIcon, hostDirectories, catalogChanges });
-    hostCatalogBaselines
-      .sync(LOCAL_HOST_ID)
-      .forget({ projectIds: [project.id] });
+    hostCatalogBaselines.sync().forget({ projectIds: [project.id] });
     useIdeStore.setState(state);
-    connectionSupervisor.set(LOCAL_HOST_ID, home.status, home.error);
+    connectionSupervisor.set(home.status, home.error);
   }
 }
 
 function checkProvidersSetting() {
   const { homeCatalog, refreshProviderModels, settingsSection } =
     useIdeStore.getState();
-  const home = connectionSupervisor.get(LOCAL_HOST_ID);
+  const home = connectionSupervisor.get();
   try {
-    connectionSupervisor.set(LOCAL_HOST_ID, "ready");
+    connectionSupervisor.set("ready");
     useIdeStore.setState({
       homeCatalog: { ...homeCatalog, loaded: true },
       refreshProviderModels: async () => {},
@@ -892,7 +885,7 @@ function checkProvidersSetting() {
       refreshProviderModels,
       settingsSection,
     });
-    connectionSupervisor.set(LOCAL_HOST_ID, home.status, home.error);
+    connectionSupervisor.set(home.status, home.error);
   }
 }
 

@@ -74,6 +74,15 @@ export function HostSettings() {
           {error}
         </p>
       )}
+      {!desktop.externalOrigin && !external && (
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => void desktop.openHostManager()}
+        >
+          Dream Host Manager…
+        </Button>
+      )}
       <Button type="submit" disabled={busy || !changed}>
         {t("restartHostChoice")}
       </Button>

@@ -50,7 +50,6 @@ export {
   DEFAULT_PROJECT_UI,
   DEFAULT_SETTINGS,
   normalizeAppView,
-  normalizeSshHosts,
   PLAIN_PERSISTED_FIELD_NAMES,
   PLAIN_PERSISTED_FIELDS,
   plainPersistedFieldsOf,

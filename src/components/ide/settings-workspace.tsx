@@ -42,11 +42,13 @@ import {
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { APP_LOCALES, type AppLocale, LOCALE_LABELS } from "@/i18n/config";
 import { getClientPlatform } from "@/lib/connections/platform";
+import { getDesktopApi } from "@/lib/electron";
 import { ACCENT_COLORS, BASE_COLORS, useUiStore } from "@/lib/ui-store";
 import { cn } from "@/lib/utils";
 import type { AccentColor, BaseColor } from "@/types/ide";
 import packageJson from "../../../package.json";
 import { ConfirmationDialog } from "./confirmation-dialog";
+import { HostAwayNotice, useHostAway } from "./connection/host-away-notice";
 import { HeaderUpdateButton } from "./header/update-button";
 import { useIdeStore } from "./ide-store";
 import { playNotificationSound } from "./notification-sound";
@@ -60,14 +62,12 @@ import {
   SettingsSwitchRow,
 } from "./settings";
 import { HostSettings } from "./settings/host-settings";
-
 import { KeyboardShortcutsSection } from "./settings/keyboard-shortcuts-section";
 import { McpServersSection } from "./settings/mcp-servers-section";
 import { ProviderPreferences } from "./settings/provider-preferences";
 import { SettingsVersionButton } from "./settings/settings-version-button";
 import { TerminalShellSelect } from "./settings/terminal-shell-select";
 import { SkillsSettingsSection } from "./skills/skills-settings-section";
-import { HostAwayNotice, useHostAway } from "./ssh/host-away-notice";
 
 import { standaloneProjectsEmptiedBy } from "./store/workspace-document";
 
@@ -120,7 +120,7 @@ export const SettingsWorkspace = () => {
   const commonT = useTranslations("common");
   const localeT = useTranslations("locale");
   const settingsT = useTranslations("settings");
-  const _remoteT = useTranslations("remote");
+
   // A browser client: SSH hosts are the desktop's; signing out is its own.
   const platform = getClientPlatform();
   const promptsT = useTranslations("savedPrompts");
@@ -494,17 +494,19 @@ export const SettingsWorkspace = () => {
                         }))
                       }
                     />
-                    <SettingsSwitchRow
-                      checked={settings.followAgentBrowser}
-                      description={settingsT("followAgentBrowserDescription")}
-                      label={settingsT("followAgentBrowser")}
-                      onCheckedChange={(checked) =>
-                        setSettings((previous) => ({
-                          ...previous,
-                          followAgentBrowser: checked,
-                        }))
-                      }
-                    />
+                    {!getDesktopApi()?.externalOrigin && (
+                      <SettingsSwitchRow
+                        checked={settings.followAgentBrowser}
+                        description={settingsT("followAgentBrowserDescription")}
+                        label={settingsT("followAgentBrowser")}
+                        onCheckedChange={(checked) =>
+                          setSettings((previous) => ({
+                            ...previous,
+                            followAgentBrowser: checked,
+                          }))
+                        }
+                      />
+                    )}
                   </SettingsGroup>
                 </div>
               ) : null}

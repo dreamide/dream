@@ -955,11 +955,14 @@ const submitTurn = async (
   if (!config || !project) throw new Error(chatT("notInActiveProject"));
   if (config.branchedFrom) await state.ensureBranchSaved(chatId);
 
-  if (getDesktopApi()?.externalOrigin) {
-    const { selectedProvider } = resolveChatModelSelection(
-      config,
-      chatOptionsForHost(state),
-    );
+  const { selectedProvider } = resolveChatModelSelection(
+    config,
+    chatOptionsForHost(state),
+  );
+  if (
+    !state.providerModels[selectedProvider].installed ||
+    getDesktopApi()?.externalOrigin
+  ) {
     await state.refreshProviderModels({ provider: selectedProvider });
   }
   const current = useIdeStore.getState();
@@ -973,7 +976,7 @@ const submitTurn = async (
     availableModelSpeedTiers,
   } = resolveChatModelSelection(config, chatOptionsForHost(current));
   if (!activeModel) throw new Error(chatT("enableModelFirst"));
-  if (getDesktopApi()?.externalOrigin && !activeOption?.installed) {
+  if (!activeOption?.installed) {
     throw new Error(
       chatT("providerCliUnavailable", {
         provider: PROVIDER_PRESENTATION[activeProvider].label,

@@ -126,7 +126,6 @@ test("the attachment is a home host whose processes are none in this one", async
     ensure: unused("ensure"),
     find: unused("find"),
     log: () => {},
-    resolveRemoteHost: () => null,
     stateDatabasePath: path.join(dataDirectory, "dream.db"),
     stopDaemon: unused("stopDaemon"),
     version: "1.2.3",

@@ -88,7 +88,6 @@ import { createHostStateBus } from "./state-bus.js";
  *   trackActivity?: boolean,
  *   version?: string | null,
  *   getStateWriter?: () => object,
- *   resolveRemoteHost?: (hostId: string) => { baseUrl: string, token: string } | null,
  *   clientDirectory?: string | null,
  *   kind?: string,
  *   onShutdownRequest?: (reason: string) => void,
@@ -108,8 +107,6 @@ import { createHostStateBus } from "./state-bus.js";
  *   main's save queue while they share a database (one writer per file);
  *   without it the host starts its own. Catalog reads go through the host's
  *   own read pool, which opens the file once the writer is `ready`.
- *   `resolveRemoteHost`: other hosts this one forwards requests to (the
- *   local host, for SSH-host projects); none on a daemon.
  *   `clientDirectory`: the browser client paired devices load (the
  *   renderer build); its remote listener serves it.
  *   `kind`: what runs this host (`desktop`, `daemon`), named in its state
@@ -129,7 +126,6 @@ export function createHost({
   trackActivity = false,
   version = null,
   getStateWriter,
-  resolveRemoteHost,
   clientDirectory = null,
   kind = "host",
   onShutdownRequest,
@@ -431,7 +427,6 @@ export function createHost({
         apiToken,
         publicOrigins: () => remoteServer?.origins ?? [],
         port,
-        resolveRemoteHost,
       });
       return server.port;
     },

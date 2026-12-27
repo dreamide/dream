@@ -9,9 +9,9 @@ import {
   mergeWorkspaceAndCatalog,
 } from "@dream/desktop-shared/persisted-state-codec.js";
 import { expect, test, vi } from "vitest";
-import { openExternal } from "../external-host.js";
-import { createDeviceCredentials } from "./device-credentials.js";
-import { createHttpsRoutes } from "./https-route.js";
+import { openExternal } from "../../electron/external-host.js";
+import { createDeviceCredentials } from "../../electron/connections/device-credentials.js";
+import { createHttpsRoutes } from "../../electron/connections/https-route.js";
 
 vi.mock("../../packages/host/src/api/providers/registry.js", async () => {
   const { streamAgentTurn } = await import(

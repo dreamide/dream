@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import type { SavedPrompt } from "@/types/ide";
+import { useHostAway } from "../connection/host-away-notice";
 import { useIdeStore } from "../ide-store";
 import {
   SettingsEmptyState,
@@ -40,8 +41,9 @@ type DialogState =
  */
 export const SavedPromptsSettingsSection = () => {
   const t = useTranslations("savedPrompts");
-  const settingsT = useTranslations("settings");
+  const _settingsT = useTranslations("settings");
   const commonT = useTranslations("common");
+  const away = useHostAway({});
   const skillsT = useTranslations("skills");
   const savedPrompts = useIdeStore((state) => state.savedPrompts);
   const activeProject = useIdeStore(
@@ -66,17 +68,7 @@ export const SavedPromptsSettingsSection = () => {
 
   return (
     <div className="space-y-4">
-      <SettingsSectionHeader
-        title={
-          <>
-            {t("title")}{" "}
-            <span className="font-normal text-muted-foreground text-xs">
-              · {settingsT("allHosts")}
-            </span>
-          </>
-        }
-        description={t("description")}
-      >
+      <SettingsSectionHeader title={t("title")} description={t("description")}>
         <Button
           onClick={() => setDialog({ mode: "create" })}
           size="sm"
@@ -161,6 +153,7 @@ export const SavedPromptsSettingsSection = () => {
                         className="w-auto min-w-40"
                       >
                         <DropdownMenuItem
+                          disabled={Boolean(away)}
                           onClick={() => setSkillSource(savedPrompt)}
                         >
                           <Package />

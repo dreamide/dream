@@ -8,7 +8,7 @@ import {
   DESKTOP_SYNC_CHANNELS,
   desktopChannel,
 } from "@dream/desktop-shared/desktop-channels.js";
-import { isLoopbackUrl } from "@dream/desktop-shared/preview-url.js";
+import { isClientLocalUrl } from "@dream/desktop-shared/preview-url.js";
 import {
   configureHostDataDirectory,
   createHost,
@@ -182,11 +182,6 @@ async function boot() {
     electron: { app, dialog },
     env: process.env,
     exit: (code) => process.exit(code),
-    // Created below, after the home host; used only once the host runs.
-    getConnections: () => ({
-      getEndpoint: () => null,
-      disconnectAll: async () => {},
-    }),
     hosts: {
       createHomeHostAttachment,
       createHost,
@@ -425,17 +420,20 @@ async function boot() {
       mainWindow.webContents.on(
         "will-attach-webview",
         (event, _prefs, params) => {
-          if (isLoopbackUrl(params.src)) event.preventDefault();
+          if (isClientLocalUrl(params.src)) event.preventDefault();
         },
       );
       mainWindow.webContents.on("did-attach-webview", (_event, guest) => {
         const block = (event, url) => {
-          if (isLoopbackUrl(url)) event.preventDefault();
+          if (isClientLocalUrl(url)) event.preventDefault();
         };
         guest.on("will-navigate", block);
+        guest.on("will-frame-navigate", (event, details) =>
+          block(event, event.url ?? details?.url ?? details),
+        );
         guest.on("will-redirect", block);
         guest.setWindowOpenHandler(({ url }) => ({
-          action: isLoopbackUrl(url) ? "deny" : "allow",
+          action: isClientLocalUrl(url) ? "deny" : "allow",
         }));
       });
     }
@@ -444,12 +442,7 @@ async function boot() {
     });
 
     mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-      if (
-        (url === "dream://host-manager" || url === "dream://host-manager/") &&
-        isRendererNavigation(mainWindow.webContents.getURL())
-      ) {
-        if (!externalOrigin) openHostManager();
-      } else if (isHttpUrl(url) && !(externalOrigin && isLoopbackUrl(url))) {
+      if (isHttpUrl(url) && !(externalOrigin && isClientLocalUrl(url))) {
         shell.openExternal(url);
       }
       return { action: "deny" };
@@ -472,7 +465,7 @@ async function boot() {
 
       event.preventDefault();
 
-      if (isHttpUrl(url) && !(externalOrigin && isLoopbackUrl(url))) {
+      if (isHttpUrl(url) && !(externalOrigin && isClientLocalUrl(url))) {
         shell.openExternal(url);
       }
     });
@@ -589,11 +582,11 @@ async function boot() {
     },
     getPath: (name) => app.getPath(name),
     getWindow: getAliveMainWindow,
-    hostname: () => os.hostname(),
     reloadWindow: () => {
       void reloadMainWindow(null, { ignoreCache: true });
     },
     externalOrigin,
+    openHostManager,
     restartWithHost: (value) =>
       lifecycle.restart(nextChoice(profile.read(), value)),
 
@@ -608,14 +601,6 @@ async function boot() {
     themes,
     trayMode,
   });
-  for (const method of Object.keys(desktop.handlers)) {
-    if (
-      /^(relay|connectHost|disconnectHost|forwardHostPort|listSsh|pairHost|cancelHost|forgetHost|answerHost|getHost)/.test(
-        method,
-      )
-    )
-      delete desktop.handlers[method];
-  }
   registerDesktopHandlers(ipcMain, desktop.handlers);
 
   nativeTheme.on("updated", () => {
@@ -639,6 +624,7 @@ async function boot() {
     reloadMainWindow,
   });
   configureApplicationMenu(app, APP_NAME, {
+    onOpenHostManager: externalOrigin ? undefined : openHostManager,
     onCaptureScreenshot: requestAppScreenshot,
     onForceReload: (browserWindow) => {
       void reloadMainWindow(browserWindow, { ignoreCache: true });

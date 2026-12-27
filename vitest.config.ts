@@ -13,6 +13,7 @@ export default defineConfig({
     env: { DREAM_DB_PATH: "" },
     environment: "node",
     include: [
+      "tests/integration/**/*.test.js",
       "electron/**/*.test.js",
       "packages/*/src/**/*.test.js",
       "scripts/**/*.test.js",

@@ -19,7 +19,9 @@ export function TerminalShellSelect() {
   const shellPath = useIdeStore((s) => s.settings.shellPath);
   const setSettings = useIdeStore((s) => s.setSettings);
   const [shells, setShells] = useState<TerminalShellOption[]>([]);
+  const ready = useIdeStore((s) => s.homeCatalog.loaded);
   useEffect(() => {
+    if (!ready) return;
     let cancelled = false;
     async function discover() {
       try {
@@ -33,7 +35,7 @@ export function TerminalShellSelect() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [ready]);
   const configured =
     shellPath && !shells.some((shell) => shell.shellPath === shellPath)
       ? { id: "configured", label: shellPath, shellPath }

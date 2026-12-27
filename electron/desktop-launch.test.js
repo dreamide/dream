@@ -31,10 +31,6 @@ const createFakes = ({
     listen: async (options) => steps.push(["host.listen", options]),
     startRemoteAccess: async () => steps.push("host.startRemoteAccess"),
   });
-  const connections = {
-    disconnectAll: async () => steps.push("connections.disconnectAll"),
-    getEndpoint: (hostId) => ({ hostId }),
-  };
   const ports = [5001, 5002];
   const launch = createDesktopLaunch({
     appName: "Dream",
@@ -44,7 +40,6 @@ const createFakes = ({
     },
     env,
     exit: (code) => exits.push(code),
-    getConnections: () => connections,
     hosts: {
       createHomeHostAttachment: (options) => {
         created.attachments.push(options);
@@ -199,11 +194,9 @@ describe("createDesktopLaunch", () => {
       diagnosticsEnabled: true,
       independent: false,
       replaceDesktopHost: false,
-      resolveRemoteHost: expect.any(Function),
       stateDatabasePath: STATE_DB,
       version: "1.2.3",
     });
-    expect(attachment.resolveRemoteHost("ssh-1")).toEqual({ hostId: "ssh-1" });
     expect(prepared.host.options).toMatchObject({
       fallBack: true,
       stateDatabasePath: STATE_DB,
@@ -220,9 +213,6 @@ describe("createDesktopLaunch", () => {
       ...shared
     } = attachment;
     expect(created.hosts).toEqual([{ ...shared, kind: "desktop" }]);
-    expect(created.hosts[0].resolveRemoteHost).toBe(
-      attachment.resolveRemoteHost,
-    );
     prepared.host.mode = "in-process";
     expect(prepared.hostMode()).toBe("in-process");
   });
@@ -273,7 +263,6 @@ describe("createDesktopLaunch", () => {
 
     expect(steps).toEqual([
       "host.close",
-      "connections.disconnectAll",
       "renderer.stop",
       "queue.flushAndClose",
       "database.close",

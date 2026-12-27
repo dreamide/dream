@@ -1,5 +1,4 @@
 // @ts-check
-import { LOCAL_HOST_ID } from "@dream/protocol/catalog-entries.js";
 import { normalizeChatPermissionMode } from "@dream/protocol/chat-permissions.js";
 import { normalizeMcpServerList } from "@dream/protocol/mcp-servers.js";
 import {
@@ -64,7 +63,6 @@ export const DEFAULT_SETTINGS = {
   mcpServers: [],
   showReasoningSummaries: true,
   shellPath: "",
-  sshHosts: [],
   // Every provider's picked models: none.
   ...decodeSelectedModels({}),
 };
@@ -406,35 +404,7 @@ export const normalizeSettings = (value) => {
       DEFAULT_SETTINGS.showReasoningSummaries,
     ),
     shellPath: asString(raw.shellPath),
-    sshHosts: normalizeSshHosts(raw.sshHosts),
   };
 
   return normalizeDefaultModelSettings(settings);
-};
-
-/**
- * The SSH hosts the user added: each with a unique id and a target; the
- * local host's id is never one of them.
- * @param {unknown} value
- * @returns {AppSettings["sshHosts"]}
- */
-export const normalizeSshHosts = (value) => {
-  const seen = new Set([LOCAL_HOST_ID]);
-  /** @type {AppSettings["sshHosts"]} */
-  const hosts = [];
-  for (const raw of Array.isArray(value) ? value : []) {
-    if (!isRecord(raw)) continue;
-    const id = asString(raw.id).trim();
-    const target = asString(raw.target).trim();
-    if (!id || !target || seen.has(id)) continue;
-    seen.add(id);
-    // A saved `hostCommand` (from when an SSH host could name its own
-    // dream-host) is dropped: Dream installs and runs its own.
-    hosts.push({
-      id,
-      label: asString(raw.label).trim() || target,
-      target,
-    });
-  }
-  return hosts;
 };

@@ -5,6 +5,7 @@ import {
 } from "@dream/protocol/host-verification.js";
 import type { CatalogResponse } from "@dream/protocol/types/catalog.js";
 import { connectionSupervisor } from "@/lib/connections/runtime";
+import { invalidateProviderCatalogs } from "../chat/provider-catalog";
 import { chatTurnOutcomes } from "../chat-turn-outcome";
 import {
   type CatalogBaselines,
@@ -390,6 +391,7 @@ export const createCatalogActions = (
         if (baselines.hasBaseline()) await reloadCatalog();
         else await loadHostCatalog();
         controller.signal.throwIfAborted();
+        invalidateProviderCatalogs();
         readiness(true, null);
         // What was read from the Host while it was away failed: read
         // its Projects' git and files again.

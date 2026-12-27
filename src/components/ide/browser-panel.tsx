@@ -403,7 +403,9 @@ const BrowserPanelImpl = ({
       ),
     [activeTab?.id, agentTabIds, shouldMountBrowserWebview, tabs],
   );
-  const canOpenExternalBrowserUrl = Boolean(activeTab?.url);
+  const canOpenExternalBrowserUrl = Boolean(
+    activeTab?.url && !blockedPreview(activeTab.url),
+  );
   const browserTabItems = useMemo<StandardTabItem[]>(
     () =>
       tabs.map((tab) => {
@@ -787,14 +789,14 @@ const BrowserPanelImpl = ({
         <BrowserToolbarButton
           label={browserT("goBack")}
           icon={ArrowLeft}
-          disabled={!activeTab?.canGoBack}
+          disabled={!canOpenExternalBrowserUrl || !activeTab?.canGoBack}
           onClick={handleGoBack}
         />
 
         <BrowserToolbarButton
           label={browserT("goForward")}
           icon={ArrowRight}
-          disabled={!activeTab?.canGoForward}
+          disabled={!canOpenExternalBrowserUrl || !activeTab?.canGoForward}
           onClick={handleGoForward}
         />
 
@@ -803,7 +805,7 @@ const BrowserPanelImpl = ({
             isBrowserLoading ? browserT("stopLoading") : browserT("refresh")
           }
           icon={isBrowserLoading ? X : RotateCw}
-          disabled={!activeTab}
+          disabled={!canOpenExternalBrowserUrl}
           onClick={handleRefresh}
         />
 
@@ -862,7 +864,7 @@ const BrowserPanelImpl = ({
                 ? "text-muted-foreground hover:bg-muted hover:text-foreground"
                 : "text-surface-400 dark:text-surface-600",
           )}
-          disabled={!activeTab?.url}
+          disabled={!canOpenExternalBrowserUrl}
           onClick={handleToggleInspecting}
           title={
             isInspecting
@@ -885,7 +887,7 @@ const BrowserPanelImpl = ({
                     ? "text-muted-foreground hover:bg-muted hover:text-foreground data-[popup-open]:bg-muted data-[popup-open]:text-foreground"
                     : "text-surface-400 dark:text-surface-600",
                 )}
-                disabled={!activeTab?.url}
+                disabled={!canOpenExternalBrowserUrl}
                 title={browserT("actions")}
                 type="button"
               />

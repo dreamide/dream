@@ -11,7 +11,7 @@
 //                  renderer together), then remote access once the host
 //                  listens.
 //   readInstallId  after start: this install's id, saved when new.
-//   quit           on before-quit: the host, the connections, the renderer
+//   quit           on before-quit: the Host, the renderer
 //                  server, the save queue's flush, the database, the
 //                  workspace lock. The first failure ends it.
 //
@@ -43,7 +43,6 @@ const parsePort = (value) => {
  *   independent?: boolean,
  *   isDevelopment: boolean,
  *   paths: { appDir: string, clientDirectory: string, dataDirectory: string },
- *   getConnections: () => { getEndpoint: (hostId: string) => unknown, disconnectAll: () => Promise<unknown> },
  *   persistence: {
  *     configureHostDataDirectory: (dataDirectory: string) => void,
  *     resolveStateDatabasePath: () => string,
@@ -70,9 +69,6 @@ const parsePort = (value) => {
  *   version is replaced.
  *   `env`: DREAM_HOST_MODE, ELECTRON_API_PORT, ELECTRON_INTERNAL_PORT,
  *   ELECTRON_RENDERER_URL and VITE_READY_TIMEOUT_MS are read from it.
- *   `getConnections`: the desktop's host connections, created after the
- *   home host; the host reaches SSH hosts through them, and quit
- *   disconnects them.
  */
 export function createDesktopLaunch({
   electron: { app, dialog },
@@ -83,7 +79,6 @@ export function createDesktopLaunch({
   independent = false,
   isDevelopment,
   paths,
-  getConnections,
   persistence,
   hosts,
   renderer,
@@ -218,9 +213,6 @@ export function createDesktopLaunch({
       dataDirectory: paths.dataDirectory,
       stateDatabasePath,
       diagnosticsEnabled: !app.isPackaged,
-      // Requests for SSH-host projects go through the local API to the
-      // host's forwarded port (api/host-proxy-routes.js).
-      resolveRemoteHost: (hostId) => getConnections().getEndpoint(hostId),
       version,
     };
     const createInProcessHost = () =>
@@ -360,14 +352,13 @@ export function createDesktopLaunch({
   };
 
   /**
-   * The teardown, in order: the host, the connections, the renderer
+   * The teardown, in order: the Host, the renderer
    * server, every queued workspace write, the database, then the workspace
    * lock. A step that fails rejects and skips the rest.
    */
   const quit = async (next) => {
     const { host, releaseWorkspaceLock, saveQueue } = requirePrepared();
     await host.close();
-    await getConnections().disconnectAll();
     await rendererServer?.stop();
     await saveQueue.flushAndClose();
     persistence.closeWorkspaceDatabase();

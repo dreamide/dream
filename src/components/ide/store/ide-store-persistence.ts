@@ -16,11 +16,7 @@ import {
 import { connectionSupervisor } from "@/lib/connections/runtime";
 import type { WorkspaceStorage } from "@/lib/connections/workspace-storage";
 import { SHOWN_PROJECT_KINDS } from "@/lib/host-socket";
-import type {
-  PersistedIdeState,
-  PersistedWorkspace,
-  WorkspaceChanges,
-} from "@/types/ide";
+import type { PersistedIdeState, PersistedWorkspace } from "@/types/ide";
 import type { IdeState } from "./ide-store-types";
 import {
   copyWorkspaceRecord,
@@ -28,7 +24,6 @@ import {
   recordWorkspace,
   takeWorkspaceChanges,
   type WorkspaceRecord,
-  workspaceBaselineOf,
 } from "./workspace-save";
 
 // Workspace rows describe this desktop. Only a verified catalog establishes a save baseline.
@@ -55,7 +50,6 @@ export interface WorkspacePersistenceDeps {
   ) => Promise<CatalogResponse>;
   supervisor?: Pick<typeof connectionSupervisor, "get" | "set">;
   timers?: PersistenceTimers;
-  onPageShow?: (listener: () => void) => () => void;
   startupAttempts?: number;
   startupTimeoutMs?: number;
   stateLoadTimeoutMs?: number;
@@ -119,12 +113,6 @@ export const encodeIdeWorkspace = (
 const defaultTimers: PersistenceTimers = {
   clearTimeout: (id) => clearTimeout(id),
   setTimeout: (fn, ms) => setTimeout(fn, ms),
-};
-
-const defaultOnPageShow = (listener: () => void) => {
-  if (typeof window === "undefined") return () => {};
-  window.addEventListener("pageshow", listener);
-  return () => window.removeEventListener("pageshow", listener);
 };
 
 const withTimeout = async <T>(
@@ -211,38 +199,6 @@ function combineDesired(
   };
 }
 
-/**
- * Applies only the fields `changes` actually committed from `committed` onto
- * `current`, preserving any concurrent peer-row rebases on unrelated keys.
- */
-function mergeCommittedChanges(
-  current: WorkspaceRecord,
-  committed: WorkspaceRecord,
-  changes: WorkspaceChanges,
-): WorkspaceRecord {
-  const merged = copyWorkspaceRecord(current);
-  for (const key of Object.keys(changes.config ?? {})) {
-    const json = committed.config.get(key);
-    if (json !== undefined) merged.config.set(key, json);
-  }
-  if (changes.savedPrompts !== undefined) {
-    merged.savedPrompts = committed.savedPrompts;
-    merged.savedPromptItems = committed.savedPromptItems;
-  }
-  for (const row of [
-    ...(changes.upsertRows ?? []),
-    ...(changes.moveRows ?? []),
-  ]) {
-    const key = `${row.hostId}\0${row.projectId}`;
-    const entry = committed.rows.get(key);
-    if (entry) merged.rows.set(key, entry);
-  }
-  for (const row of changes.removeRows ?? []) {
-    merged.rows.delete(`${row.hostId}\0${row.projectId}`);
-  }
-  return merged;
-}
-
 export interface WorkspacePersistence {
   load(signal?: AbortSignal): Promise<StartupState>;
   save(
@@ -262,7 +218,6 @@ export function createWorkspacePersistence(
   const fetchCatalog = deps.loadCatalog ?? loadCatalog;
   const supervisor = deps.supervisor ?? connectionSupervisor;
   const timers = deps.timers ?? defaultTimers;
-  const _onPageShow = deps.onPageShow ?? defaultOnPageShow;
   const startupAttempts = deps.startupAttempts ?? STARTUP_LOAD_ATTEMPTS;
   const startupTimeoutMs = deps.startupTimeoutMs ?? STARTUP_LOAD_TIMEOUT_MS;
   const stateLoadTimeoutMs = deps.stateLoadTimeoutMs ?? STATE_LOAD_TIMEOUT_MS;
@@ -359,13 +314,10 @@ export function createWorkspacePersistence(
       if (!changes) continue;
       try {
         const storage = activeWorkspaceStorage ?? getPlatform().workspace;
-        if (!(await storage.saveChanges(changes, workspaceBaselineOf(before))))
+        if (!(await storage.saveChanges(changes)))
           throw new Error("Workspace write was refused.");
         if (generation !== loadGeneration || !savedWorkspace) return;
-        savedWorkspace =
-          savedWorkspace === before
-            ? next
-            : mergeCommittedChanges(savedWorkspace, next, changes);
+        savedWorkspace = next;
         failures = 0;
       } catch (error) {
         if (generation !== loadGeneration) return;

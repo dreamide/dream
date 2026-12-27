@@ -1,8 +1,10 @@
 import type { ComponentProps, MouseEvent } from "react";
 import { useMemo } from "react";
+import { toast } from "sonner";
+import { BLOCKED_PREVIEW, blockedPreview } from "@/lib/host-ports";
 import { cn } from "@/lib/utils";
+import { useOpenLocalPath } from "../connection/use-open-local-path";
 import { MaterialFileIcon } from "../material-file-icon";
-import { useOpenLocalPath } from "../ssh/use-open-local-path";
 import { useOpenProjectFile } from "../use-open-project-file";
 import { useSessionFiles } from "./session-files";
 
@@ -220,6 +222,11 @@ export const MarkdownFileLink = ({
 
   const handleClick = (event: MouseEvent<HTMLAnchorElement>) => {
     if (!filePath) {
+      if (href && blockedPreview(href)) {
+        event.preventDefault();
+        toast.error(BLOCKED_PREVIEW);
+        return;
+      }
       onClick?.(event);
       return;
     }

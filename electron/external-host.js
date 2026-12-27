@@ -1,6 +1,6 @@
-import { readyLink } from "@dream/desktop-shared/route-supervisor.js";
 import { httpsOrigin, NO_PROCESS_SESSIONS, serveApp } from "@dream/host";
 import { Hono } from "hono";
+import { readyLink } from "./connections/https-readiness.js";
 import { registerEdgeRoutes } from "./desktop-host.js";
 
 export function nextChoice(current, requested) {
@@ -39,7 +39,6 @@ export function externalHost({ routes, choice }) {
       const endpoint = await readyLink(link, {
         signal,
         pinned: choice.identity,
-        needsIdentity: true,
       });
       if (lost) throw lost;
       active = { link, endpoint };
