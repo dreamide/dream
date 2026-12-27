@@ -530,7 +530,10 @@ test.each([
   }
 });
 
-test("a custom database in the same data directory gets its own host identity", async () => {
+// Two host processes start here, which can pass the default 5s on Windows CI.
+test("a custom database in the same data directory gets its own host identity", {
+  timeout: 30_000,
+}, async () => {
   const devDatabasePath = path.join(dataDirectory, "dev.db");
   const devRun = getRunDirectory(
     childHostHome(devDatabasePath),
