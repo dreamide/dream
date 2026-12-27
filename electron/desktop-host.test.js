@@ -16,6 +16,7 @@ import {
   hostOptionFlags,
   loadHostIdentity,
   probeDaemon,
+  runDaemonCli,
   setStartsWithDream,
   stopRunningDaemon,
   verifyPinnedLocalHost,
@@ -503,10 +504,21 @@ test.each([
       const info = await listen(edge);
       expect(info.pid).toBe(process.pid);
       expect(info.hostProtocolVersion).toBe(olderProtocol);
-    } else
+    } else {
       await expect(listen(edge)).rejects.toThrow(
         /older than this app supports.*Update dream-host/,
       );
+      const write = vi.fn();
+      expect(
+        await runDaemonCli(["pair", "--home", userHome], {
+          env,
+          stderr: { write },
+        }),
+      ).toBe(1);
+      expect(write).toHaveBeenCalledWith(
+        expect.stringMatching(/protocol .*dream-host stop/),
+      );
+    }
     await edge.close();
     expect(
       (await probeDaemon(olderUserRun, { protocolVersion: null }))?.pid,

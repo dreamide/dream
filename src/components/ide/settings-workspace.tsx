@@ -121,7 +121,6 @@ export const SettingsWorkspace = () => {
   const localeT = useTranslations("locale");
   const settingsT = useTranslations("settings");
 
-  // A browser client: SSH hosts are the desktop's; signing out is its own.
   const platform = getClientPlatform();
   const promptsT = useTranslations("savedPrompts");
   const skillsT = useTranslations("skills");

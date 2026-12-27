@@ -296,7 +296,7 @@ export const useIdeStore = create<IdeState>((set, get, store) => ({
         state: loaded,
         workspaceLoaded,
       } = await loadPersistedIdeState(homeSignal);
-      // The home host's baseline is its catalog as loaded, taken before the
+      // The selected Host's baseline is its catalog as loaded, taken before the
       // workspace is restored: a default chat restoring adds is new to the
       // host, and must be sent to it.
       const currentCatalog = homeSignal.aborted ? null : homeCatalog;
@@ -327,7 +327,7 @@ export const useIdeStore = create<IdeState>((set, get, store) => ({
         persistenceBlocked: !workspaceLoaded,
       });
       transcriptCache.markHydrated(restored.messagesByChatId);
-      // A cached workspace can be shown while the home Host recovers.
+      // A cached workspace can be shown while the selected Host recovers.
       if (currentCatalog && !homeSignal.aborted) {
         try {
           hostCatalog.acceptHomeCatalog(currentCatalog, homeSignal);

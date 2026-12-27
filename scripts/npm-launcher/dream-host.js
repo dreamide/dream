@@ -4,9 +4,9 @@
 // carries one per platform and their SHA256SUMS), then runs it with the
 // arguments given:
 //
-//   npx dream-host serve --pair
+//   npx dream-host serve --idle-timeout 0
 //
-// The runtime goes where an SSH install puts it, ~/.dream/host/versions/
+// The runtime goes where the shell installer puts it, ~/.dream/host/versions/
 // <version>/, so a machine has one copy whichever way it got there. A
 // download is checked against SHA256SUMS before anything is unpacked, and
 // the unpacked runtime must run (`dream-host version`) before it is moved
@@ -16,7 +16,7 @@
 // (a mirror, or a test server); DREAM_HOST_RUNTIME_ROOT replaces
 // ~/.dream/host/versions.
 //
-// scripts/build-npm-launcher.mjs packages this file as lib/launcher.js, with
+// scripts/build-host-installers.mjs packages this file as lib/launcher.js, with
 // a bin/dream-host.js that calls `main` and a package.json of the version.
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";

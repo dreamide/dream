@@ -394,8 +394,7 @@ export const API_ROUTES = {
     Responses["saveCatalogTranscript"]
   >("saveCatalogTranscript"),
 
-  // A browser tool call from an SSH host's agent, run on this window's
-  // browser (the local host's API; the result is the tool's MCP content)
+  // A Local agent can use this window’s embedded browser.
   callBrowserTool: route<
     Input<typeof browserToolCallRequestSchema>,
     Responses["callBrowserTool"]
@@ -642,7 +641,7 @@ export const createApiClient = (transport: ApiTransport): ApiClient => {
   return client as ApiClient;
 };
 
-/** The app's client, over HTTP to each host (connections/host-endpoint.ts). */
+/** The app's HTTP client for the selected Host. */
 export const apiClient = createApiClient(createHttpTransport());
 
 // ── Raw file loads ──────────────────────────────────────────────────────

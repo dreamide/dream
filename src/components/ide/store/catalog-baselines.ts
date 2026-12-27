@@ -55,10 +55,8 @@ export const createCatalogBaselines = ({
     },
 
     /**
-     * Sends each host with a baseline what changed in its part of the
-     * store. `live` is the store's unencoded state, which decides what was
-     * removed; `encoded` what deserves saving. A host without a baseline is
-     * left alone.
+     * Send changes after the first catalog read. The live store determines
+     * removals and the encoded state supplies the rows to save.
      */
     push(
       encoded: Pick<PersistedIdeState, "chats" | "closedProjects" | "projects">,

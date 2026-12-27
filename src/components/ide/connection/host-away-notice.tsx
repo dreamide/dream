@@ -22,7 +22,7 @@ export const useHostAway = (
  * connect again. Sending waits for the host.
  */
 export const HostAwayNotice = ({ away }: { away: HostAway }) => {
-  const t = useTranslations("sshHosts");
+  const t = useTranslations("hostConnection");
   const home = useConnectionState();
   const pending = away.state === "connecting" || away.state === "reconnecting";
   // Connected with the catalog still loading reads as connecting.

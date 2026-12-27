@@ -52,7 +52,7 @@ export const ConvertChatDialog = ({
   onClose,
 }: ConvertChatDialogProps) => {
   const t = useTranslations("projects");
-  const sshT = useTranslations("sshHosts");
+  const hostT = useTranslations("hostConnection");
   const openT = useTranslations("openProject");
   const convertStandaloneChat = useIdeStore((s) => s.convertStandaloneChat);
   const desktop = getClientPlatform().desktop;
@@ -144,7 +144,7 @@ export const ConvertChatDialog = ({
               type="button"
               variant="ghost"
             >
-              {sshT("cancel")}
+              {hostT("cancel")}
             </Button>
             <Button disabled={converting || !path.trim()} type="submit">
               {converting ? <Spinner className="size-3.5" /> : null}

@@ -21,7 +21,7 @@ export const App = () => {
   }, []);
 
   // Overlap persisted workspace hydration with locale message loading so the
-  // IDE does not wait for messages before reading the home host catalog.
+  // IDE does not wait for messages before reading the selected Host catalog.
   useEffect(() => {
     void useIdeStore.getState().hydrate();
     useUiStore.getState().hydrateUi();

@@ -40,7 +40,7 @@ const NO_SEARCH: TranscriptSearch = {
   truncated: false,
 };
 
-/** Searches the transcripts on the local host and every loaded SSH host. */
+/** Searches transcripts on the selected Host. */
 const useTranscriptSearch = (query: string, enabled: boolean) => {
   const [search, setSearch] = useState(NO_SEARCH);
   const [searching, setSearching] = useState(false);
@@ -56,8 +56,6 @@ const useTranscriptSearch = (query: string, enabled: boolean) => {
     const controller = new AbortController();
     setSearching(true);
     const timer = window.setTimeout(async () => {
-      // The home host is always asked, so a failure there shows.
-      const _state = useIdeStore.getState();
       try {
         const answer = await apiClient.catalogSearch(
           { limit: CHAT_SEARCH_MAX_ROWS, query: trimmed },

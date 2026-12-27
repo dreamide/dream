@@ -66,10 +66,8 @@ export function McpServersSection() {
   );
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [dialog, setDialog] = useState<McpDialog | null>(null);
-  const [initial, setInitial] = useState<McpServerConfig>();
   const closeDialog = () => {
     setDialog(null);
-    setInitial(undefined);
   };
   if (!loaded)
     return error ? (
@@ -274,7 +272,6 @@ export function McpServersSection() {
 
       {dialog?.kind === "form" ? (
         <McpServerDialog
-          initial={initial}
           error={error}
           saving={saving}
           existingNames={existingNames}

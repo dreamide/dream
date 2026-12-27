@@ -3,12 +3,8 @@
  * last stored (config rows, saved prompts, a row per project) against what
  * the encoded state says now, and the difference as `WorkspaceChanges`.
  *
- * Which rows a state has, and in what order, is the codec's rule
- * (`workspaceRowsOf`). This module decides what to send for them: a row of
- * a host this window describes (has loaded) is written whole and removed
- * when its project goes; a row of a host it does not describe only moves,
- * and is never removed from here. It is the only workspace save policy;
- * the main process applies the result (persisted-state.js).
+ * With a catalog baseline we can replace and remove rows. Without one,
+ * only status and order may change. Preserve everything else on disk.
  *
  * Pure: the store's save scheduler calls it (store/save-scheduler.ts).
  */

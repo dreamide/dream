@@ -1,10 +1,8 @@
 // Who a host is, independent of how a client reaches it. One identity per
 // host state database: an id and an Ed25519 key pair, created the first
 // time a host starts on that database and kept across restarts, runtime
-// upgrades and changes of address. Clients key their saved connections by
-// the id; the public key's fingerprint is what a route that cannot vouch for
-// the host by itself (a URL, rather than an SSH session) will verify a
-// signature against. An id alone proves nothing: anyone can repeat it.
+// upgrades and changes of address. Clients pin the id and fingerprint
+// and verify signed proof on HTTPS connections. An id alone proves nothing.
 //
 //   <data directory>/host-identity.json   0600   (for the default dream.db)
 //   <database>.host-identity.json         0600   (for any other database)

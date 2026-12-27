@@ -156,11 +156,7 @@ export interface FileEditorSession {
 
 export interface FileEditorSessionDependencies {
   api: Pick<ApiClient, "readProjectFile" | "writeProjectFile">;
-  /**
-   * The project's folder on its Host (`projectScope`), or null when it is
-   * no longer open. Reads and writes go to that Host, even when another
-   * Project has the same path on another Host.
-   */
+  /** The Project directory on the selected Host, or null after closing. */
   getProjectScope: (projectId: string) => ProjectScope | null;
   /** A file was written: the project's git state changed. */
   onSaved?: (projectId: string) => void;

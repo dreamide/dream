@@ -66,7 +66,7 @@ export type ChatSendRefusal =
   | "empty"
   /** A message to the chat is still being sent from this window. */
   | "busy"
-  /** The chat's project is on an SSH host that is not there. */
+  /** The selected Host or its catalog is unavailable. */
   | "host-away"
   /** The chat's provider CLI is not installed. */
   | "provider-unavailable"

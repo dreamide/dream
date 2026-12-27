@@ -286,14 +286,11 @@ export const IdeShell = () => {
     });
   }, []);
 
-  // Each host's catalog changes made elsewhere (another window, the host
-  // itself), this window's browser lent to hosts' agents, and what main
-  // says about hosts' connections (store/host-reach.ts).
+  // Follow catalog changes and lend this window's browser to Local agents.
   useEffect(() => hostReach.follow(useIdeStore), []);
 
   // Desktop event listeners
-  // Terminal output and status, from every host's socket (a browser client
-  // has terminals too); the webview browser's errors, on the desktop.
+  // Terminal events from the Host socket and webview errors from Electron.
   useEffect(() => {
     const desktopApi = getDesktopApi();
     terminalSessionOwner.setRefreshProject(flushProjectPanelRefresh);

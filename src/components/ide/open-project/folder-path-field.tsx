@@ -45,7 +45,7 @@ export const FolderPathField = ({
   unavailable?: ReactNode;
   value: string;
 }) => {
-  const t = useTranslations("sshHosts");
+  const t = useTranslations("hostConnection");
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const [listing, setListing] = useState<Listing | null>(null);

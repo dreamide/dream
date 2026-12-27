@@ -1,6 +1,6 @@
 // `POST /api/host-directories`: the folders in one folder of this host, for
 // picking a project folder on a machine whose disk the window cannot see
-// (Open on SSH Host). Starts at the home folder of the user the host runs
+// (External mode). Starts at the home folder of the user the host runs
 // as. Folders only; files are not a project.
 import { readdir, stat } from "node:fs/promises";
 import os from "node:os";

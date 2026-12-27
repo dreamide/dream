@@ -185,10 +185,6 @@ export const createCatalogActions = (
     );
     void commitWorkspaceRemoval(set, terminals, removal);
 
-    // IndexedDB notification and catalog delivery are independent. Apply
-    // any already received open rows for projects just introduced here and
-    // rebase them so the next scheduled save does not echo them back.
-
     // The host has these now; they are not this window's to send back.
     const incomingIds = new Set(
       [...(changes.projects ?? []), ...(changes.chats ?? [])]

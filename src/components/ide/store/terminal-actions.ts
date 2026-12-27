@@ -47,7 +47,7 @@ export interface TerminalSessionOwnerParts {
   client?: Pick<TerminalClient, "acknowledge" | "sendInput" | "start" | "stop">;
   /** Command observation and the untouched mark (terminal-session.ts). */
   observation?: ReturnType<typeof createTerminalSessions>;
-  /** A desktop attached to a home host it did not start. */
+  /** A desktop attached to a selected Host it did not start. */
   isDetached?: () => boolean;
   /** The local Host's socket, which answers discovery. */
   localHostSocket?: () => Pick<HostSocketClient, "send">;
@@ -151,7 +151,7 @@ export const createTerminalSessionOwner = (
   };
 
   /**
-   * A running shell on a detached home host that this window does not know:
+   * A running shell on a detached selected Host that this window does not know:
    * it outlived the desktop that started it, and joins its local Project.
    */
   const restore = (sessionId: string) => {
@@ -373,7 +373,7 @@ export const createTerminalSessionOwner = (
     },
 
     /**
-     * A session's status from a Host. A detached home host's running shell
+     * A session's status from a Host. A detached selected Host's running shell
      * this window does not know is restored first; a session still unknown
      * here is ignored.
      */
@@ -406,7 +406,7 @@ export const createTerminalSessionOwner = (
     },
 
     /**
-     * A fresh desktop on a detached home host asks it which terminals
+     * A fresh desktop on a detached selected Host asks it which terminals
      * survived, once the workspace is hydrated and again whenever its
      * Projects change; the answers arrive as statuses (`receiveStatus`), so
      * only sessions of known Projects are restored. Returns the unsubscribe.

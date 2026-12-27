@@ -1,7 +1,6 @@
 /**
- * One connection supervisor per client: the state of its connection to
- * each host, and the lifecycle signals (foregrounding, coming back online)
- * that tell the host sockets, catalogs and streams to check theirs.
+ * The connection to the selected Host and the lifecycle signals that tell
+ * the socket, catalog and streams when to check their connection.
  *
  * Connection state is about the transport and the credential only:
  *

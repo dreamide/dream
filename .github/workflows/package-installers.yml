@@ -459,7 +459,7 @@ jobs:
             release/*.blockmap
             release/latest.yml
 
-  # The host runtime an SSH host runs (packages/host/scripts/build-runtime.mjs), built
+  # The standalone Host runtime (packages/host/scripts/build-runtime.mjs), built
   # on each target platform's own runner: its Node and node-pty are native.
   # Linux builds use Ubuntu 20.04 so node-pty also runs with glibc 2.31;
   # building on the runner's Ubuntu 24.04 links it to a newer glibc.
@@ -620,7 +620,7 @@ jobs:
           merge-multiple: true
           path: release-assets
 
-      # What an SSH host checks a downloaded runtime against.
+      # Checksums for the standalone installers.
       - name: Checksum host runtimes
         shell: bash
         run: |

@@ -9,7 +9,6 @@
 //
 // DREAM_HOST_MODE (`auto` or `in-process`) chooses; `auto` and `desktop`,
 // like leaving it unset, choose the default. A detached host can be offline at startup.
-// Its edge still serves remote connections.
 
 const ENV_MODES = new Set(["auto", "desktop", "in-process"]);
 
@@ -29,7 +28,7 @@ export function resolveDesktopHostMode({ envMode, workspaceSeparate }) {
   }
   if (requested === "remote") {
     throw new Error(
-      "DREAM_HOST_MODE=remote was removed: the desktop no longer always runs a host. Turn off automatic startup in Dream Host Manager.",
+      "DREAM_HOST_MODE=remote was removed: the desktop no longer always runs a host. Choose External in Settings → Advanced → Host or turn off automatic startup in Dream Host Manager.",
     );
   }
   if (requested && !ENV_MODES.has(requested)) {

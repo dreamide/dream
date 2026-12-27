@@ -202,7 +202,7 @@ const sameRowsOr = <T>(next: T[], previous: T[]): T[] =>
 
 /**
  * Repairs raw project and chat lists with the codec (invalid rows dropped,
- * one project per path on each host) and settles the document around them.
+ * one project per path) and settles the document around them.
  * Rows the document already holds are not decoded again, and a list whose
  * rows all held is the document's own: applying a host's change to one chat
  * leaves every other project and chat, and the lists, as they were.

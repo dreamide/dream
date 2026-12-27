@@ -1,5 +1,11 @@
 import { execFile, execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import http from "node:http";
 import https from "node:https";
 import os from "node:os";
@@ -437,13 +443,16 @@ if (runtime)
     };
     const first = await cli("ensure", "--idle-timeout", "0");
     onTestFinished(async () => {
-      await cli("stop");
+      await cli("stop").catch((error) => {
+        if (error.code !== 3) throw error;
+      });
     });
     expect(first.remotePort).toBeNull();
     const local = async (host, route, body) => {
       const r = await fetch(`http://127.0.0.1:${host.port}/api/${route}`, {
         method: body ? "POST" : "GET",
         headers: {
+          accept: "application/json, text/event-stream",
           authorization: `Bearer ${host.token}`,
           "content-type": "application/json",
         },
@@ -523,8 +532,18 @@ if (runtime)
       kind: "studio.animation",
       app: { studio: { fps: 24 } },
     });
-    expect((await local(app, "v1/projects")).projects.map((p) => p.id)).toEqual(
-      [studio.project.id],
+    const listed = await local(app, "v1/projects");
+    expect(listed.projects).toMatchObject([
+      { id: studio.project.id, app: { studio: { fps: 24 } } },
+    ]);
+    const mcp = await local(app, "v1/mcp", {
+      id: 1,
+      jsonrpc: "2.0",
+      method: "tools/call",
+      params: { name: "projects_list", arguments: {} },
+    });
+    expect(JSON.parse(mcp.result.content[0].text).projects).toEqual(
+      listed.projects,
     );
     expect((await post("catalog")).projects.map((p) => p.id)).not.toContain(
       studio.project.id,
@@ -535,5 +554,23 @@ if (runtime)
     expect((await link.request(`${address}/api/v1/projects`)).status).toBe(401);
     expect(
       (await local(shared, "catalog", {})).projects.map((p) => p.id),
+    ).toContain(project.id);
+
+    // Rehearse restoring a complete backup, with the only writer stopped.
+    await cli("stop");
+    const restoredData = path.join(home, "restored");
+    cpSync(path.join(home, "data"), restoredData, { recursive: true });
+    const restored = await cli(
+      "ensure",
+      "--data-dir",
+      restoredData,
+      "--idle-timeout",
+      "0",
+    );
+    expect(restored.hostId).toBe(first.hostId);
+    expect(restored.fingerprint).toBe(first.fingerprint);
+    expect(restored.remotePort).toBeNull();
+    expect(
+      (await local(restored, "catalog", {})).projects.map((p) => p.id),
     ).toContain(project.id);
   });

@@ -2,7 +2,7 @@
 
 ## HM-01: Use hosts in the IDE
 
-Status: implementing
+Status: superseded by [one Host per desktop](../../desktop-connections.md).
 
 Problem and trigger: signing into a relay can publish this computer and signing out clears its host registration. The IDE also offers integration credentials beside the hosts a person can open.
 
@@ -12,12 +12,14 @@ Completion criteria: connecting, changing and disconnecting a client relay never
 
 ## HM-02: Manage the local host independently
 
-Status: implementing
+Status: local lifecycle implemented. Sharing now requires an operator-managed
+[direct listener](../../host-service.md#remote-access).
 
 Agreed scope: bundle a separate Dream Host Manager with the desktop. Reuse the installed host daemon, data, identity and CLI operations. Offer explicit start, stop, restart, status, logs and sharing. Preserve external service ownership and the in-process fallback. Keep ordinary local startup effortless and allow remote-only use.
 
 Completion criteria: quitting the IDE leaves detached work running. A manager can operate without a workspace or IDE window. Sharing requires explicit action, can be disabled after client sign-out, and respects proxy overrides. A remote workspace can open without starting a local daemon.
 
-Validation: pending. Use existing checks and the running development instance only. Do not launch a dev server or author tests.
+Validation: automated lifecycle checks passed. Remaining platform checks are in
+the [release backlog](../backlog.md#single-host-release-checks).
 
-Recovery: docs/architecture/tasks/host-manager.md, HM-01 and HM-02. See status and validation above.
+The original scope above is retained for historical context.

@@ -1,6 +1,4 @@
-// The words of the desktop's tray (electron/desktop-tray.js), in the user's
-// language: the tray appears when the window is closed while remote access is
-// enabled on the home host.
+// Tray labels for an in-process Local Host with direct access enabled.
 import { useTranslations } from "next-intl";
 import { useEffect } from "react";
 import { getDesktopApi } from "@/lib/electron";

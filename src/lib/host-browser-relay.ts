@@ -1,5 +1,5 @@
 /**
- * This window's side of an SSH host's browser channel
+ * This window's side of the Local Host's browser channel
  * (packages/host/src/api/host-socket/browser-relay.js). Agents on the host use the
  * browser tools; their browser is this window's. The window tells the host
  * which of its projects it has open (in its resume cursor, and again on

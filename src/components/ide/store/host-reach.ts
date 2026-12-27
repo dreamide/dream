@@ -9,7 +9,7 @@ import type { DesktopApi, HostConnectionState } from "@/types/ide";
 import { watchHostBrowser } from "./host-browser-watch";
 import type { IdeState } from "./ide-store-types";
 
-/** The home host's connection, as the connection supervisor has it. */
+/** The selected Host's connection, as the connection supervisor has it. */
 export type HomeConnection = Pick<ConnectionState, "status" | "error">;
 
 /** What readiness is read from in the store. */
@@ -21,10 +21,10 @@ export const isCatalogLoaded = (state: ReachState): boolean =>
 /** The store the owner follows. */
 export type FollowedStore = Pick<StoreApi<IdeState>, "getState" | "subscribe">;
 
-/** The home host's connection now. */
+/** The selected Host's connection now. */
 export const homeConnection = (): HomeConnection => connectionSupervisor.get();
 
-/** The home host's connection status in the words used for SSH hosts. */
+/** Map connection status to the state shown by the Host notice. */
 export const HOME_HOST_STATE: Record<ConnectionStatus, HostConnectionState> = {
   connecting: "connecting",
   incompatible: "failed",

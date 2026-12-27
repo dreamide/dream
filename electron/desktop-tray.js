@@ -1,12 +1,7 @@
 // @ts-check
-// Keeping the desktop up in the tray while remote access is turned on.
-// Closing the window asks the home host whether remote access is enabled.
-// If it is, the window is put away (hidden, or minimized on Linux, where a
-// tray icon may never appear) with a tray icon to open it again or quit, so
-// the desktop, and the home host it started, keep running. Otherwise, or
-// when the host cannot say, the window closes as before. Quit quits as it
-// always does (a home host the desktop started stops with it; one the user
-// started is left running).
+// In-process Local mode can keep the Host reachable after the window
+// closes. Hide the window (minimize on Linux) when direct access is on.
+// Quitting exits the in-process Host. Detached Hosts have their own lifetime.
 //
 // The renderer gives the tray its words in the user's language
 // (`setTrayLabels`).

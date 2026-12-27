@@ -1741,7 +1741,8 @@ Completion criteria:
   connection mid-turn, and reads the result.
 - The package imports no `react`, `next-intl`, `sonner` or component,
   enforced by the boundary test.
-- The desktop and the Browser client behave as before.
+- Each client targets one endpoint. Check native desktop continuity in
+  Local and External modes and the independent app’s scoped access.
 
 Validation: not started.
 

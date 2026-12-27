@@ -37,10 +37,7 @@ export const areProjectsEqualExceptLastUsedAt = (
   );
 };
 
-/**
- * The project at `path`. The same path can be a project on two hosts; the
- * active project wins, then the first in `projects`.
- */
+/** Prefer the active project if more than one path normalizes to this key. */
 export const findProjectForPath = <T extends ProjectConfig>(
   projects: readonly T[],
   activeProjectId: string | null,

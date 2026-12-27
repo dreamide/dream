@@ -155,7 +155,6 @@ const decodeProjects = (rawOpen, rawClosed, settings, kept) => {
         continue;
       }
 
-      // A path is unique on its host; two hosts can each have /home/me/app.
       const pathKey = projectDirectoryKey(project.path);
       if (seenIds.has(project.id) || seenPathKeys.has(pathKey)) {
         continue;

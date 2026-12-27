@@ -382,7 +382,7 @@ export interface PersistedWorkspaceProject {
 /**
  * What the client keeps (the main process's state:load): the top-level
  * state from config, saved prompts, and its workspace rows. Raw; the
- * renderer merges it with each host's catalog and decodes the result.
+ * renderer merges it with the selected catalog and decodes the result.
  */
 export interface PersistedWorkspace {
   [key: string]: unknown;
@@ -584,7 +584,7 @@ export type AppScreenshotResult =
   | { status: "copied"; error: string }
   | { status: "failed"; error: string };
 
-/** How the home host runs: in its own process, or inside the app. */
+/** How a Local Host runs: in its own process, or inside the app. */
 export type HomeHostMode = "detached" | "in-process";
 
 export interface DesktopApi {
@@ -632,10 +632,7 @@ export interface DesktopApi {
     listener: (event: { chatId: string; tag?: string }) => void,
   ) => () => void;
 
-  /**
-   * The words of the tray the desktop shows when its window is closed while
-   * remote access on the home host is enabled.
-   */
+  /** The tray shown while the in-process Local Host serves devices. */
   setTrayLabels: (labels: {
     open: string;
     quit: string;

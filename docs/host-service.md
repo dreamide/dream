@@ -1,22 +1,17 @@
 # Run the host
 
-`dream-host` is Dream's host: the process that owns projects, chats, agent
-CLIs, terminals and git, for Dream's desktop and browser clients. The IDE
-starts a local host by default. You can also run one on a headless machine
-or under your own service manager.
-
-The runtime includes Node, the host, database migrations, terminal support
-and the browser client. Agent CLIs and their credentials must already be
-available to the same OS user.
+`dream-host` owns Projects, chats, agent processes, terminals and Git.
+The desktop starts a local Host by default. You can also run one under
+your own service manager. The standalone runtime includes Node, database
+migrations and terminal support. Install agent CLIs and credentials for the
+same OS user. The Host serves APIs for native clients and independent apps.
 
 ## Install
 
 Any of these installs the runtime of a Host version into
 `~/.dream/host/versions/<version>/`, after checking it against its release's
 `SHA256SUMS`. The Host runtimes and installers are published alongside Dream
-on the `v<version>` release. A machine Dream reaches over SSH needs none of
-this: Dream installs the Host version it ships there, in the same place,
-when it connects.
+on the `v<version>` release. Install and update each Host on its computer.
 
 ```sh
 # With Node 20.11 or later: installs on first use, then runs it.
@@ -44,9 +39,7 @@ dream-host stop                  # stop it, flushing its writes
 dream-host help                  # every command and option
 ```
 
-Every option is a flag and an environment variable. A flag wins over the
-variable, the variable over a setting the host saved (remote access), and that
-over the default:
+A command-line flag overrides its environment variable. Otherwise the default applies.
 
 ```sh
 dream-host serve --idle-timeout 0
@@ -76,18 +69,18 @@ The table is generated from the host's own option list
 
 ## Dream Host Manager
 
-Open **Settings > Connections > Manage local host…**, launch the Dream
-executable with `--host-manager`, or run `pnpm host:manager` in this checkout.
+In Local mode choose **Settings → Advanced → Open Host Manager**. You can
+also launch the executable with `--host-manager` or use `pnpm host:manager`.
 The manager opens independently of the IDE. Closing its window puts it
 in the tray where available. Quitting either app leaves the detached host
 running. An idle host shuts down after an hour by default. Running agents,
 terminals, connected clients and enabled remote access keep it alive.
 
-The IDE attaches to a running host on its database. To use only remote
-machines, clear **Start the local host when Dream opens** and stop the local
-host when its work is done. You can start it again in Host Manager. Stop
-and restart interrupt local agents and terminals. For hosts started with
-`dream-host` or a service manager, use that same tool to stop or restart them.
+The IDE attaches to the running Host that owns its database. For manual
+startup, clear **Start the local host when Dream opens**. External mode
+skips Local startup automatically. Stop and restart interrupt agents and
+terminals. For a separately managed Host, use the CLI or service that
+started it to stop or restart it.
 
 ## Run the local host yourself
 
@@ -108,37 +101,41 @@ the app. This fallback shares the IDE's lifetime.
 
 ## Remote access
 
-Remote access is optional and saved per host. To reach a headless host from a
-browser, Dream Desktop, or bespoke clients without opening ports, connect it to
-your own personal `@dream/relay` instance (see [Personal relay](relay.md)):
+Local access is the default. Direct access needs both a dedicated loopback
+port and at least one explicit public origin. Configure your HTTPS reverse
+proxy to preserve the public hostname, pass WebSockets and stream responses.
+Publish only the dedicated port. Never expose the local operator API.
 
 ```sh
-DREAM_RELAY_URL=https://relay.example.com \
-DREAM_RELAY_KEY="<your DREAM_RELAY_KEY>" \
-dream-host remote on --name my-server
+dream-host serve --remote-port 5410 --remote-origin https://dream.example.com
 ```
 
-Once registered, the host remembers its relay URL and per-machine token, and
-reconnects automatically on startup:
+This example uses the CLI's own database. To share an existing desktop,
+[keep its database, identity and files](desktop-connections.md) and run
+one writer. See also [Cloudflare Tunnel](cloudflare-tunnel.md). With a
+custom `--home`, repeat it on every command that targets this process.
 
 ```sh
 dream-host remote status
-dream-host remote off
-dream-host remote on        # reconnects with the saved machine token
 dream-host remote check
+dream-host pair --name Laptop
+dream-host devices
+dream-host revoke <sessionId>
 ```
 
-If you prefer exposing a host directly behind your own reverse proxy instead of
-a relay, `--remote-port` and `--remote-origin` set direct remote access for
-that run (`dream-host pair`, `dream-host devices`, and `dream-host revoke`
-manage paired devices for direct listeners).
+On the other desktop, choose **Settings → Advanced → Host → External**.
+Enter the printed HTTPS origin and choose **Save and restart**. Enter the
+single-use code in the native prompt after the desktop restarts. A device
+with operating access can run commands as the Host user. Pair only trusted
+devices. To disable remote access, restart without the remote flags or their
+environment equivalents. Stop any old [relay service](relay.md) separately.
 
 ## Call it from an app
 
 The Hub API (`/api/v1/`) is what an app or script calls: Projects, chats,
 runs, approvals, worktrees, files and settings, with every id, folder,
 model and timestamp left to the host. On this machine it takes the token in
-the host's run record, `~/.dream/host/run/p1/host.json` (`port`, `token`):
+the host's run record, `~/.dream/host/run/p5/host.json` (`port`, `token`):
 
 ```sh
 # Start a run in a new folder the host makes, then wait for its answer.
@@ -232,13 +229,30 @@ with full access.
 ## Keep it running
 
 Run `dream-host serve` under your operating system's service manager, with the
-idle timeout off and restart on failure. These are starting points; adjust the
-path to `dream-host` and add the variables your agent CLIs need.
+idle timeout off and restart on failure. Adjust the launcher path and add
+the variables your agent CLIs need. **A service with no path overrides
+opens the CLI's own database in `~/.dream/host/data`.** To share an existing
+desktop, stop its writer and keep the tested `--home`, `--data-dir`,
+`--database`, `--remote-port` and `--remote-origin` arguments or environment
+equivalents in the service. Verify the Host ID and a known chat after login.
+Keep both remote options absent for a local-only Host.
 
 ### Linux (systemd, per user)
 
 Run these commands as the user who owns the projects and agent credentials.
 Stop any foreground or detached host using the same data before installing.
+The install command starts the unit immediately. For a shared desktop,
+create `~/.config/systemd/user/dream-host.service.d/override.conf` first
+(under `$XDG_CONFIG_HOME` if set). Use your own absolute paths and origin.
+
+```ini
+[Service]
+Environment="DREAM_HOST_HOME=/home/you/.dream/studio"
+Environment="DREAM_HOST_DATA_DIR=/home/you/.config/dreamide"
+Environment="DREAM_HOST_DATABASE=/home/you/.config/dreamide/dream.db"
+Environment="DREAM_HOST_REMOTE_PORT=5410"
+Environment="DREAM_HOST_REMOTE_ORIGINS=https://dream.example.com"
+```
 
 ```sh
 dream-host service install --dry-run  # preview the unit
@@ -260,11 +274,12 @@ dream-host service uninstall
 ```
 
 `service add` and `service remove` are aliases for install and uninstall.
-For a relay server, see [the relay service commands](relay.md#linux-systemd-service).
 
 ### macOS (launchd)
 
-`~/Library/LaunchAgents/dream-host.plist`:
+For the [shared Studio example](desktop-connections.md), put the following
+in `~/Library/LaunchAgents/dream-host.plist`. Replace `/Users/you` with
+your absolute home path and set your proxy origin. This runs at login.
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
@@ -276,7 +291,12 @@ For a relay server, see [the relay service commands](relay.md#linux-systemd-serv
   <array>
     <string>/Users/you/.local/bin/dream-host</string>
     <string>serve</string>
+    <string>--home</string><string>/Users/you/.dream/studio</string>
+    <string>--data-dir</string><string>/Users/you/Library/Application Support/dreamide</string>
+    <string>--database</string><string>/Users/you/Library/Application Support/dreamide/dream.db</string>
     <string>--idle-timeout</string><string>0</string>
+    <string>--remote-port</string><string>5410</string>
+    <string>--remote-origin</string><string>https://dream.example.com</string>
   </array>
   <key>EnvironmentVariables</key>
   <dict><key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string></dict>
@@ -288,11 +308,14 @@ For a relay server, see [the relay service commands](relay.md#linux-systemd-serv
 
 ```sh
 launchctl bootstrap "gui/$(id -u)" ~/Library/LaunchAgents/dream-host.plist
+dream-host status --home "$HOME/.dream/studio"
+dream-host remote check --home "$HOME/.dream/studio"
 ```
 
 ### Windows (Task Scheduler)
 
-In PowerShell, a task that starts at logon without a console window
+This PowerShell example starts a local-only CLI Host at logon. To share a
+desktop, add the tested arguments to `-Argument`. The task runs without a console window
 (`S4U` runs it in the background as you, without storing your password):
 
 ```powershell
@@ -308,10 +331,14 @@ These examples have not all been run on every OS; check the host answers with
 
 ## Update
 
-Install the new version (above). For a Linux service installed by Dream, run
-`dream-host service uninstall` followed by `dream-host service install` with
-the new runtime. Otherwise restart the host, unit or task. A version whose
-storage format changed needs the same version of Dream's desktop.
+This desktop requires protocol 5. Check `dream-host version` and compare
+`dream-host status` on the running service. Save work and finish active
+turns. Stop the old service before changing versions. Install the update,
+then start the Host with the same home, data directory and database.
+For a Linux unit generated by Dream, preserve your overrides and use the
+old runtime's `service uninstall` before `service install` on the new one.
+Recheck the Host ID and remote status. An older Host keeps running until
+stopped. A new binary cannot disable its relay registration.
 
 ## Remove a service from Dream 0.30 or 0.31
 

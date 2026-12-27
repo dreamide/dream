@@ -4,8 +4,7 @@
 //
 // Every request, in order:
 //   1. Host   must be one of the public origins' hosts (a forwarded host
-//             only when `trustForwardedHost` says a reverse proxy, such as
-//             Tailscale Serve, sets it). Stops DNS rebinding.
+//             only when the operator explicitly trusts the reverse proxy).
 //   2. Origin when a browser sends one, must be a public origin; and
 //             `Sec-Fetch-Site: cross-site` is refused outright.
 //   3. Session a bearer token or the session cookie. A cookie-carried

@@ -25,18 +25,15 @@ unseen, still running (`summarizeActivity`). The Code view is the one
 with the tab strip, whose tabs are only ordinary Projects; next and previous
 project cycle those tabs.
 
-A **Project directory** is identified by its Host and normalized path. Two
-Hosts can have Projects at the same path, each with its own Chats and place
-in the open or closed list.
+A **Project directory** is identified by its normalized path on the selected
+Host. The same path on another Host belongs to a separate catalog and layout.
 
-An **editor destination** is an editor or file manager that can open a
-Project directory from this desktop. Remote Projects need a saved SSH target
-and an editor that supports remote opening.
+An **editor destination** is a Local editor or file manager that can open
+the Project directory on this computer. External uses Host folder paths.
 
-An **open-project attempt** is one request from the open-folder dialog to
-open a typed or selected directory on a chosen Host. Dismissing the dialog,
-changing the Host or path, or starting another attempt retires the old one;
-late results from it cannot open a Project.
+An **open-project attempt** opens a typed or selected directory on the
+current Host. Dismissing the dialog, changing the path or beginning another
+attempt retires the old one. A late result cannot open a Project.
 
 ## Project file traversal
 
@@ -165,21 +162,11 @@ else its Project's, else the Host settings'. A model from
 the chat, the Project or the Host settings is narrowed to the Host's
 enabled models as Dream's renderer narrows one. The model and permissions
 are settled when the run is submitted; MCP servers when it runs, so their
-secrets are never stored with it. Dream's Settings follow the home host
-(`src/components/ide/store/host-settings-sync.ts`). The desktop offers its
-own settings once to a home host that has none. Providers and MCP share
-a host picker. Each remote host's stored run preferences override the
-home defaults for that connection (`store/host-preferences.ts`). Hosts with
-`host-setting-overrides` report the keys they store so a client can inherit
-the rest and reset overrides without touching MCP. Older initialized hosts
-provide a complete snapshot. CLI inventories, authentication and MCP
-servers belong to the executing host. Copying opens a disabled draft
-on the destination with blank secret values, no arguments and just the URL
-origin. Runs use the executing Host's definitions.
+secrets are never stored with it. The selected Host owns CLI inventories,
+authentication, defaults and MCP definitions. The desktop reconciles them
+with the Host through `src/components/ide/store/host-settings-sync.ts`.
+The `host-setting-overrides` capability identifies explicitly stored keys.
 
-The renderer retires outstanding remote settings reads and saves on disconnect.
-Confirmed remote defaults survive reconnect but expire when the connection
-is forgotten. Home settings reconcile an overlapping refresh after a save.
 
 ## Hub API
 
@@ -249,7 +236,7 @@ keep working unshown until a later switch finds them idle
 (`busyStandaloneChatProjectIds`, `store/standalone-chat-actions.ts`).
 Startup keeps one open. The shown standalone chat renders as the **Chats
 view**: the **Chats sidebar** (`chats/chats-sidebar.tsx`, mounted by the
-shell, listing every Host's standalone chats under date headings) beside the
+shell, listing the selected Host's standalone chats under date headings) beside the
 chat, with no side nav or Git, and the right rail only once the chat folder
 holds a file or a terminal, browser tab or panel is open. A new chat
 gets a chat folder of its own; a chat branched from one joins its Project
@@ -351,9 +338,8 @@ Whether this window's own session is busy, and which transcripts it keeps, are
 about this window rather than the chat, so the chat runtime and the
 transcript cache answer them.
 
-The running and approval flags reported by a Host retain its connection ID.
-Its next catalog replaces its own flags, including flags received before a
-Chat row arrived. Other Hosts keep theirs. Purging a Chat removes its flags.
+The next catalog replaces running and approval flags, including flags
+received before a Chat row arrived. Purging a Chat removes its flags.
 
 ## Chat submission
 
@@ -408,27 +394,17 @@ out per message object, so a live turn re-reads only its own message.
 
 ## Workspace document
 
-One client's **workspace**: which projects (on which hosts) are open or
-closed, which chats are open, the draft per project, which project is
-active, which Host is active (`activeHostId`), and the last active project
-per Host (`lastActiveProjectIdByHost`). Moving toward holding only that view;
-projects, chats and transcripts themselves belong to the host catalog (today
-the document still carries them):
+One desktop’s layout for the selected Host. It records open and closed
+Projects, open chats, the active Project, drafts, tabs and splits. The Host
+owns the underlying catalog and transcripts.
 `store/workspace-document.ts` exposes the operations from `workspace-projects.ts`,
 `workspace-catalog.ts`, and `workspace-chats.ts`. Their shared rules live in
-`workspace-invariants.ts`. Every operation on it (open, close, set,
-reorder on a Host, cycle on a Host, show the Code view, switch Host,
-activate and remove projects; remove a host's projects; apply a host's
-catalog changes, load a host's catalog, adopt a project the host refused;
-restore at startup; add, add or open as a split chat, branch, focus, delete,
-remove, restore chats; close, close others, reorder and size chat columns) is a pure
-function ending in `settle`, which enforces the invariants the app relies
-on: every open project has a live chat, its active chat is one of them, its
-open chats are live chats of that project with the active one among them,
-the active project is open, and `activeHostId` matches the active project's
-Host whenever one is active. Only a Project opened as a folder has **split
+`workspace-invariants.ts`. Operations on Projects, chat columns and catalog
+changes end in `settle`. Each open Project has a live chat and its active
+chat is among its open chats. The active Project must be open. Only a
+Project opened as a folder has **split
 chats**, further chats open in columns beside the first; a standalone chat
-shows one at a time, per Host. There is no split chat mode: a new or selected
+shows one at a time. There is no split chat mode. A new or selected
 chat takes the active column, and the saved `multiChat` key only records that
 more than one chat is open. An operation that can take projects or chats out
 returns a **workspace removal**: the next document and the ids of everything that
@@ -520,256 +496,67 @@ input or output is refused.
 
 The **desktop's shared code** (`packages/desktop-shared`,
 `@dream/desktop-shared`) is what the renderer and the desktop's own process
-share and no Host needs: the IPC channels, theme preferences, saved host
-connections, how a route to a Host is dialled and supervised, locales, and
-the client's saved workspace (`persisted-state-codec.js`). The Host loads
-none of it; the boundary test holds its whole import graph to that.
+share and no Host needs. It owns IPC channels, theme preferences, preview
+URL policy, locales and the persisted workspace codec. Package boundary
+tests check imports in both directions.
 
 ## Host
 
-The machine whose filesystem, agent CLIs and terminals a project uses. The
-**local host** is the machine Dream's window runs on; an **SSH host** is
-another machine Dream reaches over SSH; a **paired host** is one reached
-over HTTPS with a device session. Not to be
-confused with a provider session, which lives on the provider's side
-whatever the host.
-
-The **Host package** (`packages/host`, `@dream/host`) is the Host's code,
-version and dependencies, apart from any client's: `src/host` (the Host's
-own modules), `src/api` (its routes), the storage engine and the migrations.
-A desktop uses it only through its public entries: `@dream/host`
-(`src/index.js`), `@dream/host/state` and `@dream/host/storage`. The **Host
-version** is its package's: a runtime has it built in, and a desktop ships
-and installs over SSH the Host version it pins (`HOST_VERSION`). Its
-runtimes and installers are published with the `v<version>` release. The Protocol it imports is provided by what ships it (the
-desktop declares it, the runtime bundles it), as for desktop shared code.
-
-**Host reach** (`src/components/ide/store/host-reach.ts`; the app's owner is
-`hostReach`) answers whether a host is **ready**: connected with its catalog
-in this window. An SSH or paired host is ready when main reports it
-connected and its catalog is loaded; the home host, which is not in the
-store's `hosts`, when the connection supervisor says `ready` and the
-current connection's catalog has been applied. Hydration can restore a
-cached workspace and a retained baseline can guide merging while the Host
-is still away. Every "is the host there" asks it (`isHostReady`):
-a host away, opening a project, standalone chats, chat search. **Reaching**
-a host reports current readiness for the home host, which recovers
-independently. It connects other hosts if needed and waits for their catalog. A host is **connected** when only its
-transport is up: what listing its folders needs, and, with the home host
-always, what connection recovery picks (`recoverableHostIds`). The owner
-also follows host state: catalog events from the home host and every host
-with its catalog loaded, watched again when its route changes; this
-window's browser lent to SSH hosts and a detached home host, never over
-HTTPS or in a browser client; and main's host status reports.
-
-An **SSH prompt** belongs to the connection attempt that asked it, even when
-several Hosts connect at once. Declining it cancels that attempt alone;
-replacing or disconnecting the attempt makes its late answers ineligible.
+The process that owns one catalog, database, worktree set and execution
+environment (`packages/host/src/host/index.js`). Many desktops and apps
+can use one Host concurrently. A desktop uses one Host until restart.
+Projects, chats, terminals and Git commands execute against that selection.
+The [desktop guide](docs/desktop-connections.md) covers continuity.
 
 ## Host identity
 
-Who a host is, however it is reached (`packages/host/src/host/identity.js`): a
-**persistent host ID** and an Ed25519 key pair, created once per host state
-database (`host-identity.json` for `dream.db`, `<database>.host-identity.json`
-for any other database) and kept across restarts, runtime upgrades and address
-changes.
-The **host descriptor** (ID, key fingerprint and public key, protocol,
-capabilities, version; no paths or credentials) is listed with every
-catalog, and a client checks it before applying that catalog. An ID match
-is a consistency check, not authentication: the route vouches for the host
-(this app's own process, an authenticated SSH session). A route that cannot
-vouch for it verifies the key instead.
-
-**Host verification** (`packages/protocol/src/host-verification.js`) decides
-whether a host is the one pinned for a connection: the same host ID and,
-when a fingerprint is pinned, the same fingerprint; a host that reports none
-does not match. Every route, the SSH modules, the home host attachment and
-saved host connections ask it, each with its own wording and timing. It also
-owns the protocol check, the host-info probe and the check that a route's
-catalog names the host just verified.
-
-## Machine switcher
-
-The header control (`src/components/ide/header/machine-switcher.tsx`) that switches
-the Workspace document's `activeHostId`, scoping the Code tabs, Chats sidebar
-and Open Project dialog to that machine while showing live status
-and background activity dots for every other machine. `store/workspace-document.ts`
-owns `activeHostId` and `lastActiveProjectIdByHost`.
-
-## Dream Relay
-
-The optional, self-hosted, single-owner end-to-end encrypted relay package
-(`packages/relay`, `@dream/relay`) and shared WebCrypto tunnel protocol
-(`packages/protocol/src/relay-crypto.js`, `packages/protocol/src/relay-mux.js`).
-Authenticated by a required `DREAM_RELAY_KEY` API key (`Authorization: Bearer`
-for desktop, CLI, and bespoke clients; `POST /relay/auth/unlock` HttpOnly
-cookie for browsers; no user accounts or public registration). A Host with
-remote access enabled (`packages/host/src/host/relay-client.js`) registers for
-a per-machine `machineToken`, opens one persistent outbound WebSocket to the
-relay, and dispatches decrypted HTTP/SSE and host-socket traffic directly into
-Hono and `hostSocket`, authenticated by X25519 ECDH + the Host's Ed25519
-identity key. Desktop connects through `electron/connections/relay-route.js`
-and `electron/connections/relay-config.js` (encrypted `safeStorage`); the
-browser client connects through `src/lib/connections/relay-web.ts` and
-`src/components/remote/relay-unlock-screen.tsx`. See `docs/relay.md`.
-
-## Saved host connection
-
-One client's record that a **client connection ID** reaches a persistent
-host, and by which **routes** (`packages/desktop-shared/src/host-connections.js`,
-`hostConnections` in persisted state). The connection ID is what that
-client's projects, workspace rows and requests name a host by: `local`, a
-legacy SSH id, or a remote connection id. A **route ID** names one way of
-reaching the host (local, SSH, or paired HTTPS). The record is saved on the route's
-first verified catalog load; until then a connection routes by its ID
-alone. After that, a route that reaches another host is refused. A second
-connection that authenticates the same host merges its routes into the
-existing connection. A catalog whose project or chat IDs collide with another
-host's is refused. The local
-route is never refused. Device and session IDs belong to remote
-authorization, which is a separate concern.
-
-**Routes to dial** (`packages/desktop-shared/src/routes-to-dial.js`) are what connecting
-a saved host sends the main process, and the one shape the desktop bridge
-carries for it: each route in preference order, an SSH route with its target
-from Settings, and the host it is pinned to. It is also the one place a saved
-SSH route is read against Settings. The main process checks the shape once
-(`readConnectRequest`). A connection the route supervisor refuses for good
-reports why (`refusal`: unauthorized, identity or protocol), and the renderer
-maps it to `unauthorized` or `incompatible` in one place
-(`connectionStatusOf`).
-
-A saved connection edit is accepted against the current connection, after
-verification. An accepted edit or removal supersedes verification already
-under way; its late result cannot restore a removed route or Host. Credentials
-and SSH settings go only when no saved route still uses them.
-
-## Home host
-
-The host a client's `local` connection reaches. The desktop attaches to the
-host on its state database after verifying the lock owner and host identity.
-When none is running, the desktop starts a detached host by default. With
-manual startup the edge still forwards remote requests and the workspace
-opens with local project snapshots until the host comes online. Quitting
-the desktop closes the edge and leaves the detached host running. In a
-browser the home host is the paired host serving the page (route
-`origin`), pinned like any address. Projects without a `hostId` live here.
-
-The **home host interface** (`HomeHost`, `packages/host/src/host/home-host.js`) is
-what the desktop launch holds as its home host: `mode` (`detached` or
-`in-process`), `processSessions` (the processes in the desktop's own
-process; none for a detached host), `listen`, `startRemoteAccess` and
-`close`. The host in this process (`createHost`), the **host attachment**
-(`createHomeHostAttachment`, the edge to a host in its own process) and the
-**in-process fallback** (`withInProcessFallback`: the attachment or, when it
-cannot start and nothing holds the data, a host in this process) all
-provide it. A daemon holds `createHost` with two members more:
-`getHostDescriptor` and `isBusy`.
+A persistent Host ID and Ed25519 public key with its SHA-256 fingerprint.
+`packages/host/src/host/identity.js` binds it to the database. Local
+attachment verifies the writer’s PID, database lock and pinned key.
+External verifies HTTPS and a signed proof bound to the origin and nonce
+before presenting a credential (`packages/host/src/host/verified-https.js`).
+The advertised catalog must match. A path or URL alone cannot identify a
+Host.
 
 ## Host mode
 
-How a desktop launch runs its home host (`electron/desktop-host-mode.js`):
-`DREAM_HOST_MODE=in-process` when set; the host in this
-process while the workspace shares the state database's writer; otherwise
-**detached** (the Home host in its own process). It is not a setting in the
-app.
+**Local** attaches to the process owning this desktop’s database or starts
+the bundled Host. The default detached process survives desktop exit.
+The in-process fallback shares the desktop’s lifetime. These execution modes
+are selected by `electron/desktop-host-mode.js`. **External** connects to
+a directly reachable HTTPS Host and skips all Local startup and fallback.
 
 ## Desktop startup
 
-What a desktop window waits on at launch is `electron/renderer-server.js`'s
-`start()`: the home host and the renderer start together. In production the
-window loads at once, and the renderer's server holds `/api` requests and
-socket upgrades until the host listens (`whenHostListening`); in
-development the window waits for Vite and the host both, since Vite's proxy
-cannot hold a request. A host that cannot start, nor fall back to the
-desktop's process, still ends the launch. Manual startup lets the edge
-listen without starting a local host.
-
-The order around `start()` is `electron/desktop-launch.js`'s, built with
-Electron's parts passed in: before it, the workspace database, its lock, the
-save queue and the home host (at import); then the ports, `start()` and
-remote access once the host listens, and the install id; at quit, the
-teardown from the host to the workspace lock. `main.js` calls each at its
-point in Electron's lifecycle and keeps the windows.
+`electron/desktop-launch.js` locks the profile, reads `electron/desktop-profile.js`
+preferences and opens one workspace. **Settings → Advanced → Host** requests
+a restart through Electron after editor confirmation and a successful
+flush. The profile stores one selection and the installation ID separately
+from layouts. `electron/external-host.js` coordinates verification, pairing,
+encrypted device credentials and recovery before opening an External layout.
 
 ## Host options
 
-Every option a host starts with (`packages/host/src/host/options.js`): a flag and an
-environment variable each, resolved flag, then variable, then a setting the
-host saved (remote access), then the default, with the source of each value
-kept. `dream-host help` and the table in `docs/host-service.md` come from it.
-Options belong in documentation, not the app. Remote access set by
-`--remote-port` reports where it came from, and Host Manager shows it read-only.
+`packages/host/src/host/options.js` owns flags, environment variables,
+defaults and help. The operator chooses the data directory, database,
+run home, idle timeout and direct access at startup. See
+[Host options](docs/host-service.md#options).
 
 ## Dream Host Manager
 
-The separately launched tray app in `packages/host-manager` (`@dream/local-host-manager`).
-It shares daemon discovery, pinned verification and launch code with the IDE
-through `@dream/host` (`packages/host/src/host/local.js`).
-It manages the bundled daemon, shows its status and logs, and controls
-relay sharing. Manual startup is recorded by `<state database>.manual-start`.
-The manager leaves process control for externally started hosts to the
-service or CLI that runs them.
-
-## Connections settings page
-
-Desktop only. **Hosts** (`src/components/ide/settings/connections-settings.tsx`,
-driven by `src/components/ide/ssh/connections-settings-controller.ts`)
-lists the local host, SSH targets, hosts discovered on a personal relay and
-saved connections, alongside the client's relay sign-in (independent of the
-host's own registration). The local row opens Host Manager.
+The separate local lifecycle window (`packages/host-manager`) controls
+automatic startup, logs, start, stop and restart. Its main process verifies
+the database owner and identity. It can manage an older desktop-owned
+writer without attaching the IDE to it. User-owned services must be stopped
+where they were started. The startup preference is stored beside the database.
 
 ## Connection runtime
 
-The client's way to reach its hosts (`src/lib/connections/`). The **client
-platform** (desktop or web) supplies the workspace storage (main-process IPC,
-shared IndexedDB for direct paired origins, or per-machine IndexedDB for web
-relay), the home route (including a per-machine `relay` route on web relay),
-desktop-only services, and the **host transport** adapter (direct HTTP/WS or
-the E2EE relay tunnel, carrying socket tickets through). Browser Host traffic
-waits for a confirmed paired origin or an unlocked Relay with an online
-machine. Locking suspends recovery. Unlocking resumes the same machine's
-workspace. The **host endpoint** layer attaches the launch token on the
-desktop and uses the session cookie in a browser. It accepts only a
-host's `/api/` paths, never follows a redirect, and never counts an HTML SPA
-fallback as a live host. The **connection supervisor** keeps each host's
-connection state (`connecting`, `ready`, `reconnecting`, `unauthorized`,
-`incompatible`, `offline`), apart from catalog readiness, and turns lifecycle
-signals and fatal `refused()` verification failures into resumes or blocks:
-sockets replaced, catalogs refetched, running turns followed again.
-
-A connection's **selected route** is the verified route currently carrying its
-requests; a **fallback route** carries them while a more preferred route is
-unavailable. A **route adapter** opens one link over one route and reports it
-lost; it never reconnects (`electron/connections/ssh-route.js`,
-`electron/connections/https-route.js`). The **route supervisor**
-(`packages/desktop-shared/src/route-supervisor.js`) owns everything above the link: the
-readiness sequence (authorize, pinned host, catalog probe, protocol check,
-catalog names the host), which failures are fatal (a 401 or 403 is), the
-pinned host identity, selection, and retry with backoff. When a desktop signs
-out of Dream Relay or changes its Relay server or key, its Relay routes
-retire. Other routes remain eligible. The **desktop connection adapter** (`electron/connections/desktop-connections.js`) holds one
-supervisor per host and the stable local port relays for its forwards,
-independently of the host's process lifetime. A native **device credential**
-is a private grant for one verified host and HTTPS origin, separate from
-exported connection metadata.
-
-**Connection recovery** coordinates those resumes per host. Refused hosts
-remain quiet until their credential or route changes. Replacing a connection
-invalidates pending work from the old connection; chat observation resumes
-after the fresh catalog is accepted. Recovery never resubmits a write.
-
-## Browser client
-
-Dream's renderer in a plain browser, served by a personal `@dream/relay`
-instance (`packages/relay/src/server.js`) or by a direct host remote listener
-(`packages/host/src/api/client-assets.js`). Against a personal relay, it
-unlocks with the relay API key on `src/components/remote/relay-unlock-screen.tsx`
-(exchanged for an HttpOnly cookie), connects to any online host over an E2EE
-tunnel (`src/lib/connections/relay-web.ts`), keeps its workspace in IndexedDB,
-and locks from the Machine Switcher or Settings. It has no SSH hosts and no
-webview browser. It is for a computer's browser: Dream has no phone layout
-(mobile is a separate, future project).
+`src/lib/connections/runtime.ts` owns the renderer’s connection supervisor
+and recovery loop. `host-endpoint.ts` sends API requests to the current
+desktop edge. Losing a connection suspends catalog work and invalidates
+stale requests. Reconnection reloads the catalog and resumes observers.
+The only credential passed to the renderer is for its own desktop edge.
 
 ## Workspace database
 
@@ -781,10 +568,10 @@ workspace, the host's for the catalog. Every write to either file is a named
 **state write**, the Host's in its **write set**
 (`packages/host/src/host/state-writes.js`), the write side of the catalog's
 named reads, and the desktop's in its own (`electron/workspace-state.js`).
-The save queue takes a write by name, in order with the rest, and its worker
-runs it in a transaction of its own. A desktop that shares its database
-with its in-process host takes both sets on that one queue and lends the
-host the queue. One host runs per state database,
+Each writer uses its own transaction. An External workspace is keyed by
+a digest of the verified Host ID and fingerprint beside the Local layout.
+`electron/workspace-database.js` backs up mixed layouts before conversion
+and imports only uniquely verified rows. One Host runs per state database,
 held by its **state lock** (`packages/host/src/storage/state-lock.js`): an exclusive
 SQLite transaction on `<state db>.host-owner` that the operating system
 releases however the host ends, described by `<state db>.host-lock` (who
@@ -805,34 +592,19 @@ startup (`importLegacyStateDatabase`), while no Host holds it.
 
 ## Edge listener
 
-The desktop's API port when its home host runs in another process
-(`electron/desktop-host.js`): it forwards the home host's HTTP/streams and
-socket, replacing the desktop token with the host's token. SSH forwarding and
-browser tool execution stay in the desktop. Closing the edge detaches its
-clients; host turns and terminals keep running in a detached host. A
-fresh desktop discovers surviving terminals for its known projects.
-
-Users can keep a host running without the desktop under their own service
-manager (`docs/host-service.md`). On Linux, `dream-host service` manages the
-user's systemd unit and `dream-relay service` manages the system unit
-(`packages/linux-service`). The desktop never installs or removes either.
+The desktop’s loopback API in `electron/desktop-host.js`. It guards renderer
+requests, handles Local browser calls and proxies HTTP, streams and ticketed
+WebSockets to a single verified endpoint. It refuses retired machine paths,
+shutdown and, in External mode, local-only APIs. The main process owns
+upstream credentials.
 
 ## Remote access
 
-Whether and how a host is reachable remotely (`packages/host/src/host/remote-access/remote-access.js`,
-backed by `packages/host/src/host/relay-client.js` and `packages/host/src/host/relay-control.js`,
-with relay URL validation in `packages/protocol/src/relay-url.js`). By default,
-remote access uses an optional, self-hosted personal relay (`mode: "relay"`):
-the host stores its relay URL and per-machine `machineToken` beside its state
-database and keeps one outbound E2EE WebSocket open to the relay. Configured in
-Dream Host Manager or with `dream-host remote on --relay <url>`
-on a headless machine (`DREAM_RELAY_URL` / `DREAM_RELAY_KEY`). The host reports
-one **phase** (`off`, `checking`, `ready` or `notReady`), the address to show
-and any start-up options that lock it (`lockedBy`); Settings,
-`dream-host remote` and the host's log read those through
-`packages/protocol/src/remote-access-view.js`. Started with `--remote-port` and
-`--remote-origin`, a host instead serves direct paired devices through the
-user's own reverse proxy for that run (`mode: "proxy"`).
+Off by default. `packages/host/src/host/remote-access/remote-access.js`
+starts a dedicated loopback listener only with a configured remote port
+and public origin. The operator runs the HTTPS proxy. `dream-host remote
+status` reports the configuration and `remote check` verifies reachability.
+The Host serves API clients. The IDE ships in the desktop.
 
 ## Device session
 
@@ -885,41 +657,20 @@ host's user, and the ceiling is what bounds it. An App token may also name
 
 ## Remote listener
 
-The host's reverse-proxy HTTP listener, for paired devices (`packages/host/src/api/remote-app.js`),
-and its E2EE relay HTTP app (`createRelayApiApp`, `packages/host/src/api/app.js`)
-both share `registerHostRoutes` (`mode: "local" | "remote" | "relay"`),
-request-context auth (`setRequestAuth`, `packages/host/src/api/shared/grant-guard.js`),
-request activity tracking, and startup route-policy verification (`assertRoutePolicy`,
-`packages/host/src/host/auth/route-policy.js`). The remote listener checks the Host
-header and the Origin, authenticates each paired session or App token, and
-enforces the route policy (which gives every served route the scope its route
-table row names, and an App token's Grant); a cross-origin request is accepted
-only with an App token naming its origin. By contrast, requests arriving through
-the E2EE relay tunnel are already authenticated end-to-end by the relay session
-and run with full local operator access (`LOCAL_PRINCIPAL`); `assertRoutePolicy`
-still verifies that the relay app registers only remote-scoped routes (omitting
-both local-only routes and public pairing/proof routes). Host-info, the agents'
-MCP endpoints, the window's browser tools and the desktop's SSH proxy are never
-registered outside the local listener. The remote listener binds to loopback by
-default; a reverse proxy is what exposes it.
+`packages/host/src/api/remote-app.js` validates the Host header, Origin,
+credential and route scope. The public pairing and proof endpoints,
+one-time socket tickets, device sessions and scoped App tokens each have
+their own authorization rules. The remote listener omits local-only
+operations. Public Hub Operations use the same Grants over HTTP and MCP.
 
 ## Host catalog readiness
 
-A host's **catalog readiness** means this client has successfully applied its
-catalog on the current connection. A connected transport can still have a
-catalog loading or a catalog error. Concurrent refresh requests share the load;
-disconnecting makes old responses ineligible to update the workspace. Previously
-loaded catalog data remains available while the host is away.
-
-Not to be confused with a host's **catalog baseline**
-(`src/components/ide/store/catalog-baselines.ts`): what this client last knew
-that host's catalog held, its own projects and their chats. Every save is
-compared with it, and only the difference goes to that host. A host gets a
-baseline when its catalog first loads here; the home host's is the catalog as
-loaded at startup, before the workspace is restored. It keeps the baseline
-while away, so readiness can be lost while the baseline stays: a host with a
-baseline is reloaded against it, one without is loaded afresh. It loses the
-baseline only when this client forgets the host.
+A usable connection and a loaded catalog are distinct. Directory reads
+need a connection. Chat submission and catalog saves also need a current
+baseline (`src/components/ide/store/host-reach.ts` and `catalog-actions.ts`).
+The desktop rejects incompatible protocols and stale generations before
+applying the catalog. While disconnected, snapshots can describe the
+layout without authorizing a rewrite of the Host’s data.
 
 ## Host socket
 
@@ -933,11 +684,10 @@ does not know.
 
 ## Host runtime
 
-Dream's host bundled with its own Node and terminal support, one archive per
-platform, installed per version in `~/.dream/host/versions/<version>/`. On an
-SSH host Dream installs the runtime of its own version there when it
-connects, needing nothing installed first; elsewhere the npm launcher or the
-install scripts do (`docs/host-service.md`).
+The independent archive for each platform. It includes Node, terminal
+support, the bundled Host, workers and database migrations. An operator
+installs it under `~/.dream/host/versions/<version>/` using a release
+installer or the npm launcher. See [Host installation](docs/host-service.md).
 
 ## Host catalog
 
@@ -1005,7 +755,7 @@ the store maps panels render, its output buffer, its command observation and
 untouched mark, and its shell through the terminal client. Opening, closing,
 discarding untouched terminals, typed input, a Project's close or removal
 (`dropProject`) and a Host's removal go through it, and so do host
-events: output and its acknowledgement, status, a detached home host's
+events: output and its acknowledgement, status, a detached Local Host's
 surviving terminals and their discovery.
 
 ## Project resources
@@ -1027,15 +777,10 @@ is shown, when what it shows is read once. So a producer bumps every project
 a change may have reached (window return bumps them all) and leaves which
 are read to the resources.
 Pull-request writes make only their own project's pull-request resources stale,
-including every loaded page; drafts and selection survive the refresh. A host
-is part of every resource's identity, even when paths on two hosts match.
-A Project's Host is `getProjectHostId` (none named is the home Host), and
-`projectScope` pairs it with the path; every caller that knows its Project
-names that Host. Guessing the Host from a path (`resolveRequestHost`, the
-active Project at that path first) is only for callers that have nothing but
-a path. The Chat panel keeps the originating Project ID, Host and path
-together for file links and tool chips. A write preview uses that same Host
-for status and diff even when the user switches Projects between reads.
+including every loaded page. Drafts and selection survive the refresh.
+Resource keys use paths within the selected Host. File links and tool
+chips carry their originating Project ID and path through asynchronous
+reads so switching Projects cannot redirect an open or diff.
 
 ## GitHub pull requests
 
@@ -1094,12 +839,10 @@ request details are not remembered on the host.
 
 The renderer (`src/components/ide/git-generated-text.ts`) caches what it
 was told for one status snapshot at a time. A fresh read consults the Host
-again even if line counts match. The key includes the Project's Host, the
+again even if line counts match. The key includes the Project path, the
 changes key, the model settings, and for pull requests the branches,
 next step and git version. A failure reaches the caller and is never
-cached on either side. A pending or cached answer belongs to its Host,
-even when another Host has a Project at the same path; background warming
-reads and generates on the same captured Host.
+cached on either side.
 
 ## Changes view
 
@@ -1123,15 +866,14 @@ The store saves it through its **save scheduler**
 prompts, projects, chats), and a save shortly after sends only what changed
 since the last one (`store/workspace-save.ts`): the config keys, saved
 prompts and workspace rows that differ, to the main process, and, when
-projects or chats changed, the catalog changes to each host. The main
+projects or chats changed, the catalog changes to the selected Host. The main
 process's save worker writes them and also answers the workspace load, in
 order after the writes queued before it, so the main thread never touches
 SQLite for the workspace. A change set is the only way the workspace is
 written; the import of a pre-relational database writes one too. Which
 rows a state has, and their order, is the codec's `workspaceRowsOf`; which
-of them to send (whole, moved, removed) is `workspace-save.ts` alone. The theme and install id are written by the same
-worker; Electron main only reads them, once, at startup, on a connection
-that never migrates.
+of them to send (whole, moved, removed) is `workspace-save.ts` alone. The desktop profile keeps the installation ID
+across changes of Host.
 
 ## Persisted-state codec
 
@@ -1170,8 +912,7 @@ needs, read off one pass over it.
 
 The renderer’s `src/lib/chat-queue.ts` tracks a Chat’s queue from its first
 read or control. A Host reset refreshes its tracked queues, including pending
-or failed reads. Removing the Chat retires its requests. Moving its Project
-to a different Host connection reads the queue again on that connection.
+or failed reads. Removing the Chat retires its requests.
 The Host catalog identifies affected queues on each write. A change to
 the delegated run shown in a parent's checklist also refreshes that
 parent's queue.
@@ -1333,16 +1074,15 @@ system, the keychain command, the clock and `fetch`, with an instance over
 the real ones.
 
 **Settling the model selection** (`settleModelSelection` in
-`packages/protocol/src/model-selection.js`) keeps open home projects and
-their chats on models offered by the home settings. It runs on writes
-and hydration (`settleSettings` in `store/settings-actions.ts`). A home
-catalog refresh leaves remote choices intact. Remote chats resolve their
-choices against the project's host in `chat/chat-model-selection.ts`.
+`packages/protocol/src/model-selection.js`) keeps open Projects and
+their chats on models offered by the selected Host. It runs on writes
+and hydration (`settleSettings` in `store/settings-actions.ts`). Chats resolve their
+choices in `chat/chat-model-selection.ts`.
 
 ## Desktop bridge
 
 `window.dream` (`DesktopApi`): what the renderer asks of the Electron main
-process (windows, clipboard, dialogs, notifications, SSH hosts, theme
+process (windows, clipboard, dialogs, notifications, Host choice, theme
 preferences, the workspace save) and what it is told back. Each **desktop
 method** is a row in `packages/desktop-shared/src/desktop-channels.js`: its channel,
 and whether it is invoked, sent or subscribed to. The preload builds
@@ -1533,9 +1273,8 @@ its handlers by the rows (`registerRoute`), the route policy reads `remote`,
 and the route client builds its methods from the rows it calls; other
 callers (pairing, the daemon's stop, host verification) read their row too.
 `packages/host/src/api/host-routes.test.js` holds the table against both listeners'
-registrations. Not routes in it: the remote listener's client files, each
-listener's middleware, and the desktop edge's forwarding of every other
-`/api/*` path to its host.
+registrations. Listener middleware and desktop edge forwarding are outside
+the table.
 
 ## Route client
 
@@ -1543,7 +1282,7 @@ The renderer's one way to call the main process's JSON routes
 (`src/lib/api-client.ts`): one method per route, named in `API_ROUTES`
 after its row in the route table, which gives its method and path.
 Request types are inferred from the zod schemas the routes validate with,
-so the contract lives in the schema files (`packages/host/src/api/**/schemas.js`).
+so the contract lives in the schema files (`packages/protocol/src/schemas/`).
 A failed call throws `ApiError` with the server's plain-text reason.
 Behind it sit two transports: HTTP to the local API server, and an in-memory
 fake (`createFakeApiClient`) that store tests inject through the action

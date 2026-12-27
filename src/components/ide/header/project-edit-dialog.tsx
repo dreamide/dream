@@ -55,7 +55,7 @@ export const ProjectEditDialog = ({
 }) => {
   const commonT = useTranslations("common");
   const projectsT = useTranslations("projects");
-  const sshT = useTranslations("sshHosts");
+  const hostT = useTranslations("hostConnection");
   const openT = useTranslations("openProject");
   const bridge = getClientPlatform().desktop;
   const desktop = bridge?.externalOrigin ? null : bridge;
@@ -196,7 +196,7 @@ export const ProjectEditDialog = ({
           </div>
           {!project.worktree && !project.standalone && (
             <div className="space-y-2" inert={saving}>
-              <Label htmlFor="edit-project-folder">{sshT("folderPath")}</Label>
+              <Label htmlFor="edit-project-folder">{hostT("folderPath")}</Label>
               <div className="flex items-center gap-2">
                 <Input
                   id="edit-project-folder"

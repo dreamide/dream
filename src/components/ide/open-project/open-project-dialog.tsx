@@ -29,7 +29,7 @@ export const OpenProjectDialog = () => {
 
 const OpenProjectForm = ({ onClose }: { onClose: () => void }) => {
   const t = useTranslations("openProject");
-  const sshT = useTranslations("sshHosts");
+  const hostT = useTranslations("hostConnection");
   const platform = getClientPlatform();
   const desktop = platform.desktop;
   const openProject = useIdeStore((state) => state.openProject);
@@ -71,7 +71,7 @@ const OpenProjectForm = ({ onClose }: { onClose: () => void }) => {
     if (result.status === "cancelled") return;
     setOpening(false);
     if (result.status === "failed") {
-      setError(getApiErrorMessage(result.error, sshT("foldersFailed")));
+      setError(getApiErrorMessage(result.error, hostT("foldersFailed")));
     } else if (result.status === "opened") {
       setSettingsOpen(false);
       onClose();
@@ -97,7 +97,7 @@ const OpenProjectForm = ({ onClose }: { onClose: () => void }) => {
           }}
         >
           <div className="grid gap-1.5">
-            <Label htmlFor="open-project-path">{sshT("folderPath")}</Label>
+            <Label htmlFor="open-project-path">{hostT("folderPath")}</Label>
             <FolderPathField
               id="open-project-path"
               onChange={(next) => {
@@ -127,14 +127,14 @@ const OpenProjectForm = ({ onClose }: { onClose: () => void }) => {
           <DialogFooter className="sm:justify-between">
             <div className="flex gap-2">
               <Button onClick={close} type="button" variant="ghost">
-                {sshT("cancel")}
+                {hostT("cancel")}
               </Button>
               <Button
                 disabled={Boolean(away) || opening || !path.trim()}
                 type="submit"
               >
                 {opening ? <Spinner className="size-3.5" /> : null}
-                {sshT("open")}
+                {hostT("open")}
               </Button>
             </div>
           </DialogFooter>

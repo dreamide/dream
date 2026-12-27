@@ -30,8 +30,6 @@ export interface CreateSkillDialogProps {
     userInvocationOnly?: boolean;
   };
   onClose: () => void;
-  /** The Host the skill is written on: the project's, or the home Host. */
-
   /** The project for project-scoped targets; user targets work without one. */
   projectPath: string | null;
 }

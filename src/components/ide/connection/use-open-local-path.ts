@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { getDesktopApi } from "@/lib/electron";
 import { useIdeStore } from "../ide-store";
 export const useOpenLocalPath = () => {
-  const t = useTranslations("sshHosts");
+  const t = useTranslations("hostConnection");
   const openExternalPath = useIdeStore((state) => state.openExternalPath);
 
   return useCallback(

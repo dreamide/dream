@@ -80,11 +80,15 @@ writeFileSync(
   `# dream-host
 
 Runs the Dream host on this machine: the process that owns projects, chats,
-agent CLIs, terminals and git for Dream's desktop and browser clients.
+agent CLIs, terminals and Git for Dream desktops and independent apps.
 
 \`\`\`sh
-npx dream-host@${version} serve --pair
+npx dream-host@${version} serve --idle-timeout 0
 \`\`\`
+
+This starts a local Host. For direct access, configure an HTTPS reverse proxy
+and start with both --remote-port and --remote-origin. Run dream-host pair
+against that same running Host to connect a desktop.
 
 The first run downloads the host runtime of this version for your platform
 from the Dream GitHub release, checks it against the release's SHA256SUMS and

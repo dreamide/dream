@@ -13,8 +13,10 @@ Dream is a desktop IDE for working with multiple AI coding agents.
 - File explorer, diff rendering, and editor launch integration
 - Integrated terminal
 - Built-in browser preview panel
-- Work on other machines: [SSH and paired hosts](docs/desktop-connections.md), and
-  [`dream-host`](docs/host-service.md) to keep agents running without the desktop app
+- [One Host per desktop](docs/desktop-connections.md). Work locally or pair
+  over HTTPS to continue the same chats and runs from another computer.
+- [Standalone Host](docs/host-service.md) with a scoped Hub API and MCP for
+  independent apps. The desktop and Host build separately.
 - Agent Skills: type `$` in the composer to pick a skill the selected agent can load
   (Claude Code, Codex, OpenCode and Antigravity skill folders are discovered the way
   each CLI discovers them); browse, toggle and scaffold skills in Settings > Skills

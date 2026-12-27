@@ -190,8 +190,8 @@ interface SyncDependencies {
 }
 
 /**
- * Starts keeping `store`'s settings and the home host's as one, when the
- * home host's `capabilities` say it keeps settings. Returns the stop.
+ * Starts keeping `store`'s settings and the selected Host's as one, when the
+ * selected Host's `capabilities` say it keeps settings. Returns the stop.
  */
 export const startHostSettingsSync = (
   store: SettingsStore,
@@ -280,7 +280,7 @@ export const startHostSettingsSync = (
       }
       apply(response);
     } catch (error) {
-      console.warn("Unable to read the home host's settings.", error);
+      console.warn("Unable to read the selected Host's settings.", error);
     }
   };
 
@@ -323,7 +323,7 @@ export const startHostSettingsSync = (
           if (!initialized) readAgain = true;
         },
         (error: unknown) => {
-          console.warn("Unable to save the home host's settings.", error);
+          console.warn("Unable to save the selected Host's settings.", error);
           // Read back what the host has, rather than show what it does not.
           readAgain = true;
         },
@@ -389,9 +389,7 @@ export const configureHomeHostSettings = (store: SettingsStore) => {
 };
 
 /**
- * The home host's catalog was accepted (at startup, or later for a browser
- * client whose host was away): its settings are followed from then on, when
- * it keeps them.
+ * Follow Host settings after accepting the first catalog.
  */
 export const homeHostAccepted = (
   capabilities: readonly string[] | undefined,

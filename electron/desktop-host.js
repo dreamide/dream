@@ -1,7 +1,7 @@
 // The desktop's home host in another process: the host running on the
 // desktop's database, whoever started it, or else one the desktop starts
 // (`dream-host serve` with Electron's binary as Node). The desktop keeps its
-// workspace, SSH connections and browser; the host process keeps all
+// workspace and browser; the host process keeps all
 // execution. The desktop's API port is an edge listener that verifies the
 // host is this desktop's (its database owner and identity) and forwards to
 // it.
@@ -45,7 +45,7 @@ export const EDGE_FORWARD_ROUTE = Object.freeze({
 
 /**
  * The desktop edge's routes, in front of its host: the window's own browser
- * tool calls and SSH hosts, a refusal of the host's shutdown, and every
+ * tool calls, a refusal of the host's shutdown, and every
  * other `/api/*` path and the host socket forwarded to the host. Each is a
  * row of the route table but the forwarding (EDGE_FORWARD_ROUTE).
  * @param {import("hono").Hono} app
@@ -331,7 +331,8 @@ export function createHomeHostAttachment({
     if (independent) {
       if (
         found?.owner === "desktop" &&
-        found.record.hostProtocolVersion < HOST_PROTOCOL_VERSION
+        (!Number.isInteger(found.record.hostProtocolVersion) ||
+          found.record.hostProtocolVersion < HOST_PROTOCOL_VERSION)
       ) {
         onUpgradeRequired?.();
         throw new Error(

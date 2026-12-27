@@ -168,7 +168,7 @@ export function OrchestrationChip({
                     )}
                     {row.provider && !row.error && (
                       <span className="ms-2 text-muted-foreground">
-                        {t("connections.ready")}
+                        {t("common.ready")}
                       </span>
                     )}
                     {row.canDelegate && (

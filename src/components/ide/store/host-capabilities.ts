@@ -1,4 +1,4 @@
-// What each Host said it can do when its catalog was last accepted here
+// Capabilities reported by the selected Host in its latest accepted catalog
 // (@dream/protocol/host-protocol.js lists the capabilities). A Host not yet
 // accepted has none.
 

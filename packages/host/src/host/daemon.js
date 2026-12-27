@@ -14,9 +14,8 @@
 //            Remote access and paired devices (remote-cli.js).
 //
 // Every option the host starts with is in host/options.js, as a flag and an
-// environment variable (a flag wins over a variable, which wins over a
-// saved setting, which wins over the default). `serve --pair` prints a
-// pairing code once the host listens, when remote access is on.
+// environment variable. Flags take precedence over variables and defaults.
+// With a direct listener, `serve --pair` also creates a pairing code.
 import { spawn } from "node:child_process";
 import { closeSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -352,6 +351,8 @@ async function serve({ runDirectory, values, log, resolved }) {
         values,
         write: (value) => process.stdout.write(`${JSON.stringify(value)}\n`),
       }).catch((error) => log(`Could not create a pairing: ${error.message}`));
+    } else if (access.phase !== "off") {
+      log("Pairing skipped because the remote listener did not start.");
     } else {
       log(
         "Remote access is off. Start the Host with --remote-port and --remote-origin behind your HTTPS proxy.",
@@ -586,13 +587,20 @@ export async function runDaemonCli(
 
   const home = resolved.options.home;
   let runDirectory = getRunDirectory(home, HOST_PROTOCOL_VERSION);
+  const needsCurrentHost = REMOTE_COMMANDS.includes(name);
   if (
-    (name === "status" || name === "stop") &&
+    (needsCurrentHost || name === "status" || name === "stop") &&
     !(await probeDaemon(runDirectory))
   ) {
     for (let protocol = HOST_PROTOCOL_VERSION - 1; protocol >= 1; protocol--) {
       const legacy = getRunDirectory(home, protocol);
       if (await probeDaemon(legacy, { protocolVersion: protocol })) {
+        if (needsCurrentHost) {
+          stderr.write(
+            `A Host running protocol ${protocol} needs an upgrade. Finish active work, run dream-host stop, then restart with this version and the same data directory.\n`,
+          );
+          return 1;
+        }
         runDirectory = legacy;
         break;
       }

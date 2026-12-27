@@ -33,7 +33,7 @@ let browserToolRelay = null;
 
 /**
  * Where browser tools go when this process has no browser of its own (a
- * host daemon on an SSH host): the host socket's browser channel, which
+ * detached Local Host): the host socket's browser channel, which
  * runs each call in a window that has the project open
  * (host-socket/browser-relay.js). `{ has(projectId), call(projectId, tool,
  * args) }`. The bridge wins when both are set.

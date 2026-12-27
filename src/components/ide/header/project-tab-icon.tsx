@@ -2,7 +2,6 @@ import { type ReactNode, useEffect, useState } from "react";
 import { fetchApiBlob, getProjectFileRawUrl } from "@/lib/api-client";
 import type { ProjectIconInfo } from "@/types/ide";
 
-// The same path on two hosts is two folders, with two icons.
 const getProjectIconCacheKey = (projectPath: string, icon: ProjectIconInfo) =>
   `${projectPath}\x00${icon.path}\x00${icon.mtimeMs}`;
 

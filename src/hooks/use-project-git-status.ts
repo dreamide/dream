@@ -20,10 +20,6 @@ export const useProjectGitStatus = (
     /** Whether the reader is being shown (default: yes). */
     active?: boolean;
     detail?: ProjectGitStatusDetail;
-    /**
-     * The project's Host (`getProjectHostId`). The same path on two hosts
-     * is two repositories, each read from its own host.
-     */
   },
 ) => {
   const uiT = useTranslations("ui");

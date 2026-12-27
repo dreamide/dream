@@ -71,8 +71,7 @@ export const HOST_ROUTES = Object.freeze(
       remote: "local",
     },
 
-    // The desktop window's own browser: a browser tool call from an SSH
-    // host's agent (the result is the tool's MCP content)
+    // The Local Host calls a browser tool in the desktop window.
     callBrowserTool: {
       method: "POST",
       path: "/api/browser-tools/call",

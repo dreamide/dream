@@ -59,7 +59,7 @@ export interface WorkspacePersistenceDeps {
 
 /** What a window starts from. */
 export interface StartupState {
-  /** The workspace merged with the home host's catalog, decoded. */
+  /** The workspace merged with the selected Host's catalog, decoded. */
   state: PersistedIdeState;
   /**
    * Whether the workspace was read. A window that could not read it holds
@@ -68,8 +68,8 @@ export interface StartupState {
    */
   workspaceLoaded: boolean;
   /**
-   * The home host's catalog, when it loaded: `state` holds it, so it is the
-   * home host's baseline (catalog-baselines.ts), and it says which chats
+   * The selected Host's catalog, when it loaded: `state` holds it, so it is the
+   * selected Host's baseline (catalog-baselines.ts), and it says which chats
    * run or wait now. Null while only its snapshot shows.
    */
   homeCatalog: CatalogResponse | null;
@@ -155,7 +155,6 @@ export const loadPersistedChatMessages = async (
   chatId: string,
 ): Promise<UIMessage[]> => {
   try {
-    // The route client sends it to the host of the chat's project.
     return await withTimeout(
       apiClient.catalogTranscript({ chatId }),
       STATE_LOAD_TIMEOUT_MS,
@@ -168,8 +167,7 @@ export const loadPersistedChatMessages = async (
 };
 
 /**
- * The home host's projects as its workspace rows cached them, as a catalog
- * with no chats: what a browser client shows while its home host is away.
+ * Cached project names and paths while waiting for the selected Host.
  */
 const snapshotCatalog = (workspace: PersistedWorkspace): CatalogResponse => ({
   chats: [],

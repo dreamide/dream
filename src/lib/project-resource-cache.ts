@@ -23,10 +23,6 @@ export interface ProjectScope {
   projectPath: string;
 }
 
-/**
- * A known Project's scope: its path on its own Host (`getProjectHostId`, so
- * a Project naming no Host is on the home Host). Never guessed from the path.
- */
 export const projectScope = (project: { path: string }): ProjectScope => ({
   projectPath: project.path,
 });

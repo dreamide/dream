@@ -6,8 +6,8 @@ and scratch-file hygiene. This reference covers decisions those checks cannot ma
 ## UI consistency
 
 Compare a changed screen with an existing screen serving the same purpose.
-Settings creation and editing use dialogs over the list; inspect the MCP and
-SSH sections in `src/components/ide/settings/` and `src/components/ide/ssh/`.
+For settings dialogs over a list, see the MCP server forms in
+`src/components/ide/settings/`.
 Keep navigation placement consistent with the scope of the action.
 
 Use the shared components in `src/components/ui/` for standard actions, menus,
