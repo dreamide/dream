@@ -175,6 +175,55 @@ test("a run stopped during claim stays stopped when new work resumes dispatch", 
   assert.deepEqual(started, ["two"]);
 });
 
+test("a retry owns its answer beyond the most recent transcript page", async () => {
+  const { catalog } = await setup();
+  let attempt = 0;
+  const { scheduler } = schedulerFor(
+    catalog,
+    async ({ messages }, { runId }) => {
+      const text = ++attempt === 1 ? "partial" : "successful retry";
+      await catalog.saveTranscript(
+        "c",
+        [
+          {
+            role: "assistant",
+            id: `reply-${attempt}`,
+            parts: [{ type: "text", text }],
+          },
+        ],
+        { fromIndex: messages.length, runId },
+      );
+      if (attempt === 1) throw new Error("provider failed");
+      return new Response("data: [DONE]\n\n");
+    },
+  );
+  await scheduler.submit(request("one"));
+  await until(
+    () => catalog.getRun("one"),
+    (run) => run.status === "failed",
+  );
+  assert.equal(await catalog.runReply("one"), "partial");
+  await scheduler.control({ chatId: "c", id: "one", action: "retry" });
+  await scheduler.control({ chatId: "c", action: "resume" });
+  await until(
+    () => catalog.getRun("one"),
+    (run) => run.status === "completed",
+  );
+  assert.equal(await catalog.runReply("one"), "successful retry");
+  const messages = await catalog.getTranscript("c");
+  await catalog.saveTranscript(
+    "c",
+    Array.from({ length: 42 }, (_, i) => ({
+      id: `later-${i}`,
+      role: i % 2 ? "assistant" : "user",
+      parts: [],
+    })),
+    { fromIndex: messages.length },
+  );
+  assert.equal(await catalog.runReply("one"), "successful retry");
+  assert.equal((await scheduler.submit(request("one"))).duplicate, true);
+});
+
 test("ordered durable submissions deduplicate and each sees the previous saved answer", async () => {
   const { catalog } = await setup();
   const inputs = [];

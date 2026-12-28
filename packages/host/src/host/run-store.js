@@ -254,9 +254,56 @@ const enqueueRun = (db, operation, now) => {
   return { id, duplicate: false };
 };
 
+/** A transcript save and its run association commit together. A claim
+ * starts a fresh attempt even if the preceding one left partial output. */
+export function recordRunMessage(db, { runId, chatId, role, rowId }) {
+  if (role !== "user" && role !== "assistant") return;
+  const column = role === "user" ? "prompt_row" : "reply_row";
+  db.prepare(`UPDATE run_attempts SET ${column} = ? WHERE run_id = ?
+    AND EXISTS (SELECT 1 FROM chat_runs WHERE id = run_id AND chat_id = ?)`).run(
+    rowId,
+    runId,
+    chatId,
+  );
+}
+
+/** Reads only the latest attempt's answer, independent of transcript paging.
+ * Receipts predating attempt tracking can identify only the original prompt. */
+export function readRunReply(db, runId) {
+  const attempt = db
+    .prepare(`SELECT m.payload FROM run_attempts a
+    LEFT JOIN chat_messages m ON m.id = a.reply_row AND m.role = 'assistant'
+    WHERE a.run_id = ?`)
+    .get(runId);
+  const reply =
+    attempt ??
+    db
+      .prepare(`SELECT answer.payload FROM chat_runs r
+    JOIN chat_messages prompt ON prompt.chat_id = r.chat_id AND prompt.role = 'user'
+      AND json_extract(prompt.payload, '$.id') = json_extract(r.request, '$.message.id')
+    JOIN chat_messages answer ON answer.chat_id = prompt.chat_id
+      AND answer.sort_order = prompt.sort_order + 1 AND answer.role = 'assistant'
+    WHERE r.id = ? AND r.status <> 'queued' LIMIT 1`)
+      .get(runId);
+  if (!reply?.payload) return null;
+  const { parts } = JSON.parse(reply.payload);
+  if (!Array.isArray(parts)) return null;
+  return (
+    parts
+      .filter((part) => part?.type === "text" && typeof part.text === "string")
+      .map((part) => part.text.trim())
+      .filter(Boolean)
+      .join("\n\n") || null
+  );
+}
+
 const claimRun = (db, { chatId }, now) => {
   const nextId = nextDispatchableRunId(db, chatId);
   if (!nextId) return null;
+  db.prepare(`INSERT INTO run_attempts (run_id) VALUES (?)
+    ON CONFLICT(run_id) DO UPDATE SET prompt_row = NULL, reply_row = NULL`).run(
+    nextId,
+  );
   return row(
     db
       .prepare(

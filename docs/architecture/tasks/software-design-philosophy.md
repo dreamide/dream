@@ -16,7 +16,7 @@ are the scope of this pass. The earlier roadmap below is historical context
 and includes superseded multi-host and relay proposals.
 
 - DR-01 (done, 21 scheduler and Hub tests passed) Stop only the requested run, including during a pending claim. Preserve chat-level Stop.
-- DR-02 (pending) Persist each run’s current attempt and reply association across retries and transcript pagination.
+- DR-02 (done, 51 tests passed including migration and retry) Persist each run’s current attempt and reply association across retries and transcript pagination.
 - DR-03 (pending) Return only the requested run’s pending approvals while retaining chat-level queries.
 - DR-04 (pending) Use one definition of partial workspace writes on disk and in the renderer baseline.
 - DR-05 (pending) Own persisted types in desktop-shared and enforce runtime and type import direction.

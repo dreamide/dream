@@ -85,7 +85,7 @@ export function createRunScheduler({
                   !(await catalog.saveTranscript(
                     chatId,
                     messages.slice(submitted),
-                    { fromIndex: submitted, origin: "host" },
+                    { fromIndex: submitted, origin: "host", runId: run.id },
                   ))
                 )
                   throw new Error("Unable to save submission.");
@@ -99,6 +99,7 @@ export function createRunScheduler({
                     catalog,
                     // Saved above: the turn writes only its own message.
                     requestSaved: true,
+                    runId: run.id,
                     signal,
                     orchestration: scope,
                     onChunk: async (chunk) => {

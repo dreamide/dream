@@ -30,6 +30,7 @@ export const getTurnProviderFailure = (response) =>
 export const createTurnRecorder = ({
   catalog,
   chatId,
+  runId,
   requestMessages,
   transcript = prepareTurnTranscript(requestMessages),
   saveIntervalMs,
@@ -51,6 +52,7 @@ export const createTurnRecorder = ({
       const saved = beforeSaved
         ? await catalog.saveTranscript(chatId, [message], {
             fromIndex: before.length,
+            ...(runId && { runId }),
             origin: HOST_ORIGIN,
           })
         : await catalog.saveTranscript(chatId, [...before, message], {
@@ -100,6 +102,7 @@ export const executeAgentTurn = async (
   {
     catalog,
     chatId,
+    runId,
     requestMessages,
     transcript,
     providerSession,
@@ -116,6 +119,7 @@ export const executeAgentTurn = async (
       ? createTurnRecorder({
           catalog,
           chatId,
+          runId,
           requestMessages,
           transcript,
           providerSession,

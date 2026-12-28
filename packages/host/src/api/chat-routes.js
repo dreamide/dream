@@ -217,6 +217,7 @@ export async function executeChatRequest(
     onChunk,
     orchestration,
     requestSaved = false,
+    runId,
     runConfig = createRunConfig({ catalog }),
   },
 ) {
@@ -371,6 +372,7 @@ export async function executeChatRequest(
         catalog,
         chatId: resolvedChatId,
         requestMessages: messages,
+        runId,
         transcript,
         providerSession,
         onChunk,

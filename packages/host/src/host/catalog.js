@@ -94,6 +94,7 @@ export function createHostCatalog({
 
     getChat: (chatId) => bus.read("chat", { chatId }),
     getProject: (projectId) => bus.read("project", { projectId }),
+    runReply: (runId) => bus.read("run-reply", { runId }),
     getRun: (runId) => bus.read("run", { runId }),
     chatPromptCount: (chatId, { except = null } = {}) =>
       bus.read("chat-prompt-count", { chatId, except }),
@@ -215,7 +216,7 @@ export function createHostCatalog({
     async saveTranscript(
       chatId,
       messages,
-      { fromIndex = 0, mergeOnly = false, origin = null } = {},
+      { fromIndex = 0, mergeOnly = false, origin = null, runId = null } = {},
     ) {
       const saved =
         (await bus.write("transcript", {
@@ -223,6 +224,7 @@ export function createHostCatalog({
           fromIndex,
           mergeOnly,
           messages,
+          runId,
         })) === true;
       if (saved) {
         bus.publish({

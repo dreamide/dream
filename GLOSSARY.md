@@ -904,6 +904,11 @@ retries only by explicit action; sending a new message instead dismisses it
 and resumes the queue in the transaction that records the new run. A duplicate
 receipt preserves the queue's pause state. A Pause after enqueue holds even
 if the submitting client is still waiting for its receipt.
+The latest attempt of each claimed run links to its prompt and assistant
+rows in `run_attempts`. The transcript writer updates those links in the
+same transaction as each message. A retry replaces the links and keeps the
+original submission intact for duplicate detection. A run-specific Stop
+cancels even a pending claim by id, independently of the chat's Stop.
 A run saves only its submission (one row after the transcript it read) and
 tells the turn its request is saved, so the turn writes only its assistant
 message. The turn's request is prepared once (`turn-transcript.js`): where

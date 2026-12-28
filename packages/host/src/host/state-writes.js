@@ -38,6 +38,8 @@ const saveStartIndex = (payload) =>
  * one keeps what it said before that.
  */
 export const mergeTranscriptSaves = (queued, next) => {
+  // A run save also binds its message to the attempt in this transaction.
+  if (queued?.runId || next?.runId) return null;
   if (queued?.mergeOnly || next?.mergeOnly) return null;
   if (
     queued?.chatId !== next?.chatId ||
@@ -65,7 +67,7 @@ export const mergeTranscriptSaves = (queued, next) => {
  */
 const saveTranscript = (
   database,
-  { chatId, fromIndex, messages, mergeOnly = false } = {},
+  { chatId, fromIndex, messages, mergeOnly = false, runId } = {},
 ) => {
   if (mergeOnly) {
     const updates = new Map(messages.map((message) => [message.id, message]));
@@ -85,6 +87,7 @@ const saveTranscript = (
     new Date().toISOString(),
     {
       fromIndex,
+      runId,
     },
   );
 };

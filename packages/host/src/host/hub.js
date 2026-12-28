@@ -80,17 +80,6 @@ const STOP_WAIT_MS = 5_000;
 
 const notFound = (what) => new RouteError(`${what} not found.`, 404);
 
-/** The text of `message`'s text parts, or null when it has none. */
-const textOf = (message) => {
-  const parts = Array.isArray(message?.parts) ? message.parts : [];
-  const text = parts
-    .filter((part) => part?.type === "text" && typeof part.text === "string")
-    .map((part) => part.text.trim())
-    .filter(Boolean)
-    .join("\n\n");
-  return text || null;
-};
-
 /** `value` without the keys whose value is undefined. */
 const defined = (value) =>
   Object.fromEntries(
@@ -402,29 +391,6 @@ export function createHub({
     return result.removedProjectIds.includes(project.id);
   };
 
-  /**
-   * The final text of `run`'s reply: the last assistant message between its
-   * own message and the next one a user sent. Null while it has none, or
-   * when its message is no longer among the chat's latest.
-   */
-  const replyTextOf = async (run) => {
-    if (run.status === "queued") return null;
-    const page = await catalog.transcriptPage({
-      chatId: run.chatId,
-      limit: 40,
-    });
-    const messages = Array.isArray(page?.messages) ? page.messages : [];
-    const promptId = run.request?.message?.id;
-    const start = messages.findIndex((message) => message?.id === promptId);
-    if (start < 0) return null;
-    const after = messages.slice(start + 1);
-    const next = after.findIndex((message) => message?.role === "user");
-    const reply = (next < 0 ? after : after.slice(0, next)).findLast(
-      (message) => message?.role === "assistant",
-    );
-    return reply ? textOf(reply) : null;
-  };
-
   const describeRun = async (run) => ({
     approvals: approvals.list({ chatIds: [run.chatId] }),
     chatId: run.chatId,
@@ -433,7 +399,7 @@ export function createHub({
     projectId: run.projectId,
     runId: run.id,
     status: RUN_STATUS[run.status] ?? run.status,
-    text: await replyTextOf(run),
+    text: run.status === "queued" ? null : await catalog.runReply(run.id),
     updatedAt: run.updatedAt,
   });
 

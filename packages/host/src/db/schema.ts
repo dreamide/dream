@@ -217,6 +217,16 @@ export const chatRuns = sqliteTable(
   ],
 );
 
+// The latest attempt's transcript rows. Retrying preserves the original
+// request for deduplication while replacing the result association.
+export const runAttempts = sqliteTable("run_attempts", {
+  runId: text("run_id")
+    .primaryKey()
+    .references(() => chatRuns.id, { onDelete: "cascade" }),
+  promptRow: text("prompt_row"),
+  replyRow: text("reply_row"),
+});
+
 // A paired device's session on this host (packages/host/src/host/auth/). Only a
 // verifier of its secret is stored; the bearer secret never is.
 export const deviceSessions = sqliteTable(
