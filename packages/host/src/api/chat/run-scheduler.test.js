@@ -809,6 +809,86 @@ test("an unknown Antigravity model cannot leave behind a failed delegated task",
   }
 });
 
+test("a late run Stop reaches only its children while the next run executes", async () => {
+  const { catalog } = await setup();
+  const children = new Map();
+  const { scheduler, turns } = schedulerFor(
+    catalog,
+    async ({ chatId }, { runId, signal }) => {
+      if (chatId === "c") {
+        const child = await catalog.runs.mutateRunQueue({
+          type: "delegate",
+          chatId,
+          id: runId,
+          request: {
+            key: "child",
+            provider: "anthropic",
+            model: "test",
+            prompt: "Work",
+          },
+        });
+        children.set(runId, child.childChatId);
+        if (runId === "one") return new Response("data: [DONE]\n\n");
+      }
+      return new Response(
+        new ReadableStream({
+          start(controller) {
+            if (signal.aborted) controller.close();
+            else
+              signal.addEventListener("abort", () => controller.close(), {
+                once: true,
+              });
+          },
+        }),
+      );
+    },
+  );
+  await scheduler.submit(request("one"));
+  await scheduler.submit(request("two"));
+  await until(async () => children.has("two"), Boolean);
+  const childStatus = async (id) =>
+    (await scheduler.list(children.get(id))).runs[0].status;
+  // The Hub saw one live but its completion committed before Stop arrived.
+  await scheduler.stopRun("c", "one");
+  assert.equal(await childStatus("one"), "cancelled");
+  assert.equal(await childStatus("two"), "queued");
+  assert.equal(turns.isRunning("c"), true);
+  assert.equal((await scheduler.list("c")).paused, false);
+  await scheduler.stopRun("c", "two");
+  assert.equal(await childStatus("two"), "cancelled");
+  await until(
+    () => catalog.getRun("two"),
+    (run) => run.status === "cancelled",
+  );
+});
+
+test("stopping a queued retry cancels children of its earlier attempt", async () => {
+  const { catalog } = await setup();
+  let child;
+  const { scheduler } = schedulerFor(catalog, async () => {
+    child = await catalog.runs.mutateRunQueue({
+      type: "delegate",
+      chatId: "c",
+      id: "one",
+      request: {
+        key: "child",
+        provider: "anthropic",
+        model: "test",
+        prompt: "Work",
+      },
+    });
+    throw new Error("failed after delegation");
+  });
+  await scheduler.submit(request("one"));
+  await until(
+    () => catalog.getRun("one"),
+    (run) => run.status === "failed",
+  );
+  await scheduler.control({ chatId: "c", action: "retry", id: "one" });
+  await scheduler.stopRun("c", "one");
+  assert.equal((await catalog.getRun(child.id)).status, "cancelled");
+});
+
 test("parent Stop reaches running descendants and cancels their queued work", async () => {
   const { catalog } = await setup();
   const scopes = new Map();

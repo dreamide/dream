@@ -204,8 +204,10 @@ export function createRunScheduler({
         id,
         executing: started,
       });
-      if (!started || !stopped) return;
-      if (executing.get(chatId) === id) turns.stop(chatId);
+      if (started && stopped && executing.get(chatId) === id)
+        turns.stop(chatId);
+      // Children can outlive an attempt. Stop them even if a retry was
+      // still queued or the parent finished as the stop reached the writer.
       for (const task of await runStore.delegatedTasks(chatId)) {
         if (task.parentRunId === id)
           await hold(task.childChatId, "cancel-task");
