@@ -1,6 +1,6 @@
 import { execCliCommand, isCliCommandAvailable } from "../shared/cli.js";
 import { openCodeAuth } from "./opencode-auth.js";
-import { usesOpenCodeV2 } from "./opencode-cli.js";
+import { openCodeCli } from "./opencode-cli.js";
 import { withOpenCodeServer } from "./opencode-server.js";
 import {
   formatCost,
@@ -350,24 +350,20 @@ const parseOpenCodeStatsJson = (stdout) => {
   };
 };
 
-const fetchOpenCodeUsageStatsWithCli = async ({ projectPath, modern }) => {
-  const hasProjectPath = typeof projectPath === "string" && projectPath.trim();
-  const args = [
-    "stats",
-    "--days",
-    String(OPENCODE_STATS_DAYS),
-    "--models",
-    ...(modern ? ["--json", "--limit"] : []),
-    String(OPENCODE_STATS_MODEL_LIMIT),
-    ...(hasProjectPath ? ["--project", modern ? "." : ""] : []),
-  ];
+const fetchOpenCodeUsageStatsWithCli = async ({
+  projectPath,
+  args,
+  format,
+}) => {
+  const hasProjectPath = !!projectPath;
   const result = await execCliCommand("opencode", args, {
     ...(hasProjectPath ? { cwd: projectPath.trim() } : {}),
     maxBuffer: 10 * 1024 * 1024,
   });
-  const parsed = modern
-    ? parseOpenCodeStatsJson(result.stdout)
-    : parseOpenCodeStatsOutput(`${result.stdout}\n${result.stderr}`);
+  const parsed =
+    format === "json"
+      ? parseOpenCodeStatsJson(result.stdout)
+      : parseOpenCodeStatsOutput(`${result.stdout}\n${result.stderr}`);
   if (parsed.stats.length === 0 && parsed.modelStats.length === 0) {
     throw new Error("OpenCode returned no usage stats.");
   }
@@ -510,9 +506,14 @@ const fetchOpenCodeLocalUsageStats = async ({ projectPath } = {}) => {
     });
   }
 
-  const modern = await usesOpenCodeV2();
+  const directory = typeof projectPath === "string" ? projectPath.trim() : "";
+  const stats = (await openCodeCli()).stats({
+    days: OPENCODE_STATS_DAYS,
+    limit: OPENCODE_STATS_MODEL_LIMIT,
+    project: !!directory,
+  });
   let sdkError;
-  if (!modern) {
+  if (stats.trySdk) {
     try {
       return await fetchOpenCodeUsageStatsWithSdk({ projectPath });
     } catch (error) {
@@ -524,8 +525,8 @@ const fetchOpenCodeLocalUsageStats = async ({ projectPath } = {}) => {
   }
   try {
     const result = await fetchOpenCodeUsageStatsWithCli({
-      projectPath,
-      modern,
+      projectPath: directory,
+      ...stats,
     });
     return sdkError ? { ...result, error: sdkError } : result;
   } catch (error) {

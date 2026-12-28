@@ -35,7 +35,7 @@ import {
   resolveAntigravityEffort,
 } from "./antigravity-cli.js";
 import { runGrokPrompt } from "./grok-acp.js";
-import { openCodeLaunch, usesOpenCodeV2 } from "./opencode-cli.js";
+import { openCodeCli, openCodeLaunch } from "./opencode-cli.js";
 import {
   createOpenCodeSession,
   withOpenCodeServer,
@@ -216,7 +216,7 @@ export const runOpenCodePrompt = async ({
   }
 
   const openCodeModel = parseOpenCodeModel(requestedModel);
-  if (await usesOpenCodeV2()) {
+  if ((await openCodeCli()).prompt === "standalone") {
     if (openCodeLaunch.shell && !/^[\w./:@#+-]+$/.test(requestedModel)) {
       throw new Error("Invalid OpenCode model for a Windows shell.");
     }

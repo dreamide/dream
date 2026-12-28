@@ -1109,10 +1109,12 @@ preload and the renderer.
 
 The translator from one provider's native events to agent-turn calls
 (`*-stream.js`). ACP providers share one translator with a smaller
-per-provider adapter behind it (`acp-stream.js` with `grok-stream.js`). OpenCode's runs over an **OpenCode server** for its
-turn (`packages/host/src/api/providers/opencode-server.js`). That module is the only
-place Dream starts one, for one-shot prompts and usage reads too, and the
-one rule for whether a saved OpenCode session may be resumed.
+per-provider adapter behind it (`acp-stream.js` with Grok and OpenCode 2).
+`packages/host/src/api/providers/opencode-cli.js` selects the chat transport,
+one-shot command, model flags, catalogs and usage format for the installed
+OpenCode version. OpenCode 1 uses the SDK and its **OpenCode server**
+(`opencode-server.js`). The registry owns optional model validation before
+delegation, including Antigravity's check against the CLI inventory.
 
 An **agent CLI run** (`runAgentCli` in
 `packages/host/src/api/providers/agent-cli-run.js`) is one agent CLI process run to

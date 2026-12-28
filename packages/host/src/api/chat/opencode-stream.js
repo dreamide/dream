@@ -8,7 +8,7 @@ import { getOrchestrationToolName } from "@dream/protocol/tool-call.js";
 import { Agent } from "undici";
 import { AcpConnection } from "../providers/acp-connection.js";
 import { parseOpenCodeModel } from "../providers/generate-text.js";
-import { openCodeLaunch, usesOpenCodeV2 } from "../providers/opencode-cli.js";
+import { openCodeCli, openCodeLaunch } from "../providers/opencode-cli.js";
 import {
   createOpenCodeSession,
   openOpenCodeServer,
@@ -550,7 +550,7 @@ const openCodeAcpAdapter = (systemPrompt) => ({
 });
 
 export const streamOpenCodeResponse = async (options) =>
-  (await usesOpenCodeV2())
+  (await openCodeCli()).chat === "acp"
     ? streamAcpResponse({
         ...options,
         adapter: openCodeAcpAdapter(options.systemPrompt),

@@ -7,11 +7,8 @@
  */
 
 import path from "node:path";
-import {
-  readOpenCodeV2Catalog,
-  usesOpenCodeV2,
-} from "../providers/opencode-cli.js";
-import { execCliCommand, isCliCommandAvailable } from "../shared/cli.js";
+import { openCodeCli, parseDebugSkills } from "../providers/opencode-cli.js";
+import { isCliCommandAvailable } from "../shared/cli.js";
 import {
   collectProjectAncestors,
   dedupeSkillsByName,
@@ -60,17 +57,7 @@ const resolveOpenCodeSource = (location) => {
 };
 
 export const parseOpenCodeDebugSkills = (text, { home, projectPath } = {}) => {
-  const start = text.indexOf("[");
-  if (start < 0) {
-    return [];
-  }
-  let parsed;
-  try {
-    parsed = JSON.parse(text.slice(start));
-  } catch {
-    return [];
-  }
-  return toOpenCodeSkills(parsed, { home, projectPath });
+  return toOpenCodeSkills(parseDebugSkills(text), { home, projectPath });
 };
 
 const toOpenCodeSkills = (parsed, { home, projectPath }) => {
@@ -173,16 +160,8 @@ export const scanOpenCodeSkillDirectories = async ({ projectPath } = {}) => {
 
 const readOpenCodeSkills = async (projectPath) => {
   const options = { home: getHomeDirectory(), projectPath };
-  if (await usesOpenCodeV2()) {
-    const skills = await readOpenCodeV2Catalog("skill", projectPath);
-    return toOpenCodeSkills(skills, options);
-  }
-  const result = await execCliCommand("opencode", ["debug", "skill"], {
-    ...(projectPath ? { cwd: projectPath } : {}),
-    maxBuffer: 20 * 1024 * 1024,
-    timeout: 20_000,
-  });
-  return parseOpenCodeDebugSkills(String(result.stdout ?? ""), options);
+  const cli = await openCodeCli();
+  return toOpenCodeSkills(await cli.skills(projectPath), options);
 };
 
 export const discoverOpenCodeSkills = async ({ projectPath } = {}) => {

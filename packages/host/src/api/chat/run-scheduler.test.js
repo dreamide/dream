@@ -9,6 +9,7 @@ import {
   createCatalogReadPool as createStateReadPool,
   createCatalogSaveQueue as createStateSaveQueue,
 } from "../../host/catalog-storage.js";
+import { getProvider } from "../providers/registry.js";
 import { streamAgentTurn } from "./agent-turn.js";
 import { createDelegationService } from "./delegation.js";
 import { resolveRunRequest } from "./run-config.js";
@@ -761,8 +762,7 @@ test("an unknown Antigravity model cannot leave behind a failed delegated task",
   ];
   const providers = {
     get: (id) => ({
-      id,
-      mcp: id !== "antigravity",
+      ...getProvider(id),
       checkReady: async () => null,
       fetchModels: async () => ({ models }),
     }),

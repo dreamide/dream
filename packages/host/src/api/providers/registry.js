@@ -10,10 +10,9 @@
 //   fetchModels / fetchUsageLimits
 //   capabilities        shared with the renderer (provider-capabilities.js)
 //
-// Adding a provider is one record here plus one row in the capabilities.
-// The stream and runner functions are wrapped lazily because several of
-// them sit behind import cycles (the Codex stream reaches into git actions,
-// which reach back into this registry).
+//   validateDelegatedModel(model) optional check before queuing child work.
+// Provider-specific CLI discovery and update strategies live beside the
+// registry. A shared operation asks the record which policies it supports.
 import {
   getProviderCapabilities,
   PROVIDER_IDS,
@@ -171,6 +170,23 @@ const providers = {
   antigravity: withCapabilities({
     id: "antigravity",
     checkReady: checkAntigravityReady,
+    // The CLI accepts a model id or display label. An empty inventory
+    // cannot establish that a requested model is unavailable.
+    async validateDelegatedModel(requested) {
+      const { models } = await this.fetchModels();
+      const model = requested.trim().toLowerCase();
+      if (
+        models.length &&
+        !models.some(
+          ({ id, label }) =>
+            id.toLowerCase() === model || label.toLowerCase() === model,
+        )
+      ) {
+        throw new Error(
+          `Invalid Antigravity model ${JSON.stringify(requested)}. Available model IDs: ${models.map(({ id }) => id).join(", ")}.`,
+        );
+      }
+    },
     stream: (options) => streamAntigravityResponse(options),
     generateText: (options) => runAntigravityPrompt(options),
     titleModel: (fallbackModel) => fallbackModel?.trim() || null,

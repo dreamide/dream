@@ -103,3 +103,29 @@ test("OpenCode 2 reads commands and skills for the active project", async () => 
     scope: "project",
   });
 });
+
+test("OpenCode 1 gets project commands from the SDK and skills from debug", async () => {
+  getCliVersion.mockResolvedValueOnce("1.19.6").mockResolvedValueOnce("1.19.6");
+  const list = vi.fn(async () => ({ data: [{ name: "init" }] }));
+  const { commands } = await readOpenCodeCatalog({
+    projectPath,
+    withServer: (_, read) => read({ command: { list } }),
+  });
+  expect(commands[0].name).toBe("init");
+  expect(list).toHaveBeenCalledWith({ query: { directory: projectPath } });
+  execCliCommand.mockResolvedValueOnce({
+    stdout: JSON.stringify([
+      {
+        name: "local",
+        location: `${projectPath}/.opencode/skills/local/SKILL.md`,
+      },
+    ]),
+  });
+  const { skills } = await discoverOpenCodeSkills({ projectPath });
+  expect(skills[0].name).toBe("local");
+  expect(execCliCommand).toHaveBeenLastCalledWith(
+    "opencode",
+    ["debug", "skill"],
+    expect.objectContaining({ cwd: projectPath }),
+  );
+});

@@ -22,7 +22,7 @@ and includes superseded multi-host and relay proposals.
 - DR-05 (done, typecheck and 57 boundary and persistence tests passed) Own persisted types in desktop-shared and enforce runtime and type import direction.
 - DR-06 (done, 65 Hub and scheduler tests plus 16 registry and API checks passed) Move run lifecycle and worktree operations behind focused Host interfaces.
 - DR-07 (done, typecheck and 61 renderer and boundary tests passed) Separate transport, submission and Git warming from chat session ownership.
-- DR-08 (pending) Encapsulate delegation model validation and OpenCode CLI generation policies.
+- DR-08 (done, 103 provider and scheduler tests passed) Encapsulate delegation model validation and OpenCode CLI generation policies.
 
 Validation uses focused regression suites per task and a final `pnpm check`.
 Recovery here uses the first pending DR entry and its affected module in GLOSSARY.md.

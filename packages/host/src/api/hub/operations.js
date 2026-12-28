@@ -195,19 +195,7 @@ export const TURN_OPERATIONS = Object.freeze([
       const provider = providers.get(input.provider);
       const unavailable = await provider.checkReady();
       if (unavailable) throw new Error(unavailable.message);
-      if (input.provider === "antigravity") {
-        const { models } = await provider.fetchModels();
-        const model = input.model.trim().toLowerCase();
-        const known = models.some(
-          ({ id, label }) =>
-            id.toLowerCase() === model || label.toLowerCase() === model,
-        );
-        if (models.length > 0 && !known) {
-          throw new Error(
-            `Invalid Antigravity model ${JSON.stringify(input.model)}. Available model IDs: ${models.map(({ id }) => id).join(", ")}.`,
-          );
-        }
-      }
+      await provider.validateDelegatedModel?.(input.model);
       turn.active();
       const receipt = await catalog.runs.mutateRunQueue({
         type: "delegate",
