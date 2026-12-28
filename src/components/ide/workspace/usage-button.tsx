@@ -1,4 +1,4 @@
-import { ChartNoAxesColumn, X } from "lucide-react";
+import { ChartNoAxesColumn, RotateCw, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -30,10 +30,21 @@ function UsageDialog() {
   const t = useTranslations();
   const settings = useIdeStore((state) => state.settings);
   const models = useIdeStore((state) => state.providerModels);
+  const plans = useIdeStore((state) => state.planUsage);
+  const connected = useIdeStore((state) => state.homeCatalog.loaded);
+  const refreshing = useIdeStore((state) => state.refreshingPlans);
+  const isRefreshing = refreshing.size > 0;
+  const refreshPlanUsage = useIdeStore((state) => state.refreshPlanUsage);
   const enabled = PROVIDER_ORDER.filter((id) =>
     isProviderEnabled(id, settings),
   );
-  const providers = enabled.filter((id) => models[id].installed);
+  // The installed list resets on reconnect and may arrive after usage on boot.
+  const providers = enabled.filter(
+    (id) =>
+      models[id].installed ||
+      ((!models.fetchedAt || models[id].loading || models[id].error) &&
+        plans[id]?.limits?.length),
+  );
   const columns = Math.max(1, Math.ceil(Math.sqrt(providers.length)));
 
   return (
@@ -45,14 +56,33 @@ function UsageDialog() {
         <DialogTitle className="text-base leading-6">
           {t("usage.title")}
         </DialogTitle>
-        <DialogClose
-          render={<Button size="icon-xs" variant="ghost" />}
-          className="text-muted-foreground"
-          aria-label={t("common.close")}
-          title={t("common.close")}
-        >
-          <X className="size-4" />
-        </DialogClose>
+        <div className="flex items-center gap-1 text-muted-foreground">
+          <Button
+            size="icon-xs"
+            variant="ghost"
+            aria-label={t("common.refresh")}
+            title={t("common.refresh")}
+            aria-busy={isRefreshing}
+            disabled={!connected || !providers.length || isRefreshing}
+            onClick={() => {
+              for (const id of providers)
+                void refreshPlanUsage(id, { force: true });
+            }}
+          >
+            {isRefreshing ? (
+              <Spinner className="size-3.5" />
+            ) : (
+              <RotateCw className="size-3.5" />
+            )}
+          </Button>
+          <DialogClose
+            render={<Button size="icon-xs" variant="ghost" />}
+            aria-label={t("common.close")}
+            title={t("common.close")}
+          >
+            <X className="size-4" />
+          </DialogClose>
+        </div>
       </DialogHeader>
       {providers.length ? (
         <div className="-mr-3 grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,380px),1fr))] gap-3.5 overflow-y-auto overscroll-contain pr-3">
@@ -68,6 +98,9 @@ function UsageDialog() {
                   className="size-4 shrink-0"
                 />
                 {PROVIDER_PRESENTATION[id].usageLabel}
+                {refreshing.has(id) && (
+                  <Spinner className="ml-auto size-3.5 shrink-0 text-muted-foreground" />
+                )}
               </h3>
               <UsageLimits provider={id} surface="overview" />
             </section>

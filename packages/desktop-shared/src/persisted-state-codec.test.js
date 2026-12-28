@@ -632,6 +632,19 @@ test("encode then decode is the identity on a decoded state", () => {
 const PLAIN_FIELD_SAMPLES = {
   appView: "code",
   chatSort: "titleAsc",
+  planUsage: {
+    antigravity: {
+      fetchedAt: "2025-01-01T00:00:00.000Z",
+      limits: [
+        {
+          label: "Weekly limit",
+          usedPercent: 5,
+          resetAt: "2025-01-07T00:00:00.000Z",
+          resetAfterSeconds: null,
+        },
+      ],
+    },
+  },
 };
 
 test("every plain persisted field has a sample", () => {

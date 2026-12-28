@@ -48,6 +48,7 @@ const createTestStore = (handlers: FakeApiHandlers = {}) => {
         cliLatestVersions: {},
         cliUpgrades: {},
         planUsage: {},
+        refreshingPlans: new Set(),
         providerModels: DEFAULT_PROVIDER_MODELS,
         hosts: {},
         settings,
@@ -68,7 +69,7 @@ const createTestStore = (handlers: FakeApiHandlers = {}) => {
   return { chat, project, store, catalogs: catalogs.lifecycle, calls };
 };
 
-test("plan reads share pending and fresh results and expire with the connection", async () => {
+test("plan reads share requests, keep limits on reconnect and ignore forgotten replies", async () => {
   const first = Promise.withResolvers<ApiResponseOf<"providerUsageLimits">>();
   const next = Promise.withResolvers<ApiResponseOf<"providerUsageLimits">>();
   let reads = 0;
@@ -79,22 +80,64 @@ test("plan reads share pending and fresh results and expire with the connection"
   const opening = refresh();
   const reopening = refresh();
   expect(calls).toHaveLength(1);
-  const result = { limits: [{ label: "Weekly limit", usedPercent: 5 }] };
+  const result = {
+    fetchedAt: new Date().toISOString(),
+    limits: [{ label: "Weekly limit", usedPercent: 5 }],
+  };
   first.resolve(result);
   await Promise.all([opening, reopening]);
   await refresh();
   expect(calls).toHaveLength(1);
-  expect(store.getState().planUsage.openai?.result).toEqual(result);
+  expect(store.getState().planUsage.openai).toEqual(result);
 
   catalogs.suspend();
-  expect(store.getState().planUsage).toEqual({});
+  expect(store.getState().planUsage.openai).toEqual(result);
   catalogs.resume();
   const pending = refresh();
   expect(calls).toHaveLength(2);
+  expect(store.getState().planUsage.openai).toEqual(result);
   catalogs.forget();
   next.resolve(result);
   await pending;
   expect(store.getState().planUsage).toEqual({});
+});
+
+test("forced plan reads share pending work and track progress across reconnects", async () => {
+  const obsolete =
+    Promise.withResolvers<ApiResponseOf<"providerUsageLimits">>();
+  const current = Promise.withResolvers<ApiResponseOf<"providerUsageLimits">>();
+  const first = { limits: [{ label: "5h limit", usedPercent: 5 }] };
+  const answers = [first, obsolete.promise, current.promise];
+  let index = 0;
+  const { store, catalogs, calls } = createTestStore({
+    providerUsageLimits: () => answers[index++],
+  });
+  const refresh = (force = false) =>
+    store.getState().refreshPlanUsage("antigravity", { force });
+  const busy = () => store.getState().refreshingPlans.has("antigravity");
+  await refresh();
+  expect(busy()).toBe(false);
+  const pending = refresh(true);
+  const joined = refresh(true);
+  expect(calls).toHaveLength(2);
+  expect(calls[1].request).toEqual({
+    provider: "antigravity",
+    planOnly: true,
+    force: true,
+  });
+  expect(busy()).toBe(true);
+  expect(store.getState().planUsage.antigravity).toMatchObject(first);
+  catalogs.suspend();
+  expect(busy()).toBe(false);
+  catalogs.resume();
+  const resumed = refresh();
+  obsolete.resolve(first);
+  await Promise.all([pending, joined]);
+  expect(busy()).toBe(true);
+  current.reject(new Error("offline"));
+  await resumed;
+  expect(busy()).toBe(false);
+  expect(store.getState().planUsage.antigravity).toMatchObject(first);
 });
 
 test("an expired plan stays visible during a background refresh", async () => {
@@ -111,12 +154,46 @@ test("an expired plan stays visible during a background refresh", async () => {
   await refresh();
   const pending = refresh();
   expect(reads).toBe(2);
-  expect(store.getState().planUsage.anthropic?.result).toEqual(first);
+  expect(store.getState().planUsage.anthropic).toEqual(first);
   next.resolve({ limits: [{ label: "5h limit", usedPercent: 12 }] });
   await pending;
-  expect(
-    store.getState().planUsage.anthropic?.result.limits?.[0].usedPercent,
-  ).toBe(12);
+  expect(store.getState().planUsage.anthropic?.limits?.[0].usedPercent).toBe(
+    12,
+  );
+});
+
+test.each([
+  "rejection",
+  "empty response",
+  "older fallback",
+])("Antigravity keeps restored limits and the reset anchor after a %s", async (failure) => {
+  const restored = {
+    fetchedAt: "2025-01-01T00:00:00.000Z",
+    limits: [
+      { label: "Weekly limit", usedPercent: 42, resetAfterSeconds: 300 },
+    ],
+  };
+  const { store, calls } = createTestStore({
+    providerUsageLimits: () => {
+      if (failure === "rejection") throw new Error("offline");
+      return {
+        error: "offline",
+        status: "unavailable",
+        limits:
+          failure === "empty response"
+            ? []
+            : [{ label: "Weekly limit", usedPercent: 1 }],
+      };
+    },
+  });
+  store.setState({ planUsage: { antigravity: restored } });
+  await store.getState().refreshPlanUsage("antigravity");
+  await store.getState().refreshPlanUsage("antigravity");
+  expect(calls).toHaveLength(1);
+  expect(store.getState().planUsage.antigravity).toMatchObject({
+    ...restored,
+    error: "offline",
+  });
 });
 
 test("unpicking a model moves the projects and chats on it", () => {

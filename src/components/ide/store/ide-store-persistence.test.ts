@@ -31,6 +31,7 @@ const makeEncoded = (
     chatSort: "recent",
     closedProjects: [],
     messagesByChatId: {},
+    planUsage: {},
     projects,
     savedPrompts: [],
     settings: DEFAULT_SETTINGS,

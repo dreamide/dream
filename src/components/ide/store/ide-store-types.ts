@@ -1,4 +1,3 @@
-import type { UsageLimitsResponse } from "@dream/protocol/types/providers.js";
 import type { UIMessage } from "ai";
 import type { StoreApi } from "zustand";
 import type { ApiClient } from "@/lib/api-client";
@@ -10,6 +9,7 @@ import type {
   ChatConfig,
   ChatSortOrder,
   GitPanelTab,
+  PersistedIdeState,
   ProjectConfig,
   SavedPrompt,
 } from "@/types/ide";
@@ -88,6 +88,7 @@ export interface CloseProjectTerminalOptions {
 /** The store's state: what is saved, and what this window keeps while it runs. */
 export interface IdeStateFields {
   // Persisted state
+  planUsage: PersistedIdeState["planUsage"];
   projects: ProjectConfig[];
   closedProjects: ProjectConfig[];
   activeProjectId: string | null;
@@ -103,6 +104,7 @@ export interface IdeStateFields {
   >;
 
   // Runtime state
+  refreshingPlans: ReadonlySet<AiProvider>;
   streamingChatIds: Record<string, boolean>;
   /**
    * Chats a message is being sent to from this window, until their host has
@@ -167,16 +169,6 @@ export interface IdeStateFields {
   providerModels: Record<AiProvider, ProviderModelState> & {
     fetchedAt: string | null;
   };
-  /** Latest plan limits for this Host connection, shared across workspaces. */
-  planUsage: Partial<
-    Record<
-      AiProvider,
-      {
-        result: UsageLimitsResponse;
-        refreshAt: number;
-      }
-    >
-  >;
   /** Newest published release of each installed agent CLI. */
   cliLatestVersions: Partial<Record<AiProvider, string | null>>;
   /** Agent CLIs whose updater is currently running. */

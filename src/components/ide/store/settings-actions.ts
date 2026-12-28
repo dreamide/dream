@@ -68,7 +68,10 @@ export interface SettingsActions {
   setSettingsOpen: (open: boolean) => void;
   setSettingsSection: (section: SettingsSection) => void;
   setModelSearchQuery: (query: string) => void;
-  refreshPlanUsage: (provider: AiProvider) => Promise<void>;
+  refreshPlanUsage: (
+    provider: AiProvider,
+    options?: { force?: boolean },
+  ) => Promise<void>;
   refreshProviderModels: (options?: {
     force?: boolean;
     provider?: AiProvider;
@@ -85,6 +88,8 @@ export interface SettingsActions {
 
 const createProviderReads = () => ({
   usage: new Map<AiProvider, Promise<void>>(),
+  // Only a reply received on this connection can postpone a refresh.
+  usageRefreshAt: new WeakMap<ApiResponseOf<"providerUsageLimits">, number>(),
   listings: new Map<AiProvider | "all", Promise<void>>(),
   checks: new Map<AiProvider | "all", Promise<void>>(),
   newest: new Map<AiProvider, symbol>(),
@@ -120,7 +125,7 @@ export const createSettingsActions = (
         () => {
           set({
             providerModels: DEFAULT_PROVIDER_MODELS,
-            planUsage: {},
+            refreshingPlans: new Set(),
             cliLatestVersions: {},
             cliUpgrades: {},
           });
@@ -157,19 +162,20 @@ export const createSettingsActions = (
     setSettingsSection: (section) => set({ settingsSection: section }),
     setModelSearchQuery: (query) => set({ modelSearchQuery: query }),
 
-    refreshPlanUsage: async (provider) => {
+    refreshPlanUsage: async (provider, { force } = {}) => {
       const reads = readsFor();
       if (!reads) return;
-      const { usage, signal } = reads;
+      const { usage, usageRefreshAt, signal } = reads;
       const cached = get().planUsage[provider];
-      if (cached && Date.now() < cached.refreshAt) return;
+      if (!force && cached && Date.now() < (usageRefreshAt.get(cached) ?? 0))
+        return;
       const pending = usage.get(provider);
       if (pending) return pending;
 
       // The connection owns the request. Closing a card stops its timer,
       // but another workspace can still use the reply or join the read.
       const request = api
-        .providerUsageLimits({ provider, planOnly: true }, { signal })
+        .providerUsageLimits({ provider, planOnly: true, force }, { signal })
         .then((result) => {
           // Older Hosts merge local stats errors into successful Go reads.
           if (
@@ -183,31 +189,49 @@ export const createSettingsActions = (
         })
         .catch(
           (error: unknown): ApiResponseOf<"providerUsageLimits"> => ({
-            ...cached?.result,
             error: error instanceof Error ? error.message : null,
             status: "unavailable",
           }),
         )
-        .then((result) => {
+        .then((reply) => {
           if (signal.aborted) return;
           const now = Date.now();
-          const fetched = Date.parse(result.fetchedAt ?? "");
-          const refreshAt =
-            result.limits?.length &&
-            !result.error &&
-            result.status !== "unavailable"
-              ? (Number.isFinite(fetched) ? Math.min(now, fetched) : now) +
-                PLAN_USAGE_TTL_MS
-              : now + 30_000;
+          const fetched = Date.parse(reply.fetchedAt ?? "");
+          const fresh =
+            reply.limits?.length &&
+            !reply.error &&
+            reply.status !== "unavailable";
+          const timestamp = Number.isFinite(fetched) ? fetched : now;
+          // A failed refresh can be an empty response or a Host fallback.
+          // Neither should displace the last good reading or shift its resets.
+          const result: ApiResponseOf<"providerUsageLimits"> =
+            !fresh && cached?.limits?.length
+              ? {
+                  ...cached,
+                  error: reply.error,
+                  status: "unavailable",
+                }
+              : {
+                  ...reply,
+                  fetchedAt: new Date(timestamp).toISOString(),
+                };
+          usageRefreshAt.set(
+            result,
+            fresh ? Math.min(timestamp, now) + PLAN_USAGE_TTL_MS : now + 30_000,
+          );
           set((state) => ({
             planUsage: {
               ...state.planUsage,
-              [provider]: { result, refreshAt },
+              [provider]: result,
             },
           }));
         })
-        .finally(() => usage.delete(provider));
+        .finally(() => {
+          usage.delete(provider);
+          if (!signal.aborted) set({ refreshingPlans: new Set(usage.keys()) });
+        });
       usage.set(provider, request);
+      set({ refreshingPlans: new Set(usage.keys()) });
       return request;
     },
 

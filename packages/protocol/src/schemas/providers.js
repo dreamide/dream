@@ -15,6 +15,7 @@ export const CLI_UPDATE_PROVIDERS = /** @type {const} */ ([
 const providerIdSchema = z.enum(PROVIDER_IDS);
 
 export const providerUsageLimitsRequestSchema = z.object({
+  force: z.boolean().optional(),
   planOnly: z.boolean().optional(),
   provider: providerIdSchema,
   projectPath: z.string().optional(),

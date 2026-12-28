@@ -6,7 +6,10 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { encodePersistedState } from "@dream/desktop-shared/persisted-state-codec.js";
+import {
+  decodePersistedState,
+  encodePersistedState,
+} from "@dream/desktop-shared/persisted-state-codec.js";
 import { afterEach, test } from "vitest";
 import { createProjectConfig, DEFAULT_SETTINGS } from "@/lib/ide-defaults";
 import type {
@@ -74,11 +77,41 @@ const encode = (
     chatSort: "recent",
     closedProjects: [],
     messagesByChatId: {},
+    planUsage: {},
     projects,
     savedPrompts: [],
     settings: DEFAULT_SETTINGS,
     ...patch,
   }) as PersistedIdeState;
+
+test("reopening the workspace restores old plan windows without CLI diagnostics", async () => {
+  const db = await open();
+  const snapshot = {
+    fetchedAt: "2025-01-01T00:00:00.000Z",
+    limits: [
+      {
+        label: "5h limit",
+        usedPercent: 31,
+        resetAfterSeconds: 240,
+        resetAt: null,
+      },
+    ],
+  };
+  db.saveWhole(
+    encode([], {
+      planUsage: {
+        antigravity: { ...snapshot, error: "CLI failed", note: "private" },
+        openai: { error: "offline", limits: [] },
+      },
+    }),
+  );
+  closePersistedStateDatabase();
+  const loaded = db.load();
+  assert.deepEqual(loaded.planUsage, { antigravity: snapshot });
+  assert.deepEqual(decodePersistedState(loaded).planUsage, {
+    antigravity: snapshot,
+  });
+});
 
 test("a workspace saved whole and loaded back has nothing to save", async () => {
   const db = await open();

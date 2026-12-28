@@ -16,6 +16,7 @@ const baseState = (): SchedulerState => ({
   chatSort: "recent",
   chats: [],
   closedProjects: [],
+  planUsage: {},
   projects: [],
   savedPrompts: [],
   settings: {},
@@ -74,6 +75,13 @@ test("a change marks only its slice, and saves once after the last change", () =
   assert.deepEqual(saves, []);
   runTimers();
 
+  assert.deepEqual(saves, [["config"]]);
+});
+
+test("usage updates are flushed with config on close", () => {
+  const { change, scheduler, saves } = setup();
+  change({ planUsage: { antigravity: { limits: [] } } });
+  scheduler.flush();
   assert.deepEqual(saves, [["config"]]);
 });
 

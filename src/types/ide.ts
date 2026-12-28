@@ -54,6 +54,7 @@ import type {
   ProviderSkill,
   ProviderSkillScope,
   ProviderSkillsResponse,
+  UsageLimitsResponse,
 } from "@dream/protocol/types/providers.js";
 import type {
   TerminalDataEvent,
@@ -406,6 +407,8 @@ export interface WorkspaceChanges {
 }
 
 export interface PersistedIdeState {
+  /** Last known plan limits in this Host's workspace. */
+  planUsage: Partial<Record<AiProvider, UsageLimitsResponse>>;
   projects: ProjectConfig[];
   closedProjects: ProjectConfig[];
   activeProjectId: string | null;

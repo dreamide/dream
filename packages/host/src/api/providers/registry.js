@@ -71,11 +71,12 @@ const planLimits = createTimedCache({
   missTtlMs: USAGE_LIMITS_TTL_MS,
   isMiss: (result) => result.status !== "ok" || !!result.error,
 });
-const sharedUsageLimits = (id, read, readPlan) => {
-  const full = () => usageLimits.get(id, read);
-  return ({ planOnly } = {}) =>
-    planOnly ? planLimits.get(id, readPlan ?? full) : full();
-};
+const sharedUsageLimits =
+  (id, read, readPlan) =>
+  ({ planOnly, force } = {}) => {
+    const full = () => usageLimits.get(id, read, { force });
+    return planOnly ? planLimits.get(id, readPlan ?? full, { force }) : full();
+  };
 
 const requireCli = (command, message) => async () =>
   (await isCliCommandAvailable(command)) ? null : notReady(message);

@@ -13,7 +13,8 @@
     "hub-api",
     "host-setting-overrides",
     "mcp-revision",
-    "plan-usage"
+    "plan-usage",
+    "force-usage-refresh"
   ],
   "routes": {
     "POST /api/host/shutdown": {
@@ -4429,6 +4430,9 @@
     "schemas/providers.js#providerUsageLimitsRequestSchema": {
       "type": "object",
       "properties": {
+        "force": {
+          "type": "boolean"
+        },
         "planOnly": {
           "type": "boolean"
         },

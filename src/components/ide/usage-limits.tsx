@@ -175,27 +175,30 @@ export function UsageLimits({
   surface: "popover" | "overview";
 }) {
   const t = useTranslations("usage");
-  const result = useIdeStore((state) => state.planUsage[provider]?.result);
+  const result = useIdeStore((state) => state.planUsage[provider]);
+  const connected = useIdeStore((state) => state.homeCatalog.loaded);
   const refreshPlanUsage = useIdeStore((state) => state.refreshPlanUsage);
   const [now, setNow] = useState(Date.now);
 
   useEffect(() => {
     const refresh = () => {
       setNow(Date.now());
-      void refreshPlanUsage(provider);
+      if (connected) void refreshPlanUsage(provider);
     };
     refresh();
     const timer = window.setInterval(refresh, 60_000);
     return () => window.clearInterval(timer);
-  }, [provider, refreshPlanUsage]);
+  }, [connected, provider, refreshPlanUsage]);
 
-  if (!result) {
+  if (!result && connected) {
+    // The overview shows progress in the card header.
+    if (surface === "overview") return null;
     return <Spinner className="mx-auto my-2 text-muted-foreground" />;
   }
-  if (!result.limits?.length) {
+  if (!result?.limits?.length) {
     return (
       <p className="text-[12px] text-muted-foreground [overflow-wrap:anywhere]">
-        {result.error || t("unavailable")}
+        {result?.error || t("unavailable")}
       </p>
     );
   }
@@ -212,9 +215,9 @@ export function UsageLimits({
           fetchedAt={fetchedAt}
         />
       ))}
-      {!compact && result.error && (
+      {!compact && (result.error || result.status === "unavailable") && (
         <p className="text-[12px] text-muted-foreground [overflow-wrap:anywhere]">
-          {result.error}
+          {result.error || t("unavailable")}
         </p>
       )}
     </div>

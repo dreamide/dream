@@ -1189,7 +1189,8 @@ async function checkPanel() {
   }
 }
 async function checkUsage() {
-  const { providerModels, settings, planUsage } = useIdeStore.getState();
+  const { homeCatalog, providerModels, settings, planUsage } =
+    useIdeStore.getState();
   const requests = [];
   const fetchedAt = Date.now() - 60_000;
   apiClient.providerUsageLimits = async ({ provider, planOnly }) => {
@@ -1211,6 +1212,7 @@ async function checkUsage() {
   };
   try {
     useIdeStore.setState({
+      homeCatalog: { loaded: true, error: null },
       planUsage: {},
       providerModels: {
         ...providerModels,
@@ -1301,17 +1303,130 @@ async function checkUsage() {
         requests.length === 3,
       "Reopening usage should paint cached cards immediately without polling again",
     );
+    const reload = button(messages.common.refresh);
+    const refreshBusy = () => {
+      const control = button(messages.common.refresh);
+      return control.disabled && control.querySelector('[role="status"]');
+    };
+    check(
+      reload &&
+        !reload.disabled &&
+        reload.offsetWidth === 24 &&
+        reload.querySelector("svg").clientWidth === 14 &&
+        reload.getBoundingClientRect().right <=
+          button(messages.common.close).getBoundingClientRect().left,
+      "Usage refresh should have a 14px icon in a 24px button next to Close",
+    );
+    const delayed = Promise.withResolvers();
+    apiClient.providerUsageLimits = async (request) => {
+      requests.push(request);
+      if (request.provider === "anthropic") return delayed.promise;
+      return { limits: [{ label: "5h limit", usedPercent: 17 }] };
+    };
+    flushSync(() => reload.click());
+    const refreshing = () => dialog().querySelectorAll('h3 [role="status"]');
+    check(
+      refreshBusy() &&
+        reload.querySelector('[role="status"]').clientWidth === 14 &&
+        refreshing().length === 3 &&
+        requests.length === 6 &&
+        requests.slice(3).every((read) => read.force && read.planOnly),
+      "Manual refresh should force all displayed plans and show header spinners",
+    );
+    await waitFor(
+      () => refreshing().length === 1,
+      "Each provider spinner should stop independently",
+    );
+    const slowCard = dialog().querySelector("section");
+    flushSync(() => reload.click());
+    check(
+      refreshBusy() && requests.length === 6,
+      "Refresh should keep spinning and reject another click until the last provider finishes",
+    );
+    check(
+      slowCard.innerText.includes("42% used") &&
+        dialog().innerText.includes("17% used") &&
+        refreshing()[0].getBoundingClientRect().right >
+          slowCard.getBoundingClientRect().right - 20,
+      "Only the slow card should keep its top-right spinner and cached values",
+    );
+    delayed.resolve({ limits: [{ label: "5h limit", usedPercent: 53 }] });
+    await waitFor(
+      () =>
+        !reload.disabled &&
+        !dialog().querySelector('[role="status"]') &&
+        slowCard.innerText.includes("53% used"),
+      "The last result should end the refresh",
+    );
     flushSync(() => button(messages.common.close).click());
-    flushSync(() => useIdeStore.setState({ providerModels }));
+    flushSync(() =>
+      useIdeStore.setState({
+        providerModels: {
+          ...providerModels,
+          fetchedAt: new Date().toISOString(),
+        },
+      }),
+    );
     flushSync(() => usage.click());
     await waitFor(
       () => dialog()?.innerText.includes(messages.usage.noProviders),
       "Missing empty usage hint",
     );
     flushSync(() => button(messages.common.close).click());
+    const refresh = Promise.withResolvers();
+    apiClient.providerUsageLimits = ({ provider }) => {
+      requests.push({ provider });
+      return refresh.promise;
+    };
+    flushSync(() =>
+      useIdeStore.setState({
+        homeCatalog: { loaded: false, error: null },
+        providerModels: { ...providerModels, fetchedAt: null },
+        settings: { ...settings, disabledProviders: [] },
+        planUsage: {
+          antigravity: {
+            fetchedAt: "2025-01-01T00:00:00.000Z",
+            limits: [{ label: "5h limit", usedPercent: 37 }],
+          },
+        },
+      }),
+    );
+    flushSync(() => usage.click());
+    const cached = () => dialog()?.innerText.includes("37% used");
+    check(
+      cached() && !dialog().querySelector('[role="status"]'),
+      "Restored usage should paint before the provider listing arrives",
+    );
+    flushSync(() =>
+      useIdeStore.setState({
+        homeCatalog: { loaded: true, error: null },
+      }),
+    );
+    check(
+      requests.at(-1)?.provider === "antigravity" &&
+        cached() &&
+        refreshing().length === 1 &&
+        refreshBusy() &&
+        dialog().querySelectorAll('[role="status"]').length === 2,
+      "Antigravity should stay visible while refreshing after reconnect",
+    );
+    refresh.resolve({
+      status: "unavailable",
+      error: "CLI unavailable",
+      limits: [],
+    });
+    await waitFor(
+      () =>
+        cached() &&
+        !button(messages.common.refresh).disabled &&
+        !dialog().querySelector('[role="status"]') &&
+        dialog().innerText.includes("CLI unavailable"),
+      "A failed read should leave cached usage visible",
+    );
+    flushSync(() => button(messages.common.close).click());
   } finally {
     render(null);
-    useIdeStore.setState({ providerModels, settings, planUsage });
+    useIdeStore.setState({ homeCatalog, providerModels, settings, planUsage });
   }
 }
 

@@ -207,6 +207,48 @@ const normalizeChatSort = (value) =>
     : "recent";
 
 /**
+ * Only the displayed windows and their original time anchor survive a
+ * restart. CLI errors, notes and usage statistics stay out of the workspace.
+ * @param {unknown} value
+ * @returns {PersistedIdeState["planUsage"]}
+ */
+const normalizePlanUsage = (value) => {
+  const raw = asRecord(value);
+  /** @type {PersistedIdeState["planUsage"]} */
+  const plans = {};
+  for (const provider of ALL_PROVIDERS) {
+    const result = asRecord(raw[provider]);
+    const fetchedAt = asTimestamp(result.fetchedAt);
+    if (!fetchedAt || !Array.isArray(result.limits)) continue;
+    const limits = result.limits.flatMap((window) => {
+      const { label, usedPercent, resetAt, resetAfterSeconds } =
+        asRecord(window);
+      if (
+        typeof label !== "string" ||
+        !label.trim() ||
+        typeof usedPercent !== "number" ||
+        !Number.isFinite(usedPercent)
+      )
+        return [];
+      return [
+        {
+          label,
+          usedPercent,
+          resetAt: asTimestamp(resetAt),
+          resetAfterSeconds:
+            typeof resetAfterSeconds === "number" &&
+            Number.isFinite(resetAfterSeconds)
+              ? resetAfterSeconds
+              : null,
+        },
+      ];
+    });
+    if (limits.length) plans[provider] = { fetchedAt, limits };
+  }
+  return plans;
+};
+
+/**
  * The plain persisted fields: each is one `config` row whose value does not
  * depend on any other field, so it is declared here once, as its decoder (a
  * decoder given nothing answers the field's default). The empty state,
@@ -219,6 +261,7 @@ export const PLAIN_PERSISTED_FIELDS =
   /** @satisfies {{ [K in keyof PersistedIdeState]?: (value: unknown) => PersistedIdeState[K] }} */ ({
     appView: (value) => normalizeAppView(value) ?? DEFAULT_APP_VIEW,
     chatSort: normalizeChatSort,
+    planUsage: normalizePlanUsage,
   });
 
 /** @typedef {keyof typeof PLAIN_PERSISTED_FIELDS} PlainPersistedField */

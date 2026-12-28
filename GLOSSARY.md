@@ -1061,6 +1061,9 @@ its own steps:
 - **Usage limits** (`readUsageLimits` in `usage-policy.js`, exposed by `usage-limits.js`): a live read,
   remembered when it answers; on failure the last good answer, then limits
   the CLI left on disk, then nothing, each with the error.
+  The desktop saves each Provider's last plan windows and fetch time in
+  the selected Host's workspace (`planUsage`). The usage dialog and chat
+  popover show them across reconnects and restarts while refreshing.
 
 The usage limits read reaches each Provider's stored login through that
 Provider's **credentials module** beside it, the only place its paths and

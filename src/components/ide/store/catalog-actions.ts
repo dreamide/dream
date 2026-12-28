@@ -366,6 +366,7 @@ export const createCatalogActions = (
   };
   const forget = () => {
     suspend();
+    set({ planUsage: {} });
     baselines.forget();
     forgetCapabilities();
   };
