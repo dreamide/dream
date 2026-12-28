@@ -898,19 +898,10 @@ export function createHub({
      * once it has ended, or as it is after a few seconds.
      */
     async stopRun({ runId }) {
-      let run = await runOrThrow(runId);
-      if (run.status === "queued") {
-        await scheduler.control({
-          action: "cancel",
-          chatId: run.chatId,
-          id: run.id,
-        });
-        run = await runOrThrow(runId);
-      }
-      // Live, or it started before the cancel reached it.
-      if (LIVE.has(run.status)) {
-        await scheduler.control({ action: "stop", chatId: run.chatId });
-        run = await waitForRun(
+      const run = await runOrThrow(runId);
+      if (run.status === "queued" || LIVE.has(run.status)) {
+        await scheduler.stopRun(run.chatId, run.id);
+        await waitForRun(
           run,
           Date.now() + STOP_WAIT_MS,
           undefined,

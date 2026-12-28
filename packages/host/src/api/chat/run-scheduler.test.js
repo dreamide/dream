@@ -151,6 +151,30 @@ test("Stop during a claim returns the run to the paused queue before dispatch", 
   assert.equal(started, 1);
 });
 
+test("a run stopped during claim stays stopped when new work resumes dispatch", async () => {
+  const { catalog } = await setup();
+  const gate = delayReceipt(catalog, "claim");
+  const started = [];
+  const { scheduler } = schedulerFor(gate.catalog, ({ message }) => {
+    started.push(message.id);
+    return new Response("data: [DONE]\n\n");
+  });
+  await scheduler.submit(request("one"));
+  try {
+    await gate.committed;
+    await scheduler.stopRun("c", "one");
+    assert.equal((await catalog.getRun("one")).status, "cancelled");
+  } finally {
+    gate.release();
+  }
+  await scheduler.submit(request("two"));
+  await until(
+    () => catalog.getRun("two"),
+    (run) => run.status === "completed",
+  );
+  assert.deepEqual(started, ["two"]);
+});
+
 test("ordered durable submissions deduplicate and each sees the previous saved answer", async () => {
   const { catalog } = await setup();
   const inputs = [];

@@ -9,6 +9,24 @@ Quick Diagnostic rows: one-sentence module clarity, interfaces simpler than
 implementations, change without caller impact (information hiding), and
 newcomer boundary comprehensibility.
 
+## Current review follow-up
+
+The current review identified eight tasks on the single-Host desktop. These
+are the scope of this pass. The earlier roadmap below is historical context
+and includes superseded multi-host and relay proposals.
+
+- DR-01 (done, 21 scheduler and Hub tests passed) Stop only the requested run, including during a pending claim. Preserve chat-level Stop.
+- DR-02 (pending) Persist each run’s current attempt and reply association across retries and transcript pagination.
+- DR-03 (pending) Return only the requested run’s pending approvals while retaining chat-level queries.
+- DR-04 (pending) Use one definition of partial workspace writes on disk and in the renderer baseline.
+- DR-05 (pending) Own persisted types in desktop-shared and enforce runtime and type import direction.
+- DR-06 (pending) Move run lifecycle and worktree operations behind focused Host interfaces.
+- DR-07 (pending) Separate transport, submission and Git warming from chat session ownership.
+- DR-08 (pending) Encapsulate delegation model validation and OpenCode CLI generation policies.
+
+Validation uses focused regression suites per task and a final `pnpm check`.
+Recovery here uses the first pending DR entry and its affected module in GLOSSARY.md.
+
 ## Progress since the original audit
 
 The refactoring work included the browser tools alongside the panel and

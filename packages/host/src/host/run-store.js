@@ -300,6 +300,29 @@ const cancelRun = (db, { chatId, id }, now) => {
   return true;
 };
 
+// A run-specific stop may reach a claim before the scheduler has received
+// it. The scheduler fences that claim before enqueueing this transaction.
+// An already executing turn owns its final status until it settles.
+const stopRun = (db, { chatId, id, executing }, now) => {
+  if (executing) {
+    const liveRun = db
+      .prepare(
+        `SELECT 1 FROM chat_runs WHERE chat_id = ? AND id = ? AND status IN (${live})`,
+      )
+      .get(chatId, id);
+    if (liveRun) setQueuePaused(db, { type: "pause", chatId }, now);
+    return !!liveRun;
+  }
+  const stopped = db
+    .prepare(
+      `UPDATE chat_runs SET status = 'cancelled', error = 'Stopped.', updated_at = ?
+     WHERE chat_id = ? AND id = ? AND status IN ('queued', ${live})`,
+    )
+    .run(now, chatId, id);
+  if (stopped.changes) compactSettledRunById(db, chatId, id);
+  return !!stopped.changes;
+};
+
 const retryRun = (db, { chatId, id }, now) => {
   // Explicit consent to another attempt; never an automatic crash replay.
   db.prepare(
@@ -346,6 +369,7 @@ const operations = {
   resume: setQueuePaused,
   "cancel-task": setQueuePaused,
   cancel: cancelRun,
+  "stop-run": stopRun,
   retry: retryRun,
   status: updateRunStatus,
   delegate: (db, { chatId, id, request }) =>
@@ -369,7 +393,9 @@ export function mutateRunQueue(db, operation) {
   if (!chat || chat.deleted_at) {
     if (type === "claim") return null;
     // Stop/finalization must still reach a soft-deleted chat's running work.
-    if (!["status", "pause", "cancel", "cancel-task"].includes(type))
+    if (
+      !["status", "pause", "cancel", "cancel-task", "stop-run"].includes(type)
+    )
       throw new Error("Chat no longer exists.");
     if (!chat) return false;
   }
@@ -392,6 +418,7 @@ export function writeRunQueue(db, operation) {
     "cancel",
     "retry",
     "cancel-task",
+    "stop-run",
   ].includes(type)
     ? readDelegatedRunStates(db, chatId)
     : [];
