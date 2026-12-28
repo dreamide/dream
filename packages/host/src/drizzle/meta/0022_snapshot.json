@@ -200,10 +200,7 @@
       "indexes": {
         "idx_chat_messages_chat_order": {
           "name": "idx_chat_messages_chat_order",
-          "columns": [
-            "chat_id",
-            "sort_order"
-          ],
+          "columns": ["chat_id", "sort_order"],
           "isUnique": false
         }
       },
@@ -212,12 +209,8 @@
           "name": "chat_messages_chat_id_chats_id_fk",
           "tableFrom": "chat_messages",
           "tableTo": "chats",
-          "columnsFrom": [
-            "chat_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["chat_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -260,12 +253,8 @@
           "name": "chat_queues_chat_id_chats_id_fk",
           "tableFrom": "chat_queues",
           "tableTo": "chats",
-          "columnsFrom": [
-            "chat_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["chat_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -337,26 +326,17 @@
       "indexes": {
         "idx_chat_runs_queue": {
           "name": "idx_chat_runs_queue",
-          "columns": [
-            "chat_id",
-            "status",
-            "position"
-          ],
+          "columns": ["chat_id", "status", "position"],
           "isUnique": false
         },
         "idx_chat_runs_chat_position": {
           "name": "idx_chat_runs_chat_position",
-          "columns": [
-            "chat_id",
-            "\"position\" desc"
-          ],
+          "columns": ["chat_id", "\"position\" desc"],
           "isUnique": false
         },
         "idx_chat_runs_live": {
           "name": "idx_chat_runs_live",
-          "columns": [
-            "status"
-          ],
+          "columns": ["status"],
           "isUnique": false,
           "where": "\"chat_runs\".\"status\" IN ('running', 'waiting')"
         }
@@ -366,12 +346,8 @@
           "name": "chat_runs_chat_id_chats_id_fk",
           "tableFrom": "chat_runs",
           "tableTo": "chats",
-          "columnsFrom": [
-            "chat_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["chat_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -442,11 +418,7 @@
       "indexes": {
         "idx_chats_project_updated": {
           "name": "idx_chats_project_updated",
-          "columns": [
-            "project_id",
-            "deleted_at",
-            "updated_at"
-          ],
+          "columns": ["project_id", "deleted_at", "updated_at"],
           "isUnique": false
         }
       },
@@ -455,12 +427,8 @@
           "name": "chats_project_id_projects_id_fk",
           "tableFrom": "chats",
           "tableTo": "projects",
-          "columnsFrom": [
-            "project_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["project_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -545,23 +513,17 @@
       "indexes": {
         "idx_delegated_tasks_parent": {
           "name": "idx_delegated_tasks_parent",
-          "columns": [
-            "parent_chat_id"
-          ],
+          "columns": ["parent_chat_id"],
           "isUnique": false
         },
         "idx_delegated_tasks_parent_run": {
           "name": "idx_delegated_tasks_parent_run",
-          "columns": [
-            "parent_run_id"
-          ],
+          "columns": ["parent_run_id"],
           "isUnique": false
         },
         "idx_delegated_tasks_child": {
           "name": "idx_delegated_tasks_child",
-          "columns": [
-            "child_chat_id"
-          ],
+          "columns": ["child_chat_id"],
           "isUnique": false
         }
       },
@@ -570,12 +532,8 @@
           "name": "delegated_tasks_parent_chat_id_chats_id_fk",
           "tableFrom": "delegated_tasks",
           "tableTo": "chats",
-          "columnsFrom": [
-            "parent_chat_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["parent_chat_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -583,12 +541,8 @@
           "name": "delegated_tasks_parent_run_id_chat_runs_id_fk",
           "tableFrom": "delegated_tasks",
           "tableTo": "chat_runs",
-          "columnsFrom": [
-            "parent_run_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["parent_run_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -596,12 +550,8 @@
           "name": "delegated_tasks_child_chat_id_chats_id_fk",
           "tableFrom": "delegated_tasks",
           "tableTo": "chats",
-          "columnsFrom": [
-            "child_chat_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["child_chat_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -745,9 +695,7 @@
       "indexes": {
         "host_mcp_servers_name_unique": {
           "name": "host_mcp_servers_name_unique",
-          "columns": [
-            "name"
-          ],
+          "columns": ["name"],
           "isUnique": true
         }
       },
@@ -828,12 +776,8 @@
           "name": "project_owners_project_id_projects_id_fk",
           "tableFrom": "project_owners",
           "tableTo": "projects",
-          "columnsFrom": [
-            "project_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["project_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -915,17 +859,12 @@
       "indexes": {
         "idx_projects_status_order": {
           "name": "idx_projects_status_order",
-          "columns": [
-            "status",
-            "sort_order"
-          ],
+          "columns": ["status", "sort_order"],
           "isUnique": false
         },
         "projects_normalized_path_unique": {
           "name": "projects_normalized_path_unique",
-          "columns": [
-            "normalized_path"
-          ],
+          "columns": ["normalized_path"],
           "isUnique": true
         }
       },
@@ -970,22 +909,15 @@
           "name": "provider_sessions_chat_id_chats_id_fk",
           "tableFrom": "provider_sessions",
           "tableTo": "chats",
-          "columnsFrom": [
-            "chat_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["chat_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
         "provider_sessions_chat_id_provider_pk": {
-          "columns": [
-            "chat_id",
-            "provider"
-          ],
+          "columns": ["chat_id", "provider"],
           "name": "provider_sessions_chat_id_provider_pk"
         }
       },
@@ -1028,12 +960,8 @@
           "name": "run_attempts_run_id_chat_runs_id_fk",
           "tableFrom": "run_attempts",
           "tableTo": "chat_runs",
-          "columnsFrom": [
-            "run_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["run_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1093,9 +1021,7 @@
       "indexes": {
         "idx_saved_prompts_order": {
           "name": "idx_saved_prompts_order",
-          "columns": [
-            "sort_order"
-          ],
+          "columns": ["sort_order"],
           "isUnique": false
         }
       },
@@ -1195,20 +1121,14 @@
       "indexes": {
         "idx_workspace_projects_status_order": {
           "name": "idx_workspace_projects_status_order",
-          "columns": [
-            "status",
-            "sort_order"
-          ],
+          "columns": ["status", "sort_order"],
           "isUnique": false
         }
       },
       "foreignKeys": {},
       "compositePrimaryKeys": {
         "workspace_projects_host_id_project_id_pk": {
-          "columns": [
-            "host_id",
-            "project_id"
-          ],
+          "columns": ["host_id", "project_id"],
           "name": "workspace_projects_host_id_project_id_pk"
         }
       },
