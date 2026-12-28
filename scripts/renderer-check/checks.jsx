@@ -9,6 +9,7 @@ import {
   MENTION_ICON_SLOT,
 } from "@/components/ide/chat/composer-draft";
 import { MarkdownFileLink } from "@/components/ide/chat/markdown-file-link";
+import { UserMessageContent } from "@/components/ide/chat/message-content";
 import { invalidateProviderCatalogs } from "@/components/ide/chat/provider-catalog";
 import { GitFooterActions } from "@/components/ide/git-panel/footer-actions";
 import { ProjectTabs } from "@/components/ide/header/project-tabs";
@@ -198,6 +199,44 @@ async function checkCopies() {
       `Wrong copy from ${name}: ${JSON.stringify(copied)}`,
     );
   }
+}
+
+async function checkChatSkillMentions() {
+  const name = "software-design-philosophy";
+  render(
+    <UserMessageContent
+      message={{
+        role: "user",
+        metadata: { skillMentions: [name] },
+        parts: [
+          {
+            type: "text",
+            text: `review codebase with $${name}\n\nKeep \`$${name}\` and $unknown literal.`,
+          },
+        ],
+      }}
+      projectPath="/fixture"
+    />,
+  );
+  await waitFor(() => document.querySelector("#root p"), "Missing user text");
+  const badges = document.querySelectorAll('#root [data-slot="badge"]');
+  check(
+    badges.length === 1 &&
+      badges[0].textContent === name &&
+      badges[0].closest("p")?.textContent === `review codebase with ${name}`,
+    "A skill at the end of a sentence should render as one inline badge",
+  );
+  const style = getComputedStyle(badges[0]);
+  check(
+    style.display === "inline-flex" &&
+      style.backgroundColor !== "rgba(0, 0, 0, 0)",
+    "The inline skill badge should have a visible background",
+  );
+  check(
+    document.querySelector("#root code")?.textContent === `$${name}` &&
+      document.querySelector("#root").textContent.includes("$unknown"),
+    "Code and unknown mentions should stay literal",
+  );
 }
 
 async function checkChatFiles(theme) {
@@ -1447,6 +1486,7 @@ window.checkRenderer = async () => {
       await checkComparison();
       checkApproval();
       await checkCopies();
+      await checkChatSkillMentions();
       await checkChatFiles(theme);
       await checkRemountedComposer(theme);
       await checkSkills(theme);

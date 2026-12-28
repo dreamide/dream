@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import remarkBreaks from "remark-breaks";
 import {
+  defaultRehypePlugins,
   defaultRemarkPlugins,
   Streamdown,
   type StreamdownProps,
@@ -21,9 +22,19 @@ export type StreamdownMessageRendererProps = StreamdownProps & {
 const StreamdownMessageRenderer = ({
   components,
   lineBreaks = false,
+  rehypePlugins,
   ...props
 }: StreamdownMessageRendererProps) => {
   const plugins = useStreamdownPlugins(props.children);
+  // Run message-specific transforms after Streamdown's sanitization.
+  const mergedRehypePlugins = useMemo(
+    () =>
+      rehypePlugins && [
+        ...Object.values(defaultRehypePlugins),
+        ...rehypePlugins,
+      ],
+    [rehypePlugins],
+  );
   const mergedComponents = useMemo(
     () => ({ pre: StreamdownCodePre, ...components }),
     [components],
@@ -33,6 +44,7 @@ const StreamdownMessageRenderer = ({
     <Streamdown
       components={mergedComponents}
       plugins={plugins}
+      rehypePlugins={mergedRehypePlugins}
       {...(lineBreaks ? { remarkPlugins: lineBreakRemarkPlugins } : {})}
       {...props}
     />
