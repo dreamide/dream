@@ -251,11 +251,19 @@ const enqueueRun = (db, operation, now) => {
   db.prepare(
     "INSERT INTO chat_runs (id, chat_id, position, status, request, created_at, updated_at) VALUES (?, ?, ?, 'queued', ?, ?, ?)",
   ).run(id, chatId, position, JSON.stringify(request), now, now);
+  beginAttempt(db, id);
   return { id, duplicate: false };
 };
 
-/** A transcript save and its run association commit together. A claim
- * starts a fresh attempt even if the preceding one left partial output. */
+// A queued attempt has no output, even when stopped before its first claim.
+function beginAttempt(db, id) {
+  db.prepare(`INSERT INTO run_attempts (run_id) VALUES (?)
+    ON CONFLICT(run_id) DO UPDATE SET prompt_row = NULL, reply_row = NULL`).run(
+    id,
+  );
+}
+
+/** A transcript save and its run association commit together. */
 export function recordRunMessage(db, { runId, chatId, role, rowId }) {
   if (role !== "user" && role !== "assistant") return;
   const column = role === "user" ? "prompt_row" : "reply_row";
@@ -300,8 +308,8 @@ export function readRunReply(db, runId) {
 const claimRun = (db, { chatId }, now) => {
   const nextId = nextDispatchableRunId(db, chatId);
   if (!nextId) return null;
-  db.prepare(`INSERT INTO run_attempts (run_id) VALUES (?)
-    ON CONFLICT(run_id) DO UPDATE SET prompt_row = NULL, reply_row = NULL`).run(
+  // Queued before the upgrade, then resumed on this Host.
+  db.prepare("INSERT OR IGNORE INTO run_attempts (run_id) VALUES (?)").run(
     nextId,
   );
   return row(
@@ -372,9 +380,12 @@ const stopRun = (db, { chatId, id, executing }, now) => {
 
 const retryRun = (db, { chatId, id }, now) => {
   // Explicit consent to another attempt; never an automatic crash replay.
-  db.prepare(
-    "UPDATE chat_runs SET status = 'queued', error = NULL, updated_at = ? WHERE chat_id = ? AND id = ? AND status IN ('failed', 'interrupted')",
-  ).run(now, chatId, id);
+  const retried = db
+    .prepare(
+      "UPDATE chat_runs SET status = 'queued', error = NULL, updated_at = ? WHERE chat_id = ? AND id = ? AND status IN ('failed', 'interrupted')",
+    )
+    .run(now, chatId, id);
+  if (retried.changes) beginAttempt(db, id);
   return true;
 };
 

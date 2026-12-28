@@ -908,7 +908,7 @@ retries only by explicit action; sending a new message instead dismisses it
 and resumes the queue in the transaction that records the new run. A duplicate
 receipt preserves the queue's pause state. A Pause after enqueue holds even
 if the submitting client is still waiting for its receipt.
-The latest attempt of each claimed run links to its prompt and assistant
+The latest attempt of each queued run links to its prompt and assistant
 rows in `run_attempts`. The transcript writer updates those links in the
 same transaction as each message. A retry replaces the links and keeps the
 original submission intact for duplicate detection. A run-specific Stop

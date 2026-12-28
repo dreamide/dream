@@ -211,6 +211,7 @@ test("a retry owns its answer beyond the most recent transcript page", async () 
   );
   assert.equal(await catalog.runReply("one"), "partial");
   await scheduler.control({ chatId: "c", id: "one", action: "retry" });
+  assert.equal(await catalog.runReply("one"), null);
   await scheduler.control({ chatId: "c", action: "resume" });
   await until(
     () => catalog.getRun("one"),
