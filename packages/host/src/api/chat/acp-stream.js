@@ -1,5 +1,5 @@
 // The ACP (Agent Client Protocol) translator: one implementation for every
-// provider that speaks ACP (Grok Build and Antigravity), with per-provider
+// provider that speaks ACP (Grok Build, OpenCode 2 and Antigravity), with per-provider
 // policy behind the `adapter` seam. ACP session updates, permission requests,
 // and custom requests become calls on the agent turn.
 import path from "node:path";

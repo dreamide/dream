@@ -1,13 +1,16 @@
 /**
  * OpenCode skill discovery.
  *
- * `opencode debug skill` prints the resolved catalog (built-ins, user and
- * project skills, with precedence already applied) as JSON, so it is the
- * source of truth. The SDK version Dream bundles has no skills endpoint yet.
+ * `opencode debug skill` (1.x) or the skill API (2.x) lists built-ins, user and
+ * project skills with precedence already applied.
  * When the CLI is unavailable the documented roots are scanned instead.
  */
 
 import path from "node:path";
+import {
+  readOpenCodeV2Catalog,
+  usesOpenCodeV2,
+} from "../providers/opencode-cli.js";
 import { execCliCommand, isCliCommandAvailable } from "../shared/cli.js";
 import {
   collectProjectAncestors,
@@ -67,6 +70,10 @@ export const parseOpenCodeDebugSkills = (text, { home, projectPath } = {}) => {
   } catch {
     return [];
   }
+  return toOpenCodeSkills(parsed, { home, projectPath });
+};
+
+const toOpenCodeSkills = (parsed, { home, projectPath }) => {
   if (!Array.isArray(parsed)) {
     return [];
   }
@@ -77,11 +84,14 @@ export const parseOpenCodeDebugSkills = (text, { home, projectPath } = {}) => {
     if (!name) {
       continue;
     }
-    const location = asString(raw?.location);
+    const location = asString(raw?.location ?? raw?.path);
     if (isHiddenSkillPath(location)) {
       continue;
     }
-    const isFile = location.length > 0 && location !== "<built-in>";
+    const isFile =
+      location.length > 0 &&
+      location !== "<built-in>" &&
+      !location.startsWith("skill://");
     skills.push({
       argumentHint: undefined,
       description: asString(raw?.description),
@@ -91,7 +101,11 @@ export const parseOpenCodeDebugSkills = (text, { home, projectPath } = {}) => {
       kind: "skill",
       name,
       path: isFile ? location : "",
-      scope: resolveOpenCodeScope({ home, location, projectPath }),
+      scope: resolveOpenCodeScope({
+        home,
+        location: isFile ? location : "",
+        projectPath,
+      }),
       source: isFile ? resolveOpenCodeSource(location) : "opencode",
       userInvocable: undefined,
       userInvocationOnly: undefined,
@@ -157,19 +171,25 @@ export const scanOpenCodeSkillDirectories = async ({ projectPath } = {}) => {
   return { errors: [], skills: sortSkills(dedupeSkillsByName(results.flat())) };
 };
 
+const readOpenCodeSkills = async (projectPath) => {
+  const options = { home: getHomeDirectory(), projectPath };
+  if (await usesOpenCodeV2()) {
+    const skills = await readOpenCodeV2Catalog("skill", projectPath);
+    return toOpenCodeSkills(skills, options);
+  }
+  const result = await execCliCommand("opencode", ["debug", "skill"], {
+    ...(projectPath ? { cwd: projectPath } : {}),
+    maxBuffer: 20 * 1024 * 1024,
+    timeout: 20_000,
+  });
+  return parseOpenCodeDebugSkills(String(result.stdout ?? ""), options);
+};
+
 export const discoverOpenCodeSkills = async ({ projectPath } = {}) => {
   const installed = await isCliCommandAvailable("opencode");
   if (installed) {
     try {
-      const result = await execCliCommand("opencode", ["debug", "skill"], {
-        ...(projectPath ? { cwd: projectPath } : {}),
-        maxBuffer: 20 * 1024 * 1024,
-        timeout: 20_000,
-      });
-      const skills = parseOpenCodeDebugSkills(String(result.stdout ?? ""), {
-        home: getHomeDirectory(),
-        projectPath,
-      });
+      const skills = await readOpenCodeSkills(projectPath);
       if (skills.length > 0) {
         return { errors: [], skills };
       }
@@ -178,7 +198,7 @@ export const discoverOpenCodeSkills = async ({ projectPath } = {}) => {
       return {
         ...fallback,
         errors: [
-          `opencode debug skill failed; listed skill folders directly: ${
+          `OpenCode skill lookup failed. Listed skill folders directly. ${
             error instanceof Error ? error.message : String(error)
           }`,
         ],

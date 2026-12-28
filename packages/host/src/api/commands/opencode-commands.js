@@ -5,6 +5,10 @@
  * (skills/opencode-skills.js reads them).
  */
 
+import {
+  readOpenCodeV2Catalog,
+  usesOpenCodeV2,
+} from "../providers/opencode-cli.js";
 import { withOpenCodeServer } from "../providers/opencode-server.js";
 import { isCliCommandAvailable } from "../shared/cli.js";
 
@@ -29,18 +33,20 @@ export const readOpenCodeCatalog = async ({
   if (!(await isCliCommandAvailable("opencode"))) {
     return { commands: [], skills: [] };
   }
-  return withServer({}, async (client) => {
+  const list = async (client) => {
     const result = await client.command.list(
       projectPath ? { query: { directory: projectPath } } : undefined,
     );
     if (result.error) {
       throw new Error("OpenCode did not list its commands.");
     }
-    return {
-      commands: (Array.isArray(result.data) ? result.data : [])
-        .map(toOpenCodeAgentCommand)
-        .filter(Boolean),
-      skills: [],
-    };
-  });
+    return Array.isArray(result.data) ? result.data : [];
+  };
+  const commands = (await usesOpenCodeV2())
+    ? await readOpenCodeV2Catalog("command", projectPath)
+    : await withServer({}, list);
+  return {
+    commands: commands.map(toOpenCodeAgentCommand).filter(Boolean),
+    skills: [],
+  };
 };

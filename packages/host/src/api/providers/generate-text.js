@@ -35,6 +35,7 @@ import {
   resolveAntigravityEffort,
 } from "./antigravity-cli.js";
 import { runGrokPrompt } from "./grok-acp.js";
+import { openCodeLaunch, usesOpenCodeV2 } from "./opencode-cli.js";
 import {
   createOpenCodeSession,
   withOpenCodeServer,
@@ -215,6 +216,43 @@ export const runOpenCodePrompt = async ({
   }
 
   const openCodeModel = parseOpenCodeModel(requestedModel);
+  if (await usesOpenCodeV2()) {
+    if (openCodeLaunch.shell && !/^[\w./:@#+-]+$/.test(requestedModel)) {
+      throw new Error("Invalid OpenCode model for a Windows shell.");
+    }
+    const parts = [];
+    await runAgentCli({
+      label: "OpenCode",
+      launch: openCodeLaunch,
+      args: [
+        "run",
+        "--standalone",
+        "--archived",
+        "--agent",
+        "plan",
+        "--model",
+        requestedModel,
+        "--format",
+        "json",
+      ],
+      cwd: projectPath,
+      stdin: inlineSystemPrompt(system, prompt),
+      signal,
+      timeoutMs,
+      onEvent: (event) => {
+        if (event?.type === "error") {
+          throw new Error(
+            event.error?.data?.message ??
+              event.error?.message ??
+              "OpenCode request failed.",
+          );
+        }
+        const text = getOpenCodePartText(event?.part);
+        if (text) parts.push(text);
+      },
+    });
+    return parts.join(" ");
+  }
   return withRequestSignal("OpenCode", { signal, timeoutMs }, (requestSignal) =>
     withOpenCodeServer(
       {

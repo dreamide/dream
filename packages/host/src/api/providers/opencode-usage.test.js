@@ -16,7 +16,7 @@ vi.mock("./opencode-server.js", () => ({
   },
 }));
 
-test("OpenCode 2 uses a separate row limit and reads the JSON stats fallback", async () => {
+test("OpenCode 2 reads JSON stats directly without an SDK failure", async () => {
   getCliVersion.mockResolvedValueOnce("opencode v2.6.7");
   execCliCommand.mockResolvedValueOnce({
     stdout: JSON.stringify({
@@ -32,6 +32,7 @@ test("OpenCode 2 uses a separate row limit and reads the JSON stats fallback", a
     }),
   });
   const result = await fetchOpenCodeUsageStats();
+  expect(result.error).toBeFalsy();
   expect(execCliCommand).toHaveBeenLastCalledWith(
     "opencode",
     ["stats", "--days", "30", "--models", "--json", "--limit", "10"],

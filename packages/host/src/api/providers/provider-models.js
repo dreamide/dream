@@ -22,6 +22,7 @@ import {
   normalizeModelSpeedTiers,
   normalizeReasoningEfforts,
 } from "./model-options.js";
+import { isOpenCodeV2 } from "./opencode-cli.js";
 
 const OPENAI_CODEX_CHATGPT_MODELS_URL =
   "https://chatgpt.com/backend-api/codex/models";
@@ -294,8 +295,11 @@ export const fetchOpenCodeModels = ({ force = false } = {}) =>
     isInstalled: () => isCliCommandAvailable("opencode"),
     notInstalledError:
       "OpenCode CLI is not installed or not available on PATH.",
-    read: async () => {
-      const args = ["models", ...(force ? ["--refresh"] : [])];
+    read: async (version) => {
+      const args = [
+        "models",
+        ...(force && !isOpenCodeV2(version) ? ["--refresh"] : []),
+      ];
       const [result, contextWindows] = await Promise.all([
         execCliCommand("opencode", args, {
           maxBuffer: 10 * 1024 * 1024,

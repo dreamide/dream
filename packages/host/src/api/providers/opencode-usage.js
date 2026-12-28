@@ -1,9 +1,6 @@
-import {
-  execCliCommand,
-  getCliVersion,
-  isCliCommandAvailable,
-} from "../shared/cli.js";
+import { execCliCommand, isCliCommandAvailable } from "../shared/cli.js";
 import { openCodeAuth } from "./opencode-auth.js";
+import { usesOpenCodeV2 } from "./opencode-cli.js";
 import { withOpenCodeServer } from "./opencode-server.js";
 import {
   formatCost,
@@ -353,10 +350,8 @@ const parseOpenCodeStatsJson = (stdout) => {
   };
 };
 
-const fetchOpenCodeUsageStatsWithCli = async ({ projectPath } = {}) => {
+const fetchOpenCodeUsageStatsWithCli = async ({ projectPath, modern }) => {
   const hasProjectPath = typeof projectPath === "string" && projectPath.trim();
-  const version = await getCliVersion("opencode");
-  const modern = Number(version?.match(/(\d+)\./)?.[1]) >= 2;
   const args = [
     "stats",
     "--days",
@@ -515,28 +510,31 @@ const fetchOpenCodeLocalUsageStats = async ({ projectPath } = {}) => {
     });
   }
 
-  try {
-    return await fetchOpenCodeUsageStatsWithSdk({ projectPath });
-  } catch (error) {
+  const modern = await usesOpenCodeV2();
+  let sdkError;
+  if (!modern) {
     try {
-      const result = await fetchOpenCodeUsageStatsWithCli({ projectPath });
-      return {
-        ...result,
-        error:
-          error instanceof Error
-            ? `SDK usage failed: ${error.message}`
-            : "SDK usage failed.",
-      };
-    } catch (fallbackError) {
-      return makeUsageLimitsResult({
-        error:
-          fallbackError instanceof Error
-            ? fallbackError.message
-            : error instanceof Error
-              ? error.message
-              : "Unable to fetch OpenCode usage stats.",
-        provider: "opencode",
-      });
+      return await fetchOpenCodeUsageStatsWithSdk({ projectPath });
+    } catch (error) {
+      sdkError =
+        error instanceof Error
+          ? `SDK usage failed: ${error.message}`
+          : "SDK usage failed.";
     }
+  }
+  try {
+    const result = await fetchOpenCodeUsageStatsWithCli({
+      projectPath,
+      modern,
+    });
+    return sdkError ? { ...result, error: sdkError } : result;
+  } catch (error) {
+    return makeUsageLimitsResult({
+      error:
+        error instanceof Error
+          ? error.message
+          : (sdkError ?? "Unable to fetch OpenCode usage stats."),
+      provider: "opencode",
+    });
   }
 };
