@@ -78,7 +78,7 @@ create, attach, complete, forget and purge worktree projects. The
 **worktree record** is the Host's: it makes the checkout and its Project
 with the record in one Hub API Operation (`worktrees.create`), and records a
 folder git lists as a linked worktree when a Project is created at it
-(`projects.create`), keeping a record made at creation (`packages/host/src/host/hub.js`).
+(`projects.create`), keeping a record made at creation (`packages/host/src/host/hub-worktrees.js`).
 To **forget** a worktree is to remove its
 checkout, its branch once merged, and what Dream kept for the directory
 (checkpoints); to **purge** it is to drop the app's own record of it, chats
@@ -180,7 +180,8 @@ Host's, by name (`packages/host/src/api/hub/operations.js`). The HTTP binding (`
 serves each at its Route table row under `/api/v1/`, marked `hub: true`
 (`packages/protocol/src/host-routes.js`); its input is the path parameters, the
 query and the JSON body as one object. The Host makes every id, path, model
-and timestamp a caller leaves out. A **run** started with a request id is
+and timestamp a caller leaves out. `packages/host/src/host/hub-runs.js` owns submission, waiting, stopping and
+stream lookup. A **run** started with a request id is
 started once however often it is sent (`runs.start`); reading it may wait
 up to 60 seconds for it to end (`runs.get`), and answers with its status
 (`queued`, `running`, `waiting`, `finished`, `failed`, `stopped`,

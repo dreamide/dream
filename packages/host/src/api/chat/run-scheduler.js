@@ -62,6 +62,7 @@ export function createRunScheduler({
           const ending = await turns
             .run({
               chatId,
+              runId: run.id,
               run: async (signal) => {
                 scope = delegation?.open(run, signal);
                 const chat = await catalog.getChat(chatId);

@@ -39,7 +39,7 @@ export class TurnInProgressError extends Error {
  *   `onChange`: told when a turn starts and when it ends.
  */
 export function createTurnRegistry({ onChange = () => {} } = {}) {
-  /** @type {Map<string, { id: string, controller: AbortController, chunks: Uint8Array[], length: number, done: boolean, waiters: Set<() => void>, headers: Headers, status: number }>} */
+  /** @type {Map<string, { id: string, runId: string | null, controller: AbortController, chunks: Uint8Array[], length: number, done: boolean, waiters: Set<() => void>, headers: Headers, status: number }>} */
   const turns = new Map();
 
   /** A view of `turn` from byte `from` (a boundary it has reached). */
@@ -129,7 +129,7 @@ export function createTurnRegistry({ onChange = () => {} } = {}) {
     return { ending, failure };
   };
 
-  const start = async ({ chatId, run }, observe) => {
+  const start = async ({ chatId, runId = null, run }, observe) => {
     if (turns.has(chatId)) throw new TurnInProgressError(chatId);
 
     const controller = new AbortController();
@@ -137,6 +137,7 @@ export function createTurnRegistry({ onChange = () => {} } = {}) {
     // setting up is refused too.
     const placeholder = {
       id: randomUUID(),
+      runId,
       chunks: [],
       length: 0,
       controller,
@@ -202,11 +203,13 @@ export function createTurnRegistry({ onChange = () => {} } = {}) {
      * The running turn's stream, or null when none runs: from `from` when
      * `turnId` names it and it has reached that byte, else from its start.
      * @param {string} chatId
-     * @param {{ turnId?: string | null, from?: number | null }} [cursor]
+     * A run-specific reader must never attach to a later run in this chat.
+     * @param {{ runId?: string, turnId?: string | null, from?: number | null }} [cursor]
      */
-    resume(chatId, { turnId = null, from = null } = {}) {
+    resume(chatId, { runId, turnId = null, from = null } = {}) {
       const turn = turns.get(chatId);
-      if (!turn?.ready) return null;
+      if (!turn?.ready || (runId !== undefined && runId !== turn.runId))
+        return null;
       const offset =
         turnId === turn.id &&
         Number.isSafeInteger(from) &&

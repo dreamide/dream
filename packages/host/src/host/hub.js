@@ -28,17 +28,7 @@ import {
 } from "@dream/protocol/project-kinds.js";
 import { PROVIDER_IDS } from "@dream/protocol/provider-capabilities.js";
 import { resolveModelChoice } from "../api/chat/run-config.js";
-import {
-  canonicalProjectRoot,
-  listProjectFiles,
-} from "../api/project-git/files.js";
-import {
-  createProjectGitWorktree,
-  forgetProjectGitWorktree,
-  listProjectGitWorktrees,
-  mergeProjectGitWorktree,
-  WorktreeNotFoundError,
-} from "../api/project-git/worktree-lifecycle.js";
+import { listProjectFiles } from "../api/project-git/files.js";
 import { readProjectTextFile, writeHubFile } from "../api/project-text.js";
 import { RouteError } from "../api/shared/json-route.js";
 import {
@@ -51,59 +41,20 @@ import {
   grantReaches,
   reachesAll,
 } from "./auth/grants.js";
+import { createHubRuns, defined, runOverrides } from "./hub-runs.js";
+import { createHubWorktrees } from "./hub-worktrees.js";
 import {
   createProjectFolder,
   ManagedFolderError,
   removeManagedFolders,
 } from "./managed-folders.js";
 
-/** The longest a run read waits for its run to settle, in seconds. */
-export const RUN_WAIT_MAX_SECONDS = 60;
+export { RUN_WAIT_MAX_SECONDS } from "./hub-runs.js";
 
 /** The most files one list answers. */
 export const FILES_LIST_MAX = 5000;
 
-/** A run's status as the Hub names it; the queue's own names otherwise. */
-const RUN_STATUS = Object.freeze({
-  cancelled: "stopped",
-  completed: "finished",
-});
-
-/** Run statuses a caller waits through. */
-const UNSETTLED = new Set(["queued", "running"]);
-
-/** Run statuses whose turn runs now (one run per chat does). */
-const LIVE = new Set(["running", "waiting"]);
-
-/** How long stopping a run waits for its turn to end, at most. */
-const STOP_WAIT_MS = 5_000;
-
 const notFound = (what) => new RouteError(`${what} not found.`, 404);
-
-/** `value` without the keys whose value is undefined. */
-const defined = (value) =>
-  Object.fromEntries(
-    Object.entries(value).filter(([, item]) => item !== undefined),
-  );
-
-/** The model fields an app may set on a run or a chat. */
-const modelOverrides = (input) =>
-  defined({
-    model: input.model,
-    modelSpeed: input.modelSpeed,
-    permissionMode: input.permissionMode,
-    provider: input.provider,
-    reasoningEffort: input.reasoningEffort,
-  });
-
-/**
- * What a Grant's permission ceiling adds to a run's request: the field
- * run configuration caps its permission mode by (api/chat/run-config.js),
- * which its delegated tasks inherit with the rest of it.
- * @param {{ ceiling: string | null } | undefined} grant
- */
-const ceilingOf = (grant) =>
-  grant?.ceiling ? { grantCeiling: grant.ceiling } : {};
 
 /**
  * @param {{
@@ -116,12 +67,7 @@ const ceilingOf = (grant) =>
  *   describeHost?: () => object,
  *   approvals?: { list: typeof listToolApprovals, answer: typeof resolveToolApproval },
  *   folders?: { home?: string, owner?: string | null, findGitTopLevel?: (folder: string) => Promise<string | null> },
- *   git?: {
- *     create: typeof createProjectGitWorktree,
- *     merge: typeof mergeProjectGitWorktree,
- *     forget: typeof forgetProjectGitWorktree,
- *     list: typeof listProjectGitWorktrees,
- *   },
+ *   git?: Parameters<typeof createHubWorktrees>[0]["git"],
  *   providers?: { checkReady: (provider: string) => Promise<{ message: string } | null> },
  * }} options
  *   `folders`: where Managed folders are made (the defaults: the user's
@@ -138,17 +84,9 @@ export function createHub({
   describeHost = () => ({}),
   approvals = { answer: resolveToolApproval, list: listToolApprovals },
   folders = {},
-  git = {
-    create: createProjectGitWorktree,
-    forget: forgetProjectGitWorktree,
-    list: listProjectGitWorktrees,
-    merge: mergeProjectGitWorktree,
-  },
+  git,
   providers = null,
 }) {
-  /** Runs being started now, by request id: a repeat joins the first. */
-  const starting = new Map();
-
   /** Whether `grant` reaches Project `projectId`; no Grant reaches all. */
   const reaches = (grant, projectId) =>
     !grant ||
@@ -187,12 +125,6 @@ export function createHub({
     return chat;
   };
 
-  const runOrThrow = async (runId) => {
-    const run = await catalog.getRun(runId);
-    if (!run) throw notFound("Run");
-    return run;
-  };
-
   /** The chats with a turn running, starting or waiting on its user. */
   const busyChatIds = async () => {
     const listing = await catalog.list();
@@ -201,42 +133,6 @@ export function createHub({
       ...(listing.runningChatIds ?? []),
       ...(listing.awaitingApprovalChatIds ?? []),
     ]);
-  };
-
-  /**
-   * The worktree record of `folder` when it is a linked worktree of a
-   * repository (on a branch): its main checkout, and the Project there as
-   * its parent when there is one. Null for any other folder.
-   * @param {string} folder
-   * @param {any[]} projects
-   */
-  const worktreeRecordAt = async (folder, projects) => {
-    const listing = await git.list(folder).catch(() => null);
-    if (!listing?.isRepo || !listing.mainWorktreePath) return null;
-    const key = normalizeProjectPathKey(canonicalProjectRoot(folder));
-    const mainKey = normalizeProjectPathKey(
-      canonicalProjectRoot(listing.mainWorktreePath),
-    );
-    const entry = listing.worktrees.find(
-      (worktree) =>
-        normalizeProjectPathKey(canonicalProjectRoot(worktree.path)) === key,
-    );
-    if (!entry?.branch || mainKey === key) return null;
-    const parent = projects.find(
-      (project) =>
-        !project.worktree &&
-        normalizeProjectPathKey(canonicalProjectRoot(project.path)) === mainKey,
-    );
-    return {
-      baseRef: null,
-      branch: entry.branch,
-      createdAt: new Date().toISOString(),
-      kind: "worktree",
-      mainWorktreePath: listing.mainWorktreePath,
-      managed: entry.appManaged === true,
-      parentProjectId: parent?.id ?? null,
-      repoRoot: listing.repoRoot,
-    };
   };
 
   /** A new Project's record, on the Host's default model. */
@@ -293,7 +189,7 @@ export function createHub({
       const worktree =
         known?.worktree || known?.standalone
           ? null
-          : await worktreeRecordAt(folder, projects);
+          : await worktrees.worktreeRecordAt(folder, projects);
       if (known) {
         return worktree
           ? { existed: true, isNew: true, project: { ...known, worktree } }
@@ -391,189 +287,29 @@ export function createHub({
     return result.removedProjectIds.includes(project.id);
   };
 
-  const describeRun = async (run) => ({
-    approvals: approvals.list({ runId: run.id }),
-    chatId: run.chatId,
-    createdAt: run.createdAt,
-    error: run.error ?? null,
-    projectId: run.projectId,
-    runId: run.id,
-    status: RUN_STATUS[run.status] ?? run.status,
-    text: run.status === "queued" ? null : await catalog.runReply(run.id),
-    updatedAt: run.updatedAt,
+  const worktrees = createHubWorktrees({
+    catalog,
+    git,
+    projectOrThrow,
+    removeProject,
+    busyChatIds,
+    reaches,
+    assertMayCreate,
   });
-
-  /** Whether `run` has settled for a waiting caller (ended, or still awaiting an open approval). */
-  const isSettledRun = (run) =>
-    !UNSETTLED.has(run.status) &&
-    !(
-      run.status === "waiting" &&
-      approvals.list({ runId: run.id }).length === 0
-    );
-
-  /**
-   * `run` once it settles (ends, or waits on its user; with `until`, once
-   * that holds of its status), or as it is at `deadline`, or when `signal`
-   * aborts.
-   */
-  const waitForRun = (
-    run,
-    deadline,
-    signal,
-    until = (_status, candidate) => isSettledRun(candidate),
-  ) =>
-    new Promise((resolve) => {
-      let latest = run;
-      let done = false;
-      let reading = false;
-      let again = false;
-      const finish = () => {
-        if (done) return;
-        done = true;
-        clearTimeout(timer);
-        stop();
-        signal?.removeEventListener("abort", finish);
-        resolve(latest);
-      };
-      const check = async () => {
-        if (reading) {
-          again = true;
-          return;
-        }
-        reading = true;
-        try {
-          do {
-            again = false;
-            latest = (await catalog.getRun(run.id)) ?? latest;
-            if (until(latest.status, latest)) finish();
-          } while (again && !done);
-        } catch (error) {
-          console.warn("[hub] Unable to read a run.", error);
-        } finally {
-          reading = false;
-        }
-      };
-      const stop = catalog.subscribe((event) => {
-        const about =
-          event.chatId === run.chatId ||
-          (Array.isArray(event.chatIds) && event.chatIds.includes(run.chatId));
-        if (about && (event.kind === "queue" || event.kind === "turn"))
-          void check();
-      });
-      const timer = setTimeout(finish, Math.max(0, deadline - Date.now()));
-      if (signal?.aborted) return finish();
-      signal?.addEventListener("abort", finish, { once: true });
-      void check();
-    });
-
-  const startNewRun = async (runId, input, origin, grant) => {
-    let chat = null;
-    let project = null;
-    let newProject = null;
-    let prepared = {};
-    if (input.chatId) {
-      chat = await chatOrThrow(input.chatId);
-    } else if (input.projectId) {
-      project = await projectOrThrow(input.projectId);
-    } else {
-      prepared = await prepareProject(input.project ?? {});
-      // A known Project gaining its worktree record is written again.
-      if (prepared.isNew) newProject = prepared.project;
-      else project = prepared.project;
-    }
-    const progress = { saved: false };
-    try {
-      return await startRunIn(runId, input, origin, {
-        chat,
-        grant,
-        // A known Project's own defaults apply, even while it is rewritten.
-        known: project ?? (prepared.existed ? newProject : null),
-        newProject,
-        progress,
-        project,
-      });
-    } catch (error) {
-      // A folder made for a Project that was never saved goes again.
-      if (!progress.saved) await discardMadeFolder(prepared);
-      throw error;
-    }
-  };
-
-  const startRunIn = async (
-    runId,
-    input,
-    origin,
-    { chat, grant, known, newProject, progress, project },
-  ) => {
-    const settled = await runConfig.resolve({
-      ...modelOverrides(input),
-      ...ceilingOf(grant),
-      ...(chat ? { chatId: chat.id } : {}),
-      ...(known ? { projectId: known.id } : {}),
-    });
-    const home = project ?? newProject;
-    const newChat = chat
-      ? null
-      : createChatConfig(home, {
-          model: settled.model,
-          modelSpeed: settled.modelSpeed,
-          permissionMode: settled.permissionMode,
-          provider: settled.provider,
-          reasoningEffort: settled.reasoningEffort,
-          title: input.title,
-        });
-    const chatId = chat?.id ?? newChat.id;
-    const projectId = chat?.projectId ?? home.id;
-    const files = Array.isArray(input.files) ? input.files : [];
-    const message = {
-      id: randomUUID(),
-      metadata: defined({
-        createdAt: new Date().toISOString(),
-        model: settled.model,
-        modelSpeed: settled.modelSpeed,
-        reasoningEffort: settled.reasoningEffort ?? undefined,
-      }),
-      parts: [
-        ...files.map((file) =>
-          defined({
-            filename: file.filename,
-            mediaType: file.mediaType,
-            type: "file",
-            url: file.url,
-          }),
-        ),
-        ...(input.prompt ? [{ text: input.prompt, type: "text" }] : []),
-      ],
-      role: "user",
-    };
-    const {
-      chatId: _chatId,
-      requestId: _requestId,
-      threadId: _threadId,
-      ...configured
-    } = settled;
-    const request = defined({
-      ...configured,
-      message,
-      projectId,
-      projectReferences: [],
-    });
-    await catalog.startRun(
-      {
-        chat: newChat,
-        ownerTokenId: grant?.tokenId ?? null,
-        project: newProject,
-        run: { chatId, id: runId, request },
-      },
-      { origin },
-    );
-    progress.saved = true;
-    scheduler.dispatch(chatId);
-    housekeeping?.submitted(chatId, request);
-    return { chatId, projectId, runId, status: "queued" };
-  };
-
+  const runs = createHubRuns(
+    { catalog, scheduler, turns, runConfig, approvals, housekeeping },
+    {
+      projectOrThrow,
+      chatOrThrow,
+      prepareProject,
+      discardMadeFolder,
+      assertMayCreate,
+      reaches,
+    },
+  );
   return {
+    ...runs,
+    ...worktrees.operations,
     /** Who this Host is and what the caller may do. */
     describe: ({ grant = grantOf(null) } = {}) => ({
       ...describeHost(),
@@ -747,8 +483,7 @@ export function createHub({
     ) {
       const project = await projectOrThrow(projectId);
       const settled = await runConfig.resolve({
-        ...modelOverrides(input),
-        ...ceilingOf(grant),
+        ...runOverrides(input, grant),
         projectId,
       });
       const chat = createChatConfig(project, {
@@ -790,106 +525,6 @@ export function createHub({
       return { removed: result.removedChatIds.includes(chatId) };
     },
 
-    /**
-     * Starts a run of `prompt` in a chat, in a new chat of a Project, or
-     * in a new chat of a new Project (a Managed folder, or a folder by
-     * path): what is new is created with the run, in one write. The same
-     * `requestId` again answers the run it started.
-     */
-    async startRun(input, { grant, origin = null } = {}) {
-      if (!input.chatId && !input.projectId) {
-        assertMayCreate(grant, input.project ?? {});
-      }
-      const runId = input.requestId ?? randomUUID();
-      /** Refuses a run this request may not answer with. */
-      const assertSame = (started) => {
-        if (
-          (input.chatId && input.chatId !== started.chatId) ||
-          (input.projectId && input.projectId !== started.projectId) ||
-          !reaches(grant, started.projectId)
-        ) {
-          throw new RouteError(
-            "That requestId already started a run somewhere else.",
-            409,
-          );
-        }
-      };
-      const pending = starting.get(runId);
-      if (pending) {
-        // Another caller's, still starting: answered once it has, and
-        // only if it is one this caller may name.
-        const receipt = await pending;
-        assertSame(receipt);
-        return receipt;
-      }
-      const work = (async () => {
-        const existing = await catalog.getRun(runId);
-        if (existing) {
-          assertSame(existing);
-          return {
-            chatId: existing.chatId,
-            projectId: existing.projectId,
-            runId,
-            status: RUN_STATUS[existing.status] ?? existing.status,
-          };
-        }
-        return startNewRun(runId, input, origin, grant);
-      })();
-      starting.set(runId, work);
-      try {
-        return await work;
-      } finally {
-        starting.delete(runId);
-      }
-    },
-
-    /**
-     * A run: its status, its reply's text and the approvals it waits on.
-     * With `wait` (seconds, at most RUN_WAIT_MAX_SECONDS), answered once
-     * the run ends or waits on its user, or when the time is up.
-     * @param {{ runId: string, wait?: number }} input
-     * @param {{ signal?: AbortSignal }} [options]
-     */
-    async getRun({ runId, wait = 0 }, { signal } = {}) {
-      let run = await runOrThrow(runId);
-      const seconds = Math.min(Math.max(0, wait), RUN_WAIT_MAX_SECONDS);
-      if (seconds > 0 && !isSettledRun(run)) {
-        run = await waitForRun(run, Date.now() + seconds * 1000, signal);
-      }
-      return describeRun(run);
-    },
-
-    /**
-     * Stops a run: a queued one never starts, a live one ends. Answered
-     * once it has ended, or as it is after a few seconds.
-     */
-    async stopRun({ runId }) {
-      const run = await runOrThrow(runId);
-      if (run.status === "queued" || LIVE.has(run.status)) {
-        await scheduler.stopRun(run.chatId, run.id);
-        await waitForRun(
-          run,
-          Date.now() + STOP_WAIT_MS,
-          undefined,
-          (status) => !LIVE.has(status),
-        );
-      }
-      return describeRun(await runOrThrow(runId));
-    },
-
-    /**
-     * The run's turn stream (the AI SDK UI message stream; from byte `from`
-     * when `turnId` names its turn), or null when its turn is not running.
-     */
-    async runEvents({ runId, from, turnId }) {
-      const run = await runOrThrow(runId);
-      if (!LIVE.has(run.status)) return null;
-      return turns.resume(run.chatId, {
-        from: from ?? null,
-        turnId: turnId ?? null,
-      });
-    },
-
     async listApprovals({ chatId } = {}, { grant } = {}) {
       const pending = approvals.list(chatId ? { chatIds: [chatId] } : {});
       if (!grant || reachesAll(grant)) return { approvals: pending };
@@ -912,153 +547,6 @@ export function createHub({
       });
       if (!answer.handled) throw notFound("Approval");
       return { answered: true };
-    },
-
-    /**
-     * A git worktree of a Project's repository on a new branch, and its
-     * Project: named and configured after its parent, recorded as its
-     * worktree.
-     */
-    async createWorktree(
-      { projectId, branchName, baseRef },
-      { grant, origin = null } = {},
-    ) {
-      // A worktree is a new Project: only for a Grant that may make one.
-      // A worktree of a token's own Project is that token's too.
-      assertMayCreate(grant, {});
-      const ownerTokenId = grant?.tokenId ?? null;
-      const parent = await projectOrThrow(projectId);
-      const created = await git.create(parent.path, {
-        baseRef: baseRef ?? "",
-        branchName,
-      });
-      const project = {
-        browserUrl: parent.browserUrl ?? "",
-        icon: null,
-        id: randomUUID(),
-        model: parent.model,
-        modelSpeed: parent.modelSpeed,
-        name: `${parent.name} / ${created.branch}`,
-        path: created.path,
-        provider: parent.provider,
-        reasoningEffort: parent.reasoningEffort ?? null,
-        runCommand: parent.runCommand ?? "pnpm dev",
-        standalone: null,
-        worktree: {
-          baseRef: created.baseRef,
-          branch: created.branch,
-          createdAt: new Date().toISOString(),
-          kind: "worktree",
-          mainWorktreePath: created.mainWorktreePath,
-          managed: true,
-          parentProjectId: parent.id,
-          repoRoot: created.repoRoot,
-        },
-      };
-      let result = await catalog.applyChanges(
-        { projects: [project] },
-        { origin, ownerTokenId },
-      );
-      // A Project left at that folder by a worktree removed outside Dream
-      // becomes this one; not for a Grant that reaches only some Projects,
-      // which that one may not be among.
-      const stale = result.conflicts?.[0]?.existingId;
-      if (stale && grant && !reachesAll(grant)) {
-        await git
-          .forget(created.mainWorktreePath, {
-            branch: created.branch,
-            deleteBranch: false,
-            force: true,
-            worktreePath: created.path,
-          })
-          .catch(() => undefined);
-        throw new RouteError(
-          `Another project already uses ${created.path}.`,
-          409,
-        );
-      }
-      if (stale) {
-        project.id = stale;
-        result = await catalog.applyChanges(
-          { projects: [project] },
-          { origin },
-        );
-      }
-      if (!result.projectIds.includes(project.id)) {
-        throw new RouteError("Unable to record the worktree's project.", 500);
-      }
-      return { project: await projectOrThrow(project.id), worktree: created };
-    },
-
-    /**
-     * Finishes a worktree Project: merges its branch into its base, removes
-     * the worktree and its Project, or both (a removal only after a merge
-     * that went through).
-     */
-    async finishWorktree(
-      {
-        projectId,
-        merge = true,
-        remove = true,
-        deleteBranch = false,
-        acknowledgeUncommitted = false,
-        force = false,
-        confirmedBranchHead = null,
-      },
-      { grant, origin = null } = {},
-    ) {
-      const project = await projectOrThrow(projectId);
-      if (!project.worktree) {
-        throw new RouteError("That project is not a worktree.", 400);
-      }
-      // Merging and removing change its main checkout too: that is its
-      // parent Project's, which must be in reach.
-      if (!reaches(grant, project.worktree.parentProjectId ?? undefined)) {
-        throw new RouteError(
-          "This token does not reach the worktree's parent Project.",
-          403,
-        );
-      }
-      let merged = null;
-      if (merge) {
-        merged = await git.merge(project.path, {
-          acknowledgeUncommitted,
-          baseRef: project.worktree.baseRef ?? null,
-        });
-        if (merged.status !== "merged") {
-          return { merge: merged, removal: null, removed: false };
-        }
-      }
-      if (!remove) return { merge: merged, removal: null, removed: false };
-      const busy = await busyChatIds();
-      const { chats } = await catalog.list();
-      if (
-        chats.some((chat) => chat.projectId === projectId && busy.has(chat.id))
-      ) {
-        throw new RouteError(
-          "A chat in that worktree is still working. Stop it first.",
-          409,
-        );
-      }
-      let removal;
-      try {
-        removal = await git.forget(project.worktree.mainWorktreePath, {
-          branch: project.worktree.branch,
-          confirmedBranchHead,
-          deleteBranch,
-          force,
-          worktreePath: project.path,
-        });
-      } catch (error) {
-        // Git had already forgotten it: as gone as a removal leaves it.
-        if (!(error instanceof WorktreeNotFoundError)) throw error;
-        removal = null;
-      }
-      return {
-        merge: merged,
-        removal,
-        removed: await removeProject(project, origin),
-      };
     },
 
     /** The Host settings; secret values only with `secrets`. */
