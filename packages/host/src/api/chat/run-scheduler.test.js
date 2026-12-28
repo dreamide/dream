@@ -16,6 +16,7 @@ import { resolveRunRequest } from "./run-config.js";
 import { createRunScheduler } from "./run-scheduler.js";
 import { executeAgentTurn } from "./turn-execution.js";
 import { createTurnRegistry } from "./turn-registry.js";
+import { prepareTurnTranscript } from "./turn-transcript.js";
 
 const cleanups = [];
 afterEach(async () => {
@@ -181,22 +182,27 @@ test("a retry owns its answer beyond the most recent transcript page", async () 
   let attempt = 0;
   const { scheduler } = schedulerFor(
     catalog,
-    async ({ messages }, { runId }) => {
-      const text = ++attempt === 1 ? "partial" : "successful retry";
-      await catalog.saveTranscript(
-        "c",
-        [
-          {
-            role: "assistant",
-            id: `reply-${attempt}`,
-            parts: [{ type: "text", text }],
-          },
-        ],
-        { fromIndex: messages.length, runId },
-      );
-      if (attempt === 1) throw new Error("provider failed");
-      return new Response("data: [DONE]\n\n");
-    },
+    async ({ messages }, { runId, signal, requestSaved, onChunk }) =>
+      executeAgentTurn(
+        {
+          catalog,
+          chatId: "c",
+          runId,
+          requestMessages: messages,
+          transcript: prepareTurnTranscript(messages, { saved: requestSaved }),
+          onChunk,
+        },
+        () =>
+          streamAgentTurn({
+            provider: "openai",
+            messages,
+            abortSignal: signal,
+            execute: async (turn) => {
+              turn.text(++attempt === 1 ? "partial" : "successful retry");
+              if (attempt === 1) throw new Error("provider failed");
+            },
+          }),
+      ),
   );
   await scheduler.submit(request("one"));
   await until(
