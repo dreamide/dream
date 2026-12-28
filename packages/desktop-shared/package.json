@@ -6,5 +6,11 @@
   "type": "module",
   "exports": {
     "./*": "./src/*"
+  },
+  "dependencies": {
+    "@dream/protocol": "workspace:*"
+  },
+  "devDependencies": {
+    "ai": "^7.0.137"
   }
 }

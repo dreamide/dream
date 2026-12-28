@@ -14,9 +14,9 @@ import {
 } from "./persisted-fields.js";
 import { normalizeProjectUi } from "./persisted-projects.js";
 
-/** @typedef {import("../../../src/types/ide").PersistedIdeState} PersistedIdeState */
-/** @typedef {import("../../../src/types/ide").ProjectConfig} ProjectConfig */
-/** @typedef {import("../../../src/types/ide").ProjectUiState} ProjectUiState */
+/** @typedef {import("./workspace.js").PersistedIdeState} PersistedIdeState */
+/** @typedef {import("./workspace.js").ProjectConfig} ProjectConfig */
+/** @typedef {import("./workspace.js").ProjectUiState} ProjectUiState */
 /** @typedef {Record<string, unknown>} UnknownRecord */
 
 // A move updates just these fields on an existing row. The desktop writer

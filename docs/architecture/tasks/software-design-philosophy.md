@@ -19,7 +19,7 @@ and includes superseded multi-host and relay proposals.
 - DR-02 (done, 51 tests passed including migration and retry) Persist each run’s current attempt and reply association across retries and transcript pagination.
 - DR-03 (done, 52 Hub and agent tests passed) Return only the requested run’s pending approvals while retaining chat-level queries.
 - DR-04 (done, 31 workspace and persistence tests passed) Use one definition of partial workspace writes on disk and in the renderer baseline.
-- DR-05 (pending) Own persisted types in desktop-shared and enforce runtime and type import direction.
+- DR-05 (done, typecheck and 57 boundary and persistence tests passed) Own persisted types in desktop-shared and enforce runtime and type import direction.
 - DR-06 (pending) Move run lifecycle and worktree operations behind focused Host interfaces.
 - DR-07 (pending) Separate transport, submission and Git warming from chat session ownership.
 - DR-08 (pending) Encapsulate delegation model validation and OpenCode CLI generation policies.

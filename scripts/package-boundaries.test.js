@@ -209,22 +209,37 @@ describe("the Protocol", () => {
 describe("the desktop's shared code", () => {
   test("runs in the renderer and the desktop's process alike", () => {
     const dir = PACKAGE_DIRS["@dream/desktop-shared"];
+    const manifest = JSON.parse(
+      fs.readFileSync(path.join(dir, "..", "package.json"), "utf8"),
+    );
     const problems = [];
     for (const file of sourceFiles(dir)) {
-      for (const specifier of importsOf(file).runtime) {
+      const { runtime, types, source } = importsOf(file);
+      for (const specifier of [...runtime, ...types]) {
+        if (
+          specifier.startsWith("@dream/protocol/") &&
+          !manifest.dependencies?.["@dream/protocol"]
+        )
+          problems.push(`${rel(file)}: missing Protocol dependency`);
+        if (
+          specifier === "ai" &&
+          !runtime.includes(specifier) &&
+          manifest.devDependencies?.ai
+        )
+          continue;
         if (NODE_BUILTINS.has(specifier) || specifier === "electron") {
           problems.push(`${rel(file)}: ${specifier}`);
           continue;
         }
         const target = resolveImport(file, specifier);
         if (
-          target &&
-          !target.startsWith(`${dir}${path.sep}`) &&
-          !target.startsWith(`${PACKAGE_DIRS["@dream/protocol"]}${path.sep}`)
+          !target ||
+          (!target.startsWith(`${dir}${path.sep}`) &&
+            !target.startsWith(`${PACKAGE_DIRS["@dream/protocol"]}${path.sep}`))
         )
           problems.push(`${rel(file)}: ${specifier}`);
       }
-      for (const name of platformGlobalsOf(importsOf(file).source).filter(
+      for (const name of platformGlobalsOf(source).filter(
         (name) => name !== "window" && name !== "navigator",
       ))
         problems.push(`${rel(file)}: ${name}`);

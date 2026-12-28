@@ -310,7 +310,15 @@ importers:
         specifier: ^5.0.15
         version: 5.0.15(@types/react@19.3.0)(react@19.3.0)(use-sync-external-store@1.6.0(react@19.3.0))
 
-  packages/desktop-shared: {}
+  packages/desktop-shared:
+    dependencies:
+      '@dream/protocol':
+        specifier: workspace:*
+        version: link:../protocol
+    devDependencies:
+      ai:
+        specifier: ^7.0.137
+        version: 7.0.137(zod@4.6.5)
 
   packages/host:
     dependencies:

@@ -6,7 +6,7 @@ different word for one of these, the word here is the one to move toward.
 ## Project
 
 A directory the user has opened in Dream, with its own chats, UI layout and
-model selection. `ProjectConfig` in `src/types/ide.ts`. A project is **open**
+model selection. `ProjectConfig` in `packages/desktop-shared/src/workspace.ts`. A project is **open**
 (in the tab strip) or **closed** (kept in the closed list so it can be
 reopened with its chats intact).
 

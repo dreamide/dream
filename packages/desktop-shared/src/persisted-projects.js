@@ -28,17 +28,17 @@ import {
   RETIRED_CURSOR_PROVIDER,
 } from "./persisted-fields.js";
 
-/** @typedef {import("../../../src/types/ide").AppSettings} AppSettings */
-/** @typedef {import("../../../src/types/ide").ChatConfig} ChatConfig */
-/** @typedef {import("../../../src/types/ide").ChatPermissionMode} ChatPermissionMode */
-/** @typedef {import("../../../src/types/ide").PanelSizes} PanelSizes */
-/** @typedef {import("../../../src/types/ide").ProjectConfig} ProjectConfig */
-/** @typedef {import("../../../src/types/ide").ProjectReference} ProjectReference */
-/** @typedef {import("../../../src/types/ide").ProjectUiState} ProjectUiState */
-/** @typedef {import("../../../src/types/ide").ProjectWorktreeInfo} ProjectWorktreeInfo */
-/** @typedef {import("../../../src/types/ide").ProjectStandaloneInfo} ProjectStandaloneInfo */
-/** @typedef {import("../../../src/types/ide").RightPanelView} RightPanelView */
-/** @typedef {import("../../../src/types/ide").StashItem} StashItem */
+/** @typedef {import("./workspace.js").AppSettings} AppSettings */
+/** @typedef {import("./workspace.js").ChatConfig} ChatConfig */
+/** @typedef {import("./workspace.js").ChatPermissionMode} ChatPermissionMode */
+/** @typedef {import("./workspace.js").PanelSizes} PanelSizes */
+/** @typedef {import("./workspace.js").ProjectConfig} ProjectConfig */
+/** @typedef {import("./workspace.js").ProjectReference} ProjectReference */
+/** @typedef {import("./workspace.js").ProjectUiState} ProjectUiState */
+/** @typedef {import("./workspace.js").ProjectWorktreeInfo} ProjectWorktreeInfo */
+/** @typedef {import("./workspace.js").ProjectStandaloneInfo} ProjectStandaloneInfo */
+/** @typedef {import("./workspace.js").RightPanelView} RightPanelView */
+/** @typedef {import("./workspace.js").StashItem} StashItem */
 /** @typedef {Record<string, unknown>} UnknownRecord */
 
 /**

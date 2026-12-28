@@ -18,12 +18,12 @@ import {
   sanitizeProjectUiForChats,
 } from "./persisted-projects.js";
 
-/** @typedef {import("../../../src/types/ide").AppSettings} AppSettings */
-/** @typedef {import("../../../src/types/ide").BrowserTabState} BrowserTabState */
-/** @typedef {import("../../../src/types/ide").ChatConfig} ChatConfig */
-/** @typedef {import("../../../src/types/ide").ChatPermissionMode} ChatPermissionMode */
-/** @typedef {import("../../../src/types/ide").PersistedIdeState} PersistedIdeState */
-/** @typedef {import("../../../src/types/ide").ProjectConfig} ProjectConfig */
+/** @typedef {import("./workspace.js").AppSettings} AppSettings */
+/** @typedef {import("./workspace.js").BrowserTabState} BrowserTabState */
+/** @typedef {import("./workspace.js").ChatConfig} ChatConfig */
+/** @typedef {import("./workspace.js").ChatPermissionMode} ChatPermissionMode */
+/** @typedef {import("./workspace.js").PersistedIdeState} PersistedIdeState */
+/** @typedef {import("./workspace.js").ProjectConfig} ProjectConfig */
 /** @typedef {import("ai").UIMessage} UIMessage */
 
 /**

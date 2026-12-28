@@ -11,14 +11,14 @@ import {
 } from "@dream/protocol/model-selection.js";
 import { normalizeLocalePreference } from "./locales.js";
 
-/** @typedef {import("../../../src/types/ide").AppSettings} AppSettings */
-/** @typedef {import("../../../src/types/ide").AppView} AppView */
-/** @typedef {import("../../../src/types/ide").ChatSortOrder} ChatSortOrder */
-/** @typedef {import("../../../src/types/ide").PanelSizes} PanelSizes */
-/** @typedef {import("../../../src/types/ide").PanelVisibility} PanelVisibility */
-/** @typedef {import("../../../src/types/ide").PersistedIdeState} PersistedIdeState */
-/** @typedef {import("../../../src/types/ide").ProjectUiState} ProjectUiState */
-/** @typedef {import("../../../src/types/ide").SavedPrompt} SavedPrompt */
+/** @typedef {import("./workspace.js").AppSettings} AppSettings */
+/** @typedef {import("./workspace.js").AppView} AppView */
+/** @typedef {import("./workspace.js").ChatSortOrder} ChatSortOrder */
+/** @typedef {import("./workspace.js").PanelSizes} PanelSizes */
+/** @typedef {import("./workspace.js").PanelVisibility} PanelVisibility */
+/** @typedef {import("./workspace.js").PersistedIdeState} PersistedIdeState */
+/** @typedef {import("./workspace.js").ProjectUiState} ProjectUiState */
+/** @typedef {import("./workspace.js").SavedPrompt} SavedPrompt */
 /** @typedef {Record<string, unknown>} UnknownRecord */
 
 /** Cursor became Grok Build; its provider was removed. */

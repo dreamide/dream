@@ -18,23 +18,23 @@
 // the DOM, so it runs unchanged in the renderer bundle, the desktop's
 // process and the save worker.
 
-/** @typedef {import("../../../src/types/ide").AppSettings} AppSettings */
-/** @typedef {import("../../../src/types/ide").AppView} AppView */
-/** @typedef {import("../../../src/types/ide").BrowserTabState} BrowserTabState */
-/** @typedef {import("../../../src/types/ide").ChatConfig} ChatConfig */
-/** @typedef {import("../../../src/types/ide").ChatPermissionMode} ChatPermissionMode */
-/** @typedef {import("../../../src/types/ide").ChatSortOrder} ChatSortOrder */
-/** @typedef {import("../../../src/types/ide").PanelSizes} PanelSizes */
-/** @typedef {import("../../../src/types/ide").PanelVisibility} PanelVisibility */
-/** @typedef {import("../../../src/types/ide").PersistedIdeState} PersistedIdeState */
-/** @typedef {import("../../../src/types/ide").ProjectConfig} ProjectConfig */
-/** @typedef {import("../../../src/types/ide").ProjectReference} ProjectReference */
-/** @typedef {import("../../../src/types/ide").ProjectUiState} ProjectUiState */
-/** @typedef {import("../../../src/types/ide").ProjectWorktreeInfo} ProjectWorktreeInfo */
-/** @typedef {import("../../../src/types/ide").ProjectStandaloneInfo} ProjectStandaloneInfo */
-/** @typedef {import("../../../src/types/ide").RightPanelView} RightPanelView */
-/** @typedef {import("../../../src/types/ide").SavedPrompt} SavedPrompt */
-/** @typedef {import("../../../src/types/ide").StashItem} StashItem */
+/** @typedef {import("./workspace.js").AppSettings} AppSettings */
+/** @typedef {import("./workspace.js").AppView} AppView */
+/** @typedef {import("./workspace.js").BrowserTabState} BrowserTabState */
+/** @typedef {import("./workspace.js").ChatConfig} ChatConfig */
+/** @typedef {import("./workspace.js").ChatPermissionMode} ChatPermissionMode */
+/** @typedef {import("./workspace.js").ChatSortOrder} ChatSortOrder */
+/** @typedef {import("./workspace.js").PanelSizes} PanelSizes */
+/** @typedef {import("./workspace.js").PanelVisibility} PanelVisibility */
+/** @typedef {import("./workspace.js").PersistedIdeState} PersistedIdeState */
+/** @typedef {import("./workspace.js").ProjectConfig} ProjectConfig */
+/** @typedef {import("./workspace.js").ProjectReference} ProjectReference */
+/** @typedef {import("./workspace.js").ProjectUiState} ProjectUiState */
+/** @typedef {import("./workspace.js").ProjectWorktreeInfo} ProjectWorktreeInfo */
+/** @typedef {import("./workspace.js").ProjectStandaloneInfo} ProjectStandaloneInfo */
+/** @typedef {import("./workspace.js").RightPanelView} RightPanelView */
+/** @typedef {import("./workspace.js").SavedPrompt} SavedPrompt */
+/** @typedef {import("./workspace.js").StashItem} StashItem */
 /** @typedef {import("ai").UIMessage} UIMessage */
 /** @typedef {Record<string, unknown>} UnknownRecord */
 /** @typedef {import("./persisted-fields.js").PlainPersistedField} PlainPersistedField */
