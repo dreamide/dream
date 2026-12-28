@@ -932,8 +932,9 @@ A **delegated task** is a child chat/run linked to its parent in
 `delegated_tasks`. The host creates the child and queued request atomically.
 `packages/host/src/api/chat/delegation.js` exposes launch, status/results and cancel
 tools through run-scoped MCP tokens, or Codex thread-scoped dynamic tools.
-Task keys deduplicate within a parent run, permissions are capped by the
-parent, and parent Stop reaches descendants. Child results stay in the
+Task keys deduplicate within a parent run. The child chat and run inherit
+the parent run's effective permissions, including any Grant ceiling.
+Parent Stop reaches descendants. Child results stay in the
 host catalog after the parent finishes or the host restarts.
 Cancelling a task retires its queued and live runs together, including
 a claim still on its way to the scheduler. A later submission to the child

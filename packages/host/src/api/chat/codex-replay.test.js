@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { orchestrationToolSet } from "@dream/protocol/agent-turn-contract.js";
 import { getProviderCapabilities } from "@dream/protocol/provider-capabilities.js";
 import { beforeEach, test, vi } from "vitest";
 import { z } from "zod";
@@ -433,7 +434,11 @@ test("dynamic delegation tools are thread-scoped and return native protocol resu
   const text = await output;
   assert.match(text, /orchestrationToolsVersion/);
   // Which tools, by name, not only their version.
-  assert.match(text, /"orchestrationToolSet":"2:[^"]*delegate_task/);
+  assert.ok(
+    text.includes(
+      `"orchestrationToolSet":"${orchestrationToolSet(["delegate_task"])}"`,
+    ),
+  );
   assert.match(text, /Child queued/);
 });
 

@@ -646,7 +646,7 @@ test("delegated tasks deduplicate, retain results across service restart, and en
     "ask",
   );
   const token = parentScope.mcpServers[0].headers.Authorization;
-  const mcpRequest = () =>
+  const mcpRequest = (method = "tools/list", params) =>
     new Request("http://localhost/api/mcp/orchestration", {
       method: "POST",
       headers: {
@@ -654,9 +654,20 @@ test("delegated tasks deduplicate, retain results across service restart, and en
         "content-type": "application/json",
         Accept: "application/json, text/event-stream",
       },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
     });
-  assert.equal((await service.handle(mcpRequest())).status, 200);
+  const listing = await (await service.handle(mcpRequest())).json();
+  const task = listing.result.tools.find(
+    (tool) => tool.name === "delegate_task",
+  );
+  assert.equal("permissionMode" in task.inputSchema.properties, false);
+  const override = await service.handle(
+    mcpRequest("tools/call", {
+      name: "delegate_task",
+      arguments: { ...input, key: "override", permissionMode: "full-access" },
+    }),
+  );
+  assert.equal((await override.json()).result.isError, true);
   const restarted = createDelegationService({ catalog, scheduler, providers });
   assert.equal((await restarted.handle(mcpRequest())).status, 401);
   const nextScope = restarted.open(
@@ -679,7 +690,14 @@ test("delegated tasks deduplicate, retain results across service restart, and en
   );
 });
 
-test("a delegated task carries its parent's Grant ceiling and is capped by it", async () => {
+test.each([
+  { grantCeiling: undefined, expected: "full-access" },
+  { grantCeiling: "auto-accept-edits", expected: "auto-accept-edits" },
+  { grantCeiling: "ask", expected: "ask" },
+])("a delegated review inherits $expected in its run and chat", async ({
+  grantCeiling,
+  expected,
+}) => {
   const { catalog } = await setup();
   let parentScope;
   const executed = [];
@@ -709,20 +727,22 @@ test("a delegated task carries its parent's Grant ceiling and is capped by it", 
   const service = createDelegationService({ catalog, providers, scheduler });
   service.setEndpoint("http://localhost");
   scheduler.setDelegation(service);
-  // What an App token's run asks for: as much as it likes, under a ceiling.
   await scheduler.submit({
     ...request("parent"),
-    grantCeiling: "ask",
+    grantCeiling,
     permissionMode: "full-access",
-    provider: "anthropic",
   });
   await until(() => Promise.resolve(parentScope), Boolean);
-  const response = await parentScope.tools.delegate_task.handler({
+  const review = {
     key: "child",
     model: "worker",
-    prompt: "Do the work",
-    provider: "openai",
-  });
+    prompt: "Review the changes",
+    provider: "anthropic",
+  };
+  const delegate = parentScope.tools.delegate_task.handler;
+  const override = await delegate({ ...review, permissionMode: "ask" });
+  assert.equal(override.isError, true);
+  const response = await delegate(review);
   const child = JSON.parse(response.content[0].text);
   assert.equal(Boolean(response.isError), false);
   await until(
@@ -730,11 +750,16 @@ test("a delegated task carries its parent's Grant ceiling and is capped by it", 
     (queue) => queue.runs[0]?.status === "completed",
   );
   const delegated = executed.find((data) => data.chatId === child.childChatId);
-  assert.equal(delegated.grantCeiling, "ask");
+  assert.equal(delegated.grantCeiling, grantCeiling);
+  assert.equal(delegated.permissionMode, expected);
+  assert.equal(
+    (await catalog.getChat(child.childChatId)).permissionMode,
+    expected,
+  );
   assert.equal(
     resolveRunRequest(delegated, { settings: DEFAULT_HOST_SETTINGS })
       .permissionMode,
-    "ask",
+    expected,
   );
   await scheduler.control({ action: "stop", chatId: "c" });
 });

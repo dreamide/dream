@@ -164,8 +164,8 @@ export const TURN_OPERATIONS = Object.freeze([
     name: "tasks.delegate",
     tool: "delegate_task",
     description:
-      "Start a durable task on another agent provider in this project. Tasks share files: give independent scopes to avoid conflicts. Returns an ID immediately; use task_status for results. Parent Stop stops children. Child permissions cannot exceed the parent.",
-    input: z.object({
+      "Start a durable task on another agent provider in this project. Tasks share files, so give independent scopes to avoid conflicts. Use the returned ID with task_status for results. Parent Stop stops children. Each child inherits the parent run's permissions automatically.",
+    input: z.strictObject({
       key: z
         .string()
         .min(1)
@@ -187,9 +187,6 @@ export const TURN_OPERATIONS = Object.freeze([
         .describe(
           "Self-contained task and context. Child shares project files, not parent conversation.",
         ),
-      permissionMode: z
-        .enum(["ask", "auto-accept-edits", "full-access"])
-        .optional(),
     }),
     run: async ({ catalog, providers, scheduler }, input, { turn }) => {
       const provider = providers.get(input.provider);
