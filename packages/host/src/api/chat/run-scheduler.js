@@ -187,33 +187,33 @@ export function createRunScheduler({
     }
   };
 
+  // Fence a pending claim synchronously with submitting the write. A
+  // different run may be active by the time the writer answers.
+  const stopRun = async (chatId, id) => {
+    await initialize();
+    claiming.get(chatId)?.add(id);
+    const started = executing.get(chatId) === id;
+    const stopped = await runStore.mutateRunQueue({
+      type: "stop-run",
+      chatId,
+      id,
+      executing: started,
+    });
+    if (started && stopped && executing.get(chatId) === id) turns.stop(chatId);
+    // Children can outlive an attempt. Stop them even if a retry was
+    // still queued or the parent finished as the stop reached the writer.
+    for (const task of await runStore.delegatedTasks(chatId)) {
+      if (task.parentRunId === id) await stopRun(task.childChatId, task.id);
+    }
+  };
+
   return {
     setDelegation(service) {
       delegation = service;
     },
     dispatch: drain,
     initialize,
-    // Fence a pending claim synchronously with submitting the write. A
-    // different run may be active by the time the writer answers.
-    async stopRun(chatId, id) {
-      await initialize();
-      claiming.get(chatId)?.add(id);
-      const started = executing.get(chatId) === id;
-      const stopped = await runStore.mutateRunQueue({
-        type: "stop-run",
-        chatId,
-        id,
-        executing: started,
-      });
-      if (started && stopped && executing.get(chatId) === id)
-        turns.stop(chatId);
-      // Children can outlive an attempt. Stop them even if a retry was
-      // still queued or the parent finished as the stop reached the writer.
-      for (const task of await runStore.delegatedTasks(chatId)) {
-        if (task.parentRunId === id)
-          await hold(task.childChatId, "cancel-task");
-      }
-    },
+    stopRun,
     async submit(request) {
       if (closed) throw new Error("Host is stopping.");
       await initialize();

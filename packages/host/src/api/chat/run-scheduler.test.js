@@ -862,6 +862,66 @@ test("a late run Stop reaches only its children while the next run executes", as
   );
 });
 
+test("run Stop follows delegation through a finished task without stopping its chat", async () => {
+  const { catalog } = await setup();
+  let child;
+  let grandchild;
+  const { scheduler, turns } = schedulerFor(
+    catalog,
+    async ({ chatId }, { runId, signal }) => {
+      if (runId === "follow-up") {
+        return new Response(
+          new ReadableStream({
+            start(controller) {
+              signal.addEventListener("abort", () => controller.close(), {
+                once: true,
+              });
+            },
+          }),
+        );
+      }
+      const task = await catalog.runs.mutateRunQueue({
+        type: "delegate",
+        chatId,
+        id: runId,
+        request: {
+          key: "child",
+          provider: "anthropic",
+          model: "test",
+          prompt: "Work",
+        },
+      });
+      if (chatId === "c") {
+        child = task;
+        scheduler.dispatch(child.childChatId);
+        throw new Error("parent failed after delegation");
+      }
+      grandchild = task;
+      return new Response("data: [DONE]\n\n");
+    },
+  );
+  await scheduler.submit(request("one"));
+  await until(
+    () => catalog.getRun("one"),
+    (run) => run.status === "failed",
+  );
+  await until(
+    () => catalog.getRun(child.id),
+    (run) => run.status === "completed",
+  );
+  await scheduler.submit({
+    ...request("follow-up"),
+    chatId: child.childChatId,
+  });
+  await until(async () => turns.isRunning(child.childChatId), Boolean);
+  await scheduler.control({ chatId: "c", action: "retry", id: "one" });
+  await scheduler.stopRun("c", "one");
+  assert.equal((await catalog.getRun(grandchild.id)).status, "cancelled");
+  assert.equal((await catalog.getRun(child.id)).status, "completed");
+  assert.equal(turns.isRunning(child.childChatId), true);
+  assert.equal((await scheduler.list(child.childChatId)).paused, false);
+});
+
 test("stopping a queued retry cancels children of its earlier attempt", async () => {
   const { catalog } = await setup();
   let child;
