@@ -254,6 +254,31 @@ test("a host this window has not loaded only has its rows moved, never removed",
   assert.equal(closed?.removeRows, undefined);
 });
 
+test("a partial move keeps unsaved UI dirty for the next full save", async () => {
+  const db = await open();
+  const a = project("a");
+  db.saveWhole(encode([a]));
+  const record = recordLoadedWorkspace(db.load());
+  const edited = {
+    ...a,
+    ui: { ...a.ui, changesDiffWordWrap: !a.ui.changesDiffWordWrap },
+  };
+  const next = recordWorkspace(encode([], { closedProjects: [edited] }), {
+    rows: true,
+  });
+  const move = takeWorkspaceChanges(record, next, false);
+  assert.equal(move?.moveRows?.length, 1);
+  db.apply(move);
+  const stored = db.load().workspaceProjects[0];
+  assert.equal(stored.status, "closed");
+  assert.deepEqual([...record.rows.values()][0].row.ui, stored.ui);
+  const full = takeWorkspaceChanges(record, next, true);
+  assert.equal(full?.upsertRows?.length, 1);
+  db.apply(full);
+  assert.deepEqual(db.load().workspaceProjects[0].ui, edited.ui);
+  assert.equal(takeWorkspaceChanges(record, next, true), null);
+});
+
 test("changes taken against a copy leave the baseline intact on failure", async () => {
   const db = await open();
   const a = project("a");

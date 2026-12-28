@@ -19,6 +19,32 @@ import { normalizeProjectUi } from "./persisted-projects.js";
 /** @typedef {import("../../../src/types/ide").ProjectUiState} ProjectUiState */
 /** @typedef {Record<string, unknown>} UnknownRecord */
 
+// A move updates just these fields on an existing row. The desktop writer
+// and the renderer's committed baseline must agree on the partial write.
+export const WORKSPACE_MOVE_COLUMNS = Object.freeze({
+  status: "status",
+  sortOrder: "sort_order",
+});
+
+/**
+ * The row after a move commits. With no previous row the database inserts
+ * the complete incoming row.
+ * @template {{ status: string, sortOrder: number }} T
+ * @param {T | undefined} previous
+ * @param {T} incoming
+ * @returns {T}
+ */
+export function movedWorkspaceRow(previous, incoming) {
+  if (!previous) return incoming;
+  const moved = { ...previous };
+  for (const key of /** @type {(keyof typeof WORKSPACE_MOVE_COLUMNS)[]} */ (
+    Object.keys(WORKSPACE_MOVE_COLUMNS)
+  )) {
+    Object.assign(moved, { [key]: incoming[key] });
+  }
+  return moved;
+}
+
 // ── Rows ──────────────────────────────────────────────────────────────
 //
 // A client's workspace rows: which Projects it has open, in what order, and

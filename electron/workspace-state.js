@@ -26,6 +26,7 @@ import {
   stateToConfig,
   workspaceRowsOf,
 } from "@dream/desktop-shared/persisted-state-codec.js";
+import { WORKSPACE_MOVE_COLUMNS } from "@dream/desktop-shared/workspace-rows.js";
 import {
   CATALOG_WRITE_SET,
   resolveStateDatabasePath,
@@ -274,11 +275,11 @@ function workspaceRowWriters(database, now) {
     snapshot = excluded.snapshot,
     updated_at = excluded.updated_at
   `);
-  const move = statement(`
-    status = excluded.status,
-    sort_order = excluded.sort_order,
-    updated_at = excluded.updated_at
-  `);
+  const move = statement(
+    [...Object.values(WORKSPACE_MOVE_COLUMNS), "updated_at"]
+      .map((column) => `${column} = excluded.${column}`)
+      .join(", "),
+  );
   const write = (prepared) => (row) =>
     prepared.run(
       row.hostId,

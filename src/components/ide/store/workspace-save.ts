@@ -13,6 +13,7 @@ import {
   stateToConfig,
   workspaceRowsOf,
 } from "@dream/desktop-shared/persisted-state-codec.js";
+import { movedWorkspaceRow } from "@dream/desktop-shared/workspace-rows.js";
 import type {
   PersistedIdeState,
   PersistedWorkspace,
@@ -27,7 +28,6 @@ export interface WorkspaceRecord {
   config: Map<string, string>;
   /** JSON of the saved prompts; null when unknown. */
   savedPrompts: string | null;
-  /** Structured saved prompts for storage-neutral baselines. */
   /** `hostId\0projectId` -> the row and its JSON. */
   rows: Map<string, { json: string; row: PersistedWorkspaceProject }>;
 }
@@ -136,14 +136,12 @@ export const takeWorkspaceChanges = (
         upsertRows.push(entry.row);
       } else {
         // Only its status and place are this window's to save.
-        if (
-          before &&
-          before.row.status === entry.row.status &&
-          before.row.sortOrder === entry.row.sortOrder
-        ) {
-          continue;
-        }
+        const row = movedWorkspaceRow(before?.row, entry.row);
+        const json = rowJson(row);
+        if (before?.json === json) continue;
         moveRows.push(entry.row);
+        previous.rows.set(key, { row, json });
+        continue;
       }
       previous.rows.set(key, entry);
     }
