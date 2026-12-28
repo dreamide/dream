@@ -392,7 +392,7 @@ export function createHub({
   };
 
   const describeRun = async (run) => ({
-    approvals: approvals.list({ chatIds: [run.chatId] }),
+    approvals: approvals.list({ runId: run.id }),
     chatId: run.chatId,
     createdAt: run.createdAt,
     error: run.error ?? null,
@@ -408,7 +408,7 @@ export function createHub({
     !UNSETTLED.has(run.status) &&
     !(
       run.status === "waiting" &&
-      approvals.list({ chatIds: [run.chatId] }).length === 0
+      approvals.list({ runId: run.id }).length === 0
     );
 
   /**

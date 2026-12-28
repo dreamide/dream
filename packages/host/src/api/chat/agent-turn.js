@@ -181,6 +181,7 @@ export const createAgentTurn = ({
   abortSignal,
   maxTextChars = DEFAULT_MAX_TEXT_CHARS,
   chatId = null,
+  runId = null,
   onSessionStart,
   onSessionId,
 }) => {
@@ -415,6 +416,7 @@ export const createAgentTurn = ({
       write({ approvalId, toolCallId, type: "tool-approval-request" });
       return waitForToolApproval({
         chatId,
+        runId,
         id: approvalId,
         provider,
         request: request ?? { input, toolName },
@@ -592,6 +594,7 @@ export const streamAgentTurn = ({
       const turn = createAgentTurn({
         writer,
         chatId: observer?.chatId ?? null,
+        runId: observer?.runId ?? null,
         onSessionStart: observer?.onSessionStart,
         onSessionId: observer?.onSessionId,
         ...turnOptions,

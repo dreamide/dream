@@ -291,8 +291,17 @@ test("a waiting approval is listed, answered by id, and gone after a restart", a
   // A waiting run is stopped, and its approval goes with it.
   const stopped = await call("POST", "/api/v1/runs", {
     prompt: "ask first, then stop",
+    chatId: started.json.chatId,
   });
-  await call("GET", `/api/v1/runs/${stopped.json.runId}?wait=30`);
+  const next = await call("GET", `/api/v1/runs/${stopped.json.runId}?wait=30`);
+  expect(next.json.approvals).toHaveLength(1);
+  const previous = await call("GET", `/api/v1/runs/${started.json.runId}`);
+  expect(previous.json.approvals).toEqual([]);
+  const chat = await call(
+    "GET",
+    `/api/v1/approvals?chatId=${started.json.chatId}`,
+  );
+  expect(chat.json.approvals).toEqual(next.json.approvals);
   const stop = await call("POST", `/api/v1/runs/${stopped.json.runId}/stop`);
   expect(stop.json).toMatchObject({ approvals: [], status: "stopped" });
 
