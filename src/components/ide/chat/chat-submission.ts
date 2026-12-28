@@ -25,24 +25,21 @@
  * submitter (store/chat-submitter.ts), which stash and saved-prompt actions
  * send through.
  */
+
 import type { FileUIPart } from "ai";
 import { projectScope } from "@/lib/project-resource-cache";
 import { chatTurnOutcomes } from "../chat-turn-outcome";
 import { isHostAway } from "../connection/host-away";
 import { useIdeStore } from "../ide-store";
-import { PROVIDER_PRESENTATION } from "../provider-presentation";
 import { setChatSubmitter } from "../store/chat-submitter";
 import { chatDrafts } from "./chat-drafts";
 import {
   chatOptionsForHost,
   resolveChatModelSelection,
 } from "./chat-model-selection";
-import {
-  chatT,
-  dismissChatError,
-  retainChatSession,
-  startChatTurn,
-} from "./chat-runtime";
+import { dismissChatError, retainChatSession } from "./chat-runtime";
+import { chatT } from "./chat-translations";
+import { modelProblem, startChatTurn } from "./chat-turn-request";
 import type { ComposerDraft } from "./composer-draft";
 import { serializeForProvider } from "./provider-skills";
 
@@ -125,26 +122,11 @@ const refusalOf = (
       "host-away",
       chatT("hostNotConnected", { host: away.label }),
     );
-  const { selectedModel, selectedProvider, selectedModelOption } =
-    resolveChatModelSelection(chat, chatOptionsForHost(state));
-  const provider = state.providerModels[selectedProvider];
-  if (
-    !provider.installed &&
-    (provider.error || (state.providerModels.fetchedAt && !provider.loading))
-  )
-    return refused(
-      "provider-unavailable",
-      chatT("providerCliUnavailable", {
-        provider: PROVIDER_PRESENTATION[selectedProvider].label,
-      }),
-    );
-  if (!selectedModel) return refused("no-model", chatT("enableModelFirst"));
-  if (selectedModelOption?.unavailable)
-    return refused(
-      "no-model",
-      chatT("remoteModelUnavailable", { model: selectedModelOption.label }),
-    );
-  return null;
+  return modelProblem(
+    resolveChatModelSelection(chat, chatOptionsForHost(state)),
+    state.providerModels,
+    "preflight",
+  );
 };
 
 const skillTarget = (chatId: string) => {

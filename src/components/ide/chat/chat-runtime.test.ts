@@ -7,6 +7,7 @@ import {
 } from "@/lib/ide-defaults";
 import type { ChatConfig, ProjectConfig } from "@/types/ide";
 import { chatTurnOutcomes } from "../chat-turn-outcome";
+import { watchCommitMessageWarming } from "../git-commit-warming";
 import { clearGeneratedGitText } from "../git-generated-text";
 import { useIdeStore } from "../ide-store";
 import { testHost } from "../store/test-host-descriptor";
@@ -586,7 +587,10 @@ test("recovery retries back off, deduplicate lifecycle resumes, and stop when th
   assert.equal(streamRequests, 3);
 });
 
-test("the commit message is generated once the project's last running turn ends", async () => {
+test("the commit message is generated once the project's last running turn ends", async ({
+  onTestFinished,
+}) => {
+  onTestFinished(watchCommitMessageWarming());
   const { chat, project } = setUp();
   const other: ChatConfig = { ...createChatConfig(project), id: "chat-other" };
   useIdeStore.setState((state) => ({ chats: [...state.chats, other] }));

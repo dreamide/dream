@@ -387,6 +387,9 @@ once per update, for its own bookkeeping and every panel. A message being
 sent to an idle chat is in it at once as the **pending message**: shown only,
 never saved, until the host's transcript has the message under the same id or
 the send fails. One sent while a turn runs appears in the queue instead.
+The renderer builds durable requests in `chat-turn-request.ts` and reconnects
+through `chat-transport.ts`. Git commit warming watches project activity
+independently in `git-commit-warming.ts`.
 A panel watches the live transcript
 only while its Project is shown (`useLiveTranscript`), so a hidden column or
 a Project in the background is not rendered again by a running turn, and

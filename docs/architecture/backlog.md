@@ -98,8 +98,6 @@ written. The originals are in git history:
 - Renderer finish saves of a transcript remain beside the host's turn saves.
   Removing them needs host-owned chat metadata and durable user answers.
   (was PERF-01, v0.26.0-performance.md; PDRY-01, transcript-cache-ownership.md)
-- Commit-message warming after a turn still lives in `chat-runtime.ts`.
-  (was FOL-01, turn-following.md)
 - Codex subagent threads are not reported as sessions, so their browser tool
   calls fall back to the newest-turn guess instead of their own project.
   (was ARC17-06, review-20261117.md)
@@ -229,7 +227,7 @@ written. The originals are in git history:
   `getChatsForProject`, `setChatSort`, `setPanelSizes`, `setOutputPanelOpen`,
   `setModelSearchQuery`, `setProviderModels`, `startRunner` and `stopRunner`.
   (was ARC17-11, review-20261117.md)
-- The `alreadyStreaming` message is unused in `chat-runtime.ts` and the
+- The `alreadyStreaming` message is unused in the
   locales. (was ARC17-02, review-20261117.md)
 - The temporary attachment list in `packages/host/src/host/chat-attachments.js` says
   "[also passed via --image]" for images, which no adapter does.
