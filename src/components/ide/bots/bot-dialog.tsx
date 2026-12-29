@@ -22,6 +22,7 @@ import { useIdeStore } from "../ide-store";
 import { ModelSelectionControl } from "../settings/model-selection-control";
 import { hostModelGroups } from "../store/host-preferences";
 import { botEditor, botsReady, deleteBot } from "./bot-actions";
+import { BotIconPicker } from "./bot-icon-picker";
 
 export function BotDialog({
   project,
@@ -41,6 +42,7 @@ export function BotDialog({
   const refresh = useIdeStore((s) => s.refreshProviderModels);
   const [save] = useState(() => botEditor(project));
   const [name, setName] = useState(project?.name ?? "");
+  const [icon, setIcon] = useState(project?.icon ?? null);
   const [prompt, setPrompt] = useState(project?.defaultChatPrompt ?? "");
   const [model, setModel] = useState(() => {
     const { provider, model, modelSpeed, reasoningEffort } =
@@ -89,6 +91,7 @@ export function BotDialog({
         await save({
           ...model,
           name: name.trim(),
+          icon,
           defaultChatPrompt: prompt.trim() ? prompt : "",
         });
       onClose();
@@ -131,14 +134,20 @@ export function BotDialog({
             <fieldset disabled={pending} className="min-w-0 space-y-4">
               <div className="space-y-2">
                 <Label htmlFor="bot-name">{common("name")}</Label>
-                <Input
-                  id="bot-name"
-                  autoFocus
-                  required
-                  maxLength={200}
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                />
+                <div className="flex items-center gap-2">
+                  <BotIconPicker
+                    bot={{ icon, name, path: project?.path ?? "" }}
+                    onChange={setIcon}
+                  />
+                  <Input
+                    id="bot-name"
+                    autoFocus
+                    required
+                    maxLength={200}
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                  />
+                </div>
               </div>
               <div className="space-y-2">
                 <Label htmlFor="bot-prompt">{t("prompt")}</Label>

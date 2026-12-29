@@ -20,7 +20,11 @@ import {
   type ProjectChatChanges,
   ProjectChatDefaults,
 } from "./project-chat-defaults";
-import { normalizeProjectIconResponse } from "./project-icon";
+import {
+  ICON_IMAGE_ACCEPT,
+  normalizeProjectIconResponse,
+  readIconImage,
+} from "./project-icon";
 import { ProjectTabIcon } from "./project-tab-icon";
 
 export type ProjectEditChanges = ProjectChatChanges &
@@ -138,35 +142,11 @@ export const ProjectEditDialog = ({
   const uploadIcon = async (file: File) => {
     setUploading(true);
     setError(null);
-    let objectUrl: string | null = null;
     try {
-      if (file.size > 5 * 1024 * 1024) throw new Error("Image too large");
-      objectUrl = URL.createObjectURL(file);
-      const image = new Image();
-      image.src = objectUrl;
-      await image.decode();
-      const scale = Math.min(
-        1,
-        128 / Math.max(image.naturalWidth, image.naturalHeight),
-      );
-      const canvas = document.createElement("canvas");
-      canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
-      canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
-      const context = canvas.getContext("2d");
-      if (!context) throw new Error("Unable to process image");
-      context.drawImage(image, 0, 0, canvas.width, canvas.height);
-      updateDraft({
-        icon: {
-          path: canvas.toDataURL("image/png"),
-          mimeType: "image/png",
-          source: "custom",
-          mtimeMs: Date.now(),
-        },
-      });
+      updateDraft({ icon: await readIconImage(file) });
     } catch {
       setError(projectsT("iconSaveFailed"));
     } finally {
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
       setUploading(false);
     }
   };
@@ -241,7 +221,7 @@ export const ProjectEditDialog = ({
               ref={iconInputRef}
               hidden
               type="file"
-              accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml,image/x-icon,image/vnd.microsoft.icon,image/avif,image/bmp,.ico"
+              accept={ICON_IMAGE_ACCEPT}
               onChange={(event) => {
                 const file = event.target.files?.[0];
                 event.target.value = "";

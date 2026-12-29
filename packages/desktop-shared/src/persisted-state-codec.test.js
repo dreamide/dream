@@ -928,6 +928,21 @@ test("foreign workspace rows cannot replace the selected Project layout", () => 
   );
   assert.equal(Object.hasOwn(merged.projects[0], "hostId"), false);
 });
+test("a Project's icon color survives its catalog row, and only as a hex color", () => {
+  const decodeIcon = (color) =>
+    decodePersistedState({
+      projects: [
+        createRawProject({ icon: { source: "glyph", path: "rocket", color } }),
+      ],
+      settings: { openAiSelectedModels: ["gpt-5"] },
+    }).projects[0];
+
+  const project = decodeIcon("#22c55e");
+  assert.equal(project.icon.color, "#22c55e");
+  assert.equal(projectToCatalogRow(project).metadata.icon.color, "#22c55e");
+  assert.equal(Object.hasOwn(decodeIcon("url(x)").icon, "color"), false);
+});
+
 test("a project saved before standalone chats is not standalone", () => {
   const project = decodePersistedState({
     projects: [createRawProject()],

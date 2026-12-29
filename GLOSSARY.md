@@ -225,7 +225,9 @@ being written until the Host's arrives.
 
 A named Project of kind `dream.bot` in the **Bots view**. Its chats share
 a Managed folder. Each starts with its own conversation and a copy of the
-bot's model choices and optional **Chat prompt**. Editing a bot changes
+bot's model choices and optional **Chat prompt**. Its icon is a built-in
+glyph with an optional color or an uploaded image, kept in the Project's
+`icon` (`src/components/ide/bots/bot-icon.tsx`). Editing a bot changes
 defaults for new chats and its unused draft. An existing conversation and
 its branches keep their original prompt. Removing the last chat keeps the
 Project. Deleting the bot removes its chats and folder.

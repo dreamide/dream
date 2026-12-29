@@ -1,11 +1,4 @@
-import {
-  Bot,
-  Ellipsis,
-  FilePenLine,
-  Plus,
-  SquarePen,
-  Trash2,
-} from "lucide-react";
+import { Ellipsis, FilePenLine, Plus, SquarePen, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -27,6 +20,7 @@ import { SIDEBAR_COLUMN_CLASS_NAME } from "../workspace/constants";
 import { WorkspaceActions } from "../workspace/workspace-actions";
 import { showBot } from "./bot-actions";
 import { BotDialog } from "./bot-dialog";
+import { BotIcon } from "./bot-icon";
 
 export function BotsSidebar({ project }: { project: ProjectConfig }) {
   const t = useTranslations("bots");
@@ -92,7 +86,7 @@ export function BotsSidebar({ project }: { project: ProjectConfig }) {
                       setAction({ type: "edit", id: bot.id })
                     }
                   >
-                    <Bot />
+                    <BotIcon bot={bot} />
                     <span className="truncate">{bot.name}</span>
                     <ChatStatusIndicator
                       awaiting={activity.awaitingAnswer.has(bot.id)}

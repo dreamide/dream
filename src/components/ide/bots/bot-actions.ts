@@ -29,6 +29,7 @@ export type BotSettings = Pick<
   | "reasoningEffort"
   | "modelSpeed"
   | "name"
+  | "icon"
   | "defaultChatPrompt"
 >;
 const state = () => useIdeStore.getState();

@@ -228,6 +228,9 @@ const normalizeProjectIcon = (value) => {
     mtimeMs: typeof value.mtimeMs === "number" ? value.mtimeMs : 0,
     path: iconPath,
     source: asNullableString(value.source) ?? "unknown",
+    ...(typeof value.color === "string" && /^#[0-9a-f]{6}$/i.test(value.color)
+      ? { color: value.color }
+      : {}),
   };
 };
 

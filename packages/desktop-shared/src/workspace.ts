@@ -87,10 +87,14 @@ export interface ProjectConfig
 }
 
 export interface ProjectIconInfo {
+  /** A file in the Project, or a `data:` URL when `source` is "custom". A
+   *  Bot's "glyph" icon keeps the name of a built-in icon here. */
   path: string;
   mimeType: string;
   source: string;
   mtimeMs: number;
+  /** A glyph's color, `#rrggbb`; without one it takes the text color. */
+  color?: string;
 }
 
 export type ProjectStandaloneInfo =
