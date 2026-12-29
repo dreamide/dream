@@ -78,11 +78,11 @@ export function BotsSidebar({ project }: { project: ProjectConfig }) {
                     "flex items-center rounded-md",
                     selected
                       ? "bg-surface-200 dark:bg-surface-800"
-                      : "hover:bg-muted",
+                      : "hover:bg-surface-200/60 dark:hover:bg-surface-800/60",
                   )}
                 >
                   <Button
-                    className="min-w-0 flex-1 justify-start gap-2 text-sm"
+                    className="min-w-0 flex-1 justify-start gap-2 text-sm hover:bg-transparent dark:hover:bg-transparent"
                     aria-current={selected ? "page" : undefined}
                     variant="ghost"
                     onClick={(event) => {
@@ -106,6 +106,7 @@ export function BotsSidebar({ project }: { project: ProjectConfig }) {
                       <DropdownMenuTrigger
                         render={
                           <Button
+                            className="me-1 size-7 p-0 text-muted-foreground hover:bg-transparent hover:text-foreground aria-expanded:bg-transparent dark:hover:bg-transparent"
                             size="icon-sm"
                             variant="ghost"
                             aria-label={bot.name}
