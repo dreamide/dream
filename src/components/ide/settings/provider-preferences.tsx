@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { StatusDot } from "@/components/ui/status-dot";
 import { isCliUpdateAvailable } from "@/lib/cli-version";
 import { getDesktopApi } from "@/lib/electron";
 import {
@@ -231,12 +232,15 @@ export function ProviderPreferences() {
       <div className="flex min-h-64 flex-1 flex-col overflow-hidden rounded-xl border border-surface-200 bg-white @md:flex-row dark:border-surface-800 dark:bg-surface-950">
         <nav
           aria-label={commonT("providers")}
-          className="flex shrink-0 gap-1 overflow-auto border-surface-200 border-b p-2 @md:w-44 @md:flex-col @md:border-r @md:border-b-0 @2xl:w-52 dark:border-surface-800"
+          className="flex shrink-0 gap-1 overflow-auto border-surface-200 border-b p-2 @md:w-48 @md:flex-col @md:border-r @md:border-b-0 @2xl:w-64 dark:border-surface-800"
         >
           {ALL_PROVIDERS.map((id) => {
             const { cardMark, Icon, label } = PROVIDER_PRESENTATION[id];
             const count = groups.find((group) => group.provider === id)?.models
               .length;
+            const updateLabel = updates.includes(id)
+              ? uiT("cliUpdateAvailable", { version: latestVersions[id] ?? "" })
+              : null;
             return (
               <button
                 aria-current={id === provider ? "page" : undefined}
@@ -261,6 +265,19 @@ export function ProviderPreferences() {
                   <Icon aria-hidden="true" className={cardMark.iconClassName} />
                 )}
                 {label}
+                {upgrading[id] || updateLabel ? (
+                  <span className="flex size-3 shrink-0 items-center justify-center">
+                    {upgrading[id] ? (
+                      <Spinner className="size-3" />
+                    ) : (
+                      <StatusDot
+                        aria-label={updateLabel ?? undefined}
+                        pulse={false}
+                        title={updateLabel ?? undefined}
+                      />
+                    )}
+                  </span>
+                ) : null}
                 {count ? (
                   <span
                     className="ml-auto text-muted-foreground text-xs tabular-nums"

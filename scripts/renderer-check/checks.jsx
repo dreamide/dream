@@ -1023,7 +1023,18 @@ function checkProvidersSetting() {
       Array.from(document.querySelectorAll("button")).find(
         (button) => button.textContent === messages.ui.cliUpdateAll,
       );
+    const marked = (selector) =>
+      Array.from(nav.querySelectorAll("button"))
+        .filter((button) => button.querySelector(selector))
+        .map((button) => button.textContent.replace(/\d+$/, ""))
+        .join(",");
+    const updateDots = () => marked('[role="img"][aria-label]');
+    const updateSpinners = () => marked('[role="status"]');
     check(!updateAll(), "Update all should be hidden without CLI updates");
+    check(
+      !updateDots() && !updateSpinners(),
+      "Provider navigation should have no update markers without CLI updates",
+    );
     const requested = [];
     const current = useIdeStore.getState();
     const installed = { installed: true, version: "1.0.0" };
@@ -1060,10 +1071,18 @@ function checkProvidersSetting() {
       }),
     );
     check(updateAll(), "Available CLI updates should show Update all");
+    check(
+      updateDots() === "OpenAI,OpenCode" && !updateSpinners(),
+      "Providers with an available update should show a dot",
+    );
     flushSync(() => updateAll().click());
     check(
       requested.join(",") === "openai,opencode" && updateAll()?.disabled,
       "Update all should start only eligible updates and disable while running",
+    );
+    check(
+      updateSpinners() === "OpenAI,OpenCode" && !updateDots(),
+      "Updating providers should show a spinner instead of a dot",
     );
     flushSync(() =>
       useIdeStore.setState({ cliUpgrades: { openai: true, opencode: false } }),
@@ -1080,6 +1099,10 @@ function checkProvidersSetting() {
       }),
     );
     check(!updateAll(), "Update all should disappear once CLIs are current");
+    check(
+      !updateDots() && !updateSpinners(),
+      "Update markers should disappear once CLIs are current",
+    );
   } finally {
     render(null);
     terminalClient.detectShells = detectShells;
