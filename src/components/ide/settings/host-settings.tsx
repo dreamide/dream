@@ -1,12 +1,16 @@
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { desktopErrorMessage, getDesktopApi } from "@/lib/electron";
+
+const HOST_MODES = ["local", "external"] as const;
 
 export function HostSettings() {
   const desktop = getDesktopApi();
   const t = useTranslations("settings");
+  const idPrefix = useId();
   const [external, setExternal] = useState(Boolean(desktop?.externalOrigin));
   const [origin, setOrigin] = useState(desktop?.externalOrigin ?? "");
   const [error, setError] = useState("");
@@ -15,6 +19,7 @@ export function HostSettings() {
   const changed = external
     ? Boolean(origin.trim())
     : Boolean(desktop.externalOrigin);
+  const legendId = `${idPrefix}-legend`;
   return (
     <form
       noValidate
@@ -37,27 +42,37 @@ export function HostSettings() {
       }}
     >
       <fieldset className="space-y-3" disabled={busy}>
-        <legend className="mb-3 font-medium">{t("host")}</legend>
-        {[false, true].map((value) => (
-          <label
-            key={String(value)}
-            className="flex items-center gap-3 text-sm"
-          >
-            <input
-              type="radio"
-              name="host"
-              checked={external === value}
-              onChange={() => {
-                setExternal(value);
-                setError("");
-              }}
-            />
-            <span>{value ? t("externalHost") : t("localHost")}</span>
-            <span className="text-muted-foreground">
-              {value ? t("connectHost") : t("useComputer")}
-            </span>
-          </label>
-        ))}
+        <legend className="mb-3 font-medium" id={legendId}>
+          {t("host")}
+        </legend>
+        <RadioGroup
+          aria-labelledby={legendId}
+          disabled={busy}
+          name="host"
+          value={external ? "external" : "local"}
+          onValueChange={(value) => {
+            setExternal(value === "external");
+            setError("");
+          }}
+        >
+          {HOST_MODES.map((mode) => {
+            const optionId = `${idPrefix}-${mode}`;
+            const isExternal = mode === "external";
+            return (
+              <label
+                key={mode}
+                htmlFor={optionId}
+                className="flex cursor-pointer items-center gap-3 text-sm has-data-disabled:cursor-not-allowed has-data-disabled:opacity-50"
+              >
+                <RadioGroupItem id={optionId} value={mode} />
+                <span>{isExternal ? t("externalHost") : t("localHost")}</span>
+                <span className="text-muted-foreground">
+                  {isExternal ? t("connectHost") : t("useComputer")}
+                </span>
+              </label>
+            );
+          })}
+        </RadioGroup>
         {external && (
           <Input
             type="url"
