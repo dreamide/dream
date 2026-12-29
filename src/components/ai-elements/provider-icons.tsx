@@ -1,4 +1,4 @@
-import type { ComponentProps } from "react";
+import { type ComponentProps, useId, useMemo } from "react";
 
 import antigravityLogoMarkup from "@/assets/antigravity.svg?raw";
 import grokLogoMarkup from "@/assets/grok.svg?raw";
@@ -13,7 +13,14 @@ const antigravityLogoContent = antigravityLogoMarkup
 const grokLogoContent = grokLogoMarkup
   .replace(/^<svg[^>]*>/, "")
   .replace(/<\/svg>\s*$/, "")
+  .replace(/\s+id="[^"]+"/g, "")
   .replaceAll('fill="#000"', 'fill="currentColor"');
+
+const scopeSvgIds = (markup: string, prefix: string) =>
+  markup
+    .replace(/\bid="([^"]+)"/g, `id="${prefix}-$1"`)
+    .replace(/\burl\(#([^)]+)\)/g, `url(#${prefix}-$1)`)
+    .replace(/\b(xlink:)?href="#([^"]+)"/g, `$1href="#${prefix}-$2"`);
 
 export const OpenAiIcon = ({ className, ...props }: IconProps) => (
   <svg
@@ -85,14 +92,22 @@ export const AntigravityIcon = ({
   className,
   role = "img",
   ...props
-}: IconProps) => (
-  <svg
-    className={cn("size-3.5", className)}
-    role={role}
-    viewBox="0 0 128 128"
-    xmlns="http://www.w3.org/2000/svg"
-    {...props}
-  >
-    <g dangerouslySetInnerHTML={{ __html: antigravityLogoContent }} />
-  </svg>
-);
+}: IconProps) => {
+  const idPrefix = `antigravity-${useId().replace(/[^a-zA-Z0-9_-]/g, "_")}`;
+  const content = useMemo(
+    () => scopeSvgIds(antigravityLogoContent, idPrefix),
+    [idPrefix],
+  );
+
+  return (
+    <svg
+      className={cn("size-3.5", className)}
+      role={role}
+      viewBox="0 0 128 128"
+      xmlns="http://www.w3.org/2000/svg"
+      {...props}
+    >
+      <g dangerouslySetInnerHTML={{ __html: content }} />
+    </svg>
+  );
+};
