@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/dialog";
 import { Spinner } from "@/components/ui/spinner";
 import { isProviderEnabled } from "@/lib/ide-defaults";
+import { cn } from "@/lib/utils";
 import type { AiProvider } from "@/types/ide";
 import { useIdeStore } from "../ide-store";
 import { PROVIDER_PRESENTATION, ProviderIcon } from "../provider-presentation";
@@ -40,13 +41,16 @@ const PROVIDER_ORDER: AiProvider[] = [
 
 function UsageOverview({
   popup,
+  onClose,
   onMove,
 }: {
   popup: Window | null;
+  onClose: () => void;
   onMove: (popup: Window | null) => void;
 }) {
   const t = useTranslations();
   const dialogRef = useRef<HTMLDivElement>(null);
+  const isElectron = useIdeStore((state) => state.isElectron);
   const settings = useIdeStore((state) => state.settings);
   const models = useIdeStore((state) => state.providerModels);
   const plans = useIdeStore((state) => state.planUsage);
@@ -67,14 +71,26 @@ function UsageOverview({
   const columns = Math.max(1, Math.ceil(Math.sqrt(providers.length)));
   const width = columns * 380 + (columns - 1) * 14 + 36;
   const moveLabel = popup ? t("usage.reattach") : t("usage.detach");
+  const frameless = Boolean(popup && isElectron);
   const Title = popup ? "h1" : DialogTitle;
   const content = (
     <>
-      <DialogHeader className="flex-row items-center justify-between">
+      <DialogHeader
+        className={cn(
+          "flex-row items-center justify-between",
+          frameless &&
+            "-mx-4 -mt-4 -mb-2 select-none px-4 pt-4 pb-2 [-webkit-app-region:drag]",
+        )}
+      >
         <Title className="font-medium text-base leading-6">
           {t("usage.title")}
         </Title>
-        <div className="flex items-center gap-1 text-muted-foreground">
+        <div
+          className={cn(
+            "flex items-center gap-1 text-muted-foreground",
+            frameless && "[-webkit-app-region:no-drag]",
+          )}
+        >
           <Button
             size="icon-xs"
             variant="ghost"
@@ -115,7 +131,7 @@ function UsageOverview({
               <ExternalLink className="size-3.5" />
             )}
           </Button>
-          {!popup && (
+          {!popup ? (
             <DialogClose
               render={<Button size="icon-xs" variant="ghost" />}
               aria-label={t("common.close")}
@@ -123,7 +139,17 @@ function UsageOverview({
             >
               <X className="size-4" />
             </DialogClose>
-          )}
+          ) : frameless ? (
+            <Button
+              size="icon-xs"
+              variant="ghost"
+              aria-label={t("common.close")}
+              title={t("common.close")}
+              onClick={onClose}
+            >
+              <X className="size-4" />
+            </Button>
+          ) : null}
         </div>
       </DialogHeader>
       {providers.length ? (
@@ -160,7 +186,7 @@ function UsageOverview({
 
   if (popup) {
     return createPortal(
-      <main className="grid h-screen grid-rows-[auto_minmax(0,1fr)] gap-3.5 bg-surface-50 p-4 leading-normal dark:bg-[#16171d]">
+      <main className="grid h-screen grid-rows-[auto_minmax(0,1fr)] gap-3.5 overflow-hidden bg-surface-50 p-4 leading-normal dark:bg-[#16171d]">
         {content}
       </main>,
       popup.document.body,
@@ -227,6 +253,7 @@ export function UsageDialog() {
       {view !== "closed" && (
         <UsageOverview
           popup={popup}
+          onClose={() => setView("closed")}
           onMove={(child) => setView(child ?? "dialog")}
         />
       )}

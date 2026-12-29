@@ -460,6 +460,11 @@ async function boot() {
               backgroundColor: themes.windowBackground(
                 nativeTheme.shouldUseDarkColors,
               ),
+              frame: false,
+              icon:
+                process.platform === "darwin" || !existsSync(appIconPath)
+                  ? undefined
+                  : appIconPath,
               minHeight: 200,
               minWidth: 340,
               useContentSize: true,

@@ -1252,7 +1252,7 @@ async function checkPanel() {
   }
 }
 async function checkUsage() {
-  const { homeCatalog, providerModels, settings, planUsage } =
+  const { homeCatalog, isElectron, providerModels, settings, planUsage } =
     useIdeStore.getState();
   const requests = [];
   const fetchedAt = Date.now() - 60_000;
@@ -1492,9 +1492,71 @@ async function checkUsage() {
       "A failed read should leave cached usage visible",
     );
     flushSync(() => button(messages.common.close).click());
+    const originalOpen = window.open;
+    const frame = document.createElement("iframe");
+    frame.style.cssText =
+      "position:fixed;left:-9999px;width:440px;height:360px";
+    document.body.append(frame);
+    let closed = false;
+    try {
+      const child = frame.contentWindow;
+      const fakePopup = {
+        get closed() {
+          return closed;
+        },
+        document: child.document,
+        addEventListener: child.addEventListener.bind(child),
+        removeEventListener: child.removeEventListener.bind(child),
+        close: () => {
+          closed = true;
+        },
+        focus: () => {},
+      };
+      window.open = () => {
+        closed = false;
+        return fakePopup;
+      };
+      flushSync(() => useIdeStore.setState({ isElectron: true }));
+      flushSync(() => usage.click());
+      flushSync(() => button(messages.usage.detach).click());
+      const popupMain = child.document.querySelector("main");
+      const popupHeader = popupMain?.querySelector(
+        '[data-slot="dialog-header"]',
+      );
+      const popupClose = popupMain?.querySelector(
+        `button[aria-label="${messages.common.close}"]`,
+      );
+      await waitFor(
+        () =>
+          popupHeader &&
+          popupClose &&
+          child.getComputedStyle(popupHeader).webkitAppRegion === "drag" &&
+          child.getComputedStyle(popupClose.parentElement).webkitAppRegion ===
+            "no-drag",
+        "Detached usage window in Electron should have a draggable frameless header and non-draggable controls",
+      );
+      check(
+        !dialog() && popupMain && popupClose,
+        "Detached usage window in Electron should render in the popup with a close button",
+      );
+      flushSync(() => popupClose.click());
+      check(
+        closed && !child.document.querySelector("main"),
+        "Closing the frameless usage window should close the popup and unmount its portal",
+      );
+    } finally {
+      window.open = originalOpen;
+      frame.remove();
+    }
   } finally {
     render(null);
-    useIdeStore.setState({ homeCatalog, providerModels, settings, planUsage });
+    useIdeStore.setState({
+      homeCatalog,
+      isElectron,
+      providerModels,
+      settings,
+      planUsage,
+    });
   }
 }
 
