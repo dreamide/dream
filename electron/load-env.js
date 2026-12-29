@@ -1,6 +1,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { config as loadDotenv } from "dotenv";
+import { desktopDatabasePath } from "./app-paths.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -20,6 +21,6 @@ export function applyDevelopmentDatabasePath(dataDirectory, env = process.env) {
     devDatabase &&
     env.DREAM_DB_PATH === path.join(dataDirectory, "dream.db")
   ) {
-    env.DREAM_DB_PATH = devDatabase;
+    env.DREAM_DB_PATH = desktopDatabasePath(dataDirectory, devDatabase);
   }
 }

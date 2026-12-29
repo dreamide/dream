@@ -81,7 +81,19 @@ export const getManagedFolderOwner = (databasePath) =>
 export const defaultManagedFolderOwner = async () => {
   try {
     const { resolveStateDatabasePath } = await import("../persisted-state.js");
-    return getManagedFolderOwner(resolveStateDatabasePath());
+    const database = resolveStateDatabasePath();
+    const directory = path.dirname(database);
+    // Keep ownership of existing chats and bots after the desktop moves its
+    // profile. Only a migrated profile uses the original database path's tag.
+    if (
+      path.basename(directory) === "dream" &&
+      (await exists(path.join(directory, ".migrated-from-dreamide")))
+    ) {
+      return getManagedFolderOwner(
+        path.join(path.dirname(directory), "dreamide", path.basename(database)),
+      );
+    }
+    return getManagedFolderOwner(database);
   } catch {
     return null;
   }

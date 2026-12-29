@@ -85,7 +85,12 @@ export function BotsSidebar({ project }: { project: ProjectConfig }) {
                     className="min-w-0 flex-1 justify-start gap-2 text-sm"
                     aria-current={selected ? "page" : undefined}
                     variant="ghost"
-                    onClick={() => showBot(bot.id)}
+                    onClick={(event) => {
+                      if (event.detail < 2) showBot(bot.id);
+                    }}
+                    onDoubleClick={() =>
+                      setAction({ type: "edit", id: bot.id })
+                    }
                   >
                     <Bot />
                     <span className="truncate">{bot.name}</span>

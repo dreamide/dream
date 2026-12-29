@@ -94,11 +94,18 @@ To run the desktop's host yourself, give it the desktop's data directory:
 dream-host serve --data-dir "<desktop data directory>" --idle-timeout 0
 ```
 
-The desktop data directory is `~/Library/Application Support/dreamide` on macOS,
-`%APPDATA%\dreamide` on Windows, and `~/.config/dreamide` on Linux. A desktop
+The desktop data directory is `~/Library/Application Support/dream` on macOS,
+`%APPDATA%\dream` on Windows, and `~/.config/dream` on Linux. A desktop
 started with `DREAM_DB_PATH` uses that database: pass the same path as
 `--database`. Stop any bundled host in Host Manager first. Only one host
 can use a database at a time.
+
+On upgrade, Dream renames the old `dreamide` folder to `dream` once its
+databases are idle. Quit all Dream windows and stop the local Hosts, including
+development Hosts, before relaunching to complete the move. Update any service
+configuration that points to the old folder. Dream keeps using the old folder
+while it contains legacy Git worktrees. If both folders contain Dream data,
+Dream uses `dream` and leaves `dreamide` untouched.
 
 `DREAM_HOST_MODE=in-process` in the desktop's environment runs the host inside
 the app. This fallback shares the IDE's lifetime.
@@ -252,8 +259,8 @@ create `~/.config/systemd/user/dream-host.service.d/override.conf` first
 ```ini
 [Service]
 Environment="DREAM_HOST_HOME=/home/you/.dream/studio"
-Environment="DREAM_HOST_DATA_DIR=/home/you/.config/dreamide"
-Environment="DREAM_HOST_DATABASE=/home/you/.config/dreamide/dream.db"
+Environment="DREAM_HOST_DATA_DIR=/home/you/.config/dream"
+Environment="DREAM_HOST_DATABASE=/home/you/.config/dream/dream.db"
 Environment="DREAM_HOST_REMOTE_PORT=5410"
 Environment="DREAM_HOST_REMOTE_ORIGINS=https://dream.example.com"
 ```
@@ -296,8 +303,8 @@ your absolute home path and set your proxy origin. This runs at login.
     <string>/Users/you/.local/bin/dream-host</string>
     <string>serve</string>
     <string>--home</string><string>/Users/you/.dream/studio</string>
-    <string>--data-dir</string><string>/Users/you/Library/Application Support/dreamide</string>
-    <string>--database</string><string>/Users/you/Library/Application Support/dreamide/dream.db</string>
+    <string>--data-dir</string><string>/Users/you/Library/Application Support/dream</string>
+    <string>--database</string><string>/Users/you/Library/Application Support/dream/dream.db</string>
     <string>--idle-timeout</string><string>0</string>
     <string>--remote-port</string><string>5410</string>
     <string>--remote-origin</string><string>https://dream.example.com</string>

@@ -54,7 +54,7 @@ export function ChatHistoryList({
   chats: ChatConfig[];
   query: string;
   activeChatId: string | null;
-  emptyLabel: string;
+  emptyLabel: string | null;
   /**
    * Puts top-level chats under headings. `chats` must already be in heading
    * order: a heading starts wherever the key changes.
@@ -183,9 +183,9 @@ export function ChatHistoryList({
     <ul className="space-y-1">
       {roots.map((node) => renderNode(node, false))}
     </ul>
-  ) : (
+  ) : emptyLabel !== null ? (
     <p className="flex min-h-32 items-center justify-center p-4 text-center text-muted-foreground text-sm">
       {emptyLabel}
     </p>
-  );
+  ) : null;
 }

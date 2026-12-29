@@ -296,12 +296,17 @@ export const ProjectSidebar = ({
       query={searchQuery}
       activeChatId={activeChatId}
       emptyLabel={
-        search ? projectsT("noMatchingChats") : projectsT("noChatsForProject")
+        inline
+          ? null
+          : projectsT(search ? "noMatchingChats" : "noChatsForProject")
       }
       renderChat={(chat, options) => renderChatRow(chat, options)}
     />
   );
-  if (inline) return <div className="my-1 ms-4 border-s ps-2">{history}</div>;
+  if (inline)
+    return (
+      <div className="my-1 ms-4 border-s ps-2 empty:hidden">{history}</div>
+    );
   const activeProjectPathKey = normalizeProjectPathKey(project.path);
   return (
     <div

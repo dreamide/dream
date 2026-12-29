@@ -16,7 +16,7 @@ same running Host.
 ## Share a Mac Studio's existing history with a MacBook
 
 1. On the Studio, check which database the desktop actually uses. The
-   installed default is `~/Library/Application Support/dreamide/dream.db`.
+   installed default is `~/Library/Application Support/dream/dream.db`.
    A custom `DREAM_DB_PATH` takes precedence. Record the absolute database
    path and data directory. Check **Local** for a known Project and chat.
 2. Finish active turns, save drafts and stop terminal jobs before changing
@@ -39,7 +39,7 @@ same running Host.
    the same arguments. Repeat the checks below after that change.
 
    ```sh
-   DATA="$HOME/Library/Application Support/dreamide"
+   DATA="$HOME/Library/Application Support/dream"
    RUN_HOME="$HOME/.dream/studio"
    dream-host serve --home "$RUN_HOME" --data-dir "$DATA" \
      --database "$DATA/dream.db" --idle-timeout 0 \
