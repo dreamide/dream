@@ -308,7 +308,8 @@ const createCodexAppServerClient = async ({
       try {
         handleMessage(JSON.parse(line));
       } catch {
-        appendStderr(`${line}\n`);
+        // A protocol line can contain private tool arguments, including HTML.
+        appendStderr("Unable to process a Codex app-server message.\n");
       }
     }
     if (start > 0) {

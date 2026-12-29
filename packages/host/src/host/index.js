@@ -351,6 +351,7 @@ export function createHost({
       // Before any event: the catalog channel filters each client's events
       // with it.
       await catalog.loadIndex();
+      await catalog.discardPendingHtml();
       await scheduler.initialize();
       // Removals a previous run could not finish.
       void sweepChatAttachments(catalog);

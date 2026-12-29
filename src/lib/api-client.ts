@@ -37,6 +37,7 @@ import type {
   catalogTranscriptPageSchema,
   catalogTranscriptRequestSchema,
   catalogTranscriptSaveRequestSchema,
+  htmlDocumentRequestSchema,
 } from "@dream/protocol/schemas/catalog.js";
 import type {
   chatQueueControlSchema,
@@ -358,6 +359,10 @@ export const API_ROUTES = {
   >("toolApprovalResponse"),
 
   // The host catalog (projects, chats, transcripts)
+  htmlDocument: route<
+    Input<typeof htmlDocumentRequestSchema>,
+    Responses["htmlDocument"]
+  >("htmlDocument"),
   submitChat: route<
     Input<typeof chatSubmitRequestSchema>,
     Responses["submitChat"]

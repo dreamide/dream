@@ -177,7 +177,7 @@
   },
   "openProject": {
     "title": "Ouvrir un dossier",
-    "browse": "Parcourir…"
+    "browse": "Parcourir"
   },
   "workspace": {
     "chatHistory": "Historique des chats",
@@ -205,6 +205,8 @@
     "trayTooltip": "Dream fonctionne en arrière-plan"
   },
   "chat": {
+    "visualUnavailable": "Impossible d’afficher ce visuel.",
+    "visualUnsupported": "Cette fenêtre ne permet pas d’afficher des visuels interactifs en toute sécurité.",
     "historyLoadFailed": "Impossible de charger l’historique de la conversation.",
     "retryHistoryLoad": "Réessayer",
     "approvalExpired": "Cette autorisation a expiré. Vérifiez le tour interrompu avant de réessayer.",
@@ -238,7 +240,7 @@
     "askPermissions": "Demander",
     "acceptEdits": "Accepter les modifications",
     "back": "Retour",
-    "continueFromMessage": "Continuer à partir de ce message…",
+    "continueFromMessage": "Continuer à partir de ce message",
     "continueInNewChat": "Continuer dans un nouveau chat",
     "continueInWorktree": "Continuer dans l’arbre de travail",
     "unableToCreateBranch": "Impossible de créer la branche.",
@@ -380,7 +382,7 @@
     "useComputer": "Utiliser cet ordinateur",
     "connectHost": "Se connecter à un hôte Dream",
     "hostAddress": "Adresse de l’hôte",
-    "openHostManager": "Ouvrir le gestionnaire d’hôte…",
+    "openHostManager": "Ouvrir le gestionnaire d’hôte",
     "restartHostChoice": "Enregistrer et redémarrer",
     "archiveNow": "Archiver maintenant",
     "archiveChatsAfterDays": "Archiver les chats après",
@@ -433,7 +435,7 @@
     "mcpServersDescription": "Serveurs Model Context Protocol disponibles pour Claude Code, Codex, OpenCode et Grok.",
     "mcpAddServer": "Ajouter un serveur",
     "mcpEditServer": "Modifier le serveur",
-    "mcpImport": "Importer…",
+    "mcpImport": "Importer",
     "mcpImportTitle": "Importer des serveurs MCP",
     "mcpImportDescription": "Serveurs trouvés dans les fichiers de configuration de Claude et Codex.",
     "mcpImportEmpty": "Aucun serveur MCP trouvé dans les fichiers de configuration existants.",
@@ -528,7 +530,7 @@
     "failed": "Échec",
     "writeMarkdown": "Écrire en Markdown…",
     "editorMode": "Mode d’édition : {label}",
-    "saving": "Enregistrement…",
+    "saving": "Enregistrement",
     "prTitle": "Titre de la PR",
     "editTitle": "Modifier le titre",
     "editDescription": "Modifier la description",
@@ -565,7 +567,7 @@
     "mergeCommit": "Créer un commit de fusion",
     "squashMerge": "Fusionner en un seul commit",
     "rebaseMerge": "Rebaser et fusionner",
-    "merging": "Fusion en cours…"
+    "merging": "Fusion en cours"
   },
   "skills": {
     "previewLoading": "Chargement de SKILL.md…",
@@ -746,7 +748,7 @@
     "branchKept": "La branche {branch} a été conservée.",
     "clean": "propre",
     "cleanupFailed": "Le worktree n'a pas pu être supprimé.",
-    "commitChangesFirst": "Valider les modifications...",
+    "commitChangesFirst": "Valider les modifications",
     "commitsAheadBehind": "{ahead} devant, {behind} derrière",
     "conflictingFiles": "Fichiers en conflit",
     "uncommittedStay": "Les modifications non validées restent dans le worktree et ne sont pas fusionnées.",
@@ -1027,13 +1029,13 @@
     "required": "requis",
     "response": "Réponse",
     "searchMicrophones": "Rechercher des microphones...",
-    "selectMicrophone": "Sélectionnez le microphone...",
+    "selectMicrophone": "Sélectionnez le microphone",
     "showAll": "Afficher tout",
     "showLess": "Afficher moins",
     "showMore": "Afficher plus",
     "skippedCount": "{count, plural, one {# ignoré} other {# ignorés}}",
     "testsPassed": "{passed}/{total} tests réussis",
-    "thinking": "Réflexion en cours...",
+    "thinking": "Réflexion en cours",
     "thoughtFewSeconds": "Réfléchi quelques secondes",
     "thoughtSeconds": "Réflexion pendant {count} secondes",
     "toggleValueVisibility": "Basculer la visibilité des valeurs",

@@ -177,7 +177,7 @@
   },
   "openProject": {
     "title": "Ordner öffnen",
-    "browse": "Durchsuchen…"
+    "browse": "Durchsuchen"
   },
   "workspace": {
     "chatHistory": "Chatverlauf",
@@ -205,6 +205,8 @@
     "trayTooltip": "Dream läuft im Hintergrund"
   },
   "chat": {
+    "visualUnavailable": "Die Grafik konnte nicht angezeigt werden.",
+    "visualUnsupported": "Dieses Fenster kann interaktive Grafiken nicht sicher anzeigen.",
     "historyLoadFailed": "Der Chatverlauf konnte nicht geladen werden.",
     "retryHistoryLoad": "Erneut versuchen",
     "approvalExpired": "Diese Freigabe ist abgelaufen. Prüfe den unterbrochenen Durchlauf vor einem erneuten Versuch.",
@@ -238,7 +240,7 @@
     "askPermissions": "Nachfragen",
     "acceptEdits": "Änderungen akzeptieren",
     "back": "Zurück",
-    "continueFromMessage": "Ab dieser Nachricht fortfahren…",
+    "continueFromMessage": "Ab dieser Nachricht fortfahren",
     "continueInNewChat": "In einem neuen Chat fortfahren",
     "continueInWorktree": "Im Arbeitsbaum fortfahren",
     "unableToCreateBranch": "Verzweigung konnte nicht erstellt werden.",
@@ -380,7 +382,7 @@
     "useComputer": "Diesen Computer verwenden",
     "connectHost": "Mit einem Dream-Host verbinden",
     "hostAddress": "Hostadresse",
-    "openHostManager": "Host-Manager öffnen…",
+    "openHostManager": "Host-Manager öffnen",
     "restartHostChoice": "Speichern und neu starten",
     "archiveNow": "Jetzt archivieren",
     "archiveChatsAfterDays": "Chats archivieren nach",
@@ -433,7 +435,7 @@
     "mcpServersDescription": "Model-Context-Protocol-Server für Claude Code, Codex, OpenCode und Grok.",
     "mcpAddServer": "Server hinzufügen",
     "mcpEditServer": "Server bearbeiten",
-    "mcpImport": "Importieren…",
+    "mcpImport": "Importieren",
     "mcpImportTitle": "MCP-Server importieren",
     "mcpImportDescription": "In den Konfigurationsdateien von Claude und Codex gefundene Server.",
     "mcpImportEmpty": "In vorhandenen Konfigurationsdateien wurden keine MCP-Server gefunden.",
@@ -528,7 +530,7 @@
     "failed": "Fehlgeschlagen",
     "writeMarkdown": "Markdown schreiben…",
     "editorMode": "Editormodus: {label}",
-    "saving": "Wird gespeichert…",
+    "saving": "Wird gespeichert",
     "prTitle": "PR-Titel",
     "editTitle": "Titel bearbeiten",
     "editDescription": "Beschreibung bearbeiten",
@@ -565,7 +567,7 @@
     "mergeCommit": "Merge-Commit erstellen",
     "squashMerge": "Zusammenfassen und mergen",
     "rebaseMerge": "Rebasen und mergen",
-    "merging": "Wird zusammengeführt…"
+    "merging": "Wird zusammengeführt"
   },
   "skills": {
     "previewLoading": "SKILL.md wird geladen…",
@@ -746,7 +748,7 @@
     "branchKept": "Branch {branch} wurde beibehalten.",
     "clean": "sauber",
     "cleanupFailed": "Der Worktree konnte nicht entfernt werden.",
-    "commitChangesFirst": "Änderungen committen...",
+    "commitChangesFirst": "Änderungen committen",
     "commitsAheadBehind": "{ahead} vorne, {behind} hinten",
     "conflictingFiles": "Konfliktdateien",
     "uncommittedStay": "Nicht committete Änderungen bleiben im Worktree und werden nicht zusammengeführt.",
@@ -1027,13 +1029,13 @@
     "required": "erforderlich",
     "response": "Antwort",
     "searchMicrophones": "Mikrofone suchen...",
-    "selectMicrophone": "Mikrofon auswählen...",
+    "selectMicrophone": "Mikrofon auswählen",
     "showAll": "Alle anzeigen",
     "showLess": "Weniger anzeigen",
     "showMore": "Mehr anzeigen",
     "skippedCount": "{count} übersprungen",
     "testsPassed": "{passed}/{total} Tests bestanden",
-    "thinking": "Nachdenken...",
+    "thinking": "Nachdenken",
     "thoughtFewSeconds": "Ein paar Sekunden nachgedacht",
     "thoughtSeconds": "{count} Sekunden lang nachgedacht",
     "toggleValueVisibility": "Wertsichtbarkeit umschalten",

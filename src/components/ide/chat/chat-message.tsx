@@ -1,3 +1,4 @@
+import { isHtmlRenderPart } from "@dream/protocol/html-render.js";
 import type { UIMessage } from "ai";
 import { useTranslations } from "next-intl";
 import { memo, type ReactNode, useRef } from "react";
@@ -21,6 +22,7 @@ import {
   getContextCompactionState,
 } from "./context-compaction";
 import type { ContinueChatPopoverContext } from "./continue-chat-popover";
+import { HtmlRenderFrame } from "./html-render-frame";
 import { UserMessageContent } from "./message-content";
 import { MessageHoverFooter } from "./message-footer";
 import { reuseIfSameItems } from "./stable-messages";
@@ -225,6 +227,20 @@ export const ChatMessage = memo(
               for (let i = 0; i < nonSourceParts.length; i++) {
                 const part = nonSourceParts[i];
                 if (isInvisiblePart(part, i)) {
+                } else if (
+                  message.role === "assistant" &&
+                  part.type === "dynamic-tool" &&
+                  isHtmlRenderPart(part)
+                ) {
+                  flushChipGroup();
+                  elements.push(
+                    <HtmlRenderFrame
+                      key={`html-${message.id}-${part.toolCallId}`}
+                      chatId={continueChat.chat.id}
+                      part={part}
+                      streaming={isActivelyStreaming}
+                    />,
+                  );
                 } else if (isChipToolPart(part)) {
                   chipGroup.push({ part, index: i });
                 } else {

@@ -307,6 +307,14 @@ provider completion. A failed preparation or a stopped turn releases them too;
 a client ceasing to observe the turn does not. Attachment content descriptions
 use the same decoding and naming rules whichever Provider reads them.
 
+An **inline HTML reply** is a document the Host publishes for a Chat
+(`packages/host/src/host/html-documents.js`). The built-in Codex tool
+`html_render` returns a reference. Only that reference and the title and
+initial height are in the transcript. The Host stores the HTML in
+`html_documents`, binds it to the message at transcript save, and copies it
+when a branch saves that message. The desktop reads it by Chat and attachment
+ID and displays it in a sandboxed frame (`chat/html-render-frame.tsx`).
+
 ## Chat transcript cache
 
 The transcripts this client currently holds for its chats. It owns both the
@@ -1020,6 +1028,7 @@ carries, the `ChatMessageMetadata` stamped on the response message, and the
 What a tool call is, whichever agent made it and whatever it named the
 tool: `read`, `write`, `command`, `search`, `list`, `webFetch`, `agent`,
 `taskOutput`, `toolSearch`, `mcp`, `orchestration` (these render as **tool chips**), and
+`htmlRender` (an inline HTML reply, stamped only by the built-in tool),
 `question`, `planMode`, `todo`, `taskCreate`, `taskUpdate` (rendered by the
 generic tool call, the question prompt and the todo list). The agent-turn
 writer stamps it on every tool part as `toolMetadata.kind`, from the kind an

@@ -6,6 +6,7 @@ import {
   ORCHESTRATION_TOOLS_VERSION,
   orchestrationToolSet,
 } from "@dream/protocol/agent-turn-contract.js";
+import { HTML_RENDER_TOOL } from "@dream/protocol/html-render.js";
 import { getModelContextWindow } from "@dream/protocol/model-options.js";
 import { z } from "zod";
 import { streamAgentTurn } from "./agent-turn.js";
@@ -28,6 +29,7 @@ import {
   parseJsonObject,
 } from "./codex-values.js";
 import { commandSessionError } from "./command-dispatch.js";
+import { htmlRenderSummary } from "./html-render.js";
 import { boundForContextWindow, buildTurnPrompt } from "./turn-prompt.js";
 
 const CODEX_PROMPT_FORM = {
@@ -251,19 +253,30 @@ export const streamCodexAppServerResponse = ({
 
         try {
           if (method === "item/tool/call") {
-            const definition =
+            const available = () =>
+              !life.ended &&
+              root.turnId &&
+              params?.callId &&
               params?.threadId === root.threadId &&
               params?.turnId === root.turnId &&
-              !abortSignal?.aborted
-                ? orchestrationTools?.[params.tool]
+              !abortSignal?.aborted;
+            const definition =
+              available() &&
+              Object.hasOwn(orchestrationTools ?? {}, params.tool)
+                ? orchestrationTools[params.tool]
                 : null;
-            if (definition)
+            const render = params?.tool === HTML_RENDER_TOOL;
+            const started =
+              definition &&
               turn.toolStart({
                 toolCallId: params.callId,
                 toolName: params.tool,
-                input: params.arguments,
+                ...(render ? { kind: "htmlRender" } : {}),
+                input: render
+                  ? htmlRenderSummary(params.arguments)
+                  : params.arguments,
               });
-            const output = definition
+            let output = started
               ? await definition.handler(params.arguments)
               : {
                   isError: true,
@@ -274,7 +287,13 @@ export const streamCodexAppServerResponse = ({
                     },
                   ],
                 };
-            if (definition) {
+            if (started && render && !available()) {
+              output = {
+                isError: true,
+                content: [{ type: "text", text: "Publication cancelled." }],
+              };
+            }
+            if (started && !life.ended) {
               if (output.isError)
                 turn.toolError(
                   params.callId,
@@ -549,6 +568,10 @@ export const streamCodexAppServerResponse = ({
             approvalPolicy,
             approvalsReviewer: "user",
             baseInstructions: systemPrompt,
+            ...(orchestrationTools?.[HTML_RENDER_TOOL] && {
+              developerInstructions:
+                "When asked to show a chart or interactive visual in your reply, call html_render directly without inspecting or creating files. Keep prose brief and wait for the tool to succeed before announcing it. Use fenced code for source requests.",
+            }),
             // MCP servers are applied via app-server argv overrides (see
             // getCodexAppServerClient); per-thread `config` hangs turns on
             // codex-cli 0.154.x (openai/codex#45361).

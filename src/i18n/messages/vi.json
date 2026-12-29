@@ -177,7 +177,7 @@
   },
   "openProject": {
     "title": "Mở thư mục",
-    "browse": "Duyệt…"
+    "browse": "Duyệt"
   },
   "workspace": {
     "chatHistory": "Lịch sử chat",
@@ -205,6 +205,8 @@
     "trayTooltip": "Dream đang chạy trong nền"
   },
   "chat": {
+    "visualUnavailable": "Không thể hiển thị hình minh họa này.",
+    "visualUnsupported": "Cửa sổ này không thể hiển thị hình minh họa tương tác một cách an toàn.",
     "historyLoadFailed": "Không tải được lịch sử trò chuyện.",
     "retryHistoryLoad": "Thử lại",
     "approvalExpired": "Yêu cầu phê duyệt này đã hết hạn. Hãy kiểm tra lượt bị gián đoạn trước khi thử lại.",
@@ -238,7 +240,7 @@
     "askPermissions": "Hỏi",
     "acceptEdits": "Chấp nhận chỉnh sửa",
     "back": "Quay lại",
-    "continueFromMessage": "Tiếp tục từ tin nhắn này…",
+    "continueFromMessage": "Tiếp tục từ tin nhắn này",
     "continueInNewChat": "Tiếp tục trong cuộc trò chuyện mới",
     "continueInWorktree": "Tiếp tục trong worktree",
     "unableToCreateBranch": "Không thể tạo nhánh.",
@@ -380,7 +382,7 @@
     "useComputer": "Dùng máy tính này",
     "connectHost": "Kết nối với máy chủ Dream",
     "hostAddress": "Địa chỉ máy chủ",
-    "openHostManager": "Mở trình quản lý máy chủ…",
+    "openHostManager": "Mở trình quản lý máy chủ",
     "restartHostChoice": "Lưu và khởi động lại",
     "archiveNow": "Lưu trữ ngay",
     "archiveChatsAfterDays": "Lưu trữ chat sau",
@@ -433,7 +435,7 @@
     "mcpServersDescription": "Máy chủ Model Context Protocol dùng cho Claude Code, Codex, OpenCode và Grok.",
     "mcpAddServer": "Thêm máy chủ",
     "mcpEditServer": "Sửa máy chủ",
-    "mcpImport": "Nhập…",
+    "mcpImport": "Nhập",
     "mcpImportTitle": "Nhập máy chủ MCP",
     "mcpImportDescription": "Máy chủ tìm thấy trong tệp cấu hình của Claude và Codex.",
     "mcpImportEmpty": "Không tìm thấy máy chủ MCP nào trong các tệp cấu hình hiện có.",
@@ -528,7 +530,7 @@
     "failed": "Thất bại",
     "writeMarkdown": "Viết Markdown…",
     "editorMode": "Chế độ chỉnh sửa {label}",
-    "saving": "Đang lưu…",
+    "saving": "Đang lưu",
     "prTitle": "Tiêu đề PR",
     "editTitle": "Sửa tiêu đề",
     "editDescription": "Sửa mô tả",
@@ -565,7 +567,7 @@
     "mergeCommit": "Tạo commit hợp nhất",
     "squashMerge": "Gộp commit và hợp nhất",
     "rebaseMerge": "Rebase và hợp nhất",
-    "merging": "Đang hợp nhất…"
+    "merging": "Đang hợp nhất"
   },
   "skills": {
     "previewLoading": "Đang tải SKILL.md…",
@@ -746,7 +748,7 @@
     "branchKept": "Nhánh {branch} đã được giữ lại.",
     "clean": "sạch",
     "cleanupFailed": "Không thể gỡ bỏ worktree.",
-    "commitChangesFirst": "Commit thay đổi...",
+    "commitChangesFirst": "Commit thay đổi",
     "commitsAheadBehind": "{ahead} trước, {behind} sau",
     "conflictingFiles": "Tệp xung đột",
     "uncommittedStay": "Các thay đổi chưa commit vẫn ở trong worktree và không được hợp nhất.",
@@ -1027,13 +1029,13 @@
     "required": "bắt buộc",
     "response": "Phản hồi",
     "searchMicrophones": "Tìm kiếm micrô...",
-    "selectMicrophone": "Chọn micrô...",
+    "selectMicrophone": "Chọn micrô",
     "showAll": "Hiển thị tất cả",
     "showLess": "Hiển thị ít hơn",
     "showMore": "Hiển thị thêm",
     "skippedCount": "{count} đã bị bỏ qua",
     "testsPassed": "{passed}/{total} bài kiểm tra đã vượt qua",
-    "thinking": "Đang suy nghĩ...",
+    "thinking": "Đang suy nghĩ",
     "thoughtFewSeconds": "Suy nghĩ vài giây",
     "thoughtSeconds": "Suy nghĩ trong {count} giây",
     "toggleValueVisibility": "Chuyển đổi chế độ hiển thị giá trị",

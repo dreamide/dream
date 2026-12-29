@@ -87,6 +87,25 @@ export const chatMessages = sqliteTable(
   ],
 );
 
+export const htmlDocuments = sqliteTable(
+  "html_documents",
+  {
+    chatId: text("chat_id")
+      .notNull()
+      .references(() => chats.id, { onDelete: "cascade" }),
+    attachmentId: text("attachment_id").notNull(),
+    // Null only between publication and the transcript writer's next save.
+    messageRow: text("message_row").references(() => chatMessages.id, {
+      onDelete: "cascade",
+    }),
+    html: text("html").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.chatId, table.attachmentId] }),
+    index("idx_html_documents_message").on(table.messageRow),
+  ],
+);
+
 /**
  * Saved prompts the user runs in a project's chat whenever needed.
  * App-wide, so every project sees the same list.

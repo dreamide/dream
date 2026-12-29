@@ -9,6 +9,7 @@ type DesktopApiMethod = Exclude<
   | "apiSessionToken"
   | "hostMode"
   | "initialThemePreferences"
+  | "isolatedHtml"
   | "isElectron"
 >;
 type SameKeys<A, B> = [A] extends [B]

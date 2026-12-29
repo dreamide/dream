@@ -177,7 +177,7 @@
   },
   "openProject": {
     "title": "폴더 열기",
-    "browse": "찾아보기…"
+    "browse": "찾아보기"
   },
   "workspace": {
     "chatHistory": "채팅 기록",
@@ -205,6 +205,8 @@
     "trayTooltip": "Dream이 백그라운드에서 실행 중입니다"
   },
   "chat": {
+    "visualUnavailable": "시각 자료를 표시할 수 없습니다.",
+    "visualUnsupported": "이 창에서는 대화형 시각 자료를 안전하게 표시할 수 없습니다.",
     "historyLoadFailed": "채팅 기록을 불러오지 못했습니다.",
     "retryHistoryLoad": "다시 시도",
     "approvalExpired": "이 승인 요청은 만료되었습니다. 다시 시도하기 전에 중단된 턴을 확인하세요.",
@@ -238,7 +240,7 @@
     "askPermissions": "물어보기",
     "acceptEdits": "편집 승인",
     "back": "뒤로",
-    "continueFromMessage": "이 메시지에서 계속…",
+    "continueFromMessage": "이 메시지에서 계속",
     "continueInNewChat": "새 채팅에서 계속",
     "continueInWorktree": "작업 트리에서 계속",
     "unableToCreateBranch": "분기를 만들 수 없습니다.",
@@ -380,7 +382,7 @@
     "useComputer": "이 컴퓨터 사용",
     "connectHost": "Dream 호스트에 연결",
     "hostAddress": "호스트 주소",
-    "openHostManager": "호스트 관리자 열기…",
+    "openHostManager": "호스트 관리자 열기",
     "restartHostChoice": "저장 후 다시 시작",
     "archiveNow": "지금 보관",
     "archiveChatsAfterDays": "다음 일수 후 채팅 보관",
@@ -433,7 +435,7 @@
     "mcpServersDescription": "Claude Code, Codex, OpenCode, Grok에서 사용할 수 있는 Model Context Protocol 서버입니다.",
     "mcpAddServer": "서버 추가",
     "mcpEditServer": "서버 편집",
-    "mcpImport": "가져오기…",
+    "mcpImport": "가져오기",
     "mcpImportTitle": "MCP 서버 가져오기",
     "mcpImportDescription": "Claude, Codex 설정 파일에서 발견된 서버입니다.",
     "mcpImportEmpty": "기존 설정 파일에서 MCP 서버를 찾지 못했습니다.",
@@ -528,7 +530,7 @@
     "failed": "실패",
     "writeMarkdown": "Markdown 작성…",
     "editorMode": "{label} 편집 모드",
-    "saving": "저장 중…",
+    "saving": "저장 중",
     "prTitle": "PR 제목",
     "editTitle": "제목 편집",
     "editDescription": "설명 편집",
@@ -565,7 +567,7 @@
     "mergeCommit": "병합 커밋 생성",
     "squashMerge": "스쿼시 후 병합",
     "rebaseMerge": "리베이스 후 병합",
-    "merging": "병합 중…"
+    "merging": "병합 중"
   },
   "skills": {
     "previewLoading": "SKILL.md 불러오는 중…",
@@ -746,7 +748,7 @@
     "branchKept": "브랜치 {branch}을(를) 유지했습니다.",
     "clean": "깨끗함",
     "cleanupFailed": "워크트리를 제거할 수 없습니다.",
-    "commitChangesFirst": "변경 사항 커밋...",
+    "commitChangesFirst": "변경 사항 커밋",
     "commitsAheadBehind": "{ahead} 앞섬, {behind} 뒤처짐",
     "conflictingFiles": "충돌 파일",
     "uncommittedStay": "커밋되지 않은 변경 사항은 워크트리에 남으며 병합되지 않습니다.",
@@ -1027,13 +1029,13 @@
     "required": "필수",
     "response": "응답",
     "searchMicrophones": "마이크 검색...",
-    "selectMicrophone": "마이크 선택...",
+    "selectMicrophone": "마이크 선택",
     "showAll": "모두 표시",
     "showLess": "간략히 보기",
     "showMore": "더보기",
     "skippedCount": "{count}건을 건너뛰었습니다.",
     "testsPassed": "{passed}/{total} 테스트 통과",
-    "thinking": "생각 중...",
+    "thinking": "생각 중",
     "thoughtFewSeconds": "몇 초 동안 생각했습니다.",
     "thoughtSeconds": "{count}초 동안 생각함",
     "toggleValueVisibility": "값 표시 여부를 전환합니다.",

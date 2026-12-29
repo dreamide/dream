@@ -177,7 +177,7 @@
   },
   "openProject": {
     "title": "Open folder",
-    "browse": "Browse…"
+    "browse": "Browse"
   },
   "workspace": {
     "chatHistory": "Chat history",
@@ -205,6 +205,8 @@
     "trayTooltip": "Dream is running in the background"
   },
   "chat": {
+    "visualUnavailable": "Couldn’t display this visual.",
+    "visualUnsupported": "This window can’t safely display interactive visuals.",
     "historyLoadFailed": "Couldn't load chat history.",
     "retryHistoryLoad": "Retry",
     "approvalExpired": "This approval has expired. Review the interrupted turn before retrying.",
@@ -238,7 +240,7 @@
     "askPermissions": "Ask",
     "acceptEdits": "Accept edits",
     "back": "Back",
-    "continueFromMessage": "Continue from this message…",
+    "continueFromMessage": "Continue from this message",
     "continueInNewChat": "Branch chat",
     "continueInWorktree": "Continue in worktree",
     "unableToCreateBranch": "Unable to create branch.",
@@ -380,7 +382,7 @@
     "useComputer": "Use this computer",
     "connectHost": "Connect to a Dream Host",
     "hostAddress": "Host address",
-    "openHostManager": "Open Host Manager…",
+    "openHostManager": "Open Host Manager",
     "restartHostChoice": "Save and restart",
     "archiveNow": "Archive now",
     "archiveChatsAfterDays": "Archive chats after",
@@ -433,7 +435,7 @@
     "mcpServersDescription": "Model Context Protocol servers available to Claude Code, Codex, OpenCode and Grok.",
     "mcpAddServer": "Add server",
     "mcpEditServer": "Edit server",
-    "mcpImport": "Import…",
+    "mcpImport": "Import",
     "mcpImportTitle": "Import MCP servers",
     "mcpImportDescription": "Servers found in Claude and Codex configuration files.",
     "mcpImportEmpty": "No MCP servers were found in existing configuration files.",
@@ -528,7 +530,7 @@
     "failed": "Failed",
     "writeMarkdown": "Write Markdown…",
     "editorMode": "{label} editor mode",
-    "saving": "Saving…",
+    "saving": "Saving",
     "prTitle": "PR title",
     "editTitle": "Edit title",
     "editDescription": "Edit description",
@@ -565,7 +567,7 @@
     "mergeCommit": "Create a merge commit",
     "squashMerge": "Squash and merge",
     "rebaseMerge": "Rebase and merge",
-    "merging": "Merging…"
+    "merging": "Merging"
   },
   "skills": {
     "previewLoading": "Loading SKILL.md…",
@@ -746,7 +748,7 @@
     "branchKept": "Branch {branch} was kept.",
     "clean": "clean",
     "cleanupFailed": "The worktree could not be removed.",
-    "commitChangesFirst": "Commit changes...",
+    "commitChangesFirst": "Commit changes",
     "commitsAheadBehind": "{ahead} ahead, {behind} behind",
     "conflictingFiles": "Conflicting files",
     "uncommittedStay": "Uncommitted changes stay in the worktree and are not merged.",
@@ -1027,13 +1029,13 @@
     "required": "required",
     "response": "Response",
     "searchMicrophones": "Search microphones...",
-    "selectMicrophone": "Select microphone...",
+    "selectMicrophone": "Select microphone",
     "showAll": "Show all",
     "showLess": "Show less",
     "showMore": "Show more",
     "skippedCount": "{count} skipped",
     "testsPassed": "{passed}/{total} tests passed",
-    "thinking": "Thinking...",
+    "thinking": "Thinking",
     "thoughtFewSeconds": "Thought for a few seconds",
     "thoughtSeconds": "Thought for {count} seconds",
     "toggleValueVisibility": "Toggle value visibility",

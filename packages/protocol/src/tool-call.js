@@ -19,7 +19,7 @@
 
 /**
  * @typedef {"agent" | "command" | "list" | "manageTask" | "mcp" | "orchestration"
- *   | "planMode" | "question" | "read" | "search" | "skill" | "taskCreate"
+ *   | "htmlRender" | "planMode" | "question" | "read" | "search" | "skill" | "taskCreate"
  *   | "taskOutput" | "taskUpdate" | "todo"
  *   | "toolSearch" | "webFetch" | "write"} ToolKind
  */
@@ -85,6 +85,8 @@ export const parseMcpToolName = (name) => {
  * @type {Record<Exclude<ToolKind, "mcp" | "orchestration">, readonly string[]>}
  */
 export const TOOL_NAMES_BY_KIND = {
+  // Only the host's built-in publisher can stamp this kind.
+  htmlRender: [],
   agent: [
     "agent",
     "collabagenttoolcall",

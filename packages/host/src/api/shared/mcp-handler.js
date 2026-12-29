@@ -13,13 +13,13 @@ export const toolResult = (value) => ({
  * @param {string} description
  * @param {import("zod").ZodObject<any>} inputSchema
  * @param {(input: any) => unknown} invoke
- * @param {{ before?: () => void, annotations?: Record<string, unknown> }} [options]
+ * @param {{ before?: () => void, annotations?: Record<string, unknown>, errorMessage?: string }} [options]
  */
 export const defineTool = (
   description,
   inputSchema,
   invoke,
-  { before, annotations } = {},
+  { before, annotations, errorMessage } = {},
 ) => ({
   ...(annotations ? { annotations } : {}),
   description,
@@ -31,7 +31,9 @@ export const defineTool = (
     } catch (error) {
       return {
         ...toolResult({
-          error: error instanceof Error ? error.message : String(error),
+          error:
+            errorMessage ??
+            (error instanceof Error ? error.message : String(error)),
         }),
         isError: true,
       };

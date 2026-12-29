@@ -13,9 +13,10 @@ import {
   catalogTranscriptPageSchema,
   catalogTranscriptRequestSchema,
   catalogTranscriptSaveRequestSchema,
+  htmlDocumentRequestSchema,
 } from "@dream/protocol/schemas/catalog.js";
 import { kindsView } from "../host/catalog-view.js";
-import { handleJsonRoute } from "./shared/json-route.js";
+import { handleJsonRoute, RouteError } from "./shared/json-route.js";
 import { registerRoute } from "./shared/register-route.js";
 
 /**
@@ -27,6 +28,20 @@ import { registerRoute } from "./shared/register-route.js";
  *   the same response it applies.
  */
 export function registerCatalogRoutes(app, catalog, { describeHost } = {}) {
+  registerRoute(app, HOST_ROUTES.htmlDocument, (c) =>
+    handleJsonRoute(
+      c,
+      htmlDocumentRequestSchema,
+      async (request) => {
+        const document = await catalog.htmlDocument(request);
+        if (!document) throw new RouteError("Document not found.", 404);
+        c.header("Cache-Control", "no-store");
+        c.header("X-Content-Type-Options", "nosniff");
+        return document;
+      },
+      { errorStatus: 500 },
+    ),
+  );
   registerRoute(app, HOST_ROUTES.catalogTranscriptPage, (c) =>
     handleJsonRoute(c, catalogTranscriptPageSchema, async (data) =>
       catalog.transcriptPageJson

@@ -177,7 +177,7 @@
   },
   "openProject": {
     "title": "Abrir pasta",
-    "browse": "Procurar…"
+    "browse": "Procurar"
   },
   "workspace": {
     "chatHistory": "Histórico de chats",
@@ -205,6 +205,8 @@
     "trayTooltip": "O Dream está em execução em segundo plano"
   },
   "chat": {
+    "visualUnavailable": "Não foi possível exibir esta visualização.",
+    "visualUnsupported": "Esta janela não pode exibir visualizações interativas com segurança.",
     "historyLoadFailed": "Não foi possível carregar o histórico da conversa.",
     "retryHistoryLoad": "Tentar novamente",
     "approvalExpired": "Esta aprovação expirou. Revise o turno interrompido antes de tentar novamente.",
@@ -238,7 +240,7 @@
     "askPermissions": "Perguntar",
     "acceptEdits": "Aceitar edições",
     "back": "Voltar",
-    "continueFromMessage": "Continuar a partir desta mensagem…",
+    "continueFromMessage": "Continuar a partir desta mensagem",
     "continueInNewChat": "Continuar em um novo chat",
     "continueInWorktree": "Continuar na árvore de trabalho",
     "unableToCreateBranch": "Não foi possível criar a ramificação.",
@@ -380,7 +382,7 @@
     "useComputer": "Usar este computador",
     "connectHost": "Conectar a um Host do Dream",
     "hostAddress": "Endereço do Host",
-    "openHostManager": "Abrir o gerenciador do host…",
+    "openHostManager": "Abrir o gerenciador do host",
     "restartHostChoice": "Salvar e reiniciar",
     "archiveNow": "Arquivar agora",
     "archiveChatsAfterDays": "Arquivar chats após",
@@ -433,7 +435,7 @@
     "mcpServersDescription": "Servidores Model Context Protocol disponíveis para Claude Code, Codex, OpenCode e Grok.",
     "mcpAddServer": "Adicionar servidor",
     "mcpEditServer": "Editar servidor",
-    "mcpImport": "Importar…",
+    "mcpImport": "Importar",
     "mcpImportTitle": "Importar servidores MCP",
     "mcpImportDescription": "Servidores encontrados nos arquivos de configuração do Claude e Codex.",
     "mcpImportEmpty": "Nenhum servidor MCP foi encontrado nos arquivos de configuração existentes.",
@@ -528,7 +530,7 @@
     "failed": "Falhou",
     "writeMarkdown": "Escreva em Markdown…",
     "editorMode": "Modo de edição de {label}",
-    "saving": "Salvando…",
+    "saving": "Salvando",
     "prTitle": "Título do PR",
     "editTitle": "Editar título",
     "editDescription": "Editar descrição",
@@ -565,7 +567,7 @@
     "mergeCommit": "Criar um commit de merge",
     "squashMerge": "Combinar commits e mesclar",
     "rebaseMerge": "Fazer rebase e mesclar",
-    "merging": "Mesclando…"
+    "merging": "Mesclando"
   },
   "skills": {
     "previewLoading": "Carregando SKILL.md…",
@@ -746,7 +748,7 @@
     "branchKept": "O branch {branch} foi mantido.",
     "clean": "limpo",
     "cleanupFailed": "Não foi possível remover o worktree.",
-    "commitChangesFirst": "Fazer commit das alterações...",
+    "commitChangesFirst": "Fazer commit das alterações",
     "commitsAheadBehind": "{ahead} à frente, {behind} atrás",
     "conflictingFiles": "Arquivos em conflito",
     "uncommittedStay": "Alterações não confirmadas permanecem no worktree e não são mescladas.",
@@ -1027,13 +1029,13 @@
     "required": "obrigatório",
     "response": "Resposta",
     "searchMicrophones": "Pesquisar microfones...",
-    "selectMicrophone": "Selecione o microfone...",
+    "selectMicrophone": "Selecione o microfone",
     "showAll": "Mostrar tudo",
     "showLess": "Mostrar menos",
     "showMore": "Mostrar mais",
     "skippedCount": "{count, plural, one {# ignorado} other {# ignorados}}",
     "testsPassed": "{passed}/{total} testes aprovados",
-    "thinking": "Pensando...",
+    "thinking": "Pensando",
     "thoughtFewSeconds": "Pensei por alguns segundos",
     "thoughtSeconds": "Pensei por {count} segundos",
     "toggleValueVisibility": "Alternar visibilidade do valor",

@@ -177,7 +177,7 @@
   },
   "openProject": {
     "title": "開啟資料夾",
-    "browse": "瀏覽…"
+    "browse": "瀏覽"
   },
   "workspace": {
     "chatHistory": "聊天記錄",
@@ -205,6 +205,8 @@
     "trayTooltip": "Dream 正在背景執行"
   },
   "chat": {
+    "visualUnavailable": "無法顯示此圖表。",
+    "visualUnsupported": "此視窗無法安全地顯示互動式圖表。",
     "historyLoadFailed": "無法載入聊天記錄。",
     "retryHistoryLoad": "重試",
     "approvalExpired": "此核准已過期。重試前請檢查已中斷的回合。",
@@ -238,7 +240,7 @@
     "askPermissions": "詢問",
     "acceptEdits": "接受編輯",
     "back": "返回",
-    "continueFromMessage": "從此訊息繼續…",
+    "continueFromMessage": "從此訊息繼續",
     "continueInNewChat": "在新聊天中繼續",
     "continueInWorktree": "在工作樹中繼續",
     "unableToCreateBranch": "無法建立分支。",
@@ -380,7 +382,7 @@
     "useComputer": "使用這部電腦",
     "connectHost": "連線至 Dream 主機",
     "hostAddress": "主機位址",
-    "openHostManager": "開啟主機管理員…",
+    "openHostManager": "開啟主機管理員",
     "restartHostChoice": "儲存並重新啟動",
     "archiveNow": "立即封存",
     "archiveChatsAfterDays": "在以下天數後封存聊天",
@@ -433,7 +435,7 @@
     "mcpServersDescription": "可供 Claude Code、Codex、OpenCode 和 Grok 使用的 Model Context Protocol 伺服器。",
     "mcpAddServer": "新增伺服器",
     "mcpEditServer": "編輯伺服器",
-    "mcpImport": "匯入…",
+    "mcpImport": "匯入",
     "mcpImportTitle": "匯入 MCP 伺服器",
     "mcpImportDescription": "在 Claude 和 Codex 設定檔中找到的伺服器。",
     "mcpImportEmpty": "在現有設定檔中找不到 MCP 伺服器。",
@@ -528,7 +530,7 @@
     "failed": "失敗",
     "writeMarkdown": "輸入 Markdown…",
     "editorMode": "{label}編輯模式",
-    "saving": "正在儲存…",
+    "saving": "正在儲存",
     "prTitle": "PR 標題",
     "editTitle": "編輯標題",
     "editDescription": "編輯描述",
@@ -565,7 +567,7 @@
     "mergeCommit": "建立合併提交",
     "squashMerge": "壓縮提交並合併",
     "rebaseMerge": "變基並合併",
-    "merging": "正在合併…"
+    "merging": "正在合併"
   },
   "skills": {
     "previewLoading": "正在載入 SKILL.md…",
@@ -746,7 +748,7 @@
     "branchKept": "已保留分支 {branch}。",
     "clean": "乾淨",
     "cleanupFailed": "無法移除工作樹。",
-    "commitChangesFirst": "提交變更...",
+    "commitChangesFirst": "提交變更",
     "commitsAheadBehind": "領先 {ahead}，落後 {behind}",
     "conflictingFiles": "衝突檔案",
     "uncommittedStay": "未提交的變更會保留在工作樹中，不會被合併。",
@@ -1027,13 +1029,13 @@
     "required": "必填",
     "response": "回覆",
     "searchMicrophones": "搜尋麥克風...",
-    "selectMicrophone": "選擇麥克風...",
+    "selectMicrophone": "選擇麥克風",
     "showAll": "顯示全部",
     "showLess": "收合",
     "showMore": "顯示更多",
     "skippedCount": "已跳過 {count}",
     "testsPassed": "{passed}/{total} 個測試已通過",
-    "thinking": "思考...",
+    "thinking": "思考",
     "thoughtFewSeconds": "想了幾秒鐘",
     "thoughtSeconds": "思考了 {count} 秒",
     "toggleValueVisibility": "切換值可見性",

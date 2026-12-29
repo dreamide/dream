@@ -24,7 +24,7 @@ function toggleFocusedDevToolsDetached(browserWindow) {
 
 export function configureApplicationMenu(app, appName, options = {}) {
   const manager = options.onOpenHostManager
-    ? [{ label: "Host Manager…", click: options.onOpenHostManager }]
+    ? [{ label: "Host Manager", click: options.onOpenHostManager }]
     : [];
   if (process.platform !== "darwin") {
     return;

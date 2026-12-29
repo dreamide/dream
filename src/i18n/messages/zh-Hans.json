@@ -177,7 +177,7 @@
   },
   "openProject": {
     "title": "打开文件夹",
-    "browse": "浏览…"
+    "browse": "浏览"
   },
   "workspace": {
     "chatHistory": "聊天记录",
@@ -205,6 +205,8 @@
     "trayTooltip": "Dream 正在后台运行"
   },
   "chat": {
+    "visualUnavailable": "无法显示此图表。",
+    "visualUnsupported": "此窗口无法安全地显示交互式图表。",
     "historyLoadFailed": "无法加载聊天记录。",
     "retryHistoryLoad": "重试",
     "approvalExpired": "此审批已过期。重试前请检查已中断的轮次。",
@@ -238,7 +240,7 @@
     "askPermissions": "询问",
     "acceptEdits": "接受编辑",
     "back": "返回",
-    "continueFromMessage": "从此消息继续…",
+    "continueFromMessage": "从此消息继续",
     "continueInNewChat": "在新聊天中继续",
     "continueInWorktree": "在工作树中继续",
     "unableToCreateBranch": "无法创建分支。",
@@ -380,7 +382,7 @@
     "useComputer": "使用此电脑",
     "connectHost": "连接到 Dream 主机",
     "hostAddress": "主机地址",
-    "openHostManager": "打开主机管理器…",
+    "openHostManager": "打开主机管理器",
     "restartHostChoice": "保存并重启",
     "archiveNow": "立即归档",
     "archiveChatsAfterDays": "在以下天数后归档聊天",
@@ -433,7 +435,7 @@
     "mcpServersDescription": "可供 Claude Code、Codex、OpenCode 和 Grok 使用的 Model Context Protocol 服务器。",
     "mcpAddServer": "添加服务器",
     "mcpEditServer": "编辑服务器",
-    "mcpImport": "导入…",
+    "mcpImport": "导入",
     "mcpImportTitle": "导入 MCP 服务器",
     "mcpImportDescription": "在 Claude 和 Codex 配置文件中找到的服务器。",
     "mcpImportEmpty": "在现有配置文件中未找到 MCP 服务器。",
@@ -528,7 +530,7 @@
     "failed": "失败",
     "writeMarkdown": "输入 Markdown…",
     "editorMode": "{label}编辑模式",
-    "saving": "正在保存…",
+    "saving": "正在保存",
     "prTitle": "PR 标题",
     "editTitle": "编辑标题",
     "editDescription": "编辑描述",
@@ -565,7 +567,7 @@
     "mergeCommit": "创建合并提交",
     "squashMerge": "压缩提交并合并",
     "rebaseMerge": "变基并合并",
-    "merging": "正在合并…"
+    "merging": "正在合并"
   },
   "skills": {
     "previewLoading": "正在加载 SKILL.md…",
@@ -746,7 +748,7 @@
     "branchKept": "已保留分支 {branch}。",
     "clean": "干净",
     "cleanupFailed": "无法移除工作树。",
-    "commitChangesFirst": "提交更改...",
+    "commitChangesFirst": "提交更改",
     "commitsAheadBehind": "领先 {ahead}，落后 {behind}",
     "conflictingFiles": "冲突文件",
     "uncommittedStay": "未提交的更改会保留在工作树中，不会被合并。",
@@ -1027,13 +1029,13 @@
     "required": "必填",
     "response": "回复",
     "searchMicrophones": "搜索麦克风...",
-    "selectMicrophone": "选择麦克风...",
+    "selectMicrophone": "选择麦克风",
     "showAll": "显示全部",
     "showLess": "收起",
     "showMore": "显示更多",
     "skippedCount": "已跳过 {count}",
     "testsPassed": "{passed}/{total} 个测试已通过",
-    "thinking": "思考...",
+    "thinking": "思考",
     "thoughtFewSeconds": "想了几秒钟",
     "thoughtSeconds": "思考了 {count} 秒",
     "toggleValueVisibility": "切换值可见性",

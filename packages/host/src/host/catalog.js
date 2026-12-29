@@ -93,6 +93,10 @@ export function createHostCatalog({
     },
 
     getChat: (chatId) => bus.read("chat", { chatId }),
+    htmlDocument: (request) => bus.read("html-document", request),
+    saveHtmlDocument: (document) => bus.write("html-document", document),
+    discardPendingHtml: (chatId) =>
+      bus.write("discard-pending-html", { chatId }),
     getProject: (projectId) => bus.read("project", { projectId }),
     runReply: (runId) => bus.read("run-reply", { runId }),
     getRun: (runId) => bus.read("run", { runId }),

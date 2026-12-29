@@ -177,7 +177,7 @@
   },
   "openProject": {
     "title": "Abrir carpeta",
-    "browse": "Examinar…"
+    "browse": "Examinar"
   },
   "workspace": {
     "chatHistory": "Historial de chats",
@@ -205,6 +205,8 @@
     "trayTooltip": "Dream se ejecuta en segundo plano"
   },
   "chat": {
+    "visualUnavailable": "No se pudo mostrar esta visualización.",
+    "visualUnsupported": "Esta ventana no puede mostrar visualizaciones interactivas de forma segura.",
     "historyLoadFailed": "No se pudo cargar el historial del chat.",
     "retryHistoryLoad": "Reintentar",
     "approvalExpired": "Esta aprobación ha caducado. Revisa el turno interrumpido antes de reintentarlo.",
@@ -238,7 +240,7 @@
     "askPermissions": "Preguntar",
     "acceptEdits": "Aceptar ediciones",
     "back": "Atrás",
-    "continueFromMessage": "Continuar desde este mensaje…",
+    "continueFromMessage": "Continuar desde este mensaje",
     "continueInNewChat": "Continuar en un chat nuevo",
     "continueInWorktree": "Continuar en el árbol de trabajo",
     "unableToCreateBranch": "No se pudo crear la rama.",
@@ -380,7 +382,7 @@
     "useComputer": "Usar este equipo",
     "connectHost": "Conectar a un Host de Dream",
     "hostAddress": "Dirección del Host",
-    "openHostManager": "Abrir el administrador del host…",
+    "openHostManager": "Abrir el administrador del host",
     "restartHostChoice": "Guardar y reiniciar",
     "archiveNow": "Archivar ahora",
     "archiveChatsAfterDays": "Archivar chats después de",
@@ -433,7 +435,7 @@
     "mcpServersDescription": "Servidores Model Context Protocol disponibles para Claude Code, Codex, OpenCode y Grok.",
     "mcpAddServer": "Añadir servidor",
     "mcpEditServer": "Editar servidor",
-    "mcpImport": "Importar…",
+    "mcpImport": "Importar",
     "mcpImportTitle": "Importar servidores MCP",
     "mcpImportDescription": "Servidores encontrados en los archivos de configuración de Claude y Codex.",
     "mcpImportEmpty": "No se encontraron servidores MCP en los archivos de configuración existentes.",
@@ -528,7 +530,7 @@
     "failed": "Falló",
     "writeMarkdown": "Escribe Markdown…",
     "editorMode": "Modo de edición de {label}",
-    "saving": "Guardando…",
+    "saving": "Guardando",
     "prTitle": "Título de PR",
     "editTitle": "Editar título",
     "editDescription": "Editar descripción",
@@ -565,7 +567,7 @@
     "mergeCommit": "Crear un commit de fusión",
     "squashMerge": "Combinar commits y fusionar",
     "rebaseMerge": "Rebasar y fusionar",
-    "merging": "Fusionando…"
+    "merging": "Fusionando"
   },
   "skills": {
     "previewLoading": "Cargando SKILL.md…",
@@ -746,7 +748,7 @@
     "branchKept": "Se conservó la rama {branch}.",
     "clean": "limpio",
     "cleanupFailed": "No se pudo eliminar el worktree.",
-    "commitChangesFirst": "Confirmar cambios...",
+    "commitChangesFirst": "Confirmar cambios",
     "commitsAheadBehind": "{ahead} adelante, {behind} detrás",
     "conflictingFiles": "Archivos en conflicto",
     "uncommittedStay": "Los cambios sin confirmar permanecen en el worktree y no se fusionan.",
@@ -1027,13 +1029,13 @@
     "required": "requerido",
     "response": "Respuesta",
     "searchMicrophones": "Buscar micrófonos...",
-    "selectMicrophone": "Seleccionar micrófono...",
+    "selectMicrophone": "Seleccionar micrófono",
     "showAll": "Mostrar todo",
     "showLess": "Mostrar menos",
     "showMore": "Mostrar más",
     "skippedCount": "{count, plural, one {# omitida} other {# omitidas}}",
     "testsPassed": "{passed}/{total} pruebas aprobadas",
-    "thinking": "Pensando...",
+    "thinking": "Pensando",
     "thoughtFewSeconds": "Pensé unos segundos",
     "thoughtSeconds": "Pensé durante {count} segundos",
     "toggleValueVisibility": "Alternar visibilidad del valor",

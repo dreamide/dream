@@ -15,6 +15,8 @@ import {
 } from "@dream/desktop-shared/theme-preferences.js";
 import { contextBridge, ipcRenderer } from "electron";
 
+if (!process.isMainFrame) throw new Error("Dream requires the main frame.");
+
 const apiSessionToken = ipcRenderer.sendSync(
   DESKTOP_SYNC_CHANNELS.apiSessionToken,
 );
@@ -82,6 +84,7 @@ if (typeof document !== "undefined" && document.documentElement) {
 
 contextBridge.exposeInMainWorld("dream", {
   isElectron: true,
+  isolatedHtml: process.argv.includes("--dream-isolated-html"),
   apiSessionToken,
   externalOrigin: ipcRenderer.sendSync(DESKTOP_SYNC_CHANNELS.externalOrigin),
   hostMode: ipcRenderer.sendSync(DESKTOP_SYNC_CHANNELS.hostMode),

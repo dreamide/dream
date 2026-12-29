@@ -59,7 +59,7 @@ export async function recoverHost(profile, error, choice, relaunch) {
       type: "warning",
       message: `Cannot connect to ${choice.origin}`,
       detail: error.message,
-      buttons: ["Retry", "Change address…", "Use Local and restart", "Quit"],
+      buttons: ["Retry", "Change address", "Use Local and restart", "Quit"],
       cancelId: 3,
     });
     if (response === 0) return true;

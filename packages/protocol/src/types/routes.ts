@@ -131,6 +131,7 @@ export interface RouteResponses<Message = unknown, ParsedDiff = unknown> {
   toolApprovalResponse: ToolApprovalResolution;
   submitChat: { id: string; duplicate: boolean };
   chatQueue: ChatQueueResponse;
+  htmlDocument: { html: string };
   controlChatQueue: ChatQueueResponse;
   catalog: CatalogResponse;
   catalogChanges: CatalogChangesResponse;

@@ -113,6 +113,11 @@ export const HOST_ROUTES = Object.freeze(
       path: "/api/chat/:chatId/stream",
       remote: "view",
     },
+    htmlDocument: {
+      method: "POST",
+      path: "/api/chat/html-document",
+      remote: "view",
+    },
     chatQueue: { method: "POST", path: "/api/chat/queue", remote: "view" },
     /** An Agent turn, streamed (the AI SDK's chat transport). */
     chatTurn: { method: "POST", path: "/api/chat", remote: "operate" },

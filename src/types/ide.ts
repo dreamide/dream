@@ -325,6 +325,7 @@ export type HomeHostMode = "detached" | "in-process";
 
 export interface DesktopApi {
   isElectron: true;
+  isolatedHtml?: boolean;
   apiSessionToken: string;
   externalOrigin?: string | null;
   openHostManager: () => Promise<void>;

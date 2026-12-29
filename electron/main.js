@@ -59,6 +59,7 @@ import { createDraftConfirmation } from "./draft-confirmation.js";
 import { detectAvailableEditors, openProjectInEditor } from "./editors.js";
 import { nextChoice, openExternal } from "./external-host.js";
 import { recoverHost, requestCode } from "./host-setup.js";
+import { secureInlineFrames } from "./inline-frames.js";
 import { applyDevelopmentDatabasePath } from "./load-env.js";
 import { createRendererServerManager } from "./renderer-server.js";
 import { createRendererUnloadGuard } from "./renderer-unload-guard.js";
@@ -405,8 +406,10 @@ async function boot() {
       trafficLightPosition:
         process.platform === "darwin" ? { x: 14, y: 14 } : undefined,
       webPreferences: {
+        additionalArguments: ["--dream-isolated-html"],
         contextIsolation: true,
         nodeIntegration: false,
+        nodeIntegrationInSubFrames: false,
         preload: path.join(__dirname, "preload.js"),
         sandbox: false,
         spellcheck: false,
@@ -414,6 +417,8 @@ async function boot() {
       },
       width: 1920,
     });
+
+    secureInlineFrames(mainWindow.webContents);
 
     if (externalOrigin) {
       mainWindow.webContents.on(
@@ -658,7 +663,8 @@ async function boot() {
   starting = false;
   if (devLogger) {
     mainWindow.webContents.on("console-message", (details) => {
-      devLogger.log(`renderer:${details.level}`, details.message);
+      if (details.frame === mainWindow.webContents.mainFrame)
+        devLogger.log(`renderer:${details.level}`, details.message);
     });
   }
 

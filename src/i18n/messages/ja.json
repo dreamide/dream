@@ -177,7 +177,7 @@
   },
   "openProject": {
     "title": "フォルダを開く",
-    "browse": "参照…"
+    "browse": "参照"
   },
   "workspace": {
     "chatHistory": "チャット履歴",
@@ -205,6 +205,8 @@
     "trayTooltip": "Dream はバックグラウンドで実行中です"
   },
   "chat": {
+    "visualUnavailable": "このビジュアルを表示できませんでした。",
+    "visualUnsupported": "このウィンドウではインタラクティブなビジュアルを安全に表示できません。",
     "historyLoadFailed": "チャット履歴を読み込めませんでした。",
     "retryHistoryLoad": "再試行",
     "approvalExpired": "この承認は期限切れです。再試行する前に中断されたターンを確認してください。",
@@ -238,7 +240,7 @@
     "askPermissions": "確認する",
     "acceptEdits": "編集を承認",
     "back": "戻る",
-    "continueFromMessage": "このメッセージから続ける…",
+    "continueFromMessage": "このメッセージから続ける",
     "continueInNewChat": "新しいチャットで続ける",
     "continueInWorktree": "ワークツリーで続ける",
     "unableToCreateBranch": "ブランチを作成できませんでした。",
@@ -380,7 +382,7 @@
     "useComputer": "このコンピュータを使用",
     "connectHost": "Dream ホストに接続",
     "hostAddress": "ホストのアドレス",
-    "openHostManager": "ホストマネージャーを開く…",
+    "openHostManager": "ホストマネージャーを開く",
     "restartHostChoice": "保存して再起動",
     "archiveNow": "今すぐアーカイブ",
     "archiveChatsAfterDays": "指定日数後にチャットをアーカイブ",
@@ -433,7 +435,7 @@
     "mcpServersDescription": "Claude Code、Codex、OpenCode、Grok で利用できる Model Context Protocol サーバー。",
     "mcpAddServer": "サーバーを追加",
     "mcpEditServer": "サーバーを編集",
-    "mcpImport": "インポート…",
+    "mcpImport": "インポート",
     "mcpImportTitle": "MCP サーバーをインポート",
     "mcpImportDescription": "Claude、Codex の設定ファイルで見つかったサーバー。",
     "mcpImportEmpty": "既存の設定ファイルに MCP サーバーは見つかりませんでした。",
@@ -528,7 +530,7 @@
     "failed": "失敗",
     "writeMarkdown": "Markdown を入力…",
     "editorMode": "{label} の編集モード",
-    "saving": "保存中…",
+    "saving": "保存中",
     "prTitle": "PR のタイトル",
     "editTitle": "タイトルを編集",
     "editDescription": "説明を編集",
@@ -565,7 +567,7 @@
     "mergeCommit": "マージコミットを作成",
     "squashMerge": "スカッシュしてマージ",
     "rebaseMerge": "リベースしてマージ",
-    "merging": "マージ中…"
+    "merging": "マージ中"
   },
   "skills": {
     "previewLoading": "SKILL.md を読み込み中…",
@@ -746,7 +748,7 @@
     "branchKept": "ブランチ {branch} は保持されました。",
     "clean": "クリーン",
     "cleanupFailed": "ワークツリーを削除できませんでした。",
-    "commitChangesFirst": "変更をコミット...",
+    "commitChangesFirst": "変更をコミット",
     "commitsAheadBehind": "{ahead} 進み、{behind} 遅れ",
     "conflictingFiles": "競合しているファイル",
     "uncommittedStay": "未コミットの変更はワークツリーに残り、マージされません。",
@@ -1027,13 +1029,13 @@
     "required": "必須",
     "response": "応答",
     "searchMicrophones": "マイクを検索...",
-    "selectMicrophone": "マイクを選択...",
+    "selectMicrophone": "マイクを選択",
     "showAll": "すべて表示",
     "showLess": "表示を減らす",
     "showMore": "もっと見る",
     "skippedCount": "{count} 個がスキップされました",
     "testsPassed": "{passed}/{total} 個のテストに合格しました",
-    "thinking": "考え中...",
+    "thinking": "考え中",
     "thoughtFewSeconds": "数秒間考えた",
     "thoughtSeconds": "{count} 秒間考えた",
     "toggleValueVisibility": "値の表示/非表示を切り替えます",

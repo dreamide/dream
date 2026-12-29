@@ -1,6 +1,7 @@
 import { promises as fs } from "node:fs";
 import { orchestrationToolSet } from "@dream/protocol/agent-turn-contract.js";
 import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
+import { HTML_RENDER_TOOL } from "@dream/protocol/html-render.js";
 import {
   chatQueueControlSchema,
   chatQueueRequestSchema,
@@ -17,6 +18,7 @@ import {
   commandSessionError,
   resolveCommandDispatch,
 } from "./chat/command-dispatch.js";
+import { createHtmlPublisher } from "./chat/html-render.js";
 import { startProviderSession } from "./chat/provider-session.js";
 import { createRunConfig } from "./chat/run-config.js";
 import {
@@ -279,6 +281,13 @@ export async function executeChatRequest(
   };
   // Read once for the session check and the turn's saves and fingerprint.
   const transcript = prepareTurnTranscript(messages, { saved: requestSaved });
+  const publisher =
+    provider.id === "openai"
+      ? createHtmlPublisher({ catalog, chatId: resolvedChatId, signal })
+      : null;
+  const dynamicTools = publisher
+    ? { ...orchestration?.tools, [HTML_RENDER_TOOL]: publisher.tool }
+    : orchestration?.tools;
   // What the turn starts from on the provider's side. The request's own
   // `remoteConversation*` fields are ignored: the host keeps the session.
   const providerSession = await startProviderSession({
@@ -292,8 +301,8 @@ export async function executeChatRequest(
     modelSpeed,
     permissionMode,
     mcpServers,
-    toolSet: orchestration?.tools
-      ? orchestrationToolSet(Object.keys(orchestration.tools))
+    toolSet: dynamicTools
+      ? orchestrationToolSet(Object.keys(dynamicTools))
       : null,
     signal,
   });
@@ -348,7 +357,7 @@ export async function executeChatRequest(
     });
     const streamTurn = () =>
       provider.stream({
-        orchestrationTools: orchestration?.tools,
+        orchestrationTools: dynamicTools,
         abortSignal,
         browserMcpServer: browser.inProcessServer,
         chatId: resolvedChatId,
@@ -379,6 +388,7 @@ export async function executeChatRequest(
         onSessionId: browser.session,
         finalize: async () => {
           browser.end();
+          await publisher?.settle();
           if (checkpointId)
             await finalizeCheckpoint({
               chatId: resolvedChatId,

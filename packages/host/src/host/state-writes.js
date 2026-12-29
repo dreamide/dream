@@ -18,6 +18,7 @@ import {
   saveChatMessages,
 } from "./catalog-store.js";
 import { writeHostSettings } from "./host-settings-store.js";
+import { discardPendingHtml, writeHtmlDocument } from "./html-documents.js";
 import { startHubRun, writeChatHousekeeping } from "./hub-store.js";
 import { saveProviderSession } from "./provider-session-store.js";
 import { writeRunQueue } from "./run-store.js";
@@ -94,6 +95,8 @@ const saveTranscript = (
 
 /** @type {Record<string, import("../storage/state-writes.js").StateWrite>} */
 export const stateWrites = {
+  "html-document": { run: writeHtmlDocument },
+  "discard-pending-html": { run: discardPendingHtml },
   /** A host catalog change set: projects and chats, as rows. */
   "catalog-changes": {
     run: (database, changes) => {

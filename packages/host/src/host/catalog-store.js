@@ -26,6 +26,7 @@ import { readAppTokens } from "./auth/app-token-store.js";
 import { readDeviceSessions } from "./auth/session-store.js";
 import { readDelegatedTasks } from "./delegation-store.js";
 import { readHostSettings } from "./host-settings-store.js";
+import { readHtmlDocument, saveMessageDocuments } from "./html-documents.js";
 import { readProviderSession } from "./provider-session-store.js";
 import {
   nextDispatchableRunId,
@@ -578,13 +579,13 @@ export function saveChatMessages(
   ) {
     return false;
   }
-  if (
-    !database.prepare("SELECT 1 FROM chats WHERE id = ? LIMIT 1").get(chatId)
-  ) {
-    return false;
-  }
-
   const start = Number.isInteger(fromIndex) && fromIndex > 0 ? fromIndex : 0;
+  const chat = database
+    .prepare(
+      "SELECT CASE WHEN ? = 0 THEN json_extract(metadata, '$.branchedFrom') END AS source FROM chats WHERE id = ?",
+    )
+    .get(start, chatId);
+  if (!chat) return false;
   // octet_length is read from the row's header: no payload is loaded.
   /** @type {Map<string, number>} stored row id → payload bytes, from `start` on */
   const stored = new Map(
@@ -595,6 +596,8 @@ export function saveChatMessages(
       .all(chatId, start)
       .map((row) => [row.id, row.bytes]),
   );
+  const source =
+    chat.source && stored.size === 0 ? parseJson(chat.source, null) : null;
   const storedPayloadIs = database.prepare(
     "SELECT payload = ? AS same FROM chat_messages WHERE id = ?",
   );
@@ -660,6 +663,14 @@ export function saveChatMessages(
       toJson({}),
       now,
     );
+    saveMessageDocuments(database, {
+      chatId,
+      row: persistedMessageId,
+      message,
+      index,
+      source,
+      replacing: storedBytes !== undefined,
+    });
     const texts = messageTexts(message);
     if (texts.length > 0) {
       saveText.run(
@@ -937,6 +948,7 @@ export const CATALOG_READ_WORKER = new URL(
  * @type {Record<string, (database: import("node:sqlite").DatabaseSync, payload: any) => unknown>}
  */
 export const catalogReads = {
+  "html-document": readHtmlDocument,
   "chat-ids": (database) => loadChatIds(database),
   "device-sessions": (database) => readDeviceSessions(database),
   "app-tokens": (database) => readAppTokens(database),

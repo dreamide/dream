@@ -34,6 +34,9 @@ export const catalogChangesRequestSchema = z.object({
 export const catalogTranscriptRequestSchema = z.object({
   chatId: z.string().min(1),
 });
+export const htmlDocumentRequestSchema = catalogTranscriptRequestSchema.extend({
+  attachmentId: z.uuidv4(),
+});
 export const catalogTranscriptPageSchema =
   catalogTranscriptRequestSchema.extend({
     before: z.string().min(1).optional(),
