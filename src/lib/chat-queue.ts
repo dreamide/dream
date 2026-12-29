@@ -18,9 +18,9 @@ const isOpenRun = (run: ChatRunSummary): run is OpenChatRun =>
 const LIVE_RUN_STATUSES = new Set(["running", "waiting"]);
 
 /**
- * The runs the queue tray lists: only runs waiting behind the current turn or
- * needing attention (`queued`, `interrupted`, `failed`). The live turn is
- * already visible in the transcript.
+ * The runs shown after the transcript: only runs waiting behind the current
+ * turn or needing attention (`queued`, `interrupted`, `failed`). The live turn
+ * is already visible in the transcript.
  */
 export function visibleQueueRuns(
   runs: readonly ChatRunSummary[],
@@ -30,6 +30,16 @@ export function visibleQueueRuns(
       isOpenRun(run) && !LIVE_RUN_STATUSES.has(run.status),
   );
 }
+
+/**
+ * Whether the transcript already has `run`'s message: the run started before,
+ * or its message is shown while it is being sent. A message has its run's id,
+ * or for a delegated task the id the host derives from it.
+ */
+export const isRunInTranscript = (
+  run: Pick<ChatRunSummary, "id">,
+  messages: readonly { id: string }[],
+) => messages.some(({ id }) => id === run.id || id === `${run.id}-prompt`);
 
 type QueueProject = Pick<ProjectConfig, "id">;
 interface QueueWorkspace {

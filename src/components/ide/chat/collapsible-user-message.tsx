@@ -8,8 +8,11 @@ export const COLLAPSED_USER_MESSAGE_HEIGHT_PX = 192;
 
 export const CollapsibleUserMessage = ({
   children,
+  fadeClassName = "from-secondary",
 }: {
   children: ReactNode;
+  /** The bubble's own background, which collapsed text fades into. */
+  fadeClassName?: string;
 }) => {
   const aiT = useTranslations("aiElements");
   const contentId = useId();
@@ -82,7 +85,10 @@ export const CollapsibleUserMessage = ({
         {isCollapsible && !isExpanded ? (
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-secondary to-transparent"
+            className={cn(
+              "pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t to-transparent",
+              fadeClassName,
+            )}
           />
         ) : null}
       </div>

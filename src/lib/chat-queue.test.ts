@@ -4,7 +4,11 @@ import type {
 } from "@dream/protocol/types/catalog.js";
 import { expect, test, vi } from "vitest";
 import { type ApiTransport, createApiClient } from "./api-client";
-import { createChatQueues, visibleQueueRuns } from "./chat-queue";
+import {
+  createChatQueues,
+  isRunInTranscript,
+  visibleQueueRuns,
+} from "./chat-queue";
 
 const run = (id: string, status: ChatRunSummary["status"]): ChatRunSummary => ({
   chatId: "chat-1",
@@ -47,6 +51,13 @@ test("a queued follow-up omits the live turn already shown in the transcript", (
 test("interrupted and failed runs need attention", () => {
   expect(ids(visibleQueueRuns([run("a", "interrupted")]))).toEqual(["a"]);
   expect(ids(visibleQueueRuns([run("a", "failed")]))).toEqual(["a"]);
+});
+
+test("a run is in the transcript once its message is", () => {
+  const messages = [{ id: "sent" }, { id: "task-1-prompt" }];
+  expect(isRunInTranscript(run("sent", "failed"), messages)).toBe(true);
+  expect(isRunInTranscript(run("task-1", "interrupted"), messages)).toBe(true);
+  expect(isRunInTranscript(run("next", "queued"), messages)).toBe(false);
 });
 
 const workspace = {

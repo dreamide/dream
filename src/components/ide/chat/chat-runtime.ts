@@ -668,7 +668,7 @@ const queueRunsOf = (chatId: string) =>
 const isLiveRun = ({ status }: { status: string }) =>
   status === "running" || status === "waiting";
 
-/** A message sent now waits in the chat's queue, whose tray shows it. */
+/** A message sent now waits in the chat's queue, shown after the transcript. */
 const wouldQueue = (chatId: string) =>
   isChatRunning(useIdeStore.getState(), chatId) ||
   queueRunsOf(chatId).some((run) => run.status === "queued");
@@ -693,7 +693,7 @@ export const followSubmission = async (
   await useIdeStore.getState().applyCatalogTranscript(chatId);
   // A turn that has just started may not have saved its message yet: it
   // stays shown until the turn ends. Any other is in the transcript by now,
-  // or in the queue's tray.
+  // or in the queue.
   if (
     !queueRunsOf(chatId).some((run) => run.id === message.id && isLiveRun(run))
   )

@@ -681,6 +681,16 @@ export const ChatPanel = ({
                 </ChatFileProject.Provider>
               </>
             )}
+            {readOnly || (!messagesLoaded && !transcriptLoadFailed) ? null : (
+              <ChatFileProject.Provider value={fileProject}>
+                <ChatQueue
+                  chatId={chat.id}
+                  messages={messages}
+                  modelSelection={modelSelection}
+                  projectPath={project.path}
+                />
+              </ChatFileProject.Provider>
+            )}
           </ConversationContent>
           <div
             aria-hidden
@@ -776,9 +786,6 @@ export const ChatPanel = ({
             sparklesPalette={chat.sparklesPalette}
             status={status}
             todoSummary={todoSummary}
-            topSlot={
-              <ChatQueue chatId={chat.id} modelSelection={modelSelection} />
-            }
             actionMenuItems={
               <RunSavedPromptSubmenu chatId={chat.id} projectId={project.id} />
             }
