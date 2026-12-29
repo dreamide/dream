@@ -19,6 +19,7 @@ import { SkillsSettingsSection } from "@/components/ide/skills/skills-settings-s
 import { StashPanel } from "@/components/ide/stash-panel";
 import { ChatFileProject } from "@/components/ide/use-open-project-file";
 import { WorkspaceNavRail } from "@/components/ide/workspace/side-nav";
+import { UsageDialog } from "@/components/ide/workspace/usage-button";
 import { CodeWorkspace } from "@/components/ide/workspaces/code-workspace";
 import { Dialog } from "@/components/ui/dialog";
 import { connectionSupervisor } from "@/lib/connections/runtime";
@@ -1287,7 +1288,12 @@ async function checkUsage() {
       },
       settings: { ...settings, disabledProviders: ["antigravity"] },
     });
-    render(<WorkspaceNavRail />);
+    render(
+      <>
+        <WorkspaceNavRail />
+        <UsageDialog />
+      </>,
+    );
     const button = (label) =>
       document.querySelector(`button[aria-label="${label}"]`);
     const usage = button(messages.usage.title);

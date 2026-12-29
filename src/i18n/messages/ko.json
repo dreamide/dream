@@ -884,6 +884,8 @@
     "terminalTabs": "터미널 탭"
   },
   "usage": {
+    "detach": "별도 창에서 열기",
+    "reattach": "기본 창으로 되돌리기",
     "noProviders": "사용 가능한 제공업체가 없습니다. 제공업체를 설치하거나 설정에서 활성화하세요.",
     "resetsNow": "지금 초기화됨",
     "title": "사용량",

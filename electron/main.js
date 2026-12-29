@@ -320,6 +320,8 @@ async function boot() {
   }
 
   async function reloadMainWindow(browserWindow, options) {
+    // The macOS menu also receives reload commands from the Usage window.
+    if (browserWindow && browserWindow !== mainWindow) return;
     if (!(await confirmEditorDrafts())) return;
     const targetWindow =
       browserWindow && !browserWindow.isDestroyed()
@@ -445,11 +447,39 @@ async function boot() {
       mainWindow.show();
     });
 
-    mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-      if (isHttpUrl(url) && !(externalOrigin && isClientLocalUrl(url))) {
-        shell.openExternal(url);
-      }
-      return { action: "deny" };
+    mainWindow.webContents.setWindowOpenHandler(
+      ({ url, frameName, referrer }) => {
+        if (
+          url === "about:blank" &&
+          frameName === "dream-usage" &&
+          isRendererNavigation(referrer.url)
+        ) {
+          return {
+            action: "allow",
+            overrideBrowserWindowOptions: {
+              backgroundColor: themes.windowBackground(
+                nativeTheme.shouldUseDarkColors,
+              ),
+              minHeight: 200,
+              minWidth: 340,
+              useContentSize: true,
+              webPreferences: { nodeIntegration: false, webviewTag: false },
+            },
+          };
+        }
+        if (isHttpUrl(url) && !(externalOrigin && isClientLocalUrl(url))) {
+          shell.openExternal(url);
+        }
+        return { action: "deny" };
+      },
+    );
+    // Usage is rendered by the opener. It never loads a page of its own.
+    mainWindow.webContents.on("did-create-window", (child) => {
+      if (process.platform !== "darwin") child.removeMenu();
+      child.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+      child.webContents.on("will-frame-navigate", (event) =>
+        event.preventDefault(),
+      );
     });
 
     mainWindow.webContents.on("will-navigate", (event, url) => {

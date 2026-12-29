@@ -884,6 +884,8 @@
     "terminalTabs": "Schede del terminale"
   },
   "usage": {
+    "detach": "Apri in una finestra separata",
+    "reattach": "Torna alla finestra principale",
     "noProviders": "Nessun provider disponibile. Installa un provider o attivalo nelle impostazioni.",
     "resetsNow": "Si reimposta ora",
     "title": "Utilizzo",

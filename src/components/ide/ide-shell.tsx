@@ -53,6 +53,7 @@ import {
   SIDEBAR_WIDTH_PX,
   WORKSPACE_SIDE_NAV_WIDTH_PX,
 } from "./workspace/constants";
+import { UsageDialog } from "./workspace/usage-button";
 import { WorkspaceActions } from "./workspace/workspace-actions";
 
 const SettingsWorkspace = lazy(() =>
@@ -457,6 +458,7 @@ export const IdeShell = () => {
       <AppScreenshotToast />
       {stateHydrated ? <ChatSearchDialog /> : null}
       {stateHydrated ? <OpenProjectDialog /> : null}
+      {stateHydrated ? <UsageDialog /> : null}
       <DraftGuard
         flushWorkspace={flushWorkspaceForClose}
         sessions={fileEditorSessions}

@@ -884,6 +884,8 @@
     "terminalTabs": "Terminal tabs"
   },
   "usage": {
+    "detach": "Open in separate window",
+    "reattach": "Return to main window",
     "noProviders": "No providers available. Install or enable a provider in Settings.",
     "resetsNow": "Resets now",
     "title": "Usage",

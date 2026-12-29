@@ -1,6 +1,14 @@
-import { ChartNoAxesColumn, RotateCw, X } from "lucide-react";
+import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
+import {
+  ChartNoAxesColumn,
+  ExternalLink,
+  Minimize2,
+  RotateCw,
+  X,
+} from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -17,6 +25,10 @@ import { useIdeStore } from "../ide-store";
 import { PROVIDER_PRESENTATION, ProviderIcon } from "../provider-presentation";
 import { UsageLimits } from "../usage-limits";
 import { WorkspaceNavButton } from "./nav-button";
+import { openUsageWindow } from "./usage-window";
+
+// Every workspace trigger targets the same dialog, even across project switches.
+const usageHandle = DialogPrimitive.createHandle();
 
 const PROVIDER_ORDER: AiProvider[] = [
   "anthropic",
@@ -26,8 +38,15 @@ const PROVIDER_ORDER: AiProvider[] = [
   "antigravity",
 ];
 
-function UsageDialog() {
+function UsageOverview({
+  popup,
+  onMove,
+}: {
+  popup: Window | null;
+  onMove: (popup: Window | null) => void;
+}) {
   const t = useTranslations();
+  const dialogRef = useRef<HTMLDivElement>(null);
   const settings = useIdeStore((state) => state.settings);
   const models = useIdeStore((state) => state.providerModels);
   const plans = useIdeStore((state) => state.planUsage);
@@ -46,16 +65,15 @@ function UsageDialog() {
         plans[id]?.limits?.length),
   );
   const columns = Math.max(1, Math.ceil(Math.sqrt(providers.length)));
-
-  return (
-    <DialogContent
-      className="max-h-[calc(100vh-2rem)] max-w-[calc(100vw-2rem)] grid-rows-[auto_minmax(0,1fr)] gap-3.5 bg-surface-50 p-4 leading-normal sm:max-w-[calc(100vw-2rem)] dark:border-[#2e303a] dark:bg-[#16171d]"
-      style={{ width: columns * 380 + (columns - 1) * 14 + 36 }}
-    >
+  const width = columns * 380 + (columns - 1) * 14 + 36;
+  const moveLabel = popup ? t("usage.reattach") : t("usage.detach");
+  const Title = popup ? "h1" : DialogTitle;
+  const content = (
+    <>
       <DialogHeader className="flex-row items-center justify-between">
-        <DialogTitle className="text-base leading-6">
+        <Title className="font-medium text-base leading-6">
           {t("usage.title")}
-        </DialogTitle>
+        </Title>
         <div className="flex items-center gap-1 text-muted-foreground">
           <Button
             size="icon-xs"
@@ -75,17 +93,41 @@ function UsageDialog() {
               <RotateCw className="size-3.5" />
             )}
           </Button>
-          <DialogClose
-            render={<Button size="icon-xs" variant="ghost" />}
-            aria-label={t("common.close")}
-            title={t("common.close")}
+          <Button
+            size="icon-xs"
+            variant="ghost"
+            aria-label={moveLabel}
+            title={moveLabel}
+            onClick={() => {
+              if (popup) {
+                onMove(null);
+                window.focus();
+                return;
+              }
+              if (!dialogRef.current) return;
+              const child = openUsageWindow(dialogRef.current);
+              if (child) onMove(child);
+            }}
           >
-            <X className="size-4" />
-          </DialogClose>
+            {popup ? (
+              <Minimize2 className="size-3.5" />
+            ) : (
+              <ExternalLink className="size-3.5" />
+            )}
+          </Button>
+          {!popup && (
+            <DialogClose
+              render={<Button size="icon-xs" variant="ghost" />}
+              aria-label={t("common.close")}
+              title={t("common.close")}
+            >
+              <X className="size-4" />
+            </DialogClose>
+          )}
         </div>
       </DialogHeader>
       {providers.length ? (
-        <div className="-mr-3 grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,380px),1fr))] gap-3.5 overflow-y-auto overscroll-contain pr-3">
+        <div className="-mr-3 grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,380px),1fr))] content-start gap-3.5 overflow-y-auto overscroll-contain pr-3">
           {providers.map((id) => (
             <section
               key={id}
@@ -113,19 +155,81 @@ function UsageDialog() {
           {t("usage.noProviders")}
         </p>
       )}
+    </>
+  );
+
+  if (popup) {
+    return createPortal(
+      <main className="grid h-screen grid-rows-[auto_minmax(0,1fr)] gap-3.5 bg-surface-50 p-4 leading-normal dark:bg-[#16171d]">
+        {content}
+      </main>,
+      popup.document.body,
+    );
+  }
+  return (
+    <DialogContent
+      ref={dialogRef}
+      className="max-h-[calc(100vh-2rem)] max-w-[calc(100vw-2rem)] grid-rows-[auto_minmax(0,1fr)] gap-3.5 bg-surface-50 p-4 leading-normal sm:max-w-[calc(100vw-2rem)] dark:border-[#2e303a] dark:bg-[#16171d]"
+      style={{ width }}
+    >
+      {content}
     </DialogContent>
   );
 }
 
 export function UsageButton() {
   const t = useTranslations("usage");
-  const [open, setOpen] = useState(false);
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger render={<WorkspaceNavButton title={t("title")} />}>
-        <ChartNoAxesColumn className="size-4" />
-      </DialogTrigger>
-      {open && <UsageDialog />}
+    <DialogTrigger
+      handle={usageHandle}
+      render={<WorkspaceNavButton title={t("title")} />}
+    >
+      <ChartNoAxesColumn className="size-4" />
+    </DialogTrigger>
+  );
+}
+
+export function UsageDialog() {
+  const t = useTranslations("usage");
+  const [view, setView] = useState<"closed" | "dialog" | Window>("closed");
+  const popup = typeof view === "string" ? null : view;
+
+  useEffect(() => {
+    if (!popup) return;
+    const onClose = () => setView("closed");
+    const close = () => popup.close();
+    popup.addEventListener("pagehide", onClose);
+    window.addEventListener("pagehide", close);
+    return () => {
+      popup.removeEventListener("pagehide", onClose);
+      window.removeEventListener("pagehide", close);
+      close();
+    };
+  }, [popup]);
+
+  useEffect(() => {
+    if (popup) popup.document.title = t("title");
+  }, [popup, t]);
+
+  return (
+    <Dialog
+      handle={usageHandle}
+      open={view === "dialog"}
+      onOpenChange={(open, details) => {
+        if (popup && !popup.closed) {
+          details.cancel();
+          if (open) popup.focus();
+          return;
+        }
+        setView(open ? "dialog" : "closed");
+      }}
+    >
+      {view !== "closed" && (
+        <UsageOverview
+          popup={popup}
+          onMove={(child) => setView(child ?? "dialog")}
+        />
+      )}
     </Dialog>
   );
 }

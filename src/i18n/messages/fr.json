@@ -884,6 +884,8 @@
     "terminalTabs": "Onglets du terminal"
   },
   "usage": {
+    "detach": "Ouvrir dans une fenêtre séparée",
+    "reattach": "Revenir à la fenêtre principale",
     "noProviders": "Aucun fournisseur disponible. Installez un fournisseur ou activez-le dans les paramètres.",
     "resetsNow": "Réinitialisation en cours",
     "title": "Utilisation",

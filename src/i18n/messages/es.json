@@ -884,6 +884,8 @@
     "terminalTabs": "Pestañas de terminal"
   },
   "usage": {
+    "detach": "Abrir en una ventana independiente",
+    "reattach": "Volver a la ventana principal",
     "noProviders": "No hay proveedores disponibles. Instala un proveedor o actívalo en Ajustes.",
     "resetsNow": "Se restablece ahora",
     "title": "Uso",

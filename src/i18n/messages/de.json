@@ -884,6 +884,8 @@
     "terminalTabs": "Terminal-Registerkarten"
   },
   "usage": {
+    "detach": "In separatem Fenster öffnen",
+    "reattach": "Zurück zum Hauptfenster",
     "noProviders": "Keine Anbieter verfügbar. Installiere einen Anbieter oder aktiviere ihn in den Einstellungen.",
     "resetsNow": "Wird jetzt zurückgesetzt",
     "title": "Nutzung",

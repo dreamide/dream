@@ -884,6 +884,8 @@
     "terminalTabs": "Guias do terminal"
   },
   "usage": {
+    "detach": "Abrir em uma janela separada",
+    "reattach": "Voltar à janela principal",
     "noProviders": "Nenhum provedor disponível. Instale um provedor ou ative-o nas configurações.",
     "resetsNow": "Redefine agora",
     "title": "Uso",

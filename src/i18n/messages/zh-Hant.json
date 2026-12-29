@@ -884,6 +884,8 @@
     "terminalTabs": "終端機分頁"
   },
   "usage": {
+    "detach": "在獨立視窗中開啟",
+    "reattach": "返回主視窗",
     "noProviders": "沒有可用的供應商。請安裝供應商或在設定中啟用。",
     "resetsNow": "即將重設",
     "title": "用量",

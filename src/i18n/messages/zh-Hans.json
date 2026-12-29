@@ -884,6 +884,8 @@
     "terminalTabs": "终端选项卡"
   },
   "usage": {
+    "detach": "在单独的窗口中打开",
+    "reattach": "返回主窗口",
     "noProviders": "没有可用的提供商。请安装提供商或在设置中启用。",
     "resetsNow": "即将重置",
     "title": "用量",
