@@ -1,4 +1,3 @@
-import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import {
   Archive,
   ArrowDownWideNarrow,
@@ -32,7 +31,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { SearchInput } from "@/components/ui/search-input";
-import { LOCAL_HOST_ID } from "@/lib/host-routing";
 import { cn } from "@/lib/utils";
 import type { ChatConfig, ProjectConfig } from "@/types/ide";
 import { EditChatDialog } from "../chat/edit-chat-dialog";
@@ -55,7 +53,7 @@ import {
   SIDEBAR_WIDTH_PX,
 } from "../workspace/constants";
 import { WorkspaceNavButton } from "../workspace/nav-button";
-import { SettingsButton } from "../workspace/settings-button";
+import { WorkspaceActions } from "../workspace/workspace-actions";
 import { ConvertChatDialog } from "./convert-chat-dialog";
 
 export interface ChatsSidebarProps {
@@ -191,8 +189,6 @@ const ChatsSidebarImpl = ({
   const setChatSort = useIdeStore((s) => s.setChatSort);
   const openProjects = useIdeStore((s) => s.projects);
   const closedProjects = useIdeStore((s) => s.closedProjects);
-  const activeHostId = useIdeStore((s) => s.activeHostId);
-  const setActiveChatId = useIdeStore((s) => s.setActiveChatId);
   const revealChat = useIdeStore((s) => s.revealChat);
   const deleteChat = useIdeStore((s) => s.deleteChat);
   const toggleChatPinned = useIdeStore((s) => s.toggleChatPinned);
@@ -214,7 +210,6 @@ const ChatsSidebarImpl = ({
   } | null>(null);
   const [converting, setConverting] = useState<{
     chat: ChatConfig;
-    hostId: string;
   } | null>(null);
 
   useEffect(() => {
@@ -228,8 +223,8 @@ const ChatsSidebarImpl = ({
   const activeChatId = project.ui.activeChatId;
 
   const standaloneProjects = useMemo(
-    () => standaloneProjectsById(openProjects, closedProjects, activeHostId),
-    [activeHostId, closedProjects, openProjects],
+    () => standaloneProjectsById(openProjects, closedProjects),
+    [closedProjects, openProjects],
   );
   const chats = useMemo(
     () =>
@@ -255,13 +250,9 @@ const ChatsSidebarImpl = ({
 
   const selectChat = useCallback(
     (chat: ChatConfig) => {
-      if (chat.projectId === project.id) {
-        setActiveChatId(project.id, chat.id);
-        return;
-      }
       void revealChat(chat.id, "standalone");
     },
-    [project.id, revealChat, setActiveChatId],
+    [revealChat],
   );
 
   const submitRename = useCallback(
@@ -290,7 +281,6 @@ const ChatsSidebarImpl = ({
   const menuProject = menuChat
     ? standaloneProjects.get(menuChat.projectId)
     : undefined;
-  const menuHostId = menuProject ? getProjectHostId(menuProject) : null;
   // Once it has had a turn, its folder can become a project.
   const canPromoteMenuChat =
     Boolean(menuProject) && (menuChat?.messageCount ?? 0) > 0;
@@ -333,7 +323,7 @@ const ChatsSidebarImpl = ({
     ],
   );
 
-  const startChat = () => void startStandaloneChat(activeHostId);
+  const startChat = () => void startStandaloneChat();
 
   return (
     <nav
@@ -449,7 +439,7 @@ const ChatsSidebarImpl = ({
           </div>
         </ScrollArea>
       </div>
-      <SettingsButton className="m-2 self-start" />
+      <WorkspaceActions className="m-2 self-start" />
 
       {menuTarget && menuChat ? (
         <DropdownMenu
@@ -491,7 +481,6 @@ const ChatsSidebarImpl = ({
                   setMenuTarget(null);
                   setConverting({
                     chat: menuChat,
-                    hostId: menuHostId ?? LOCAL_HOST_ID,
                   });
                 }}
               >
@@ -524,7 +513,6 @@ const ChatsSidebarImpl = ({
       {converting ? (
         <ConvertChatDialog
           chat={converting.chat}
-          hostId={converting.hostId}
           onClose={() => setConverting(null)}
         />
       ) : null}

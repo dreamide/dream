@@ -171,7 +171,7 @@ describe("fetchApiBlob", () => {
     );
     try {
       await expect(
-        fetchApiBlob({ hostId: "local", path: "/api/project-file-raw?x" }),
+        fetchApiBlob({ path: "/api/project-file-raw?x" }),
       ).rejects.toThrow("Not a file: x");
     } finally {
       vi.unstubAllGlobals();

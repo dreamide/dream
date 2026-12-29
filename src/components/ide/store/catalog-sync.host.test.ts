@@ -42,6 +42,45 @@ const client = () =>
     ),
   );
 
+test("a folder edit keeps the original chat and never adopts a conflicting project", async () => {
+  const api = client();
+  const sync = createCatalogSync({
+    api,
+    onConflicts: () => {
+      throw new Error("A folder edit must not adopt the conflicting project.");
+    },
+  });
+  const project = createProjectConfig("/original", DEFAULT_SETTINGS);
+  const other = createProjectConfig("/taken", DEFAULT_SETTINGS);
+  const chat = createChatConfig(project, { title: "Keep this chat" });
+  await api.catalogChanges({
+    projects: [project, other],
+    chats: [chat],
+    removedProjectIds: [],
+    removedChatIds: [],
+  });
+  const save = (next: ProjectConfig) =>
+    sync.saveProjectFolder(next.id, {
+      prepare: () => next,
+      commit: () => {},
+      recover: async () => false,
+      persist: () => {},
+    });
+  expect(await save({ ...project, path: other.path })).toBe("folderTaken");
+  expect((await api.catalog({})).projects).toContainEqual(
+    expect.objectContaining({ id: project.id, path: project.path }),
+  );
+  const next = { ...project, path: "/changed" };
+  expect(await save(next)).toBeNull();
+  const catalog = await api.catalog({});
+  expect(catalog.projects).toContainEqual(
+    expect.objectContaining({ id: project.id, path: next.path }),
+  );
+  expect(catalog.chats).toContainEqual(
+    expect.objectContaining({ id: chat.id, projectId: project.id }),
+  );
+});
+
 test("a project opened on a host reaches that host's catalog", async () => {
   const api = client();
   const sync = createCatalogSync({ api });
@@ -49,7 +88,6 @@ test("a project opened on a host reaches that host's catalog", async () => {
 
   const project: ProjectConfig = {
     ...createProjectConfig("/root/devops", DEFAULT_SETTINGS),
-    hostId: "dev",
   };
   const draft = createChatConfig(project, { title: "New chat" });
   const live = {

@@ -27,7 +27,7 @@ export const PushDialog = ({
   open,
   projectId,
   projectPath,
-  hostId,
+
   refreshToken,
   status,
 }: {
@@ -41,8 +41,7 @@ export const PushDialog = ({
   open: boolean;
   projectId: string;
   projectPath: string;
-  /** The project's Host (`getProjectHostId`). */
-  hostId: string;
+
   refreshToken: number;
   status: ProjectGitStatusResponse | null;
 }) => {
@@ -79,7 +78,7 @@ export const PushDialog = ({
       try {
         const payload = await apiClient.gitPushPreview(
           { projectPath },
-          { hostId, signal: controller.signal },
+          { signal: controller.signal },
         );
         if (!controller.signal.aborted) {
           setPreview(payload);
@@ -103,7 +102,7 @@ export const PushDialog = ({
     return () => {
       controller.abort();
     };
-  }, [gitT, hostId, open, projectPath, refreshToken]);
+  }, [gitT, open, projectPath, refreshToken]);
 
   const handleSubmit = useCallback(
     async (event: FormEvent<HTMLFormElement>) => {

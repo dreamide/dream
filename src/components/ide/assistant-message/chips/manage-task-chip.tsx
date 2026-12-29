@@ -1,12 +1,9 @@
 import { ActivityIcon, CircleStopIcon, ListChecksIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useEffect, useState } from "react";
-import type { ToolPart } from "@/components/ai-elements/tool";
 import { cn } from "@/lib/utils";
 import {
   describeManageTask,
   getToolCallSource,
-  type ToolLikePart,
 } from "../../assistant-message-tools";
 import { stringifyPart } from "../../ide-state";
 import {
@@ -14,9 +11,11 @@ import {
   CHIP_SUBTEXT_CLASSES,
   ChipButton,
   ChipContent,
-  isString,
+  getToolChipState,
+  type ToolChipProps,
 } from "../shared";
 import { ToolCodePanel } from "../tool-output";
+import { useChipExpansion } from "./use-chip-expansion";
 
 const ACTIONS = {
   kill: { Icon: CircleStopIcon, labelKey: "stopTask" },
@@ -33,15 +32,10 @@ const formatTaskStatus = (status: string) => {
 export const ManageTaskChip = ({
   defaultExpanded = false,
   part,
-}: {
-  defaultExpanded?: boolean;
-  part: ToolLikePart;
-}) => {
+}: ToolChipProps) => {
   const assistantT = useTranslations("assistant");
-  const [expanded, setExpanded] = useState(defaultExpanded);
-  const state = (part.state ?? "input-streaming") as ToolPart["state"];
-  const isRunning = state === "input-available" || state === "input-streaming";
-  const hasError = isString(part.errorText) && part.errorText.length > 0;
+  const [expanded, setExpanded] = useChipExpansion(defaultExpanded);
+  const { state, isRunning, hasError } = getToolChipState(part);
   const { action, outputText, status, taskId } = describeManageTask(
     getToolCallSource(part),
   );
@@ -54,12 +48,6 @@ export const ManageTaskChip = ({
     ? (part.errorText ?? "")
     : (outputText ?? (part.output != null ? stringifyPart(part.output) : null));
   const canExpand = resultCode !== null && resultCode.length > 0;
-
-  useEffect(() => {
-    if (defaultExpanded) {
-      setExpanded(true);
-    }
-  }, [defaultExpanded]);
 
   return (
     <div className={expanded ? "w-full" : undefined}>

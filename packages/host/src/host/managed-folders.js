@@ -527,6 +527,65 @@ const readOwnedProjectKeys = async (catalog) => {
   );
 };
 
+// Keep each candidate's root and ownership predicate for the final
+// realpath check. A successful scan alone never authorizes removal.
+async function collectSweepCandidates(home, kinds, tag) {
+  /** @type {{ folder: string, root: string, kind: "chat" | "client-kinds", isName: (name: string) => boolean }[]} */
+  const candidates = [];
+  const kindSet = new Set(kinds);
+
+  const scanRoot = async (root, kind, isName) => {
+    for (const entry of await listDirEntries(root)) {
+      if (entry.isDirectory() && isName(entry.name)) {
+        candidates.push({
+          folder: path.join(root, entry.name),
+          isName,
+          kind,
+          root,
+        });
+      }
+    }
+  };
+
+  if (kindSet.has(CHAT_KIND)) {
+    try {
+      await scanRoot(getChatFoldersRoot(home), CHAT_KIND, (name) =>
+        isChatFolderName(name, tag),
+      );
+    } catch (error) {
+      console.warn("Unable to scan chat folders for cleanup.", error);
+    }
+  }
+
+  if (kindSet.has("client-kinds")) {
+    try {
+      for (const kind of await listDirEntries(getKindFoldersRoot(home))) {
+        if (!kind.isDirectory() || !isClientFolderKind(kind.name)) continue;
+        await scanRoot(
+          getKindFolderRoot(kind.name, home),
+          "client-kinds",
+          (name) => isKindFolderName(name, { owner: tag }),
+        );
+      }
+    } catch (error) {
+      console.warn("Unable to scan client-kind folders for cleanup.", error);
+    }
+  }
+  return candidates;
+}
+
+async function canSweep({ folder, kind }, owned, now, graceMs) {
+  if (owned.has(normalizeProjectPathKey(folder))) return false;
+  if (kind === CHAT_KIND && convertingFolders.has(pathKey(folder)))
+    return false;
+  const stats = await lstat(folder).catch(() => null);
+  if (!stats?.isDirectory() || now - stats.mtimeMs < graceMs) return false;
+  const contents = await readdir(folder);
+  return kind === CHAT_KIND
+    ? contents.every((name) => CHAT_DISPOSABLE_ENTRIES.has(name))
+    : contents.length === 0;
+}
+
 /**
  * Removes this host's orphaned Managed folders across all kinds (or the
  * requested subset): `chat` (empty or only `node_modules`) and `client-kinds`
@@ -563,53 +622,7 @@ export async function sweepManagedFolders(
   }
   if (!tag) return removed;
 
-  /** @type {{ folder: string, root: string, kind: "chat" | "client-kinds", isName: (name: string) => boolean }[]} */
-  const candidates = [];
-  const kindSet = new Set(kinds);
-
-  if (kindSet.has(CHAT_KIND)) {
-    try {
-      const root = getChatFoldersRoot(home);
-      const isName = (name) => isChatFolderName(name, tag);
-      for (const entry of await listDirEntries(root)) {
-        if (entry.isDirectory() && isName(entry.name)) {
-          candidates.push({
-            folder: path.join(root, entry.name),
-            isName,
-            kind: CHAT_KIND,
-            root,
-          });
-        }
-      }
-    } catch (error) {
-      console.warn("Unable to scan chat folders for cleanup.", error);
-    }
-  }
-
-  if (kindSet.has("client-kinds")) {
-    try {
-      for (const kindEntry of await listDirEntries(getKindFoldersRoot(home))) {
-        if (!kindEntry.isDirectory() || !isClientFolderKind(kindEntry.name)) {
-          continue;
-        }
-        const root = getKindFolderRoot(kindEntry.name, home);
-        const isName = (name) => isKindFolderName(name, { owner: tag });
-        for (const entry of await listDirEntries(root)) {
-          if (entry.isDirectory() && isName(entry.name)) {
-            candidates.push({
-              folder: path.join(root, entry.name),
-              isName,
-              kind: "client-kinds",
-              root,
-            });
-          }
-        }
-      }
-    } catch (error) {
-      console.warn("Unable to scan client-kind folders for cleanup.", error);
-    }
-  }
-
+  const candidates = await collectSweepCandidates(home, kinds, tag);
   if (candidates.length === 0) return removed;
   let owned;
   try {
@@ -619,21 +632,10 @@ export async function sweepManagedFolders(
     return removed;
   }
 
-  for (const { folder, isName, kind, root } of candidates) {
+  for (const candidate of candidates) {
+    const { folder, root, isName } = candidate;
     try {
-      if (owned.has(normalizeProjectPathKey(folder))) continue;
-      if (kind === CHAT_KIND && convertingFolders.has(pathKey(folder)))
-        continue;
-      const stats = await lstat(folder).catch(() => null);
-      if (!stats?.isDirectory() || now - stats.mtimeMs < graceMs) continue;
-      if (kind === CHAT_KIND) {
-        const contents = await readdir(folder);
-        if (!contents.every((name) => CHAT_DISPOSABLE_ENTRIES.has(name))) {
-          continue;
-        }
-      } else if (kind === "client-kinds") {
-        if ((await readdir(folder)).length > 0) continue;
-      }
+      if (!(await canSweep(candidate, owned, now, graceMs))) continue;
       const verified = await verifyManagedFolder(folder, root, isName);
       if (!verified) continue;
       await rm(verified, { force: true, recursive: true });

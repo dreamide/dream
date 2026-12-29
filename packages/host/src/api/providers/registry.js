@@ -10,10 +10,9 @@
 //   fetchModels / fetchUsageLimits
 //   capabilities        shared with the renderer (provider-capabilities.js)
 //
-// Adding a provider is one record here plus one row in the capabilities.
-// The stream and runner functions are wrapped lazily because several of
-// them sit behind import cycles (the Codex stream reaches into git actions,
-// which reach back into this registry).
+//   validateDelegatedModel(model) optional check before queuing child work.
+// Provider-specific CLI discovery and update strategies live beside the
+// registry. A shared operation asks the record which policies it supports.
 import {
   getProviderCapabilities,
   PROVIDER_IDS,
@@ -50,6 +49,7 @@ import {
   fetchAntigravityUsageLimits,
   fetchGrokUsageLimits,
   fetchOpenAiUsageLimits,
+  fetchOpenCodeGoUsageLimits,
   fetchOpenCodeUsageStats,
 } from "./usage-limits.js";
 
@@ -63,7 +63,19 @@ const usageLimits = createTimedCache({
   isMiss: () => false,
   ttlMs: USAGE_LIMITS_TTL_MS,
 });
-const sharedUsageLimits = (id, read) => () => usageLimits.get(id, read);
+// The overview updates countdowns every minute, but only needs a fresh
+// plan every five minutes. Retry login hints and errors on the next poll.
+const planLimits = createTimedCache({
+  ttlMs: 5 * 60_000,
+  missTtlMs: USAGE_LIMITS_TTL_MS,
+  isMiss: (result) => result.status !== "ok" || !!result.error,
+});
+const sharedUsageLimits =
+  (id, read, readPlan) =>
+  ({ planOnly, force } = {}) => {
+    const full = () => usageLimits.get(id, read, { force });
+    return planOnly ? planLimits.get(id, readPlan ?? full, { force }) : full();
+  };
 
 const requireCli = (command, message) => async () =>
   (await isCliCommandAvailable(command)) ? null : notReady(message);
@@ -137,8 +149,10 @@ const providers = {
     generateText: (options) => runOpenCodePrompt(options),
     titleModel: requireTitleModel("OpenCode"),
     fetchModels: (options) => fetchOpenCodeModels(options),
-    fetchUsageLimits: sharedUsageLimits("opencode", () =>
-      fetchOpenCodeUsageStats(),
+    fetchUsageLimits: sharedUsageLimits(
+      "opencode",
+      () => fetchOpenCodeUsageStats(),
+      () => fetchOpenCodeGoUsageLimits(),
     ),
   }),
   grok: withCapabilities({
@@ -156,6 +170,23 @@ const providers = {
   antigravity: withCapabilities({
     id: "antigravity",
     checkReady: checkAntigravityReady,
+    // The CLI accepts a model id or display label. An empty inventory
+    // cannot establish that a requested model is unavailable.
+    async validateDelegatedModel(requested) {
+      const { models } = await this.fetchModels();
+      const model = requested.trim().toLowerCase();
+      if (
+        models.length &&
+        !models.some(
+          ({ id, label }) =>
+            id.toLowerCase() === model || label.toLowerCase() === model,
+        )
+      ) {
+        throw new Error(
+          `Invalid Antigravity model ${JSON.stringify(requested)}. Available model IDs: ${models.map(({ id }) => id).join(", ")}.`,
+        );
+      }
+    },
     stream: (options) => streamAntigravityResponse(options),
     generateText: (options) => runAntigravityPrompt(options),
     titleModel: (fallbackModel) => fallbackModel?.trim() || null,

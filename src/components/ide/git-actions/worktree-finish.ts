@@ -15,7 +15,6 @@
  * review is shown, so a commit or a failed merge is followed by a fresh one.
  */
 
-import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useBranchDeletePreview } from "@/hooks/use-branch-delete-preview";
 import { useProjectGitStatus } from "@/hooks/use-project-git-status";
@@ -409,7 +408,7 @@ export interface FinishingWorktree {
   branch: string | null;
   /** The base recorded when it was created, for comparing and merging. */
   baseRef?: string | null;
-  hostId?: string;
+
   mainWorktreePath: string;
   path: string;
   /** Its project, when it is open as one: merging is offered then. */
@@ -427,7 +426,6 @@ export const useWorktreeFinish = (
   const target = useRef(worktree);
   target.current = worktree;
   const [finish] = useState(() => {
-    const host = () => getProjectHostId({ hostId: target.current.hostId });
     const { projectId } = worktree;
     return new WorktreeFinish({
       ...(projectId
@@ -438,7 +436,7 @@ export const useWorktreeFinish = (
                   baseRef: target.current.baseRef ?? null,
                   projectPath: target.current.path,
                 },
-                { hostId: host(), signal },
+                { signal },
               ),
             merge: () =>
               useIdeStore
@@ -457,27 +455,24 @@ export const useWorktreeFinish = (
         useIdeStore.getState().forgetWorktree({
           ...options,
           branch: target.current.branch,
-          hostId: target.current.hostId,
+
           mainWorktreePath: target.current.mainWorktreePath,
           worktreePath: target.current.path,
         }),
       purge: () =>
-        useIdeStore.getState().purgeWorktreeProject(target.current.path, {
-          hostId: target.current.hostId,
-        }),
+        useIdeStore.getState().purgeWorktreeProject(target.current.path, {}),
     });
   });
   const snapshot = useSyncExternalStore(finish.subscribe, finish.getSnapshot);
-  const hostId = getProjectHostId({ hostId: worktree.hostId });
 
   const { loading: statusLoading, status } = useProjectGitStatus(
     worktree.path,
-    { active: open, hostId },
+    { active: open },
   );
   const branchPreview = useBranchDeletePreview({
     branchName: worktree.branch ?? "",
     enabled: open && snapshot.deleteBranch && worktree.branch !== null,
-    hostId,
+
     projectPath: worktree.mainWorktreePath,
     removingWorktreePath: worktree.path,
   });

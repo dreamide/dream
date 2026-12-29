@@ -100,7 +100,7 @@ test("branches a transcript prefix without mutating the source", () => {
   });
   assert.equal(branch?.remoteConversationId, null);
   assert.equal(state.projects[0].ui.activeChatId, branchId);
-  assert.deepEqual(state.projects[0].ui.openChatIds, [branchId]);
+  assert.deepEqual(state.projects[0].ui.openChatIds, [sourceChat.id, branchId]);
   assert.equal(state.activeProjectId, project.id);
 });
 
@@ -128,7 +128,7 @@ test("branch failures and streaming leave chat state unchanged", () => {
   // A turn on the host, which no session here follows, changes the
   // transcript just the same.
   store.setState({
-    hostRunningChatIds: { [sourceChat.id]: "local" },
+    hostRunningChatIds: { [sourceChat.id]: true as const },
     streamingChatIds: {},
   });
   assert.throws(
@@ -238,7 +238,7 @@ test("auto-archive leaves a chat whose turn runs, here or on the host", () => {
         closedProjects: [],
         draftChatIdByProject: {},
         hostAwaitingApprovalChatIds: {},
-        hostRunningChatIds: { [onHost.id]: "local" },
+        hostRunningChatIds: { [onHost.id]: true as const },
         sendingChatIds: {},
         settings: { ...DEFAULT_SETTINGS, archiveChatsAfterDays: 7 },
         streamingChatIds: { [streaming.id]: true },

@@ -117,7 +117,6 @@ export type PrWrite = PrAction & {
 
 const readKey = (scope: ProjectScope, input: ReadInput) =>
   projectResourceKey("pullRequestRead", scope.projectPath, {
-    hostId: scope.hostId,
     params: Object.fromEntries(
       Object.entries(input).filter(([, value]) => value !== undefined),
     ) as ResourceParams,
@@ -136,7 +135,7 @@ export async function writePullRequest<T = unknown>(
 ): Promise<T> {
   const result = await apiClient.codePullRequests(
     { ...input, projectPath: scope.projectPath },
-    { hostId: scope.hostId },
+    {},
   );
   // Keep a successful edit visible while the host's updated detail is read.
   if (input.action === "edit") {
@@ -180,7 +179,6 @@ export function usePrPage<T>(
   commit?: string,
 ) {
   const identity = JSON.stringify([
-    scope.hostId,
     scope.projectPath,
     repository,
     number,
@@ -274,15 +272,10 @@ export function usePrPage<T>(
  * (at most every 15 seconds; a branch switch or push is what changes it)
  * and at once after a pull request action here.
  */
-export function usePullRequestContext(
-  projectPath: string,
-  active: boolean,
-  /** The project's Host (`getProjectHostId`). */
-  hostId: string,
-) {
+export function usePullRequestContext(projectPath: string, active: boolean) {
   const key = useMemo(
-    () => projectResourceKey("pullRequestContext", projectPath, { hostId }),
-    [projectPath, hostId],
+    () => projectResourceKey("pullRequestContext", projectPath, {}),
+    [projectPath],
   );
   const resource = useProjectResource(key, { active });
   const refresh = useCallback(() => {

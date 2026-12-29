@@ -1,14 +1,17 @@
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, test } from "vitest";
+import { afterEach, beforeEach, test, vi } from "vitest";
 import {
   readCachedProviderModels,
   writeCachedProviderModels,
 } from "./provider-model-cache";
 import { DEFAULT_PROVIDER_MODELS } from "./provider-model-state";
 
+const bridge = vi.hoisted(() => ({ externalOrigin: "" }));
+vi.mock("@/lib/electron", () => ({ getDesktopApi: () => bridge }));
 const store = new Map<string, string>();
 
 beforeEach(() => {
+  bridge.externalOrigin = "";
   store.clear();
   (globalThis as { localStorage?: unknown }).localStorage = {
     getItem: (key: string) => store.get(key) ?? null,
@@ -58,11 +61,11 @@ test("restores cached models without transient state or freshness", () => {
 });
 
 test("ignores a corrupt cache", () => {
-  store.set("dream-provider-models-v1", "{not json");
+  store.set("dream-provider-models-local-v2", "{not json");
   assert.deepEqual(readCachedProviderModels(), DEFAULT_PROVIDER_MODELS);
 
   store.set(
-    "dream-provider-models-v1",
+    "dream-provider-models-local-v2",
     JSON.stringify({
       openai: { models: [{ id: 1 }, { id: "a", label: "A" }] },
     }),
@@ -70,4 +73,16 @@ test("ignores a corrupt cache", () => {
   assert.deepEqual(readCachedProviderModels().openai.models, [
     { id: "a", label: "A" },
   ]);
+});
+
+test("External never reads or overwrites Local provider results", () => {
+  writeCachedProviderModels({
+    ...DEFAULT_PROVIDER_MODELS,
+    openai: { ...DEFAULT_PROVIDER_MODELS.openai, installed: true },
+  });
+  bridge.externalOrigin = "https://host.example";
+  assert.equal(readCachedProviderModels().openai.installed, false);
+  writeCachedProviderModels(DEFAULT_PROVIDER_MODELS);
+  bridge.externalOrigin = "";
+  assert.equal(readCachedProviderModels().openai.installed, true);
 });

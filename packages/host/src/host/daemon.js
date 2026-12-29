@@ -1,8 +1,5 @@
 // The host's command line: `dream-host`, the standard way to run Dream's
-// host (index.js) outside a window. On an SSH host Dream runs `ensure`; the
-// desktop starts its own host with `ensure` too (desktop-host.js, with
-// Electron's binary as Node); anyone can run `serve` in a terminal or under
-// their own service manager.
+// host outside a window. The desktop starts its own Host with ensure.
 //
 //   serve    Run the host in the foreground.
 //   ensure   Reuse the host running for this home and protocol, or start
@@ -17,9 +14,8 @@
 //            Remote access and paired devices (remote-cli.js).
 //
 // Every option the host starts with is in host/options.js, as a flag and an
-// environment variable (a flag wins over a variable, which wins over a
-// saved setting, which wins over the default). `serve --pair` prints a
-// pairing code once the host listens, when remote access is on.
+// environment variable. Flags take precedence over variables and defaults.
+// With a direct listener, `serve --pair` also creates a pairing code.
 import { spawn } from "node:child_process";
 import { closeSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -56,17 +52,6 @@ import {
 import { runtimeContract } from "./runtime-contract.js";
 
 const CLI_ENTRY = fileURLToPath(new URL("./dream-host.js", import.meta.url));
-/* global __DREAM_HOST_VERSION__ */
-// The browser client: beside lib/ in a runtime (scripts/build-runtime.mjs),
-// the checkout's renderer build otherwise.
-export const DEFAULT_CLIENT_DIRECTORY = fileURLToPath(
-  new URL(
-    typeof __DREAM_HOST_VERSION__ === "string"
-      ? "../client/"
-      : "../../../../dist/",
-    import.meta.url,
-  ),
-);
 const START_TIMEOUT_MS = 20_000;
 const STOP_TIMEOUT_MS = 10_000;
 const POLL_MS = 100;
@@ -77,6 +62,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // The runtime has the Host version built in (scripts/build-runtime.mjs);
 // otherwise it is this package's.
+/* global __DREAM_HOST_VERSION__ */
 const readAppVersion = () => {
   if (typeof __DREAM_HOST_VERSION__ === "string") {
     return __DREAM_HOST_VERSION__;
@@ -296,8 +282,6 @@ async function serve({ runDirectory, values, log, resolved }) {
 
   const { options } = resolved;
   ensurePrivateDirectory(options.dataDir);
-  // The host's workers find the state database here (persisted-state.js).
-  process.env.DREAM_DB_PATH = options.database;
 
   const version = readAppVersion();
   const { createHost } = await import("./index.js");
@@ -310,8 +294,8 @@ async function serve({ runDirectory, values, log, resolved }) {
     diagnosticsEnabled: options.diagnostics,
     // `dream-host stop`: a clean shutdown over the local API.
     onShutdownRequest: (reason) => void shutdown(reason),
-    clientDirectory: options.clientDir,
     dataDirectory: options.dataDir,
+    stateDatabasePath: options.database,
     remoteOverride: remoteOverride(resolved),
     trackActivity: true,
     version,
@@ -319,17 +303,12 @@ async function serve({ runDirectory, values, log, resolved }) {
   const token = createApiSessionToken();
   const port = await host.listen({ apiToken: token, port: options.port });
 
-  // Remote access as saved (`dream-host remote on`), or as its options set it.
   const access = await host.startRemoteAccess();
   if (access.phase !== "off") {
     const transport =
-      access.mode === "relay"
-        ? access.listening
-          ? "relay"
-          : "not connected"
-        : access.listening && access.port
-          ? `127.0.0.1:${access.port}`
-          : "not listening";
+      access.listening && access.port
+        ? `127.0.0.1:${access.port}`
+        : "not listening";
     const where = [
       transport,
       access.lockedBy ? `set by ${access.lockedBy.join(", ")}` : null,
@@ -372,13 +351,11 @@ async function serve({ runDirectory, values, log, resolved }) {
         values,
         write: (value) => process.stdout.write(`${JSON.stringify(value)}\n`),
       }).catch((error) => log(`Could not create a pairing: ${error.message}`));
-    } else if (access.mode === "relay") {
-      log(
-        "Pairing codes apply only to reverse-proxy remote access (--remote-port); Dream Relay connects directly with end-to-end encryption.",
-      );
+    } else if (access.phase !== "off") {
+      log("Pairing skipped because the remote listener did not start.");
     } else {
       log(
-        "Remote access is off, so there is nothing to pair with. Start the host with `--remote-port`, or connect to a relay with `dream-host remote on --relay <url> --key <key>`.",
+        "Remote access is off. Start the Host with --remote-port and --remote-origin behind your HTTPS proxy.",
       );
     }
   }
@@ -424,10 +401,12 @@ async function serve({ runDirectory, values, log, resolved }) {
  */
 export const stopRunningDaemon = async (
   runDirectory,
-  { protocolVersion = null } = {},
+  { protocolVersion = null, expectedToken = null } = {},
 ) => {
   const running = await probeDaemon(runDirectory, { protocolVersion });
   if (!running) return { running: false, stopped: false };
+  if (expectedToken && expectedToken !== running.token)
+    throw new Error("The host changed. Try again.");
   const waitForExit = async (ms) => {
     const deadline = Date.now() + ms;
     while (Date.now() < deadline && isProcessAlive(running.pid)) {
@@ -465,7 +444,7 @@ async function stop({ runDirectory, write }) {
 }
 
 async function status({ runDirectory, write }) {
-  const running = await probeDaemon(runDirectory);
+  const running = await probeDaemon(runDirectory, { protocolVersion: null });
   if (!running) {
     write({ running: false });
     return EXIT_NOT_RUNNING;
@@ -493,7 +472,7 @@ Commands:
   stop        Stop the running host
   service     Linux user service: install [--dry-run], uninstall
   version     The runtime's version and update contract
-  remote      Remote access: status, on [--relay url] [--key key] [--name name], off, check
+  remote      Show direct access status or check the configured public origin
   pair        A pairing code [--scopes view,operate,manage] [--name name]
               (--app and the token flags: a code an app exchanges for a token)
   devices     Paired devices; revoke <id> ends one
@@ -535,7 +514,7 @@ export async function runDaemonCli(
   { env = process.env, stdout = process.stdout, stderr = process.stderr } = {},
 ) {
   if (argv[0] === "service") {
-    return runServiceCommand("dream-host", CLI_ENTRY, argv.slice(1), {
+    return runServiceCommand(CLI_ENTRY, argv.slice(1), {
       stdout,
       stderr,
     });
@@ -572,11 +551,22 @@ export async function runDaemonCli(
 
   const [requested, ...args] = parsed.positionals;
   const name = parsed.values.help ? "help" : requested;
+  if (
+    parsed.values.relay !== undefined ||
+    parsed.values.key !== undefined ||
+    (name === "remote" &&
+      ["on", "off", "enable", "disable", "logout"].includes(args[0]))
+  ) {
+    stderr.write(
+      "Dream Relay has been retired. Use --remote-port and --remote-origin behind your own HTTPS proxy.\n",
+    );
+    return 2;
+  }
   const command = COMMANDS[name];
   if (!command) {
     stderr.write(
       name === "login"
-        ? "`dream-host login` was removed: run `dream-host remote on --relay <url> --key <key>` (or set DREAM_RELAY_URL and DREAM_RELAY_KEY).\n"
+        ? "Dream Relay has been retired. Use --remote-port and --remote-origin behind your own HTTPS proxy.\n"
         : COMMAND_SUMMARY.split("\n\nOptions")[0].concat("\n"),
     );
     return 2;
@@ -585,9 +575,9 @@ export async function runDaemonCli(
   let resolved;
   try {
     resolved = resolveHostOptions({
-      context: { clientDirectory: DEFAULT_CLIENT_DIRECTORY },
       env,
       values: parsed.values,
+      starting: name === "serve" || name === "ensure",
     });
   } catch (error) {
     if (!(error instanceof HostOptionError)) throw error;
@@ -596,7 +586,26 @@ export async function runDaemonCli(
   }
 
   const home = resolved.options.home;
-  const runDirectory = getRunDirectory(home, HOST_PROTOCOL_VERSION);
+  let runDirectory = getRunDirectory(home, HOST_PROTOCOL_VERSION);
+  const needsCurrentHost = REMOTE_COMMANDS.includes(name);
+  if (
+    (needsCurrentHost || name === "status" || name === "stop") &&
+    !(await probeDaemon(runDirectory))
+  ) {
+    for (let protocol = HOST_PROTOCOL_VERSION - 1; protocol >= 1; protocol--) {
+      const legacy = getRunDirectory(home, protocol);
+      if (await probeDaemon(legacy, { protocolVersion: protocol })) {
+        if (needsCurrentHost) {
+          stderr.write(
+            `A Host running protocol ${protocol} needs an upgrade. Finish active work, run dream-host stop, then restart with this version and the same data directory.\n`,
+          );
+          return 1;
+        }
+        runDirectory = legacy;
+        break;
+      }
+    }
+  }
   if (name !== "version" && name !== "help") {
     ensurePrivateDirectory(runDirectory);
   }

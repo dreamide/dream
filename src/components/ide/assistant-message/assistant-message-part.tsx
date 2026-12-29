@@ -35,6 +35,8 @@ import {
   ChipContent,
   formatToolName,
   getStringFromPaths,
+  getToolChipState,
+  isApprovalResponseState,
   isRecord,
   isString,
   StreamingMessageResponse,
@@ -456,6 +458,87 @@ const AskUserQuestionApproval = ({
   );
 };
 
+const scheduleLabel = (input: unknown) => {
+  if (!isRecord(input)) return null;
+  if (typeof input.DurationSeconds === "number")
+    return `${input.DurationSeconds}s`;
+  return typeof input.CronExpression === "string"
+    ? input.CronExpression.trim() || null
+    : null;
+};
+
+const GenericApproval = ({
+  part,
+  toolName,
+  state,
+  onToolApproval,
+}: {
+  part: ToolLikePart;
+  toolName: string;
+  state: ToolPart["state"];
+  onToolApproval: ToolApprovalHandler;
+}) => {
+  const assistantT = useTranslations("assistant");
+  const approvalTitle =
+    getStringFromPaths(part.input, [
+      ["title"],
+      ["displayName"],
+      ["permission", "title"],
+      ["permission", "displayName"],
+    ]) ?? assistantT("allowTool", { tool: formatToolName(toolName) });
+  const approvalDescription = getStringFromPaths(part.input, [
+    ["description"],
+    ["decisionReason"],
+    ["blockedPath"],
+    ["permission", "description"],
+  ]);
+
+  return (
+    <ActionApproval
+      approval={part.approval}
+      className="mt-2"
+      onToolApproval={onToolApproval}
+      state={state}
+    >
+      <span className="space-y-1 text-sm">
+        <span className="block">{approvalTitle}</span>
+        {approvalDescription ? (
+          <span className="block text-muted-foreground text-xs">
+            {approvalDescription}
+          </span>
+        ) : null}
+      </span>
+    </ActionApproval>
+  );
+};
+
+function questionDetails(
+  part: ToolLikePart,
+  toolName: string,
+  questionLabel: string,
+  state: ToolPart["state"],
+  onToolApproval?: ToolApprovalHandler,
+) {
+  const questions = getAskUserQuestions(part.input, questionLabel);
+  const id =
+    typeof part.toolCallId === "string"
+      ? (part.approval?.id ??
+        (toolName === "ask_question"
+          ? null
+          : formatApprovalId("anthropic", part.toolCallId)))
+      : null;
+  const summary = getAskUserQuestionSummary(questions, part, id);
+  const prompt =
+    questions.length > 0 &&
+    id &&
+    onToolApproval &&
+    state !== "output-error" &&
+    !isApprovalResponseState(state)
+      ? { approvalId: id, questions, onToolApproval }
+      : null;
+  return { summary, prompt };
+}
+
 const GenericToolChip = ({
   onToolApproval,
   part,
@@ -471,15 +554,8 @@ const GenericToolChip = ({
   const isPlanModeTool = toolKind === "planMode";
   const isAskUserQuestion = toolKind === "question";
   const isScheduleTool = toolName.toLowerCase() === "schedule";
-  const scheduleSummary =
-    isScheduleTool && isRecord(part.input)
-      ? typeof part.input.DurationSeconds === "number"
-        ? `${part.input.DurationSeconds}s`
-        : typeof part.input.CronExpression === "string" &&
-            part.input.CronExpression.trim()
-          ? part.input.CronExpression.trim()
-          : null
-      : null;
+
+  const scheduleSummary = isScheduleTool ? scheduleLabel(part.input) : null;
   const ToolIcon = isAskUserQuestion
     ? CircleQuestionMarkIcon
     : isScheduleTool
@@ -488,10 +564,9 @@ const GenericToolChip = ({
         ? MapIcon
         : WrenchIcon;
   const tone = isAskUserQuestion || isScheduleTool ? "amber" : "slate";
-  const state = (part.state ?? "input-streaming") as ToolPart["state"];
-  const isRunning = state === "input-available" || state === "input-streaming";
+
+  const { state, isRunning, hasError } = getToolChipState(part);
   const isCompleted = state === "output-available" || state === "output-error";
-  const hasError = isString(part.errorText) && part.errorText.length > 0;
   const hasParameters =
     !isAskUserQuestion && !isPlanModeTool && isRecord(part.input);
   const parametersCode = hasParameters
@@ -503,49 +578,13 @@ const GenericToolChip = ({
       ? assistantT("waiting")
       : assistantT(`toolState.${state}`);
   const hasOutput = !isAskUserQuestion && (part.output != null || hasError);
-  const approvalTitle =
-    getStringFromPaths(part.input, [
-      ["title"],
-      ["displayName"],
-      ["permission", "title"],
-      ["permission", "displayName"],
-    ]) ?? assistantT("allowTool", { tool: formatToolName(toolName) });
-  const approvalDescription = getStringFromPaths(part.input, [
-    ["description"],
-    ["decisionReason"],
-    ["blockedPath"],
-    ["permission", "description"],
-  ]);
-  const askUserQuestions = isAskUserQuestion
-    ? getAskUserQuestions(part.input, uiT("question"))
-    : [];
-  const askUserQuestionApprovalId =
-    isAskUserQuestion && typeof part.toolCallId === "string"
-      ? (part.approval?.id ??
-        (toolName === "ask_question"
-          ? null
-          : formatApprovalId("anthropic", part.toolCallId)))
-      : null;
-  const askUserQuestionSummary = isAskUserQuestion
-    ? getAskUserQuestionSummary(
-        askUserQuestions,
-        part,
-        askUserQuestionApprovalId,
-      )
-    : [];
-  const hasAskUserQuestionSummary = askUserQuestionSummary.length > 0;
-  const shouldShowAskUserQuestionApproval =
-    isAskUserQuestion &&
-    askUserQuestions.length > 0 &&
-    !!askUserQuestionApprovalId &&
-    !!onToolApproval &&
-    state !== "output-available" &&
-    state !== "output-error" &&
-    state !== "approval-responded" &&
-    state !== "output-denied";
+
+  const question = isAskUserQuestion
+    ? questionDetails(part, toolName, uiT("question"), state, onToolApproval)
+    : null;
+  const hasAskUserQuestionSummary = Boolean(question?.summary.length);
   const canExpandAskUserQuestion =
-    isAskUserQuestion &&
-    !shouldShowAskUserQuestionApproval &&
+    !question?.prompt &&
     hasAskUserQuestionSummary &&
     (isCompleted || state === "approval-responded");
   const canExpand =
@@ -561,9 +600,7 @@ const GenericToolChip = ({
   return (
     <div
       className={
-        expanded ||
-        state === "approval-requested" ||
-        shouldShowAskUserQuestionApproval
+        expanded || state === "approval-requested" || question?.prompt
           ? "w-full"
           : undefined
       }
@@ -591,34 +628,21 @@ const GenericToolChip = ({
         </ChipButton>
       </div>
 
-      {shouldShowAskUserQuestionApproval ? (
-        <AskUserQuestionApproval
-          approvalId={askUserQuestionApprovalId}
-          onToolApproval={onToolApproval}
-          questions={askUserQuestions}
-        />
-      ) : part.approval?.id && part.approval && onToolApproval ? (
-        <ActionApproval
-          approval={part.approval}
-          className="mt-2"
+      {question?.prompt ? (
+        <AskUserQuestionApproval {...question.prompt} />
+      ) : part.approval?.id && onToolApproval ? (
+        <GenericApproval
+          part={part}
+          toolName={toolName}
           onToolApproval={onToolApproval}
           state={state}
-        >
-          <span className="space-y-1 text-sm">
-            <span className="block">{approvalTitle}</span>
-            {approvalDescription ? (
-              <span className="block text-muted-foreground text-xs">
-                {approvalDescription}
-              </span>
-            ) : null}
-          </span>
-        </ActionApproval>
+        />
       ) : null}
 
       {expanded && canExpand ? (
         <ChipContent hasError={hasError} tone={tone}>
-          {hasAskUserQuestionSummary ? (
-            <AskUserQuestionSummary items={askUserQuestionSummary} />
+          {question?.summary.length ? (
+            <AskUserQuestionSummary items={question.summary} />
           ) : (
             <ToolCodePanel
               input={

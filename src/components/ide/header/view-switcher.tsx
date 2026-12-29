@@ -1,12 +1,12 @@
 import { Code2, type LucideIcon, MessageSquare } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { type CSSProperties, useMemo } from "react";
+import { useMemo } from "react";
+import { SegmentIndicator } from "@/components/ui/segmented-toggle";
 import { StatusDot, type StatusDotColor } from "@/components/ui/status-dot";
 import { cn } from "@/lib/utils";
 import { useIdeStore } from "../ide-store";
 import {
   isOrdinaryProject,
-  isProjectOnHost,
   isStandaloneChatProject,
   type ShellView,
   shellViewOf,
@@ -48,7 +48,6 @@ export const ViewSwitcher = () => {
   const projects = useIdeStore((s) => s.projects);
   const closedProjects = useIdeStore((s) => s.closedProjects);
   const activeProjectId = useIdeStore((s) => s.activeProjectId);
-  const activeHostId = useIdeStore((s) => s.activeHostId);
   const showCodeView = useIdeStore((s) => s.showCodeView);
   const openChatsView = useOpenChatsView();
   const activity = useProjectActivity();
@@ -58,13 +57,8 @@ export const ViewSwitcher = () => {
   );
 
   const options = useMemo<ViewOption[]>(() => {
-    const hostProjects = projects.filter((p) =>
-      isProjectOnHost(p, activeHostId),
-    );
-    const everyProject = [
-      ...hostProjects,
-      ...closedProjects.filter((p) => isProjectOnHost(p, activeHostId)),
-    ];
+    const hostProjects = projects;
+    const everyProject = [...hostProjects, ...closedProjects];
     const idsOf = (list: typeof projects) => list.map((project) => project.id);
     return [
       {
@@ -90,18 +84,13 @@ export const ViewSwitcher = () => {
         label: t("workspaceCode"),
       },
     ];
-  }, [
-    activeHostId,
-    activeProjectId,
-    activity,
-    closedProjects,
-    commonT,
-    projects,
-    t,
-  ]);
+  }, [activeProjectId, activity, closedProjects, commonT, projects, t]);
 
   const show = (view: ShellView) => {
-    if (view === currentView) return;
+    if (view === currentView) {
+      useIdeStore.getState().cancelChatVisit();
+      return;
+    }
     if (view === "chats") {
       void openChatsView();
       return;
@@ -122,18 +111,7 @@ export const ViewSwitcher = () => {
       aria-label={t("workspaces")}
       className="relative inline-grid shrink-0 auto-cols-fr grid-flow-col rounded-md bg-surface-200/70 p-0.5 [-webkit-app-region:no-drag] dark:bg-surface-800/60"
     >
-      {/* Segments are equal width, so the thumb is one segment wide and
-          moves by whole multiples of itself, as in SegmentedToggle. */}
-      <span
-        aria-hidden
-        className="pointer-events-none absolute inset-y-0.5 left-0.5 w-[calc((100%_-_0.25rem)_/_var(--segments))] translate-x-[calc(var(--selected)_*_100%)] rounded-sm bg-background shadow-sm transition-transform duration-200 ease-out motion-reduce:transition-none dark:bg-surface-700"
-        style={
-          {
-            "--segments": options.length,
-            "--selected": selectedIndex,
-          } as CSSProperties
-        }
-      />
+      <SegmentIndicator count={options.length} selectedIndex={selectedIndex} />
       {options.map((option, index) => {
         const selected = index === selectedIndex;
         const Icon = option.icon;

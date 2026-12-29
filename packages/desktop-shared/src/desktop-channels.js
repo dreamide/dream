@@ -13,9 +13,7 @@
 //   subscribe  the main process tells the renderer (webContents.send); the
 //              method takes a listener and answers an unsubscribe.
 //
-// `params` names the method's arguments, which travel as one object
-// (`forwardHostPort(hostId, port)` sends `{ hostId, port }`). Without
-// `params`, the method's one argument is sent as it is.
+// When present, params names arguments to send in one object. Otherwise send the single argument unchanged.
 
 /**
  * @typedef {{ kind: "invoke" | "send", channel: string, params?: readonly string[] }
@@ -24,6 +22,12 @@
 
 export const DESKTOP_METHODS =
   /** @satisfies {Record<string, DesktopMethodSpec>} */ ({
+    openHostManager: {
+      channel: "host:open-manager",
+      kind: "invoke",
+      params: [],
+    },
+    restartWithHost: { channel: "host:restart-with", kind: "invoke" },
     openExternal: {
       channel: "shell:open-external",
       kind: "invoke",
@@ -110,82 +114,6 @@ export const DESKTOP_METHODS =
 
     // Terminals are served by the host (src/lib/terminal-client.ts), not IPC.
 
-    // SSH hosts: connecting, their state, and ssh's prompts.
-    connectHost: { channel: "hosts:connect", kind: "invoke" },
-    pairHostWithCode: { channel: "hosts:pair-with-code", kind: "invoke" },
-    cancelHostPairing: {
-      channel: "hosts:cancel-pairing",
-      kind: "invoke",
-      params: ["attemptId"],
-    },
-    forgetHostCredential: {
-      channel: "hosts:forget-credential",
-      kind: "invoke",
-      params: ["credentialId"],
-    },
-    disconnectHost: {
-      channel: "hosts:disconnect",
-      kind: "invoke",
-      params: ["hostId"],
-    },
-    getHostState: {
-      channel: "hosts:state",
-      kind: "invoke",
-      params: ["hostId"],
-    },
-    forwardHostPort: {
-      channel: "hosts:forward-port",
-      kind: "invoke",
-      params: ["hostId", "port"],
-    },
-    listSshConfigHosts: {
-      channel: "hosts:ssh-config-hosts",
-      kind: "invoke",
-      params: [],
-    },
-    relayGetConfig: {
-      channel: "relay:get-config",
-      kind: "invoke",
-      params: [],
-    },
-    relayConnect: { channel: "relay:connect", kind: "invoke" },
-    relayDisconnect: {
-      channel: "relay:disconnect",
-      kind: "invoke",
-      params: [],
-    },
-    relayListMachines: {
-      channel: "relay:list-machines",
-      kind: "invoke",
-      params: [],
-    },
-    relayEnableThisMachine: {
-      channel: "relay:enable-this-machine",
-      kind: "invoke",
-    },
-    relayDisableThisMachine: {
-      channel: "relay:disable-this-machine",
-      kind: "invoke",
-      params: [],
-    },
-    relayRenameMachine: {
-      channel: "relay:rename-machine",
-      kind: "invoke",
-      params: ["machineId", "name"],
-    },
-    relayDeleteMachine: {
-      channel: "relay:delete-machine",
-      kind: "invoke",
-      params: ["machineId"],
-    },
-    onHostStatus: { channel: "hosts:status", kind: "subscribe" },
-    onHostPrompt: { channel: "hosts:prompt", kind: "subscribe" },
-    answerHostPrompt: {
-      channel: "hosts:prompt-answer",
-      kind: "send",
-      params: ["promptId", "answer"],
-    },
-
     updateBrowser: { channel: "browser:update", kind: "send" },
     captureBrowserPage: { channel: "browser:capture-page", kind: "invoke" },
     onBrowserError: { channel: "browser:error", kind: "subscribe" },
@@ -228,6 +156,7 @@ export const DESKTOP_METHODS =
  * The values the preload reads synchronously, before the page runs.
  */
 export const DESKTOP_SYNC_CHANNELS = {
+  externalOrigin: "host:external-origin",
   hostMode: "host:get-mode",
   apiSessionToken: "api:get-session-token",
   initialThemePreferences: "theme:get-initial-preferences",

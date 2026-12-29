@@ -3,15 +3,19 @@
 // that fails.
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test, vi } from "vitest";
+import { apiClient } from "@/lib/api-client";
 import { connectionSupervisor } from "@/lib/connections/runtime";
-import { LOCAL_HOST_ID } from "@/lib/host-routing";
 import {
   ALL_PROVIDERS,
   createChatConfig,
   createProjectConfig,
   DEFAULT_SETTINGS,
 } from "@/lib/ide-defaults";
-import type { ChatConfig, ProjectConfig } from "@/types/ide";
+import type {
+  ChatConfig,
+  ProjectConfig,
+  ProviderSkillsResponse,
+} from "@/types/ide";
 import { chatTurnOutcomes } from "../chat-turn-outcome";
 import { clearGeneratedGitText } from "../git-generated-text";
 import { chatQueues, useIdeStore } from "../ide-store";
@@ -26,6 +30,32 @@ import {
   type ChatSendResult,
   sendChatMessage,
 } from "./chat-submission";
+
+import {
+  buildProjectReferenceIndex,
+  MENTION_ICON_SLOT,
+} from "./composer-draft";
+import { invalidateProviderCatalogs } from "./provider-catalog";
+import { subscribeToProviderSkills } from "./provider-skills";
+
+const skillCatalog = (name: string): ProviderSkillsResponse => ({
+  provider: "anthropic",
+  errors: [],
+  skills: [
+    {
+      description: "",
+      directory: "",
+      enabled: true,
+      kind: "skill",
+      name,
+      displayName: name.toUpperCase(),
+      path: "",
+      provider: "anthropic",
+      scope: "user",
+      source: "claude",
+    },
+  ],
+});
 
 const initialState = useIdeStore.getState();
 
@@ -54,7 +84,7 @@ const setUp = () => {
     provider: "anthropic",
   };
   chatIds.push(chat.id);
-  connectionSupervisor.set(LOCAL_HOST_ID, "ready");
+  connectionSupervisor.set("ready");
 
   useIdeStore.setState({
     activeProjectId: project.id,
@@ -135,6 +165,7 @@ beforeEach(() => {
 
 afterEach(() => {
   stopRuntime();
+  invalidateProviderCatalogs();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   for (const chatId of chatIds) {
@@ -143,7 +174,6 @@ afterEach(() => {
   }
   chatIds = [];
   useIdeStore.setState(initialState, true);
-  connectionSupervisor.forget(LOCAL_HOST_ID);
   clearGeneratedGitText();
 });
 
@@ -158,11 +188,7 @@ test("a message from outside the composer is sent and saved with no chat panel m
   );
 
   assert.deepEqual(result, { status: "sent" });
-  assert.ok(
-    queueReads.mock.calls.some(
-      ([id, hostId]) => id === chat.id && hostId === LOCAL_HOST_ID,
-    ),
-  );
+  assert.ok(queueReads.mock.calls.some(([id]) => id === chat.id));
   const [request] = submits();
   assert.equal(request?.body.chatId, chat.id);
   assert.equal(request?.body.projectPath, project.path);
@@ -195,23 +221,195 @@ test("a message from outside the composer is sent and saved with no chat panel m
 
 test("the composer's message is its chat's draft, emptied once sent", async () => {
   const { chat } = setUp();
+  vi.spyOn(apiClient, "skills").mockResolvedValue(skillCatalog("review"));
   chatDrafts.set(chat.id, { references: [], text: "Use $review here" });
 
   const result = await sendChatMessage(
     chat.id,
-    { files: [], references: [], skills: ["review"], text: "Use $review here" },
+    { files: [], references: [], text: "Use $review here" },
     { origin: "composer" },
   );
 
   assert.deepEqual(result, { status: "sent" });
   assert.equal(chatDrafts.get(chat.id).text, "");
-  // The skills the composer recognised are shown on the sent message.
+  // The skills Chat submission recognised are shown on the sent message.
   const [request] = submits();
   assert.deepEqual(
     (request?.body.message as { metadata: { skillMentions: string[] } })
       .metadata.skillMentions,
     ["review"],
   );
+});
+
+const fileDraft = () => {
+  const file = buildProjectReferenceIndex(["src/app.ts"]).find(
+    (entry) => entry.kind === "file",
+  );
+  assert.ok(file);
+  return { references: [file], text: `See ${MENTION_ICON_SLOT}app.ts` };
+};
+
+test("a remounted composer sends a retained pick and file once, using the replacement catalog", async () => {
+  const { chat, project } = setUp();
+  const file = fileDraft();
+  const draft = { ...file, text: `${file.text} with ${MENTION_ICON_SLOT}PDF` };
+  chatDrafts.set(chat.id, draft);
+  const stale = Promise.withResolvers<ProviderSkillsResponse>();
+  const fresh = Promise.withResolvers<ProviderSkillsResponse>();
+  const reads = vi
+    .spyOn(apiClient, "skills")
+    .mockReturnValueOnce(stale.promise)
+    .mockReturnValueOnce(fresh.promise);
+  const scope = { projectPath: project.path };
+  const stop = subscribeToProviderSkills("anthropic", scope, () => {}, true);
+  try {
+    const captured = chatDrafts.get(chat.id);
+    const sending = sendChatMessage(chat.id, captured, {
+      origin: "composer",
+      draft: captured,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(reads.mock.calls.length, 1);
+    assert.deepEqual(submits(), []);
+    const edited = { text: "Next", references: [] };
+    chatDrafts.set(chat.id, edited);
+    invalidateProviderCatalogs("anthropic");
+    stale.resolve(skillCatalog("old"));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.deepEqual(submits(), []);
+    fresh.resolve(skillCatalog("pdf"));
+    assert.deepEqual(await sending, { status: "sent" });
+    assert.deepEqual(sentTexts(), ["See @src/app.ts with $pdf"]);
+    const { metadata } = submits()[0].body.message as {
+      metadata: Record<string, unknown>;
+    };
+    assert.deepEqual(metadata.skillMentions, ["pdf"]);
+    assert.deepEqual(metadata.projectReferences, file.references);
+    assert.equal(chatDrafts.get(chat.id), edited);
+    assert.equal(reads.mock.calls.length, 2);
+  } finally {
+    stop();
+  }
+});
+
+test.each([
+  "archive",
+  "change scope",
+])("a pending discovery cannot submit after %s", async (change) => {
+  const { chat, project } = setUp();
+  const draft = { references: [], text: `Use ${MENTION_ICON_SLOT}PDF` };
+  chatDrafts.set(chat.id, draft);
+  const catalog = Promise.withResolvers<ProviderSkillsResponse>();
+  const reads = vi.spyOn(apiClient, "skills").mockReturnValue(catalog.promise);
+  const sending = sendChatMessage(chat.id, draft, {
+    origin: "composer",
+    draft,
+  });
+  await waitFor(() => reads.mock.calls.length > 0);
+  if (change === "archive") {
+    useIdeStore.getState().updateChat(chat.id, (current) => ({
+      ...current,
+      deletedAt: new Date().toISOString(),
+    }));
+  } else {
+    useIdeStore.setState({ projects: [{ ...project, path: "/other" }] });
+  }
+  catalog.resolve(skillCatalog("pdf"));
+  assert.equal((await sending).status, "failed");
+  assert.deepEqual(submits(), []);
+  assert.equal(chatDrafts.get(chat.id), draft);
+});
+
+test("a failed lookup keeps the picked draft and a retry can immediately resolve it", async () => {
+  const { chat } = setUp();
+  const draft = { references: [], text: `Use ${MENTION_ICON_SLOT}PDF` };
+  chatDrafts.set(chat.id, draft);
+  vi.spyOn(apiClient, "skills")
+    .mockRejectedValueOnce(new Error("Discovery failed"))
+    .mockResolvedValueOnce(skillCatalog("pdf"));
+  const send = () =>
+    sendChatMessage(chat.id, draft, { origin: "composer", draft });
+  assert.deepEqual(await send(), {
+    status: "failed",
+    error: "Discovery failed",
+  });
+  assert.deepEqual(submits(), []);
+  assert.equal(chatDrafts.get(chat.id), draft);
+  assert.deepEqual(await send(), { status: "sent" });
+  assert.deepEqual(sentTexts(), ["Use $pdf"]);
+});
+
+test("Host refusal restores the original picked draft with its file", async () => {
+  const { chat } = setUp();
+  const host = holdSubmit();
+  const file = fileDraft();
+  const draft = { ...file, text: `${file.text} with ${MENTION_ICON_SLOT}PDF` };
+  chatDrafts.set(chat.id, draft);
+  vi.spyOn(apiClient, "skills").mockResolvedValue(skillCatalog("pdf"));
+  const send = sendChatMessage(chat.id, draft, { origin: "composer", draft });
+  await waitFor(host.asked);
+  assert.deepEqual(shownTexts(chat.id), ["See @src/app.ts with $pdf"]);
+  host.answer(false);
+  assert.equal((await send).status, "failed");
+  assert.deepEqual(chatDrafts.get(chat.id), draft);
+});
+
+test("plain text, currency, Agent commands and picked files skip skill discovery", async () => {
+  const { chat } = setUp();
+  const reads = vi.spyOn(apiClient, "skills");
+  for (const draft of [
+    { text: "Only $50", references: [] },
+    { text: "/compact", references: [] },
+    fileDraft(),
+  ]) {
+    assert.equal(
+      (await sendChatMessage(chat.id, draft, { origin: "composer" })).status,
+      "sent",
+    );
+  }
+  assert.deepEqual(sentTexts(), ["Only $50", "/compact", "See @src/app.ts"]);
+  assert.equal(reads.mock.calls.length, 0);
+});
+
+test("a catalog outage does not prevent sending indented code", async () => {
+  const { chat } = setUp();
+  vi.spyOn(apiClient, "skills").mockRejectedValue(
+    new Error("Discovery failed"),
+  );
+  const draft = { text: "if ready:\n        print(42)", references: [] };
+  assert.deepEqual(
+    await sendChatMessage(chat.id, draft, { origin: "composer" }),
+    { status: "sent" },
+  );
+  assert.deepEqual(sentTexts(), [draft.text]);
+});
+
+test("a removed skill stays literal and serialized prompts keep indentation", async () => {
+  const { chat } = setUp();
+  const missing = `Use ${MENTION_ICON_SLOT}Removed`;
+  const saved = `Use $pdf\n${MENTION_ICON_SLOT}Other`;
+  const catalog = skillCatalog("pdf");
+  catalog.skills.push({
+    ...catalog.skills[0],
+    name: "another",
+    displayName: "Other",
+  });
+  vi.spyOn(apiClient, "skills").mockResolvedValue(catalog);
+  await sendChatMessage(
+    chat.id,
+    { text: missing, references: [] },
+    { origin: "composer" },
+  );
+  await sendChatMessage(
+    chat.id,
+    { text: saved, references: [] },
+    { origin: "saved-prompt" },
+  );
+  assert.deepEqual(sentTexts(), [missing, saved]);
+  const { metadata } = submits()[1].body.message as {
+    metadata: Record<string, unknown>;
+  };
+  assert.deepEqual(metadata.skillMentions, ["pdf"]);
 });
 
 test.each([
@@ -419,23 +617,15 @@ test("each refusal is a value, says why on the banner, and sends nothing", async
     ],
     [
       "host-away",
-      (_chat, project) =>
-        useIdeStore.setState({
-          projects: [{ ...project, hostId: "ssh-box" }],
-        }),
-      "ssh-box is not connected. Send again once it is back.",
-    ],
-    [
-      "host-away",
       () =>
         useIdeStore.setState({ homeCatalog: { loaded: false, error: null } }),
-      "This host is not connected. Send again once it is back.",
+      "This computer is not connected. Send again once it is back.",
     ],
     [
       // The home host answers by the same rule (store/host-reach.ts).
       "host-away",
-      () => connectionSupervisor.set(LOCAL_HOST_ID, "reconnecting"),
-      "This host is not connected. Send again once it is back.",
+      () => connectionSupervisor.set("reconnecting"),
+      "This computer is not connected. Send again once it is back.",
     ],
     [
       "provider-unavailable",
@@ -443,6 +633,7 @@ test("each refusal is a value, says why on the banner, and sends nothing", async
         useIdeStore.setState((state) => ({
           providerModels: {
             ...state.providerModels,
+            fetchedAt: new Date().toISOString(),
             anthropic: { ...state.providerModels.anthropic, installed: false },
           },
         })),

@@ -9,6 +9,7 @@
  * decide when to fetch.
  */
 
+import { normalizePathForCompare } from "@dream/protocol/change-path.js";
 import {
   narrowGitStatus,
   SUMMARY_GIT_STATUS_DETAIL,
@@ -27,7 +28,6 @@ import {
   useSyncExternalStore,
 } from "react";
 import { type ApiRequestOf, apiClient } from "@/lib/api-client";
-import { resolveRequestHost } from "@/lib/host-routing";
 import {
   createProjectResourceCache,
   type ProjectScope,
@@ -54,7 +54,7 @@ import type { PullRequestContext } from "./pull-requests/api";
 
 export type ProjectGitStatusDetail = "full" | "summary";
 
-const hostOptions = (key: ResourceKey) => ({ hostId: key.hostId });
+const hostOptions = (_key: ResourceKey) => ({});
 
 const specs = {
   gitStatus: {
@@ -196,8 +196,8 @@ let cachedClosedProjects: readonly ProjectConfig[] | null = null;
 let projectIdByScopeKey = new Map<string, string>();
 let projectById = new Map<string, ProjectConfig>();
 
-const scopeLookupKey = (hostId: string, projectPath: string) =>
-  `${hostId}\0${normalizeProjectPathKey(projectPath)}`;
+const scopeLookupKey = (projectPath: string) =>
+  `${normalizeProjectPathKey(projectPath)}`;
 
 const syncProjectIndexes = () => {
   const { projects, closedProjects } = useIdeStore.getState();
@@ -213,14 +213,11 @@ const syncProjectIndexes = () => {
   const nextIdMap = new Map<string, ProjectConfig>();
   for (const project of projects) {
     nextIdMap.set(project.id, project);
-    nextScopeMap.set(
-      scopeLookupKey(projectScope(project).hostId, project.path),
-      project.id,
-    );
+    nextScopeMap.set(scopeLookupKey(project.path), project.id);
   }
   for (const project of closedProjects) {
     nextIdMap.set(project.id, project);
-    const key = scopeLookupKey(projectScope(project).hostId, project.path);
+    const key = scopeLookupKey(project.path);
     if (!nextScopeMap.has(key)) nextScopeMap.set(key, project.id);
   }
   projectIdByScopeKey = nextScopeMap;
@@ -230,10 +227,7 @@ const syncProjectIndexes = () => {
 /** The store's project at `scope`, open or closed. */
 const findProjectId = (scope: ProjectScope) => {
   syncProjectIndexes();
-  return (
-    projectIdByScopeKey.get(scopeLookupKey(scope.hostId, scope.projectPath)) ??
-    null
-  );
+  return projectIdByScopeKey.get(scopeLookupKey(scope.projectPath)) ?? null;
 };
 
 const getVersion = (scope: ProjectScope, group: ResourceGroup) => {
@@ -256,20 +250,28 @@ const watchRefreshKeys = () => {
   if (watching) return;
   watching = true;
   useIdeStore.subscribe((state, previous) => {
-    if (state.hosts !== previous.hosts) {
-      for (const hostId of Object.keys(previous.hosts)) {
-        if (!Object.hasOwn(state.hosts, hostId)) {
-          projectResources.dropHost(hostId);
+    if (
+      state.projects !== previous.projects ||
+      state.closedProjects !== previous.closedProjects
+    ) {
+      syncProjectIndexes();
+      const open = new Set(state.projects.map((project) => project.id));
+      const changed = (project: ProjectConfig) => {
+        const next = projectById.get(project.id);
+        // A previously visited directory may still have cached answers at
+        // this same project's refresh version, even on hidden panels.
+        if (next && next.path !== project.path) {
+          projectResources.expireScope(projectScope(next));
+          return true;
         }
-      }
-    }
-    if (state.projects !== previous.projects) {
-      const openIds = new Set(state.projects.map((project) => project.id));
+        return false;
+      };
       for (const project of previous.projects) {
-        if (!openIds.has(project.id)) {
+        if (changed(project) || !open.has(project.id))
           projectResources.dropScope(projectScope(project));
-        }
       }
+      if (state.closedProjects !== previous.closedProjects)
+        previous.closedProjects.forEach(changed);
     }
     for (const group of ["git", "files"] as const) {
       const keys = state[REFRESH_KEYS[group]];
@@ -294,9 +296,8 @@ const watchRefreshKeys = () => {
 export const projectResourceKey = <Kind extends ProjectResourceKind>(
   kind: Kind,
   projectPath: string,
-  { hostId, params }: { hostId?: string; params?: ResourceParams } = {},
+  { params }: { params?: ResourceParams } = {},
 ): ResourceKey<Kind> => ({
-  hostId: hostId ?? resolveRequestHost({ projectPath }),
   kind,
   params,
   projectPath,
@@ -309,10 +310,8 @@ export const projectResourceKey = <Kind extends ProjectResourceKind>(
 export const gitDiffResourceKey = (
   projectPath: string,
   change: Pick<ProjectGitStatusEntry, "path" | "previousPath" | "status">,
-  options: { hostId?: string } = {},
 ) =>
   projectResourceKey("gitDiff", projectPath, {
-    ...options,
     params: {
       filePath: change.path,
       status: change.status,
@@ -328,6 +327,32 @@ export const readProjectResource = <Kind extends ProjectResourceKind>(
   watchRefreshKeys();
   return projectResources.read<ResourceData[Kind]>(key, options);
 };
+
+/** Resolve a tool's write against one Project, even if focus changes during
+ * the status read. Share its diff (including rename metadata) with Changes. */
+export async function readProjectFileDiff(
+  { projectPath }: ProjectScope,
+  filePath: string,
+  fallbackStatus: ProjectGitChangeStatus,
+  signal: AbortSignal,
+) {
+  const status = await readProjectResource(
+    projectResourceKey("gitStatus", projectPath, {
+      params: { detail: "full" },
+    }),
+  );
+  signal.throwIfAborted();
+  const target = normalizePathForCompare(filePath);
+  const change = status.changes.find(
+    (entry) => normalizePathForCompare(entry.path) === target,
+  );
+  return readProjectResource(
+    gitDiffResourceKey(
+      projectPath,
+      change ?? { path: filePath, previousPath: null, status: fallbackStatus },
+    ),
+  );
+}
 
 const IDLE_SNAPSHOT: ResourceSnapshot<never> = {
   data: undefined,

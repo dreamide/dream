@@ -32,7 +32,7 @@ export const RemoveWorktreeDialog = ({
   const { branch } = worktree;
   const { finish, snapshot } = useWorktreeFinish({
     branch,
-    hostId: project.hostId,
+
     mainWorktreePath: project.path,
     path: worktree.path,
   });

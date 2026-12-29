@@ -20,7 +20,7 @@ const commands = createProviderCatalog<ProviderCommandsResponse>(
     try {
       const payload = await apiClient.commands(
         { force, projectPath: scope.projectPath, provider },
-        { hostId: scope.hostId },
+        {},
       );
       return {
         commands: Array.isArray(payload.commands) ? payload.commands : [],

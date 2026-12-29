@@ -20,13 +20,13 @@ test("after a failed load, nothing is saved", async () => {
 
   // It tried more than once, then gave up showing defaults.
   expect(desktop.loadState.mock.calls.length).toBeGreaterThan(1);
-  expect(state.settings.sshHosts).toEqual(DEFAULT_SETTINGS.sshHosts);
+  expect(state.settings.locale).toEqual(DEFAULT_SETTINGS.locale);
   // Nothing says the workspace was read, and no host's catalog came with
   // it, so no host gets a baseline to send changes to (the store's save
   // sends hosts nothing while the workspace is unread).
   expect(workspaceLoaded).toBe(false);
   expect(homeCatalog).toBeNull();
 
-  savePersistedWorkspace(state, { hostIds: new Set(["local"]), rows: true });
+  savePersistedWorkspace(state, { hasBaseline: true, rows: true });
   expect(desktop.saveWorkspaceChanges).not.toHaveBeenCalled();
 });

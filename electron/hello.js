@@ -4,7 +4,7 @@ const require = createRequire(import.meta.url);
 const updaterRequire = createRequire(require.resolve("electron-updater"));
 const updaterSemver = updaterRequire("semver");
 
-const HELLO_URL = "https://dreamide.app/hello";
+const HELLO_URL = "https://dream.umami.is/hello";
 
 /**
  * Whether the launch ping is turned off by the cross-tool `DO_NOT_TRACK`

@@ -27,7 +27,13 @@ import { readDeviceSessions } from "./auth/session-store.js";
 import { readDelegatedTasks } from "./delegation-store.js";
 import { readHostSettings } from "./host-settings-store.js";
 import { readProviderSession } from "./provider-session-store.js";
-import { nextDispatchableRunId, readRun, readRunQueue } from "./run-store.js";
+import {
+  nextDispatchableRunId,
+  readRun,
+  readRunQueue,
+  readRunReply,
+  recordRunMessage,
+} from "./run-store.js";
 import {
   readTranscriptPage,
   readTranscriptPageJson,
@@ -556,14 +562,14 @@ const messageTexts = (message) =>
  * @param {string} chatId
  * @param {unknown[]} messages
  * @param {string} now
- * @param {{ fromIndex?: number }} [options]
+ * @param {{ fromIndex?: number, runId?: string }} [options]
  */
 export function saveChatMessages(
   database,
   chatId,
   messages,
   now,
-  { fromIndex = 0 } = {},
+  { fromIndex = 0, runId } = {},
 ) {
   if (
     typeof chatId !== "string" ||
@@ -629,6 +635,13 @@ export function saveChatMessages(
     // The row id names the chat and the position, and the payload carries
     // the role, so an equal payload under the same id is the same row.
     const persistedMessageId = `${chatId}:${index}:${messageId}`;
+    if (runId && offset === messages.length - 1)
+      recordRunMessage(database, {
+        runId,
+        chatId,
+        role: message.role,
+        rowId: persistedMessageId,
+      });
     const payload = toJson(message);
     const storedBytes = stored.get(persistedMessageId);
     stored.delete(persistedMessageId);
@@ -953,6 +966,7 @@ export const catalogReads = {
     return row ? catalogProject(row) : null;
   },
   "host-settings": (database) => readHostSettings(database),
+  "run-reply": (database, { runId }) => readRunReply(database, runId),
   run: (database, { runId }) => readRun(database, runId),
   // The messages a user sent in a chat, but for `except`.
   "chat-prompt-count": (database, { chatId, except = null }) =>

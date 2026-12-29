@@ -212,13 +212,7 @@ const ToolChip = memo(
       return <AgentChip defaultExpanded={expandToolCalls} part={chipPart} />;
     }
     if (chipToolKind === "read") {
-      return (
-        <ReadFileChip
-          defaultExpanded={expandToolCalls}
-          part={chipPart}
-          projectPath={projectPath}
-        />
-      );
+      return <ReadFileChip defaultExpanded={expandToolCalls} part={chipPart} />;
     }
     if (chipToolKind === "list") {
       return (
@@ -237,7 +231,6 @@ const ToolChip = memo(
           onToolApproval={addToolApprovalResponse}
           part={chipPart}
           partIndex={index}
-          projectPath={projectPath}
         />
       );
     }

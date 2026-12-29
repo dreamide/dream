@@ -4,9 +4,9 @@ import { hasDesktopApi } from "@/lib/electron";
 import { useUiStore } from "@/lib/ui-store";
 import { cn } from "@/lib/utils";
 import type { ProjectConfig } from "@/types/ide";
+import { useHostAway } from "./connection/host-away-notice";
 import { useIdeStore } from "./ide-store";
 import type { RightPanelView } from "./ide-types";
-import { useHostAway } from "./ssh/host-away-notice";
 
 const GitPanel = lazy(() =>
   import("./git-panel/panel").then((module) => ({

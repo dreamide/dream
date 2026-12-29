@@ -6,7 +6,10 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { encodePersistedState } from "@dream/desktop-shared/persisted-state-codec.js";
+import {
+  decodePersistedState,
+  encodePersistedState,
+} from "@dream/desktop-shared/persisted-state-codec.js";
 import { afterEach, test } from "vitest";
 import { createProjectConfig, DEFAULT_SETTINGS } from "@/lib/ide-defaults";
 import type {
@@ -33,7 +36,7 @@ afterEach(async () => {
   directory = null;
 });
 
-const LOCAL = new Set(["local"]);
+const LOCAL = true;
 
 const open = async () => {
   directory = await mkdtemp(path.join(tmpdir(), "dream-workspace-save-"));
@@ -73,13 +76,42 @@ const encode = (
     chats: [],
     chatSort: "recent",
     closedProjects: [],
-    hostConnections: [],
     messagesByChatId: {},
+    planUsage: {},
     projects,
     savedPrompts: [],
     settings: DEFAULT_SETTINGS,
     ...patch,
   }) as PersistedIdeState;
+
+test("reopening the workspace restores old plan windows without CLI diagnostics", async () => {
+  const db = await open();
+  const snapshot = {
+    fetchedAt: "2025-01-01T00:00:00.000Z",
+    limits: [
+      {
+        label: "5h limit",
+        usedPercent: 31,
+        resetAfterSeconds: 240,
+        resetAt: null,
+      },
+    ],
+  };
+  db.saveWhole(
+    encode([], {
+      planUsage: {
+        antigravity: { ...snapshot, error: "CLI failed", note: "private" },
+        openai: { error: "offline", limits: [] },
+      },
+    }),
+  );
+  closePersistedStateDatabase();
+  const loaded = db.load();
+  assert.deepEqual(loaded.planUsage, { antigravity: snapshot });
+  assert.deepEqual(decodePersistedState(loaded).planUsage, {
+    antigravity: snapshot,
+  });
+});
 
 test("a workspace saved whole and loaded back has nothing to save", async () => {
   const db = await open();
@@ -184,13 +216,13 @@ test("a removed project's row goes; a stale stored row goes with the first save"
 test("a host this window has not loaded only has its rows moved, never removed", async () => {
   const db = await open();
   const local = project("a");
-  const remote = project("r", { hostId: "ssh-1" });
+  const remote = project("r");
   db.saveWhole(encode([local, remote]));
   const record = recordLoadedWorkspace(db.load());
   takeWorkspaceChanges(
     record,
     recordWorkspace(encode([local, remote]), { rows: true }),
-    LOCAL,
+    false,
   );
 
   // Its UI changed here (no chats loaded for it): not this window's to save.
@@ -203,7 +235,7 @@ test("a host this window has not loaded only has its rows moved, never removed",
       ]),
       { rows: true },
     ),
-    LOCAL,
+    false,
   );
   assert.equal(uiOnly, null);
 
@@ -213,13 +245,38 @@ test("a host this window has not loaded only has its rows moved, never removed",
     recordWorkspace(encode([local], { closedProjects: [remote] }), {
       rows: true,
     }),
-    LOCAL,
+    false,
   );
   assert.deepEqual(
     closed?.moveRows?.map((row) => [row.projectId, row.status]),
     [[remote.id, "closed"]],
   );
   assert.equal(closed?.removeRows, undefined);
+});
+
+test("a partial move keeps unsaved UI dirty for the next full save", async () => {
+  const db = await open();
+  const a = project("a");
+  db.saveWhole(encode([a]));
+  const record = recordLoadedWorkspace(db.load());
+  const edited = {
+    ...a,
+    ui: { ...a.ui, changesDiffWordWrap: !a.ui.changesDiffWordWrap },
+  };
+  const next = recordWorkspace(encode([], { closedProjects: [edited] }), {
+    rows: true,
+  });
+  const move = takeWorkspaceChanges(record, next, false);
+  assert.equal(move?.moveRows?.length, 1);
+  db.apply(move);
+  const stored = db.load().workspaceProjects[0];
+  assert.equal(stored.status, "closed");
+  assert.deepEqual([...record.rows.values()][0].row.ui, stored.ui);
+  const full = takeWorkspaceChanges(record, next, true);
+  assert.equal(full?.upsertRows?.length, 1);
+  db.apply(full);
+  assert.deepEqual(db.load().workspaceProjects[0].ui, edited.ui);
+  assert.equal(takeWorkspaceChanges(record, next, true), null);
 });
 
 test("changes taken against a copy leave the baseline intact on failure", async () => {

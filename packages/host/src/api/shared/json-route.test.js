@@ -33,7 +33,7 @@ test("answers with the handler's JSON, given the parsed body", async () => {
   assert.deepEqual(await response.json(), { doubled: 2 });
 });
 
-test("refuses a body that is not JSON, unless it has a stand-in", async () => {
+test("applies defaults only to empty bodies", async () => {
   const refused = await post(
     createApp(() => ({})),
     "{",
@@ -41,9 +41,16 @@ test("refuses a body that is not JSON, unless it has a stand-in", async () => {
   assert.equal(refused.status, 400);
   assert.equal(await refused.text(), "Invalid JSON payload.");
 
+  for (const body of ["{", "  ", "null"]) {
+    const response = await post(
+      createApp(() => ({}), { missingBody: {} }),
+      body,
+    );
+    assert.equal(response.status, 400);
+  }
   const standIn = await post(
     createApp(({ count }) => ({ count }), { missingBody: { count: 5 } }),
-    "{",
+    "",
   );
   assert.deepEqual(await standIn.json(), { count: 5 });
 });

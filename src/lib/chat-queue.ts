@@ -1,4 +1,3 @@
-import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import type {
   ChatQueueResponse,
   ChatRunSummary,
@@ -32,7 +31,7 @@ export function visibleQueueRuns(
   );
 }
 
-type QueueProject = Pick<ProjectConfig, "id" | "hostId">;
+type QueueProject = Pick<ProjectConfig, "id">;
 interface QueueWorkspace {
   chats: readonly Pick<ChatConfig, "id" | "projectId">[];
   projects: readonly QueueProject[];
@@ -45,7 +44,6 @@ interface QueueView {
 }
 
 interface TrackedQueue {
-  hostId: string;
   read: number;
   /** A new control or its failure supersedes older requests' error messages. */
   controlVersion: number;
@@ -72,16 +70,14 @@ export const createChatQueues = (
 ) => {
   const views = createStore<ReadonlyMap<string, QueueView>>(() => new Map());
   const tracked = new Map<string, TrackedQueue>();
-  const hosts = new Map<string, string>();
+  const known = new Set<string>();
   const openChats = new Set<string>();
 
-  const track = (chatId: string, expectedHost?: string) => {
-    const hostId = hosts.get(chatId);
-    if (!hostId || (expectedHost !== undefined && expectedHost !== hostId))
-      return;
+  const track = (chatId: string) => {
+    if (!known.has(chatId)) return;
     let entry = tracked.get(chatId);
     if (!entry) {
-      entry = { hostId, read: 0, controlVersion: 0 };
+      entry = { read: 0, controlVersion: 0 };
       tracked.set(chatId, entry);
     }
     return entry;
@@ -106,7 +102,7 @@ export const createChatQueues = (
     const current = () =>
       tracked.get(chatId) === entry && entry.read === revision;
     try {
-      const queue = await api.chatQueue({ chatId }, { hostId: entry.hostId });
+      const queue = await api.chatQueue({ chatId }, {});
       if (current()) {
         const error =
           entry.controlVersion === controlVersion
@@ -120,18 +116,17 @@ export const createChatQueues = (
     }
   };
 
-  const refresh = async (chatId: string, expectedHost?: string) => {
-    const entry = track(chatId, expectedHost);
+  const refresh = async (chatId: string) => {
+    const entry = track(chatId);
     if (entry) await read(chatId, entry);
   };
 
   return {
     views,
     refresh,
-    refreshHost(hostId: string) {
+    refreshHost() {
       const targets: [string, TrackedQueue][] = [];
       for (const [chatId, entry] of tracked) {
-        if (entry.hostId !== hostId) continue;
         // Skip idle closed-project chats (unpaused, empty, no error, settled) on reconnect.
         const currentView = views.getState().get(chatId);
         const isIdleClosed =
@@ -161,7 +156,7 @@ export const createChatQueues = (
       if (!entry) return;
       const version = ++entry.controlVersion;
       try {
-        await api.controlChatQueue(input, { hostId: entry.hostId });
+        await api.controlChatQueue(input, {});
         if (tracked.get(chatId) !== entry) return;
         const view = views.getState().get(chatId);
         if (entry.controlVersion === version && view?.error !== undefined)
@@ -186,25 +181,21 @@ export const createChatQueues = (
       const openProjectIds = new Set(
         state.projects.map((project) => project.id),
       );
-      const projects = new Map(
-        [...state.projects, ...state.closedProjects].map((project) => [
-          project.id,
-          getProjectHostId(project),
-        ]),
+      const projects = new Set(
+        [...state.projects, ...state.closedProjects].map((p) => p.id),
       );
-      hosts.clear();
+      known.clear();
       openChats.clear();
       for (const chat of state.chats) {
-        const hostId = projects.get(chat.projectId);
-        if (hostId) {
-          hosts.set(chat.id, hostId);
+        if (projects.has(chat.projectId)) {
+          known.add(chat.id);
           if (openProjectIds.has(chat.projectId)) openChats.add(chat.id);
         }
       }
 
       const retired: string[] = [];
-      for (const [chatId, entry] of tracked) {
-        if (hosts.get(chatId) === entry.hostId) continue;
+      for (const chatId of tracked.keys()) {
+        if (known.has(chatId)) continue;
         tracked.delete(chatId);
         retired.push(chatId);
       }
@@ -214,10 +205,6 @@ export const createChatQueues = (
         for (const chatId of retired) next.delete(chatId);
         return next;
       }, true);
-      // A Project can acquire a new connection while its panel stays mounted.
-      for (const chatId of retired) {
-        if (hosts.has(chatId)) void refresh(chatId);
-      }
     },
   };
 };

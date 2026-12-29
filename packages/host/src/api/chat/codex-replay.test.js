@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { orchestrationToolSet } from "@dream/protocol/agent-turn-contract.js";
 import { getProviderCapabilities } from "@dream/protocol/provider-capabilities.js";
 import { beforeEach, test, vi } from "vitest";
 import { z } from "zod";
@@ -48,10 +49,11 @@ beforeEach(() => {
   });
 });
 const untilStarted = async () => {
-  for (
-    let i = 0;
-    i < 100 && !outbound.some((frame) => frame.method === "turn/start");
-    i++
+  // The durable queue opens a database first, which is slow on a busy runner.
+  const deadline = Date.now() + 4_000;
+  while (
+    !outbound.some((frame) => frame.method === "turn/start") &&
+    Date.now() < deadline
   )
     await new Promise((resolve) => setTimeout(resolve, 1));
   assert.ok(outbound.some((frame) => frame.method === "turn/start"));
@@ -182,6 +184,60 @@ test("Codex reports whether it resumed the thread it was given, and why not", as
   assert.ok(outbound.some((frame) => frame.method === "thread/start"));
   assert.doesNotMatch(fresh.input, /Missed while away\./);
   assert.match(fresh.input, /First/);
+});
+
+test.each([
+  { unarchived: true, forked: true },
+  { unarchived: false, forked: true },
+  { unarchived: true, forked: false },
+])("archive a restored source before continuing (unarchived $unarchived, forked $forked)", async ({
+  unarchived,
+  forked,
+}) => {
+  const expectedId = forked ? "forked" : "root";
+  const client = await getCodexAppServerClient();
+  const send = client.sendRequest;
+  client.sendRequest = async (method, params) => {
+    if (!method.startsWith("thread/") || method === "thread/start")
+      return send(method, params);
+    outbound.push({ method, params });
+    if (method === "thread/unarchive" && !unarchived)
+      throw new Error("already active");
+    if (method === "thread/fork") {
+      if (!forked) throw new Error("cannot fork");
+      return { thread: { id: "forked" } };
+    }
+    return {};
+  };
+  const response = streamCodexAppServerResponse({
+    abortSignal: new AbortController().signal,
+    permissionMode: "ask",
+    model: "test",
+    projectPath: "/work",
+    messages: [
+      { id: "u", role: "user", parts: [{ type: "text", text: "Next" }] },
+    ],
+    resumeSessionId: "saved",
+  });
+  await untilStarted();
+  notify({
+    method: "turn/completed",
+    params: {
+      threadId: expectedId,
+      turn: { id: "turn-root", status: "completed" },
+    },
+  });
+  await response.text();
+  assert.deepEqual(
+    outbound.map(({ method, params }) => [method, params.threadId]),
+    [
+      ["thread/unarchive", "saved"],
+      ["thread/fork", "saved"],
+      ["thread/archive", "saved"],
+      ...(forked ? [] : [["thread/start", undefined]]),
+      ["turn/start", expectedId],
+    ],
+  );
 });
 
 test("a native turn is saved while it runs, before the provider says it is done", async () => {
@@ -378,7 +434,11 @@ test("dynamic delegation tools are thread-scoped and return native protocol resu
   const text = await output;
   assert.match(text, /orchestrationToolsVersion/);
   // Which tools, by name, not only their version.
-  assert.match(text, /"orchestrationToolSet":"2:[^"]*delegate_task/);
+  assert.ok(
+    text.includes(
+      `"orchestrationToolSet":"${orchestrationToolSet(["delegate_task"])}"`,
+    ),
+  );
   assert.match(text, /Child queued/);
 });
 

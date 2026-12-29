@@ -1,13 +1,10 @@
 import { BotIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useEffect, useState } from "react";
 import { CodeBlock } from "@/components/ai-elements/code-block";
 import { MessageResponse } from "@/components/ai-elements/message";
-import type { ToolPart } from "@/components/ai-elements/tool";
 import {
   describeAgent,
   getToolCallSource,
-  type ToolLikePart,
 } from "../../assistant-message-tools";
 import {
   CHIP_ERROR_SUBTEXT_CLASSES,
@@ -15,24 +12,18 @@ import {
   ChipButton,
   ChipContent,
   formatToolName,
+  getToolChipState,
   isRecord,
-  isString,
   JsonBlock,
+  type ToolChipProps,
 } from "../shared";
 import { ToolOutputError, ToolOutputSection } from "../tool-output";
+import { useChipExpansion } from "./use-chip-expansion";
 
-export const AgentChip = ({
-  defaultExpanded = false,
-  part,
-}: {
-  defaultExpanded?: boolean;
-  part: ToolLikePart;
-}) => {
+export const AgentChip = ({ defaultExpanded = false, part }: ToolChipProps) => {
   const assistantT = useTranslations("assistant");
-  const [expanded, setExpanded] = useState(defaultExpanded);
-  const state = (part.state ?? "input-streaming") as ToolPart["state"];
-  const isRunning = state === "input-available" || state === "input-streaming";
-  const hasError = isString(part.errorText) && part.errorText.length > 0;
+  const [expanded, setExpanded] = useChipExpansion(defaultExpanded);
+  const { state, isRunning, hasError } = getToolChipState(part);
   const {
     agentType: subagentType,
     description: givenDescription,
@@ -45,11 +36,6 @@ export const AgentChip = ({
   const isGenericAgent = description === assistantT("agent");
   const displayDescription =
     isGenericAgent && isRunning ? assistantT("runningAgent") : description;
-  useEffect(() => {
-    if (defaultExpanded) {
-      setExpanded(true);
-    }
-  }, [defaultExpanded]);
 
   return (
     <div className={expanded ? "w-full" : undefined}>

@@ -132,64 +132,55 @@ const readKey = (cursor) => {
   }
 };
 
-const readValue = (cursor) => {
-  skipInlineWhitespace(cursor);
-  const char = peek(cursor);
-  if (char === '"') {
-    return readBasicString(cursor, cursor.text.startsWith('"""', cursor.index));
-  }
-  if (char === "'") {
-    return readLiteralString(
-      cursor,
-      cursor.text.startsWith("'''", cursor.index),
-    );
-  }
-  if (char === "[") {
-    cursor.index += 1;
-    const items = [];
-    for (;;) {
-      skipWhitespaceAndComments(cursor);
-      if (peek(cursor) === "]") {
-        cursor.index += 1;
-        return items;
-      }
-      items.push(readValue(cursor));
-      skipWhitespaceAndComments(cursor);
-      if (peek(cursor) === ",") {
-        cursor.index += 1;
-      } else if (peek(cursor) !== "]") {
-        throw new Error("Expected , or ] in array");
-      }
+const readArray = (cursor) => {
+  cursor.index += 1;
+  const items = [];
+  for (;;) {
+    skipWhitespaceAndComments(cursor);
+    if (peek(cursor) === "]") {
+      cursor.index += 1;
+      return items;
+    }
+    items.push(readValue(cursor));
+    skipWhitespaceAndComments(cursor);
+    if (peek(cursor) === ",") {
+      cursor.index += 1;
+    } else if (peek(cursor) !== "]") {
+      throw new Error("Expected , or ] in array");
     }
   }
-  if (char === "{") {
+};
+
+const readInlineTable = (cursor) => {
+  cursor.index += 1;
+  const table = {};
+  skipInlineWhitespace(cursor);
+  if (peek(cursor) === "}") {
     cursor.index += 1;
-    const table = {};
+    return table;
+  }
+  for (;;) {
+    const keyPath = readKey(cursor);
+    if (peek(cursor) !== "=") {
+      throw new Error("Expected = in inline table");
+    }
+    cursor.index += 1;
+    assign(table, keyPath, readValue(cursor));
     skipInlineWhitespace(cursor);
+    if (peek(cursor) === ",") {
+      cursor.index += 1;
+      skipInlineWhitespace(cursor);
+      continue;
+    }
     if (peek(cursor) === "}") {
       cursor.index += 1;
       return table;
     }
-    for (;;) {
-      const keyPath = readKey(cursor);
-      if (peek(cursor) !== "=") {
-        throw new Error("Expected = in inline table");
-      }
-      cursor.index += 1;
-      assign(table, keyPath, readValue(cursor));
-      skipInlineWhitespace(cursor);
-      if (peek(cursor) === ",") {
-        cursor.index += 1;
-        skipInlineWhitespace(cursor);
-        continue;
-      }
-      if (peek(cursor) === "}") {
-        cursor.index += 1;
-        return table;
-      }
-      throw new Error("Expected , or } in inline table");
-    }
+    throw new Error("Expected , or } in inline table");
   }
+};
+
+const readScalar = (cursor) => {
   let token = "";
   while (cursor.index < cursor.text.length) {
     const current = peek(cursor);
@@ -214,6 +205,24 @@ const readValue = (cursor) => {
   }
   // Dates and other unsupported scalars are kept as raw text.
   return token;
+};
+
+const readValue = (cursor) => {
+  skipInlineWhitespace(cursor);
+  const char = peek(cursor);
+  if (char === '"') {
+    return readBasicString(cursor, cursor.text.startsWith('"""', cursor.index));
+  }
+  if (char === "'") {
+    return readLiteralString(
+      cursor,
+      cursor.text.startsWith("'''", cursor.index),
+    );
+  }
+
+  if (char === "[") return readArray(cursor);
+  if (char === "{") return readInlineTable(cursor);
+  return readScalar(cursor);
 };
 
 const assign = (target, keyPath, value) => {

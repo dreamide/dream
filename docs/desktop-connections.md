@@ -1,46 +1,118 @@
-# Desktop connections
+# One Host per desktop
 
-**Settings > Connections** lists the local host, SSH targets, hosts on your
-[personal relay](relay.md) and saved connections, including paired HTTPS hosts.
-**Connect to relay** lets the IDE discover machines. Signing in, switching
-relays and disconnecting leave this computer's sharing settings alone.
+Dream starts in **Local** mode. It uses the Host on this computer, starting
+one when necessary unless automatic startup is off. In **Settings → Advanced
+→ Host**, choose **External**, enter an HTTPS origin such as
+`https://dream.example.com`, and select **Save and restart**. Finish or save
+editor work when prompted. Cancelling keeps the current session. Switching
+back to Local also takes a restart.
 
-Choose **Manage local host…** to open [Dream Host Manager](host-service.md#dream-host-manager).
-Use it to share this computer or change whether the host starts with the IDE.
+The Host owns Projects, checkouts, chats, running agents, terminals, CLI
+credentials, skills and MCP servers. Each desktop remembers its own tabs,
+panels, splits and saved prompts. Two copies of the same repository on
+different Hosts have separate histories. To follow the same turn, use the
+same running Host.
 
-For SSH, choose **Add SSH host** and enter an alias from your SSH
-config, or `user@host`. Dream uses your own OpenSSH, keys and config. When it connects,
-it installs the host of its own version in `~/.dream/host/versions/` there (or uploads
-it, when that machine cannot download) and runs it; nothing needs installing first.
-The name is optional and defaults to the target.
+## Share a Mac Studio's existing history with a MacBook
 
-Each verified host has one entry with its connection methods and a single
-**Connect** or **Disconnect** button. Dream keeps existing project, chat and
-workspace IDs when it recognizes the same host through another route.
-An offline relay listing still allows connections over SSH or HTTPS.
+1. On the Studio, check which database the desktop actually uses. The
+   installed default is `~/Library/Application Support/dreamide/dream.db`.
+   A custom `DREAM_DB_PATH` takes precedence. Record the absolute database
+   path and data directory. Check **Local** for a known Project and chat.
+2. Finish active turns, save drafts and stop terminal jobs before changing
+   ownership. [Disable legacy sharing](relay.md) while the old Host is
+   running, if applicable. Quit the IDE. The detached Host keeps running. Stop that
+   writer in **Host Manager** or through the service that started it. Clear
+   **Start the local host when Dream opens** to avoid starting a replacement
+   while changing services. Back up the stopped data, Host identity and
+   MCP secrets together as described under [recovery](#upgrade-and-recovery).
+3. Install a [compatible Host](host-service.md#install) as the same OS user.
+   Configure a reverse proxy with a stable HTTPS origin, WebSockets and
+   unbuffered streaming. Forward to the dedicated remote loopback port only.
+   See [Cloudflare Tunnel](cloudflare-tunnel.md) for one option. Never publish
+   the operator listener, its token or the desktop's internal port.
+4. Start one writer on the Studio. This example uses a dedicated run
+   directory so CLI commands can target it unambiguously. Substitute the
+   actual paths and origin. A blank data directory creates a new Host.
+   Keep the terminal open for this test. For regular use, stop the test
+   process and [configure launchd](host-service.md#macos-launchd) with
+   the same arguments. Repeat the checks below after that change.
 
-Dream tries saved routes in preference order. A healthy fallback
-continues serving while a preferred route proves identity, authorization and
-catalog readiness. Transient failures back off; revoked grants and incompatible
-hosts stay blocked until explicit reconnection or pairing. Route changes recover
-catalogs and turn observers without resubmitting writes.
+   ```sh
+   DATA="$HOME/Library/Application Support/dreamide"
+   RUN_HOME="$HOME/.dream/studio"
+   dream-host serve --home "$RUN_HOME" --data-dir "$DATA" \
+     --database "$DATA/dream.db" --idle-timeout 0 \
+     --remote-port 5410 --remote-origin https://dream.example.com
+   ```
 
-Use the host's **More** menu to edit an SSH target, rename a machine on the
-relay, or remove a route. **Remove from relay** revokes the machine's relay
-registration for all clients. Other saved routes stay available. Removing
-an SSH route closes its forward and leaves the host running. Removing
-the whole connection removes its projects from this workspace using the existing
-host-removal behavior. It does not delete the host's catalog.
+5. In another Studio terminal, check the same process and public route.
+   Compare the Host ID in `status` with the startup log and check the
+   data directory in that log against your command. Open the Studio
+   desktop in **Local** mode. It attaches to the writer holding that database.
+   Confirm the known chat is present before generating a code.
 
-Device credentials stay in the main process, encrypted by Electron safeStorage
-in a private file beside the desktop's workspace database. They are not in
-workspace exports or renderer state. macOS Keychain, Windows DPAPI, or a secure
-Linux credential backend must be available; Linux's plaintext fallback is refused.
-An imported workspace needs pairing again on a desktop without those credentials.
-Every new TLS connection must pass a fresh, signed nonce proof before a pairing
-secret or saved grant is sent on that same socket. Redirects and HTTP downgrade
-are refused. Revocation on the host closes the device's live observers.
+   ```sh
+   RUN_HOME="$HOME/.dream/studio"
+   dream-host status --home "$RUN_HOME"
+   dream-host remote check --home "$RUN_HOME"
+   dream-host pair --home "$RUN_HOME" --name MacBook
+   ```
 
-Arbitrary site port forwarding and the desktop browser relay require a selected
-SSH route. HTTPS-only clients can work with host projects, chats, files and
-terminals; a host-owned browser for them is not built yet.
+6. On the MacBook, select **External** as above. Enter the single-use code
+   in the native prompt. The desktop verifies the Host and stores an
+   encrypted device credential. For later launches, keep the Studio awake
+   and online. An offline or refused Host offers recovery without switching
+   to a new local database. If the identity changes, verify the origin,
+   database and key on the Studio before trusting a replacement.
+7. Search an older message on both machines. Start a turn on the Studio and
+   open that chat on the MacBook. Disconnect and reconnect the MacBook,
+   then reply once in the same chat. Check the run history and checkout on
+   both machines. Change the split on only one desktop. Quit and relaunch
+   each desktop to check the layouts. Closing a desktop leaves the detached
+   Host and its work running.
+
+Use `dream-host devices --home "$RUN_HOME"` and
+`dream-host revoke <sessionId> --home "$RUN_HOME"` on the Studio to end a
+device's access. After revocation, pair again with a new code. Give independent
+apps [App tokens](host-service.md#app-tokens) with their own Grants.
+
+## What changes in External
+
+Open folders by their path on the Host. Git, agents and terminals run there.
+Local OS editors, file reveal, loopback previews and lending the desktop's
+browser to an agent are Local features. Use an accessible HTTP(S) URL for
+a preview. Git's own use of SSH is unaffected.
+
+## Upgrade and recovery
+
+This desktop requires **Host protocol 5**. Check `dream-host version` and
+`dream-host status` on the Host. The desktop never installs or upgrades an
+External service. An older daemon can keep serving its previous clients,
+including a retired relay, until its owner stops it. See [retiring existing
+services and credentials](relay.md). Finish active work before confirming a
+restart of an older bundled Host in Host Manager. A separately managed
+Host must be stopped and upgraded through its original service or CLI.
+
+The first launch defaults to Local. The desktop locks the workspace and
+automatically backs up a mixed layout under `backups/` beside the database.
+The converted Local layout keeps local Projects and
+settings. To reconnect, select the original Host's direct HTTPS origin. Only
+rows matching a verified Host ID and fingerprint can seed a new External
+layout. An ambiguous match starts a fresh layout. An empty layout does
+not delete Host history. Browser data and legacy registrations stay in place.
+
+To roll back, close all desktops using the profile, stop all writers on the
+Host and take a separate copy of the current files. Use the matching app
+and Host versions. Restore a consistent set of the database, identity
+(`host-identity.json` or `<custom database>.host-identity.json`), MCP secrets
+(`host-secrets.json` or `<custom database>.host-secrets.json`), managed
+files, workspaces and profile from the same backup. Keep the launch
+preference `<workspace>.desktop.json` with the encrypted device store
+`<workspace>.device-credentials` on the original desktop. If restored
+credentials are unavailable, pair again. Keep SQLite sidecars with
+their own snapshot. Never reuse a newer WAL with a restored file.
+A mixed workspace backup alone restores only the old layout under the old
+desktop, as `dream.workspace.db` or its custom equivalent. It cannot restore
+chats or a checkout. Start one Host, verify its identity and history, then
+reconnect clients. Keep backups private.

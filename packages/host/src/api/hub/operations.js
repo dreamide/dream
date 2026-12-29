@@ -164,8 +164,8 @@ export const TURN_OPERATIONS = Object.freeze([
     name: "tasks.delegate",
     tool: "delegate_task",
     description:
-      "Start a durable task on another agent provider in this project. Tasks share files: give independent scopes to avoid conflicts. Returns an ID immediately; use task_status for results. Parent Stop stops children. Child permissions cannot exceed the parent.",
-    input: z.object({
+      "Start a durable task on another agent provider in this project. Tasks share files, so give independent scopes to avoid conflicts. Use the returned ID with task_status for results. Parent Stop stops children. Each child inherits the parent run's permissions automatically.",
+    input: z.strictObject({
       key: z
         .string()
         .min(1)
@@ -187,27 +187,12 @@ export const TURN_OPERATIONS = Object.freeze([
         .describe(
           "Self-contained task and context. Child shares project files, not parent conversation.",
         ),
-      permissionMode: z
-        .enum(["ask", "auto-accept-edits", "full-access"])
-        .optional(),
     }),
     run: async ({ catalog, providers, scheduler }, input, { turn }) => {
       const provider = providers.get(input.provider);
       const unavailable = await provider.checkReady();
       if (unavailable) throw new Error(unavailable.message);
-      if (input.provider === "antigravity") {
-        const { models } = await provider.fetchModels();
-        const model = input.model.trim().toLowerCase();
-        const known = models.some(
-          ({ id, label }) =>
-            id.toLowerCase() === model || label.toLowerCase() === model,
-        );
-        if (models.length > 0 && !known) {
-          throw new Error(
-            `Invalid Antigravity model ${JSON.stringify(input.model)}. Available model IDs: ${models.map(({ id }) => id).join(", ")}.`,
-          );
-        }
-      }
+      await provider.validateDelegatedModel?.(input.model);
       turn.active();
       const receipt = await catalog.runs.mutateRunQueue({
         type: "delegate",

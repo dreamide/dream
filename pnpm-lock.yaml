@@ -313,7 +313,15 @@ importers:
         specifier: ^5.0.15
         version: 5.0.15(@types/react@19.3.0)(react@19.3.0)(use-sync-external-store@1.6.0(react@19.3.0))
 
-  packages/desktop-shared: {}
+  packages/desktop-shared:
+    dependencies:
+      '@dream/protocol':
+        specifier: workspace:*
+        version: link:../protocol
+    devDependencies:
+      ai:
+        specifier: ^7.0.137
+        version: 7.0.137(zod@4.6.5)
 
   packages/host:
     dependencies:
@@ -376,33 +384,6 @@ importers:
 
   packages/protocol:
     dependencies:
-      zod:
-        specifier: ^4.6.5
-        version: 4.6.5
-
-  packages/relay:
-    dependencies:
-      '@dream/linux-service':
-        specifier: workspace:*
-        version: link:../linux-service
-      '@dream/protocol':
-        specifier: workspace:*
-        version: link:../protocol
-      '@hono/node-server':
-        specifier: ^2.1.4
-        version: 2.1.4(hono@4.13.13)
-      dotenv:
-        specifier: ^17.4.2
-        version: 17.4.2
-      hono:
-        specifier: ^4.13.13
-        version: 4.13.13
-      sirv:
-        specifier: ^3.0.2
-        version: 3.0.2
-      ws:
-        specifier: ^8.22.0
-        version: 8.22.0
       zod:
         specifier: ^4.6.5
         version: 4.6.5

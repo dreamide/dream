@@ -1,42 +1,39 @@
 import { plainPersistedFieldsOf } from "@dream/desktop-shared/persisted-state-codec.js";
-import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import { create } from "zustand";
 import { apiClient } from "@/lib/api-client";
 import { createChatQueues } from "@/lib/chat-queue";
-import { setHomeConnectionForgetHandler } from "@/lib/connections/forget";
 import {
   connectionRecovery,
   connectionSupervisor,
 } from "@/lib/connections/runtime";
-import { LOCAL_HOST_ID, setHostResolver } from "@/lib/host-routing";
 import { DEFAULT_SETTINGS } from "@/lib/ide-defaults";
 import { projectScope } from "@/lib/project-resource-cache";
 import { chatDrafts } from "./chat/chat-drafts";
 import { createFileEditorSessions } from "./file-editor-session";
-import { findProjectForPath, getChatsForProject } from "./ide-state";
+import { getChatsForProject } from "./ide-state";
 import { createBrowserActions } from "./store/browser-actions";
 import { createCatalogActions } from "./store/catalog-actions";
 import { createChatActions } from "./store/chat-actions";
+import { createChatNavigation } from "./store/chat-navigation";
 import { followConnections } from "./store/connection-follow";
 import { createGitWriteActions } from "./store/git-write-actions";
 import {
   getBrowserTabsForProject,
   resolveActiveBrowserTab,
 } from "./store/helpers";
-import { createHostActions } from "./store/host-actions";
 import { watchHostCatalog } from "./store/host-catalog-watch";
 import { replaceHostActivity } from "./store/host-chat-activity";
 import { createHostReach } from "./store/host-reach";
 import { configureHomeHostSettings } from "./store/host-settings-sync";
 import {
   encodeIdeWorkspace,
-  followWorkspacePeers,
-  getLoadedWorkspace,
   loadPersistedIdeState,
   savePersistedWorkspace,
+  workspacePersistence,
 } from "./store/ide-store-persistence";
 import type { IdeState, IdeStoreSet } from "./store/ide-store-types";
 import { createPanelActions } from "./store/panel-actions";
+import { createProjectFolderChange } from "./store/project-folder";
 import { createProjectLifecycleActions } from "./store/project-lifecycle-actions";
 import { readCachedProviderModels } from "./store/provider-model-cache";
 import { createRuntimeActions } from "./store/runtime-actions";
@@ -58,7 +55,6 @@ import {
 } from "./store/terminal-actions";
 import { createTranscriptCache } from "./store/transcript-cache";
 import * as workspace from "./store/workspace-document";
-import { mergePeerWorkspace } from "./store/workspace-peers";
 import { createWorktreeActions } from "./store/worktree-actions";
 
 // What one store module calls in another is passed to it here, not read
@@ -69,7 +65,6 @@ const setStore: IdeStoreSet = (update) => useIdeStore.setState(update);
 
 /** Saves every slice now (the save scheduler, below). */
 const persist = () => saveScheduler.saveAll();
-let stopPeers: (() => void) | undefined;
 
 export const chatQueues = createChatQueues(apiClient);
 
@@ -114,19 +109,22 @@ const transcriptCache = createTranscriptCache(
     hostCatalog.baselines.saveTranscript(chatId, messages, mergeOnly),
 );
 
-/** SSH and paired hosts' connections (store/host-actions.ts). */
-const hostConnections = createHostActions(setStore, getStore, {
-  catalogs: hostCatalog.lifecycle,
-  persist,
-  terminals: terminalSessionOwner,
+export const hostReach = createHostReach(() => useIdeStore.getState(), {
+  watchCatalog: (store) => watchHostCatalog(store, hostCatalog, chatQueues),
 });
 
-/** Reaching each Host and following host state (store/host-reach.ts). */
-export const hostReach = createHostReach(() => useIdeStore.getState(), {
-  setHostStatus: hostConnections.setHostStatus,
-  watchCatalog: (hostId, store) =>
-    watchHostCatalog(hostId, store, hostCatalog, chatQueues),
-});
+export const changeProjectFolder = createProjectFolderChange(
+  setStore,
+  getStore,
+  {
+    api: apiClient,
+    catalog: hostCatalog.baselines,
+    hasDrafts: (id) => fileEditorSessions.dirty(id).length > 0,
+    hosts: hostReach,
+    persist,
+    verify: hostCatalog.verifyProjectFolder,
+  },
+);
 
 // Deduplicates concurrent hydration requests (e.g. App pre-warming hydration in
 // parallel with locale messages before IdeShell mounts).
@@ -136,7 +134,7 @@ let activeHydration: Promise<void> | null = null;
 // Store
 // ---------------------------------------------------------------------------
 
-export const useIdeStore = create<IdeState>((set, get) => ({
+export const useIdeStore = create<IdeState>((set, get, store) => ({
   // ── Persisted state ─────────────────────────────────────────────────
   ...plainPersistedFieldsOf({}),
   projects: [],
@@ -145,8 +143,6 @@ export const useIdeStore = create<IdeState>((set, get) => ({
   savedPrompts: [],
   chats: [],
   settings: DEFAULT_SETTINGS,
-  remoteSettings: {},
-  remoteProviders: {},
   messagesByChatId: {},
   transcriptPageByChatId: {},
 
@@ -155,9 +151,7 @@ export const useIdeStore = create<IdeState>((set, get) => ({
   sendingChatIds: {},
   hostRunningChatIds: {},
   hostAwaitingApprovalChatIds: {},
-  hosts: {},
-  activeHostId: LOCAL_HOST_ID,
-  lastActiveProjectIdByHost: {},
+
   awaitingAnswerChatIds: {},
   titleGeneratingChatIds: {},
   draftChatIdByProject: {},
@@ -192,6 +186,7 @@ export const useIdeStore = create<IdeState>((set, get) => ({
   // Seeded from the last session so pickers are complete before the first
   // fetch returns; `refreshProviderModels` still runs on startup.
   providerModels: readCachedProviderModels(),
+  refreshingPlans: new Set(),
   cliLatestVersions: {},
   cliUpgrades: {},
 
@@ -243,6 +238,7 @@ export const useIdeStore = create<IdeState>((set, get) => ({
   },
 
   // ── Actions: projects and chats ─────────────────────────────────────
+  ...createChatNavigation(store, hostReach, terminalSessionOwner),
   ...createProjectLifecycleActions(set, get, {
     hosts: hostReach,
     confirmClose: (id) => fileEditorSessions.confirmClose(id),
@@ -294,24 +290,19 @@ export const useIdeStore = create<IdeState>((set, get) => ({
     }
 
     activeHydration = (async () => {
-      if (connectionRecovery.canConnect(LOCAL_HOST_ID))
-        hostCatalog.lifecycle.resume(LOCAL_HOST_ID);
-      const homeSignal = hostCatalog.connectionSignal(LOCAL_HOST_ID);
+      if (connectionRecovery.canConnect()) hostCatalog.lifecycle.resume();
+      const homeSignal = hostCatalog.connectionSignal();
       const {
         homeCatalog,
         state: loaded,
         workspaceLoaded,
       } = await loadPersistedIdeState(homeSignal);
-      // The home host's baseline is its catalog as loaded, taken before the
+      // The selected Host's baseline is its catalog as loaded, taken before the
       // workspace is restored: a default chat restoring adds is new to the
       // host, and must be sent to it.
       const currentCatalog = homeSignal.aborted ? null : homeCatalog;
       if (currentCatalog)
-        hostCatalog.baselines.adopt(
-          LOCAL_HOST_ID,
-          loaded,
-          currentCatalog.chats,
-        );
+        hostCatalog.baselines.adopt(loaded, currentCatalog.chats);
       const restored = workspace.restore(
         {
           activeProjectId: loaded.activeProjectId,
@@ -331,54 +322,26 @@ export const useIdeStore = create<IdeState>((set, get) => ({
         savedPrompts: loaded.savedPrompts,
         activeBrowserTabIdByProject: loaded.activeBrowserTabIdByProject,
         browserTabsByProject: loaded.browserTabsByProject,
-        ...replaceHostActivity(get(), LOCAL_HOST_ID, currentCatalog ?? {}),
+        ...replaceHostActivity(get(), currentCatalog ?? {}),
         homeCatalog: { loaded: false, error: null },
         stateHydrated: true,
         persistenceBlocked: !workspaceLoaded,
       });
       transcriptCache.markHydrated(restored.messagesByChatId);
-      stopPeers?.();
-      stopPeers = followWorkspacePeers(
-        saveScheduler.flush,
-        () => saveScheduler.pending().size > 0,
-        (peer) => {
-          const current = get();
-          const patch = mergePeerWorkspace(
-            current,
-            peer,
-            (id) =>
-              fileEditorSessions.dirty(id).length > 0 ||
-              Boolean(current.projectTerminalSessionIds[id]?.length),
-          );
-          if (!patch) return;
-          set(patch);
-          return encodeIdeWorkspace(get(), true);
-        },
-      );
-      // A cached workspace can be shown while the home Host recovers.
+      // A cached workspace can be shown while the selected Host recovers.
       if (currentCatalog && !homeSignal.aborted) {
         try {
           hostCatalog.acceptHomeCatalog(currentCatalog, homeSignal);
         } catch (error) {
           connectionSupervisor.set(
-            LOCAL_HOST_ID,
             "incompatible",
             error instanceof Error ? error.message : String(error),
           );
         }
-      } else if (connectionSupervisor.get(LOCAL_HOST_ID).status === "ready") {
+      } else if (connectionSupervisor.get().status === "ready") {
         // The ready event may have arrived before workspace recovery was eligible.
-        void connectionRecovery.replace(LOCAL_HOST_ID);
+        void connectionRecovery.replace();
       }
-
-      void hostConnections.resumeHosts(
-        getLoadedWorkspace()
-          .workspaceProjects.filter(
-            (entry) =>
-              entry.status === "open" && entry.hostId !== LOCAL_HOST_ID,
-          )
-          .map((entry) => entry.hostId),
-      );
     })().finally(() => {
       activeHydration = null;
     });
@@ -388,16 +351,15 @@ export const useIdeStore = create<IdeState>((set, get) => ({
 
   ...transcriptCache.actions,
   ...hostCatalog.actions,
-  ...hostConnections.actions,
 }));
 
 chatQueues.observe(useIdeStore.getState());
 useIdeStore.subscribe(chatQueues.observe);
 useIdeStore.subscribe(transcriptCache.observe);
-followConnections(useIdeStore, hostCatalog.lifecycle, {
-  isConnecting: hostConnections.isConnecting,
-  refuse: hostConnections.refuse,
-});
+export const bindWorkspaceRecovery = (reattach: () => void) =>
+  followConnections(useIdeStore, hostCatalog.lifecycle, {
+    reattach,
+  });
 
 // A chat keeps its attachments when its panel closes.
 useIdeStore.subscribe((state, previous) => {
@@ -407,7 +369,7 @@ useIdeStore.subscribe((state, previous) => {
 });
 
 // The Files sessions follow the store: a files refresh revalidates clean
-// files, and a project that is no longer open drops its sessions.
+// files. Clean tabs belong to the folder where they were opened.
 useIdeStore.subscribe((state, previous) => {
   if (state.projectFilesRefreshKeys !== previous.projectFilesRefreshKeys) {
     for (const [projectId, key] of Object.entries(
@@ -419,10 +381,14 @@ useIdeStore.subscribe((state, previous) => {
     }
   }
   if (state.projects !== previous.projects) {
-    const openIds = new Set(state.projects.map((project) => project.id));
+    const paths = new Map(
+      state.projects.map((project) => [project.id, project.path]),
+    );
     for (const project of previous.projects) {
-      if (!openIds.has(project.id)) {
+      if (!paths.has(project.id)) {
         fileEditorSessions.drop(project.id);
+      } else if (paths.get(project.id) !== project.path) {
+        fileEditorSessions.folderChanged(project.id);
       }
     }
   }
@@ -435,7 +401,7 @@ const saveSlices = (dirty: ReadonlySet<SaveSlice>) => {
   const catalogChanged = dirty.has("projects") || dirty.has("chats");
   const encoded = encodeIdeWorkspace(state, catalogChanged);
   savePersistedWorkspace(encoded, {
-    hostIds: hostCatalog.baselines.hostIds(),
+    hasBaseline: hostCatalog.baselines.hasBaseline(),
     rows: catalogChanged,
   });
   // A window that could not read the workspace sends its hosts nothing.
@@ -449,54 +415,19 @@ const saveScheduler = createSaveScheduler({
   timers: browserSaveTimers(),
 });
 useIdeStore.subscribe(saveScheduler.observe);
+
+// Edits made during an IPC write may still be in the debounce timer.
+export async function flushWorkspaceForClose() {
+  do {
+    saveScheduler.flush();
+    if (!(await workspacePersistence.flushForClose())) return false;
+  } while (saveScheduler.pending().size);
+  return true;
+}
 if (typeof window !== "undefined") {
   // Reload tears the document down without waiting for a scheduled save.
   window.addEventListener("beforeunload", saveScheduler.flush);
   window.addEventListener("pagehide", saveScheduler.flush);
 }
 
-// Which host a request is for (host-routing.ts): the host of the project the
-// request names, by id, by one of its chats or terminals, or by path.
-const TERMINAL_SESSION_PROJECT = /^__(?:project|browser)_terminal__:([^:]+)/;
-setHomeConnectionForgetHandler((hostId) => hostCatalog.forget(hostId));
-
-setHostResolver((hint) => {
-  const state = useIdeStore.getState();
-  const projects = [...state.projects, ...state.closedProjects];
-  const hostOf = (projectId: unknown) => {
-    const project =
-      typeof projectId === "string"
-        ? projects.find((item) => item.id === projectId)
-        : undefined;
-    return project ? getProjectHostId(project) : null;
-  };
-
-  const byProject = hostOf(hint.projectId);
-  if (byProject) return byProject;
-  if (typeof hint.chatId === "string") {
-    const chat = state.chats.find((item) => item.id === hint.chatId);
-    const byChat = hostOf(chat?.projectId);
-    if (byChat) return byChat;
-  }
-  if (typeof hint.sessionId === "string") {
-    const bySession = hostOf(
-      TERMINAL_SESSION_PROJECT.exec(hint.sessionId)?.[1],
-    );
-    if (bySession) return bySession;
-  }
-  // A path alone is a guess; only callers with nothing but a path rely on
-  // it. A caller that knows its Project names its Host (`projectScope`).
-  if (typeof hint.projectPath === "string") {
-    const match = findProjectForPath(
-      projects,
-      state.activeProjectId,
-      hint.projectPath,
-    );
-    if (match) return getProjectHostId(match);
-  }
-  return LOCAL_HOST_ID;
-});
-
-// Settings follow the home host's own when it keeps them, from when its
-// catalog is accepted (store/catalog-actions.ts).
 configureHomeHostSettings(useIdeStore);

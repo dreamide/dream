@@ -9,6 +9,46 @@ Quick Diagnostic rows: one-sentence module clarity, interfaces simpler than
 implementations, change without caller impact (information hiding), and
 newcomer boundary comprehensibility.
 
+## Current review follow-up
+
+The current review identified eight tasks on the single-Host desktop. These
+are the scope of this pass. The earlier roadmap below is historical context
+and includes superseded multi-host and relay proposals.
+
+- DR-01 (done, 21 scheduler and Hub tests passed) Stop only the requested run, including during a pending claim. Preserve chat-level Stop.
+- DR-02 (done, 51 tests passed including migration and retry) Persist each run’s current attempt and reply association across retries and transcript pagination.
+- DR-03 (done, 52 Hub and agent tests passed) Return only the requested run’s pending approvals while retaining chat-level queries.
+- DR-04 (done, 31 workspace and persistence tests passed) Use one definition of partial workspace writes on disk and in the renderer baseline.
+- DR-05 (done, typecheck and 57 boundary and persistence tests passed) Own persisted types in desktop-shared and enforce runtime and type import direction.
+- DR-06 (done, 65 Hub and scheduler tests plus 16 registry and API checks passed) Move run lifecycle and worktree operations behind focused Host interfaces.
+- DR-07 (done, typecheck and 61 renderer and boundary tests passed) Separate transport, submission and Git warming from chat session ownership.
+- DR-08 (done, 103 provider and scheduler tests passed) Encapsulate delegation model validation and OpenCode CLI generation policies.
+
+Validation uses focused regression suites per task and a final `pnpm check`.
+Recovery here uses the first pending DR entry and its affected module in GLOSSARY.md.
+
+## Progress since the original audit
+
+The refactoring work included the browser tools alongside the panel and
+lifecycle changes. It completed parts of this roadmap. The problem
+descriptions below describe the original audit. Remaining criteria still
+apply to each candidate.
+
+- SDP-02 and SDP-03 now have separate browser specs and driver, a shared
+  Git record decoder, provider-specific usage modules, CLI update strategies
+  and separate Codex goal, child, output, notification and file handlers.
+  The Codex adapter imports Git core for file changes. The static imports
+  from Git core do not lead back to the provider registry.
+- SDP-04 and SDP-08 have split the codec and workspace operations behind
+  their original public imports. See GLOSSARY.md for current ownership.
+- SDP-06 now has separate quit and close handling, shortcuts and hello view.
+- SDP-07 binds recovery in the renderer entry point. The package boundary
+  suite guards against the store importing the chat runtime transitively.
+- SDP-09 now separates the file tree, image preview and close dialog from
+  the explorer, and PR files, discussion and reads from the panel view.
+
+The full check and renderer production build passed. Manual verification remains in the architecture backlog.
+
 ## SDP-01: Seal package boundaries and eliminate cross-package type and relay protocol leakage
 
 Status: proposed

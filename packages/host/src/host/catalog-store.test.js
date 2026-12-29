@@ -457,6 +457,7 @@ test("an older database gets the same search text on upgrade", async () => {
     DROP TABLE host_settings;
     DROP TABLE device_sessions;
     DROP TABLE delegated_tasks;
+    DROP TABLE run_attempts;
     DROP TABLE chat_runs;
     DROP TABLE chat_queues;
     DROP TABLE provider_sessions;

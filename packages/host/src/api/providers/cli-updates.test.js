@@ -1,8 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
+  CLI_UPDATE_PROVIDERS,
   parseAntigravityLatestVersion,
   parseGrokChannel,
   summarizeUpgradeOutput,
+  upgradeCli,
 } from "./cli-updates.js";
 
 describe("parseAntigravityLatestVersion", () => {
@@ -59,4 +61,37 @@ describe("summarizeUpgradeOutput", () => {
     const summary = summarizeUpgradeOutput(lines.join("\n"), undefined);
     expect(summary.split("\n")).toEqual(lines.slice(-12));
   });
+});
+
+const run = vi.hoisted(() =>
+  vi.fn(async () => ({ stdout: "updated", stderr: "" })),
+);
+vi.mock("../shared/cli.js", () => ({
+  execCliCommand: run,
+  cliCatalog: { forget: vi.fn() },
+}));
+vi.mock("./antigravity-cli.js", () => ({
+  execAntigravityCliCommand: (...args) => run("agy", ...args),
+}));
+
+it.each(
+  CLI_UPDATE_PROVIDERS,
+)("runs the installed %s updater once for concurrent requests", async (provider) => {
+  run.mockClear();
+  const expected = {
+    anthropic: ["claude", "update"],
+    openai: ["codex", "update"],
+    opencode: ["opencode", "upgrade"],
+    grok: ["grok", "update"],
+    antigravity: ["agy", "update"],
+  };
+  const [command, action] = expected[provider];
+  const first = upgradeCli(provider);
+  expect(upgradeCli(provider)).toBe(first);
+  expect(await first).toEqual({ ok: true, output: "updated" });
+  expect(run).toHaveBeenCalledExactlyOnceWith(
+    command,
+    [action],
+    expect.objectContaining({ closeStdin: true }),
+  );
 });

@@ -16,8 +16,10 @@ import {
   hostOptionFlags,
   loadHostIdentity,
   probeDaemon,
+  runDaemonCli,
   setStartsWithDream,
   stopRunningDaemon,
+  verifyPinnedLocalHost,
 } from "@dream/host";
 import {
   acquireStateLock,
@@ -25,11 +27,8 @@ import {
   readStateLockRecord,
   stateLockPaths,
 } from "@dream/host/storage";
-import {
-  HOST_PROTOCOL_VERSION,
-  SUPPORTED_HOST_PROTOCOLS,
-} from "@dream/protocol/host-protocol.js";
-import { afterAll, afterEach, expect, test } from "vitest";
+import { HOST_PROTOCOL_VERSION } from "@dream/protocol/host-protocol.js";
+import { afterAll, afterEach, expect, test, vi } from "vitest";
 import {
   createHomeHostAttachment,
   withInProcessFallback,
@@ -49,12 +48,10 @@ const version = HOST_VERSION;
 
 const attach = ({ appVersion = version, replaceDesktopHost = false } = {}) =>
   createHomeHostAttachment({
-    clientDirectory: path.join(dataDirectory, "client"),
     dataDirectory,
     env,
     log: () => {},
     replaceDesktopHost,
-    resolveRemoteHost: () => null,
     stateDatabasePath,
     version: appVersion,
   });
@@ -135,6 +132,71 @@ test("a host the user started is attached to and left running", {
 
   await edge.close();
   expect((await probeDaemon(userRun))?.pid).toBe(record.pid);
+});
+
+test("a second attachment discovers the terminal after the first desktop closes", {
+  timeout: 120000,
+}, async () => {
+  await ensureDaemon({
+    env,
+    flags: hostOptionFlags({
+      dataDir: dataDirectory,
+      database: stateDatabasePath,
+      idleTimeout: 0,
+    }),
+    home: userHome,
+  });
+  const post = async (port, route, body) =>
+    fetch(`http://127.0.0.1:${port}/api/${route}`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        [API_SESSION_TOKEN_HEADER]: "edge-token",
+      },
+      body: JSON.stringify(body),
+    }).then((r) => r.json());
+  const first = attach();
+  const port = await first.listen({ apiToken: "edge-token", port: 0 });
+  const sessionId = "survivor";
+  try {
+    expect(
+      await post(port, "terminal-start", { sessionId, cwd: dataDirectory }),
+    ).toMatchObject({ status: "running" });
+  } finally {
+    await first.close();
+  }
+  const second = attach();
+  const next = await second.listen({ apiToken: "edge-token", port: 0 });
+  try {
+    const { ticket } = await post(next, "host-socket-ticket", {});
+    const socket = new WebSocket(
+      `ws://127.0.0.1:${next}/api/host-socket?ticket=${ticket}`,
+    );
+    try {
+      const messages = [];
+      socket.onmessage = (e) => messages.push(JSON.parse(e.data));
+      await new Promise((resolve, reject) => {
+        socket.onopen = resolve;
+        socket.onerror = reject;
+      });
+      socket.send(JSON.stringify({ channel: "terminal", type: "discover" }));
+      await vi.waitFor(
+        () =>
+          expect(messages).toContainEqual(
+            expect.objectContaining({
+              channel: "terminal",
+              sessionId,
+              status: "running",
+            }),
+          ),
+        { timeout: 5000 },
+      );
+    } finally {
+      socket.close();
+    }
+  } finally {
+    await second.close();
+  }
 });
 
 test("a desktop's host left running is reused, or replaced for another version or in development", {
@@ -257,6 +319,7 @@ test("a leftover desktop host on an older protocol is found and replaced", {
     import http from "node:http";
     import path from "node:path";
     import { acquireStateLock } from "@dream/host/storage";
+    import { hostIdentityFileFor,loadHostIdentity } from "@dream/host";
     const [dbPath, runDir, token, protocolStr, appVersion] = process.argv.slice(1);
     const protocol = Number(protocolStr);
     const release = acquireStateLock(dbPath, {
@@ -272,6 +335,7 @@ test("a leftover desktop host on an older protocol is found and replaced", {
       if (req.method === "GET" && req.url === "/api/host-info") {
         res.writeHead(200, { "content-type": "application/json" });
         res.end(JSON.stringify({
+          ...loadHostIdentity(hostIdentityFileFor(dbPath)),
           hostProtocolVersion: protocol,
           pid: process.pid,
           version: appVersion,
@@ -346,6 +410,28 @@ test("a leftover desktop host on an older protocol is found and replaced", {
       runDirectory: olderRun,
     });
 
+    let offered = false;
+    const independent = createHomeHostAttachment({
+      dataDirectory,
+      stateDatabasePath,
+      version,
+      env,
+      independent: true,
+      onUpgradeRequired: () => {
+        offered = true;
+      },
+    });
+    await expect(listen(independent)).rejects.toThrow(/Host Manager/);
+    expect(offered).toBe(true);
+    const inspected = await verifyPinnedLocalHost({
+      stateDatabasePath,
+      runDirectory: olderRun,
+      managementOnly: true,
+    });
+    expect(inspected.problem).toMatch(/older than/);
+    expect(inspected.endpoint).toBeUndefined();
+    expect(inspected.record.pid).toBe(child.pid);
+    await independent.close();
     // Even with matching appVersion and replaceDesktopHost: false, a desktop
     // host on an older protocol is stopped and replaced.
     const edge = attach({ appVersion: version, replaceDesktopHost: false });
@@ -361,8 +447,10 @@ test("a leftover desktop host on an older protocol is found and replaced", {
   }
 });
 
-test("a user host on a supported older protocol is attached to and left running", async () => {
-  const olderProtocol = SUPPORTED_HOST_PROTOCOLS.min;
+test.each([
+  HOST_PROTOCOL_VERSION,
+  HOST_PROTOCOL_VERSION - 1,
+])("a user-managed Host on protocol %i stays running", async (olderProtocol) => {
   const olderUserRun = getRunDirectory(userHome, olderProtocol);
   mkdirSync(olderUserRun, { recursive: true });
   const identity = loadHostIdentity(hostIdentityFileFor(stateDatabasePath));
@@ -412,9 +500,25 @@ test("a user host on a supported older protocol is attached to and left running"
   );
   try {
     const edge = attach({ appVersion: "999.0.0", replaceDesktopHost: true });
-    const info = await listen(edge);
-    expect(info.pid).toBe(process.pid);
-    expect(info.hostProtocolVersion).toBe(olderProtocol);
+    if (olderProtocol === HOST_PROTOCOL_VERSION) {
+      const info = await listen(edge);
+      expect(info.pid).toBe(process.pid);
+      expect(info.hostProtocolVersion).toBe(olderProtocol);
+    } else {
+      await expect(listen(edge)).rejects.toThrow(
+        /older than this app supports.*Update dream-host/,
+      );
+      const write = vi.fn();
+      expect(
+        await runDaemonCli(["pair", "--home", userHome], {
+          env,
+          stderr: { write },
+        }),
+      ).toBe(1);
+      expect(write).toHaveBeenCalledWith(
+        expect.stringMatching(/protocol .*dream-host stop/),
+      );
+    }
     await edge.close();
     expect(
       (await probeDaemon(olderUserRun, { protocolVersion: null }))?.pid,
@@ -426,7 +530,10 @@ test("a user host on a supported older protocol is attached to and left running"
   }
 });
 
-test("a custom database in the same data directory gets its own host identity", async () => {
+// Two host processes start here, which can pass the default 5s on Windows CI.
+test("a custom database in the same data directory gets its own host identity", {
+  timeout: 30_000,
+}, async () => {
   const devDatabasePath = path.join(dataDirectory, "dev.db");
   const devRun = getRunDirectory(
     childHostHome(devDatabasePath),
@@ -434,12 +541,10 @@ test("a custom database in the same data directory gets its own host identity", 
   );
   const defaultEdge = attach();
   const devEdge = createHomeHostAttachment({
-    clientDirectory: path.join(dataDirectory, "client"),
     dataDirectory,
     env: { ...env, DREAM_DB_PATH: devDatabasePath },
     log: () => {},
     replaceDesktopHost: false,
-    resolveRemoteHost: () => null,
     stateDatabasePath: devDatabasePath,
     version,
   });
@@ -463,12 +568,10 @@ test("independent manual-start stays offline until an external daemon starts, th
 }, async () => {
   setStartsWithDream(stateDatabasePath, false);
   const edge = createHomeHostAttachment({
-    clientDirectory: path.join(dataDirectory, "client"),
     dataDirectory,
     env,
     independent: true,
     log: () => {},
-    resolveRemoteHost: () => null,
     stateDatabasePath,
     version,
   });

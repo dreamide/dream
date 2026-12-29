@@ -459,7 +459,7 @@ jobs:
             release/*.blockmap
             release/latest.yml
 
-  # The host runtime an SSH host runs (packages/host/scripts/build-runtime.mjs), built
+  # The standalone Host runtime (packages/host/scripts/build-runtime.mjs), built
   # on each target platform's own runner: its Node and node-pty are native.
   # Linux builds use Ubuntu 20.04 so node-pty also runs with glibc 2.31;
   # building on the runner's Ubuntu 24.04 links it to a newer glibc.
@@ -494,7 +494,7 @@ jobs:
         if: startsWith(matrix.target, 'linux-')
         run: |
           apt-get update
-          apt-get install -y ca-certificates curl git make python3 g++-10
+          apt-get install -y ca-certificates curl git make openssl python3 g++-10
           echo "CC=gcc-10" >> "$GITHUB_ENV"
           echo "CXX=g++-10" >> "$GITHUB_ENV"
 
@@ -519,12 +519,8 @@ jobs:
           ELECTRON_SKIP_BINARY_DOWNLOAD: 1
         run: pnpm install --frozen-lockfile
 
-      # The browser client the host serves to paired devices.
-      - name: Build renderer
-        run: pnpm vite:build
-
       - name: Build host runtime
-        run: node packages/host/scripts/build-runtime.mjs --client dist --out release/host --archive
+        run: node packages/host/scripts/build-runtime.mjs --out release/host --archive
 
       # The runtime starts, opens its database (migrations and the save
       # worker) and stops, using only what is in the folder.
@@ -560,6 +556,18 @@ jobs:
             cli('stop');
           }
           NODE
+
+      - name: Check the linked Unix launcher
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          ln -s "$PWD/release/host/bin/dream-host" "$RUNNER_TEMP/dream-host"
+          "$RUNNER_TEMP/dream-host" version
+
+      - name: Verify packaged Host continuity over HTTPS
+        env:
+          DREAM_TEST_HOST_RUNTIME: release/host
+        run: pnpm test tests/integration/https-route.test.js
 
       - name: Upload host runtime
         uses: actions/upload-artifact@v7.0.1
@@ -612,7 +620,7 @@ jobs:
           merge-multiple: true
           path: release-assets
 
-      # What an SSH host checks a downloaded runtime against.
+      # Checksums for the standalone installers.
       - name: Checksum host runtimes
         shell: bash
         run: |

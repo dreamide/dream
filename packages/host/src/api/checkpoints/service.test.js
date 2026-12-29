@@ -542,3 +542,17 @@ test("a Project's checkpoints follow its folder when it moves", async (context) 
   // Nothing to move a second time.
   assert.equal(await moveCheckpointStore(projectPath, movedPath), false);
 });
+
+test("checkpoint keeps counts separate for a tab-containing path and its prefix", async (context) => {
+  if (!gitAvailable || process.platform === "win32") return context.skip();
+  const projectPath = await createProject();
+  const checkpointId = await runTurn(projectPath, async () => {
+    await writeProjectFile(projectPath, "alpha", "1\n");
+    await writeProjectFile(projectPath, "alpha\tbeta", "1\n2\n3\n");
+  });
+  const files = byPath(
+    (await listCheckpointChanges({ chatId, checkpointId, projectPath })).files,
+  );
+  assert.equal(files.alpha.additions, 1);
+  assert.equal(files["alpha\tbeta"].additions, 3);
+});

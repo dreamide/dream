@@ -1,7 +1,5 @@
-import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import { TERMINAL_CHANNEL } from "@dream/protocol/host-socket-messages.js";
 import { getDesktopApi } from "@/lib/electron";
-import { LOCAL_HOST_ID } from "@/lib/host-routing";
 import { getHostSocketClient, type HostSocketClient } from "@/lib/host-socket";
 import { type TerminalClient, terminalClient } from "@/lib/terminal-client";
 import type {
@@ -49,7 +47,7 @@ export interface TerminalSessionOwnerParts {
   client?: Pick<TerminalClient, "acknowledge" | "sendInput" | "start" | "stop">;
   /** Command observation and the untouched mark (terminal-session.ts). */
   observation?: ReturnType<typeof createTerminalSessions>;
-  /** A desktop attached to a home host it did not start. */
+  /** A desktop attached to a selected Host it did not start. */
   isDetached?: () => boolean;
   /** The local Host's socket, which answers discovery. */
   localHostSocket?: () => Pick<HostSocketClient, "send">;
@@ -73,7 +71,7 @@ export const createTerminalSessionOwner = (
     client = terminalClient,
     observation = terminalSessions,
     isDetached = () => getDesktopApi()?.hostMode === "detached",
-    localHostSocket = () => getHostSocketClient(LOCAL_HOST_ID),
+    localHostSocket = () => getHostSocketClient(),
   }: TerminalSessionOwnerParts = {},
 ) => {
   const close = async (
@@ -153,17 +151,15 @@ export const createTerminalSessionOwner = (
   };
 
   /**
-   * A running shell on a detached home host that this window does not know:
+   * A running shell on a detached selected Host that this window does not know:
    * it outlived the desktop that started it, and joins its local Project.
    */
   const restore = (sessionId: string) => {
     const project = get().projects.find(
       (project) =>
-        getProjectHostId(project) === LOCAL_HOST_ID &&
-        (sessionId.startsWith(
+        sessionId.startsWith(
           `${PROJECT_TERMINAL_SESSION_PREFIX}${project.id}:`,
-        ) ||
-          sessionId === getBrowserTerminalSessionId(project.id)),
+        ) || sessionId === getBrowserTerminalSessionId(project.id),
     );
     if (!project) return;
     observation.open(sessionId, project.id);
@@ -377,7 +373,7 @@ export const createTerminalSessionOwner = (
     },
 
     /**
-     * A session's status from a Host. A detached home host's running shell
+     * A session's status from a Host. A detached selected Host's running shell
      * this window does not know is restored first; a session still unknown
      * here is ignored.
      */
@@ -410,7 +406,7 @@ export const createTerminalSessionOwner = (
     },
 
     /**
-     * A fresh desktop on a detached home host asks it which terminals
+     * A fresh desktop on a detached selected Host asks it which terminals
      * survived, once the workspace is hydrated and again whenever its
      * Projects change; the answers arrive as statuses (`receiveStatus`), so
      * only sessions of known Projects are restored. Returns the unsubscribe.

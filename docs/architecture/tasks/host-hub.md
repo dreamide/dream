@@ -1741,7 +1741,8 @@ Completion criteria:
   connection mid-turn, and reads the result.
 - The package imports no `react`, `next-intl`, `sonner` or component,
   enforced by the boundary test.
-- The desktop and the Browser client behave as before.
+- Each client targets one endpoint. Check native desktop continuity in
+  Local and External modes and the independent app’s scoped access.
 
 Validation: not started.
 
@@ -1822,6 +1823,13 @@ Not candidates. Each needs its own specification.
 - **Running the previous release's client against the current Host** in CI.
 
 ## Recovery
+
+Direction change (2026-12-27). Follow [One Host per Dream client](../../desktop-connections.md)
+before resuming client work. Keep the Hub API, MCP and independent Host.
+Plan HUB-10 around one endpoint per client. The desktop runs against
+Local or one direct External Host until restart. Retire the standalone
+browser IDE and replace its validation cases with native clients in both
+modes. New apps can use the Host without registering a view in the IDE.
 
 Task: docs/architecture/tasks/host-hub.md
 Status: HUB-01 to HUB-08 implemented. On 2026-12-06 the user agreed

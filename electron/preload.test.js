@@ -29,11 +29,13 @@ vi.mock("electron", () => ({
       calls.push(["send", ...args]);
     },
     sendSync: (channel) =>
-      channel === "api:get-session-token"
-        ? "session-token"
-        : channel === "host:get-mode"
-          ? "detached"
-          : { accentColor: "rose", baseColor: "neutral", theme: "light" },
+      channel === "host:external-origin"
+        ? null
+        : channel === "api:get-session-token"
+          ? "session-token"
+          : channel === "host:get-mode"
+            ? "detached"
+            : { accentColor: "rose", baseColor: "neutral", theme: "light" },
   },
 }));
 
@@ -97,6 +99,8 @@ const SENT = [
   ["windowMinimize", [], ["invoke", "window:minimize"]],
   ["windowMaximize", [], ["invoke", "window:maximize"]],
   ["windowClose", [], ["invoke", "window:close"]],
+  ["openHostManager", [], ["invoke", "host:open-manager"]],
+  ["restartWithHost", [payload], ["invoke", "host:restart-with", payload]],
   ["windowReload", [], ["send", "window:reload", undefined]],
   [
     "answerConfirmEditorDrafts",
@@ -109,37 +113,6 @@ const SENT = [
   ],
   ["pickProjectDirectory", [], ["invoke", "projects:pick-directory"]],
   ["loadState", [], ["invoke", "state:load"]],
-  ["relayGetConfig", [], ["invoke", "relay:get-config"]],
-  ["relayConnect", [payload], ["invoke", "relay:connect", payload]],
-  ["relayDisconnect", [], ["invoke", "relay:disconnect"]],
-  ["relayListMachines", [], ["invoke", "relay:list-machines"]],
-  [
-    "relayEnableThisMachine",
-    [payload],
-    ["invoke", "relay:enable-this-machine", payload],
-  ],
-  ["relayDisableThisMachine", [], ["invoke", "relay:disable-this-machine"]],
-  [
-    "relayRenameMachine",
-    ["m1", "Box"],
-    ["invoke", "relay:rename-machine", { machineId: "m1", name: "Box" }],
-  ],
-  [
-    "relayDeleteMachine",
-    ["m1"],
-    ["invoke", "relay:delete-machine", { machineId: "m1" }],
-  ],
-  ["pairHostWithCode", [payload], ["invoke", "hosts:pair-with-code", payload]],
-  [
-    "cancelHostPairing",
-    ["attempt"],
-    ["invoke", "hosts:cancel-pairing", { attemptId: "attempt" }],
-  ],
-  [
-    "forgetHostCredential",
-    ["credential"],
-    ["invoke", "hosts:forget-credential", { credentialId: "credential" }],
-  ],
   [
     "saveWorkspaceChanges",
     [payload],
@@ -160,20 +133,6 @@ const SENT = [
     "setAccentColor",
     ["red"],
     ["invoke", "theme:set-accent-color", { accentColor: "red" }],
-  ],
-  ["connectHost", [payload], ["invoke", "hosts:connect", payload]],
-  ["disconnectHost", ["h"], ["invoke", "hosts:disconnect", { hostId: "h" }]],
-  ["getHostState", ["h"], ["invoke", "hosts:state", { hostId: "h" }]],
-  ["listSshConfigHosts", [], ["invoke", "hosts:ssh-config-hosts"]],
-  [
-    "forwardHostPort",
-    ["h", 3000],
-    ["invoke", "hosts:forward-port", { hostId: "h", port: 3000 }],
-  ],
-  [
-    "answerHostPrompt",
-    [7, "yes"],
-    ["send", "hosts:prompt-answer", { answer: "yes", promptId: 7 }],
   ],
   ["updateBrowser", [payload], ["send", "browser:update", payload]],
   [
@@ -207,8 +166,6 @@ const SUBSCRIBED = [
   ["onAppScreenshotRequested", "app:screenshot-requested"],
   ["onNotificationClicked", "notifications:clicked"],
   ["onConfirmEditorDrafts", "window:confirm-editor-drafts"],
-  ["onHostStatus", "hosts:status"],
-  ["onHostPrompt", "hosts:prompt"],
   ["onBrowserError", "browser:error"],
   ["onBrowserCommand", "browser:command"],
   ["onBrowserAgentActivity", "browser:agent-activity"],
@@ -218,6 +175,7 @@ const SUBSCRIBED = [
 test("window.dream has exactly the methods above, and its values", () => {
   const {
     apiSessionToken,
+    externalOrigin,
     hostMode,
     initialThemePreferences,
     isElectron,
@@ -225,6 +183,7 @@ test("window.dream has exactly the methods above, and its values", () => {
   } = exposed.dream;
   assert.equal(isElectron, true);
   assert.equal(apiSessionToken, "session-token");
+  assert.equal(externalOrigin, null);
   assert.equal(hostMode, "detached");
   assert.deepEqual(initialThemePreferences, {
     accentColor: "rose",
@@ -262,4 +221,17 @@ test("the saved theme is on the document before the page runs", () => {
   assert.equal(root.style.colorScheme, "light");
   assert.equal(root.attributes.has("data-base-color"), false);
   assert.equal(root.attributes.get("data-accent-color"), "rose");
+});
+test("workspace progress reaches main unchanged", () => {
+  for (const outcome of ["pending", "saving", "save-failed", false, true]) {
+    calls.length = 0;
+    exposed.dream.answerConfirmEditorDrafts(3, outcome);
+    assert.deepEqual(calls, [
+      [
+        "send",
+        "window:confirm-editor-drafts-answer",
+        { requestId: 3, outcome },
+      ],
+    ]);
+  }
 });

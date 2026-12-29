@@ -15,21 +15,9 @@ const makeRuntime = (overrides = {}) => {
     record,
     runDirectory: "/tmp/dream.db.host/p5",
   };
-  let access = {
-    address: "https://relay.example.com/m/h1",
-    configured: true,
-    enabled: true,
-    machineName: "Workstation",
-    mode: "relay",
-    phase: "ready",
-    relayUrl: "https://relay.example.com",
-  };
 
   const runtime = {
-    disableLocalHostRelay: vi.fn(async () => ({ ...access, enabled: false })),
-    enableLocalHostRelay: vi.fn(async () => ({ ...access, enabled: true })),
     findRunningHost: vi.fn(async () => running),
-    readLocalHostRemoteAccess: vi.fn(async () => access),
     setStartsWithDream: vi.fn((_db, value) => {
       automatic = value;
     }),
@@ -50,9 +38,6 @@ const makeRuntime = (overrides = {}) => {
 
   return {
     runtime,
-    setAccess: (next) => {
-      access = next;
-    },
     setRunning: (next) => {
       running = next;
     },
@@ -64,7 +49,6 @@ describe("localHostControl", () => {
     const { runtime, setRunning } = makeRuntime();
     const ui = {
       confirmStop: vi.fn(async () => true),
-      openWeb: vi.fn(),
       showLog: vi.fn(),
     };
     const control = localHostControl(
@@ -75,10 +59,7 @@ describe("localHostControl", () => {
 
     expect(await control.status()).toMatchObject({
       automatic: true,
-      configured: true,
-      enabled: true,
       external: false,
-      phase: "ready",
       pid: 1234,
       running: true,
       version: "0.42.0",
@@ -100,7 +81,7 @@ describe("localHostControl", () => {
     const confirmStop = vi.fn(async () => true);
     const control = localHostControl(
       { dataDirectory: "/tmp/data", stateDatabasePath: "/tmp/data/dream.db" },
-      { confirmStop, openWeb: vi.fn(), showLog: vi.fn() },
+      { confirmStop, showLog: vi.fn() },
       runtime,
     );
 
@@ -133,78 +114,25 @@ describe("localHostControl", () => {
 
     // Restart stops then starts.
     await control.perform("restart");
-    expect(runtime.stopRunningDaemon).toHaveBeenCalledWith("/tmp/desktop");
+    expect(runtime.stopRunningDaemon).toHaveBeenCalledWith("/tmp/desktop", {
+      expectedToken: "t2",
+    });
     expect(runtime.startLocalHost).toHaveBeenCalledTimes(1);
   });
 
-  test("routes relay enable, register, disable, forget, logs, and web guard cleanly", async () => {
-    const { runtime, setAccess } = makeRuntime();
-    const ui = {
-      confirmStop: vi.fn(async () => true),
-      openWeb: vi.fn(),
-      showLog: vi.fn(),
-    };
+  test("opens the local log and rejects retired controls", async () => {
+    const { runtime } = makeRuntime();
+    const showLog = vi.fn();
     const control = localHostControl(
-      { dataDirectory: "/tmp/data", stateDatabasePath: "/tmp/data/dream.db" },
-      ui,
+      { stateDatabasePath: "/tmp/db" },
+      { showLog },
       runtime,
     );
-
     await control.perform("logs");
-    expect(ui.showLog).toHaveBeenCalledWith(
+    expect(showLog).toHaveBeenCalledWith(
       path.join("/tmp/dream.db.host/p5", "host.log"),
     );
-
-    await control.perform("web");
-    expect(ui.openWeb).toHaveBeenCalledWith("https://relay.example.com/m/h1");
-
-    await control.perform("disable");
-    expect(runtime.disableLocalHostRelay).toHaveBeenCalledWith({
-      clearCredentials: false,
-      port: 4321,
-      token: "tok-1",
-    });
-
-    await control.perform("forget");
-    expect(runtime.disableLocalHostRelay).toHaveBeenCalledWith({
-      clearCredentials: true,
-      port: 4321,
-      token: "tok-1",
-    });
-
-    await control.perform("enable");
-    expect(runtime.enableLocalHostRelay).toHaveBeenCalledWith({
-      port: 4321,
-      token: "tok-1",
-    });
-
-    setAccess({
-      configured: false,
-      enabled: false,
-      mode: "relay",
-      phase: "off",
-    });
-    await control.perform("register", {
-      apiKey: " secret ",
-      name: " My Box ",
-      relayUrl: "relay.example.com",
-    });
-    expect(runtime.enableLocalHostRelay).toHaveBeenLastCalledWith({
-      apiKey: "secret",
-      name: "My Box",
-      port: 4321,
-      relayUrl: "https://relay.example.com",
-      token: "tok-1",
-    });
-
-    // Startup-option-locked remote access refuses mutations.
-    setAccess({
-      configured: true,
-      enabled: true,
-      lockedBy: ["--remote-port"],
-      mode: "proxy",
-      phase: "ready",
-    });
-    await expect(control.perform("disable")).rejects.toThrow(/startup options/);
+    for (const action of ["register", "enable", "web"])
+      await expect(control.perform(action)).rejects.toThrow(/unavailable/);
   });
 });

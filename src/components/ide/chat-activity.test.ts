@@ -74,7 +74,7 @@ test("a project runs while any chat in it runs, here or on the host", () => {
   ];
   const state = {
     ...none,
-    hostRunningChatIds: { b: "local" },
+    hostRunningChatIds: { b: true as const },
     streamingChatIds: { a: true as const },
   };
   assert.deepEqual([...projectIdsWithRunningChats(state, chats)].sort(), [
@@ -90,7 +90,7 @@ test("the chats waiting on their user are this window's and the host's together"
     chatIdsWaitingOnUser({
       ...none,
       awaitingAnswerChatIds: { a: true, gone: false },
-      hostAwaitingApprovalChatIds: { a: "local", b: "local" },
+      hostAwaitingApprovalChatIds: { a: true as const, b: true as const },
     }),
     { a: true, b: true },
   );
@@ -100,7 +100,7 @@ test("chats' activity is the most urgent of theirs", () => {
   const state: ChatActivityState = {
     ...none,
     awaitingAnswerChatIds: { w: true },
-    hostRunningChatIds: { r: "local" },
+    hostRunningChatIds: { r: true as const },
   };
   assert.equal(chatsActivityOf(state, []), null);
   assert.equal(chatsActivityOf(state, ["idle"]), null);

@@ -22,14 +22,32 @@ export class RouteError extends Error {
   }
 }
 
-const NOT_JSON = Symbol("not-json");
-
-const readJsonBody = async (c) => {
+/**
+ * Shared input contract for JSON responses and streaming routes.
+ * @param {import("hono").Context} c
+ * @param {import("zod").ZodType} schema
+ * @param {{missingBody?: unknown, invalidMessage?: string}} [options]
+ */
+export const parseJsonRequest = async (c, schema, options = {}) => {
+  let body;
   try {
-    return await c.req.json();
+    const text = await c.req.text();
+    body =
+      text === "" && "missingBody" in options
+        ? options.missingBody
+        : JSON.parse(text);
   } catch {
-    return NOT_JSON;
+    return { response: c.text("Invalid JSON payload.", 400) };
   }
+
+  const parsed = schema.safeParse(body);
+  if (!parsed.success) {
+    return {
+      response: c.text(options.invalidMessage ?? parsed.error.message, 400),
+    };
+  }
+
+  return { data: parsed.data };
 };
 
 /**
@@ -48,30 +66,18 @@ const readJsonBody = async (c) => {
  *   `errorStatus`: the status for thrown errors (default 400).
  *   `invalidMessage`: sent when the body fails the schema; the zod message
  *   when omitted.
- *   `missingBody`: validated in place of a body that is not JSON; when
- *   omitted such a body is refused.
+ *   `missingBody`: validated only when the body is empty.
  *   `requireProjectDirectory`: checks `projectPath` is a directory first.
  */
 export const handleJsonRoute = async (c, schema, handler, options = {}) => {
   const {
     errorMessage = "Request failed.",
     errorStatus = 400,
-    invalidMessage,
     requireProjectDirectory = false,
   } = options;
 
-  let body = await readJsonBody(c);
-  if (body === NOT_JSON) {
-    if (!("missingBody" in options)) {
-      return c.text("Invalid JSON payload.", 400);
-    }
-    body = options.missingBody;
-  }
-
-  const parsed = schema.safeParse(body);
-  if (!parsed.success) {
-    return c.text(invalidMessage ?? parsed.error.message, 400);
-  }
+  const parsed = await parseJsonRequest(c, schema, options);
+  if (parsed.response) return parsed.response;
 
   try {
     if (requireProjectDirectory) {

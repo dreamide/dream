@@ -14,12 +14,14 @@ import {
   loadChatMessages,
   searchChatMessages,
 } from "./host/catalog-store.js";
-import { requireHostDataDirectory } from "./host/host-paths.js";
+import {
+  getHostDatabaseOverride,
+  requireHostDataDirectory,
+} from "./host/host-paths.js";
 import { closeStateDatabase, openStateDatabase } from "./storage/database.js";
 
 /* global __DREAM_HOST_VERSION__ */
 const STATE_DB_FILENAME = "dream.db";
-const STATE_DB_PATH_ENV_VAR = "DREAM_DB_PATH";
 
 /**
  * The migrations of every state database: beside this module, in a
@@ -59,14 +61,12 @@ function resolveConfiguredStateDatabasePath(configuredPath) {
  */
 export function resolveStateDatabasePath() {
   const configuredPath = resolveConfiguredStateDatabasePath(
-    process.env[STATE_DB_PATH_ENV_VAR],
+    getHostDatabaseOverride(),
   );
   if (configuredPath) {
     return configuredPath;
   }
 
-  // Workers must set DREAM_DB_PATH (the save worker always does): the host
-  // data directory is configured per thread, so this branch never runs there.
   return path.join(requireHostDataDirectory(), STATE_DB_FILENAME);
 }
 

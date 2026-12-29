@@ -9,7 +9,6 @@ import {
   HOST_IDENTITY_FILE,
   hostIdentityFileFor,
   loadHostIdentity,
-  readHostPrivateKeyPem,
 } from "./identity.js";
 
 const tmpDir = mkdtempSync(path.join(os.tmpdir(), "dream-host-identity-"));
@@ -53,12 +52,9 @@ describe("per-database host identities", () => {
     expect(loadHostIdentity(devFile)).toEqual(devIdentity);
 
     // Each identity signs valid proofs with its own private key.
-    expect(readHostPrivateKeyPem(devFile)).not.toBe(
-      readHostPrivateKeyPem(defaultFile),
-    );
     const signer = createHostProofSigner(devFile);
     const proof = signer({
-      audience: "relay",
+      audience: "https://host.example",
       host: {
         fingerprint: devIdentity.fingerprint,
         hostId: devIdentity.hostId,

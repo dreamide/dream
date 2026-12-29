@@ -1,6 +1,6 @@
 // Where a host daemon says it is running. One private directory per host
 // protocol version holds `host.json` (pid, port, token, versions) and the
-// daemon's log. A launcher reads it over SSH to reuse a running daemon; the
+// daemon's log. A launcher reads it locally to reuse a running daemon; the
 // token lives only in this owner-only file and on the launcher's stdout,
 // never on a command line.
 //

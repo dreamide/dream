@@ -14,12 +14,6 @@ const LATEST_VERSION_TTL_MS = 60 * 60 * 1000;
 const LATEST_VERSION_FAILURE_TTL_MS = 15 * 60 * 1000;
 const REQUEST_TIMEOUT_MS = 8000;
 
-const NPM_PACKAGES = {
-  anthropic: "@anthropic-ai/claude-code",
-  openai: "@openai/codex",
-  opencode: "opencode-ai",
-};
-
 const GROK_CHANNEL_BASE_URLS = [
   "https://x.ai/cli",
   "https://storage.googleapis.com/grok-build-public-artifacts/cli",
@@ -103,30 +97,49 @@ const fetchGrokLatestVersion = async (channel) => {
   throw lastError ?? new Error("Unable to fetch the latest Grok version.");
 };
 
-const resolveLatestVersionLookup = async (provider) => {
-  if (provider === "antigravity") {
-    return { cacheKey: provider, lookup: fetchAntigravityLatestVersion };
-  }
+// The updater belongs to the installed CLI, even when its release
+// metadata comes from a package registry.
+const cliUpdate = (
+  command,
+  args,
+  latest,
+  run = (args, options) => execCliCommand(command, args, options),
+) => ({
+  command,
+  latest,
+  execute: (options) => run(args, options),
+});
 
-  if (provider === "grok") {
-    // Match the release channel the user installed from. The installed
-    // version is almost always already cached by the provider models fetch.
+const packageUpdate = (command, packageName, action = "update") =>
+  cliUpdate(command, [action], (provider) => ({
+    cacheKey: provider,
+    lookup: () => fetchNpmLatestVersion(packageName),
+  }));
+
+const updates = {
+  anthropic: packageUpdate("claude", "@anthropic-ai/claude-code"),
+  openai: packageUpdate("codex", "@openai/codex"),
+  opencode: packageUpdate("opencode", "opencode-ai", "upgrade"),
+  antigravity: cliUpdate(
+    "agy",
+    ["update"],
+    (provider) => ({
+      cacheKey: provider,
+      lookup: fetchAntigravityLatestVersion,
+    }),
+    execAntigravityCliCommand,
+  ),
+  grok: cliUpdate("grok", ["update"], async () => {
     const channel = parseGrokChannel(await getCliVersion("grok"));
     return {
       cacheKey: `grok:${channel}`,
       lookup: () => fetchGrokLatestVersion(channel),
     };
-  }
-
-  const packageName = NPM_PACKAGES[provider];
-  return {
-    cacheKey: provider,
-    lookup: () => fetchNpmLatestVersion(packageName),
-  };
+  }),
 };
 
 const getLatestCliVersion = async (provider, { force = false } = {}) => {
-  const { cacheKey, lookup } = await resolveLatestVersionLookup(provider);
+  const { cacheKey, lookup } = await updates[provider].latest(provider);
   const cached = latestVersionCache.get(cacheKey);
   if (cached?.promise) {
     return cached.promise;
@@ -169,16 +182,6 @@ export const fetchLatestCliVersions = async ({ force = false, providers }) => {
   return Object.fromEntries(entries);
 };
 
-// Each CLI ships its own updater, which knows how it was installed (npm,
-// pnpm, Homebrew, native installer, ...), so Dream never has to guess.
-const UPGRADE_COMMANDS = {
-  anthropic: { command: "claude", args: ["update"] },
-  antigravity: { command: "agy", args: ["update"] },
-  grok: { command: "grok", args: ["update"] },
-  openai: { command: "codex", args: ["update"] },
-  opencode: { command: "opencode", args: ["upgrade"] },
-};
-
 const UPGRADE_TIMEOUT_MS = 10 * 60 * 1000;
 const UPGRADE_OUTPUT_LINES = 12;
 
@@ -201,7 +204,7 @@ export const summarizeUpgradeOutput = (...outputs) =>
 const runningUpgrades = new Map();
 
 const runUpgrade = async (provider) => {
-  const { args, command } = UPGRADE_COMMANDS[provider];
+  const { execute, command } = updates[provider];
   const options = {
     closeStdin: true,
     maxBuffer: 10 * 1024 * 1024,
@@ -209,10 +212,7 @@ const runUpgrade = async (provider) => {
   };
 
   try {
-    const result =
-      provider === "antigravity"
-        ? await execAntigravityCliCommand(args, options)
-        : await execCliCommand(command, args, options);
+    const result = await execute(options);
     return {
       ok: true,
       output: summarizeUpgradeOutput(result.stdout, result.stderr),

@@ -190,7 +190,8 @@ test.each([
           turnId: parsed.searchParams.get("turn"),
         });
         if (!resumed) return new Response(null, { status: 204 });
-        return new Response(idleTimeout(resumed.body!, 300_000), {
+        assert.ok(resumed.body, "A resumed turn must have a response stream");
+        return new Response(idleTimeout(resumed.body, 300_000), {
           headers: resumed.headers,
           status: resumed.status,
         });
@@ -217,7 +218,7 @@ test.each([
       return new Response("{}", { status: 404 });
     }),
   );
-  useIdeStore.setState({ hostRunningChatIds: { [chat.id]: "local" } });
+  useIdeStore.setState({ hostRunningChatIds: { [chat.id]: true as const } });
   const session = getChatSession(chat.id);
   await vi.waitFor(() => assert.equal(session.chat.status, "streaming"));
   await vi.advanceTimersByTimeAsync(200);
@@ -225,7 +226,7 @@ test.each([
 
   await vi.advanceTimersByTimeAsync(wait);
   if (reattach) {
-    reattachChatStreams("local");
+    reattachChatStreams();
     await vi.advanceTimersByTimeAsync(1_000);
   }
   console.log(

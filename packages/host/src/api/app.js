@@ -19,7 +19,6 @@ import { serve, upgradeWebSocket } from "@hono/node-server";
 import { Hono } from "hono";
 import { WebSocketServer } from "ws";
 import { LOCAL_PRINCIPAL } from "../host/auth/host-auth.js";
-import { assertRoutePolicy } from "../host/auth/route-policy.js";
 import { setBrowserMcpEndpoint } from "./browser-bridge.js";
 import {
   BROWSER_MCP_PATH,
@@ -35,10 +34,6 @@ import { registerCodePullRequestRoutes } from "./code-pull-request-routes.js";
 import { registerCommandsRoutes } from "./commands-routes.js";
 import { registerHostDirectoryRoutes } from "./host-directory-routes.js";
 import { registerHostInfoRoute } from "./host-info-routes.js";
-import {
-  isProxiedHostSocketPath,
-  registerHostProxyRoutes,
-} from "./host-proxy-routes.js";
 import { registerHostSettingsRoutes } from "./host-settings-routes.js";
 import {
   HOST_SOCKET_PATH,
@@ -77,15 +72,12 @@ export {
 /**
  * Registers the host's routes on `app`.
  *   - `mode: "local"`  — every non-public route, including local-only admin,
- *                        host-info, agents' MCP endpoints, browser bridge, and
- *                        SSH proxy.
+ *                        host-info, agents' MCP endpoints, and browser bridge.
  *   - `mode: "remote"` — paired-device reverse-proxy listener: remote-scoped
  *                        routes plus the public pairing/proof/descriptor routes.
- *   - `mode: "relay"`  — E2EE relay tunnel: remote-scoped routes only (no
- *                        local-only routes and no public pairing routes).
  * @param {import("hono").Hono} app
  * @param {object} deps what startApiServer documents
- * @param {{ mode: "local" | "remote" | "relay", publicOrigins?: () => string[] }} options
+ * @param {{ mode: "local" | "remote", publicOrigins?: () => string[] }} options
  */
 export function registerHostRoutes(
   app,
@@ -96,7 +88,6 @@ export function registerHostRoutes(
     catalog,
     hostSettings,
     hub,
-    resolveRemoteHost,
     turns,
     getHostDescriptor,
     signHostProof,
@@ -123,13 +114,6 @@ export function registerHostRoutes(
       registerRoute(app, HOST_ROUTES.orchestrationMcp, (c) =>
         delegation.handle(c.req.raw),
       );
-    // Projects on other hosts, through this one (see host-proxy-routes.js).
-    if (resolveRemoteHost) {
-      registerHostProxyRoutes(app, {
-        resolveHost: resolveRemoteHost,
-        upgradeWebSocket,
-      });
-    }
     registerBrowserMcpRoutes(app);
     registerBrowserToolCallRoutes(app);
   }
@@ -229,8 +213,7 @@ function createApiApp(deps) {
     // host-socket-routes.js): a browser WebSocket cannot send this header.
     if (
       c.req.path === HOST_SOCKET_PATH ||
-      (delegation && c.req.path === ORCHESTRATION_MCP_PATH) ||
-      isProxiedHostSocketPath(c.req.path)
+      (delegation && c.req.path === ORCHESTRATION_MCP_PATH)
     ) {
       await next();
       return;
@@ -282,36 +265,9 @@ function createApiApp(deps) {
 }
 
 /**
- * Builds the Hono app serving E2EE relay-tunneled HTTP/SSE requests.
- * Every request is already authenticated end-to-end by the relay session, runs
- * with request activity tracking, omits local-only and public pairing routes,
- * and is verified against the remote route policy at assembly time.
- * @param {object} deps the host services
- */
-export function createRelayApiApp(deps) {
-  const { activity } = deps;
-  const app = new Hono();
-  app.use("*", async (c, next) => {
-    setRequestAuth(c, LOCAL_PRINCIPAL);
-    await next();
-  });
-  if (activity) {
-    trackRequestActivity(app, activity, { skipPaths: [HOST_SOCKET_PATH] });
-  }
-  registerHostRoutes(app, deps, {
-    mode: "relay",
-    publicOrigins: () => [],
-  });
-  assertRoutePolicy(app, { middlewarePaths: ["/*", "/api/*"] });
-  return app;
-}
-
-/**
  * Starts the host's API server on loopback. Resolves with the port it
  * listens on and `close`, which drops socket clients and stops listening.
  *
- * `catalog` serves the catalog routes (host/catalog.js). `resolveRemoteHost`
- * enables `/api/hosts/:hostId/*`, forwarded to that host's endpoint.
  * `getHostInfo` answers `GET /api/host-info`; `getHostDescriptor` (the
  * host's identity and protocol) is listed with the catalog. `hostSocket` is
  * `{ socket, tickets }` for the host socket (host-socket-routes.js).

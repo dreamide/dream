@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import {
   createChatConfig,
   createProjectConfig,
@@ -7,18 +7,40 @@ import {
 import type { ProjectConfig } from "@/types/ide";
 import {
   listStandaloneChats,
+  openChatsView,
   standaloneProjectsById,
 } from "./standalone-chats";
 
-const standalone = (path: string, hostId?: string): ProjectConfig => ({
+const standalone = (path: string): ProjectConfig => ({
   ...createProjectConfig(path, DEFAULT_SETTINGS),
-  ...(hostId ? { hostId } : {}),
   standalone: { createdAt: "2026-11-16T00:00:00.000Z", kind: "chat" },
 });
 
-test("lists live standalone chats of every Host, open or closed, pinned then newest", () => {
+test("opening Chats creates a Chat only if no destination was listed", async () => {
+  const project = standalone("/chats/a");
+  const chat = {
+    ...createChatConfig(project, { title: "A" }),
+    messageCount: 1,
+  };
+  const state = {
+    activeProjectId: null,
+    projects: [],
+    closedProjects: [project],
+    chats: [chat],
+    setActiveProjectId: vi.fn(),
+    revealChat: vi.fn(async () => false),
+  };
+  const start = vi.fn(async () => true);
+  await openChatsView(state, start);
+  expect(state.revealChat).toHaveBeenCalledWith(chat.id, "standalone");
+  expect(start).not.toHaveBeenCalled();
+  await openChatsView({ ...state, chats: [] }, start);
+  expect(start).toHaveBeenCalledWith();
+});
+
+test("lists live standalone chats open or closed, pinned then newest", () => {
   const open = standalone("/chats/a");
-  const closed = standalone("/chats/b", "ssh-1");
+  const closed = standalone("/chats/b");
   const plain = createProjectConfig("/workspace/app", DEFAULT_SETTINGS);
   const at = (updatedAt: string) => ({ messageCount: 1, updatedAt });
 

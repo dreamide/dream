@@ -1,30 +1,15 @@
-import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import { Download, Pencil, Plus, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
 import { getCatalogEventsClient } from "@/lib/catalog-events";
 import { CLIENT_ID } from "@/lib/client-id";
-import { getClientPlatform } from "@/lib/connections/platform";
-import { LOCAL_HOST_ID } from "@/lib/host-routing";
-import {
-  copyMcpServerDefinition,
-  createMcpServer,
-  type McpServerInput,
-} from "@/lib/mcp-servers";
+import { createMcpServer, type McpServerInput } from "@/lib/mcp-servers";
 import type { McpServerConfig } from "@/types/ide";
 import { useIdeStore } from "../ide-store";
-import { useHostChoices } from "../ssh/use-host-choices";
 import {
   loadHostMcpServers,
   type McpServerSnapshot,
@@ -38,51 +23,7 @@ type McpDialog =
   | { kind: "form"; target: McpServerFormTarget; base?: McpServerSnapshot }
   | { kind: "import" };
 
-type Destination = { id: string; label: string };
-
-export const McpServersSection = ({
-  hostId,
-  onHostChange,
-}: {
-  hostId: string;
-  onHostChange: (id: string) => void;
-}) => {
-  const hosts = useIdeStore((s) => s.hosts);
-  const destinations = [
-    { id: LOCAL_HOST_ID, label: getClientPlatform().homeLabel },
-    ...useHostChoices(),
-  ].filter(
-    (d) => d.id !== hostId && (d.id === LOCAL_HOST_ID || hosts[d.id]?.loaded),
-  );
-  const [copy, setCopy] = useState<{ id: string; server: McpServerConfig }>();
-  useEffect(() => {
-    if (copy && hostId !== copy.id) setCopy(undefined);
-  }, [copy, hostId]);
-  return (
-    <HostServers
-      key={hostId}
-      hostId={hostId}
-      destinations={destinations}
-      copy={copy?.id === hostId ? copy.server : undefined}
-      onCopy={(id, server) => {
-        setCopy({ id, server: copyMcpServerDefinition(server) });
-        onHostChange(id);
-      }}
-    />
-  );
-};
-
-function HostServers({
-  hostId,
-  destinations,
-  copy,
-  onCopy,
-}: {
-  hostId: string;
-  destinations: Destination[];
-  copy?: McpServerConfig;
-  onCopy: (id: string, server: McpServerConfig) => void;
-}) {
+export function McpServersSection() {
   const settingsT = useTranslations("settings");
   const commonT = useTranslations("common");
   const [loaded, setLoaded] = useState<McpServerSnapshot | null>(null);
@@ -96,7 +37,7 @@ function HostServers({
     const controller = new AbortController();
     const load = () => {
       const request = ++latest;
-      void loadHostMcpServers(hostId, { signal: controller.signal })
+      void loadHostMcpServers({ signal: controller.signal })
         .then((servers) => {
           if (!controller.signal.aborted && request === latest)
             setLoaded(servers);
@@ -107,7 +48,7 @@ function HostServers({
         });
     };
     load();
-    const events = getCatalogEventsClient(hostId);
+    const events = getCatalogEventsClient();
     const stopEvent = events.onEvent((event) => {
       if (event.kind === "hostSettings" && event.origin !== CLIENT_ID) load();
     });
@@ -117,23 +58,16 @@ function HostServers({
       stopEvent();
       stopReset();
     };
-  }, [hostId, revision, saving]);
+  }, [revision, saving]);
   const activeProjectPath = useIdeStore(
     (s) =>
-      s.projects.find(
-        (project) =>
-          project.id === s.activeProjectId &&
-          getProjectHostId(project) === hostId,
-      )?.path ?? null,
+      s.projects.find((project) => project.id === s.activeProjectId)?.path ??
+      null,
   );
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<McpDialog | null>(
-    copy ? { kind: "form", target: "new" } : null,
-  );
-  const [initial, setInitial] = useState(copy);
+  const [dialog, setDialog] = useState<McpDialog | null>(null);
   const closeDialog = () => {
     setDialog(null);
-    setInitial(undefined);
   };
   if (!loaded)
     return error ? (
@@ -162,7 +96,7 @@ function HostServers({
     setError(null);
     // A catalog event may refresh the list while an edit dialog is open.
     const base = (dialog?.kind === "form" && dialog.base) || loaded;
-    void mutateHostMcpServers(hostId, base, updater)
+    void mutateHostMcpServers(base, updater)
       .then((outcome) => {
         setLoaded(outcome);
         if (outcome.status === "conflict") {
@@ -284,28 +218,6 @@ function HostServers({
                   </TableCell>
                   <TableCell>
                     <div className="flex items-center justify-end gap-1">
-                      {destinations.length > 0 && (
-                        <Select
-                          value={null}
-                          onValueChange={(id) => {
-                            if (id) onCopy(id, server);
-                          }}
-                        >
-                          <SelectTrigger
-                            aria-label={settingsT("mcpCopy")}
-                            size="sm"
-                          >
-                            <SelectValue placeholder={settingsT("mcpCopy")} />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {destinations.map((d) => (
-                              <SelectItem key={d.id} value={d.id}>
-                                {d.label}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      )}
                       <Button
                         aria-label={commonT("edit")}
                         className="text-muted-foreground hover:text-foreground"
@@ -360,7 +272,6 @@ function HostServers({
 
       {dialog?.kind === "form" ? (
         <McpServerDialog
-          initial={initial}
           error={error}
           saving={saving}
           existingNames={existingNames}
@@ -374,7 +285,6 @@ function HostServers({
         <McpImportDialog
           saveError={error}
           saving={saving}
-          hostId={hostId}
           existingNames={existingNames}
           onCancel={closeDialog}
           onImport={handleImport}

@@ -20,8 +20,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import type { SavedPrompt } from "@/types/ide";
+import { useHostAway } from "../connection/host-away-notice";
 import { useIdeStore } from "../ide-store";
-import { isProjectOnHost } from "../project-kind";
 import {
   SettingsEmptyState,
   SettingsSectionHeader,
@@ -39,14 +39,11 @@ type DialogState =
  * Run prompt menu in a chat's composer, not from here. The list sits on the
  * left; the selected prompt's text is shown on the right.
  */
-export const SavedPromptsSettingsSection = ({
-  skillHostId,
-}: {
-  skillHostId: string | null;
-}) => {
+export const SavedPromptsSettingsSection = () => {
   const t = useTranslations("savedPrompts");
-  const settingsT = useTranslations("settings");
+  const _settingsT = useTranslations("settings");
   const commonT = useTranslations("common");
+  const away = useHostAway({});
   const skillsT = useTranslations("skills");
   const savedPrompts = useIdeStore((state) => state.savedPrompts);
   const activeProject = useIdeStore(
@@ -71,17 +68,7 @@ export const SavedPromptsSettingsSection = ({
 
   return (
     <div className="space-y-4">
-      <SettingsSectionHeader
-        title={
-          <>
-            {t("title")}{" "}
-            <span className="font-normal text-muted-foreground text-xs">
-              · {settingsT("allHosts")}
-            </span>
-          </>
-        }
-        description={t("description")}
-      >
+      <SettingsSectionHeader title={t("title")} description={t("description")}>
         <Button
           onClick={() => setDialog({ mode: "create" })}
           size="sm"
@@ -166,7 +153,7 @@ export const SavedPromptsSettingsSection = ({
                         className="w-auto min-w-40"
                       >
                         <DropdownMenuItem
-                          disabled={!skillHostId}
+                          disabled={Boolean(away)}
                           onClick={() => setSkillSource(savedPrompt)}
                         >
                           <Package />
@@ -236,7 +223,7 @@ export const SavedPromptsSettingsSection = ({
           }}
         />
       ) : null}
-      {skillSource && skillHostId ? (
+      {skillSource ? (
         <CreateSkillDialog
           initialValue={{
             body: skillSource.prompt,
@@ -244,13 +231,8 @@ export const SavedPromptsSettingsSection = ({
             name: skillSource.name,
             userInvocationOnly: true,
           }}
-          hostId={skillHostId}
           onClose={() => setSkillSource(null)}
-          projectPath={
-            activeProject && isProjectOnHost(activeProject, skillHostId)
-              ? activeProject.path
-              : null
-          }
+          projectPath={activeProject ? activeProject.path : null}
         />
       ) : null}
     </div>

@@ -18,13 +18,12 @@ export const useProjectGitBranches = (
   projectPath: string | null | undefined,
   {
     active = true,
-    hostId,
+
     projectId,
   }: {
     /** Whether the reader is being shown (default: yes). */
     active?: boolean;
-    /** The project's Host (`getProjectHostId`). */
-    hostId: string;
+
     /** The project a checkout writes to. */
     projectId: string;
   },
@@ -33,8 +32,8 @@ export const useProjectGitBranches = (
   const uiT = useTranslations("ui");
   const path = projectPath?.trim() ?? "";
   const key = useMemo(
-    () => (path ? projectResourceKey("gitBranches", path, { hostId }) : null),
-    [hostId, path],
+    () => (path ? projectResourceKey("gitBranches", path, {}) : null),
+    [path],
   );
   const resource = useProjectResource(key, { active });
   const [switching, setSwitching] = useState(false);

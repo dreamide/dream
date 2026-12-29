@@ -2,19 +2,14 @@ import { type ReactNode, useEffect, useState } from "react";
 import { fetchApiBlob, getProjectFileRawUrl } from "@/lib/api-client";
 import type { ProjectIconInfo } from "@/types/ide";
 
-// The same path on two hosts is two folders, with two icons.
-const getProjectIconCacheKey = (
-  hostId: string,
-  projectPath: string,
-  icon: ProjectIconInfo,
-) => `${hostId}\x00${projectPath}\x00${icon.path}\x00${icon.mtimeMs}`;
+const getProjectIconCacheKey = (projectPath: string, icon: ProjectIconInfo) =>
+  `${projectPath}\x00${icon.path}\x00${icon.mtimeMs}`;
 
 // Object URLs are cached across mounts so a tab icon that is swapped out for
 // a status dot and back again renders synchronously instead of flashing while
 // it refetches the image.
 const MAX_CACHED_PROJECT_ICONS = 64;
-const getProjectIconScopePrefix = (hostId: string, projectPath: string) =>
-  `${hostId}\x00${projectPath}\x00`;
+const getProjectIconScopePrefix = (projectPath: string) => `${projectPath}\x00`;
 
 const projectIconObjectUrls = new Map<string, string>();
 const projectIconLoads = new Map<string, Promise<string>>();
@@ -27,12 +22,8 @@ const revokeProjectIconUrl = (url: string) => {
   }
 };
 
-const loadProjectIcon = (
-  hostId: string,
-  projectPath: string,
-  icon: ProjectIconInfo,
-) => {
-  const cacheKey = getProjectIconCacheKey(hostId, projectPath, icon);
+const loadProjectIcon = (projectPath: string, icon: ProjectIconInfo) => {
+  const cacheKey = getProjectIconCacheKey(projectPath, icon);
   const cachedUrl = projectIconObjectUrls.get(cacheKey);
   if (cachedUrl) {
     // Refresh LRU order.
@@ -46,13 +37,11 @@ const loadProjectIcon = (
     return pendingLoad;
   }
 
-  const load = fetchApiBlob(
-    getProjectFileRawUrl(projectPath, icon.path, hostId),
-  )
+  const load = fetchApiBlob(getProjectFileRawUrl(projectPath, icon.path))
     .then((blob) => {
       const objectUrl = URL.createObjectURL(blob);
       // Revoke any superseded icon URL for the same project.
-      const prefix = getProjectIconScopePrefix(hostId, projectPath);
+      const prefix = getProjectIconScopePrefix(projectPath);
       for (const [existingKey, existingUrl] of projectIconObjectUrls) {
         if (existingKey !== cacheKey && existingKey.startsWith(prefix)) {
           projectIconObjectUrls.delete(existingKey);
@@ -79,22 +68,19 @@ const loadProjectIcon = (
 export function ProjectTabIcon({
   className = "size-4",
   fallback = null,
-  hostId,
+
   icon,
   projectName,
   projectPath,
 }: {
   className?: string;
   fallback?: ReactNode;
-  /** The project's Host (`getProjectHostId`). */
-  hostId: string;
+
   icon: ProjectIconInfo | null;
   projectName: string;
   projectPath: string;
 }) {
-  const cacheKey = icon
-    ? getProjectIconCacheKey(hostId, projectPath, icon)
-    : null;
+  const cacheKey = icon ? getProjectIconCacheKey(projectPath, icon) : null;
   const uploadedSrc =
     icon?.source === "custom" && icon.path.startsWith("data:image/png;base64,")
       ? icon.path
@@ -113,9 +99,9 @@ export function ProjectTabIcon({
     }
 
     let cancelled = false;
-    const key = getProjectIconCacheKey(hostId, projectPath, icon);
+    const key = getProjectIconCacheKey(projectPath, icon);
 
-    void loadProjectIcon(hostId, projectPath, icon)
+    void loadProjectIcon(projectPath, icon)
       .then((src) => {
         if (!cancelled) {
           setLoaded({ key, src });
@@ -130,7 +116,7 @@ export function ProjectTabIcon({
     return () => {
       cancelled = true;
     };
-  }, [cachedSrc, hostId, icon, projectPath]);
+  }, [cachedSrc, icon, projectPath]);
 
   const src =
     cachedSrc ?? (loaded && loaded.key === cacheKey ? loaded.src : null);

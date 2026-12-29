@@ -1,7 +1,6 @@
 /**
- * One connection supervisor per client: the state of its connection to
- * each host, and the lifecycle signals (foregrounding, coming back online)
- * that tell the host sockets, catalogs and streams to check theirs.
+ * The connection to the selected Host and the lifecycle signals that tell
+ * the socket, catalog and streams when to check their connection.
  *
  * Connection state is about the transport and the credential only:
  *
@@ -17,12 +16,6 @@
  * Whether the host's catalog is loaded is separate (the store's catalog
  * lifecycle, store/catalog-actions.ts): a ready connection can still
  * be loading its catalog.
- *
- * Who decides a host's state depends on its route. A browser client's
- * home host is judged by its own requests (`report`). A desktop SSH host
- * is judged by the main process, which owns the ssh session (`set`, from
- * its status events); requests through the desktop's proxy do not
- * override that.
  *
  * Pure apart from the lifecycle port, which is injected.
  */
@@ -77,22 +70,17 @@ export const createConnectionSupervisor = ({
 }: {
   now?: () => number;
 } = {}) => {
-  const states = new Map<string, ConnectionState>();
-  /** Hosts whose state their own requests decide. */
-  const judgedByRequests = new Set<string>();
-  const listeners = new Set<(hostId: string, state: ConnectionState) => void>();
+  let state = OFFLINE_CONNECTION_STATE;
+  let judge = false;
+  const listeners = new Set<(state: ConnectionState) => void>();
   const resumeListeners = new Set<(event: ResumeEvent) => void>();
 
-  const set = (
-    hostId: string,
-    status: ConnectionStatus,
-    error: string | null = null,
-  ) => {
-    const previous = states.get(hostId);
+  const set = (status: ConnectionStatus, error: string | null = null) => {
+    const previous = state;
     if (previous?.status === status && previous.error === error) return;
     const next = { error, since: now(), status };
-    states.set(hostId, next);
-    for (const listener of listeners) listener(hostId, next);
+    state = next;
+    for (const listener of listeners) listener(next);
   };
 
   const resume = (event: ResumeEvent) => {
@@ -101,11 +89,10 @@ export const createConnectionSupervisor = ({
 
   return {
     /** The host's state; `offline` for one never seen. */
-    get: (hostId: string): ConnectionState =>
-      states.get(hostId) ?? OFFLINE_CONNECTION_STATE,
+    get: (): ConnectionState => state,
 
     /** Calls `listener` with each change; returns its removal. */
-    subscribe(listener: (hostId: string, state: ConnectionState) => void) {
+    subscribe(listener: (state: ConnectionState) => void) {
       listeners.add(listener);
       return () => {
         listeners.delete(listener);
@@ -116,32 +103,31 @@ export const createConnectionSupervisor = ({
     set,
 
     /**
-     * Has `hostId`'s state follow its own requests from now on, starting
+     * Has the Host's state follow its own requests from now on, starting
      * at `connecting`.
      */
-    judgeByRequests(hostId: string) {
-      judgedByRequests.add(hostId);
-      if (!states.has(hostId)) set(hostId, "connecting");
+    judgeByRequests() {
+      judge = true;
+      if (state === OFFLINE_CONNECTION_STATE) set("connecting");
     },
 
-    /** What a request to `hostId` found; ignored unless judged by requests. */
-    report(hostId: string, outcome: RequestOutcome, error: string | null) {
-      if (!judgedByRequests.has(hostId)) return;
-      const current = states.get(hostId)?.status ?? "connecting";
+    /** What a request to the Host found; ignored unless judged by requests. */
+    report(outcome: RequestOutcome, error: string | null) {
+      if (!judge) return;
+      const current = state?.status ?? "connecting";
       if (outcome === "ok") {
         // A host that refused this client stays refused until a new
         // credential or route is in place (clear), however many of its
         // public requests succeed.
-        if (!TERMINAL.has(current)) set(hostId, "ready");
+        if (!TERMINAL.has(current)) set("ready");
         return;
       }
       if (outcome === "unauthorized") {
-        set(hostId, "unauthorized", error);
+        set("unauthorized", error);
         return;
       }
       if (TERMINAL.has(current)) return;
       set(
-        hostId,
         current === "ready" || current === "reconnecting"
           ? "reconnecting"
           : "offline",
@@ -150,15 +136,9 @@ export const createConnectionSupervisor = ({
     },
 
     /** A refused state no longer applies (re-paired, route changed). */
-    clear(hostId: string) {
-      const current = states.get(hostId)?.status;
-      if (current && TERMINAL.has(current)) set(hostId, "connecting");
-    },
-
-    /** The connection was removed: its state goes with it. */
-    forget(hostId: string) {
-      judgedByRequests.delete(hostId);
-      states.delete(hostId);
+    clear() {
+      const current = state?.status;
+      if (current && TERMINAL.has(current)) set("connecting");
     },
 
     /**

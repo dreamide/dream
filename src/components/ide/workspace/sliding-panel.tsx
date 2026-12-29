@@ -1,11 +1,10 @@
 import {
   type CSSProperties,
-  type MutableRefObject,
   type PropsWithChildren,
   type RefObject,
-  useCallback,
   useEffect,
   useRef,
+  useState,
 } from "react";
 import { cn } from "@/lib/utils";
 import { PanelResizeHandle } from "../ide-helpers";
@@ -32,20 +31,16 @@ export interface WorkspaceSlidingPanelProps {
   maxWidth: number;
   minWidth: number;
   onHandleDoubleClick?: () => void;
-  onResize?: (width: number) => void;
   onResizeEnd?: (width: number) => void;
-  onResizeStart?: () => void;
   open: boolean;
   /** Classes for the panel box itself, e.g. to let a shadow escape it. */
   panelClassName?: string;
-  panelRef?: RefObject<HTMLDivElement | null>;
   reserveSpace: boolean;
   side: SlideSide;
   slotRef?: RefObject<HTMLDivElement | null>;
   style?: CSSProperties;
   transition: string;
   width: number;
-  widthRef: MutableRefObject<number>;
 }
 
 export const WorkspaceSlidingPanel = ({
@@ -59,130 +54,56 @@ export const WorkspaceSlidingPanel = ({
   maxWidth,
   minWidth,
   onHandleDoubleClick,
-  onResize,
   onResizeEnd,
-  onResizeStart,
   open,
   panelClassName,
-  panelRef,
   reserveSpace,
   side,
   slotRef,
   style,
   transition,
   width,
-  widthRef,
 }: PropsWithChildren<WorkspaceSlidingPanelProps>) => {
-  const internalSlotRef = useRef<HTMLDivElement | null>(null);
-  const internalTrackRef = useRef<HTMLDivElement | null>(null);
-  const internalPanelRef = useRef<HTMLDivElement | null>(null);
-
-  const setSlotRef = useCallback(
-    (node: HTMLDivElement | null) => {
-      internalSlotRef.current = node;
-      if (slotRef) {
-        slotRef.current = node;
-      }
-    },
-    [slotRef],
-  );
-
-  const setPanelRef = useCallback(
-    (node: HTMLDivElement | null) => {
-      internalPanelRef.current = node;
-      if (panelRef) {
-        panelRef.current = node;
-      }
-    },
-    [panelRef],
-  );
-
-  const getPanel = useCallback(
-    () => panelRef?.current ?? internalPanelRef.current,
-    [panelRef],
-  );
-
-  const clampWidth = useCallback(
-    (value: number) => Math.max(minWidth, Math.min(maxWidth, value)),
-    [maxWidth, minWidth],
-  );
-
-  const handleWidth = handleVisible ? PANEL_RESIZE_HANDLE_SIZE_PX : 0;
-  const panelWidth = clampWidth(width);
-  const slotWidth = panelWidth + handleWidth;
+  // A resize changes just this panel until pointer-up. Keep the latest width
+  // across batched pointer events, including a move immediately before release.
+  const drag = useRef<{ initial: number; width: number } | null>(null);
+  const [dragWidth, setDragWidth] = useState<number | null>(null);
+  const clamp = (value: number) =>
+    Math.max(minWidth, Math.min(maxWidth, value));
+  const liveWidth = open && handleVisible ? dragWidth : null;
+  const panelWidth = clamp(liveWidth ?? width);
+  const slotWidth =
+    panelWidth + (handleVisible ? PANEL_RESIZE_HANDLE_SIZE_PX : 0);
   const closedTransform =
     side === "right" ? "translateX(100%)" : "translateX(-100%)";
-  // The track holds the panel against its outer edge. Animating its width
-  // would let the panel drift off that edge mid-resize (a gap opens beside
-  // the rail), so only the slot animates width; the track snaps.
-  const trackTransition = withoutWidthTransition(transition);
-
-  const applyWidth = useCallback(
-    (nextWidth: number) => {
-      const clampedWidth = clampWidth(nextWidth);
-      const nextSlotWidth = clampedWidth + handleWidth;
-      widthRef.current = clampedWidth;
-
-      const panel = getPanel();
-      if (panel) {
-        panel.style.width = `${clampedWidth}px`;
-        panel.style.maxWidth = `${maxWidth}px`;
-      }
-
-      const slot = internalSlotRef.current;
-      if (slot) {
-        slot.style.width = `${nextSlotWidth}px`;
-      }
-
-      const track = internalTrackRef.current;
-      if (track) {
-        track.style.width = `${nextSlotWidth}px`;
-      }
-
-      onResize?.(clampedWidth);
-    },
-    [clampWidth, getPanel, handleWidth, maxWidth, onResize, widthRef],
-  );
-
-  const handleResizeStart = useCallback(() => {
-    onResizeStart?.();
-
-    const panel = getPanel();
-    widthRef.current = clampWidth(
-      panel?.getBoundingClientRect().width ?? widthRef.current,
-    );
-
-    if (internalSlotRef.current) {
-      internalSlotRef.current.style.transition = "none";
-    }
-
-    if (internalTrackRef.current) {
-      internalTrackRef.current.style.transition = "none";
-    }
-  }, [clampWidth, getPanel, onResizeStart, widthRef]);
-
-  const handleResize = useCallback(
-    (deltaX: number) => {
-      applyWidth(widthRef.current + deltaX);
-    },
-    [applyWidth, widthRef],
-  );
-
-  const handleResizeEnd = useCallback(() => {
-    if (internalSlotRef.current) {
-      internalSlotRef.current.style.transition = transition;
-    }
-
-    if (internalTrackRef.current) {
-      internalTrackRef.current.style.transition = trackTransition;
-    }
-
-    onResizeEnd?.(widthRef.current);
-  }, [onResizeEnd, trackTransition, transition, widthRef]);
+  const slotTransition = liveWidth === null ? transition : "none";
+  // Only the slot animates width, keeping the track against the edge.
+  const trackTransition = withoutWidthTransition(slotTransition);
 
   useEffect(() => {
-    widthRef.current = panelWidth;
-  }, [panelWidth, widthRef]);
+    if (!open || !handleVisible) {
+      drag.current = null;
+      setDragWidth(null);
+    }
+  }, [open, handleVisible]);
+
+  const handleResizeStart = () => {
+    drag.current = { initial: panelWidth, width: panelWidth };
+    setDragWidth(panelWidth);
+  };
+  const handleResize = (delta: number) => {
+    if (drag.current === null) return;
+    drag.current.width = clamp(clamp(drag.current.width) + delta);
+    setDragWidth(drag.current.width);
+  };
+  const handleResizeEnd = () => {
+    if (drag.current === null) return;
+    const { initial, width: finalWidth } = drag.current;
+    drag.current = null;
+    setDragWidth(null);
+    if (open && handleVisible && finalWidth !== initial)
+      onResizeEnd?.(clamp(finalWidth));
+  };
 
   const handle = handleVisible ? (
     <PanelResizeHandle
@@ -202,7 +123,6 @@ export const WorkspaceSlidingPanel = ({
         handleVisible ? "" : "min-w-0",
         panelClassName,
       )}
-      ref={setPanelRef}
       style={{
         boxSizing: "border-box",
         maxWidth,
@@ -230,11 +150,11 @@ export const WorkspaceSlidingPanel = ({
       )}
       data-sliding-panel-slot
       inert={!open}
-      ref={setSlotRef}
+      ref={slotRef}
       style={{
         opacity: open ? 1 : 0,
         pointerEvents: open ? "auto" : "none",
-        transition,
+        transition: slotTransition,
         width: open ? slotWidth : 0,
         willChange: open ? "opacity" : undefined,
         ...style,
@@ -246,7 +166,6 @@ export const WorkspaceSlidingPanel = ({
           side === "right" ? "right-0" : "left-0",
         )}
         data-sliding-panel-track
-        ref={internalTrackRef}
         style={{
           transform: open ? "translateX(0)" : closedTransform,
           transition: trackTransition,

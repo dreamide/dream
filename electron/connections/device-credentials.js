@@ -40,9 +40,34 @@ export function createDeviceCredentials({ file, safeStorage }) {
     check: () => {
       read();
     },
+    matching(origin) {
+      const entries = Object.entries(read()).filter(
+        ([, record]) => record.origin === origin,
+      );
+      if (!entries.length) return null;
+      const [credentialId, { hostId, fingerprint }] = entries.at(-1);
+      if (
+        !hostId ||
+        !fingerprint ||
+        entries.some(
+          ([, record]) =>
+            record.hostId !== hostId || record.fingerprint !== fingerprint,
+        )
+      )
+        return null;
+      return { identity: { hostId, fingerprint }, credentialId };
+    },
     put(record) {
       const records = read();
       const id = randomUUID();
+      for (const [key, prior] of Object.entries(records)) {
+        if (
+          prior.origin === record.origin &&
+          prior.hostId === record.hostId &&
+          prior.fingerprint === record.fingerprint
+        )
+          delete records[key];
+      }
       records[id] = record;
       write(records);
       return id;
@@ -54,7 +79,7 @@ export function createDeviceCredentials({ file, safeStorage }) {
           new Error(
             "This route needs pairing again; its device credential is missing.",
           ),
-          { fatal: true },
+          { fatal: true, refusal: "unauthorized" },
         );
       return record;
     },

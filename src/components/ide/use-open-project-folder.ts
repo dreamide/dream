@@ -1,42 +1,26 @@
-import {
-  getProjectHostId,
-  LOCAL_HOST_ID,
-} from "@dream/protocol/catalog-entries.js";
 import { useCallback } from "react";
 import { getDesktopApi } from "@/lib/electron";
 import type { DesktopApi, DetectedEditor, ProjectConfig } from "@/types/ide";
-import { useHostChoices } from "./ssh/use-host-choices";
 import { useDetectedEditors } from "./use-detected-editors";
 
-type ProjectDirectory = Pick<ProjectConfig, "hostId" | "path">;
+type ProjectDirectory = Pick<ProjectConfig, "path">;
 
 export const projectEditorDestinations = (
   project: ProjectDirectory | null,
   editors: DetectedEditor[],
-  hosts: ReadonlyArray<{ id: string; target: string }>,
-  desktop: Pick<DesktopApi, "openInEditor"> | null,
+  desktop: Pick<DesktopApi, "openInEditor" | "externalOrigin"> | null,
 ) => {
-  if (!desktop || !project?.path) return [];
+  if (!desktop || desktop.externalOrigin || !project?.path) return [];
 
-  const hostId = getProjectHostId(project);
-  const local = hostId === LOCAL_HOST_ID;
-  const sshTarget = local
-    ? undefined
-    : hosts.find((host) => host.id === hostId)?.target.trim();
-  if (!local && !sshTarget) return [];
+  return editors.map((editor) => ({
+    editor,
+    open: () =>
+      desktop.openInEditor({
+        editorId: editor.id,
 
-  return editors
-    .filter((editor) => local || editor.supportsRemote)
-    .map((editor) => ({
-      editor,
-      open: () =>
-        desktop.openInEditor({
-          editorId: editor.id,
-          hostId: local ? undefined : hostId,
-          projectPath: project.path,
-          sshTarget,
-        }),
-    }));
+        projectPath: project.path,
+      }),
+  }));
 };
 
 export type ProjectEditorDestination = ReturnType<
@@ -46,10 +30,10 @@ export type ProjectEditorDestination = ReturnType<
 /** Each displayed destination carries the same launch decision that admitted it. */
 export const useProjectEditorDestinations = (isMacOs: boolean) => {
   const editors = useDetectedEditors(isMacOs);
-  const hosts = useHostChoices();
+
   return useCallback(
     (project: ProjectDirectory | null) =>
-      projectEditorDestinations(project, editors, hosts, getDesktopApi()),
-    [editors, hosts],
+      projectEditorDestinations(project, editors, getDesktopApi()),
+    [editors],
   );
 };

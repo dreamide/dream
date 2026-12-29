@@ -41,21 +41,17 @@ import {
 } from "@/components/ui/table";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { APP_LOCALES, type AppLocale, LOCALE_LABELS } from "@/i18n/config";
-import { forgetHomeConnection } from "@/lib/connections/forget";
 import { getClientPlatform } from "@/lib/connections/platform";
-import { webRelay } from "@/lib/connections/relay-web";
-import { LOCAL_HOST_ID } from "@/lib/host-routing";
-import { terminalClient } from "@/lib/terminal-client";
+import { getDesktopApi } from "@/lib/electron";
 import { ACCENT_COLORS, BASE_COLORS, useUiStore } from "@/lib/ui-store";
 import { cn } from "@/lib/utils";
-import type { AccentColor, BaseColor, TerminalShellOption } from "@/types/ide";
+import type { AccentColor, BaseColor } from "@/types/ide";
 import packageJson from "../../../package.json";
 import { ConfirmationDialog } from "./confirmation-dialog";
-import { MachineSwitcher } from "./header/machine-switcher";
+import { HostAwayNotice, useHostAway } from "./connection/host-away-notice";
 import { HeaderUpdateButton } from "./header/update-button";
 import { useIdeStore } from "./ide-store";
 import { playNotificationSound } from "./notification-sound";
-import { isProjectOnHost } from "./project-kind";
 import { SavedPromptsSettingsSection } from "./saved-prompts/saved-prompts-settings-section";
 import {
   formatDeletedDate,
@@ -65,14 +61,17 @@ import {
   SettingsSectionHeader,
   SettingsSwitchRow,
 } from "./settings";
-import { ConnectionsSettings } from "./settings/connections-settings";
+import { HostSettings } from "./settings/host-settings";
 import { KeyboardShortcutsSection } from "./settings/keyboard-shortcuts-section";
 import { McpServersSection } from "./settings/mcp-servers-section";
-import { ProviderPreferences } from "./settings/provider-preferences";
+import {
+  ModelPreferences,
+  ProviderPreferences,
+} from "./settings/provider-preferences";
 import { SettingsVersionButton } from "./settings/settings-version-button";
+import { TerminalShellSelect } from "./settings/terminal-shell-select";
 import { SkillsSettingsSection } from "./skills/skills-settings-section";
-import { HostAwayNotice, useHostAway } from "./ssh/host-away-notice";
-import { useHostChoices } from "./ssh/use-host-choices";
+
 import { standaloneProjectsEmptiedBy } from "./store/workspace-document";
 
 const getAccentColorSwatch = (color: AccentColor) =>
@@ -89,61 +88,43 @@ const BASE_COLOR_SWATCHES: Record<BaseColor, string> = {
 };
 
 const getBaseColorSwatch = (color: BaseColor) => BASE_COLOR_SWATCHES[color];
+const ColorSwatch = ({
+  label,
+  selected,
+  background,
+  onSelect,
+}: {
+  label: string;
+  selected: boolean;
+  background: string;
+  onSelect: () => void;
+}) => (
+  <button
+    aria-label={label}
+    aria-pressed={selected}
+    className={cn(
+      "size-6 rounded-full border border-border shadow-xs outline-none transition-all hover:scale-105 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+      selected
+        ? "ring-2 ring-primary ring-offset-2 ring-offset-background"
+        : "ring-1 ring-transparent",
+    )}
+    onClick={onSelect}
+    style={{
+      background,
+    }}
+    title={label}
+    type="button"
+  />
+);
+
 const appVersion = packageJson.version;
-const getShellExecutableName = (value: string) => {
-  const match = value.trim().match(/^(?:"([^"]+)"|'([^']+)'|(\S+))/);
-  const command = match?.[1] ?? match?.[2] ?? match?.[3] ?? "";
-  return command.split(/[\\/]/).pop()?.toLowerCase() ?? "";
-};
-
-const findTerminalShellOption = (
-  options: TerminalShellOption[],
-  shellPath: string,
-) => {
-  const exactMatch = options.find((option) => option.shellPath === shellPath);
-  if (exactMatch || !shellPath) {
-    return exactMatch ?? null;
-  }
-
-  const configuredExecutable = getShellExecutableName(shellPath);
-  const executableAliases = [
-    new Set(["powershell", "powershell.exe"]),
-    new Set(["pwsh", "pwsh.exe"]),
-  ];
-
-  return (
-    options.find((option) => {
-      const optionExecutable = getShellExecutableName(option.shellPath);
-      if (
-        executableAliases.some(
-          (aliases) =>
-            aliases.has(configuredExecutable) && aliases.has(optionExecutable),
-        )
-      ) {
-        return true;
-      }
-
-      return configuredExecutable === optionExecutable;
-    }) ?? null
-  );
-};
-
 export const SettingsWorkspace = () => {
-  const [selectedHostId, setSettingsHostId] = useState(
-    () => useIdeStore.getState().activeHostId,
-  );
-  // Removing a connection in Settings also removes it from the switcher.
-  const hostChoices = useHostChoices();
-  const selectedHost = hostChoices.find((host) => host.id === selectedHostId);
-  const settingsHostId = selectedHost?.id ?? LOCAL_HOST_ID;
-  const away = useHostAway({ hostId: settingsHostId });
+  const away = useHostAway({});
   const commonT = useTranslations("common");
   const localeT = useTranslations("locale");
   const settingsT = useTranslations("settings");
-  const remoteT = useTranslations("remote");
-  // A browser client: SSH hosts are the desktop's; signing out is its own.
+
   const platform = getClientPlatform();
-  const [signingOut, setSigningOut] = useState(false);
   const promptsT = useTranslations("savedPrompts");
   const skillsT = useTranslations("skills");
   const shortcutsT = useTranslations("shortcuts");
@@ -153,11 +134,11 @@ export const SettingsWorkspace = () => {
     uiT(`colors.${color === "black-white" ? "blackWhite" : color}`);
   const settings = useIdeStore((s) => s.settings);
   const settingsSection = useIdeStore((s) => s.settingsSection);
-  const localOnly =
-    settingsSection === "appearance" ||
-    settingsSection === "shortcuts" ||
-    settingsSection === "connections";
-  const showAway = away && !localOnly && settingsSection !== "prompts";
+  const showAway =
+    away &&
+    settingsSection !== "shortcuts" &&
+    settingsSection !== "advanced" &&
+    settingsSection !== "prompts";
   const chats = useIdeStore((s) => s.chats);
   const projects = useIdeStore((s) => s.projects);
   const closedProjects = useIdeStore((s) => s.closedProjects);
@@ -174,9 +155,6 @@ export const SettingsWorkspace = () => {
   const setBaseColor = useUiStore((s) => s.setBaseColor);
   const { setTheme, theme } = useTheme();
   const [themeMounted, setThemeMounted] = useState(false);
-  const [terminalShellOptions, setTerminalShellOptions] = useState<
-    TerminalShellOption[]
-  >([]);
   const [selectedDeletedChatIds, setSelectedDeletedChatIds] = useState<
     string[]
   >([]);
@@ -185,56 +163,15 @@ export const SettingsWorkspace = () => {
     setThemeMounted(true);
   }, []);
 
-  useEffect(() => {
-    let cancelled = false;
-
-    const loadTerminalShells = async () => {
-      const shells = await terminalClient.detectShells();
-      if (!cancelled) {
-        setTerminalShellOptions(shells);
-        setSettings((previous) => {
-          const matchedShell = findTerminalShellOption(
-            shells,
-            previous.shellPath,
-          );
-          const normalizedShellPath =
-            matchedShell?.shellPath ?? shells[0]?.shellPath;
-          if (
-            !previous.shellPath ||
-            !normalizedShellPath ||
-            normalizedShellPath === previous.shellPath
-          ) {
-            return previous;
-          }
-
-          return {
-            ...previous,
-            shellPath: normalizedShellPath,
-          };
-        });
-      }
-    };
-
-    void loadTerminalShells();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [setSettings]);
-
-  const selectedTerminalShell =
-    findTerminalShellOption(terminalShellOptions, settings.shellPath) ??
-    terminalShellOptions[0] ??
-    null;
-
   const projectsById = useMemo(
     () =>
       new Map(
-        [...projects, ...closedProjects]
-          .filter((project) => isProjectOnHost(project, settingsHostId))
-          .map((project) => [project.id, project]),
+        [...projects, ...closedProjects].map((project) => [
+          project.id,
+          project,
+        ]),
       ),
-    [closedProjects, projects, settingsHostId],
+    [closedProjects, projects],
   );
   const deletedChats = useMemo(
     () =>
@@ -315,7 +252,7 @@ export const SettingsWorkspace = () => {
     { id: "prompts", icon: MessageSquareText, label: promptsT("title") },
     { id: "skills", icon: Package, label: skillsT("title") },
     { id: "mcp", icon: McpIcon, label: settingsT("mcpServers") },
-    { id: "connections", icon: Server, label: settingsT("connections") },
+    { id: "advanced", icon: Server, label: settingsT("advanced") },
     { id: "chats", icon: Archive, label: settingsT("archivedChats") },
   ] as const;
 
@@ -326,9 +263,6 @@ export const SettingsWorkspace = () => {
           {commonT("settings")}
         </DialogTitle>
         <HeaderUpdateButton />
-        <MachineSwitcher
-          selection={{ hostId: settingsHostId, onChange: setSettingsHostId }}
-        />
         <DialogClose
           aria-label={commonT("close")}
           render={<Button size="icon-sm" variant="ghost" />}
@@ -343,7 +277,7 @@ export const SettingsWorkspace = () => {
           className="flex shrink-0 items-center gap-1 overflow-auto p-2 md:w-56 md:flex-col md:items-stretch md:p-3"
         >
           {sections.map(({ id, icon: Icon, label }) =>
-            id === "connections" && platform.kind !== "desktop" ? null : (
+            id === "advanced" && platform.kind !== "desktop" ? null : (
               <button
                 key={id}
                 aria-current={settingsSection === id ? "page" : undefined}
@@ -361,37 +295,7 @@ export const SettingsWorkspace = () => {
               </button>
             ),
           )}
-          {platform.kind === "web" ? (
-            <div className="flex shrink-0 items-center gap-2 px-3 text-xs md:mt-auto md:grid md:py-2">
-              <span className="font-medium text-foreground text-sm">
-                {remoteT("deviceTitle")}
-              </span>
-              <span className="max-w-72 text-muted-foreground">
-                {remoteT("deviceDescription", { host: platform.homeLabel })}
-              </span>
-              <Button
-                className="w-fit"
-                disabled={signingOut}
-                onClick={() => {
-                  setSigningOut(true);
-                  const signOut =
-                    platform.webMode === "relay"
-                      ? webRelay.lock()
-                      : forgetHomeConnection();
-                  void signOut
-                    .then(() => window.location.replace("/"))
-                    .catch(() => setSigningOut(false));
-                }}
-                size="sm"
-                type="button"
-                variant="outline"
-              >
-                {platform.webMode === "relay"
-                  ? remoteT("relayLockAction")
-                  : remoteT("signOut")}
-              </Button>
-            </div>
-          ) : null}
+
           <div
             className={cn(
               "shrink-0 px-3 py-2 font-mono text-muted-foreground text-xs",
@@ -417,18 +321,16 @@ export const SettingsWorkspace = () => {
                 "p-4 md:p-6",
                 settingsSection === "skills"
                   ? "flex h-full min-h-[32rem] flex-col"
-                  : "space-y-4",
+                  : settingsSection === "providers"
+                    ? "h-full"
+                    : "space-y-4",
               )}
             >
-              {localOnly && settingsHostId !== LOCAL_HOST_ID ? (
-                <span className="inline-flex items-center gap-1.5 text-muted-foreground text-xs">
-                  <Monitor className="size-3.5" />
-                  {settingsT("localOnly")}
-                </span>
-              ) : null}
               {showAway ? <HostAwayNotice away={away} /> : null}
               {settingsSection === "appearance" ? (
                 <div className="space-y-8">
+                  {!away ? <ModelPreferences /> : null}
+
                   <SettingsGroup label={commonT("general")}>
                     <SettingsControlRow
                       description={localeT("description")}
@@ -462,37 +364,7 @@ export const SettingsWorkspace = () => {
                       description={<p>{settingsT("terminalDescription")}</p>}
                       label={commonT("terminal")}
                     >
-                      <Select
-                        disabled={terminalShellOptions.length === 0}
-                        onValueChange={(value) => {
-                          if (!value) {
-                            return;
-                          }
-
-                          setSettings((previous) => ({
-                            ...previous,
-                            shellPath: value,
-                          }));
-                        }}
-                        value={selectedTerminalShell?.shellPath ?? null}
-                      >
-                        <SelectTrigger
-                          aria-label={settingsT("shellPath")}
-                          className="w-full"
-                        >
-                          <SelectValue>
-                            {selectedTerminalShell?.label ??
-                              settingsT("shellPath")}
-                          </SelectValue>
-                        </SelectTrigger>
-                        <SelectContent align="end" alignItemWithTrigger={false}>
-                          {terminalShellOptions.map((shell) => (
-                            <SelectItem key={shell.id} value={shell.shellPath}>
-                              {shell.label}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                      <TerminalShellSelect />
                     </SettingsControlRow>
                   </SettingsGroup>
 
@@ -536,29 +408,15 @@ export const SettingsWorkspace = () => {
                       label={themeT("baseColor")}
                     >
                       <div className="flex justify-end gap-2">
-                        {BASE_COLORS.map((color) => {
-                          const selected = baseColor === color;
-
-                          return (
-                            <button
-                              aria-label={getColorLabel(color)}
-                              aria-pressed={selected}
-                              className={cn(
-                                "size-6 rounded-full border border-border shadow-xs outline-none transition-all hover:scale-105 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
-                                selected
-                                  ? "ring-2 ring-primary ring-offset-2 ring-offset-background"
-                                  : "ring-1 ring-transparent",
-                              )}
-                              key={color}
-                              onClick={() => setBaseColor(color)}
-                              style={{
-                                background: getBaseColorSwatch(color),
-                              }}
-                              title={getColorLabel(color)}
-                              type="button"
-                            />
-                          );
-                        })}
+                        {BASE_COLORS.map((color) => (
+                          <ColorSwatch
+                            key={color}
+                            label={getColorLabel(color)}
+                            selected={baseColor === color}
+                            background={getBaseColorSwatch(color)}
+                            onSelect={() => setBaseColor(color)}
+                          />
+                        ))}
                       </div>
                     </SettingsControlRow>
 
@@ -567,29 +425,15 @@ export const SettingsWorkspace = () => {
                       label={themeT("accentColor")}
                     >
                       <div className="grid grid-cols-6 gap-2 @min-[22rem]:grid-cols-9">
-                        {ACCENT_COLORS.map((color) => {
-                          const selected = accentColor === color;
-
-                          return (
-                            <button
-                              aria-label={getColorLabel(color)}
-                              aria-pressed={selected}
-                              className={cn(
-                                "size-6 rounded-full border border-border shadow-xs outline-none transition-all hover:scale-105 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
-                                selected
-                                  ? "ring-2 ring-primary ring-offset-2 ring-offset-background"
-                                  : "ring-1 ring-transparent",
-                              )}
-                              key={color}
-                              onClick={() => setAccentColor(color)}
-                              style={{
-                                background: getAccentColorSwatch(color),
-                              }}
-                              title={getColorLabel(color)}
-                              type="button"
-                            />
-                          );
-                        })}
+                        {ACCENT_COLORS.map((color) => (
+                          <ColorSwatch
+                            key={color}
+                            label={getColorLabel(color)}
+                            selected={accentColor === color}
+                            background={getAccentColorSwatch(color)}
+                            onSelect={() => setAccentColor(color)}
+                          />
+                        ))}
                       </div>
                     </SettingsControlRow>
                   </SettingsGroup>
@@ -656,17 +500,19 @@ export const SettingsWorkspace = () => {
                         }))
                       }
                     />
-                    <SettingsSwitchRow
-                      checked={settings.followAgentBrowser}
-                      description={settingsT("followAgentBrowserDescription")}
-                      label={settingsT("followAgentBrowser")}
-                      onCheckedChange={(checked) =>
-                        setSettings((previous) => ({
-                          ...previous,
-                          followAgentBrowser: checked,
-                        }))
-                      }
-                    />
+                    {!getDesktopApi()?.externalOrigin && (
+                      <SettingsSwitchRow
+                        checked={settings.followAgentBrowser}
+                        description={settingsT("followAgentBrowserDescription")}
+                        label={settingsT("followAgentBrowser")}
+                        onCheckedChange={(checked) =>
+                          setSettings((previous) => ({
+                            ...previous,
+                            followAgentBrowser: checked,
+                          }))
+                        }
+                      />
+                    )}
                   </SettingsGroup>
                 </div>
               ) : null}
@@ -676,37 +522,23 @@ export const SettingsWorkspace = () => {
               ) : null}
 
               {settingsSection === "providers" && !away ? (
-                <ProviderPreferences
-                  key={settingsHostId}
-                  hostId={settingsHostId}
-                  homeLabel={platform.homeLabel}
-                />
+                <ProviderPreferences />
               ) : null}
 
               {settingsSection === "mcp" && !away ? (
-                <McpServersSection
-                  hostId={settingsHostId}
-                  onHostChange={setSettingsHostId}
-                />
+                <McpServersSection />
               ) : null}
 
               {settingsSection === "prompts" ? (
-                <SavedPromptsSettingsSection
-                  key={settingsHostId}
-                  skillHostId={away ? null : settingsHostId}
-                />
+                <SavedPromptsSettingsSection />
               ) : null}
 
               {settingsSection === "skills" && !away ? (
-                <SkillsSettingsSection
-                  key={settingsHostId}
-                  hostId={settingsHostId}
-                />
+                <SkillsSettingsSection />
               ) : null}
 
-              {settingsSection === "connections" &&
-              platform.kind === "desktop" ? (
-                <ConnectionsSettings appVersion={appVersion} />
+              {settingsSection === "advanced" && platform.kind === "desktop" ? (
+                <HostSettings />
               ) : null}
 
               {settingsSection === "chats" && !away ? (
@@ -871,11 +703,6 @@ export const SettingsWorkspace = () => {
                         >
                           <Archive className="size-4" />
                           {settingsT("archiveNow")}
-                          {hostChoices.length > 0 && (
-                            <span className="max-w-36 truncate">
-                              · {selectedHost?.label ?? platform.homeLabel}
-                            </span>
-                          )}
                         </Button>
                       </div>
                     </SettingsControlRow>

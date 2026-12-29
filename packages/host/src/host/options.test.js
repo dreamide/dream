@@ -12,7 +12,6 @@ import {
 
 const resolve = (values = {}, env = {}) =>
   resolveHostOptions({
-    context: { clientDirectory: "/runtime/client" },
     env,
     values,
   });
@@ -39,9 +38,25 @@ describe("the host option table", () => {
     expect(options.remotePort).toBeNull();
     expect(sources.remotePort).toBe("default");
     expect(from.remotePort).toBeNull();
-    expect(options.clientDir).toBe("/runtime/client");
   });
 
+  it("requires both port and origin", () => {
+    for (const values of [
+      { "remote-port": "4422" },
+      { "remote-origin": ["https://host.example"] },
+      { "trust-forwarded-host": true },
+    ])
+      expect(() => resolve(values)).toThrow(/remote-port and --remote-origin/);
+    expect(
+      resolve(
+        {},
+        {
+          DREAM_HOST_CLIENT_DIR: "/tmp/old",
+          DREAM_RELAY_URL: "https://old.example",
+        },
+      ).options.remotePort,
+    ).toBeNull();
+  });
   it("derives the data directory and database from the home", () => {
     const { options } = resolve({}, { DREAM_HOST_HOME: "/srv/dream" });
     expect(options.dataDir).toBe(path.resolve("/srv/dream/data"));
@@ -62,6 +77,7 @@ describe("the host option table", () => {
     const { options } = resolve(
       {},
       {
+        DREAM_HOST_REMOTE_PORT: "5001",
         DREAM_HOST_REMOTE_ORIGINS: "https://a.example, https://b.example/x",
         DREAM_HOST_TRUST_FORWARDED_HOST: "yes",
       },

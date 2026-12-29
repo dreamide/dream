@@ -50,7 +50,8 @@ export const createMcpRequestHandler = ({ name, tools }) => {
           ? { annotations: definition.annotations }
           : {}),
         description: definition.description,
-        inputSchema: definition.inputSchema.shape,
+        // Keep object-level checks, including rejection of unknown arguments.
+        inputSchema: definition.inputSchema,
       },
       (args, extra) => definition.handler(args ?? {}, extra),
     );

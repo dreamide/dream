@@ -75,6 +75,26 @@ export type ToolApprovalHandler = (response: {
   scope?: "once" | "session";
 }) => void;
 
+export type ToolChipProps = {
+  defaultExpanded?: boolean;
+  part: ToolLikePart;
+};
+
+export type ApprovalChipProps = ToolChipProps & {
+  onToolApproval?: ToolApprovalHandler;
+};
+
+// These chips can mount before the provider delivers the first input delta.
+export const getToolChipState = (part: ToolLikePart) => {
+  const state = (part.state ?? "input-streaming") as ToolPart["state"];
+  return {
+    state,
+    isRunning: state === "input-available" || state === "input-streaming",
+    hasError: typeof part.errorText === "string" && part.errorText.length > 0,
+    isApprovalRequested: state === "approval-requested",
+  };
+};
+
 export const ActionApproval = ({
   approval,
   approveLabel,
@@ -84,20 +104,19 @@ export const ActionApproval = ({
   rejectLabel,
   state,
 }: {
-  approval: NonNullable<ToolLikePart["approval"]>;
+  approval: ToolLikePart["approval"];
   approveLabel?: string;
   children: ReactNode;
   className?: string;
-  onToolApproval: ToolApprovalHandler;
+  onToolApproval?: ToolApprovalHandler;
   rejectLabel?: string;
   state: ToolPart["state"];
 }) => {
   const assistantT = useTranslations("assistant");
-  const approvalId = approval.id;
-
-  if (state !== "approval-requested") {
+  if (state !== "approval-requested" || !approval?.id || !onToolApproval) {
     return null;
   }
+  const approvalId = approval.id;
 
   return (
     <Confirmation

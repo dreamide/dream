@@ -1,8 +1,4 @@
-// Builds the Host runtime for this machine's platform: what an SSH host runs
-// as Dream's Host (src/host/dream-host.js), needing nothing installed there.
-// It reads nothing outside this package but the browser client it is given
-// and node-pty. The release workflow runs it on each target platform's own
-// runner.
+// Builds a standalone Host for the current platform, including Node and node-pty.
 //
 //   out/
 //     bin/dream-host            launcher (dream-host.cmd on Windows)
@@ -11,15 +7,13 @@
 //     lib/catalog-save-worker.js   its state-writing worker thread
 //     lib/catalog-read-worker.js   its state-reading worker threads
 //     lib/drizzle/              the database migrations
-//     client/                   the browser client it serves (--client)
 //     node_modules/node-pty/    the one native addon, this platform's build
 //     VERSION                   the Host version (this package's)
 //
-//   node packages/host/scripts/build-runtime.mjs --client <dir>
+//   node packages/host/scripts/build-runtime.mjs
 //     [--out dir] [--archive]
 //
-// `--client` is the browser client a Host serves to paired devices: the
-// renderer build (`pnpm vite:build` writes dist/). With --archive it also
+// With --archive it also
 // writes dream-host-<version>-<os>-<arch>.tar.gz next to the output folder.
 // Agent CLIs (claude, codex, opencode) are not part of it: the Host runs
 // whichever ones are installed on its machine.
@@ -45,7 +39,6 @@ const require = createRequire(path.join(root, "package.json"));
 const { values } = parseArgs({
   options: {
     archive: { type: "boolean" },
-    client: { type: "string" },
     out: { type: "string" },
   },
 });
@@ -56,12 +49,6 @@ const version = JSON.parse(
 const platform = process.platform;
 const arch = process.arch;
 const out = path.resolve(values.out ?? path.join("release", "host"));
-if (!values.client) {
-  throw new Error(
-    "Give the browser client to serve: --client <dir> (the renderer build).",
-  );
-}
-const client = path.resolve(values.client);
 const lib = path.join(out, "lib");
 
 rmSync(out, { force: true, recursive: true });
@@ -98,12 +85,6 @@ writeFileSync(
 cpSync(path.join(root, "src/drizzle"), path.join(lib, "drizzle"), {
   recursive: true,
 });
-
-// 2b. The browser client a paired device loads from the host.
-if (!existsSync(path.join(client, "index.html"))) {
-  throw new Error(`No browser client in ${client}: no index.html there.`);
-}
-cpSync(client, path.join(out, "client"), { recursive: true });
 
 // 3. node-pty: its JavaScript and this platform's native build only.
 const ptyRoot = path.dirname(require.resolve("node-pty/package.json"));
@@ -155,7 +136,7 @@ if (platform === "win32") {
   const launcher = path.join(bin, "dream-host");
   writeFileSync(
     launcher,
-    '#!/bin/sh\nDIR=$(cd "$(dirname "$0")/.." && pwd)\nexec "$DIR/node/node" "$DIR/lib/dream-host.js" "$@"\n',
+    '#!/bin/sh\nset -eu\nscript="$0"\nwhile [ -L "$script" ]; do\n  link=$(readlink "$script")\n  case "$link" in /*) script="$link" ;; *) script="$(dirname "$script")/$link" ;; esac\ndone\nDIR=$(cd "$(dirname "$script")/.." && pwd)\nexec "$DIR/node/node" "$DIR/lib/dream-host.js" "$@"\n',
   );
   chmodSync(launcher, 0o755);
 }

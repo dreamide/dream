@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import { createFakeApiClient, fakeApiError } from "@/lib/api-client-fake";
 import {
   createFileEditorSessions,
+  EMPTY_FILE_EDITOR_SNAPSHOT,
   type FileEditorSessionDependencies,
 } from "./file-editor-session";
 
@@ -28,6 +29,7 @@ const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 const createHarness = (files: Record<string, string> = {}) => {
   const disk = new Map(Object.entries(files));
   const control = {
+    projectPath: PROJECT_PATH,
     readGate: new Map<string, Promise<void>>(),
     readStatus: new Map<string, number>(),
     writeStatus: null as number | null,
@@ -71,14 +73,14 @@ const createHarness = (files: Record<string, string> = {}) => {
     },
   });
   // The Host each read and write was sent to.
-  const sent: { hostId: string | undefined; name: string }[] = [];
+  const sent: { name: string }[] = [];
   const api: FileEditorSessionDependencies["api"] = {
     readProjectFile: (request, options) => {
-      sent.push({ hostId: options?.hostId, name: "readProjectFile" });
+      sent.push({ name: "readProjectFile" });
       return fake.client.readProjectFile(request, options);
     },
     writeProjectFile: (request, options) => {
-      sent.push({ hostId: options?.hostId, name: "writeProjectFile" });
+      sent.push({ name: "writeProjectFile" });
       return fake.client.writeProjectFile(request, options);
     },
   };
@@ -86,9 +88,9 @@ const createHarness = (files: Record<string, string> = {}) => {
     api,
     getProjectScope: (projectId) =>
       projectId === PROJECT_ID
-        ? { hostId: "local", projectPath: PROJECT_PATH }
+        ? { projectPath: control.projectPath }
         : projectId === REMOTE_PROJECT_ID
-          ? { hostId: "devbox", projectPath: PROJECT_PATH }
+          ? { projectPath: PROJECT_PATH }
           : null,
     onSaved: (projectId) => saved.push(projectId),
   });
@@ -117,6 +119,43 @@ test("opening a file shows it in the preview tab and reads it", async () => {
     metadata: { lineEnding: "lf", writable: true },
     status: "ready",
   });
+});
+
+test("a draft cannot overwrite the same relative file in a newly selected folder", async () => {
+  const { control, disk, session, sessions } = createHarness({
+    "a.ts": "same",
+  });
+  session.open("a.ts");
+  await flush();
+  session.edit("a.ts", "draft");
+  control.projectPath = "/another";
+  sessions.folderChanged(PROJECT_ID);
+  expect(await session.save("a.ts")).toBe(false);
+  expect(disk.get("a.ts")).toBe("same");
+  expect(session.getSnapshot().buffers["a.ts"].draftContent).toBe("draft");
+});
+
+test("changing folders clears clean tabs and ignores old reads on the mounted session", async () => {
+  const { control, session, sessions } = createHarness({
+    "a.ts": "a",
+    "b.ts": "b",
+  });
+  session.open("a.ts", { pin: true });
+  await flush();
+  const gate = deferred<void>();
+  control.readGate.set("b.ts", gate.promise);
+  session.open("b.ts");
+  let notified = false;
+  session.subscribe(() => {
+    notified = true;
+  });
+  control.projectPath = "/new";
+  sessions.folderChanged(PROJECT_ID);
+  expect(notified).toBe(true);
+  expect(sessions.session(PROJECT_ID)).toBe(session);
+  gate.resolve();
+  await flush();
+  expect(session.getSnapshot()).toEqual(EMPTY_FILE_EDITOR_SNAPSHOT);
 });
 
 test("an image is shown, never read as text", async () => {
@@ -410,9 +449,9 @@ test("reads and writes go to the session's own Project Host, whatever shares its
   await flush();
 
   expect(sent).toEqual([
-    { hostId: "devbox", name: "readProjectFile" },
-    { hostId: "devbox", name: "writeProjectFile" },
-    { hostId: "local", name: "readProjectFile" },
+    { name: "readProjectFile" },
+    { name: "writeProjectFile" },
+    { name: "readProjectFile" },
   ]);
 });
 

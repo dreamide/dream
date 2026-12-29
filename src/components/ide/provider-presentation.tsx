@@ -18,6 +18,8 @@ import type { AiProvider } from "@/types/ide";
 export type ProviderPresentation = {
   /** Its name in model pickers, the usage popover and its settings card. */
   label: string;
+  /** The subscription or CLI named in the plan usage overview. */
+  usageLabel: string;
   /** Its agent name, used in the Skills tabs. */
   agentLabel: string;
   /** Its agent CLI, under the name on its settings card and in CLI upgrade toasts. */
@@ -39,6 +41,7 @@ export type ProviderPresentation = {
 export const PROVIDER_PRESENTATION: Record<AiProvider, ProviderPresentation> = {
   openai: {
     label: "OpenAI",
+    usageLabel: "Codex CLI",
     agentLabel: "Codex",
     runtimeLabel: "Codex CLI",
     Icon: OpenAiIcon,
@@ -47,6 +50,7 @@ export const PROVIDER_PRESENTATION: Record<AiProvider, ProviderPresentation> = {
   },
   anthropic: {
     label: "Anthropic",
+    usageLabel: "Claude Code",
     agentLabel: "Claude Code",
     runtimeLabel: "Claude Code CLI",
     Icon: AnthropicIcon,
@@ -55,6 +59,7 @@ export const PROVIDER_PRESENTATION: Record<AiProvider, ProviderPresentation> = {
   },
   opencode: {
     label: "OpenCode",
+    usageLabel: "OpenCode Go",
     agentLabel: "OpenCode",
     runtimeLabel: "OpenCode CLI",
     Icon: OpenCodeIcon,
@@ -63,6 +68,7 @@ export const PROVIDER_PRESENTATION: Record<AiProvider, ProviderPresentation> = {
   },
   grok: {
     label: "Grok Build",
+    usageLabel: "Grok",
     agentLabel: "Grok Build",
     runtimeLabel: "Grok Build CLI",
     Icon: GrokIcon,
@@ -71,6 +77,7 @@ export const PROVIDER_PRESENTATION: Record<AiProvider, ProviderPresentation> = {
   },
   antigravity: {
     label: "Antigravity",
+    usageLabel: "Antigravity",
     agentLabel: "Antigravity",
     runtimeLabel: "Antigravity CLI",
     Icon: AntigravityIcon,

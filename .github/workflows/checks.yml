@@ -28,5 +28,7 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
+      - name: Build host installers without workspace dependencies
+        run: node scripts/build-host-installers.mjs --out "${{ runner.temp }}/host-installers"
       - run: pnpm install --frozen-lockfile
       - run: pnpm check

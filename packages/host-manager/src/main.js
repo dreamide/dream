@@ -21,7 +21,7 @@ import { localHostControl } from "./control.js";
 const title = "Dream Host Manager";
 const asset = (file) => fileURLToPath(new URL(file, import.meta.url));
 
-export function runHostManager({ dataDirectory, clientDirectory, icon }) {
+export function runHostManager({ dataDirectory, icon }) {
   configureHostDataDirectory(dataDirectory);
   const stateDatabasePath = resolveStateDatabasePath();
   // Independent profile and instance lock per host, including development.
@@ -59,7 +59,6 @@ export function runHostManager({ dataDirectory, clientDirectory, icon }) {
     {
       dataDirectory,
       stateDatabasePath,
-      clientDirectory,
       diagnosticsEnabled: !app.isPackaged,
     },
     {
@@ -77,7 +76,6 @@ export function runHostManager({ dataDirectory, clientDirectory, icon }) {
         return result.response === 1;
       },
       showLog: (file) => shell.showItemInFolder(file),
-      openWeb: (url) => shell.openExternal(url),
     },
   );
   let busy = false;

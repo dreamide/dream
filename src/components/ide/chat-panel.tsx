@@ -1,4 +1,3 @@
-import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import type { LanguageModelUsage, UIMessage } from "ai";
 import { useTranslations } from "next-intl";
 import {
@@ -74,11 +73,12 @@ import {
 } from "./chat/transcript-window";
 import { isChatRunning } from "./chat-activity";
 import { chatTurnOutcomes, useChatTurnOutcomes } from "./chat-turn-outcome";
+import { HostAwayNotice, useHostAway } from "./connection/host-away-notice";
 import { chatQueues, useIdeStore } from "./ide-store";
 import { isStandaloneChatProject } from "./project-kind";
 import { ProjectBranchFooter } from "./project-status-bar";
 import { RunSavedPromptSubmenu } from "./saved-prompts/run-saved-prompt-submenu";
-import { HostAwayNotice, useHostAway } from "./ssh/host-away-notice";
+import { ChatFileProject } from "./use-open-project-file";
 import { WORKSPACE_VIEWPORT_BACKGROUND } from "./workspace";
 
 const CHAT_PANEL_BACKGROUND_STYLE: CSSProperties = {
@@ -147,6 +147,7 @@ export const ChatPanel = ({
   readOnly = false,
   onActivateChat,
   onCloseChat,
+  onCloseOtherChats,
   onHeaderPointerDown,
   project,
   chat,
@@ -157,6 +158,7 @@ export const ChatPanel = ({
   readOnly?: boolean;
   onActivateChat?: () => void;
   onCloseChat?: () => void;
+  onCloseOtherChats?: () => void;
   onHeaderPointerDown?: (event: ReactPointerEvent<HTMLDivElement>) => void;
   project: ProjectConfig;
   chat: ChatConfig;
@@ -164,6 +166,10 @@ export const ChatPanel = ({
   const chatT = useTranslations("chat");
   const commonT = useTranslations("common");
   const workspaceT = useTranslations("workspace");
+  const fileProject = useMemo(
+    () => ({ projectId: project.id, projectPath: project.path }),
+    [project.id, project.path],
+  );
   const panelDomId = `chat-panel-${chat.id}`;
   const conversationDomId = `chat-conversation-${chat.id}`;
   const conversationContentDomId = `chat-conversation-content-${chat.id}`;
@@ -208,13 +214,9 @@ export const ChatPanel = ({
       // its project is shown again. Standalone chats have no Git.
       active: hasGit && isProjectActive,
       detail: "summary",
-      hostId: getProjectHostId(project),
     },
   );
-  const allModelOptions = useChatModelOptions(
-    getProjectHostId(project),
-    hostReady && isProjectActive,
-  );
+  const allModelOptions = useChatModelOptions(hostReady && isProjectActive);
   const modelSelection = useMemo(
     () => resolveChatModelSelection(chat, allModelOptions),
     [allModelOptions, chat],
@@ -547,6 +549,7 @@ export const ChatPanel = ({
             isPinned={chat.pinned}
             onTogglePinned={() => toggleChatPinned(chat.id)}
             onCloseChat={onCloseChat}
+            onCloseOtherChats={onCloseOtherChats}
             onChatMenuOpenChange={setChatMenuOpen}
             onDeleteChat={() => deleteChat(chat.id)}
             onEditChat={handleEditChat}
@@ -632,38 +635,40 @@ export const ChatPanel = ({
                     </Button>
                   </div>
                 ) : null}
-                {transcriptWindow.messages.map((message, index) => {
-                  const messageIndex = transcriptWindow.startIndex + index;
-                  const isLastMessage = messageIndex === messages.length - 1;
+                <ChatFileProject.Provider value={fileProject}>
+                  {transcriptWindow.messages.map((message, index) => {
+                    const messageIndex = transcriptWindow.startIndex + index;
+                    const isLastMessage = messageIndex === messages.length - 1;
 
-                  return (
-                    <div
-                      className="w-full pb-4"
-                      key={message.id}
-                      style={
-                        isLastMessage ? undefined : CHAT_HISTORY_MESSAGE_STYLE
-                      }
-                    >
-                      <SessionFilesProvider
-                        files={sessionFilesByMessage.get(message.id)}
+                    return (
+                      <div
+                        className="w-full pb-4"
+                        key={message.id}
+                        style={
+                          isLastMessage ? undefined : CHAT_HISTORY_MESSAGE_STYLE
+                        }
                       >
-                        <ChatMessage
-                          addToolApprovalResponse={addToolApprovalResponse}
-                          continueChat={continueChat}
-                          expandToolCalls={settings.expandToolCalls}
-                          groupToolCalls={settings.groupToolCalls}
-                          isLastMessage={isLastMessage}
-                          isStreaming={isStreaming && isLastMessage}
-                          message={message}
-                          projectPath={project.path}
-                          showReasoningSummaries={
-                            settings.showReasoningSummaries
-                          }
-                        />
-                      </SessionFilesProvider>
-                    </div>
-                  );
-                })}
+                        <SessionFilesProvider
+                          files={sessionFilesByMessage.get(message.id)}
+                        >
+                          <ChatMessage
+                            addToolApprovalResponse={addToolApprovalResponse}
+                            continueChat={continueChat}
+                            expandToolCalls={settings.expandToolCalls}
+                            groupToolCalls={settings.groupToolCalls}
+                            isLastMessage={isLastMessage}
+                            isStreaming={isStreaming && isLastMessage}
+                            message={message}
+                            projectPath={project.path}
+                            showReasoningSummaries={
+                              settings.showReasoningSummaries
+                            }
+                          />
+                        </SessionFilesProvider>
+                      </div>
+                    );
+                  })}
+                </ChatFileProject.Provider>
               </>
             )}
           </ConversationContent>
@@ -695,7 +700,6 @@ export const ChatPanel = ({
           <ChatComposer
             attachmentState={attachmentState}
             chatProvider={chat.provider}
-            hostId={getProjectHostId(project)}
             contextWindow={contextWindow}
             contextUsage={contextUsage}
             contextUsedTokens={contextUsedTokens}

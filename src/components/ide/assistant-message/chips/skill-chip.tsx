@@ -1,42 +1,33 @@
 import { PackageIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useEffect, useState } from "react";
 import type { BundledLanguage } from "shiki";
-import type { ToolPart } from "@/components/ai-elements/tool";
 import {
   describeSkill,
   getToolCallSource,
-  type ToolLikePart,
 } from "../../assistant-message-tools";
 import { stringifyPart } from "../../ide-state";
 import {
   ActionApproval,
+  type ApprovalChipProps,
   ApprovalStatusLabel,
   CHIP_ERROR_SUBTEXT_CLASSES,
   CHIP_SUBTEXT_CLASSES,
   ChipButton,
   ChipContent,
-  isString,
-  type ToolApprovalHandler,
+  getToolChipState,
 } from "../shared";
 import { ToolCodePanel } from "../tool-output";
+import { useChipExpansion } from "./use-chip-expansion";
 
 export const SkillChip = ({
   defaultExpanded = false,
   onToolApproval,
   part,
-}: {
-  defaultExpanded?: boolean;
-  onToolApproval?: ToolApprovalHandler;
-  part: ToolLikePart;
-}) => {
+}: ApprovalChipProps) => {
   const assistantT = useTranslations("assistant");
-  const [expanded, setExpanded] = useState(defaultExpanded);
-  const state = (part.state ?? "input-streaming") as ToolPart["state"];
-  const isRunning = state === "input-available" || state === "input-streaming";
-  const hasError = isString(part.errorText) && part.errorText.length > 0;
-  const isApprovalRequested = state === "approval-requested";
-  const approvalId = part.approval?.id;
+  const [expanded, setExpanded] = useChipExpansion(defaultExpanded);
+  const { state, isRunning, hasError, isApprovalRequested } =
+    getToolChipState(part);
   const { args, name, outputText } = describeSkill(getToolCallSource(part));
   const skillLabel = assistantT("skill");
   const label = name ?? skillLabel;
@@ -58,12 +49,6 @@ export const SkillChip = ({
       : outputText !== null
         ? "log"
         : "json";
-
-  useEffect(() => {
-    if (defaultExpanded) {
-      setExpanded(true);
-    }
-  }, [defaultExpanded]);
 
   return (
     <div className={expanded || isApprovalRequested ? "w-full" : undefined}>
@@ -97,16 +82,14 @@ export const SkillChip = ({
         </ChipButton>
         <ApprovalStatusLabel approval={part.approval} state={state} />
       </div>
-      {approvalId && part.approval && onToolApproval ? (
-        <ActionApproval
-          approval={part.approval}
-          className="mt-2"
-          onToolApproval={onToolApproval}
-          state={state}
-        >
-          <span>{assistantT("allowTool", { tool: ariaLabel })}</span>
-        </ActionApproval>
-      ) : null}
+      <ActionApproval
+        approval={part.approval}
+        className="mt-2"
+        onToolApproval={onToolApproval}
+        state={state}
+      >
+        <span>{assistantT("allowTool", { tool: ariaLabel })}</span>
+      </ActionApproval>
       {expanded && canExpand ? (
         <ChipContent hasError={hasError} tone="sky">
           <ToolCodePanel

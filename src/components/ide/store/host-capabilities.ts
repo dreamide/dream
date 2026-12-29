@@ -1,4 +1,4 @@
-// What each Host said it can do when its catalog was last accepted here
+// Capabilities reported by the selected Host in its latest accepted catalog
 // (@dream/protocol/host-protocol.js lists the capabilities). A Host not yet
 // accepted has none.
 
@@ -8,21 +8,12 @@ export const HUB_API_CAPABILITY = "hub-api";
 /** The capability of a Host that keeps its own run settings and MCP servers. */
 export const HOST_SETTINGS_CAPABILITY = "host-settings";
 
-const capabilitiesByHost = new Map<string, ReadonlySet<string>>();
-
-/** Records what `hostId`'s accepted catalog says it can do. */
-export const rememberHostCapabilities = (
-  hostId: string,
-  capabilities: readonly string[] | undefined,
-) => {
-  capabilitiesByHost.set(hostId, new Set(capabilities ?? []));
+let accepted = new Set<string>();
+export const rememberHostCapabilities = (capabilities?: readonly string[]) => {
+  accepted = new Set(capabilities);
 };
-
-/** Whether `hostId` said it has `capability`. */
-export const hostHasCapability = (hostId: string, capability: string) =>
-  capabilitiesByHost.get(hostId)?.has(capability) ?? false;
-
-/** Drops remembered capabilities for a removed or merged Host. */
-export const forgetHostCapabilities = (hostId: string) => {
-  capabilitiesByHost.delete(hostId);
+export const hostHasCapability = (capability: string) =>
+  accepted.has(capability);
+export const forgetHostCapabilities = () => {
+  accepted.clear();
 };

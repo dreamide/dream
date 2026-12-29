@@ -1,32 +1,9 @@
-// Requests for a project on another host, through this one. The renderer
-// only ever talks to the local API; a request for host H goes to
-// `/api/hosts/H/<route>`, and is forwarded to H's own API as `/api/<route>`
-// over H's connection (an SSH port forward), carrying H's token, which
-// never reaches the renderer. Streams pass through as they are (agent
-// turns, raw files). The host socket is proxied as a WebSocket the same
-// way; the one-time ticket in its URL is H's, issued by H through the
-// forwarded ticket route, so H checks it.
-
 import { describeFetchError } from "@dream/protocol/fetch-error.js";
 import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
 import { Agent } from "undici";
 import WebSocket from "ws";
 import { registerRoute } from "./shared/register-route.js";
 import { API_SESSION_TOKEN_HEADER } from "./shared/session-token.js";
-
-// What comes before and after the host's id in a proxied path, from the
-// route table's proxied host socket (`/api/hosts/:hostId/host-socket`).
-const [HOST_PROXY_PREFIX, HOST_SOCKET_SUFFIX] =
-  HOST_ROUTES.hostProxySocket.path.split(":hostId");
-
-/** Whether `path` is a proxied host socket (exempt from the token guard). */
-export const isProxiedHostSocketPath = (path) =>
-  path.startsWith(HOST_PROXY_PREFIX) &&
-  path.endsWith(HOST_SOCKET_SUFFIX) &&
-  path.slice(HOST_PROXY_PREFIX.length, -HOST_SOCKET_SUFFIX.length).length > 0 &&
-  !path
-    .slice(HOST_PROXY_PREFIX.length, -HOST_SOCKET_SUFFIX.length)
-    .includes("/");
 
 // Hop-by-hop headers, and what the forwarded request sets itself.
 const DROPPED_REQUEST_HEADERS = new Set([
@@ -53,32 +30,6 @@ const DROPPED_RESPONSE_HEADERS = new Set([
   "set-cookie",
 ]);
 
-const splitRoute = (path, hostId) =>
-  `/api${path.slice(`${HOST_PROXY_PREFIX}${hostId}`.length)}`;
-
-/**
- * @param {import("hono").Hono} app
- * @param {{
- *   resolveHost: (hostId: string) => { baseUrl: string, token: string } | null,
- *   upgradeWebSocket?: Function,
- *   fetchImpl?: typeof fetch,
- * }} options
- *   `resolveHost`: a connected host's forwarded endpoint, or null.
- */
-export function registerHostProxyRoutes(
-  app,
-  { resolveHost, upgradeWebSocket, fetchImpl },
-) {
-  registerEndpointProxyRoutes(app, {
-    fetchImpl,
-    resolveEndpoint: (c) => resolveHost(c.req.param("hostId")),
-    route: HOST_ROUTES.hostProxy,
-    socketRoute: HOST_ROUTES.hostProxySocket,
-    targetPath: (c) => splitRoute(c.req.path, c.req.param("hostId")),
-    upgradeWebSocket,
-  });
-}
-
 // A forwarded stream may say nothing for as long as its turn does (an agent
 // waiting on a background task). fetch's default gives up on a body that is
 // silent for five minutes, which would cut a running turn's stream; here the
@@ -91,7 +42,7 @@ const MAX_PENDING_WS_MESSAGES = 256;
 const MAX_PENDING_WS_BYTES = 1_048_576;
 
 /**
- * Shared HTTP/stream and socket forwarding for SSH routes and desktop attach.
+ * Shared HTTP/stream and socket forwarding for the desktop’s selected Host.
  * `route` forwards requests and `socketRoute` the host socket, each
  * `{ method, path }` (a route table row, or the desktop edge's own).
  */
@@ -121,35 +72,11 @@ export function registerEndpointProxyRoutes(
         const endpoint = c.get("proxyEndpoint");
         const remoteUrl = `${endpoint.baseUrl.replace(/^http/, "ws")}${HOST_ROUTES.hostSocket.path}?ticket=${encodeURIComponent(c.req.query("ticket") ?? "")}`;
         let remote = null;
+        let closed = false;
         const pending = [];
         let pendingBytes = 0;
         return {
           onOpen: (_event, ws) => {
-            if (typeof endpoint.openSocket === "function") {
-              const ticket = c.req.query("ticket");
-              const socketPath = ticket
-                ? `${HOST_ROUTES.hostSocket.path}?ticket=${encodeURIComponent(ticket)}`
-                : HOST_ROUTES.hostSocket.path;
-              const tunneled = endpoint.openSocket(socketPath);
-              remote = tunneled;
-              tunneled.onopen = () => {
-                pendingBytes = 0;
-                for (const text of pending.splice(0)) tunneled.send(text);
-              };
-              tunneled.onmessage = (ev) => {
-                try {
-                  ws.send(String(ev.data));
-                } catch {
-                  // Socket already closing.
-                }
-              };
-              tunneled.onclose = () => ws.close();
-              tunneled.onerror = () => {
-                onEndpointError?.();
-                ws.close();
-              };
-              return;
-            }
             remote = new WebSocket(remoteUrl, endpoint.socketOptions);
             remote.on("open", () => {
               pendingBytes = 0;
@@ -164,11 +91,11 @@ export function registerEndpointProxyRoutes(
             });
             remote.on("close", () => ws.close());
             remote.on("error", () => {
-              onEndpointError?.();
+              if (!closed) onEndpointError?.();
               ws.close();
             });
-            remote.on("unexpected-response", () => {
-              onEndpointError?.();
+            remote.on("unexpected-response", (_req, res) => {
+              res.resume();
               ws.close();
             });
           },
@@ -188,11 +115,13 @@ export function registerEndpointProxyRoutes(
             pendingBytes += event.data.length;
           },
           onClose: () => {
+            closed = true;
             pending.length = 0;
             pendingBytes = 0;
             remote?.close();
           },
           onError: () => {
+            closed = true;
             pending.length = 0;
             pendingBytes = 0;
             remote?.close();
@@ -233,7 +162,7 @@ export function registerEndpointProxyRoutes(
         signal: c.req.raw.signal,
       });
     } catch (error) {
-      onEndpointError?.();
+      if (!c.req.raw.signal.aborted) onEndpointError?.();
       return c.text(
         `Host could not be reached: ${describeFetchError(error)}`,
         502,

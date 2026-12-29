@@ -1,6 +1,7 @@
 import { useTranslations } from "next-intl";
 import { useEffect } from "react";
-import { setChatRuntimeTranslators, startChatRuntime } from "./chat-runtime";
+import { startChatRuntime } from "./chat-runtime";
+import { setChatRuntimeTranslators } from "./chat-translations";
 
 /**
  * Mounted once for the whole app. Starts the chat runtime and gives it the

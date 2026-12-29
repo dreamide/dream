@@ -8,8 +8,7 @@
 //
 // Some routes are never served remotely at all (`remote: "local"`): the
 // host's own diagnostics, endpoints agent CLIs on this machine call with
-// run-scoped or launch credentials, the desktop window's browser, the
-// desktop's proxy to its SSH hosts, and changing remote access itself.
+// run-scoped or launch credentials, and the desktop window's browser.
 //
 // The host socket's channels are checked the same way, per message
 // (socketMessageScope).

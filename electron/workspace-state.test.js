@@ -561,6 +561,7 @@ const rewindSavedPromptsMigration = (databasePath, tasksTableSql) => {
     DROP TABLE saved_prompts;
     DROP TABLE device_sessions;
     DROP TABLE delegated_tasks;
+    DROP TABLE run_attempts;
     DROP TABLE chat_runs;
     DROP TABLE chat_queues;
     DROP TABLE provider_sessions;
@@ -670,7 +671,7 @@ test("chats and projects saved on Cursor move to Grok on upgrade", async () => {
       .run(timestamp);
     // Later migrations run again too: undo what they made.
     database.exec(
-      `DROP TABLE project_owners; DROP TABLE app_tokens; DROP TABLE host_mcp_servers; DROP TABLE host_settings; DELETE FROM __drizzle_migrations WHERE created_at >= ${RETIRE_CURSOR_MIGRATION_MILLIS}`,
+      `DROP TABLE run_attempts; DROP TABLE project_owners; DROP TABLE app_tokens; DROP TABLE host_mcp_servers; DROP TABLE host_settings; DELETE FROM __drizzle_migrations WHERE created_at >= ${RETIRE_CURSOR_MIGRATION_MILLIS}`,
     );
     closePersistedStateDatabase();
 
@@ -939,13 +940,6 @@ const FULL_SETTINGS = {
   openCodeSelectedModels: ["opencode/gpt-5"],
   showReasoningSummaries: false,
   shellPath: "/bin/zsh",
-  sshHosts: [
-    {
-      id: "devbox",
-      label: "Devbox",
-      target: "me@devbox",
-    },
-  ],
 };
 
 const FULL_PROJECT_UI = {
@@ -1122,166 +1116,6 @@ test("every persisted field survives a relational round trip", async () => {
   }
 });
 
-test("a workspace save leaves the rows of hosts it does not describe", async () => {
-  const directory = await mkdtemp(path.join(tmpdir(), "dream-state-test-"));
-  const databasePath = path.join(directory, "state.db");
-  const local = createProject("local-project", "2026-09-01T12:00:00.000Z");
-  const remote = {
-    ...createProject("remote-project", "2026-09-01T12:00:00.000Z"),
-    hostId: "devbox",
-  };
-  const state = {
-    activeBrowserTabIdByProject: {},
-    activeProjectId: local.id,
-    browserTabsByProject: {},
-    chats: [],
-    chatSort: "recent",
-    closedProjects: [],
-    messagesByChatId: {},
-    settings: {},
-  };
-
-  try {
-    savePersistedWorkspace(
-      {
-        ...state,
-        describedHostIds: ["local", "devbox"],
-        projects: [local, remote],
-      },
-      { databasePath },
-    );
-    // A later session where devbox never connected says nothing about it.
-    savePersistedWorkspace(
-      { ...state, describedHostIds: ["local"], projects: [local] },
-      { databasePath },
-    );
-
-    const rows = loadPersistedState({ databasePath }).workspaceProjects;
-    assert.deepEqual(
-      rows.map((row) => [row.hostId, row.projectId]),
-      [
-        ["devbox", "remote-project"],
-        ["local", "local-project"],
-      ],
-    );
-
-    // Once devbox is described again without the project, its row goes.
-    savePersistedWorkspace(
-      { ...state, describedHostIds: ["local", "devbox"], projects: [local] },
-      { databasePath },
-    );
-    assert.deepEqual(
-      loadPersistedState({ databasePath }).workspaceProjects.map(
-        (row) => row.projectId,
-      ),
-      ["local-project"],
-    );
-  } finally {
-    closePersistedStateDatabase();
-    await rm(directory, { force: true, recursive: true });
-  }
-});
-
-test("a project of a host not loaded this session only moves when saved", async () => {
-  const directory = await mkdtemp(path.join(tmpdir(), "dream-state-test-"));
-  const databasePath = path.join(directory, "state.db");
-  const local = createProject("local-project", "2026-09-01T12:00:00.000Z");
-  const remote = {
-    ...createProject("remote-project", "2026-09-01T12:00:00.000Z"),
-    hostId: "devbox",
-    name: "App on devbox",
-    ui: {
-      ...createProject("x").ui,
-      activeChatId: "remote-chat",
-      openChatIds: ["remote-chat"],
-    },
-  };
-  const state = {
-    activeBrowserTabIdByProject: {},
-    activeProjectId: local.id,
-    browserTabsByProject: {},
-    chats: [],
-    chatSort: "recent",
-    messagesByChatId: {},
-    settings: {},
-  };
-
-  try {
-    savePersistedWorkspace(
-      {
-        ...state,
-        closedProjects: [],
-        describedHostIds: ["local", "devbox"],
-        projects: [local, remote],
-      },
-      { databasePath },
-    );
-    // A later session shows devbox's project from its snapshot, without
-    // its chats (so with its open chats pruned), and the user closes it.
-    savePersistedWorkspace(
-      {
-        ...state,
-        closedProjects: [
-          { ...remote, name: "stale", ui: createProject("x").ui },
-        ],
-        describedHostIds: ["local"],
-        projects: [local],
-      },
-      { databasePath },
-    );
-
-    const row = loadPersistedState({ databasePath }).workspaceProjects.find(
-      (entry) => entry.projectId === "remote-project",
-    );
-    assert.equal(row.status, "closed");
-    assert.equal(row.sortOrder, 1);
-    assert.deepEqual(row.ui.openChatIds, ["remote-chat"]);
-    assert.equal(row.snapshot.name, "App on devbox");
-  } finally {
-    closePersistedStateDatabase();
-    await rm(directory, { force: true, recursive: true });
-  }
-});
-
-test("a project of a host not loaded this session still gets a row when it has none", async () => {
-  const directory = await mkdtemp(path.join(tmpdir(), "dream-state-test-"));
-  const databasePath = path.join(directory, "state.db");
-  const local = createProject("local-project", "2026-09-01T12:00:00.000Z");
-  const remote = {
-    ...createProject("remote-project", "2026-09-01T12:00:00.000Z"),
-    hostId: "devbox",
-    name: "App on devbox",
-  };
-
-  try {
-    savePersistedWorkspace(
-      {
-        activeBrowserTabIdByProject: {},
-        activeProjectId: remote.id,
-        browserTabsByProject: {},
-        chats: [],
-        chatSort: "recent",
-        closedProjects: [],
-        describedHostIds: ["local"],
-        messagesByChatId: {},
-        projects: [local, remote],
-        settings: {},
-      },
-      { databasePath },
-    );
-
-    const row = loadPersistedState({ databasePath }).workspaceProjects.find(
-      (entry) => entry.projectId === "remote-project",
-    );
-    assert.equal(row?.hostId, "devbox");
-    assert.equal(row?.status, "open");
-    assert.equal(row?.snapshot.name, "App on devbox");
-  } finally {
-    closePersistedStateDatabase();
-    await rm(directory, { force: true, recursive: true });
-  }
-});
-
 test("a pre-relational database is imported: catalog, transcripts and workspace rows", async () => {
   const directory = await mkdtemp(path.join(tmpdir(), "dream-state-test-"));
   const databasePath = path.join(directory, "state.db");
@@ -1436,7 +1270,10 @@ test("a pre-relational database a Host holds is left to that Host", async () => 
 
   const releaseHost = acquireStateLock(databasePath, { kind: "host" });
   try {
-    assert.equal(importLegacyStateDatabase(databasePath), false);
+    assert.throws(
+      () => importLegacyStateDatabase(databasePath),
+      /Stop the Host/,
+    );
     // Not opened to write: no relational tables yet.
     const probe = new DatabaseSync(databasePath, { readOnly: true });
     try {
@@ -1459,5 +1296,43 @@ test("a pre-relational database a Host holds is left to that Host", async () => 
     releaseHost();
     closePersistedStateDatabase();
     await rm(directory, { force: true, recursive: true });
+  }
+});
+
+test("the mixed upgrade fixture round-trips through the legacy row format", async () => {
+  const { default: fixture } = await import("./fixtures/mixed-workspace.json", {
+    with: { type: "json" },
+  });
+  const dir = await mkdtemp(path.join(tmpdir(), "dream-mixed-"));
+  const options = { databasePath: path.join(dir, "workspace.db") };
+  try {
+    writeWorkspace(
+      "workspace-changes",
+      {
+        config: {
+          hostConnections: fixture.hostConnections,
+          activeProjectId: fixture.activeProjectId,
+          "settings.sshHosts": fixture.settings.sshHosts,
+          "settings.locale": fixture.settings.locale,
+        },
+        upsertRows: fixture.workspaceProjects,
+        savedPrompts: fixture.savedPrompts,
+      },
+      options,
+    );
+    closePersistedStateDatabase();
+    const state = loadPersistedState(options);
+    assert.equal(state.workspaceProjects.length, 3);
+    for (const row of fixture.workspaceProjects)
+      assert.deepEqual(
+        state.workspaceProjects.find(
+          (entry) => entry.projectId === row.projectId,
+        ),
+        row,
+      );
+    assert.equal(state.hostConnections, undefined);
+  } finally {
+    closePersistedStateDatabase();
+    await rm(dir, { recursive: true, force: true, maxRetries: 5 });
   }
 });

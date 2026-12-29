@@ -9,12 +9,14 @@ import {
   createCatalogReadPool as createStateReadPool,
   createCatalogSaveQueue as createStateSaveQueue,
 } from "../../host/catalog-storage.js";
+import { getProvider } from "../providers/registry.js";
 import { streamAgentTurn } from "./agent-turn.js";
 import { createDelegationService } from "./delegation.js";
 import { resolveRunRequest } from "./run-config.js";
 import { createRunScheduler } from "./run-scheduler.js";
 import { executeAgentTurn } from "./turn-execution.js";
 import { createTurnRegistry } from "./turn-registry.js";
+import { prepareTurnTranscript } from "./turn-transcript.js";
 
 const cleanups = [];
 afterEach(async () => {
@@ -149,6 +151,85 @@ test("Stop during a claim returns the run to the paused queue before dispatch", 
     (queue) => queue.runs[0].status === "completed",
   );
   assert.equal(started, 1);
+});
+
+test("a run stopped during claim stays stopped when new work resumes dispatch", async () => {
+  const { catalog } = await setup();
+  const gate = delayReceipt(catalog, "claim");
+  const started = [];
+  const { scheduler } = schedulerFor(gate.catalog, ({ message }) => {
+    started.push(message.id);
+    return new Response("data: [DONE]\n\n");
+  });
+  await scheduler.submit(request("one"));
+  try {
+    await gate.committed;
+    await scheduler.stopRun("c", "one");
+    assert.equal((await catalog.getRun("one")).status, "cancelled");
+  } finally {
+    gate.release();
+  }
+  await scheduler.submit(request("two"));
+  await until(
+    () => catalog.getRun("two"),
+    (run) => run.status === "completed",
+  );
+  assert.deepEqual(started, ["two"]);
+});
+
+test("a retry owns its answer beyond the most recent transcript page", async () => {
+  const { catalog } = await setup();
+  let attempt = 0;
+  const { scheduler } = schedulerFor(
+    catalog,
+    async ({ messages }, { runId, signal, requestSaved, onChunk }) =>
+      executeAgentTurn(
+        {
+          catalog,
+          chatId: "c",
+          runId,
+          requestMessages: messages,
+          transcript: prepareTurnTranscript(messages, { saved: requestSaved }),
+          onChunk,
+        },
+        () =>
+          streamAgentTurn({
+            provider: "openai",
+            messages,
+            abortSignal: signal,
+            execute: async (turn) => {
+              turn.text(++attempt === 1 ? "partial" : "successful retry");
+              if (attempt === 1) throw new Error("provider failed");
+            },
+          }),
+      ),
+  );
+  await scheduler.submit(request("one"));
+  await until(
+    () => catalog.getRun("one"),
+    (run) => run.status === "failed",
+  );
+  assert.equal(await catalog.runReply("one"), "partial");
+  await scheduler.control({ chatId: "c", id: "one", action: "retry" });
+  assert.equal(await catalog.runReply("one"), null);
+  await scheduler.control({ chatId: "c", action: "resume" });
+  await until(
+    () => catalog.getRun("one"),
+    (run) => run.status === "completed",
+  );
+  assert.equal(await catalog.runReply("one"), "successful retry");
+  const messages = await catalog.getTranscript("c");
+  await catalog.saveTranscript(
+    "c",
+    Array.from({ length: 42 }, (_, i) => ({
+      id: `later-${i}`,
+      role: i % 2 ? "assistant" : "user",
+      parts: [],
+    })),
+    { fromIndex: messages.length },
+  );
+  assert.equal(await catalog.runReply("one"), "successful retry");
+  assert.equal((await scheduler.submit(request("one"))).duplicate, true);
 });
 
 test("ordered durable submissions deduplicate and each sees the previous saved answer", async () => {
@@ -565,7 +646,7 @@ test("delegated tasks deduplicate, retain results across service restart, and en
     "ask",
   );
   const token = parentScope.mcpServers[0].headers.Authorization;
-  const mcpRequest = () =>
+  const mcpRequest = (method = "tools/list", params) =>
     new Request("http://localhost/api/mcp/orchestration", {
       method: "POST",
       headers: {
@@ -573,9 +654,20 @@ test("delegated tasks deduplicate, retain results across service restart, and en
         "content-type": "application/json",
         Accept: "application/json, text/event-stream",
       },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
     });
-  assert.equal((await service.handle(mcpRequest())).status, 200);
+  const listing = await (await service.handle(mcpRequest())).json();
+  const task = listing.result.tools.find(
+    (tool) => tool.name === "delegate_task",
+  );
+  assert.equal("permissionMode" in task.inputSchema.properties, false);
+  const override = await service.handle(
+    mcpRequest("tools/call", {
+      name: "delegate_task",
+      arguments: { ...input, key: "override", permissionMode: "full-access" },
+    }),
+  );
+  assert.equal((await override.json()).result.isError, true);
   const restarted = createDelegationService({ catalog, scheduler, providers });
   assert.equal((await restarted.handle(mcpRequest())).status, 401);
   const nextScope = restarted.open(
@@ -598,7 +690,14 @@ test("delegated tasks deduplicate, retain results across service restart, and en
   );
 });
 
-test("a delegated task carries its parent's Grant ceiling and is capped by it", async () => {
+test.each([
+  { grantCeiling: undefined, expected: "full-access" },
+  { grantCeiling: "auto-accept-edits", expected: "auto-accept-edits" },
+  { grantCeiling: "ask", expected: "ask" },
+])("a delegated review inherits $expected in its run and chat", async ({
+  grantCeiling,
+  expected,
+}) => {
   const { catalog } = await setup();
   let parentScope;
   const executed = [];
@@ -628,20 +727,22 @@ test("a delegated task carries its parent's Grant ceiling and is capped by it", 
   const service = createDelegationService({ catalog, providers, scheduler });
   service.setEndpoint("http://localhost");
   scheduler.setDelegation(service);
-  // What an App token's run asks for: as much as it likes, under a ceiling.
   await scheduler.submit({
     ...request("parent"),
-    grantCeiling: "ask",
+    grantCeiling,
     permissionMode: "full-access",
-    provider: "anthropic",
   });
   await until(() => Promise.resolve(parentScope), Boolean);
-  const response = await parentScope.tools.delegate_task.handler({
+  const review = {
     key: "child",
     model: "worker",
-    prompt: "Do the work",
-    provider: "openai",
-  });
+    prompt: "Review the changes",
+    provider: "anthropic",
+  };
+  const delegate = parentScope.tools.delegate_task.handler;
+  const override = await delegate({ ...review, permissionMode: "ask" });
+  assert.equal(override.isError, true);
+  const response = await delegate(review);
   const child = JSON.parse(response.content[0].text);
   assert.equal(Boolean(response.isError), false);
   await until(
@@ -649,11 +750,16 @@ test("a delegated task carries its parent's Grant ceiling and is capped by it", 
     (queue) => queue.runs[0]?.status === "completed",
   );
   const delegated = executed.find((data) => data.chatId === child.childChatId);
-  assert.equal(delegated.grantCeiling, "ask");
+  assert.equal(delegated.grantCeiling, grantCeiling);
+  assert.equal(delegated.permissionMode, expected);
+  assert.equal(
+    (await catalog.getChat(child.childChatId)).permissionMode,
+    expected,
+  );
   assert.equal(
     resolveRunRequest(delegated, { settings: DEFAULT_HOST_SETTINGS })
       .permissionMode,
-    "ask",
+    expected,
   );
   await scheduler.control({ action: "stop", chatId: "c" });
 });
@@ -688,8 +794,7 @@ test("an unknown Antigravity model cannot leave behind a failed delegated task",
   ];
   const providers = {
     get: (id) => ({
-      id,
-      mcp: id !== "antigravity",
+      ...getProvider(id),
       checkReady: async () => null,
       fetchModels: async () => ({ models }),
     }),
@@ -734,6 +839,146 @@ test("an unknown Antigravity model cannot leave behind a failed delegated task",
   } finally {
     await scheduler.control({ chatId: "c", action: "stop" });
   }
+});
+
+test("a late run Stop reaches only its children while the next run executes", async () => {
+  const { catalog } = await setup();
+  const children = new Map();
+  const { scheduler, turns } = schedulerFor(
+    catalog,
+    async ({ chatId }, { runId, signal }) => {
+      if (chatId === "c") {
+        const child = await catalog.runs.mutateRunQueue({
+          type: "delegate",
+          chatId,
+          id: runId,
+          request: {
+            key: "child",
+            provider: "anthropic",
+            model: "test",
+            prompt: "Work",
+          },
+        });
+        children.set(runId, child.childChatId);
+        if (runId === "one") return new Response("data: [DONE]\n\n");
+      }
+      return new Response(
+        new ReadableStream({
+          start(controller) {
+            if (signal.aborted) controller.close();
+            else
+              signal.addEventListener("abort", () => controller.close(), {
+                once: true,
+              });
+          },
+        }),
+      );
+    },
+  );
+  await scheduler.submit(request("one"));
+  await scheduler.submit(request("two"));
+  await until(async () => children.has("two"), Boolean);
+  const childStatus = async (id) =>
+    (await scheduler.list(children.get(id))).runs[0].status;
+  // The Hub saw one live but its completion committed before Stop arrived.
+  await scheduler.stopRun("c", "one");
+  assert.equal(await childStatus("one"), "cancelled");
+  assert.equal(await childStatus("two"), "queued");
+  assert.equal(turns.isRunning("c"), true);
+  assert.equal((await scheduler.list("c")).paused, false);
+  await scheduler.stopRun("c", "two");
+  assert.equal(await childStatus("two"), "cancelled");
+  await until(
+    () => catalog.getRun("two"),
+    (run) => run.status === "cancelled",
+  );
+});
+
+test("run Stop follows delegation through a finished task without stopping its chat", async () => {
+  const { catalog } = await setup();
+  let child;
+  let grandchild;
+  const { scheduler, turns } = schedulerFor(
+    catalog,
+    async ({ chatId }, { runId, signal }) => {
+      if (runId === "follow-up") {
+        return new Response(
+          new ReadableStream({
+            start(controller) {
+              signal.addEventListener("abort", () => controller.close(), {
+                once: true,
+              });
+            },
+          }),
+        );
+      }
+      const task = await catalog.runs.mutateRunQueue({
+        type: "delegate",
+        chatId,
+        id: runId,
+        request: {
+          key: "child",
+          provider: "anthropic",
+          model: "test",
+          prompt: "Work",
+        },
+      });
+      if (chatId === "c") {
+        child = task;
+        scheduler.dispatch(child.childChatId);
+        throw new Error("parent failed after delegation");
+      }
+      grandchild = task;
+      return new Response("data: [DONE]\n\n");
+    },
+  );
+  await scheduler.submit(request("one"));
+  await until(
+    () => catalog.getRun("one"),
+    (run) => run.status === "failed",
+  );
+  await until(
+    () => catalog.getRun(child.id),
+    (run) => run.status === "completed",
+  );
+  await scheduler.submit({
+    ...request("follow-up"),
+    chatId: child.childChatId,
+  });
+  await until(async () => turns.isRunning(child.childChatId), Boolean);
+  await scheduler.control({ chatId: "c", action: "retry", id: "one" });
+  await scheduler.stopRun("c", "one");
+  assert.equal((await catalog.getRun(grandchild.id)).status, "cancelled");
+  assert.equal((await catalog.getRun(child.id)).status, "completed");
+  assert.equal(turns.isRunning(child.childChatId), true);
+  assert.equal((await scheduler.list(child.childChatId)).paused, false);
+});
+
+test("stopping a queued retry cancels children of its earlier attempt", async () => {
+  const { catalog } = await setup();
+  let child;
+  const { scheduler } = schedulerFor(catalog, async () => {
+    child = await catalog.runs.mutateRunQueue({
+      type: "delegate",
+      chatId: "c",
+      id: "one",
+      request: {
+        key: "child",
+        provider: "anthropic",
+        model: "test",
+        prompt: "Work",
+      },
+    });
+    throw new Error("failed after delegation");
+  });
+  await scheduler.submit(request("one"));
+  await until(
+    () => catalog.getRun("one"),
+    (run) => run.status === "failed",
+  );
+  await scheduler.control({ chatId: "c", action: "retry", id: "one" });
+  await scheduler.stopRun("c", "one");
+  assert.equal((await catalog.getRun(child.id)).status, "cancelled");
 });
 
 test("parent Stop reaches running descendants and cancels their queued work", async () => {

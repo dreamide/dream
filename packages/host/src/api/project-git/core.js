@@ -6,6 +6,7 @@ import {
   summarizeGitChanges,
 } from "@dream/protocol/git-changes.js";
 import { execFileAsync } from "../shared/cli.js";
+import { nameStatusRecords, numstatRecords } from "./diff-records.js";
 import {
   canonicalProjectRoot,
   hashContent,
@@ -22,15 +23,20 @@ export { getGitCommandErrorMessage };
 
 const EMPTY_GIT_TREE_HASH = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 const GIT_EXEC_MAX_BUFFER = 16 * 1024 * 1024;
-const GH_EXEC_MAX_BUFFER = 16 * 1024 * 1024;
 
-/** Starts one git process: the context's runner (repository-context.js). */
-const execGitCommand = async (cwd, args, { allowFailure = false } = {}) => {
+const runRepositoryCli = async (
+  command,
+  describeFailure,
+  cwd,
+  args,
+  { allowFailure = false, timeoutMs } = {},
+) => {
   try {
-    const result = await execFileAsync("git", args, {
+    const result = await execFileAsync(command, args, {
       cwd,
       encoding: "utf8",
       maxBuffer: GIT_EXEC_MAX_BUFFER,
+      ...(timeoutMs ? { timeout: timeoutMs } : {}),
       windowsHide: true,
     });
     return {
@@ -48,9 +54,14 @@ const execGitCommand = async (cwd, args, { allowFailure = false } = {}) => {
       };
     }
 
-    throw new Error(getGitCommandErrorMessage(error));
+    throw new Error(describeFailure(error));
   }
 };
+
+const execGitCommand = (cwd, args, { allowFailure = false } = {}) =>
+  runRepositoryCli("git", getGitCommandErrorMessage, cwd, args, {
+    allowFailure,
+  });
 
 /** The host's Git repositories: remembered facts and shared reads. */
 export const gitRepositories = createGitRepositoryContext({
@@ -79,37 +90,8 @@ const getGhCommandErrorMessage = (error) => {
  * The one way the main process runs the GitHub CLI. `timeoutMs` bounds a
  * call that may hang on the network (the API calls behind pull requests).
  */
-export const runGhCommand = async (
-  cwd,
-  args,
-  { allowFailure = false, timeoutMs } = {},
-) => {
-  try {
-    const result = await execFileAsync("gh", args, {
-      cwd,
-      encoding: "utf8",
-      maxBuffer: GH_EXEC_MAX_BUFFER,
-      ...(timeoutMs ? { timeout: timeoutMs } : {}),
-      windowsHide: true,
-    });
-    return {
-      ok: true,
-      stderr: result.stderr,
-      stdout: result.stdout,
-    };
-  } catch (error) {
-    if (allowFailure) {
-      return {
-        error,
-        ok: false,
-        stderr: typeof error?.stderr === "string" ? error.stderr : "",
-        stdout: typeof error?.stdout === "string" ? error.stdout : "",
-      };
-    }
-
-    throw new Error(getGhCommandErrorMessage(error));
-  }
-};
+export const runGhCommand = (cwd, args, options) =>
+  runRepositoryCli("gh", getGhCommandErrorMessage, cwd, args, options);
 
 const isChangedGitStatusCode = (value) =>
   typeof value === "string" && value !== "" && value !== "." && value !== " ";
@@ -854,10 +836,6 @@ const countUntrackedFileLines = async (projectPath, filePath) => {
   };
 };
 
-const parseNumstatValue = (value) => {
-  return value === "-" ? 0 : Number.parseInt(value, 10) || 0;
-};
-
 const getProjectGitChangeStats = async (
   projectPath,
   repoRoot,
@@ -875,6 +853,7 @@ const getProjectGitChangeStats = async (
     const diffResult = await runGitCommand(repoRoot, [
       "diff",
       "--numstat",
+      "-z",
       "--find-renames",
       "--no-ext-diff",
       "--submodule=diff",
@@ -883,18 +862,9 @@ const getProjectGitChangeStats = async (
       ...trackedPaths,
     ]);
 
-    for (const line of diffResult.stdout.split(/\r?\n/)) {
-      const trimmed = line.trim();
-      if (!trimmed) {
-        continue;
-      }
-
-      const [added = "0", removed = "0", ...pathParts] = trimmed.split("\t");
-      const repoRelativePath = pathParts.join("\t").trim();
-      if (!repoRelativePath) {
-        continue;
-      }
-
+    for (const [repoRelativePath, stats] of parseGitNumstatZ(
+      diffResult.stdout,
+    )) {
       const projectRelativePath = toProjectRelativeGitPath(
         projectRoot,
         repoRoot,
@@ -904,10 +874,7 @@ const getProjectGitChangeStats = async (
         continue;
       }
 
-      statsByPath.set(projectRelativePath, {
-        addedLines: parseNumstatValue(added),
-        removedLines: parseNumstatValue(removed),
-      });
+      statsByPath.set(projectRelativePath, stats);
     }
   }
 
@@ -1313,11 +1280,8 @@ export const getProjectGitBulkCachedDiff = async (projectPath, changes) => {
 };
 
 /**
- * Build a lightweight fingerprint for a set of git changes that can be used as
- * a cache key *without* fetching the full diff text. Uses the information
- * already available from `git status --porcelain=v2` (file paths, staging
- * state, line counts), and every option given: anything that shapes the
- * generated text (model, provider, instructions...) is part of the key.
+ * Fingerprint the status metadata and generation options. Callers that
+ * generate from a diff include its content hash in the options.
  */
 export const getProjectGitChangesFingerprint = (changes, options) =>
   hashContent(gitChangesKey(changes, options));
@@ -1326,98 +1290,18 @@ export const getProjectGitChangesFingerprint = (changes, options) =>
 // Diff parsing
 // ---------------------------------------------------------------------------
 
-const mapNameStatusCode = (code) => {
-  switch (code?.[0]) {
-    case "A":
-      return "added";
-    case "D":
-      return "deleted";
-    case "R":
-      return "renamed";
-    case "C":
-      return "copied";
-    default:
-      return "modified";
-  }
-};
-
-export const parseGitNameStatusZ = (output) => {
-  const tokens = (output ?? "").split("\0");
-  const entries = [];
-
-  for (let index = 0; index < tokens.length; index++) {
-    const code = tokens[index];
-    if (!code) {
-      continue;
-    }
-
-    const status = mapNameStatusCode(code);
-    if (status === "renamed" || status === "copied") {
-      const previousPath = tokens[index + 1] ?? "";
-      const currentPath = tokens[index + 2] ?? "";
-      index += 2;
-      if (!currentPath) {
-        continue;
-      }
-      entries.push({
-        path: normalizePath(currentPath),
-        previousPath: previousPath ? normalizePath(previousPath) : null,
-        status,
-      });
-      continue;
-    }
-
-    const currentPath = tokens[index + 1] ?? "";
-    index += 1;
-    if (!currentPath) {
-      continue;
-    }
-    entries.push({
-      path: normalizePath(currentPath),
-      previousPath: null,
-      status,
-    });
-  }
-
-  return entries;
-};
-
-const parseNumstatCount = (value) => {
-  if (value === "-") {
-    return 0;
-  }
-  return Number.parseInt(value, 10) || 0;
-};
+export const parseGitNameStatusZ = (output) =>
+  Array.from(nameStatusRecords(output), ({ path, previousPath, status }) => ({
+    path: normalizePath(path),
+    previousPath: previousPath ? normalizePath(previousPath) : null,
+    status,
+  }));
 
 export const parseGitNumstatZ = (output) => {
-  const tokens = (output ?? "").split("\0");
   const stats = new Map();
-
-  for (let index = 0; index < tokens.length; index++) {
-    const token = tokens[index];
-    if (!token) {
-      continue;
-    }
-
-    const [added = "0", removed = "0", inlinePath = ""] = token.split("\t");
-    const entry = {
-      addedLines: parseNumstatCount(added),
-      removedLines: parseNumstatCount(removed),
-    };
-
-    if (inlinePath) {
-      stats.set(normalizePath(inlinePath), entry);
-      continue;
-    }
-
-    // Rename/copy entries are emitted as "added\tremoved\t\0old\0new\0".
-    const currentPath = tokens[index + 2] ?? "";
-    index += 2;
-    if (currentPath) {
-      stats.set(normalizePath(currentPath), entry);
-    }
+  for (const { path, addedLines, removedLines } of numstatRecords(output)) {
+    stats.set(normalizePath(path), { addedLines, removedLines });
   }
-
   return stats;
 };
 

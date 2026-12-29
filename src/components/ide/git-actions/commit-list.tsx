@@ -1,4 +1,5 @@
 import { useFormatter, useTranslations } from "next-intl";
+import { cn } from "@/lib/utils";
 import type { ProjectGitPushPreviewCommit } from "@/types/ide";
 
 /**
@@ -7,9 +8,11 @@ import type { ProjectGitPushPreviewCommit } from "@/types/ide";
  */
 export const GitCommitList = ({
   commits,
+  compact = false,
   totalCommits,
   truncated,
 }: {
+  compact?: boolean;
   commits: ProjectGitPushPreviewCommit[];
   totalCommits: number;
   truncated: boolean;
@@ -23,10 +26,18 @@ export const GitCommitList = ({
 
   return (
     <div className="overflow-hidden rounded-md border border-surface-200 dark:border-surface-800 bg-surface-50 dark:bg-surface-900">
-      <div className="max-h-[12.5rem] divide-y divide-surface-200 dark:divide-surface-800 overflow-y-auto">
+      <div
+        className={cn(
+          "divide-y divide-surface-200 dark:divide-surface-800 overflow-y-auto",
+          compact ? "max-h-[10rem]" : "max-h-[12.5rem]",
+        )}
+      >
         {commits.map((commit) => (
           <div
-            className="grid h-10 grid-cols-[auto_1fr_auto] items-center gap-3 px-3 text-sm"
+            className={cn(
+              "grid grid-cols-[auto_1fr_auto] items-center gap-3 px-3 text-sm",
+              compact ? "h-9" : "h-10",
+            )}
             key={commit.hash || commit.shortHash}
           >
             <span className="font-mono text-muted-foreground text-xs">

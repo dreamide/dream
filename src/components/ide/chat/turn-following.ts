@@ -43,7 +43,6 @@ export interface TurnFollowingDependencies<Session extends { chatId: string }> {
   onError: (session: Session, error: Error) => void;
   /** A follow ended, however, while its session is current. */
   onSettled: (session: Session) => void;
-  hostOf: (chatId: string) => string;
   timers?: {
     set: (callback: () => void, ms: number) => unknown;
     clear: (timer: unknown) => void;
@@ -147,13 +146,12 @@ export const createTurnFollowing = <Session extends { chatId: string }>(
     follow,
 
     /**
-     * Follows every running turn on `hostId` again on a fresh stream: after
+     * Follows every running turn again on a fresh stream: after
      * a suspend or a lost connection, a stream that looks open may be dead.
      * One being read is dropped and followed again once it ends.
      */
-    reattach(hostId: string, sessions: Iterable<Session>) {
+    reattach(sessions: Iterable<Session>) {
       for (const session of sessions) {
-        if (deps.hostOf(session.chatId) !== hostId) continue;
         if (deps.isStreaming(session) || active.has(session.chatId)) {
           pending.add(session.chatId);
           deps.stopStream(session);

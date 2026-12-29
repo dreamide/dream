@@ -38,24 +38,23 @@ import {
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { getDesktopApi } from "@/lib/electron";
-import { fromLoadedUrl, isLoopbackUrl, toLoadableUrl } from "@/lib/host-ports";
+import {
+  BLOCKED_PREVIEW,
+  blockedPreview,
+  toLoadableUrl,
+} from "@/lib/host-ports";
 import { cn } from "@/lib/utils";
 import type { BrowserTabState, ProjectConfig } from "@/types/ide";
-import {
-  BrowserElementFeedback,
-  type BrowserElementSelection,
-} from "./browser-element-feedback";
-import { getElementCaptureRect } from "./browser-feedback";
-import {
-  BROWSER_INSPECTOR_CANCEL_SCRIPT,
-  BROWSER_INSPECTOR_SCRIPT,
-  type InspectedElement,
-} from "./browser-inspector-script";
+import { BrowserElementFeedback } from "./browser-element-feedback";
 import { normalizeBrowserUrlInput } from "./browser-url";
 import { useIdeStore } from "./ide-store";
 import { RightPanelExpandButton } from "./right-panel-expand-button";
 import { RightPanelHeaderIconButton } from "./right-panel-header-icon-button";
 import { type StandardTabItem, StandardTabs } from "./standard-tabs";
+import {
+  getWebviewZoomFactor,
+  useBrowserInspector,
+} from "./use-browser-inspector";
 
 function BrowserToolbarButton({
   label,
@@ -159,14 +158,6 @@ const getWebviewTitle = (webview: ElectronWebviewElement) => {
   }
 };
 
-const getWebviewZoomFactor = (webview: ElectronWebviewElement) => {
-  try {
-    return webview.getZoomFactor();
-  } catch {
-    return 1;
-  }
-};
-
 const getWebviewCanGoBack = (webview: ElectronWebviewElement) => {
   try {
     return webview.canGoBack();
@@ -194,15 +185,14 @@ type BrowserWebviewProps = {
     overrides?: Partial<BrowserTabState>,
   ) => void;
   projectId: string;
-  /** The project's SSH host, if any: loopback URLs load through a forward. */
-  hostId?: string;
+
   tab: BrowserTabState;
 };
 
 const BrowserWebview = memo(
   ({
     active,
-    hostId,
+
     onError,
     onLoadingChange,
     onRef,
@@ -312,31 +302,8 @@ const BrowserWebview = memo(
       };
     }, [onError, onLoadingChange, onStateChange, tab.id]);
 
-    // What the webview loads: the tab's URL, or (for a project on an SSH
-    // host) its forwarded address while the tab keeps the host's URL.
     const tabUrl = tab.url || "about:blank";
-    const [src, setSrc] = useState(() =>
-      hostId && isLoopbackUrl(tabUrl) ? "about:blank" : tabUrl,
-    );
-    useEffect(() => {
-      let cancelled = false;
-      void toLoadableUrl(hostId, tabUrl)
-        .then((loadable) => {
-          if (!cancelled) setSrc(loadable);
-        })
-        .catch((error: unknown) => {
-          if (!cancelled) {
-            onError(tab.id, {
-              errorCode: -1,
-              errorDescription:
-                error instanceof Error ? error.message : String(error),
-            } as WebviewFailEvent);
-          }
-        });
-      return () => {
-        cancelled = true;
-      };
-    }, [hostId, onError, tab.id, tabUrl]);
+    const src = tabUrl;
 
     return (
       <webview
@@ -370,9 +337,6 @@ const BrowserPanelImpl = ({
   const browserT = useTranslations("browser");
   const webviewRefs = useRef(new Map<string, ElectronWebviewElement>());
   const [browserUrlDraft, setBrowserUrlDraft] = useState("");
-  const [elementSelection, setElementSelection] =
-    useState<BrowserElementSelection | null>(null);
-  const [inspectingTabId, setInspectingTabId] = useState<string | null>(null);
   const [agentTools, setAgentTools] = useState<string[]>([]);
 
   // Show when an agent tool is driving this project's browser (main process
@@ -418,7 +382,10 @@ const BrowserPanelImpl = ({
   const activeTab =
     tabs.find((tab) => tab.id === resolvedActiveTabId) ?? tabs[0] ?? null;
   const tabStatus = activeTab ? browserStatusByTab[activeTab.id] : undefined;
-  const browserError = tabStatus?.error;
+  const browserError =
+    activeTab?.url && blockedPreview(activeTab.url)
+      ? BLOCKED_PREVIEW
+      : tabStatus?.error;
   const isBrowserLoading = tabStatus?.loading ?? false;
   const browserZoomFactor = activeTab?.zoomFactor ?? 1;
   const browserZoomPercent = `${Math.round(browserZoomFactor * 100)}%`;
@@ -436,7 +403,9 @@ const BrowserPanelImpl = ({
       ),
     [activeTab?.id, agentTabIds, shouldMountBrowserWebview, tabs],
   );
-  const canOpenExternalBrowserUrl = Boolean(activeTab?.url);
+  const canOpenExternalBrowserUrl = Boolean(
+    activeTab?.url && !blockedPreview(activeTab.url),
+  );
   const browserTabItems = useMemo<StandardTabItem[]>(
     () =>
       tabs.map((tab) => {
@@ -498,7 +467,7 @@ const BrowserPanelImpl = ({
       overrides: Partial<BrowserTabState> = {},
     ) => {
       // A forwarded address reads back as the host's own URL.
-      const url = fromLoadedUrl(overrides.url ?? getWebviewUrl(webview));
+      const url = overrides.url ?? getWebviewUrl(webview);
       const title = overrides.title ?? getWebviewTitle(webview);
       const zoomFactor = overrides.zoomFactor ?? getWebviewZoomFactor(webview);
 
@@ -515,10 +484,23 @@ const BrowserPanelImpl = ({
     [browserT, projectId, updateBrowserTab],
   );
 
+  const {
+    isInspecting,
+    elementSelection,
+    handleToggleInspecting,
+    closeElementFeedback,
+    onNavigation,
+  } = useBrowserInspector(
+    projectId,
+    shouldMountBrowserWebview && activeTab ? activeTab.id : null,
+    getActiveWebview,
+  );
   const handleWebviewLoadingChange = useCallback(
-    (tabId: string, loading: boolean) =>
-      updateBrowserTabStatus(projectId, tabId, { loading }),
-    [projectId, updateBrowserTabStatus],
+    (tabId: string, loading: boolean) => {
+      if (loading) onNavigation(tabId);
+      updateBrowserTabStatus(projectId, tabId, { loading });
+    },
+    [onNavigation, projectId, updateBrowserTabStatus],
   );
 
   const handleWebviewError = useCallback(
@@ -586,7 +568,7 @@ const BrowserPanelImpl = ({
     );
     setBrowserUrlDraft(nextUrl);
 
-    void toLoadableUrl(project.hostId, nextUrl)
+    void toLoadableUrl(nextUrl)
       .then((loadable) => getActiveWebview()?.loadURL(loadable))
       .catch(() => {
         handleWebviewLoadingChange(activeTab.id, false);
@@ -599,7 +581,6 @@ const BrowserPanelImpl = ({
     browserT,
     handleWebviewLoadingChange,
     navigateBrowserTab,
-    project.hostId,
   ]);
 
   const handleRefresh = useCallback(() => {
@@ -765,104 +746,6 @@ const BrowserPanelImpl = ({
     handleBrowserUtilityAction({ takeScreenshot: true });
   }, [handleBrowserUtilityAction]);
 
-  const closeElementFeedback = useCallback(() => setElementSelection(null), []);
-
-  const isInspecting = !!activeTab && inspectingTabId === activeTab.id;
-
-  const handleStopInspecting = useCallback(() => {
-    setInspectingTabId(null);
-    const webview = getActiveWebview();
-    void webview
-      ?.executeJavaScript(BROWSER_INSPECTOR_CANCEL_SCRIPT)
-      .catch(() => {
-        // The page may have navigated away; nothing left to cancel.
-      });
-  }, [getActiveWebview]);
-
-  const handleStartInspecting = useCallback(async () => {
-    const webview = getActiveWebview();
-    if (!activeTab?.url || !webview) {
-      return;
-    }
-
-    const tabId = activeTab.id;
-    updateBrowserTabStatus(projectId, activeTab.id, { error: null });
-    setElementSelection(null);
-    setInspectingTabId(tabId);
-    let element: InspectedElement | null = null;
-    try {
-      element = (await webview.executeJavaScript(
-        BROWSER_INSPECTOR_SCRIPT,
-        true,
-      )) as InspectedElement | null;
-    } catch {
-      updateBrowserTabStatus(projectId, tabId, {
-        error: browserT("inspectFailed"),
-      });
-    } finally {
-      setInspectingTabId((current) => (current === tabId ? null : current));
-    }
-
-    if (!element) {
-      return;
-    }
-
-    let imageDataUrl: string | null = null;
-    const rect = getElementCaptureRect(element, getWebviewZoomFactor(webview));
-    if (rect) {
-      try {
-        const capture = await getDesktopApi()?.captureBrowserPage({
-          rect,
-          webContentsId: webview.getWebContentsId(),
-        });
-        imageDataUrl = capture?.dataUrl ?? null;
-      } catch {
-        // The text description still carries the element; skip the image.
-      }
-    }
-
-    setElementSelection({ element, imageDataUrl, tabId });
-  }, [
-    activeTab,
-    browserT,
-    getActiveWebview,
-    projectId,
-    updateBrowserTabStatus,
-  ]);
-
-  const handleToggleInspecting = useCallback(() => {
-    if (isInspecting) {
-      handleStopInspecting();
-      return;
-    }
-
-    void handleStartInspecting();
-  }, [handleStartInspecting, handleStopInspecting, isInspecting]);
-
-  useEffect(() => {
-    if (!isInspecting) {
-      return;
-    }
-
-    // Escape in the host window cancels too, since the guest may not be focused.
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        handleStopInspecting();
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [handleStopInspecting, isInspecting]);
-
-  useEffect(() => {
-    // A navigation tears down the injected picker and any picked node.
-    if (isBrowserLoading) {
-      setInspectingTabId(null);
-      setElementSelection(null);
-    }
-  }, [isBrowserLoading]);
-
   return (
     <div
       id={`browser-panel-${projectId}`}
@@ -906,14 +789,14 @@ const BrowserPanelImpl = ({
         <BrowserToolbarButton
           label={browserT("goBack")}
           icon={ArrowLeft}
-          disabled={!activeTab?.canGoBack}
+          disabled={!canOpenExternalBrowserUrl || !activeTab?.canGoBack}
           onClick={handleGoBack}
         />
 
         <BrowserToolbarButton
           label={browserT("goForward")}
           icon={ArrowRight}
-          disabled={!activeTab?.canGoForward}
+          disabled={!canOpenExternalBrowserUrl || !activeTab?.canGoForward}
           onClick={handleGoForward}
         />
 
@@ -922,7 +805,7 @@ const BrowserPanelImpl = ({
             isBrowserLoading ? browserT("stopLoading") : browserT("refresh")
           }
           icon={isBrowserLoading ? X : RotateCw}
-          disabled={!activeTab}
+          disabled={!canOpenExternalBrowserUrl}
           onClick={handleRefresh}
         />
 
@@ -981,7 +864,7 @@ const BrowserPanelImpl = ({
                 ? "text-muted-foreground hover:bg-muted hover:text-foreground"
                 : "text-surface-400 dark:text-surface-600",
           )}
-          disabled={!activeTab?.url}
+          disabled={!canOpenExternalBrowserUrl}
           onClick={handleToggleInspecting}
           title={
             isInspecting
@@ -1004,7 +887,7 @@ const BrowserPanelImpl = ({
                     ? "text-muted-foreground hover:bg-muted hover:text-foreground data-[popup-open]:bg-muted data-[popup-open]:text-foreground"
                     : "text-surface-400 dark:text-surface-600",
                 )}
-                disabled={!activeTab?.url}
+                disabled={!canOpenExternalBrowserUrl}
                 title={browserT("actions")}
                 type="button"
               />
@@ -1074,19 +957,20 @@ const BrowserPanelImpl = ({
 
       <div className="min-h-0 flex-1 overflow-hidden" data-right-panel-body>
         <div className="relative h-full">
-          {mountedTabs.map((tab) => (
-            <BrowserWebview
-              active={shouldMountBrowserWebview && tab.id === activeTab?.id}
-              key={tab.id}
-              onError={handleWebviewError}
-              onLoadingChange={handleWebviewLoadingChange}
-              onRef={handleWebviewRef}
-              hostId={project.hostId}
-              onStateChange={handleWebviewStateChange}
-              projectId={projectId}
-              tab={tab}
-            />
-          ))}
+          {mountedTabs
+            .filter((tab) => !blockedPreview(tab.url))
+            .map((tab) => (
+              <BrowserWebview
+                active={shouldMountBrowserWebview && tab.id === activeTab?.id}
+                key={tab.id}
+                onError={handleWebviewError}
+                onLoadingChange={handleWebviewLoadingChange}
+                onRef={handleWebviewRef}
+                onStateChange={handleWebviewStateChange}
+                projectId={projectId}
+                tab={tab}
+              />
+            ))}
           {!shouldMountBrowserWebview ? (
             <div className="flex h-full items-center justify-center bg-background px-6 text-center text-muted-foreground text-sm">
               {browserT("enterUrlToStart")}

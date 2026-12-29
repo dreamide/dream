@@ -1,6 +1,5 @@
 import { ExternalLinkIcon, EyeIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useEffect, useState } from "react";
 import {
   CodeBlock,
   CodeBlockActions,
@@ -29,18 +28,17 @@ import {
   JsonBlock,
   normalizeEmbeddedLineNumbers,
 } from "../shared";
+import { useChipExpansion } from "./use-chip-expansion";
 
 export const ReadFileChip = ({
   defaultExpanded = false,
   part,
-  projectPath,
 }: {
   defaultExpanded?: boolean;
   part: ToolLikePart;
-  projectPath?: string | null;
 }) => {
   const assistantT = useTranslations("assistant");
-  const [expanded, setExpanded] = useState(defaultExpanded);
+  const [expanded, setExpanded] = useChipExpansion(defaultExpanded);
   const output = part.output;
   const isRunning =
     part.state === "input-available" || part.state === "input-streaming";
@@ -75,16 +73,8 @@ export const ReadFileChip = ({
         : `Lines ${displayStart}-${displayEnd}`
       : null;
   // The agent's path as it gave it (often absolute); opening resolves it.
-  const { canOpen: canOpenFile, open: handleOpenFile } = useOpenProjectFile(
-    projectPath,
-    filePath,
-  );
-
-  useEffect(() => {
-    if (defaultExpanded) {
-      setExpanded(true);
-    }
-  }, [defaultExpanded]);
+  const { canOpen: canOpenFile, open: handleOpenFile } =
+    useOpenProjectFile(filePath);
 
   return (
     <div className={expanded ? "w-full" : undefined}>

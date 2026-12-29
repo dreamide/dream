@@ -1,4 +1,3 @@
-import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import { ChevronsDownUp, ChevronsUpDown } from "lucide-react";
 import { useTranslations } from "next-intl";
 import {
@@ -46,7 +45,7 @@ const ChangeWithDiff = memo(
   ({
     change,
     expanded,
-    hostId,
+
     projectPath,
     readDiff,
     ...rowProps
@@ -55,7 +54,7 @@ const ChangeWithDiff = memo(
   }) => {
     const panelsT = useTranslations("panels");
     const { data, error, loading } = useProjectResource(
-      expanded ? gitDiffResourceKey(projectPath, change, { hostId }) : null,
+      expanded ? gitDiffResourceKey(projectPath, change) : null,
       { active: readDiff },
     );
     return (
@@ -72,7 +71,6 @@ const ChangeWithDiff = memo(
         }
         diffLoading={loading}
         expanded={expanded}
-        hostId={hostId}
         projectPath={projectPath}
       />
     );
@@ -102,7 +100,6 @@ const GitChangesImpl = ({
 
   const projectId = activeProject?.id ?? null;
   const projectPath = activeProject?.path ?? null;
-  const hostId = getProjectHostId(activeProject);
   const wordWrapEnabled = activeProject?.ui.changesDiffWordWrap ?? true;
   const gitRefreshKey = useIdeStore((s) =>
     projectId ? (s.projectGitRefreshKeys[projectId] ?? 0) : 0,
@@ -116,7 +113,6 @@ const GitChangesImpl = ({
     statusRefreshToken,
   } = useProjectGitStatus(projectPath, {
     detail: active ? "full" : "summary",
-    hostId,
   });
   const hasStaleGitStatus = statusLoading && gitStatus !== null;
   const hasFreshGitStatus = statusRefreshToken === gitRefreshKey;
@@ -327,7 +323,6 @@ const GitChangesImpl = ({
                 change={change}
                 expanded={expandedPathSet.has(change.path)}
                 forceRenderDiff={forcedPathSet.has(change.path)}
-                hostId={hostId}
                 key={`${activeProject.id}:${change.path}`}
                 mode={diffViewMode}
                 onForceRenderDiff={() => handleForceRenderDiff(change.path)}

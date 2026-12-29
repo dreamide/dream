@@ -19,15 +19,14 @@ import { InfoLine } from "./info-line";
  */
 export const DeleteBranchDialog = ({
   branchName,
-  hostId,
+
   onClose,
   onDelete,
   projectId,
   projectPath,
 }: {
   branchName: string;
-  /** The project's Host (`getProjectHostId`). */
-  hostId: string;
+
   onClose: () => void;
   /** Answers once the branch is gone; throws a displayable error if not. */
   onDelete: (branchName: string, confirmedHead: string | null) => Promise<void>;
@@ -48,7 +47,7 @@ export const DeleteBranchDialog = ({
   } = useBranchDeletePreview({
     branchName,
     enabled: true,
-    hostId,
+
     projectPath,
   });
   const [working, setWorking] = useState(false);
@@ -67,11 +66,11 @@ export const DeleteBranchDialog = ({
       branch: branchName,
       confirmedBranchHead: confirmedHead,
       deleteBranch: true,
-      hostId,
+
       mainWorktreePath: projectPath,
       worktreePath: path,
     });
-    purgeWorktreeProject(path, { hostId });
+    purgeWorktreeProject(path, {});
     bumpProjectGitRefreshKey(projectId);
     if (result.branchDeleteError) {
       setWorktreeRemoved(true);

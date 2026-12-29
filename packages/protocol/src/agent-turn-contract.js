@@ -81,7 +81,7 @@ export const readAgentTurnEnding = (value) => {
  * fixed when its session starts. A session with another version cannot carry
  * a turn that needs them.
  */
-export const ORCHESTRATION_TOOLS_VERSION = 2;
+export const ORCHESTRATION_TOOLS_VERSION = 3;
 
 /** The delegation tools every orchestration scope has (delegation.js). */
 export const DELEGATION_TOOL_NAMES = Object.freeze([

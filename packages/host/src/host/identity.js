@@ -1,10 +1,8 @@
 // Who a host is, independent of how a client reaches it. One identity per
 // host state database: an id and an Ed25519 key pair, created the first
 // time a host starts on that database and kept across restarts, runtime
-// upgrades and changes of address. Clients key their saved connections by
-// the id; the public key's fingerprint is what a route that cannot vouch for
-// the host by itself (a URL, rather than an SSH session) will verify a
-// signature against. An id alone proves nothing: anyone can repeat it.
+// upgrades and changes of address. Clients pin the id and fingerprint
+// and verify signed proof on HTTPS connections. An id alone proves nothing.
 //
 //   <data directory>/host-identity.json   0600   (for the default dream.db)
 //   <database>.host-identity.json         0600   (for any other database)
@@ -203,15 +201,6 @@ export function loadHostIdentity(identityFile) {
   publishOnce(file, `${JSON.stringify(record)}\n`);
   // Whoever won, the file is the identity.
   return readPublished(file);
-}
-
-/** Returns the host's validated Ed25519 private key PEM; never leaves the host process. */
-export function readHostPrivateKeyPem(identityFile) {
-  const file = path.resolve(identityFile);
-  const text = readFileSync(file, "utf8");
-  parseIdentity(file, text);
-  const { privateKey } = JSON.parse(text);
-  return String(privateKey);
 }
 
 /** Capture the validated private key once; it never leaves the host process. */

@@ -26,7 +26,8 @@ export function createRunScheduler({
   const workers = new Map();
   // SQLite owns Pause. These guards cover only the gap between a durable
   // claim and starting its turn, and Stop's work on live descendants.
-  const claiming = new Set();
+  const claiming = new Map();
+  const executing = new Map();
   const pendingHolds = new Map();
   const initialize = () =>
     (ready ??= runStore.mutateRunQueue({ type: "recover" }));
@@ -44,21 +45,24 @@ export function createRunScheduler({
     const worker = (async () => {
       await initialize();
       while (!closed && !pendingHolds.has(chatId) && !turns.isRunning(chatId)) {
-        claiming.add(chatId);
+        const stopped = new Set();
+        claiming.set(chatId, stopped);
         const run = await runStore.mutateRunQueue({ type: "claim", chatId });
         const mayStart = claiming.delete(chatId);
-        if (!run) return;
+        if (!run || stopped.has(run.id)) return;
         if (closed || !mayStart) {
           // Held while claiming: it never started, so it goes back in line.
           await change(chatId, run.id, "queued");
           return;
         }
+        executing.set(chatId, run.id);
         let status = "running";
         let scope;
         try {
           const ending = await turns
             .run({
               chatId,
+              runId: run.id,
               run: async (signal) => {
                 scope = delegation?.open(run, signal);
                 const chat = await catalog.getChat(chatId);
@@ -82,7 +86,7 @@ export function createRunScheduler({
                   !(await catalog.saveTranscript(
                     chatId,
                     messages.slice(submitted),
-                    { fromIndex: submitted, origin: "host" },
+                    { fromIndex: submitted, origin: "host", runId: run.id },
                   ))
                 )
                   throw new Error("Unable to save submission.");
@@ -96,6 +100,7 @@ export function createRunScheduler({
                     catalog,
                     // Saved above: the turn writes only its own message.
                     requestSaved: true,
+                    runId: run.id,
                     signal,
                     orchestration: scope,
                     onChunk: async (chunk) => {
@@ -137,6 +142,7 @@ export function createRunScheduler({
           );
           return;
         } finally {
+          executing.delete(chatId);
           scope?.close();
         }
       }
@@ -181,12 +187,33 @@ export function createRunScheduler({
     }
   };
 
+  // Fence a pending claim synchronously with submitting the write. A
+  // different run may be active by the time the writer answers.
+  const stopRun = async (chatId, id) => {
+    await initialize();
+    claiming.get(chatId)?.add(id);
+    const started = executing.get(chatId) === id;
+    const stopped = await runStore.mutateRunQueue({
+      type: "stop-run",
+      chatId,
+      id,
+      executing: started,
+    });
+    if (started && stopped && executing.get(chatId) === id) turns.stop(chatId);
+    // Children can outlive an attempt. Stop them even if a retry was
+    // still queued or the parent finished as the stop reached the writer.
+    for (const task of await runStore.delegatedTasks(chatId)) {
+      if (task.parentRunId === id) await stopRun(task.childChatId, task.id);
+    }
+  };
+
   return {
     setDelegation(service) {
       delegation = service;
     },
     dispatch: drain,
     initialize,
+    stopRun,
     async submit(request) {
       if (closed) throw new Error("Host is stopping.");
       await initialize();

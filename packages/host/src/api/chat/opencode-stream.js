@@ -2,15 +2,19 @@
 // turn. OpenCode names its own text and tool parts, so those ids are passed
 // through and the turn ends each part when OpenCode does.
 
+import { spawn } from "node:child_process";
 import { getModelContextWindow } from "@dream/protocol/model-options.js";
 import { getOrchestrationToolName } from "@dream/protocol/tool-call.js";
 import { Agent } from "undici";
+import { AcpConnection } from "../providers/acp-connection.js";
 import { parseOpenCodeModel } from "../providers/generate-text.js";
+import { openCodeCli, openCodeLaunch } from "../providers/opencode-cli.js";
 import {
   createOpenCodeSession,
   openOpenCodeServer,
   resumeOpenCodeSession,
 } from "../providers/opencode-server.js";
+import { streamAcpResponse } from "./acp-stream.js";
 import { streamAgentTurn } from "./agent-turn.js";
 import { commandSessionError, formatAgentCommand } from "./command-dispatch.js";
 import { formatStreamError } from "./errors.js";
@@ -507,7 +511,53 @@ const getOpenCodeToolErrorText = (part) => {
   return "OpenCode tool failed.";
 };
 
-export const streamOpenCodeResponse = ({
+const openCodeAcpAdapter = (systemPrompt) => ({
+  label: "OpenCode",
+  provider: "opencode",
+  promptForm: { ...OPENCODE_PROMPT_FORM, systemPrompt },
+  spawn: ({ cwd, permissionMode }) => {
+    const child = spawn(openCodeLaunch.command, ["acp"], {
+      cwd,
+      env: {
+        ...process.env,
+        OPENCODE_CONFIG_CONTENT: JSON.stringify(
+          getOpenCodePermissionConfig(permissionMode),
+        ),
+      },
+      shell: openCodeLaunch.shell,
+      windowsHide: true,
+    });
+    return new AcpConnection(child, "OpenCode");
+  },
+  // OpenCode uses the CLI's existing login.
+  authenticate: () => {},
+  configureSession: async (connection, { model, sessionId }) => {
+    parseOpenCodeModel(model);
+    // OpenCode 2 uses config options instead of ACP's session/set_model.
+    await connection.request("session/set_config_option", {
+      sessionId,
+      configId: "model",
+      value: model,
+    });
+  },
+  getUsage: ({ usage }) =>
+    usage && {
+      inputTokens: usage.inputTokens,
+      outputTokens: usage.outputTokens,
+      cacheReadTokens: usage.cachedReadTokens,
+      reasoningTokens: usage.thoughtTokens,
+    },
+});
+
+export const streamOpenCodeResponse = async (options) =>
+  (await openCodeCli()).chat === "acp"
+    ? streamAcpResponse({
+        ...options,
+        adapter: openCodeAcpAdapter(options.systemPrompt),
+      })
+    : streamOpenCodeSdkResponse(options);
+
+const streamOpenCodeSdkResponse = ({
   abortSignal,
   permissionMode,
   mcpServers = [],

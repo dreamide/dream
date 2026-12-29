@@ -346,3 +346,25 @@ test("branch headers give the branch, HEAD and the upstream counts", () => {
     null,
   );
 });
+
+test("line counts retain Git-quoted paths", async () => {
+  const { repo } = createClone();
+  git(repo, "config", "core.quotePath", "true");
+  write(repo, "你好.txt", "one\ntwo\n");
+  git(repo, "add", "-A");
+  assert.equal(
+    byPath(await listProjectGitChanges(repo))["你好.txt"].addedLines,
+    2,
+  );
+});
+
+test("status keeps a tab-containing filename separate from its prefix", async (context) => {
+  if (process.platform === "win32") return context.skip();
+  const { repo } = createClone();
+  write(repo, "alpha", "one\n");
+  write(repo, "alpha\tbeta", "one\ntwo\nthree\n");
+  git(repo, "add", "-A");
+  const changes = byPath(await listProjectGitChanges(repo));
+  assert.equal(changes.alpha.addedLines, 1);
+  assert.equal(changes["alpha\tbeta"].addedLines, 3);
+});

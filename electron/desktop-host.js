@@ -1,7 +1,7 @@
 // The desktop's home host in another process: the host running on the
 // desktop's database, whoever started it, or else one the desktop starts
 // (`dream-host serve` with Electron's binary as Node). The desktop keeps its
-// workspace, SSH connections and browser; the host process keeps all
+// workspace and browser; the host process keeps all
 // execution. The desktop's API port is an edge listener that verifies the
 // host is this desktop's (its database owner and identity) and forwards to
 // it.
@@ -16,12 +16,10 @@ import {
   ensureDaemon,
   findRunningHost,
   HOST_SOCKET_PATH,
-  isProxiedHostSocketPath,
   NO_PROCESS_SESSIONS,
   readHostRecord,
   registerBrowserToolCallRoutes,
   registerEndpointProxyRoutes,
-  registerHostProxyRoutes,
   registerRoute,
   serveApp,
   startLocalHost,
@@ -47,7 +45,7 @@ export const EDGE_FORWARD_ROUTE = Object.freeze({
 
 /**
  * The desktop edge's routes, in front of its host: the window's own browser
- * tool calls and SSH hosts, a refusal of the host's shutdown, and every
+ * tool calls, a refusal of the host's shutdown, and every
  * other `/api/*` path and the host socket forwarded to the host. Each is a
  * row of the route table but the forwarding (EDGE_FORWARD_ROUTE).
  * @param {import("hono").Hono} app
@@ -55,7 +53,6 @@ export const EDGE_FORWARD_ROUTE = Object.freeze({
  *   apiToken: string,
  *   onEndpointError: () => void,
  *   resolveEndpoint: () => Promise<unknown>,
- *   resolveRemoteHost: (hostId: string) => unknown,
  *   shutdownMessage: string,
  * }} options
  */
@@ -63,28 +60,37 @@ export const registerEdgeRoutes = (
   app,
   {
     apiToken,
+    external = false,
     onEndpointError,
     resolveEndpoint,
-    resolveRemoteHost,
     shutdownMessage,
   },
 ) => {
   app.use("/api/*", async (c, next) => {
     if (
       c.req.path !== HOST_SOCKET_PATH &&
-      !isProxiedHostSocketPath(c.req.path) &&
       c.req.header(API_SESSION_TOKEN_HEADER) !== apiToken
     ) {
       return c.text("Unauthorized", 401);
     }
+    if (c.req.path.startsWith("/api/hosts/")) return c.notFound();
     return next();
   });
+
   // These calls must execute in the process that owns the browser.
-  registerBrowserToolCallRoutes(app);
-  registerHostProxyRoutes(app, {
-    resolveHost: resolveRemoteHost,
-    upgradeWebSocket,
-  });
+  if (!external) {
+    registerBrowserToolCallRoutes(app);
+  } else {
+    for (const route of Object.values(HOST_ROUTES)) {
+      if (route.remote !== "local" || route === HOST_ROUTES.hostShutdown)
+        continue;
+      app.all(route.path, (c, next) =>
+        route === HOST_ROUTES.hostInfo && c.req.method === "GET"
+          ? next()
+          : c.notFound(),
+      );
+    }
+  }
   registerRoute(app, HOST_ROUTES.hostShutdown, (c) =>
     c.text(shutdownMessage, 409),
   );
@@ -94,7 +100,12 @@ export const registerEdgeRoutes = (
     resolveEndpoint,
     route: EDGE_FORWARD_ROUTE,
     socketRoute: HOST_ROUTES.hostSocket,
-    targetPath: (c) => c.req.path,
+    targetPath: (c) =>
+      external &&
+      c.req.method === "GET" &&
+      c.req.path === HOST_ROUTES.hostInfo.path
+        ? HOST_ROUTES.remoteDescriptor.path
+        : c.req.path,
     upgradeWebSocket,
   });
 };
@@ -104,7 +115,6 @@ export const registerEdgeRoutes = (
  * desktop's database and identity may be its home host.
  * @param {{
  *   stateDatabasePath: string,
- *   resolveRemoteHost: (hostId: string) => unknown,
  *   getRunDirectory: () => string | null,
  *   rediscover?: () => Promise<string | null>,
  *   start: () => Promise<void | boolean>,
@@ -120,7 +130,6 @@ export const registerEdgeRoutes = (
  */
 function createHostAttachment({
   stateDatabasePath,
-  resolveRemoteHost,
   getRunDirectory: currentRunDirectory,
   rediscover,
   start,
@@ -227,7 +236,6 @@ function createHostAttachment({
         apiToken,
         onEndpointError: invalidateVerified,
         resolveEndpoint: () => verify(),
-        resolveRemoteHost,
         shutdownMessage,
       });
       server = await serveApp(app, { hostname: "127.0.0.1", port });
@@ -252,11 +260,10 @@ function createHostAttachment({
  * @param {{
  *   dataDirectory: string,
  *   stateDatabasePath: string,
- *   resolveRemoteHost: (hostId: string) => unknown,
  *   version: string | null,
- *   clientDirectory: string,
  *   diagnosticsEnabled?: boolean,
  *   independent?: boolean,
+ *   onUpgradeRequired?: () => void,
  *   replaceDesktopHost?: boolean,
  *   env?: NodeJS.ProcessEnv,
  *   log?: (message: string) => void,
@@ -272,12 +279,11 @@ function createHostAttachment({
 export function createHomeHostAttachment({
   dataDirectory,
   stateDatabasePath,
-  resolveRemoteHost,
   version,
-  clientDirectory,
   diagnosticsEnabled = false,
   env = process.env,
   independent = false,
+  onUpgradeRequired,
   replaceDesktopHost = env.NODE_ENV === "development",
   log = (message) => console.log(`[host] ${message}`),
   ensure = ensureDaemon,
@@ -291,7 +297,6 @@ export function createHomeHostAttachment({
   const startOwn = async () => {
     const started = await startLocalHost({
       stateDatabasePath,
-      clientDirectory,
       dataDirectory,
       diagnosticsEnabled,
       env,
@@ -324,12 +329,22 @@ export function createHomeHostAttachment({
       );
     }
     if (independent) {
+      if (
+        found?.owner === "desktop" &&
+        (!Number.isInteger(found.record.hostProtocolVersion) ||
+          found.record.hostProtocolVersion < HOST_PROTOCOL_VERSION)
+      ) {
+        onUpgradeRequired?.();
+        throw new Error(
+          "An older desktop Host is still running. Finish active work, then restart the Host in Host Manager and reopen Dream. Older Hosts may still share through Dream Relay.",
+        );
+      }
       if (found) {
         current = { owned: false, runDirectory: found.runDirectory };
       } else if (startsWithDream(stateDatabasePath)) {
         await startOwn();
       } else {
-        // Keep the edge available for remote hosts and for a later local start
+        // Keep the edge available for a later local start
         // (whether started from Host Manager or an external `dream-host serve`).
         current = null;
         return false;
@@ -374,7 +389,6 @@ export function createHomeHostAttachment({
   return createHostAttachment({
     getRunDirectory: () => current?.runDirectory ?? null,
     rediscover,
-    resolveRemoteHost,
     shutdownMessage: "Start the local host in Dream Host Manager.",
     start,
     async stop() {

@@ -173,6 +173,33 @@ test("returns no OpenCode Go limit windows for an empty payload", () => {
   assert.deepEqual(normalizeOpenCodeGoUsageLimits({ usage: {} }), []);
 });
 
+test("small Claude and Go percentages are percentages, not fractions", () => {
+  const limits = normalizeClaudeUsageLimits({
+    five_hour: { utilization: 1 },
+    seven_day_opus: { utilization: 0.5 },
+    seven_day_sonnet: { utilization: 0 },
+    limits: [
+      {
+        kind: "weekly_scoped",
+        percent: 0.5,
+        scope: { model: { display_name: "Opus" } },
+      },
+    ],
+  });
+  assert.deepEqual(
+    limits.map(({ label, usedPercent }) => [label, usedPercent]),
+    [
+      ["5h limit", 1],
+      ["Weekly limit (Opus)", 0.5],
+      ["Weekly limit (Sonnet)", 0],
+    ],
+  );
+  assert.equal(
+    normalizeOpenCodeGoUsageLimits({ rolling: { percent: 1 } })[0].usedPercent,
+    1,
+  );
+});
+
 test("includes Claude model-scoped weekly limits such as Fable", () => {
   const result = normalizeClaudeUsageLimits({
     five_hour: {
@@ -222,7 +249,7 @@ test("includes Claude model-scoped weekly limits such as Fable", () => {
       usedPercent: 31,
     },
     {
-      label: "Fable weekly limit",
+      label: "Weekly limit (Fable)",
       resetAfterSeconds: null,
       resetAt: "2026-10-01T14:00:00.493Z",
       usedPercent: 34,
@@ -261,13 +288,13 @@ test("normalizes Antigravity usage limits from agy usage output", () => {
   assert.deepEqual(result, {
     limits: [
       {
-        label: "Gemini 3.8 · 5h limit",
+        label: "5h limit",
         resetAfterSeconds: null,
         resetAt: "2026-10-22T18:00:00.000Z",
         usedPercent: 15,
       },
       {
-        label: "Gemini 3.8 · Weekly limit",
+        label: "Weekly limit",
         resetAfterSeconds: null,
         resetAt: "2026-10-29T00:00:00.000Z",
         usedPercent: 60,
@@ -276,6 +303,39 @@ test("normalizes Antigravity usage limits from agy usage output", () => {
     note: "Antigravity Pro Tier",
     stats: [],
   });
+});
+
+test("Antigravity distinguishes active groups and skips untouched reset timestamps", () => {
+  const { limits } = normalizeAntigravityUsageLimits({
+    groups: [
+      {
+        name: "Gemini 3.8",
+        buckets: [
+          {
+            bucketId: "gemini-weekly",
+            remainingFraction: 0.735,
+            resetTime: "1970-01-01T00:00:00Z",
+          },
+          { window: "5h", remaining_fraction: 1, disabled: true },
+        ],
+      },
+      {
+        name: "Claude and GPT models",
+        buckets: [{ name: "Five hour", remaining: { remaining_fraction: 1 } }],
+      },
+    ],
+  });
+  assert.deepEqual(
+    limits.map(({ label, resetAt, usedPercent }) => [
+      label,
+      resetAt,
+      usedPercent,
+    ]),
+    [
+      ["Weekly limit (Gemini)", null, 26.5],
+      ["5h limit (Claude & GPT)", null, 0],
+    ],
+  );
 });
 
 // The read ladder every provider's usage limits follow. Each test uses its

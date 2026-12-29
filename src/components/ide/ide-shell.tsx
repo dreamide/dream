@@ -17,7 +17,6 @@ import { getDesktopApi, hasDesktopApi, reloadApp } from "@/lib/electron";
 import { terminalClient } from "@/lib/terminal-client";
 import { useUiStore } from "@/lib/ui-store";
 import { cn } from "@/lib/utils";
-import { ConnectionBanner } from "../remote/connection-banner";
 import { startActivityNotifications } from "./activity-notifications";
 import { AppScreenshotToast } from "./app-screenshot-toast";
 import { ChatRuntimeHost } from "./chat/chat-runtime-host";
@@ -29,6 +28,7 @@ import { EmptyProjectWorkspace } from "./empty-project-workspace";
 import { IdeHeader } from "./ide-header";
 import {
   fileEditorSessions,
+  flushWorkspaceForClose,
   hostReach,
   terminalSessionOwner,
   useIdeStore,
@@ -46,7 +46,6 @@ import { flushProjectPanelRefresh } from "./project-panel-refresh";
 import { ProjectWorkspace } from "./project-workspace";
 import { watchRendererUnload } from "./renderer-unload-guard";
 import { GlobalShortcuts } from "./shortcuts/global-shortcuts";
-import { SshPromptDialog } from "./ssh/ssh-prompt-dialog";
 import { useTrayLabels } from "./tray-labels";
 import { useBrowserAgentCommands } from "./use-browser-agent-commands";
 import { watchWindowReturn } from "./window-return";
@@ -54,7 +53,7 @@ import {
   SIDEBAR_WIDTH_PX,
   WORKSPACE_SIDE_NAV_WIDTH_PX,
 } from "./workspace/constants";
-import { SettingsButton } from "./workspace/settings-button";
+import { WorkspaceActions } from "./workspace/workspace-actions";
 
 const SettingsWorkspace = lazy(() =>
   import("./settings-workspace").then((module) => ({
@@ -96,7 +95,6 @@ export const IdeShell = () => {
   const projects = useIdeStore((s) => s.projects);
   const closedProjects = useIdeStore((s) => s.closedProjects);
   const activeProjectId = useIdeStore((s) => s.activeProjectId);
-  const activeHostId = useIdeStore((s) => s.activeHostId);
   const deferredActiveProjectId = useDeferredValue(activeProjectId);
   const agentBrowserProjectIds = useIdeStore(
     useShallow((s) =>
@@ -179,11 +177,7 @@ export const IdeShell = () => {
   // Drive selection from `activeProjectId` so clicks highlight immediately on
   // frame 1, while keeping visibility aligned with the rendered surface so
   // switching views never flashes an empty gutter.
-  const chatsProject = shownStandaloneChatProject(
-    projects,
-    activeProjectId,
-    activeHostId,
-  );
+  const chatsProject = shownStandaloneChatProject(projects, activeProjectId);
   const renderedProject =
     mountedProjects.find((project) => project.id === renderedActiveProjectId) ??
     null;
@@ -292,14 +286,11 @@ export const IdeShell = () => {
     });
   }, []);
 
-  // Each host's catalog changes made elsewhere (another window, the host
-  // itself), this window's browser lent to hosts' agents, and what main
-  // says about hosts' connections (store/host-reach.ts).
+  // Follow catalog changes and lend this window's browser to Local agents.
   useEffect(() => hostReach.follow(useIdeStore), []);
 
   // Desktop event listeners
-  // Terminal output and status, from every host's socket (a browser client
-  // has terminals too); the webview browser's errors, on the desktop.
+  // Terminal events from the Host socket and webview errors from Electron.
   useEffect(() => {
     const desktopApi = getDesktopApi();
     terminalSessionOwner.setRefreshProject(flushProjectPanelRefresh);
@@ -446,7 +437,7 @@ export const IdeShell = () => {
             {!renderedActiveProjectId ? (
               <div className="absolute inset-0 z-20 bg-surface-50 p-3 dark:bg-surface-900">
                 <EmptyProjectWorkspace />
-                <SettingsButton className="absolute bottom-2 left-2" />
+                <WorkspaceActions className="absolute bottom-2 left-2" />
               </div>
             ) : null}
           </>
@@ -462,12 +453,15 @@ export const IdeShell = () => {
       </Dialog>
 
       <PersistenceBlockedBanner />
-      <ConnectionBanner />
+
       <AppScreenshotToast />
       {stateHydrated ? <ChatSearchDialog /> : null}
       {stateHydrated ? <OpenProjectDialog /> : null}
-      <DraftGuard sessions={fileEditorSessions} projects={projects} />
-      <SshPromptDialog />
+      <DraftGuard
+        flushWorkspace={flushWorkspaceForClose}
+        sessions={fileEditorSessions}
+        projects={projects}
+      />
       <Toaster />
     </div>
   );

@@ -95,3 +95,15 @@ test("accepts branch-like base candidates", () => {
   assert.equal(isUsableBaseBranchCandidate("refs/heads/main", "feature"), true);
   assert.equal(isUsableBaseBranchCandidate("release/1.0", "feature"), true);
 });
+
+test("numstat preserves tabs, including a leading tab, in ordinary paths", () => {
+  const stats = parseGitNumstatZ("1\t0\ta\0" + "3\t0\ta\tb\0" + "2\t0\t\tc\0");
+  assert.deepEqual(
+    [...stats].map(([file, counts]) => [file, counts.addedLines]),
+    [
+      ["a", 1],
+      ["a\tb", 3],
+      ["\tc", 2],
+    ],
+  );
+});

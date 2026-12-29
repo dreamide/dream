@@ -99,7 +99,8 @@ export const registerProviderRoutes = (app) => {
     handleJsonRoute(
       c,
       providerUsageLimitsRequestSchema,
-      ({ provider }) => getProvider(provider).fetchUsageLimits(),
+      ({ provider, planOnly, force }) =>
+        getProvider(provider).fetchUsageLimits({ planOnly, force }),
       { ...PROVIDER_ROUTE, invalidMessage: "Invalid usage limits request." },
     ),
   );

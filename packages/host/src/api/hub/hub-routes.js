@@ -27,9 +27,6 @@ const KEEPALIVE_MS = 15_000;
 /** A view of every Project, whatever its kind. */
 const EVERY_KIND = Object.freeze({ sees: () => true });
 
-const isRecord = (value) =>
-  value !== null && typeof value === "object" && !Array.isArray(value);
-
 /** `epoch:seq` as the catalog channel's cursor, or null. */
 const parseCursor = (value) => {
   if (typeof value !== "string") return null;
@@ -38,23 +35,6 @@ const parseCursor = (value) => {
   return at > 0 && Number.isSafeInteger(seq)
     ? { epoch: value.slice(0, at), seq }
     : null;
-};
-
-/**
- * A request's JSON body: `{}` when it has none; null when it is not a JSON
- * object, which is refused rather than read as no input (a finish with no
- * options merges and removes).
- * @param {import("hono").Context} c
- */
-const readBody = async (c) => {
-  const text = await c.req.text();
-  if (!text.trim()) return {};
-  try {
-    const body = JSON.parse(text);
-    return isRecord(body) ? body : null;
-  } catch {
-    return null;
-  }
 };
 
 /**
@@ -150,11 +130,9 @@ export const registerHubRoutes = (app, { hub, hostSocket = null }) => {
   for (const operation of HUB_OPERATIONS) {
     registerRoute(app, HOST_ROUTES[operation.route], async (c) => {
       const principal = requestPrincipal(c);
-      const body = await readBody(c);
-      if (!body) return c.text("The body must be a JSON object.", 400);
       const input = z
-        .unknown()
-        .transform(() => ({
+        .looseObject({})
+        .transform((body) => ({
           ...c.req.query(),
           ...body,
           ...c.req.param(),
@@ -181,8 +159,7 @@ export const registerHubRoutes = (app, { hub, hostSocket = null }) => {
             ? result
             : c.json(result, /** @type {any} */ (operation.status));
         },
-        // The body is read above; what handleJsonRoute reads again is unused.
-        { errorMessage: `${operation.name} failed.`, missingBody: null },
+        { errorMessage: `${operation.name} failed.`, missingBody: {} },
       );
     });
   }

@@ -10,10 +10,7 @@
 //
 //   node scripts/build-host-installers.mjs [--out dir] [--version x.y.z]
 //
-// Both scripts install into ~/.dream/host/versions/<version>/, as an SSH
-// install and the npm launcher do, verify the archive against the release's
-// SHA256SUMS, and put a `dream-host` command on PATH. The shell script runs
-// the same install script Dream runs over SSH (electron/ssh/host-install.js).
+// Install the verified versioned runtime in the same directory as the npm launcher.
 import {
   copyFileSync,
   mkdirSync,
@@ -24,10 +21,7 @@ import {
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import {
-  buildInstallScript,
-  RUNTIME_RELEASES_URL,
-} from "../electron/ssh/host-install.js";
+import { buildInstallScript, RUNTIME_RELEASES_URL } from "./host-install.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const { values } = parseArgs({
@@ -67,12 +61,12 @@ writeFileSync(
         "Run the Dream host (agents, terminals and git for Dream clients) on this machine.",
       engines: { node: ">=20.11" },
       files: ["bin", "lib"],
-      homepage: "https://github.com/dreamide/dream",
+      homepage: "https://dream.umami.is",
       license: manifest.license ?? "UNLICENSED",
       name: "dream-host",
       repository: {
         type: "git",
-        url: "git+https://github.com/dreamide/dream.git",
+        url: "git+https://github.com/umami-software/dream.git",
       },
       type: "module",
       version,
@@ -86,11 +80,15 @@ writeFileSync(
   `# dream-host
 
 Runs the Dream host on this machine: the process that owns projects, chats,
-agent CLIs, terminals and git for Dream's desktop and browser clients.
+agent CLIs, terminals and Git for Dream desktops and independent apps.
 
 \`\`\`sh
-npx dream-host@${version} serve --pair
+npx dream-host@${version} serve --idle-timeout 0
 \`\`\`
+
+This starts a local Host. For direct access, configure an HTTPS reverse proxy
+and start with both --remote-port and --remote-origin. Run dream-host pair
+against that same running Host to connect a desktop.
 
 The first run downloads the host runtime of this version for your platform
 from the Dream GitHub release, checks it against the release's SHA256SUMS and
@@ -99,7 +97,7 @@ runs it directly. To keep it running, run it under your service manager.
 `,
 );
 
-// 2. The shell installer: Dream's own SSH install script, then a command on
+// 2. The shell installer: the verified runtime installer, then a command on
 // PATH. Its version can be chosen with an argument or DREAM_HOST_VERSION.
 const PLACEHOLDER = "0.0.0-dream-installer";
 const body = buildInstallScript({ version: PLACEHOLDER })
@@ -109,14 +107,14 @@ const body = buildInstallScript({ version: PLACEHOLDER })
     `base_url="\${DREAM_HOST_RELEASES_URL:-${RUNTIME_RELEASES_URL}/v$version}"`,
   );
 if (body.includes(PLACEHOLDER)) {
-  throw new Error("The SSH install script changed shape; update this build.");
+  throw new Error("The install script changed shape; update this build.");
 }
 writeFileSync(
   path.join(out, "install-host.sh"),
   `#!/bin/sh
 # Installs the Dream host runtime (dream-host) for this machine.
 #
-#   curl -fsSL https://github.com/dreamide/dream/releases/download/v${version}/install-host.sh | sh
+#   curl -fsSL https://github.com/umami-software/dream/releases/download/v${version}/install-host.sh | sh
 #   sh install-host.sh [version]
 #
 # It goes in ~/.dream/host/versions/<version>/ (checked against the

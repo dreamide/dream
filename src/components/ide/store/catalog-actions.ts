@@ -1,27 +1,11 @@
-/**
- * Per-store owner of Host catalogs: loading, reloading, verifying identity
- * and ID collisions, tracking per-host baselines and diff sync, adopting
- * conflict projects in a single read, and forgetting a Host cleanly.
- *
- * Workspace fields (open or closed, per-project UI) stay this window's; a
- * project another client added arrives closed. Every project is stamped with
- * its host, which a host's own catalog does not say.
- */
-
-import {
-  acceptHostDescriptor,
-  findCatalogIdCollisions,
-  listHostChoices,
-} from "@dream/desktop-shared/host-connections.js";
 import type { AgentTurnEnding } from "@dream/protocol/agent-turn-contract.js";
-import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
-import type { CatalogResponse } from "@dream/protocol/types/catalog.js";
 import {
-  type ClientPlatform,
-  getClientPlatform,
-} from "@/lib/connections/platform";
+  hostProtocolProblem,
+  matchesPinnedIdentity,
+} from "@dream/protocol/host-verification.js";
+import type { CatalogResponse } from "@dream/protocol/types/catalog.js";
 import { connectionSupervisor } from "@/lib/connections/runtime";
-import { LOCAL_HOST_ID } from "@/lib/host-routing";
+import { invalidateProviderCatalogs } from "../chat/provider-catalog";
 import { chatTurnOutcomes } from "../chat-turn-outcome";
 import {
   type CatalogBaselines,
@@ -34,7 +18,6 @@ import {
   rememberHostCapabilities,
 } from "./host-capabilities";
 import { replaceHostActivity, setHostFlag } from "./host-chat-activity";
-import { settingsForHost } from "./host-preferences";
 import { homeHostAccepted } from "./host-settings-sync";
 import {
   loadCatalog as defaultLoadCatalog,
@@ -61,7 +44,7 @@ export class HostIdentityError extends Error {
 /** The host catalog actions in the store (`IdeState`). */
 export interface CatalogActions {
   /** Re-reads a host's whole catalog (after its host socket says to). */
-  refreshHostCatalog: (hostId?: string) => Promise<void>;
+  refreshHostCatalog: () => Promise<void>;
 }
 
 /**
@@ -78,20 +61,16 @@ export interface CatalogChanges {
 
 export interface HostCatalogLifecycle {
   accept(
-    hostId: string,
     catalog: Pick<CatalogResponse, "host"> & Partial<CatalogResponse>,
   ): void;
-  read(
-    hostId: string,
-    apply: (catalog: CatalogResponse) => void,
-  ): Promise<void>;
-  suspend(hostId: string): void;
-  resume(hostId: string): void;
-  refresh(hostId: string): Promise<void>;
-  forget(hostId: string): void;
-  hasBaseline(hostId: string): boolean;
+  read(apply: (catalog: CatalogResponse) => void): Promise<void>;
+  suspend(): void;
+  resume(): void;
+  refresh(): Promise<void>;
+  forget(): void;
+  hasBaseline(): boolean;
   setIdentityRefusedHandler(
-    handler: (hostId: string, error: HostIdentityError) => Promise<void> | void,
+    handler: (error: HostIdentityError) => Promise<void> | void,
   ): void;
 }
 
@@ -107,20 +86,13 @@ export interface CreateCatalogActionsDeps {
   /** Reads a host's raw catalog over its transport. */
   loadCatalog?: typeof defaultLoadCatalog;
   /** Workspace persistence adapter for loaded workspace rows & peer adoption. */
-  persistence?: Pick<
-    WorkspacePersistence,
-    "applyPeerRowsForNewProjects" | "getLoadedWorkspace"
-  >;
+  persistence?: Pick<WorkspacePersistence, "getLoadedWorkspace">;
   /** Client platform home route/label for host descriptor verification. */
-  getPlatform?: () => Pick<ClientPlatform, "homeLabel" | "homeRoute">;
   /** Called when a refresh fails identity/collision verification. */
-  onIdentityRefused?: (
-    hostId: string,
-    error: HostIdentityError,
-  ) => Promise<void> | void;
+  onIdentityRefused?: (error: HostIdentityError) => Promise<void> | void;
   /** Hooks for capability tracking and home-host settings activation. */
-  rememberCapabilities?: (hostId: string, capabilities?: string[]) => void;
-  forgetCapabilities?: (hostId: string) => void;
+  rememberCapabilities?: (capabilities?: string[]) => void;
+  forgetCapabilities?: () => void;
   onHomeAccepted?: (capabilities?: string[]) => void;
 }
 
@@ -141,73 +113,28 @@ export const createCatalogActions = (
     routesFor = createDefaultCatalogRoutes(),
     loadCatalog = defaultLoadCatalog,
     persistence = workspacePersistence,
-    getPlatform = getClientPlatform,
     onIdentityRefused,
     rememberCapabilities = rememberHostCapabilities,
     forgetCapabilities = forgetHostCapabilities,
     onHomeAccepted = homeHostAccepted,
   }: CreateCatalogActionsDeps,
 ) => {
-  const pending = new Map<
-    string,
-    { controller: AbortController; promise: Promise<void> }
-  >();
-  const suspended = new Set<string>();
-  const connections = new Map<string, AbortController>();
+  let pending:
+    | { controller: AbortController; promise: Promise<void> }
+    | undefined;
+  let generation = new AbortController();
+  let pinned: { hostId: string; fingerprint?: string | null } | undefined;
   let identityRefusedHandler =
     onIdentityRefused ??
-    ((hostId: string, error: HostIdentityError) => {
-      if (hostId === LOCAL_HOST_ID) {
-        connectionSupervisor.set(hostId, "incompatible", error.message);
-      }
-    });
-
-  const connection = (hostId: string) => {
-    let controller = connections.get(hostId);
-    if (!controller) {
-      controller = new AbortController();
-      connections.set(hostId, controller);
-    }
-    return controller;
-  };
-
-  const readiness = (
-    hostId: string,
-    loaded: boolean,
-    error?: string | null,
-  ) => {
-    if (hostId === LOCAL_HOST_ID) {
-      set({ homeCatalog: { loaded, error: error ?? null } });
-      return;
-    }
-    set((state) => {
-      const host = state.hosts?.[hostId];
-      if (!host) return state;
-      return {
-        hosts: {
-          ...state.hosts,
-          [hostId]: {
-            ...host,
-            loaded,
-            ...(error !== undefined ? { error } : {}),
-          },
-        },
-      };
-    });
-  };
-
-  const labelOf = (connectionId: string) =>
-    connectionId === LOCAL_HOST_ID
-      ? getPlatform().homeLabel
-      : (listHostChoices(get().hostConnections, get().settings.sshHosts).find(
-          (host) => host.id === connectionId,
-        )?.label ?? connectionId);
-
+    ((error: HostIdentityError) =>
+      connectionSupervisor.set("incompatible", error.message));
+  const readiness = (loaded: boolean, error: string | null = null) =>
+    set({ homeCatalog: { loaded, error } });
   const baselines =
     providedBaselines ??
     createCatalogBaselines({
-      onConflicts: (hostId, conflicts) => {
-        void adoptHostProjects(hostId, conflicts);
+      onConflicts: (conflicts) => {
+        void adoptHostProjects(conflicts);
       },
       routesFor,
     });
@@ -218,83 +145,45 @@ export const createCatalogActions = (
    * HostIdentityError for a catalog that must not be applied.
    */
   const accept = (
-    hostId: string,
     catalog: Pick<CatalogResponse, "host"> & Partial<CatalogResponse>,
   ) => {
-    const state = get();
-    const accepted = acceptHostDescriptor(state.hostConnections, {
-      connectionId: hostId,
-      descriptor: catalog.host,
-      homeRoute: getPlatform().homeRoute,
-      labelOf,
-    });
-    if (accepted.error) throw new HostIdentityError(accepted.error);
-    if (hostId !== LOCAL_HOST_ID) {
-      const collisions = findCatalogIdCollisions({
-        catalog,
-        chats: state.chats,
-        connectionId: hostId,
-        projects: [...state.projects, ...state.closedProjects],
-      });
-      const count = collisions.projectIds.length + collisions.chatIds.length;
-      if (count > 0) {
-        throw new HostIdentityError(
-          `“${labelOf(hostId)}” has ${count === 1 ? "a project or chat" : `${count} projects or chats`} with the same id as another host's here, as if its data were copied from that host. It was not loaded, so the two hosts are not mixed up.`,
-        );
-      }
-    }
-    if (accepted.connections !== state.hostConnections) {
-      set({ hostConnections: accepted.connections });
-    }
-    rememberCapabilities(hostId, catalog.host?.capabilities);
-    if (hostId === LOCAL_HOST_ID) onHomeAccepted(catalog.host?.capabilities);
+    const descriptor = catalog.host;
+    const problem = hostProtocolProblem(descriptor?.hostProtocolVersion);
+    if (problem) throw new HostIdentityError(problem);
+    if (pinned && !matchesPinnedIdentity(pinned, descriptor))
+      throw new HostIdentityError(
+        "The Host identity changed. Restart Dream to verify the connection.",
+      );
+    if (descriptor?.hostId)
+      pinned = {
+        hostId: descriptor.hostId,
+        fingerprint: descriptor.fingerprint,
+      };
+    rememberCapabilities(catalog.host?.capabilities);
+    onHomeAccepted(catalog.host?.capabilities);
   };
 
   /** Verify the host before reading the defaults used to decode its catalog. */
-  const read = async (
-    hostId: string,
-    apply: (catalog: CatalogResponse) => void,
-  ) => {
-    const { signal } = connection(hostId);
+  const read = async (apply: (catalog: CatalogResponse) => void) => {
+    const { signal } = generation;
     signal.throwIfAborted();
-    const catalog = await loadCatalog(hostId, undefined, signal);
+    const catalog = await loadCatalog(undefined, signal);
     signal.throwIfAborted();
-    accept(hostId, catalog);
-    if (hostId !== LOCAL_HOST_ID) {
-      await get().refreshRemoteSettings?.(hostId, signal);
-      signal.throwIfAborted();
-    }
+    accept(catalog);
     apply(catalog);
   };
 
   /** Applies host catalog changes made elsewhere to the store. */
-  const applyCatalogChanges = (
-    changes: CatalogChanges,
-    hostId = LOCAL_HOST_ID,
-  ) => {
+  const applyCatalogChanges = (changes: CatalogChanges) => {
     const state = get();
     if (!state.stateHydrated) return;
     const removal = workspace.applyCatalogChanges(
       state,
-      settingsForHost(state, hostId),
-      hostId,
+      state.settings,
+
       changes,
     );
     void commitWorkspaceRemoval(set, terminals, removal);
-
-    // IndexedDB notification and catalog delivery are independent. Apply
-    // any already received open rows for projects just introduced here and
-    // rebase them so the next scheduled save does not echo them back.
-    if (changes.projects?.length) {
-      persistence.applyPeerRowsForNewProjects({
-        applyPatch: set,
-        getState: get,
-        hostId,
-        priorProjectIds: new Set(
-          [...state.projects, ...state.closedProjects].map((p) => p.id),
-        ),
-      });
-    }
 
     // The host has these now; they are not this window's to send back.
     const incomingIds = new Set(
@@ -304,7 +193,7 @@ export const createCatalogActions = (
     );
     const isIncoming = (item: { id: string }) => incomingIds.has(item.id);
     const after = get();
-    const sync = baselines.sync(hostId);
+    const sync = baselines.sync();
     sync.remember({
       chats: after.chats.filter(isIncoming),
       closedProjects: after.closedProjects.filter(isIncoming),
@@ -317,33 +206,30 @@ export const createCatalogActions = (
   };
 
   // What a listing says is going on now: the chats that run or wait.
-  const setRunning = (
-    hostId: string,
-    catalog: Parameters<typeof replaceHostActivity>[2],
-  ) => {
-    set((state) => replaceHostActivity(state, hostId, catalog));
+  const setRunning = (catalog: Parameters<typeof replaceHostActivity>[1]) => {
+    set((state) => replaceHostActivity(state, catalog));
   };
 
   /** Applies a freshly loaded catalog into the store and establishes its baseline. */
-  const applyLoadedCatalog = (hostId: string, catalog: CatalogResponse) => {
+  const applyLoadedCatalog = (catalog: CatalogResponse) => {
     const state = get();
     void commitWorkspaceRemoval(
       set,
       terminals,
-      workspace.loadHostCatalog(state, settingsForHost(state, hostId), hostId, {
+      workspace.loadHostCatalog(state, state.settings, {
         catalog,
         workspaceProjects: persistence.getLoadedWorkspace().workspaceProjects,
       }),
     );
-    baselines.adopt(hostId, get(), catalog.chats);
-    setRunning(hostId, catalog);
+    baselines.adopt(get(), catalog.chats);
+    setRunning(catalog);
   };
 
   /** Applies an already-fetched catalog as a reload against the host's baseline. */
-  const applyReloadedCatalog = (hostId: string, catalog: CatalogResponse) => {
-    setRunning(hostId, catalog);
+  const applyReloadedCatalog = (catalog: CatalogResponse) => {
+    setRunning(catalog);
     const state = get();
-    const sync = baselines.sync(hostId);
+    const sync = baselines.sync();
     const catalogProjectIds = new Set(
       catalog.projects.filter(isRecordWithId).map((project) => project.id),
     );
@@ -352,21 +238,18 @@ export const createCatalogActions = (
     );
     // Only what the host had confirmed and no longer has is gone; a
     // change this window has not sent yet is not.
-    applyCatalogChanges(
-      {
-        chats: catalog.chats,
-        projects: catalog.projects,
-        removedChatIds: state.chats
-          .map((chat) => chat.id)
-          .filter((id) => !catalogChatIds.has(id) && sync.isSynced("chat", id)),
-        removedProjectIds: [...state.projects, ...state.closedProjects]
-          .map((project) => project.id)
-          .filter(
-            (id) => !catalogProjectIds.has(id) && sync.isSynced("project", id),
-          ),
-      },
-      hostId,
-    );
+    applyCatalogChanges({
+      chats: catalog.chats,
+      projects: catalog.projects,
+      removedChatIds: state.chats
+        .map((chat) => chat.id)
+        .filter((id) => !catalogChatIds.has(id) && sync.isSynced("chat", id)),
+      removedProjectIds: [...state.projects, ...state.closedProjects]
+        .map((project) => project.id)
+        .filter(
+          (id) => !catalogProjectIds.has(id) && sync.isSynced("project", id),
+        ),
+    });
     // Resets can miss transcript events, including edits at the same count.
     // Update unloaded counts in one pass; only read cached transcripts.
     const counts = new Map<string, number>();
@@ -398,11 +281,10 @@ export const createCatalogActions = (
    * chats moved over, reconciling the rest of the catalog in the same read.
    */
   const adoptHostProjects = async (
-    hostId: string,
     conflicts: { id: string; existingId: string }[],
   ): Promise<void> => {
     try {
-      await read(hostId, (catalog) => {
+      await read((catalog) => {
         const hostProjects = new Map(
           catalog.projects
             .filter(isRecordWithId)
@@ -417,8 +299,8 @@ export const createCatalogActions = (
             terminals,
             workspace.adoptProject(
               state,
-              settingsForHost(state, hostId),
-              hostId,
+              state.settings,
+
               id,
               keptRow,
             ),
@@ -427,105 +309,90 @@ export const createCatalogActions = (
         persist();
         if (get().stateHydrated) {
           // Conflict reconciliation does not complete a connection refresh.
-          applyReloadedCatalog(hostId, catalog);
+          applyReloadedCatalog(catalog);
         }
       });
     } catch (error) {
-      console.warn(`Unable to read the catalog of host ${hostId}.`, error);
+      console.warn(`Unable to read the catalog.`, error);
     }
   };
 
   /** A turn's settled ending reaches the outcome before its running flag clears. */
   const setHostTurnRunning = (
-    hostId: string,
     chatId: string,
     running: boolean,
     ending?: AgentTurnEnding,
   ) => {
     const state = get();
-    const next = setHostFlag(state.hostRunningChatIds, hostId, chatId, running);
+    const next = setHostFlag(state.hostRunningChatIds, chatId, running);
     const awaiting = running
       ? state.hostAwaitingApprovalChatIds
-      : setHostFlag(state.hostAwaitingApprovalChatIds, hostId, chatId, false);
+      : setHostFlag(state.hostAwaitingApprovalChatIds, chatId, false);
     if (
       next === state.hostRunningChatIds &&
       awaiting === state.hostAwaitingApprovalChatIds
     )
       return;
-    if (!running && ending && state.hostRunningChatIds[chatId] === hostId)
+    if (!running && ending && state.hostRunningChatIds[chatId])
       chatTurnOutcomes.reportHostEnding(chatId, ending);
     set({ hostRunningChatIds: next, hostAwaitingApprovalChatIds: awaiting });
   };
 
-  const setHostChatAwaitingApproval = (
-    hostId: string,
-    chatId: string,
-    awaiting: boolean,
-  ) => {
+  const setHostChatAwaitingApproval = (chatId: string, awaiting: boolean) => {
     const current = get().hostAwaitingApprovalChatIds;
-    const next = setHostFlag(current, hostId, chatId, awaiting);
+    const next = setHostFlag(current, chatId, awaiting);
     if (next !== current) set({ hostAwaitingApprovalChatIds: next });
   };
 
   /** Loads a just-connected host's catalog into the store. */
-  const loadHostCatalog = (hostId: string) =>
-    read(hostId, (catalog) => applyLoadedCatalog(hostId, catalog));
+  const loadHostCatalog = () => read((catalog) => applyLoadedCatalog(catalog));
 
   /**
    * Reloads a host's catalog against its baseline: what the host had
    * confirmed and no longer has leaves the store.
    */
-  const reloadCatalog = async (hostId = LOCAL_HOST_ID) => {
+  const reloadCatalog = async () => {
     if (!get().stateHydrated) return;
-    await read(hostId, (catalog) => applyReloadedCatalog(hostId, catalog));
+    await read((catalog) => applyReloadedCatalog(catalog));
   };
 
-  const suspend = (hostId: string) => {
-    suspended.add(hostId);
-    connection(hostId).abort();
-    pending.delete(hostId);
-    readiness(hostId, false);
+  const suspend = () => {
+    generation.abort();
+    pending = undefined;
+    readiness(false);
   };
-
-  const resume = (hostId: string) => {
-    suspended.delete(hostId);
-    if (connection(hostId).signal.aborted)
-      connections.set(hostId, new AbortController());
+  const resume = () => {
+    if (generation.signal.aborted) generation = new AbortController();
   };
-
-  const forget = (hostId: string) => {
-    connections.get(hostId)?.abort();
-    connections.delete(hostId);
-    pending.delete(hostId);
-    suspended.delete(hostId);
-    readiness(hostId, false);
-    baselines.forget(hostId);
-    forgetCapabilities(hostId);
+  const forget = () => {
+    suspend();
+    set({ planUsage: {} });
+    baselines.forget();
+    forgetCapabilities();
   };
-
-  const refresh = (hostId: string): Promise<void> => {
+  const refresh = (): Promise<void> => {
     if (get().stateHydrated === false)
       return Promise.reject(new Error("The workspace has not loaded yet."));
-    if (suspended.has(hostId))
+    if (generation.signal.aborted)
       return Promise.reject(
         new DOMException("Host catalog load superseded.", "AbortError"),
       );
-    const current = pending.get(hostId);
+    const current = pending;
     if (current) return current.promise;
-    const controller = connection(hostId);
-    readiness(hostId, false, null);
+    const controller = generation;
+    readiness(false, null);
     // Defer the load so synchronous host events also find the pending entry.
     const promise = Promise.resolve()
       .then(async () => {
         controller.signal.throwIfAborted();
-        if (baselines.hasBaseline(hostId)) await reloadCatalog(hostId);
-        else await loadHostCatalog(hostId);
+        if (baselines.hasBaseline()) await reloadCatalog();
+        else await loadHostCatalog();
         controller.signal.throwIfAborted();
-        readiness(hostId, true, null);
+        invalidateProviderCatalogs();
+        readiness(true, null);
         // What was read from the Host while it was away failed: read
         // its Projects' git and files again.
         for (const project of get().projects) {
-          if (getProjectHostId(project) !== hostId) continue;
           get().bumpProjectGitRefreshKey?.(project.id);
           get().bumpProjectFilesRefreshKey?.(project.id);
         }
@@ -533,28 +400,26 @@ export const createCatalogActions = (
       .catch(async (error: unknown) => {
         if (!controller.signal.aborted) {
           readiness(
-            hostId,
             false,
             error instanceof Error ? error.message : String(error),
           );
           if (error instanceof HostIdentityError) {
-            await identityRefusedHandler(hostId, error);
+            await identityRefusedHandler(error);
           }
         }
         throw error;
       })
       .finally(() => {
-        if (pending.get(hostId)?.controller === controller)
-          pending.delete(hostId);
+        if (pending?.controller === controller) pending = undefined;
       });
-    pending.set(hostId, { controller, promise });
+    pending = { controller, promise };
     return promise;
   };
 
   const lifecycle: HostCatalogLifecycle = {
     accept,
     forget,
-    hasBaseline: (hostId) => baselines.hasBaseline(hostId),
+    hasBaseline: () => baselines.hasBaseline(),
     read,
     refresh,
     resume,
@@ -565,23 +430,40 @@ export const createCatalogActions = (
   };
 
   const actions: CatalogActions = {
-    refreshHostCatalog: (hostId = LOCAL_HOST_ID) => refresh(hostId),
+    refreshHostCatalog: () => refresh(),
   };
 
   return {
     actions,
     adoptHostProjects,
+    /** Verify an ambiguous write without reloading unrelated unsaved projects. */
+    async verifyProjectFolder(id: string, path: string) {
+      let saved = false;
+      await read(({ projects }) => {
+        const row = projects.find((item) => item.id === id);
+        const state = get();
+        const current = [...state.projects, ...state.closedProjects].find(
+          (item) => item.id === id,
+        );
+        if (!current) return;
+        saved = row?.path === path;
+        if (row && row.path !== current.path && !saved) {
+          applyCatalogChanges({ projects: [row] });
+        } else if (!row && baselines.sync().isSynced("project", id)) {
+          applyCatalogChanges({ removedProjectIds: [id] });
+        }
+      });
+      return saved;
+    },
     // Only resume or a catalog read can establish a connection. A late
     // Provider request cannot recreate a forgotten Host.
-    connectionSignal: (hostId: string) =>
-      connections.get(hostId)?.signal ?? AbortSignal.abort(),
+    connectionSignal: () => generation.signal,
     acceptHomeCatalog(catalog: CatalogResponse, signal: AbortSignal) {
       if (signal.aborted) return;
-      accept(LOCAL_HOST_ID, catalog);
+      accept(catalog);
       // A socket reset waiting on hydration can have started its refresh
       // synchronously when the workspace was restored.
-      if (!signal.aborted && !pending.has(LOCAL_HOST_ID))
-        readiness(LOCAL_HOST_ID, true, null);
+      if (!signal.aborted && !pending) readiness(true, null);
     },
     applyCatalogChanges,
     baselines,

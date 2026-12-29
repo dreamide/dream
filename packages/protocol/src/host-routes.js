@@ -28,9 +28,7 @@
 // Operation (hub-operations.js), for any app, where the other rows are
 // Dream's own contract.
 //
-// Kept out, because they are not routes a host registers by name: the
-// remote listener's static client files (client-assets.js, its not-found
-// handler), each listener's `/*` and `/api/*` middleware, and the desktop
+// Excluded are each listener’s middleware and the desktop
 // edge's forwarding of every other `/api/*` path and the host socket to its
 // host (desktop-host.js).
 
@@ -73,19 +71,10 @@ export const HOST_ROUTES = Object.freeze(
       remote: "local",
     },
 
-    // The desktop window's own browser: a browser tool call from an SSH
-    // host's agent (the result is the tool's MCP content)
+    // The Local Host calls a browser tool in the desktop window.
     callBrowserTool: {
       method: "POST",
       path: "/api/browser-tools/call",
-      remote: "local",
-    },
-
-    // The desktop's forwarding to its SSH hosts (host-proxy-routes.js)
-    hostProxy: { method: "ALL", path: "/api/hosts/:hostId/*", remote: "local" },
-    hostProxySocket: {
-      method: "GET",
-      path: "/api/hosts/:hostId/host-socket",
       remote: "local",
     },
 
@@ -704,16 +693,6 @@ export const HOST_ROUTES = Object.freeze(
       method: "POST",
       path: "/api/remote/access",
       remote: "manage",
-    },
-    remoteAccessEnable: {
-      method: "POST",
-      path: "/api/remote/access/enable",
-      remote: "local",
-    },
-    remoteAccessDisable: {
-      method: "POST",
-      path: "/api/remote/access/disable",
-      remote: "local",
     },
     remoteAccessCheck: {
       method: "POST",

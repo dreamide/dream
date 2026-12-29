@@ -74,63 +74,37 @@ export const parseAttachmentDataUrl = (value) => {
   }
 };
 
-export const getAttachmentExtensionFromMediaType = (mediaType) => {
-  switch (mediaType) {
-    case "application/javascript":
-      return ".js";
-    case "application/json":
-    case "application/ld+json":
-      return ".json";
-    case "application/sql":
-      return ".sql";
-    case "application/toml":
-      return ".toml";
-    case "application/typescript":
-      return ".ts";
-    case "application/x-httpd-php":
-      return ".php";
-    case "application/x-sh":
-      return ".sh";
-    case "application/xml":
-      return ".xml";
-    case "application/yaml":
-      return ".yaml";
-    case "image/avif":
-      return ".avif";
-    case "image/bmp":
-      return ".bmp";
-    case "image/gif":
-      return ".gif";
-    case "image/jpeg":
-      return ".jpg";
-    case "image/png":
-      return ".png";
-    case "image/svg+xml":
-      return ".svg";
-    case "image/webp":
-      return ".webp";
-    case "text/css":
-      return ".css";
-    case "text/html":
-      return ".html";
-    case "text/javascript":
-      return ".js";
-    case "text/markdown":
-      return ".md";
-    case "text/plain":
-      return ".txt";
-    case "text/typescript":
-      return ".ts";
-    case "text/x-python":
-      return ".py";
-    case "text/xml":
-      return ".xml";
-    case "text/yaml":
-      return ".yaml";
-    default:
-      return "";
-  }
-};
+const attachmentExtensions = new Map([
+  ["application/javascript", ".js"],
+  ["application/json", ".json"],
+  ["application/ld+json", ".json"],
+  ["application/sql", ".sql"],
+  ["application/toml", ".toml"],
+  ["application/typescript", ".ts"],
+  ["application/x-httpd-php", ".php"],
+  ["application/x-sh", ".sh"],
+  ["application/xml", ".xml"],
+  ["application/yaml", ".yaml"],
+  ["image/avif", ".avif"],
+  ["image/bmp", ".bmp"],
+  ["image/gif", ".gif"],
+  ["image/jpeg", ".jpg"],
+  ["image/png", ".png"],
+  ["image/svg+xml", ".svg"],
+  ["image/webp", ".webp"],
+  ["text/css", ".css"],
+  ["text/html", ".html"],
+  ["text/javascript", ".js"],
+  ["text/markdown", ".md"],
+  ["text/plain", ".txt"],
+  ["text/typescript", ".ts"],
+  ["text/x-python", ".py"],
+  ["text/xml", ".xml"],
+  ["text/yaml", ".yaml"],
+]);
+
+export const getAttachmentExtensionFromMediaType = (mediaType) =>
+  attachmentExtensions.get(mediaType) ?? "";
 
 export const sanitizeAttachmentFilename = (filename, fallback) => {
   const basename = path.basename(

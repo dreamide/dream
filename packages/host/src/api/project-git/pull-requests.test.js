@@ -1,6 +1,7 @@
 // GitHub pull requests over fake `gh` and git ports: which PR is a branch's,
 // how checks add up, and how often the repository is looked up.
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import os from "node:os";
 import { test } from "vitest";
 import {
@@ -44,6 +45,7 @@ const createPorts = ({
   tip = "tip",
   ancestorOf = [],
   checks,
+  respond,
 } = {}) => {
   const calls = { api: [], repoView: 0 };
   let time = 0;
@@ -57,6 +59,16 @@ const createPorts = ({
     }
     const endpoint = args[args.indexOf("--method") + 2];
     calls.api.push(endpoint);
+    if (respond) {
+      const body = args.includes("--input")
+        ? JSON.parse(await readFile(args.at(-1), "utf8"))
+        : undefined;
+      return {
+        stdout: JSON.stringify(
+          respond(endpoint, args[args.indexOf("--method") + 1], body),
+        ),
+      };
+    }
     if (endpoint.includes("state=open"))
       return { stdout: JSON.stringify(open) };
     if (endpoint.includes("state=closed"))
@@ -249,4 +261,117 @@ test("a pull request's detail carries its checks summed up", async () => {
   assert.equal(detail.checks.outcome, "failed");
   assert.equal(detail.checks.failedCount, 1);
   assert.equal(detail.canEdit, true);
+});
+
+const pull = "repos/acme/app/pulls/7";
+const request = { projectPath: CWD, number: 7, commit: "sha7", page: 1 };
+
+test("files check the displayed commit on both sides of the page read", async () => {
+  let head = pr(7);
+  const { pullRequests, calls } = createPorts({
+    respond(endpoint) {
+      if (endpoint === pull) return head;
+      head = pr(7, { sha: "new" });
+      return [];
+    },
+  });
+  const files = { ...request, action: "files" };
+  await assert.rejects(pullRequests.execute(files), /while loading/);
+  await assert.rejects(pullRequests.execute(files), /before loading/);
+  assert.deepEqual(calls.api, [
+    pull,
+    `${pull}/files?per_page=100&page=1`,
+    pull,
+    pull,
+  ]);
+});
+
+test("merge checks settings and sends the reviewed head to GitHub", async () => {
+  const writes = [];
+  const { pullRequests } = createPorts({
+    respond(endpoint, method, body) {
+      if (endpoint === pull) return pr(7);
+      if (endpoint === "repos/acme/app") return { allow_squash_merge: true };
+      writes.push({ endpoint, method, body });
+      return { merged: true };
+    },
+  });
+  const merge = { ...request, action: "merge", mergeMethod: "squash" };
+  await assert.rejects(
+    pullRequests.execute({ ...merge, commit: "old" }),
+    /Refresh before merging/,
+  );
+  await assert.rejects(
+    pullRequests.execute({ ...merge, mergeMethod: "merge" }),
+    /not enabled/,
+  );
+  await pullRequests.execute(merge);
+  assert.deepEqual(writes, [
+    {
+      endpoint: `${pull}/merge`,
+      method: "PUT",
+      body: { merge_method: "squash", sha: "sha7" },
+    },
+  ]);
+});
+
+test("comment edits reject other PRs, authors and stale timestamps before writing", async () => {
+  let comment = {
+    issue_url: "repos/acme/app/issues/4",
+    user: { login: "me" },
+    updated_at: "now",
+  };
+  const { pullRequests } = createPorts({
+    respond(endpoint, method) {
+      assert.equal(method, "GET");
+      if (endpoint === pull) return pr(7);
+      if (endpoint === "user") return { login: "me" };
+      return comment;
+    },
+  });
+  const edit = () =>
+    pullRequests.execute({
+      ...request,
+      action: "editComment",
+      body: "text",
+      commentId: 8,
+      updatedAt: "now",
+    });
+  await assert.rejects(edit(), /your own comments/);
+  comment = {
+    ...comment,
+    issue_url: "repos/acme/app/issues/7",
+    user: { login: "other" },
+  };
+  await assert.rejects(edit(), /your own comments/);
+  comment = { ...comment, user: { login: "me" }, updated_at: "later" };
+  await assert.rejects(edit(), /comment changed/);
+});
+
+test("approval permits an empty body only on the reviewed head", async () => {
+  const writes = [];
+  const { pullRequests } = createPorts({
+    respond(endpoint, method, body) {
+      if (endpoint === pull) return pr(7);
+      writes.push({ endpoint, method, body });
+      return {};
+    },
+  });
+  const approval = { ...request, action: "review", event: "APPROVE" };
+  await assert.rejects(
+    pullRequests.execute({ ...approval, commit: "old" }),
+    /New commits/,
+  );
+  await assert.rejects(
+    pullRequests.execute({ ...approval, event: "COMMENT" }),
+    /Write a comment/,
+  );
+  await pullRequests.execute(approval);
+  assert.deepEqual(writes, [
+    {
+      endpoint: `${pull}/reviews`,
+      method: "POST",
+      body: { body: "", commit_id: "sha7", event: "APPROVE" },
+    },
+  ]);
 });

@@ -7,14 +7,13 @@ import { DESKTOP_METHODS } from "@dream/desktop-shared/desktop-channels.js";
 import { test } from "vitest";
 import {
   createDesktopHandlers,
-  desktopDeviceName,
   registerDesktopHandlers,
 } from "./desktop-handlers.js";
 import { createThemeStore } from "./theme-store.js";
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]);
 
-const createFakes = ({ window = true } = {}) => {
+const createFakes = ({ window = true, externalOrigin = null } = {}) => {
   const log = [];
   const record =
     (name) =>
@@ -56,6 +55,8 @@ const createFakes = ({ window = true } = {}) => {
   });
   const existing = new Set();
   const { handlers, paintWindowBackground } = createDesktopHandlers({
+    externalOrigin,
+    openHostManager: record("manager"),
     browserSessions: {
       capturePage: (payload) => ({ captured: payload }),
       update: record("browser update"),
@@ -65,6 +66,7 @@ const createFakes = ({ window = true } = {}) => {
       if (filePath) existing.add(filePath);
       return filePath ? { filePath, status: "saved" } : { status: "copied" };
     },
+    confirmDrafts: { answer: record("confirmation") },
     editors: { detect: () => ["code"], open: (options) => options },
     electron: {
       ClipboardItem: class {
@@ -100,28 +102,7 @@ const createFakes = ({ window = true } = {}) => {
     },
     getPath: () => "/pictures",
     getWindow: () => (window ? fakeWindow : null),
-    hostname: () => "Mikes-MacBook-Pro.local",
     sendToRenderer: record("renderer"),
-    sshConfigHosts: async () => ["devbox"],
-    sshHosts: {
-      connect: async (options) => {
-        log.push(["connect", options]);
-        return { hostProtocolVersion: 3, token: "secret", version: "1.2" };
-      },
-      disconnect: record("disconnect"),
-      forwardPort: (_hostId, port) => 40000 + port,
-      getState: () => "connected",
-      pairWithCode: (options) => {
-        log.push(["pair with code", options]);
-        return new Promise((resolve, reject) => {
-          if (options.code === "WORKS-NOW") resolve({ credentialId: "c1" });
-          options.signal.addEventListener("abort", () =>
-            reject(options.signal.reason),
-          );
-        });
-      },
-    },
-    sshPrompts: { answer: record("prompt answer") },
     state: {
       loadWorkspace: () => "workspace",
       saveWorkspaceChanges: (changes) => ({ saved: changes }),
@@ -134,10 +115,10 @@ const createFakes = ({ window = true } = {}) => {
 
 test("links and paths open only when they are what they claim", async () => {
   const { handlers, log } = createFakes();
-  assert.equal(handlers.openExternal({ url: "https://dream.dev" }), true);
+  assert.equal(handlers.openExternal({ url: "https://dream.umami.is" }), true);
   assert.equal(handlers.openExternal({ url: "file:///etc/passwd" }), false);
   assert.equal(handlers.openExternal(undefined), false);
-  assert.deepEqual(log, [["open external", "https://dream.dev"]]);
+  assert.deepEqual(log, [["open external", "https://dream.umami.is"]]);
 
   assert.equal(await handlers.openPath({ path: "/work" }), true);
   assert.equal(await handlers.openPath({ path: "/missing" }), false);
@@ -251,52 +232,6 @@ test("a theme change is saved and repaints the window", () => {
   ]);
 });
 
-test("SSH host calls are checked before they reach the hosts", async () => {
-  const { handlers, log } = createFakes();
-  assert.throws(() => handlers.forwardHostPort({ hostId: "h", port: 70000 }));
-  assert.equal(handlers.forwardHostPort({ hostId: "h", port: "3000" }), 43000);
-  assert.equal(handlers.getHostState({}), "idle");
-  assert.deepEqual(await handlers.listSshConfigHosts(), ["devbox"]);
-  handlers.answerHostPrompt({ answer: "pw", promptId: 2 });
-  assert.deepEqual(log, [["prompt answer", 2, "pw"]]);
-});
-
-test("a host connects over its routes to dial, the one shape the bridge takes", async () => {
-  const { handlers, log } = createFakes();
-  const routes = [
-    { id: "ssh:devbox", kind: "ssh", target: "me@devbox" },
-    {
-      id: "https:1",
-      kind: "https",
-      origin: "https://host.example",
-      credentialId: "cred-1",
-    },
-  ];
-  const expectedIdentity = { hostId: "host_a", fingerprint: "SHA256:a" };
-
-  assert.deepEqual(
-    await handlers.connectHost({ hostId: "h", routes, expectedIdentity }),
-    { fingerprint: null, hostId: null, hostProtocolVersion: 3, version: "1.2" },
-  );
-  assert.deepEqual(log, [
-    ["connect", { hostId: "h", routes, expectedIdentity }],
-  ]);
-
-  // The shapes it no longer takes, and malformed routes, never reach the
-  // hosts.
-  for (const payload of [
-    { hostId: "h" },
-    { hostId: "h", target: "box" },
-    { hostId: "h", sshRoutes: [{ id: "ssh:h", target: "box" }] },
-    { hostId: "h", routes: [{ id: "ssh:h", target: "box" }] },
-    { hostId: "h", routes: [routes[0], routes[0]] },
-    { routes },
-  ])
-    await assert.rejects(() => handlers.connectHost(payload));
-  assert.equal(log.length, 1);
-});
-
-// Registered by the modules that own them, on the same table's channels.
 const REGISTERED_ELSEWHERE = [
   "checkForUpdates",
   "getUpdateStatus",
@@ -305,60 +240,15 @@ const REGISTERED_ELSEWHERE = [
   "reportBrowserGuestDetached",
   "sendBrowserCommandResult",
 ];
-
-test("a code pairing names this desktop and can be cancelled", async () => {
-  const { handlers, log } = createFakes();
-  const confirmed = await handlers.pairHostWithCode({
-    address: "https://host.example",
-    code: "WORKS-NOW",
-    attemptId: "a1",
-    expectedHostId: "host-1",
-    expectedFingerprint: "fp",
-    knownIdentities: [{ hostId: "host-1", fingerprint: "fp" }, { bad: true }],
-  });
-  assert.deepEqual(confirmed, { credentialId: "c1" });
-  const [, options] = log[0];
-  assert.equal(options.address, "https://host.example");
-  assert.equal(options.code, "WORKS-NOW");
-  assert.equal(options.deviceName, "Mikes-MacBook-Pro · Dream desktop");
-  assert.deepEqual(options.expectedIdentity, {
-    hostId: "host-1",
-    fingerprint: "fp",
-  });
-  assert.deepEqual(options.knownIdentities, [
-    { hostId: "host-1", fingerprint: "fp" },
-  ]);
-
-  await handlers.pairHostWithCode({
-    address: "https://host.example",
-    code: "WORKS-NOW",
-    attemptId: "a0",
-    deviceName: "Studio",
-  });
-  assert.equal(log[1][1].deviceName, "Studio");
-  assert.equal(desktopDeviceName(""), "Computer · Dream desktop");
-
-  const waiting = handlers.pairHostWithCode({
-    address: "https://host.example",
-    code: "ABCD-EFGH",
-    attemptId: "a2",
-  });
-  // One attempt per id; a second with the same id is refused.
-  await assert.rejects(
-    handlers.pairHostWithCode({
-      address: "https://host.example",
-      code: "ABCD-EFGH",
-      attemptId: "a2",
-    }),
-  );
-  assert.equal(handlers.cancelHostPairing({ attemptId: "a2" }), true);
-  await assert.rejects(waiting, /cancelled/);
-  assert.equal(handlers.cancelHostPairing({ attemptId: "a2" }), false);
-  await assert.rejects(
-    handlers.pairHostWithCode({ address: 1, code: "x", attemptId: "a3" }),
-  );
+test("retired machine controls have no IPC channel", () => {
+  for (const name of [
+    "connectHost",
+    "forwardHostPort",
+    "relayConnect",
+    "pairHostWithCode",
+  ])
+    assert.equal(DESKTOP_METHODS[name], undefined);
 });
-
 test("every method the renderer calls is handled once, on its channel", () => {
   const { handlers } = createFakes();
   const handled = [];
@@ -390,4 +280,20 @@ test("every method the renderer calls is handled once, on its channel", () => {
 test("every channel is used by one method", () => {
   const channels = Object.values(DESKTOP_METHODS).map((spec) => spec.channel);
   assert.equal(new Set(channels).size, channels.length);
+});
+test("draft and workspace confirmation phases reach the close guard intact", () => {
+  const { handlers, log } = createFakes();
+  for (const outcome of ["pending", "saving", "save-failed", false, true]) {
+    handlers.answerConfirmEditorDrafts({ requestId: 3, outcome });
+    assert.deepEqual(log.pop(), ["confirmation", 3, outcome]);
+  }
+});
+
+test("only Local can launch Host Manager", () => {
+  const local = createFakes(),
+    remote = createFakes({ externalOrigin: "https://example.org" });
+  local.handlers.openHostManager();
+  remote.handlers.openHostManager();
+  assert.deepEqual(local.log, [["manager"]]);
+  assert.deepEqual(remote.log, []);
 });

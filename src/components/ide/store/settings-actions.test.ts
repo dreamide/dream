@@ -16,7 +16,6 @@ import {
 } from "@/lib/ide-defaults";
 import { chatOptionsForHost } from "../chat/chat-model-selection";
 import { createCatalogActions } from "./catalog-actions";
-import { providersForHost } from "./host-preferences";
 import type { IdeState } from "./ide-store-types";
 import {
   DEFAULT_PROVIDER_MODELS,
@@ -48,8 +47,9 @@ const createTestStore = (handlers: FakeApiHandlers = {}) => {
         projects: [project],
         cliLatestVersions: {},
         cliUpgrades: {},
+        planUsage: {},
+        refreshingPlans: new Set(),
         providerModels: DEFAULT_PROVIDER_MODELS,
-        remoteProviders: {},
         hosts: {},
         settings,
       }) as unknown as IdeState,
@@ -58,8 +58,8 @@ const createTestStore = (handlers: FakeApiHandlers = {}) => {
   const catalogs = createCatalogActions(store.setState, store.getState, {
     persist: () => {},
   });
-  catalogs.lifecycle.resume("local");
-  catalogs.lifecycle.resume("box");
+  catalogs.lifecycle.resume();
+  catalogs.lifecycle.resume();
   store.setState(
     createSettingsActions(store.setState, store.getState, {
       api: client,
@@ -68,6 +68,133 @@ const createTestStore = (handlers: FakeApiHandlers = {}) => {
   );
   return { chat, project, store, catalogs: catalogs.lifecycle, calls };
 };
+
+test("plan reads share requests, keep limits on reconnect and ignore forgotten replies", async () => {
+  const first = Promise.withResolvers<ApiResponseOf<"providerUsageLimits">>();
+  const next = Promise.withResolvers<ApiResponseOf<"providerUsageLimits">>();
+  let reads = 0;
+  const { store, calls, catalogs } = createTestStore({
+    providerUsageLimits: () => (++reads === 1 ? first : next).promise,
+  });
+  const refresh = () => store.getState().refreshPlanUsage("openai");
+  const opening = refresh();
+  const reopening = refresh();
+  expect(calls).toHaveLength(1);
+  const result = {
+    fetchedAt: new Date().toISOString(),
+    limits: [{ label: "Weekly limit", usedPercent: 5 }],
+  };
+  first.resolve(result);
+  await Promise.all([opening, reopening]);
+  await refresh();
+  expect(calls).toHaveLength(1);
+  expect(store.getState().planUsage.openai).toEqual(result);
+
+  catalogs.suspend();
+  expect(store.getState().planUsage.openai).toEqual(result);
+  catalogs.resume();
+  const pending = refresh();
+  expect(calls).toHaveLength(2);
+  expect(store.getState().planUsage.openai).toEqual(result);
+  catalogs.forget();
+  next.resolve(result);
+  await pending;
+  expect(store.getState().planUsage).toEqual({});
+});
+
+test("forced plan reads share pending work and track progress across reconnects", async () => {
+  const obsolete =
+    Promise.withResolvers<ApiResponseOf<"providerUsageLimits">>();
+  const current = Promise.withResolvers<ApiResponseOf<"providerUsageLimits">>();
+  const first = { limits: [{ label: "5h limit", usedPercent: 5 }] };
+  const answers = [first, obsolete.promise, current.promise];
+  let index = 0;
+  const { store, catalogs, calls } = createTestStore({
+    providerUsageLimits: () => answers[index++],
+  });
+  const refresh = (force = false) =>
+    store.getState().refreshPlanUsage("antigravity", { force });
+  const busy = () => store.getState().refreshingPlans.has("antigravity");
+  await refresh();
+  expect(busy()).toBe(false);
+  const pending = refresh(true);
+  const joined = refresh(true);
+  expect(calls).toHaveLength(2);
+  expect(calls[1].request).toEqual({
+    provider: "antigravity",
+    planOnly: true,
+    force: true,
+  });
+  expect(busy()).toBe(true);
+  expect(store.getState().planUsage.antigravity).toMatchObject(first);
+  catalogs.suspend();
+  expect(busy()).toBe(false);
+  catalogs.resume();
+  const resumed = refresh();
+  obsolete.resolve(first);
+  await Promise.all([pending, joined]);
+  expect(busy()).toBe(true);
+  current.reject(new Error("offline"));
+  await resumed;
+  expect(busy()).toBe(false);
+  expect(store.getState().planUsage.antigravity).toMatchObject(first);
+});
+
+test("an expired plan stays visible during a background refresh", async () => {
+  const first = {
+    fetchedAt: new Date(Date.now() - 301_000).toISOString(),
+    limits: [{ label: "5h limit", usedPercent: 5 }],
+  };
+  const next = Promise.withResolvers<ApiResponseOf<"providerUsageLimits">>();
+  let reads = 0;
+  const { store } = createTestStore({
+    providerUsageLimits: () => (++reads === 1 ? first : next.promise),
+  });
+  const refresh = () => store.getState().refreshPlanUsage("anthropic");
+  await refresh();
+  const pending = refresh();
+  expect(reads).toBe(2);
+  expect(store.getState().planUsage.anthropic).toEqual(first);
+  next.resolve({ limits: [{ label: "5h limit", usedPercent: 12 }] });
+  await pending;
+  expect(store.getState().planUsage.anthropic?.limits?.[0].usedPercent).toBe(
+    12,
+  );
+});
+
+test.each([
+  "rejection",
+  "empty response",
+  "older fallback",
+])("Antigravity keeps restored limits and the reset anchor after a %s", async (failure) => {
+  const restored = {
+    fetchedAt: "2025-01-01T00:00:00.000Z",
+    limits: [
+      { label: "Weekly limit", usedPercent: 42, resetAfterSeconds: 300 },
+    ],
+  };
+  const { store, calls } = createTestStore({
+    providerUsageLimits: () => {
+      if (failure === "rejection") throw new Error("offline");
+      return {
+        error: "offline",
+        status: "unavailable",
+        limits:
+          failure === "empty response"
+            ? []
+            : [{ label: "Weekly limit", usedPercent: 1 }],
+      };
+    },
+  });
+  store.setState({ planUsage: { antigravity: restored } });
+  await store.getState().refreshPlanUsage("antigravity");
+  await store.getState().refreshPlanUsage("antigravity");
+  expect(calls).toHaveLength(1);
+  expect(store.getState().planUsage.antigravity).toMatchObject({
+    ...restored,
+    error: "offline",
+  });
+});
 
 test("unpicking a model moves the projects and chats on it", () => {
   const { store } = createTestStore();
@@ -167,7 +294,7 @@ const listing = (
 test.each([
   "local",
   "box",
-])("only the current %s connection can publish listings to Chat", async (hostId) => {
+])("only the current %s connection can publish listings to Chat", async () => {
   const first = Promise.withResolvers<ApiResponseOf<"providerModels">>();
   const second = Promise.withResolvers<ApiResponseOf<"providerModels">>();
   const pending = [first, second];
@@ -177,16 +304,16 @@ test.each([
     cliUpdates: () => ({ checkedAt: "now", latest: {} }),
   });
   const refresh = () =>
-    store.getState().refreshProviderModels({ hostId, provider: "openai" });
+    store.getState().refreshProviderModels({ provider: "openai" });
   const count = () =>
     calls.filter((call) => call.name === "providerModels").length;
   const old = refresh();
   const joined = refresh();
   expect(count()).toBe(1);
-  catalogs.suspend(hostId);
+  catalogs.suspend();
   await refresh();
   expect(count()).toBe(1);
-  catalogs.resume(hostId);
+  catalogs.resume();
   const fresh = refresh();
   expect(count()).toBe(2);
   second.resolve(listing("new"));
@@ -195,10 +322,8 @@ test.each([
   await Promise.all([old, joined]);
   await refresh();
   expect(count()).toBe(2);
-  expect(
-    providersForHost(store.getState(), hostId).providerModels.openai.version,
-  ).toBe("new");
-  const option = chatOptionsForHost(store.getState(), hostId).find(
+  expect(store.getState().providerModels.openai.version).toBe("new");
+  const option = chatOptionsForHost(store.getState()).find(
     (model) => model.id === "gpt-b",
   );
   expect(option?.installed).toBe(true);
@@ -214,25 +339,22 @@ test("retired failures cannot delete a replacement read or recreate a forgotten 
   const { store, catalogs, calls } = createTestStore({
     providerModels: () => pending[next++].promise,
   });
-  const refresh = () =>
-    store.getState().refreshProviderModels({ hostId: "box" });
+  const refresh = () => store.getState().refreshProviderModels({});
   const retired = refresh();
-  catalogs.suspend("box");
-  catalogs.resume("box");
+  catalogs.suspend();
+  catalogs.resume();
   const current = refresh();
   old.reject(new Error("Old error"));
   await retired;
   const joined = refresh();
   expect(calls).toHaveLength(2);
-  expect(
-    store.getState().remoteProviders.box.providerModels.openai.error,
-  ).toBeNull();
-  catalogs.forget("box");
+  expect(store.getState().providerModels.openai.error).toBeNull();
+  catalogs.forget();
   fresh.resolve(listing("forgotten"));
   await Promise.all([current, joined]);
   await refresh();
   expect(calls).toHaveLength(2);
-  expect(store.getState().remoteProviders.box).toBeUndefined();
+  expect(store.getState().providerModels.openai.version).not.toBe("forgotten");
 });
 
 test("one fresh home Provider does not suppress a full listing", async () => {
@@ -252,10 +374,10 @@ test("an explicit retry across replacement shares the upgrade and checks the cur
     cliUpgrade: () => upgrade.promise,
     providerModels: () => listing("codex-cli 1.2.3"),
   });
-  const run = () => store.getState().upgradeCli("openai", "box");
+  const run = () => store.getState().upgradeCli("openai");
   const old = run();
-  catalogs.suspend("box");
-  catalogs.resume("box");
+  catalogs.suspend();
+  catalogs.resume();
   const retried = run();
   upgrade.resolve({ ok: true, output: "done" });
   expect(await old).toEqual({ status: "failed", error: "Host disconnected." });
@@ -274,12 +396,12 @@ test("late update checks and upgrades cannot refresh a replacement connection", 
     cliUpdates: () => update.promise,
     cliUpgrade: () => upgrade.promise,
   });
-  const options = { hostId: "box", provider: "openai" as const };
+  const options = { provider: "openai" as const };
   await store.getState().refreshProviderModels(options);
   const check = store.getState().checkCliUpdates(options);
-  const upgrading = store.getState().upgradeCli("openai", "box");
-  catalogs.suspend("box");
-  catalogs.resume("box");
+  const upgrading = store.getState().upgradeCli("openai");
+  catalogs.suspend();
+  catalogs.resume();
   update.resolve({ checkedAt: "now", latest: { openai: "old" } });
   upgrade.resolve({ ok: true, output: "done" });
   await Promise.all([check, upgrading]);
@@ -288,5 +410,5 @@ test("late update checks and upgrades cannot refresh a replacement connection", 
     "cliUpdates",
     "cliUpgrade",
   ]);
-  expect(store.getState().remoteProviders.box).toBeUndefined();
+  expect(store.getState().providerModels.openai.version).not.toBe("forgotten");
 });

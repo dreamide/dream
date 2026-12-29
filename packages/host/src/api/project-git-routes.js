@@ -1,8 +1,4 @@
-import {
-  createReadStream,
-  promises as fs,
-  constants as fsConstants,
-} from "node:fs";
+import { createReadStream, promises as fs } from "node:fs";
 import { Readable } from "node:stream";
 import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
 import {
@@ -61,12 +57,10 @@ import {
   revertProjectGitFile,
 } from "./project-git/core.js";
 import {
-  decodeTextBuffer,
   ensureProjectDirectory,
   listProjectDirectory,
   listProjectFiles,
   MIME_TYPES,
-  resolveProjectPath,
 } from "./project-git/files.js";
 import { generatedGitText } from "./project-git/generated-text.js";
 import { detectProjectIcon } from "./project-git/icons.js";
@@ -80,184 +74,12 @@ import {
   mergeProjectGitWorktree,
 } from "./project-git/worktree-lifecycle.js";
 import {
-  handleJsonRoute,
-  RouteError,
-  registerProjectRoute,
-} from "./shared/json-route.js";
+  readProjectTextFile,
+  resolveRealProjectFilePath,
+  writeProjectFile,
+} from "./project-text.js";
+import { handleJsonRoute, registerProjectRoute } from "./shared/json-route.js";
 import { registerRoute } from "./shared/register-route.js";
-
-const PROJECT_FILE_PREVIEW_MAX_BYTES = 1024 * 1024;
-
-export const detectProjectFileLineEnding = (content) =>
-  content.includes("\r\n") ? "crlf" : "lf";
-
-export const serializeProjectFileContent = (content, lineEnding) =>
-  lineEnding === "crlf" ? content.replace(/\r?\n/g, "\r\n") : content;
-
-const formatBytes = (bytes) => {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${Math.ceil(bytes / 1024)} KB`;
-  return `${Math.ceil(bytes / (1024 * 1024))} MB`;
-};
-
-const resolveRealProjectFilePath = async (projectPath, filePath) => {
-  const projectRoot = await fs.realpath(projectPath);
-  const absolutePath = resolveProjectPath(projectPath, filePath);
-  const realAbsolutePath = await fs.realpath(absolutePath);
-  resolveProjectPath(projectRoot, realAbsolutePath);
-  return realAbsolutePath;
-};
-
-const getProjectFileWritability = async (absolutePath) => {
-  try {
-    await fs.access(absolutePath, fsConstants.W_OK);
-    return { readOnlyReason: null, writable: true };
-  } catch {
-    return {
-      readOnlyReason:
-        "This file is read-only because Dream does not have permission to write it.",
-      writable: false,
-    };
-  }
-};
-
-/**
- * A text file in a Project, whole or by lines, with its line ending and
- * whether Dream may write it; refused when it is large, binary or outside
- * the Project.
- */
-export const readProjectTextFile = async ({
-  endLine,
-  filePath,
-  projectPath,
-  startLine,
-}) => {
-  const absolutePath = await resolveRealProjectFilePath(projectPath, filePath);
-  const stats = await fs.stat(absolutePath);
-  if (!stats.isFile()) {
-    throw new RouteError(`Not a file: ${filePath}`, 400);
-  }
-
-  if (stats.size > PROJECT_FILE_PREVIEW_MAX_BYTES) {
-    throw new RouteError(
-      `Files larger than ${formatBytes(PROJECT_FILE_PREVIEW_MAX_BYTES)} are not previewed.`,
-      413,
-    );
-  }
-
-  const fullData = await fs.readFile(absolutePath);
-  const fullText = decodeTextBuffer(fullData);
-  if (fullText === null) {
-    throw new RouteError("Binary files cannot be previewed.", 415);
-  }
-  const lineEnding = detectProjectFileLineEnding(fullText);
-  const writability = await getProjectFileWritability(absolutePath);
-
-  if (!startLine && !endLine) {
-    return { content: fullText, filePath, lineEnding, ...writability };
-  }
-
-  const lines = fullText.split(/\r?\n/);
-  const safeStart = Math.max(1, startLine ?? 1);
-  const safeEnd = Math.min(lines.length, endLine ?? lines.length);
-  if (safeStart > safeEnd) {
-    throw new RouteError("startLine cannot be greater than endLine.", 400);
-  }
-
-  return {
-    content: lines.slice(safeStart - 1, safeEnd).join("\n"),
-    endLine: safeEnd,
-    filePath,
-    lineEnding,
-    startLine: safeStart,
-    ...writability,
-  };
-};
-
-const tooLargeToEdit = () =>
-  new RouteError(
-    `Files larger than ${formatBytes(PROJECT_FILE_PREVIEW_MAX_BYTES)} cannot be edited here.`,
-    413,
-  );
-
-// Resolve aliases before serializing this host's compare-and-write operations.
-const fileWrites = new Map();
-
-const writeProjectFile = async (request) => {
-  const { content, filePath, projectPath } = request;
-  // Checked before touching the disk, so an oversized save fails fast.
-  if (Buffer.byteLength(content, "utf8") > PROJECT_FILE_PREVIEW_MAX_BYTES) {
-    throw tooLargeToEdit();
-  }
-
-  await ensureProjectDirectory(projectPath);
-  const realAbsolutePath = await resolveRealProjectFilePath(
-    projectPath,
-    filePath,
-  );
-
-  const previous = fileWrites.get(realAbsolutePath);
-  const write = (async () => {
-    await previous?.catch(() => {});
-    return saveCheckedFile(realAbsolutePath, request);
-  })();
-  fileWrites.set(realAbsolutePath, write);
-  try {
-    return await write;
-  } finally {
-    if (fileWrites.get(realAbsolutePath) === write)
-      fileWrites.delete(realAbsolutePath);
-  }
-};
-
-const saveCheckedFile = async (
-  realAbsolutePath,
-  { content, expectedContent, filePath },
-) => {
-  const stats = await fs.stat(realAbsolutePath);
-  if (!stats.isFile()) {
-    throw new RouteError(`Not a file: ${filePath}`, 400);
-  }
-
-  if (stats.size > PROJECT_FILE_PREVIEW_MAX_BYTES) {
-    throw new RouteError(
-      "The file changed on disk and is now too large to edit here.",
-      409,
-    );
-  }
-
-  const writability = await getProjectFileWritability(realAbsolutePath);
-  if (!writability.writable) {
-    throw new RouteError(writability.readOnlyReason, 403);
-  }
-
-  const currentData = await fs.readFile(realAbsolutePath);
-  const currentContent = decodeTextBuffer(currentData);
-  if (currentContent === null) {
-    throw new RouteError("Binary files cannot be edited.", 415);
-  }
-  if (currentContent !== expectedContent) {
-    throw new RouteError(
-      "The file changed on disk after editing began. Reopen it before saving.",
-      409,
-    );
-  }
-
-  const lineEnding = detectProjectFileLineEnding(currentContent);
-  const serializedContent = serializeProjectFileContent(content, lineEnding);
-  // TextDecoder consumes the UTF-8 signature. Restore it on disk only.
-  const bytes = currentData
-    .subarray(0, 3)
-    .equals(Buffer.from([0xef, 0xbb, 0xbf]))
-    ? `\uFEFF${serializedContent}`
-    : serializedContent;
-  if (Buffer.byteLength(bytes, "utf8") > PROJECT_FILE_PREVIEW_MAX_BYTES) {
-    throw tooLargeToEdit();
-  }
-
-  await fs.writeFile(realAbsolutePath, bytes, "utf8");
-  return { content: serializedContent, filePath, lineEnding };
-};
 
 export const registerProjectGitRoutes = (app) => {
   registerProjectRoute(

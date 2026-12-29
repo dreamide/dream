@@ -4,9 +4,7 @@
 // included, except busy ones, which keep working unshown. Converting one
 // into a Project moves its chat folder to a folder the user names.
 
-import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import { apiClient } from "@/lib/api-client";
-import { LOCAL_HOST_ID } from "@/lib/host-routing";
 import type { ProjectConfig } from "@/types/ide";
 import {
   type ChatActivityState,
@@ -74,9 +72,7 @@ export interface StandaloneChatActions {
    * standalone project for it. Not `ok` when the Host could not be reached
    * (`error` null) or refused the folder (`error` as the API threw it).
    */
-  createStandaloneChat: (options?: {
-    hostId?: string;
-  }) => Promise<
+  createStandaloneChat: () => Promise<
     | { ok: true; chatId: string | null; projectId: string }
     | { ok: false; error: unknown }
   >;
@@ -111,12 +107,12 @@ export const createStandaloneChatActions = (
   } = {},
 ): StandaloneChatActions => {
   /** A Host other than this machine is connected and loaded first. */
-  const reachHost = (hostId: string) => reach.reach(hostId);
+  const reachHost = () => reach.reach();
 
   /** Closes the other open standalone project, then shows this one. */
   const show = (
     path: string,
-    hostId: string,
+
     create?: (project: ProjectConfig) => ProjectConfig,
   ) => {
     const state = get();
@@ -126,7 +122,7 @@ export const createStandaloneChatActions = (
       path,
       {
         create,
-        hostId,
+
         keepOpen: busyStandaloneProjectIds(state),
       },
     );
@@ -139,27 +135,26 @@ export const createStandaloneChatActions = (
   };
 
   return {
-    createStandaloneChat: async (options) => {
-      const hostId = options?.hostId ?? LOCAL_HOST_ID;
-      if (!(await reachHost(hostId))) {
+    createStandaloneChat: async () => {
+      if (!(await reachHost())) {
         return { error: null, ok: false };
       }
 
       const state = get();
-      const draft = workspace.findStandaloneDraft(state, hostId);
+      const draft = workspace.findStandaloneDraft(state);
       if (draft) {
-        return show(draft.path, hostId);
+        return show(draft.path);
       }
 
       const projectId = crypto.randomUUID();
       let folder: { path: string };
       try {
-        folder = await api.createChatFolder({ projectId }, { hostId });
+        folder = await api.createChatFolder({ projectId }, {});
       } catch (error) {
         return { error, ok: false };
       }
       const createdAt = new Date().toISOString();
-      return show(folder.path, hostId, (project) => ({
+      return show(folder.path, (project) => ({
         ...project,
         id: projectId,
         standalone: { createdAt, kind: "chat" },
@@ -177,9 +172,7 @@ export const createStandaloneChatActions = (
       };
       const before = projectOf();
       if (!before) return { ok: false, reason: "not-standalone" };
-      const hostId = getProjectHostId(before);
-      if (!(await reachHost(hostId)))
-        return { ok: false, reason: "unreachable" };
+      if (!(await reachHost())) return { ok: false, reason: "unreachable" };
       const project = projectOf();
       if (!project) return { ok: false, reason: "not-standalone" };
       // Its Host refuses a running turn too; a shell only this window knows.
@@ -202,7 +195,7 @@ export const createStandaloneChatActions = (
       try {
         moved = await api.convertChatFolder(
           { destination, projectId: project.id },
-          { hostId },
+          {},
         );
       } catch (error) {
         return { ok: false, reason: "failed", error };

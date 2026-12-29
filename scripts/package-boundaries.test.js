@@ -22,7 +22,6 @@ const PACKAGE_DIRS = {
   "@dream/desktop-shared": path.join(root, "packages/desktop-shared/src"),
   "@dream/host": path.join(root, "packages/host/src"),
   "@dream/protocol": path.join(root, "packages/protocol/src"),
-  "@dream/relay": path.join(root, "packages/relay/src"),
 };
 
 /** Every source file under `dir`, recursively. */
@@ -210,22 +209,37 @@ describe("the Protocol", () => {
 describe("the desktop's shared code", () => {
   test("runs in the renderer and the desktop's process alike", () => {
     const dir = PACKAGE_DIRS["@dream/desktop-shared"];
+    const manifest = JSON.parse(
+      fs.readFileSync(path.join(dir, "..", "package.json"), "utf8"),
+    );
     const problems = [];
     for (const file of sourceFiles(dir)) {
-      for (const specifier of importsOf(file).runtime) {
+      const { runtime, types, source } = importsOf(file);
+      for (const specifier of [...runtime, ...types]) {
+        if (
+          specifier.startsWith("@dream/protocol/") &&
+          !manifest.dependencies?.["@dream/protocol"]
+        )
+          problems.push(`${rel(file)}: missing Protocol dependency`);
+        if (
+          specifier === "ai" &&
+          !runtime.includes(specifier) &&
+          manifest.devDependencies?.ai
+        )
+          continue;
         if (NODE_BUILTINS.has(specifier) || specifier === "electron") {
           problems.push(`${rel(file)}: ${specifier}`);
           continue;
         }
         const target = resolveImport(file, specifier);
         if (
-          target &&
-          !target.startsWith(`${dir}${path.sep}`) &&
-          !target.startsWith(`${PACKAGE_DIRS["@dream/protocol"]}${path.sep}`)
+          !target ||
+          (!target.startsWith(`${dir}${path.sep}`) &&
+            !target.startsWith(`${PACKAGE_DIRS["@dream/protocol"]}${path.sep}`))
         )
           problems.push(`${rel(file)}: ${specifier}`);
       }
-      for (const name of platformGlobalsOf(importsOf(file).source).filter(
+      for (const name of platformGlobalsOf(source).filter(
         (name) => name !== "window" && name !== "navigator",
       ))
         problems.push(`${rel(file)}: ${name}`);
@@ -363,44 +377,21 @@ describe("the Host", () => {
   });
 });
 
-describe("the Relay", () => {
-  const dir = PACKAGE_DIRS["@dream/relay"];
-  const manifest = JSON.parse(
-    fs.readFileSync(path.join(dir, "..", "package.json"), "utf8"),
-  );
-  const declared = new Set(Object.keys(manifest.dependencies ?? {}));
-
-  test("imports nothing outside itself but Node built-ins and declared dependencies", () => {
-    const problems = [];
-    for (const file of sourceFiles(dir)) {
-      const { runtime, types } = importsOf(file);
-      for (const specifier of [...runtime, ...types]) {
-        if (NODE_BUILTINS.has(specifier) || specifier.startsWith("node:"))
-          continue;
-        const target = resolveImport(file, specifier);
-        if (target) {
-          if (!target.startsWith(`${dir}${path.sep}`))
-            problems.push(`${rel(file)}: ${specifier} is outside the package`);
-          continue;
-        }
-        const name = specifier.startsWith("@")
-          ? specifier.split("/").slice(0, 2).join("/")
-          : specifier.split("/")[0];
-        if (!declared.has(name))
-          problems.push(`${rel(file)}: ${name} is not a dependency`);
-      }
+test("the IDE store does not load the chat runtime through its dependencies", () => {
+  const store = path.join(root, "src/components/ide/ide-store.ts");
+  const chat = path.join(root, "src/components/ide/chat/chat-runtime.ts");
+  const seen = new Set();
+  const visit = (file, chain) => {
+    if (file === chat) throw new Error([...chain, rel(file)].join(" -> "));
+    if (seen.has(file) || !/\.[jt]sx?$/.test(file) || !fs.existsSync(file))
+      return;
+    seen.add(file);
+    for (const specifier of importsOf(file).runtime) {
+      const dependency = resolveImport(file, specifier);
+      if (dependency) visit(dependency, [...chain, rel(file)]);
     }
-    expect(problems).toEqual([]);
-  });
-
-  test("lists no renderer, Electron, or Host dependency", () => {
-    const forbidden =
-      /^(electron|electron-.*|react|react-dom|@dream\/host|@dream\/desktop-shared)$/;
-    expect(
-      Object.keys({
-        ...manifest.dependencies,
-        ...manifest.devDependencies,
-      }).filter((name) => forbidden.test(name)),
-    ).toEqual([]);
-  });
+  };
+  expect(fs.existsSync(store)).toBe(true);
+  expect(fs.existsSync(chat)).toBe(true);
+  visit(store, []);
 });

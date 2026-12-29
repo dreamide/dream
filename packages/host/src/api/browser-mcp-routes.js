@@ -65,7 +65,7 @@ const readCallSessionId = async (request) => {
 export const registerBrowserMcpRoutes = (app) => {
   const handle = async (c) => {
     // This process's browser (the desktop app), or a window's through the
-    // host socket (a host daemon on an SSH host).
+    // host socket (a detached Local Host).
     const projectId = c.req.param("projectId") || null;
     const sessionId = projectId ? null : await readCallSessionId(c.req.raw);
     const tools = createAvailableBrowserToolDefinitions({

@@ -10,7 +10,7 @@
 // register themselves on the same table's channels.
 import path from "node:path";
 import { DESKTOP_METHODS } from "@dream/desktop-shared/desktop-channels.js";
-import { readConnectRequest } from "@dream/desktop-shared/routes-to-dial.js";
+import { isClientLocalUrl } from "@dream/desktop-shared/preview-url.js";
 
 /** @typedef {import("@dream/desktop-shared/desktop-channels.js").DesktopMethod} DesktopMethod */
 
@@ -29,10 +29,6 @@ import { readConnectRequest } from "@dream/desktop-shared/routes-to-dial.js";
  * @property {unknown} webContents
  */
 
-const sharingMoved = () => {
-  throw new Error("Use Dream Host Manager to change local sharing.");
-};
-
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
 /** @param {unknown} bytes */
@@ -45,49 +41,11 @@ export const isPngBytes = (bytes) =>
 export const isHttpUrl = (value) => /^https?:\/\//i.test(value.trim());
 
 /**
- * How this desktop names itself to a host it pairs with: the computer, then
- * the client, as a browser does ("Mac · Safari"). The host lists paired
- * devices by this name.
- * @param {string} hostname The OS host name, e.g. `Mikes-MacBook-Pro.local`.
- */
-export const desktopDeviceName = (hostname) =>
-  `${hostname.trim().split(".")[0] || "Computer"} · Dream desktop`;
-
-/**
  * @param {any} payload
  * @returns {Record<string, any>}
  */
 const fields = (payload) =>
   payload && typeof payload === "object" ? payload : {};
-
-/**
- * What a pairing request may say about the host it expects and this
- * device: the saved identities to recognise, and the device's name.
- */
-const pairingIdentity = (payload, fallbackName) => {
-  const { deviceName, expectedHostId, expectedFingerprint, knownIdentities } =
-    fields(payload);
-  return {
-    knownIdentities: Array.isArray(knownIdentities)
-      ? knownIdentities
-          .filter(
-            (host) =>
-              typeof host?.hostId === "string" &&
-              (host.fingerprint === null ||
-                typeof host.fingerprint === "string"),
-          )
-          .slice(0, 1000)
-      : [],
-    deviceName: (
-      (typeof deviceName === "string" && deviceName) ||
-      fallbackName
-    ).slice(0, 200),
-    expectedIdentity:
-      typeof expectedHostId === "string" && expectedHostId
-        ? { hostId: expectedHostId, fingerprint: expectedFingerprint }
-        : null,
-  };
-};
 
 /**
  * @param {object} deps
@@ -105,16 +63,9 @@ const pairingIdentity = (payload, fallbackName) => {
  * @param {{ exists: (path: string) => boolean, writeFile: (path: string, contents: string) => Promise<void> }} deps.files
  * @param {ReturnType<typeof import("./theme-store.js").createThemeStore>} deps.themes
  * @param {() => boolean} deps.systemPrefersDark
- * @param {() => string} deps.hostname The OS host name, for naming this
- *   desktop to a host it pairs with.
  * @param {{ loadWorkspace: () => unknown, saveWorkspaceChanges: (changes: unknown) => unknown }} deps.state
- * @param {{ connect: (request: import("../src/types/ide").HostConnectRequest) => Promise<{ hostProtocolVersion: number, version?: string | null, hostId?: string | null, fingerprint?: string | null }>, disconnect: (hostId: string) => void, getState: (hostId: string) => unknown, getRouteState?: (hostId: string) => unknown, forwardPort: (hostId: string, port: number) => unknown, pairWithCode?: (options: { origin: string, code: string, deviceName?: string }) => Promise<unknown>, forgetCredential?: (options: { hostId: string, origin: string }) => Promise<unknown> }} deps.sshHosts
- * @param {ReturnType<typeof import("./connections/relay-config.js").createRelayConfigManager> | null} [deps.relay]
- * @param {() => Promise<string[]>} deps.sshConfigHosts The aliases in the
- *   user's ssh config.
- * @param {{ answer: (promptId: unknown, answer: unknown) => void }} deps.sshPrompts
  * @param {{ update: (payload: unknown) => void, capturePage: (payload: unknown) => unknown }} deps.browserSessions
- * @param {{ detect: () => unknown, open: (options: { editorId: unknown, projectPath: unknown, sshTarget: unknown }) => unknown }} deps.editors
+ * @param {{ detect: () => unknown, open: (options: { editorId: unknown, projectPath: unknown }) => unknown }} deps.editors
  * @param {(options: { chooseSavePath: (fileName: string) => Promise<string | null>, copyPng: (png: Uint8Array) => Promise<void>, webContents: unknown }) => Promise<{ status: string, filePath?: string }>} deps.captureAppScreenshot
  * @param {{ setLabels: (payload: unknown) => void }} [deps.trayMode] The
  *   tray that keeps the desktop up for remote access (desktop-tray.js).
@@ -128,13 +79,11 @@ export const createDesktopHandlers = ({
   files,
   getPath,
   getWindow,
-  hostname,
+  externalOrigin,
+  openHostManager,
+  restartWithHost,
   reloadWindow,
   sendToRenderer,
-  relay = null,
-  sshConfigHosts,
-  sshHosts,
-  sshPrompts,
   state,
   systemPrefersDark,
   themes,
@@ -186,19 +135,23 @@ export const createDesktopHandlers = ({
   // notification never delivers its click.
   /** @type {Set<unknown>} */
   const shownNotifications = new Set();
-  /** Code pairings waiting on the host, by the renderer's attempt id. */
-  const codePairings = new Map();
 
   /** @satisfies {Partial<Record<DesktopMethod, (payload: any) => unknown>>} */
   const handlers = {
+    openHostManager: () => {
+      if (!externalOrigin) openHostManager();
+    },
+    restartWithHost: (payload) => restartWithHost(payload),
     openExternal: (/** @type {unknown} */ payload) => {
       const { url } = fields(payload);
       if (typeof url !== "string" || !url || !isHttpUrl(url)) return false;
+      if (externalOrigin && isClientLocalUrl(url)) return false;
       shell.openExternal(url);
       return true;
     },
 
     openPath: async (/** @type {unknown} */ payload) => {
+      if (externalOrigin) return false;
       const { path: targetPath } = fields(payload);
       if (
         typeof targetPath !== "string" ||
@@ -334,6 +287,7 @@ export const createDesktopHandlers = ({
     },
 
     pickProjectDirectory: async () => {
+      if (externalOrigin) return null;
       const window = getWindow();
       if (!window) return null;
       const result = await dialog.showOpenDialog(window, {
@@ -366,147 +320,17 @@ export const createDesktopHandlers = ({
       return true;
     },
 
-    pairHostWithCode: async (payload) => {
-      const { address, code, attemptId, deviceName } = fields(payload);
-      if (
-        typeof address !== "string" ||
-        address.length > 500 ||
-        typeof code !== "string" ||
-        code.length > 32 ||
-        typeof attemptId !== "string" ||
-        attemptId.length > 100 ||
-        codePairings.has(attemptId) ||
-        (deviceName !== undefined && typeof deviceName !== "string")
-      )
-        throw new Error(
-          "A host address, pairing code and attempt id are required.",
-        );
-      const controller = new AbortController();
-      codePairings.set(attemptId, controller);
-      try {
-        return await sshHosts.pairWithCode({
-          address,
-          code,
-          signal: controller.signal,
-          ...pairingIdentity(payload, desktopDeviceName(hostname())),
-        });
-      } finally {
-        codePairings.delete(attemptId);
-      }
-    },
-    cancelHostPairing: (payload) => {
-      const { attemptId } = fields(payload);
-      const controller =
-        typeof attemptId === "string" ? codePairings.get(attemptId) : null;
-      controller?.abort(new Error("Pairing was cancelled."));
-      return Boolean(controller);
-    },
-    forgetHostCredential: (payload) => {
-      const { credentialId } = fields(payload);
-      if (typeof credentialId !== "string")
-        throw new Error("A device credential id is required.");
-      sshHosts.forgetCredential(credentialId);
-      return true;
-    },
-    connectHost: async (/** @type {unknown} */ payload) => {
-      // The one shape and its one check (@dream/desktop-shared/routes-to-dial.js).
-      const request = readConnectRequest(payload);
-      const { hostId } = request;
-      const endpoint = await sshHosts.connect(request);
-      // The token stays in this process; the renderer goes through the proxy.
-      return {
-        ...(endpoint.routeId
-          ? {
-              routeId: endpoint.routeId,
-              routes: sshHosts.getRouteState?.(hostId)?.routes,
-            }
-          : {}),
-        fingerprint: endpoint.fingerprint ?? null,
-        hostId: endpoint.hostId ?? null,
-        hostProtocolVersion: endpoint.hostProtocolVersion,
-        version: endpoint.version ?? null,
-      };
-    },
-    listSshConfigHosts: () => sshConfigHosts(),
-    relayGetConfig: () =>
-      relay ? relay.getConfig() : { configured: false, relayUrl: "" },
-    relayConnect: (/** @type {unknown} */ payload) => {
-      if (!relay) throw new Error("Dream Relay is unavailable.");
-      const data = fields(payload);
-      return relay.connect({
-        relayUrl: typeof data.relayUrl === "string" ? data.relayUrl : "",
-        apiKey: typeof data.apiKey === "string" ? data.apiKey : "",
-      });
-    },
-    relayDisconnect: () => {
-      if (!relay) throw new Error("Dream Relay is unavailable.");
-      return relay.disconnect();
-    },
-    relayListMachines: () => {
-      if (!relay) throw new Error("Dream Relay is unavailable.");
-      return relay.listMachines();
-    },
-    // Older renderers may still attempt to publish on sign-in. Never let
-    // that legacy request change host state.
-    relayEnableThisMachine: sharingMoved,
-    relayDisableThisMachine: sharingMoved,
-    relayRenameMachine: (/** @type {unknown} */ payload) => {
-      if (!relay) throw new Error("Dream Relay is unavailable.");
-      const { machineId, name } = fields(payload);
-      if (typeof machineId !== "string" || typeof name !== "string") {
-        throw new Error("A machine id and name are required.");
-      }
-      return relay.renameMachine(machineId, name);
-    },
-    relayDeleteMachine: (/** @type {unknown} */ payload) => {
-      if (!relay) throw new Error("Dream Relay is unavailable.");
-      const { machineId } = fields(payload);
-      if (typeof machineId !== "string") {
-        throw new Error("A machine id is required.");
-      }
-      return relay.deleteMachine(machineId);
-    },
-    disconnectHost: (/** @type {unknown} */ payload) => {
-      const { hostId } = fields(payload);
-      if (typeof hostId === "string") sshHosts.disconnect(hostId);
-      return true;
-    },
-    getHostState: (/** @type {unknown} */ payload) => {
-      const { hostId } = fields(payload);
-      return typeof hostId === "string" ? sshHosts.getState(hostId) : "idle";
-    },
-    // A port on an SSH host (its dev server) forwarded here, for the
-    // browser panel; resolves with the local port.
-    forwardHostPort: (/** @type {unknown} */ payload) => {
-      const { hostId, port } = fields(payload);
-      const remotePort = Number(port);
-      if (
-        typeof hostId !== "string" ||
-        !Number.isInteger(remotePort) ||
-        remotePort < 1 ||
-        remotePort > 65_535
-      ) {
-        throw new Error("A host and a port are needed.");
-      }
-      return sshHosts.forwardPort(hostId, remotePort);
-    },
-    answerHostPrompt: (/** @type {unknown} */ payload) => {
-      const { answer, promptId } = fields(payload);
-      sshPrompts.answer(promptId, answer);
-    },
-
     updateBrowser: (/** @type {unknown} */ payload) => {
       browserSessions.update(payload);
     },
     captureBrowserPage: (/** @type {unknown} */ payload) =>
       browserSessions.capturePage(payload),
 
-    detectEditors: () => editors.detect(),
+    detectEditors: () => (externalOrigin ? [] : editors.detect()),
     openInEditor: (/** @type {unknown} */ payload) => {
-      const { editorId, projectPath, sshTarget, hostId } = fields(payload);
-      if (hostId && (typeof sshTarget !== "string" || !sshTarget.trim()))
-        return false;
-      return editors.open({ editorId, projectPath, sshTarget });
+      if (externalOrigin) return false;
+      const { editorId, projectPath } = fields(payload);
+      return editors.open({ editorId, projectPath });
     },
   };
 

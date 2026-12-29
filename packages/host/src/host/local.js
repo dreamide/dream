@@ -4,10 +4,7 @@
 
 import { existsSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import {
-  HOST_PROTOCOL_VERSION,
-  SUPPORTED_HOST_PROTOCOLS,
-} from "@dream/protocol/host-protocol.js";
+import { HOST_PROTOCOL_VERSION } from "@dream/protocol/host-protocol.js";
 import {
   hostProtocolProblem,
   matchesPinnedIdentity,
@@ -25,12 +22,9 @@ const probeAnyProtocol = (runDirectory) =>
   probeDaemon(runDirectory, { protocolVersion: null });
 
 const fallbackRunDirectories = (home) => {
-  const directories = [getRunDirectory(home, HOST_PROTOCOL_VERSION)];
-  for (
-    let protocol = SUPPORTED_HOST_PROTOCOLS.max;
-    protocol >= SUPPORTED_HOST_PROTOCOLS.min;
-    protocol -= 1
-  ) {
+  // Discover old records even when the protocol is too old for attachment.
+  const directories = [];
+  for (let protocol = HOST_PROTOCOL_VERSION; protocol >= 1; protocol -= 1) {
     directories.push(getRunDirectory(home, protocol));
   }
   return directories;
@@ -74,7 +68,7 @@ export async function findRunningHost(
   return { holder, unreachable: true };
 }
 
-// Opting out is per database and independent of any relay registration.
+// Opting out is per database.
 const manualStartFile = (database) => `${database}.manual-start`;
 
 export const startsWithDream = (database) =>
@@ -87,7 +81,6 @@ export function setStartsWithDream(database, enabled) {
 
 export async function startLocalHost({
   stateDatabasePath,
-  clientDirectory,
   dataDirectory,
   diagnosticsEnabled,
   env = process.env,
@@ -100,7 +93,6 @@ export async function startLocalHost({
     started = await ensure({
       env,
       flags: hostOptionFlags({
-        clientDir: clientDirectory,
         database: stateDatabasePath,
         dataDir: dataDirectory,
         diagnostics: diagnosticsEnabled,
@@ -125,6 +117,7 @@ export async function startLocalHost({
  *   runDirectory: string,
  *   expectedRecordKey?: string | null,
  *   expectedIdentity?: { hostId: string, fingerprint: string, publicKey: string } | null,
+ *   managementOnly?: boolean,
  *   requireTerminalDiscovery?: boolean,
  *   unavailableMessage?: string,
  *   probe?: typeof probeDaemon,
@@ -135,6 +128,7 @@ export async function verifyPinnedLocalHost({
   runDirectory,
   expectedRecordKey = null,
   expectedIdentity = null,
+  managementOnly = false,
   requireTerminalDiscovery = false,
   unavailableMessage = "The local host is offline.",
   probe = probeDaemon,
@@ -170,7 +164,7 @@ export async function verifyPinnedLocalHost({
   if (!info) throw new Error("The host refused attachment.");
 
   const problem = hostProtocolProblem(info.hostProtocolVersion);
-  if (problem) throw new Error(problem);
+  if (problem && !managementOnly) throw new Error(problem);
   if (
     requireTerminalDiscovery &&
     !info.capabilities?.includes("terminal-discovery")
@@ -190,6 +184,9 @@ export async function verifyPinnedLocalHost({
       "The host is a different host. Restore the original host data and identity before attaching.",
     );
   }
+  // Management can inspect and stop a pinned older writer without ever
+  // giving the IDE an endpoint on an incompatible protocol.
+  if (managementOnly) return { identity, info, record: running, problem };
   return {
     endpoint: {
       baseUrl: `http://127.0.0.1:${running.port}`,

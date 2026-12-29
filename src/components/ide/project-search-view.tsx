@@ -47,8 +47,7 @@ export interface ProjectSearchViewProps {
     position: ProjectFilePosition,
     options: { pin: boolean },
   ) => void;
-  /** The project's Host (`getProjectHostId`). */
-  hostId: string;
+
   projectPath: string;
   /** Bumped when the project's files may have changed; searches again. */
   refreshVersion: number;
@@ -92,7 +91,7 @@ const countMatches = (file: ProjectSearchFile) =>
 export const ProjectSearchView = ({
   active = true,
   focusRequest,
-  hostId,
+
   onOpenResult,
   projectPath,
   refreshVersion,
@@ -152,7 +151,7 @@ export const ProjectSearchView = ({
             regexp,
             wholeWord,
           },
-          { hostId, signal: controller.signal },
+          { signal: controller.signal },
         )
         .then((response) => {
           setCollapsedPaths(new Set());
@@ -176,7 +175,6 @@ export const ProjectSearchView = ({
     active,
     caseSensitive,
     exclude,
-    hostId,
     include,
     projectPath,
     query,

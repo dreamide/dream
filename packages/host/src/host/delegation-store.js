@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { chatToRow } from "@dream/protocol/catalog-entries.js";
-
-const permissionRank = { ask: 0, "auto-accept-edits": 1, "full-access": 2 };
+import { normalizeChatPermissionMode } from "@dream/protocol/chat-permissions.js";
+import { capByCeiling } from "./auth/grants.js";
 
 export const readDelegatedTasks = (db, parentChatId) =>
   db
@@ -45,15 +45,11 @@ export function enqueueDelegatedTask(
     throw new Error("Parent turn is no longer active.");
   }
   const original = JSON.parse(parent.request);
-  const permissionMode =
-    input.permissionMode ?? original.permissionMode ?? "full-access";
-  if (
-    !(permissionMode in permissionRank) ||
-    permissionRank[permissionMode] >
-      permissionRank[original.permissionMode ?? "full-access"]
-  ) {
-    throw new Error("A delegated task cannot exceed its parent's permissions.");
-  }
+  // The user's choice for the parent run governs both the child chat and run.
+  const permissionMode = capByCeiling(
+    normalizeChatPermissionMode(original.permissionMode),
+    original.grantCeiling,
+  );
   const id = `task-${createHash("sha256").update(`${parentRunId}\0${input.key}`).digest("hex")}`;
   const parentChat = db.prepare("SELECT * FROM chats WHERE id = ?").get(chatId);
   const now = new Date().toISOString();

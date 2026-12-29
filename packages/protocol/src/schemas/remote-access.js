@@ -45,18 +45,3 @@ export const remotePairingCreateRequestSchema = z.object({
 export const remoteSessionRevokeRequestSchema = z.object({
   sessionId: z.string().min(1).max(100),
 });
-
-export const remoteAccessEnableSchema = z.object({
-  httpsPort: z.number().int().min(1).max(65_535).optional(),
-  mode: z.enum(["relay", "tailscale", "cloudflare"]).optional(),
-  // Ignored: legacy fields kept optional for wire compatibility.
-  cloudflareManaged: z.boolean().optional(),
-  origin: z.string().max(500).optional(),
-  port: z.number().int().min(1).max(65_535).nullable().optional(),
-  // Outbound E2EE relay configuration.
-  relayUrl: z.string().max(500).optional(),
-  machineToken: z.string().max(500).optional(),
-  machineName: z.string().max(80).optional(),
-  // Ignored: legacy field kept optional for protocol v2 wire compatibility.
-  userEmail: z.string().max(200).optional(),
-});

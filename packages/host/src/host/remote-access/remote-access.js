@@ -1,28 +1,10 @@
-// Unified Host remote-access controller: outbound E2EE Dream Relay by default
-// (relay-client.js), or a start-up reverse-proxy override (`--remote-port`,
-// `--remote-origin`, `--trust-forwarded-host`, host/options.js).
-//
-// Both modes expose one lifecycle contract (`status`, `start`, `refresh`,
-// `enable`, `disable`, `logout`, `close`) and report the same status shape
-// (`phase`, `address`, `lockedBy`, read by @dream/protocol/remote-access-view.js):
-//   phase     off       not serving remote clients
-//             checking  connecting or verifying reachability
-//             ready     connected to the relay or verified through `address`
-//             notReady  enabled, and not reachable (`problem` says why, or
-//                       there is no public address to check)
-//   address   the verified origin / relay web URL when ready, else requested
-//   lockedBy  the start-up options that set proxy override mode, or null
-
-import { rmSync } from "node:fs";
-import path from "node:path";
 import { describeFetchError } from "@dream/protocol/fetch-error.js";
 import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
-import { createRelayRemoteAccess } from "../relay-client.js";
 
 const VERIFY_TIMEOUT_MS = 8_000;
 
 /**
- * A problem the operator can act on: `{ code, message, url, params?, refused? }`.
+ * A problem the operator can act on: `{ code, message, url, params? }`.
  */
 const asProblem = (error) =>
   error?.problemCode
@@ -39,13 +21,7 @@ const asProblem = (error) =>
       };
 
 /**
- * Creates a proxy-override remote-access controller for hosts started with
- * `--remote-port`. Runtime `enable`, `disable`, and `logout` calls are refused
- * with `code: "overridden"` until the host restarts without those flags.
- *
  * @param {{
- *   dataDirectory?: string,
- *   settingsFile?: string,
  *   hostId: () => string,
  *   listen: (options: { port: number, publicOrigins: string[], trustForwardedHost: boolean }) => Promise<{ port: number, origins: string[] }>,
  *   close: () => Promise<void>,
@@ -60,10 +36,6 @@ const asProblem = (error) =>
  * }} options
  */
 export function createProxyRemoteAccess({
-  dataDirectory,
-  settingsFile = dataDirectory
-    ? path.join(dataDirectory, "remote-access.json")
-    : undefined,
   hostId,
   listen,
   close,
@@ -71,9 +43,6 @@ export function createProxyRemoteAccess({
   now = () => new Date().toISOString(),
   override,
 }) {
-  const retiredConnectorDirectory = settingsFile
-    ? `${settingsFile}.cloudflare`
-    : null;
   let listening = null; // { port, origin }
   let origin = null; // the verified public origin
   let tried = null; // the public origin the last apply checked
@@ -112,18 +81,6 @@ export function createProxyRemoteAccess({
       requestedOrigin,
       address: origin ?? tried ?? requestedOrigin,
     };
-  };
-
-  const refuseLocked = () => {
-    const sources = lockedBy();
-    problem = {
-      code: "overridden",
-      message: `Remote access is set by ${sources.join(", ")} when the host starts. Start the host without those options to change remote access here.`,
-      params: { sources: override.sources },
-      refused: true,
-      url: null,
-    };
-    return status();
   };
 
   const listenOn = async () => {
@@ -210,42 +167,24 @@ export function createProxyRemoteAccess({
   return {
     status,
 
-    start: () =>
-      serially(() => {
-        if (retiredConnectorDirectory) {
-          try {
-            rmSync(retiredConnectorDirectory, { force: true, recursive: true });
-          } catch {
-            // A file still held open goes on a later start.
-          }
-        }
-        return apply();
-      }),
+    start: () => serially(apply),
 
     refresh: () => serially(apply),
-
-    enable: () => serially(refuseLocked),
-
-    disable: () => serially(refuseLocked),
-
-    logout: () => serially(refuseLocked),
 
     close: () => serially(stopListening),
   };
 }
 
 /**
- * Unified Host remote-access factory: uses the proxy override when start-up
- * `--remote-port` options are present, otherwise outbound E2EE Dream Relay.
- *
  * @param {{
  *   override?: Parameters<typeof createProxyRemoteAccess>[0]["override"] | null,
  *   proxy?: Omit<Parameters<typeof createProxyRemoteAccess>[0], "override">,
- *   relay?: Parameters<typeof createRelayRemoteAccess>[0],
  * }} options
  */
-export function createRemoteAccess({ override = null, proxy, relay }) {
+export function createRemoteAccess({ override = null, proxy }) {
   if (override) {
+    if (!override.origins?.length || override.port == null)
+      throw new Error("Direct access needs --remote-port and --remote-origin.");
     if (!proxy) {
       throw new Error(
         "createRemoteAccess requires `proxy` options when `override` is set.",
@@ -253,10 +192,26 @@ export function createRemoteAccess({ override = null, proxy, relay }) {
     }
     return createProxyRemoteAccess({ ...proxy, override });
   }
-  if (!relay) {
-    throw new Error(
-      "createRemoteAccess requires `relay` options when no override is set.",
-    );
-  }
-  return createRelayRemoteAccess(relay);
+  const status = () => ({
+    enabled: false,
+    configured: false,
+    mode: "off",
+    phase: "off",
+    address: null,
+    origin: null,
+    requestedOrigin: null,
+    ready: false,
+    port: null,
+    httpsPort: 443,
+    listening: false,
+    checkedAt: null,
+    lockedBy: null,
+    problem: null,
+  });
+  return {
+    status,
+    start: async () => status(),
+    refresh: async () => status(),
+    close: async () => {},
+  };
 }

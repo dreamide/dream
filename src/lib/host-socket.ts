@@ -29,10 +29,8 @@ import type {
   HostSocketToHost,
 } from "@dream/protocol/types/host-socket.js";
 import { type ApiClient, apiClient } from "./api-client";
-import { getClientPlatform } from "./connections/platform";
 import type { ConnectionRecovery } from "./connections/recovery";
 import { connectionRecovery } from "./connections/runtime";
-import { LOCAL_HOST_ID } from "./host-routing";
 
 const OUTBOX_LIMIT = 10_000;
 const MIN_RETRY_MS = 250;
@@ -96,7 +94,7 @@ export interface HostSocketClient {
 
 export interface HostSocketClientOptions {
   /** The host this socket is to; the local host when absent. */
-  hostId?: string;
+
   /**
    * The Project kinds this client shows: the catalog channel carries only
    * those. The host's defaults (standalone chats and folders) when absent.
@@ -111,21 +109,17 @@ export interface HostSocketClientOptions {
   now?: () => number;
 }
 
-const openSocketTo =
-  (hostId: string) =>
-  (ticket: string): HostSocketTransport =>
-    getClientPlatform().transport.openSocket(
-      hostId,
-      HOST_ROUTES.hostSocket.path,
-      ticket,
-    );
-
+const openHostSocket = (ticket: string): HostSocketTransport => {
+  const url = new URL(HOST_ROUTES.hostSocket.path, window.location.href);
+  url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+  url.searchParams.set("ticket", ticket);
+  return new WebSocket(url) as unknown as HostSocketTransport;
+};
 export const createHostSocketClient = ({
-  hostId = LOCAL_HOST_ID,
   kinds,
   api = apiClient,
   recovery = connectionRecovery,
-  openSocket = openSocketTo(hostId),
+  openSocket = openHostSocket,
   setTimer = (callback, ms) => setTimeout(callback, ms),
   clearTimer = (timer) => clearTimeout(timer as ReturnType<typeof setTimeout>),
   now = () => Date.now(),
@@ -140,7 +134,7 @@ export const createHostSocketClient = ({
   let retryTimer: unknown = null;
   let disposed = false;
   let generation = 0;
-  const allowed = () => recovery.canConnect(hostId);
+  const allowed = () => recovery.canConnect();
 
   const scheduleReconnect = () => {
     if (disposed || retryTimer !== null || retained === 0 || !allowed()) return;
@@ -168,7 +162,7 @@ export const createHostSocketClient = ({
   const open = async (attempt: number) => {
     let next: HostSocketTransport;
     try {
-      const { ticket } = await api.hostSocketTicket({ kinds }, { hostId });
+      const { ticket } = await api.hostSocketTicket({ kinds }, {});
       if (attempt !== generation || disposed) return;
       if (!allowed()) {
         connecting = false;
@@ -252,7 +246,7 @@ export const createHostSocketClient = ({
     }
   };
 
-  const stopFollowing = recovery.registerSocket(hostId, {
+  const stopFollowing = recovery.registerSocket({
     connect: () => {
       if (retained > 0) connect();
     },
@@ -317,26 +311,7 @@ export const createHostSocketClient = ({
  */
 export const SHOWN_PROJECT_KINDS = [CHAT_KIND, FOLDER_KIND];
 
-const hostSocketClients = new Map<string, HostSocketClient>();
-
-/**
- * Closes and forgets the socket to `hostId` (its connection was removed);
- * a later use opens a new one.
- */
-export const forgetHostSocketClient = (hostId: string) => {
-  hostSocketClients.get(hostId)?.dispose();
-  hostSocketClients.delete(hostId);
-};
-
-/** The app's host socket to `hostId`, created on first use. */
-export const getHostSocketClient = (hostId: string = LOCAL_HOST_ID) => {
-  let client = hostSocketClients.get(hostId);
-  if (!client) {
-    client = createHostSocketClient({ hostId, kinds: SHOWN_PROJECT_KINDS });
-    hostSocketClients.set(hostId, client);
-  }
-  return client;
-};
-
-/** The app's host socket, to the local host. */
-export const hostSocketClient = getHostSocketClient(LOCAL_HOST_ID);
+export const hostSocketClient = createHostSocketClient({
+  kinds: SHOWN_PROJECT_KINDS,
+});
+export const getHostSocketClient = () => hostSocketClient;

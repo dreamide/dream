@@ -31,14 +31,12 @@ interface Listing {
  * be listed, `unavailable` stands in for the list.
  */
 export const FolderPathField = ({
-  hostId,
   id,
   onChange,
   trailing,
   unavailable,
   value,
 }: {
-  hostId: string;
   id: string;
   onChange: (value: string) => void;
   /** Beside the input, such as a native picker button. */
@@ -47,7 +45,7 @@ export const FolderPathField = ({
   unavailable?: ReactNode;
   value: string;
 }) => {
-  const t = useTranslations("sshHosts");
+  const t = useTranslations("hostConnection");
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const [listing, setListing] = useState<Listing | null>(null);
@@ -67,7 +65,7 @@ export const FolderPathField = ({
       apiClient
         .hostDirectories(
           { path: folderToList(parent) },
-          { hostId, signal: controller.signal },
+          { signal: controller.signal },
         )
         .then((result) => {
           if (request === requestRef.current)
@@ -87,7 +85,7 @@ export const FolderPathField = ({
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [hostId, listable, parent, t]);
+  }, [listable, parent, t]);
 
   const current = listing?.parent === parent ? listing : null;
   const loading = listable && !current;

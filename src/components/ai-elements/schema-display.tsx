@@ -247,21 +247,10 @@ export const SchemaDisplayParameters = ({
   );
 };
 
-export type SchemaDisplayParameterProps = HTMLAttributes<HTMLDivElement> &
-  SchemaParameter;
-
-export const SchemaDisplayParameter = ({
-  name,
-  type,
-  required,
-  description,
-  location,
-  className,
-  ...props
-}: SchemaDisplayParameterProps) => {
+const SchemaFieldLabel = ({ name, type, required, location }: SchemaParameter) => {
   const aiT = useTranslations("aiElements");
-  return <div className={cn("px-4 py-3 pl-10", className)} {...props}>
-    <div className="flex items-center gap-2">
+  return (
+    <>
       <span className="font-mono text-xs">{name}</span>
       <Badge className="text-xs" variant="outline">
         {type}
@@ -279,6 +268,30 @@ export const SchemaDisplayParameter = ({
           {aiT("required")}
         </Badge>
       )}
+    </>
+  );
+};
+
+export type SchemaDisplayParameterProps = HTMLAttributes<HTMLDivElement> &
+  SchemaParameter;
+
+export const SchemaDisplayParameter = ({
+  name,
+  type,
+  required,
+  description,
+  location,
+  className,
+  ...props
+}: SchemaDisplayParameterProps) => {
+  return <div className={cn("px-4 py-3 pl-10", className)} {...props}>
+    <div className="flex items-center gap-2">
+      <SchemaFieldLabel
+        location={location}
+        name={name}
+        required={required}
+        type={type}
+      />
     </div>
     {description && (
       <p className="mt-1 text-muted-foreground text-sm">{description}</p>
@@ -370,7 +383,6 @@ export const SchemaDisplayProperty = ({
   className,
   ...props
 }: SchemaDisplayPropertyProps) => {
-  const aiT = useTranslations("aiElements");
   const hasChildren = properties || items;
   const paddingLeft = 40 + depth * 16;
 
@@ -385,18 +397,7 @@ export const SchemaDisplayProperty = ({
           style={{ paddingLeft }}
         >
           <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground transition-transform group-data-[open]:rotate-90" />
-          <span className="font-mono text-xs">{name}</span>
-          <Badge className="text-xs" variant="outline">
-            {type}
-          </Badge>
-          {required && (
-            <Badge
-              className="bg-destructive-surface text-destructive text-xs dark:bg-destructive-surface dark:text-destructive-muted"
-              variant="secondary"
-            >
-              {aiT("required")}
-            </Badge>
-          )}
+          <SchemaFieldLabel name={name} type={type} required={required} />
         </CollapsibleTrigger>
         {description && (
           <p
@@ -437,18 +438,7 @@ export const SchemaDisplayProperty = ({
       <div className="flex items-center gap-2">
         {/* Spacer for alignment */}
         <span className="size-4" />
-        <span className="font-mono text-xs">{name}</span>
-        <Badge className="text-xs" variant="outline">
-          {type}
-        </Badge>
-        {required && (
-          <Badge
-            className="bg-destructive-surface text-destructive text-xs dark:bg-destructive-surface dark:text-destructive-muted"
-            variant="secondary"
-          >
-            {aiT("required")}
-          </Badge>
-        )}
+        <SchemaFieldLabel name={name} type={type} required={required} />
       </div>
       {description && (
         <p className="mt-1 pl-6 text-muted-foreground text-sm">{description}</p>

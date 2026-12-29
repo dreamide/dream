@@ -11,7 +11,6 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 import { create } from "zustand";
 import { createApiClient, createHttpTransport } from "@/lib/api-client";
 import type { CatalogEvent, CatalogEventsClient } from "@/lib/catalog-events";
-import { LOCAL_HOST_ID } from "@/lib/host-routing";
 import { DEFAULT_SETTINGS } from "@/lib/ide-defaults";
 import type { AppSettings, McpServerConfig } from "@/types/ide";
 import {
@@ -172,7 +171,7 @@ test("two editors of the same MCP list cannot overwrite each other's secrets", a
   const api = apiFor("first");
   const other = apiFor("second");
   await api.updateHostSettings({ mcpServers: [] });
-  const base = await loadHostMcpServers(LOCAL_HOST_ID, { api });
+  const base = await loadHostMcpServers({ api, hasCapability: () => true });
   expect(base.revision).toBeTruthy();
   await other.updateHostSettings({
     settings: { defaultPermissionMode: "ask" },
@@ -184,14 +183,15 @@ test("two editors of the same MCP list cannot overwrite each other's secrets", a
   }));
   const results = await Promise.all(
     edits.map((edit, i) =>
-      mutateHostMcpServers(LOCAL_HOST_ID, base, () => [edit], {
+      mutateHostMcpServers(base, () => [edit], {
         api: i ? other : api,
+        hasCapability: () => true,
       }),
     ),
   );
   expect(results.map((r) => r.status).sort()).toEqual(["conflict", "updated"]);
   const winner = edits[results.findIndex((r) => r.status === "updated")];
-  const current = await loadHostMcpServers(LOCAL_HOST_ID, { api });
+  const current = await loadHostMcpServers({ api, hasCapability: () => true });
   expect(current.servers).toEqual([winner]);
   expect(current.revision).not.toBe(base.revision);
   for (const result of results) expect(result).toMatchObject(current);
@@ -234,7 +234,7 @@ test("a host that has no settings yet is not followed", async () => {
   );
   await until(() => reads === 1);
   expect(desktop.store.getState().settings.defaultModel).toBe("gpt-5.5");
-  expect(hostKeepsSettings(LOCAL_HOST_ID)).toBe(false);
+  expect(hostKeepsSettings()).toBe(false);
   stop();
 });
 
@@ -295,6 +295,49 @@ const memoryHost = (initialized: boolean) => {
   };
 };
 
+test("a late home refresh reconciles other edits without undoing a completed save", async () => {
+  const host = memoryHost(true);
+  const desktop = client({ defaultModel: "old" });
+  await host.api.updateHostSettings({ settings: { defaultModel: "old" } });
+  const stale = await host.api.hostSettings();
+  const late = Promise.withResolvers<typeof stale>();
+  let reads = 0;
+  const stop = startHostSettingsSync(
+    desktop.store,
+    { capabilities: HOST_CAPABILITIES },
+    {
+      api: {
+        ...host.api,
+        hostSettings: () =>
+          ++reads === 2 ? late.promise : host.api.hostSettings(),
+      } as never,
+      delayMs: 0,
+      events: desktop.events,
+      offerOwn: false,
+    },
+  );
+  try {
+    await until(() => hostKeepsSettings());
+    desktop.deliver({ kind: "hostSettings", origin: "other" });
+    desktop.store
+      .getState()
+      .setSettings((prev) => ({ ...prev, defaultModel: "new" }));
+    await until(() => host.writes.length === 2);
+    await host.api.updateHostSettings({
+      settings: { changeCheckpoints: false },
+    });
+    late.resolve(stale);
+    await until(() => reads === 3);
+    expect(desktop.store.getState().settings).toMatchObject({
+      defaultModel: "new",
+      changeCheckpoints: false,
+    });
+    expect(host.writes).toHaveLength(3);
+  } finally {
+    stop();
+  }
+});
+
 test("a change to settings alone does not send the MCP servers", async () => {
   const host = memoryHost(true);
   const desktop = client({ defaultModel: "gpt-5.5", mcpServers: [docs] });
@@ -310,7 +353,7 @@ test("a change to settings alone does not send the MCP servers", async () => {
       offerOwn: false,
     },
   );
-  await until(() => hostKeepsSettings(LOCAL_HOST_ID));
+  await until(() => hostKeepsSettings());
   desktop.store.getState().setSettings((settings) => ({
     ...settings,
     defaultModel: "gpt-5.4",
@@ -338,12 +381,12 @@ test("a host with no settings takes this client's first change, then is followed
   );
   await new Promise((resolve) => setTimeout(resolve, 20));
   expect(host.writes).toEqual([]);
-  expect(hostKeepsSettings(LOCAL_HOST_ID)).toBe(false);
+  expect(hostKeepsSettings()).toBe(false);
   browser.store.getState().setSettings((settings) => ({
     ...settings,
     defaultPermissionMode: "ask",
   }));
-  await until(() => hostKeepsSettings(LOCAL_HOST_ID));
+  await until(() => hostKeepsSettings());
   expect(host.writes[0]?.settings).toMatchObject({
     defaultModel: "gpt-5.5",
     defaultPermissionMode: "ask",

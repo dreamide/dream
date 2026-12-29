@@ -6,21 +6,48 @@ excluded or left pending in its task and was still open when this list was
 written. The originals are in git history:
 `git log --diff-filter=D -- docs/architecture/tasks/`.
 
+## Single-Host release checks
+
+- Before release, run the [two-computer rehearsal](../desktop-connections.md)
+  on a Mac Studio and MacBook with two installed desktops. Search old
+  history, watch a live turn, sleep and reconnect, reply once, and check
+  the same checkout and chat with independent layouts. Verify a single
+  execution per prompt and no fallback when External is offline. Exercise
+  cancellation with unsaved files, OS credential storage, changed identity,
+  revoked credentials and Local → External A → External B → Local. (SH-01–07)
+- Repeat the upgrade and rollback with installed desktops. Check the
+  mixed-layout backup, older desktop daemon, manual service, clean profile,
+  identity and secrets backup, and operator retirement of an old relay.
+  The standalone rehearsal used the v0.44.0 source Host, the installed
+  0.45.0 archive and a stopped backup restored under v0.44.0. The Project,
+  Host ID and fingerprint survived both transitions. (SH-02–07)
+- Run the installer workflow on Linux x64 and arm64, Windows x64 and macOS
+  arm64 before publishing. Check PowerShell, systemd, signatures, checksums,
+  published downloads, terminal recovery and the installed Host Manager.
+  Keep the Host and desktop release versions aligned. Version 0.44.0
+  identifies the old protocol and must not be reused. (SH-05–07)
+
+  On macOS arm64, `pnpm check`, `pnpm check:renderer` in both themes,
+  `pnpm vite:build` and `pnpm package:dir` passed. The 0.45.0 desktop
+  includes the manager and a protocol 5 Host. The separate Host archive
+  passed SHA-256 verification, shell installation from local release files,
+  the linked launcher, migration and PTY checks, and the HTTPS integration
+  suite with `DREAM_TEST_HOST_RUNTIME`. The installed Host also reported
+  an occupied port, skipped pairing and shut down cleanly. Active turns
+  use a fake provider in the source suite. The full run with the installed
+  runtime passed 2,152 tests in 277 files. The directory build skipped notarization.
+- Future clients and domain-specific views belong to HUB-09 through HUB-12.
+  The SDK should use one endpoint per client. History transfer between
+  independent Hosts, mobile UI and T3 integration are outside this change.
+  Mixed workspaces, provisioning, discovery and relay routing are retired.
+
 ## Workspace and host reliability
 
-- Verify switching between two live relay machines and copying an MCP
-  definition between hosts with independent credentials. Older clients that
-  submit inline server definitions must upgrade. Recovered requests with
-  embedded server lists have MCP disabled. (was REL-01, reliability.md)
-- Exercise unsaved drafts through desktop quit, tray, reload, browser exit
+- Exercise unsaved drafts through desktop quit, tray, reload, window close
   and a concurrent external file change. Drafts live in memory. A download
   preserves a copy locally. Native destination selection, three-way merge
   and file watching remain follow-ups. Check recovery of a failed branch
   save before sending the first follow-up turn. (was REL-01, reliability.md)
-- Verify concurrent edits, sleep and reconnect in two real browser tabs.
-  Project closure is skipped in a tab with unsaved files or open terminals.
-  Changes to the same shared field follow commit order. (was REL-02,
-  reliability.md)
 - The turn registry retains all replay bytes until each turn ends. Measure
   longer turns before choosing a spill policy that preserves byte offsets
   and full reattachment. The browser panel mounts only the visible tab and
@@ -30,20 +57,10 @@ written. The originals are in git history:
 
 ## Connections & remote hosts
 
-- Personal relay follow-ups: a local CLI bridge (`dream-host proxy`) so non-JS
-  bespoke clients (such as `curl` or Python) can call a host's Hub API/MCP over
-  plain local HTTP through an E2EE relay tunnel without implementing
-  `relay-mux.js`; optional per-client/read-only relay API keys; supporting
-  multiple simultaneous relay servers from one desktop; and live manual
-  verification across two physical machines, a browser tab, and sleep/wake
-  reconnect. (was PRLY-01..PRLY-06, personal-relay.md)
 - Paired devices act as the host's OS user with no project isolation: a view
   session can read any file by path, including a daemon's `host.json`. Team
   tenancy and per-project grants were never built. (was CONN-02,
   remote-connections.md)
-- The optional LAN listener and automatic LAN discovery were deferred. Without
-  HTTPS a browser cannot keep the `__Host-` session cookie, so a plain LAN route
-  needs one of those first. (was CONN-05, remote-connections.md)
 - A native mobile client and its push notifications are a separate, unscheduled
   project. It would reuse the host API, identity, device sessions and HTTPS
   routes, and needs its own specification before work starts. (was CONN-09 and
@@ -51,18 +68,8 @@ written. The originals are in git history:
 - A host-owned browser: a Chromium service on the execution host with
   persistent tabs, per-project storage, agent automation and streamed viewing
   and control, so an agent can browse with no desktop attached. Today the
-  desktop window's browser is lent to the host. Audio and picture-in-picture
+  desktop window lends its browser to the Local Host. Audio and picture-in-picture
   would follow. (was CONN-11, remote-connections.md)
-- A second tab of the same browser stays on the pairing screen after another
-  tab re-pairs, until it is reloaded. (was CONN-04, remote-connections.md)
-- SSH failures that `ssh` treats as fatal (a refused key, a changed host key)
-  carry no refusal reason, so the connection reads as `offline` rather than
-  `unauthorized`. (was ARC17-05, review-20261117.md)
-- When removing a Tailscale Serve entry that Dream made for another port fails,
-  Dream still forgets the entry. (was ARC17-08, review-20261117.md)
-- Forgetting a host takes three separate calls in `host-actions.ts` (catalog
-  baselines, host socket client, connection supervisor). (was CBL-01,
-  catalog-baselines.md)
 - Chats waiting on an approval are not dropped from
   `hostAwaitingApprovalChatIds` when their project closes. (was DH-06,
   detached-host.md)
@@ -91,8 +98,6 @@ written. The originals are in git history:
 - Renderer finish saves of a transcript remain beside the host's turn saves.
   Removing them needs host-owned chat metadata and durable user answers.
   (was PERF-01, v0.26.0-performance.md; PDRY-01, transcript-cache-ownership.md)
-- Commit-message warming after a turn still lives in `chat-runtime.ts`.
-  (was FOL-01, turn-following.md)
 - Codex subagent threads are not reported as sessions, so their browser tool
   calls fall back to the newest-turn guess instead of their own project.
   (was ARC17-06, review-20261117.md)
@@ -106,12 +111,6 @@ written. The originals are in git history:
   keeps it because it is not empty, and nothing lists it. The renderer stops a
   purged Project's terminals without waiting before the host removes the
   folder. (was SC-05, standalone-chats.md; CV-02, chats-view.md)
-- Selecting a chat on another Host in the Chats sidebar waits for that Host;
-  archiving the chat or selecting another meanwhile does not cancel the
-  selection (`revealChat`). (was CV-04, chats-view.md)
-- A browser client window narrower than about 1,100 px clips the chat in the
-  Chats view when the right panel is open; the desktop window's minimum width
-  is 1,180 px. (was CV-04, chats-view.md)
 - Converting a chat into a Project: a host crash between moving the folder and
   writing the catalog leaves the folder at the destination and the Project at
   the old path (no journal); a turn or shell started on the Host during the
@@ -168,9 +167,6 @@ written. The originals are in git history:
 - The pull request description sanitizer strips only a lone opening fence, so a
   description the model wraps in a ```` ```markdown ```` fence keeps it.
   (was ARC17-10, review-20261117.md)
-- Generated git text is cached by each change's path, status and line counts,
-  not its content, so an edit that keeps the counts reuses the earlier message
-  on both host and renderer. (was ARC17-10, review-20261117.md)
 - Committing with no message from the host ("commit, push and create" with
   generation off) generates on `openai` with no model. (was ARC17-10,
   review-20261117.md)
@@ -178,9 +174,6 @@ written. The originals are in git history:
   (`html_url`, `user.login`), and `createProjectPullRequest` runs `gh pr create`
   from `actions.js` rather than through the pull requests module.
   (was GHPR-01, github-pull-requests.md)
-- The write-file chip in chat transcripts reads git status and diffs by path
-  alone, without the Project's host; `projectResourceKey` and the raw file URLs
-  accept no host for it. (was ARC14-02, review-20261114.md)
 - The worktree dialog's per-file compare diffs (`CompareFileRow`) load inside
   the dialog rather than as Project resources. (was FWT-01, worktree-finish.md)
 
@@ -190,7 +183,7 @@ written. The originals are in git history:
   (was FES-01, file-editor-session.md)
 - The file tree takes the files refresh key as `refreshVersion` instead of
   reading through Project resources. (was PFT-01, project-file-tree.md)
-- Saved-prompt row mapping is still in `persisted-state.js` rather than the
+- Saved-prompt row mapping is still in `electron/workspace-state.js` rather than the
   codec, and `loadPersistedCatalog`, `loadPersistedChatMessages` and
   `searchPersistedChatMessages` are exported only for tests. (was WSP-01,
   one-workspace-save-path.md)
@@ -234,7 +227,7 @@ written. The originals are in git history:
   `getChatsForProject`, `setChatSort`, `setPanelSizes`, `setOutputPanelOpen`,
   `setModelSearchQuery`, `setProviderModels`, `startRunner` and `stopRunner`.
   (was ARC17-11, review-20261117.md)
-- The `alreadyStreaming` message is unused in `chat-runtime.ts` and the
+- The `alreadyStreaming` message is unused in the
   locales. (was ARC17-02, review-20261117.md)
 - The temporary attachment list in `packages/host/src/host/chat-attachments.js` says
   "[also passed via --image]" for images, which no adapter does.
@@ -245,10 +238,8 @@ written. The originals are in git history:
 
 ## Missing automated tests
 
-- The HTTPS route adapter, including its TLS host-key proof. (was ARC17-04,
-  review-20261117.md)
-- `remote-cli.js` and the daemon's remote access start-up line. (was ARC17-08,
-  review-20261117.md)
+- Cover the daemon startup message when a direct listener cannot bind.
+  (was ARC17-08, review-20261117.md)
 - Codex's 10-second interrupt confirmation timeout through the adapter.
   (was ARC17-09, review-20261117.md)
 - OpenCode one-shot text and usage stats, beyond the server module's tests.
@@ -262,11 +253,8 @@ written. The originals are in git history:
   project-search-budget.md)
 - Chat transcript cache refresh races and eviction. (was PDRY-01,
   transcript-cache-ownership.md)
-- Overlapping saved-route edits (`saved-host-connection-edits.ts` has no test
-  file). (was SAVED-ROUTES, review-20261109.md)
 - Flaky tests recorded and not investigated: the `run-scheduler.test.js`
-  timing test, "bad port" in `host-proxy-routes.test.js` and
-  `catalog-two-clients.host.test.ts`, `desktop-host.test.js` under load, and
+  timing test, `catalog-two-clients.host.test.ts`, `desktop-host.test.js` under load, and
   git timeouts in `packages/host/src/api/checkpoints/service.test.js`. (was PGW-01,
   project-git-writes.md; CONN-01 and CONN-06, remote-connections.md; ARC14-01
   and ARC14-04, review-20261114.md; ARC17-05, review-20261117.md; PERF11-06,
@@ -280,41 +268,22 @@ network, platform, provider or a person looking at the running app.
 ### Real networks and hosts
 
 - A real Cloudflare tunnel with a user-run `cloudflared`: turning access on,
-  edge Host/Origin/cache behaviour, browser and desktop pairing,
+  edge Host/Origin/cache behaviour, native pairing,
   streaming/socket continuity, approvals, sleep and network recovery, and a
   stopped connector turning the route not ready and back. Also an older desktop
   against this host and this desktop against an older host. (was CONN-08,
   remote-connections.md; ARC17-08, review-20261117.md)
-- Real Tailscale Serve with HTTPS certificates on: a pairing walkthrough,
-  streaming and WebSockets through Serve, live reconfiguration, the checking,
-  ready and off states, and Linux operator permissions. (was CONN-05 and
-  CONN-07, remote-connections.md; ARC17-08, review-20261117.md)
-- A real SSH host: the managed runtime install, a first connect that prompts
-  and a background probe that does not, concurrent prompts from two hosts,
-  killing the session or network (reconnect, forwarded port back at the same
-  local address), a host replaced behind the same target (shown incompatible at
-  once), delayed catalog reads, and Wi-Fi/VPN/cellular changes.
-  (was CONN-01 and CONN-07, remote-connections.md; DH-19, detached-host.md;
-  SSH-PROMPT and SAVED-ROUTES, review-20261109.md; HCL-01, review-20261018.md;
-  ARC-02, review-20261025.md; FOL-01, turn-following.md; ARC17-04 and ARC17-05,
-  review-20261117.md)
-- A paired HTTPS route: pairing a second desktop and a browser by code,
+- A paired HTTPS route: pairing a second desktop by code,
   revoking the device (route blocked, shown unauthorized, including when the
   catalog request is the one refused) while a host restart only cools it down.
   (was DH-18, detached-host.md; ARC17-04 and ARC17-05, review-20261117.md)
-- A browser client: its home host going offline (notice, refused send, file
-  tree coming back), the visibility resume path, a dropped chat stream during
-  socket replacement, the 5-second terminal-input window, signing out, two
-  browser clients editing one catalog, and an SSH host's browser lending after a
-  route change. (was CONN-03, remote-connections.md; ARC17-07,
-  review-20261117.md)
 - A live reconnect over a slow or dropped link, downloading only the turn's
   tail. (was DH-05, detached-host.md)
 
 ### Platforms and packaging
 
 - macOS and Linux packaged runs of the desktop's own host (start, reuse,
-  replace, stop at quit, attach to a user-started `dream-host`).
+  restart, survive quit, attach to a user-started `dream-host`).
   (was DH-02 and DH-09, detached-host.md)
 - `install-host.sh` on Linux and macOS, and the PowerShell installer's user
   PATH change. (was DH-04, detached-host.md)
@@ -328,13 +297,17 @@ network, platform, provider or a person looking at the running app.
 
 ### Desktop launch
 
+- Verify detached DevTools shortcuts, screenshot dispatch from webviews and
+  hello view disposal on early close in Electron. Automated lifecycle tests
+  cover quit cancellation, save completion and tray close. (was RP-08, refactoring-patterns.md)
+
 - First start, a second desktop on the same workspace (the refusal dialog),
   `DREAM_HOST_MODE=in-process`, a detached host falling back, quitting with
   unsaved workspace changes, and a reload with live terminals.
   (was ARC14-06, review-20261114.md; DH-02, detached-host.md)
 - The desktop bridge: the saved theme with no flash, theme and colour changes
   across a reload, Ctrl+R with a terminal running, screenshot copy/save/show in
-  folder, a notification click, an SSH password prompt, and window controls on
+  folder, a notification click, and window controls on
   Windows. (was DSK-01, desktop-bridge.md)
 
 ### Live providers
@@ -354,6 +327,11 @@ network, platform, provider or a person looking at the running app.
 
 ### In-app UI checks
 
+- Check file tree selection, image switching, unsaved tab closure and PR
+  drafts in light and dark themes after the panel split. `pnpm check:renderer`
+  covers clipboard payloads for all four write previews in both themes.
+  (was RP-02 and RP-08, refactoring-patterns.md)
+
 - Check sending browser and diff feedback through a live provider during a
   disconnect, including draft recovery in the newly created chat. The renderer
   fixture verified busy state, keyboard handling and reuse of the chat ID.
@@ -361,24 +339,21 @@ network, platform, provider or a person looking at the running app.
 - Exercise the branch deletion failure after a real worktree removal in a
   disposable checkout. The shared dialog displayed only Close in the fixture
   for that state. (was UI-09, shared-ui.md)
-- Settings > Connections in a desktop window, both themes: the SSH host form,
-  Pair a computer's code view, Revoke all with several clients, and the
-  version notice. (was DH-11, DH-12, DH-18, DH-19 and DH-21,
-  detached-host.md)
+- Check Settings → Advanced → Host, restart confirmation, code entry and
+  recovery on all platforms and in both themes. (SH-03, SH-05)
 - The "Waiting for you" approval indicator. (was DH-06, detached-host.md)
 - Settings > Providers in light and dark: logos and marks, OpenCode tabs after
   leaving the section, refresh, enable and upgrade on one card.
   (was ARC14-08, review-20261114.md)
-- The open-project dialog on desktop and in a browser client: keyboard
-  completion, SSH connect states, Add SSH host, Browse…, the native picker, both
-  themes. (was OPEN-01, open-project-flow.md; D26-03, review-20261026.md)
+- Check keyboard completion, External folder browsing and the Local native
+  picker in both themes. (was OPEN-01, open-project-flow.md)
 - The Chats view end to end: creating, listing, swapping and deleting standalone
-  chats, composer focus after each entry point, the refusal toast, two hosts in
-  one list, and git features after `git init` in a converted chat. With two
+  chats, composer focus after each entry point, the refusal toast and Git
+  features after `git init` in a converted chat. With two
   desktop windows, soft-delete the last Chat in one and check the other's terminal exits.
   (was SC-03 and SC-04, standalone-chats.md)
 - The Chats view in light and dark: the sidebar (date headings, search, New
-  chat and its Host menu, a row's menu: rename, pin, turn into project,
+  chat, a row's menu: rename, pin, turn into project,
   archive; running, waiting and finished states), the right rail appearing
   once the chat folder has a file or a terminal or browser tab opens, a busy
   chat kept open in the background while switching, and Turn into project
@@ -399,6 +374,11 @@ network, platform, provider or a person looking at the running app.
   closing a dirty tab, reopening a file changed on disk, expanding and
   filtering the tree, and a chat open revealing the file. (was FES-01,
   file-editor-session.md; PFT-01, project-file-tree.md)
+- Verify the four December review changes against live Hosts and provider
+  CLIs. Exercise settings during reconnect, opening files after a Project
+  switch, archiving a Chat while connecting and sending a picked skill during
+  discovery. Automated checks use isolated fixtures. (was AR26-01..04,
+  review-20261226.md)
 - Chat: composer drafts (typing, picking a file, history Up/Down, sending, the +
   menu, surviving a panel unmount, both stash composers), the spinner and commit
   box for another client's turn, a streaming turn with a hidden column and a
@@ -409,8 +389,7 @@ network, platform, provider or a person looking at the running app.
   including an agent working in a background tab (panel closed, another view,
   another project) without changing the view or clearing a visible tab's
   error, screenshots of a hidden tab,
-  and "Follow agent in browser"; and multi-host UI where two hosts share a
-  project path. (was BTN-01 and
+  and "Follow agent in browser". (was BTN-01 and
   PRR-01, review-20261018.md; ARC14-02, review-20261114.md)
 - Settings changes that settle models (unpicking a chat's model, disabling a
   provider) and the chat sort surviving a restart. (was MSS-01,

@@ -12,7 +12,6 @@ export interface WorkspaceRightRailProps {
   browserHiddenWithActiveTab: boolean;
   onOpenTerminal: () => void;
   onSelectRightPanelView: (view: RightPanelView) => void;
-  projectId: string;
   projectPath: string;
   rightPanelView: RightPanelView;
   rightVisible: boolean;
@@ -27,7 +26,6 @@ const WorkspaceRightRailImpl = ({
   browserHiddenWithActiveTab,
   onOpenTerminal,
   onSelectRightPanelView,
-  projectId,
   projectPath,
   rightPanelView,
   rightVisible,
@@ -74,7 +72,6 @@ const WorkspaceRightRailImpl = ({
         <GitNavButton
           active={rightVisible && rightPanelView === "git"}
           onClick={() => onSelectRightPanelView("git")}
-          projectId={projectId}
           projectPath={projectPath}
           visible={active}
         />

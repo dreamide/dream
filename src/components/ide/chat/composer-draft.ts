@@ -64,8 +64,7 @@ const isMentionAt = (text: string, start: number, length: number) =>
 const getReferenceMentionText = (reference: ProjectReference) =>
   `${MENTION_ICON_SLOT}${reference.name}`;
 
-const hasReferenceMention = (text: string, reference: ProjectReference) => {
-  const mention = getReferenceMentionText(reference);
+const hasMention = (text: string, mention: string) => {
   let index = text.indexOf(mention);
   while (index !== -1) {
     if (isMentionAt(text, index, mention.length)) {
@@ -790,19 +789,31 @@ export const composerNeedsSkillCatalog = (
   if (state.token?.kind === "skill" || hasPossibleSkillMention(state.text)) {
     return true;
   }
-  if (!state.text.includes(MENTION_ICON_SLOT)) {
-    return false;
-  }
+  return possibleSkillPick(state) !== null;
+};
+
+/** An icon slot no file claims can be a picked skill. Longer runs at
+ * the start of a line can also be pasted code. Try to resolve these but
+ * don't prevent sending indented text if discovery fails. */
+export const possibleSkillPick = (state: ComposerDraft) => {
+  if (!state.text.includes(MENTION_ICON_SLOT)) return null;
+  let indented = false;
   const taken = findReferenceRanges(state.text, state.references);
   let index = state.text.indexOf(MENTION_ICON_SLOT);
   while (index !== -1) {
-    const at = index;
-    if (!taken.some((range) => at >= range.start && at < range.end)) {
-      return true;
+    const slot = { start: index, end: index + MENTION_ICON_SLOT.length };
+    if (
+      /\S/.test(state.text.charAt(slot.end)) &&
+      !taken.some((range) => overlaps(slot, range))
+    ) {
+      const lineStart = state.text.lastIndexOf("\n", index - 1) + 1;
+      if (index === lineStart || state.text.slice(lineStart, index).trim())
+        return "pick";
+      indented = true;
     }
     index = state.text.indexOf(MENTION_ICON_SLOT, index + 1);
   }
-  return false;
+  return indented ? "indent" : null;
 };
 
 /**
@@ -875,7 +886,13 @@ const insertMention = (
 const keepMentionedReferences = (
   text: string,
   references: ProjectReference[],
-) => references.filter((reference) => hasReferenceMention(text, reference));
+) =>
+  references.filter(
+    (reference) =>
+      hasMention(text, getReferenceMentionText(reference)) ||
+      // A saved stash item already spells its references as @path.
+      hasMention(text, `@${reference.path}`),
+  );
 
 export const applyComposerEdit = (
   state: ComposerState,

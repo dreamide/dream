@@ -25,11 +25,21 @@ test("several leading mentions all become badges", () => {
   );
 });
 
-test("a mid-sentence mention stays in the text without a badge", () => {
+test("a mid-sentence mention stays in place for inline rendering", () => {
   assert.deepEqual(splitSkillMentions("please use $tdd here", ["tdd"]), {
     badges: [],
     text: "please use $tdd here",
   });
+});
+
+test("only leading skills move above the sentence, including with mixed case", () => {
+  assert.deepEqual(
+    splitSkillMentions("$TDD review with [$design:Review] and $tdd.", [
+      "tdd",
+      "design:review",
+    ]),
+    { badges: ["tdd"], text: "review with [$design:Review] and $tdd." },
+  );
 });
 
 test("a mention missing from the text still gets a badge", () => {

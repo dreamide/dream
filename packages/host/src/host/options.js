@@ -8,23 +8,15 @@
 //
 //   flag       --idle-timeout 0
 //   env        DREAM_HOST_IDLE_TIMEOUT=0
-//   saved      a setting the host keeps in its data (remote access), applied
-//              by the host itself (host/remote-access/)
 //   default    the table's
 //
 // The source of each value is kept: remote access set by a flag or an
-// environment variable reports where it came from, and Settings shows it
-// read-only.
+// environment variable reports where it came from in remote status.
 import os from "node:os";
 import path from "node:path";
 
 /** Where a value came from, strongest first. */
-export const OPTION_SOURCES = Object.freeze([
-  "flag",
-  "env",
-  "saved",
-  "default",
-]);
+export const OPTION_SOURCES = Object.freeze(["flag", "env", "default"]);
 
 const TRUE_WORDS = new Set(["1", "true", "yes", "on"]);
 const FALSE_WORDS = new Set(["0", "false", "no", "off", ""]);
@@ -99,7 +91,6 @@ const parsers = {
  *   type: keyof typeof parsers,
  *   default: unknown,
  *   defaultText: string,
- *   saved?: string,
  *   description: string,
  * }[]}
  */
@@ -161,10 +152,9 @@ export const HOST_OPTIONS = Object.freeze([
     env: "DREAM_HOST_REMOTE_PORT",
     type: "port",
     default: null,
-    defaultText: "remote access as saved",
-    saved: "remoteAccess",
+    defaultText: "off",
     description:
-      "Serve paired devices on this loopback port, for a reverse proxy you run. Overrides the saved remote access setting.",
+      "Serve devices and apps on this loopback port behind your reverse proxy. Requires --remote-origin.",
   },
   {
     name: "remoteOrigins",
@@ -173,7 +163,6 @@ export const HOST_OPTIONS = Object.freeze([
     type: "origins",
     default: () => [],
     defaultText: "none",
-    saved: "remoteAccess",
     description:
       "The public origin(s) the reverse proxy serves the remote port at. Repeat the flag, or separate them with commas.",
   },
@@ -184,17 +173,7 @@ export const HOST_OPTIONS = Object.freeze([
     type: "boolean",
     default: false,
     defaultText: "false",
-    saved: "remoteAccess",
     description: "Let the reverse proxy name the host in X-Forwarded-Host.",
-  },
-  {
-    name: "clientDir",
-    flag: "client-dir",
-    env: "DREAM_HOST_CLIENT_DIR",
-    type: "path",
-    default: (_options, context) => context.clientDirectory,
-    defaultText: "the runtime's browser client",
-    description: "The browser client the host serves to paired devices.",
   },
   {
     name: "owner",
@@ -241,9 +220,9 @@ const present = (value) =>
  * Resolves every option from parsed flags (`values`, as parseArgs gives
  * them), the environment and the defaults.
  * @param {{
+ *   starting?: boolean,
  *   values?: Record<string, unknown>,
  *   env?: NodeJS.ProcessEnv,
- *   context?: { clientDirectory?: string | null },
  * }} [input]
  * @returns {{
  *   options: Record<string, any>,
@@ -256,7 +235,7 @@ const present = (value) =>
 export function resolveHostOptions({
   values = {},
   env = process.env,
-  context = {},
+  starting = true,
 } = {}) {
   const options = {};
   const sources = {};
@@ -291,12 +270,21 @@ export function resolveHostOptions({
       source = "default";
       options[option.name] =
         typeof option.default === "function"
-          ? option.default(options, context)
+          ? option.default(options)
           : option.default;
     }
     sources[option.name] = source;
     from[option.name] = origin ?? null;
   }
+  const hasOrigins = options.remoteOrigins.length > 0;
+  if (
+    starting &&
+    ((options.remotePort !== null) !== hasOrigins ||
+      (options.trustForwardedHost && options.remotePort === null))
+  )
+    throw new HostOptionError(
+      "Direct access requires both --remote-port and --remote-origin (or DREAM_HOST_REMOTE_PORT and DREAM_HOST_REMOTE_ORIGINS).",
+    );
   return { from, options, sources };
 }
 

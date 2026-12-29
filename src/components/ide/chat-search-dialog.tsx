@@ -11,7 +11,6 @@ import {
 } from "@/components/ui/command";
 import { Spinner } from "@/components/ui/spinner";
 import { apiClient, isAbortError } from "@/lib/api-client";
-import { LOCAL_HOST_ID } from "@/lib/host-routing";
 import { formatLastActiveTime } from "./activity-time";
 import {
   buildChatSearchRows,
@@ -20,7 +19,7 @@ import {
   type ChatSearchRow,
   useChatSearchStore,
 } from "./chat-search";
-import { hostReach, useIdeStore } from "./ide-store";
+import { useIdeStore } from "./ide-store";
 import { isStandaloneChatProject } from "./project-kind";
 
 const SEARCH_DEBOUNCE_MS = 200;
@@ -41,7 +40,7 @@ const NO_SEARCH: TranscriptSearch = {
   truncated: false,
 };
 
-/** Searches the transcripts on the local host and every loaded SSH host. */
+/** Searches transcripts on the selected Host. */
 const useTranscriptSearch = (query: string, enabled: boolean) => {
   const [search, setSearch] = useState(NO_SEARCH);
   const [searching, setSearching] = useState(false);
@@ -57,37 +56,24 @@ const useTranscriptSearch = (query: string, enabled: boolean) => {
     const controller = new AbortController();
     setSearching(true);
     const timer = window.setTimeout(async () => {
-      // The home host is always asked, so a failure there shows.
-      const state = useIdeStore.getState();
-      const hostIds = [
-        LOCAL_HOST_ID,
-        ...Object.keys(state.hosts).filter(
-          (hostId) =>
-            hostId !== LOCAL_HOST_ID && hostReach.isReady(state, hostId),
-        ),
-      ];
-      const answers = await Promise.allSettled(
-        hostIds.map((hostId) =>
-          apiClient.catalogSearch(
-            { limit: CHAT_SEARCH_MAX_ROWS, query: trimmed },
-            { hostId, signal: controller.signal },
-          ),
-        ),
-      );
-      if (controller.signal.aborted) return;
-
-      const next: TranscriptSearch = { ...NO_SEARCH, query: trimmed };
-      const results: CatalogSearchResult[] = [];
-      for (const answer of answers) {
-        if (answer.status === "fulfilled") {
-          results.push(...answer.value.results);
-          next.truncated ||= answer.value.truncated;
-        } else if (!isAbortError(answer.reason)) {
-          next.failed = true;
-        }
+      try {
+        const answer = await apiClient.catalogSearch(
+          { limit: CHAT_SEARCH_MAX_ROWS, query: trimmed },
+          { signal: controller.signal },
+        );
+        if (!controller.signal.aborted)
+          setSearch({
+            ...NO_SEARCH,
+            query: trimmed,
+            results: answer.results,
+            truncated: answer.truncated,
+          });
+      } catch (error) {
+        if (!controller.signal.aborted && !isAbortError(error))
+          setSearch({ ...NO_SEARCH, query: trimmed, failed: true });
+      } finally {
+        if (!controller.signal.aborted) setSearching(false);
       }
-      setSearch({ ...next, results });
-      setSearching(false);
     }, SEARCH_DEBOUNCE_MS);
 
     return () => {

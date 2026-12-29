@@ -47,6 +47,23 @@ test("a turn runs to its end even when its first client goes away", async () => 
   ]);
 });
 
+test("a stale run lookup cannot attach to the next turn in the chat", async () => {
+  const turns = createTurnRegistry();
+  const turn = controllableResponse();
+  const finished = turns.run({
+    chatId: "c",
+    runId: "second",
+    run: () => turn.response,
+  });
+  await settle();
+  assert.equal(turns.resume("c", { runId: "first" }), null);
+  const view = turns.resume("c", { runId: "second" });
+  turn.write("second");
+  turn.end();
+  assert.equal(await view.text(), "second");
+  await finished;
+});
+
 test("a client that reconnects gets the whole turn from its start", async () => {
   const turns = createTurnRegistry();
   const turn = controllableResponse();

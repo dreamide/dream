@@ -3,12 +3,8 @@
  * last stored (config rows, saved prompts, a row per project) against what
  * the encoded state says now, and the difference as `WorkspaceChanges`.
  *
- * Which rows a state has, and in what order, is the codec's rule
- * (`workspaceRowsOf`). This module decides what to send for them: a row of
- * a host this window describes (has loaded) is written whole and removed
- * when its project goes; a row of a host it does not describe only moves,
- * and is never removed from here. It is the only workspace save policy;
- * the main process applies the result (persisted-state.js).
+ * With a catalog baseline we can replace and remove rows. Without one,
+ * only status and order may change. Preserve everything else on disk.
  *
  * Pure: the store's save scheduler calls it (store/save-scheduler.ts).
  */
@@ -17,7 +13,7 @@ import {
   stateToConfig,
   workspaceRowsOf,
 } from "@dream/desktop-shared/persisted-state-codec.js";
-import type { WorkspaceBaseline } from "@/lib/connections/workspace-storage";
+import { movedWorkspaceRow } from "@dream/desktop-shared/workspace-rows.js";
 import type {
   PersistedIdeState,
   PersistedWorkspace,
@@ -32,8 +28,6 @@ export interface WorkspaceRecord {
   config: Map<string, string>;
   /** JSON of the saved prompts; null when unknown. */
   savedPrompts: string | null;
-  /** Structured saved prompts for storage-neutral baselines. */
-  savedPromptItems: SavedPrompt[];
   /** `hostId\0projectId` -> the row and its JSON. */
   rows: Map<string, { json: string; row: PersistedWorkspaceProject }>;
 }
@@ -74,7 +68,6 @@ export const recordLoadedWorkspace = (
       stateToConfig(loaded as unknown as PersistedIdeState),
     ),
     savedPrompts: prompts ? JSON.stringify(prompts) : null,
-    savedPromptItems: prompts ?? [],
     rows: recordRows(loaded.workspaceProjects ?? []),
   };
 };
@@ -88,10 +81,9 @@ export const recordWorkspace = (
   encoded: PersistedIdeState,
   { rows }: { rows: boolean },
 ): Partial<WorkspaceRecord> &
-  Pick<WorkspaceRecord, "config" | "savedPrompts" | "savedPromptItems"> => ({
+  Pick<WorkspaceRecord, "config" | "savedPrompts"> => ({
   config: recordConfig(stateToConfig(encoded)),
   savedPrompts: JSON.stringify(encoded.savedPrompts),
-  savedPromptItems: encoded.savedPrompts,
   ...(rows
     ? {
         rows: recordRows(
@@ -110,7 +102,7 @@ export const recordWorkspace = (
 export const takeWorkspaceChanges = (
   previous: WorkspaceRecord,
   next: Partial<WorkspaceRecord>,
-  describedHostIds: ReadonlySet<string>,
+  hasBaseline: boolean,
 ): WorkspaceChanges | null => {
   const changes: WorkspaceChanges = {};
 
@@ -132,7 +124,6 @@ export const takeWorkspaceChanges = (
     const parsed = JSON.parse(next.savedPrompts) as SavedPrompt[];
     changes.savedPrompts = parsed;
     previous.savedPrompts = next.savedPrompts;
-    previous.savedPromptItems = parsed;
   }
 
   if (next.rows) {
@@ -140,25 +131,23 @@ export const takeWorkspaceChanges = (
     const moveRows: PersistedWorkspaceProject[] = [];
     for (const [key, entry] of next.rows) {
       const before = previous.rows.get(key);
-      if (describedHostIds.has(entry.row.hostId)) {
+      if (hasBaseline) {
         if (before?.json === entry.json) continue;
         upsertRows.push(entry.row);
       } else {
         // Only its status and place are this window's to save.
-        if (
-          before &&
-          before.row.status === entry.row.status &&
-          before.row.sortOrder === entry.row.sortOrder
-        ) {
-          continue;
-        }
+        const row = movedWorkspaceRow(before?.row, entry.row);
+        const json = rowJson(row);
+        if (before?.json === json) continue;
         moveRows.push(entry.row);
+        previous.rows.set(key, { row, json });
+        continue;
       }
       previous.rows.set(key, entry);
     }
     const removeRows: { hostId: string; projectId: string }[] = [];
     for (const [key, entry] of previous.rows) {
-      if (next.rows.has(key) || !describedHostIds.has(entry.row.hostId)) {
+      if (next.rows.has(key) || !hasBaseline) {
         continue;
       }
       removeRows.push({
@@ -181,14 +170,5 @@ export const copyWorkspaceRecord = (
 ): WorkspaceRecord => ({
   config: new Map(record.config),
   savedPrompts: record.savedPrompts,
-  savedPromptItems: record.savedPromptItems,
   rows: new Map(record.rows),
-});
-
-/** Storage-neutral view of `record` for crossing the `WorkspaceStorage` seam. */
-export const workspaceBaselineOf = (
-  record: WorkspaceRecord,
-): WorkspaceBaseline => ({
-  rows: Array.from(record.rows.values(), (entry) => entry.row),
-  savedPrompts: record.savedPromptItems,
 });

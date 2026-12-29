@@ -10,120 +10,50 @@
  *
  * Messages reach a chat through Chat submission (chat-submission.ts), which
  * decides whether the chat takes one and then starts its turn here
- * (`startChatTurn`). Store actions send through the submitter registered in
+ * (`followSubmission`). Store actions send through the submitter registered in
  * store/chat-submitter.ts; connection recovery reattaches running streams via
- * `reattachChatStreams` (imported by store/connection-follow.ts).
+ * `reattachChatStreams` (bound at renderer startup).
  */
+
 import { Chat } from "@ai-sdk/react";
 import { isAiSdkApproval } from "@dream/protocol/agent-turn-contract.js";
-import {
-  getProjectHostId,
-  LOCAL_HOST_ID,
-} from "@dream/protocol/catalog-entries.js";
-import { HOST_ROUTES, routePath } from "@dream/protocol/host-routes.js";
-
-import { DefaultChatTransport, type FileUIPart, type UIMessage } from "ai";
+import type { UIMessage } from "ai";
 import { ApiError, apiClient } from "@/lib/api-client";
-import {
-  fetchFromHost,
-  hostRequestOptions,
-  isTransientHostStatus,
-} from "@/lib/connections/host-endpoint";
+import { isTransientHostStatus } from "@/lib/connections/host-endpoint";
 import {
   connectionRecovery,
   connectionSupervisor,
 } from "@/lib/connections/runtime";
-import { resolveRequestHost } from "@/lib/host-routing";
-import { getDefaultGitGenerationModelSelection } from "@/lib/ide-defaults";
-
-import type { ProjectReference } from "@/types/ide";
 import { getActivityAttention } from "../activity-status";
 import { getChipToolKind } from "../assistant-message-tools";
 import { isChatRunning } from "../chat-activity";
 import { mergeChatMessageHistories } from "../chat-message-history";
 import { chatTurnOutcomes } from "../chat-turn-outcome";
-import { warmProjectCommitMessage } from "../git-generated-text";
 import { chatIsAwaitingAnswer } from "../header/project-tab-status";
-import { chatQueues, hostCatalogBaselines, useIdeStore } from "../ide-store";
+import { chatQueues, useIdeStore } from "../ide-store";
 import { normalizeModelSpeed } from "../ide-types";
 import {
   flushProjectPanelRefresh,
   scheduleProjectPanelRefresh,
 } from "../project-panel-refresh";
-import { PROVIDER_PRESENTATION } from "../provider-presentation";
-import {
-  HUB_API_CAPABILITY,
-  hostHasCapability,
-} from "../store/host-capabilities";
-import { settingsForHost } from "../store/host-preferences";
-import { hostKeepsSettings } from "../store/host-settings-sync";
 import {
   addAskUserQuestionAnswerToMessages,
   preserveAskUserQuestionAnswers,
 } from "./ask-user-question-answers";
 import { CHAT_STREAM_UPDATE_THROTTLE_MS } from "./chat-constants";
+import { chatT } from "./chat-translations";
 import {
-  chatOptionsForHost,
-  resolveChatModelSelection,
-} from "./chat-model-selection";
+  ChatStreamUnavailableError,
+  forgetChatStream,
+  sessionIdFor,
+  transport,
+} from "./chat-transport";
 import type { ChatMessageMetadata } from "./message-footer";
-import { projectMessagesForRequest } from "./request-context";
 import type { ToolApprovalResponder } from "./tool-call-groups";
 import { createTurnFollowing } from "./turn-following";
-import {
-  createTurnStreamCache,
-  TurnStreamMismatchError,
-} from "./turn-stream-cache";
 
 /** How long an unwatched, idle session is kept before it is dropped. */
 export const CHAT_SESSION_IDLE_EVICT_MS = 30_000;
-
-// ── Translations ────────────────────────────────────────────────────────
-// The runtime has no React context. `ChatRuntimeHost` hands it the current
-// translators; until then (and in tests) it falls back to English.
-
-type Translate = (key: string, values?: Record<string, string>) => string;
-
-interface ChatRuntimeTranslators {
-  chat: Translate;
-  models: Translate;
-}
-
-const FALLBACK_CHAT_MESSAGES: Record<string, string> = {
-  alreadyStreaming: "Chat response is already streaming.",
-  enableModelFirst: "Enable at least one model in Settings first.",
-  hostNotConnected: "{host} is not connected. Send again once it is back.",
-  messageStillSending: "A message to this chat is still being sent.",
-  notInActiveProject:
-    "This chat is no longer in the active project. Switch back to this project and try again.",
-  providerCliUnavailable:
-    "{provider} CLI is not available. Check Settings > Providers.",
-  remoteModelUnavailable:
-    "{model} is unavailable on this host. Choose another model or update the provider CLI on the host.",
-  unexpectedError:
-    "An unexpected error occurred. Check the developer console for details.",
-};
-
-let translators: ChatRuntimeTranslators | null = null;
-
-export const setChatRuntimeTranslators = (
-  next: ChatRuntimeTranslators | null,
-) => {
-  translators = next;
-};
-
-/** A `chat` message in the current locale (English until `ChatRuntimeHost` runs). */
-export const chatT: Translate = (key, values) => {
-  if (translators) {
-    return translators.chat(key, values);
-  }
-  return Object.entries(values ?? {}).reduce(
-    (text, [name, value]) => text.replace(`{${name}}`, value),
-    FALLBACK_CHAT_MESSAGES[key] ?? key,
-  );
-};
-
-const modelT: Translate = (key) => translators?.models(key) ?? key;
 
 // ── Errors shown in a chat's banner ─────────────────────────────────────
 // The banner's message is the Chat turn outcome's (chat-turn-outcome.ts).
@@ -181,125 +111,6 @@ interface InternalChatSession extends ChatSession {
 
 const sessions = new Map<string, InternalChatSession>();
 
-/** A session's `Chat` id is `chat:<chatId>`; the host knows the chat id. */
-const CHAT_ID_PREFIX = "chat:";
-const toHostChatId = (sessionId: string) =>
-  sessionId.startsWith(CHAT_ID_PREFIX)
-    ? sessionId.slice(CHAT_ID_PREFIX.length)
-    : sessionId;
-
-/**
- * The transport's network: never follows a redirect (the request carries a
- * host's credential), and tells the connection supervisor what the host
- * answered. The host is named by the header the request options set.
- */
-const CHAT_HOST_HEADER = "x-dream-chat-host";
-/** The chat a turn stream belongs to, for the turn stream cache. */
-const CHAT_STREAM_HEADER = "x-dream-chat-stream";
-class ChatStreamUnavailableError extends Error {}
-
-/**
- * The bytes of running turns read so far: a reconnect downloads only what
- * follows them (turn-stream-cache.ts).
- */
-const turnStreams = createTurnStreamCache();
-
-const chatFetch: typeof fetch = async (input, init) => {
-  const headers = new Headers(init?.headers);
-  const hostId = headers.get(CHAT_HOST_HEADER);
-  const streamChatId = headers.get(CHAT_STREAM_HEADER);
-  headers.delete(CHAT_HOST_HEADER);
-  headers.delete(CHAT_STREAM_HEADER);
-  // A reconnect asks for what follows the bytes this window holds.
-  const resume =
-    streamChatId &&
-    typeof input === "string" &&
-    (init?.method ?? "GET").toUpperCase() === "GET"
-      ? turnStreams.cursor(streamChatId)
-      : null;
-  const target =
-    resume && typeof input === "string"
-      ? turnStreams.resumeUrl(input, resume)
-      : input;
-  // Sent as every request to a host is (host-endpoint.ts).
-  const response = hostId
-    ? await fetchFromHost(hostId, target, { ...init, headers })
-    : await fetch(target, { ...init, headers, redirect: "error" });
-  if (isTransientHostStatus(response.status)) {
-    await response.body?.cancel();
-    throw new ChatStreamUnavailableError(
-      `Chat stream unavailable (${response.status}).`,
-    );
-  }
-  if (!streamChatId) return response;
-  try {
-    return turnStreams.read(streamChatId, response, resume);
-  } catch (error) {
-    if (!(error instanceof TurnStreamMismatchError)) throw error;
-    // Asked again, the host sends the whole turn.
-    throw new ChatStreamUnavailableError(error.message);
-  }
-};
-
-/**
- * The URL, credential and headers of a chat request to `hostId`; with
- * `chatId`, its answer is a turn stream the turn stream cache keeps.
- */
-const chatRequestOptions = (hostId: string, path: string, chatId?: string) => {
-  const options = hostRequestOptions(hostId, path);
-  return {
-    ...options,
-    headers: {
-      ...options.headers,
-      [CHAT_HOST_HEADER]: hostId,
-      ...(chatId ? { [CHAT_STREAM_HEADER]: chatId } : {}),
-    },
-  };
-};
-
-class HostChatTransport extends DefaultChatTransport<UIMessage> {
-  // The host replays from the start, including the same assistant message ID.
-  // Reset the SDK's partial message so reconnecting does not duplicate parts.
-  readonly resumeStreamIsReplay = true;
-}
-
-const transport = new HostChatTransport({
-  api: HOST_ROUTES.chatTurn.path,
-  fetch: chatFetch,
-  // A turn runs on the host, detached from the request: reconnecting asks
-  // for the running turn's stream (204 when none runs), from where this
-  // window's copy of it stops (chatFetch).
-  prepareReconnectToStreamRequest: ({ id }) => {
-    const chatId = toHostChatId(id);
-    return chatRequestOptions(
-      resolveRequestHost({ chatId }),
-      routePath(HOST_ROUTES.chatStream, { chatId }),
-      chatId,
-    );
-  },
-  prepareSendMessagesRequest: ({
-    body,
-    id,
-    messageId,
-    messages: requestMessages,
-    trigger,
-  }) => ({
-    // To the host of the chat's project, with its credential.
-    ...chatRequestOptions(
-      resolveRequestHost({ chatId: toHostChatId(id) }),
-      HOST_ROUTES.chatTurn.path,
-      toHostChatId(id),
-    ),
-    body: {
-      ...body,
-      id,
-      messageId,
-      messages: projectMessagesForRequest(requestMessages),
-      trigger,
-    },
-  }),
-});
-
 const isChatProcessing = (chat: Chat<UIMessage>) =>
   chat.status === "submitted" || chat.status === "streaming";
 
@@ -316,11 +127,7 @@ const handleSessionError = (session: InternalChatSession, error: Error) => {
   ) {
     turnFollowing.lost(session.chatId);
     chatTurnOutcomes.reportError(session.chatId, error.message);
-    connectionSupervisor.report(
-      resolveRequestHost({ chatId: session.chatId }),
-      "unreachable",
-      error.message,
-    );
+    connectionSupervisor.report("unreachable", error.message);
     return;
   }
   turnFollowing.failed(session.chatId);
@@ -574,7 +381,7 @@ const disposeSession = (session: InternalChatSession) => {
     session.evictTimer = null;
   }
   turnFollowing.forget(session.chatId);
-  turnStreams.forget(session.chatId);
+  forgetChatStream(session.chatId);
   session.unsubscribeMessages();
   flushSession(session);
   session.releaseTranscript();
@@ -642,7 +449,7 @@ export const getChatSession = (chatId: string): ChatSession => {
   const initialMessages = useIdeStore.getState().messagesByChatId[chatId] ?? [];
   const session: InternalChatSession = {
     chat: new Chat<UIMessage>({
-      id: `chat:${chatId}`,
+      id: sessionIdFor(chatId),
       messages: initialMessages,
       onError: (error) => handleSessionError(session, error),
       onFinish: (options) => handleChatFinish(session, options),
@@ -690,11 +497,10 @@ export const getChatSession = (chatId: string): ChatSession => {
 const turnFollowing = createTurnFollowing<InternalChatSession>({
   canFollow: (chatId) =>
     Boolean(useIdeStore.getState().hostRunningChatIds[chatId]) &&
-    connectionRecovery.canConnect(resolveRequestHost({ chatId })),
+    connectionRecovery.canConnect(),
   isCurrent: (session) => sessions.get(session.chatId) === session,
   isStreaming: (session) => isChatProcessing(session.chat),
   stopStream: (session) => void session.chat.stop(),
-  hostOf: (chatId) => resolveRequestHost({ chatId }),
   follow: async (session) => {
     const { chatId } = session;
     const state = useIdeStore.getState();
@@ -708,7 +514,7 @@ const turnFollowing = createTurnFollowing<InternalChatSession>({
     if (
       sessions.get(chatId) !== session ||
       !useIdeStore.getState().hostRunningChatIds[chatId] ||
-      !connectionRecovery.canConnect(resolveRequestHost({ chatId }))
+      !connectionRecovery.canConnect()
     )
       return false;
     const messages = useIdeStore.getState().messagesByChatId[chatId] ?? [];
@@ -724,9 +530,7 @@ const turnFollowing = createTurnFollowing<InternalChatSession>({
     // A 204 or completed stream may have overtaken the socket's turn-end
     // event. Refresh the authoritative running set as well as the text.
     if (useIdeStore.getState().hostRunningChatIds[chatId])
-      await useIdeStore
-        .getState()
-        .refreshHostCatalog(resolveRequestHost({ chatId }));
+      await useIdeStore.getState().refreshHostCatalog();
     return true;
   },
   onError: (session, error) => handleSessionError(session, error),
@@ -754,8 +558,8 @@ const turnFollowing = createTurnFollowing<InternalChatSession>({
  * the host's turn runs on) and resumed from the host; one whose turn is
  * running but not followed is resumed.
  */
-export const reattachChatStreams = (hostId: string) => {
-  turnFollowing.reattach(hostId, sessions.values());
+export const reattachChatStreams = () => {
+  turnFollowing.reattach(sessions.values());
 };
 
 /**
@@ -858,72 +662,6 @@ export const respondToToolApproval = (
 
 // ── Starting a turn ─────────────────────────────────────────────────────
 
-/** A message ready for the host: serialized, with the skills it mentions. */
-export interface ChatTurnPrompt {
-  files: FileUIPart[];
-  references: ProjectReference[];
-  /** `$skill` names the text mentions; shown on the sent message. */
-  skills: string[];
-  text: string;
-}
-
-const formatProjectReferencesForPrompt = (references: ProjectReference[]) =>
-  references
-    .map((reference) => `- ${reference.kind}: ${reference.path}`)
-    .join("\n");
-
-/**
- * How long a new chat shows its title being written, at most: a little
- * longer than its Host gives the title model.
- */
-const TITLE_WAIT_MS = 65_000;
-
-/**
- * Shows `chatId`'s title as being written until its Host's title arrives
- * (the Host titles a chat from its first message) or a while has passed.
- * Answers the stop, for a submission that failed.
- */
-const awaitHostTitle = (chatId: string, untitled: string) => {
-  const store = useIdeStore;
-  store.getState().setChatTitleGenerating(chatId, true);
-  let finished = false;
-  const finish = () => {
-    if (finished) return;
-    finished = true;
-    unsubscribe();
-    clearTimeout(timer);
-    store.getState().setChatTitleGenerating(chatId, false);
-  };
-  const unsubscribe = store.subscribe((state) => {
-    const chat = state.chats.find((item) => item.id === chatId);
-    if (!chat || chat.title !== untitled) finish();
-  });
-  const timer = setTimeout(finish, TITLE_WAIT_MS);
-  return finish;
-};
-
-const createTurnMessage = (prompt: ChatTurnPrompt): UIMessage => {
-  const parts: UIMessage["parts"] = [
-    ...prompt.files,
-    ...(prompt.text ? [{ type: "text" as const, text: prompt.text }] : []),
-  ];
-  if (!parts.length)
-    parts.push({
-      type: "text",
-      text: formatProjectReferencesForPrompt(prompt.references),
-    });
-  return {
-    id: crypto.randomUUID(),
-    role: "user",
-    parts,
-    metadata: {
-      createdAt: new Date().toISOString(),
-      projectReferences: prompt.references,
-      ...(prompt.skills.length ? { skillMentions: prompt.skills } : {}),
-    },
-  };
-};
-
 const queueRunsOf = (chatId: string) =>
   chatQueues.views.getState().get(chatId)?.queue?.runs ?? [];
 
@@ -935,30 +673,22 @@ const wouldQueue = (chatId: string) =>
   isChatRunning(useIdeStore.getState(), chatId) ||
   queueRunsOf(chatId).some((run) => run.status === "queued");
 
-/**
- * Sends `prompt` to the chat's host as a new turn and follows the turn here.
- * Resolves once the host has the message; rejects when it does not. Before
- * it first waits, the message is in the chat's live transcript, unless it is
- * to wait in the queue; a message that does not reach the host leaves it.
- *
- * Only Chat submission (chat-submission.ts) calls this, after its gate has
- * let the message through and the chat's transcript is loaded.
- */
-export const startChatTurn = async (
+/** Show an optimistic message while its submission is pending. On receipt
+ * reconcile even short turns that already finished before we could follow. */
+export const followSubmission = async (
   chatId: string,
-  prompt: ChatTurnPrompt,
+  message: UIMessage,
+  submit: () => Promise<void>,
 ): Promise<void> => {
   const session = getChatSession(chatId) as InternalChatSession;
-  const message = createTurnMessage(prompt);
   if (!wouldQueue(chatId)) showPendingMessage(session, message);
-  let hostId: string;
   try {
-    hostId = await submitTurn(chatId, prompt, message);
+    await submit();
   } catch (error) {
     dropPendingMessage(session);
     throw error;
   }
-  await chatQueues.refresh(chatId, hostId);
+  await chatQueues.refresh(chatId);
   // Very short turns can finish before a stream subscription is established.
   await useIdeStore.getState().applyCatalogTranscript(chatId);
   // A turn that has just started may not have saved its message yet: it
@@ -969,118 +699,6 @@ export const startChatTurn = async (
   )
     dropPendingMessage(session);
   turnFollowing.follow(session);
-};
-
-/** Has the chat's host take `turnMessage`, made from `prompt`; answers the host. */
-const submitTurn = async (
-  chatId: string,
-  prompt: ChatTurnPrompt,
-  turnMessage: UIMessage,
-): Promise<string> => {
-  const state = useIdeStore.getState();
-  const config = state.chats.find((item) => item.id === chatId);
-  const project = config
-    ? state.projects.find((item) => item.id === config.projectId)
-    : undefined;
-  if (!config || !project) throw new Error(chatT("notInActiveProject"));
-  if (config.branchedFrom) await state.ensureBranchSaved(chatId);
-
-  const hostId = getProjectHostId(project);
-  if (hostId !== LOCAL_HOST_ID) {
-    const { selectedProvider } = resolveChatModelSelection(
-      config,
-      chatOptionsForHost(state, hostId),
-    );
-    await state.refreshProviderModels({ hostId, provider: selectedProvider });
-  }
-  const current = useIdeStore.getState();
-  const settings = settingsForHost(current, hostId);
-  const {
-    selectedModel: activeModel,
-    selectedModelOption: activeOption,
-    selectedModelSpeed,
-    selectedProvider: activeProvider,
-    selectedReasoningEffort,
-    availableModelSpeedTiers,
-  } = resolveChatModelSelection(config, chatOptionsForHost(current, hostId));
-  if (!activeModel) throw new Error(chatT("enableModelFirst"));
-  if (hostId !== LOCAL_HOST_ID && !activeOption?.installed) {
-    throw new Error(
-      chatT("providerCliUnavailable", {
-        provider: PROVIDER_PRESENTATION[activeProvider].label,
-      }),
-    );
-  }
-  if (activeOption?.unavailable) {
-    throw new Error(
-      chatT("remoteModelUnavailable", { model: activeOption.label }),
-    );
-  }
-
-  const projectReferences = prompt.references;
-  const selectionMetadata = {
-    model: activeModel,
-    modelLabel: activeOption?.label ?? activeModel,
-    modelSpeed: selectedModelSpeed,
-    ...(availableModelSpeedTiers.length > 0
-      ? { modelSpeedLabel: modelT(selectedModelSpeed) }
-      : {}),
-    ...(selectedReasoningEffort
-      ? {
-          reasoningEffort: selectedReasoningEffort,
-          reasoningLabel: modelT(selectedReasoningEffort),
-        }
-      : {}),
-  };
-
-  const storedMessages = state.messagesByChatId[chatId] ?? [];
-  // A Host with the Hub API titles a new chat from its first message.
-  const stopAwaitingTitle =
-    storedMessages.length === 0 &&
-    !config.messageCount &&
-    config.title === "New chat" &&
-    hostHasCapability(getProjectHostId(project), HUB_API_CAPABILITY)
-      ? awaitHostTitle(chatId, config.title)
-      : null;
-  const message: UIMessage = {
-    ...turnMessage,
-    metadata: {
-      ...(turnMessage.metadata as Record<string, unknown>),
-      ...selectionMetadata,
-    },
-  };
-
-  const submission = {
-    ...selectionMetadata,
-    chatId,
-    requestId: message.id,
-    message: message as Parameters<typeof apiClient.submitChat>[0]["message"],
-    // Only the executing host supplies MCP credentials.
-    ...(!hostKeepsSettings(getProjectHostId(project))
-      ? { checkpointsEnabled: settings.changeCheckpoints }
-      : {}),
-    permissionMode: config.permissionMode,
-    projectId: project.id,
-    projectPath: project.path,
-    projectReferences,
-    provider: activeProvider,
-  };
-  try {
-    await hostCatalogBaselines.ensureChat(project, config);
-    try {
-      await apiClient.submitChat(submission);
-    } catch (error) {
-      if (error instanceof ApiError && error.status < 500) throw error;
-      // A lost receipt may hide a committed submission. Retry the exact ID;
-      // the host returns its receipt without dispatching it twice.
-      await apiClient.submitChat(submission);
-    }
-  } catch (error) {
-    // Not submitted: no title is coming.
-    stopAwaitingTitle?.();
-    throw error;
-  }
-  return hostId;
 };
 
 // ── Store wiring ────────────────────────────────────────────────────────
@@ -1105,42 +723,6 @@ const syncSessionFromStore = (
   if (merged === storeMessages) {
     // Nothing newer than what the store already holds.
     session.lastFlushedMessages = session.chat.messages;
-  }
-};
-
-/**
- * Generates the commit message of each project whose last running turn has
- * just ended, so the Changes tab finds it ready. The host's running set is
- * the one signal every turn end reaches, whether this window followed the
- * turn's stream or not, and whenever its end arrives.
- */
-const warmCommitMessagesOfSettledProjects = (
-  state: ReturnType<typeof useIdeStore.getState>,
-  previous: ReturnType<typeof useIdeStore.getState>,
-) => {
-  const endedProjectIds = new Set<string>();
-  for (const chatId of Object.keys(previous.hostRunningChatIds)) {
-    if (state.hostRunningChatIds[chatId]) continue;
-    const projectId = state.chats.find((chat) => chat.id === chatId)?.projectId;
-    if (projectId) endedProjectIds.add(projectId);
-  }
-  for (const projectId of endedProjectIds) {
-    const project = state.projects.find((entry) => entry.id === projectId);
-    if (
-      !project ||
-      state.chats.some(
-        (chat) =>
-          chat.projectId === projectId && state.hostRunningChatIds[chat.id],
-      )
-    )
-      continue;
-    void warmProjectCommitMessage({
-      ...getDefaultGitGenerationModelSelection(
-        settingsForHost(state, getProjectHostId(project)),
-      ),
-      hostId: getProjectHostId(project),
-      projectPath: project.path,
-    });
   }
 };
 
@@ -1170,7 +752,6 @@ export const startChatRuntime = () => {
             dropPendingMessage(session);
         }
       }
-      warmCommitMessagesOfSettledProjects(state, previous);
     }
 
     if (state.messagesByChatId !== previous.messagesByChatId) {

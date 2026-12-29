@@ -23,7 +23,7 @@ const setup = () => {
   return fake;
 };
 const workspace = (): RecoveryWorkspace => ({
-  hosts: () => ["local"],
+  hydrated: () => true,
   isLoaded: () => true,
   catalogs: {
     suspend: vi.fn(),
@@ -42,7 +42,7 @@ test("refusal blocks retain, send, connect, resume and a scheduled retry", async
   transports[0].open();
   transports[0].close();
   expect(timers).toHaveLength(1);
-  supervisor.set("local", "unauthorized");
+  supervisor.set("unauthorized");
   api.hostSocketTicket.mockClear();
   socket.retain();
   socket.connect();
@@ -55,8 +55,8 @@ test("refusal blocks retain, send, connect, resume and a scheduled retry", async
   await recovery.resume(online);
   await flush();
   expect(api.hostSocketTicket).not.toHaveBeenCalled();
-  supervisor.clear("local");
-  supervisor.set("local", "ready");
+  supervisor.clear();
+  supervisor.set("ready");
   await flush();
   transports[1].open();
   expect(transports[1].sent).toEqual([
@@ -102,7 +102,7 @@ test("only the latest accepted catalog resumes that host's chat observers", asyn
   await flush();
   second.resolve();
   await fresh;
-  expect(target.reattach).toHaveBeenCalledExactlyOnceWith("local");
+  expect(target.reattach).toHaveBeenCalledExactlyOnceWith();
   first.resolve();
   await old;
   expect(target.reattach).toHaveBeenCalledTimes(1);
@@ -116,20 +116,15 @@ test("a short foreground keeps the catalog and a long one replaces it", async ()
   await recovery.resume({ reason: "foreground", hiddenMs: 100 });
   expect(target.catalogs.refresh).not.toHaveBeenCalled();
   await recovery.resume({ reason: "foreground", hiddenMs: 15_000 });
-  expect(target.catalogs.refresh).toHaveBeenCalledExactlyOnceWith("local");
-  expect(target.reattach).toHaveBeenCalledExactlyOnceWith("local");
+  expect(target.catalogs.refresh).toHaveBeenCalledExactlyOnceWith();
+  expect(target.reattach).toHaveBeenCalledExactlyOnceWith();
 });
 
-test("a home probe refusing the client stops socket, catalog and observation recovery", async () => {
+test("the Host refusing the client stops socket, catalog and observation recovery", async () => {
   const { api, socket, supervisor, recovery, flush } = setup();
   const target = workspace();
   recovery.bindWorkspace(target);
-  recovery.start({
-    lifecycle: { onOnline: () => () => {}, onForeground: () => () => {} },
-    probeHome: async () => {
-      supervisor.set("local", "unauthorized");
-    },
-  });
+  supervisor.set("unauthorized");
   socket.retain();
   await recovery.resume(online);
   await flush();
@@ -148,15 +143,15 @@ test("refusal during a read prevents reattachment; readiness reloads cached data
   recovery.bindWorkspace(target);
   const resuming = recovery.resume(online);
   await flush();
-  supervisor.set("local", "incompatible");
+  supervisor.set("incompatible");
   pending.resolve();
   await resuming;
   expect(target.reattach).not.toHaveBeenCalled();
-  supervisor.clear("local");
-  supervisor.set("local", "ready");
+  supervisor.clear();
+  supervisor.set("ready");
   await flush();
   expect(target.catalogs.refresh).toHaveBeenCalledTimes(2);
-  expect(target.reattach).toHaveBeenCalledExactlyOnceWith("local");
+  expect(target.reattach).toHaveBeenCalledExactlyOnceWith();
 });
 
 test("terminal input expired during suspension is not replayed", async () => {

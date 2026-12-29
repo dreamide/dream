@@ -15,6 +15,7 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogTrigger } from "@/components/ui/dialog";
 import type { ProjectReference } from "@/types/ide";
 import { MaterialFileIcon, MaterialFolderIcon } from "../material-file-icon";
+import { SKILL_MENTION_PATTERN } from "./composer-draft";
 import { ImageLightboxContent } from "./image-lightbox-content";
 import {
   MarkdownFileLink,
@@ -83,62 +84,94 @@ const normalizeInlineProjectReferenceMentions = (
   return output;
 };
 
-const hasSkillMentionAt = (text: string, index: number, name: string) => {
-  const mention = `$${name}`;
-  return (
-    text.startsWith(mention, index) &&
-    isProjectReferenceMentionBoundary(text.at(index + mention.length))
-  );
-};
+const skillNamesByKey = (names: string[]) =>
+  new Map(names.map((name) => [name.toLowerCase(), name]));
 
-const hasInlineSkillMention = (text: string, name: string) => {
-  const mention = `$${name}`;
-  let index = text.indexOf(mention);
-  while (index !== -1) {
-    if (
-      /^$|[\s([{]/.test(text.at(index - 1) ?? "") &&
-      hasSkillMentionAt(text, index, name)
-    ) {
-      return true;
+function* skillMentionsIn(text: string, names: Map<string, string>) {
+  if (!names.size) return;
+  for (const match of text.matchAll(SKILL_MENTION_PATTERN)) {
+    const name = names.get(match[2].toLowerCase());
+    if (name) {
+      const start = match.index + match[1].length;
+      yield { name, start, end: start + match[2].length + 1 };
     }
-    index = text.indexOf(mention, index + mention.length);
   }
-  return false;
-};
+}
 
-/**
- * A sent message carries its `$skill` mentions twice: in the text, and in
- * metadata for the badges. Mentions that lead the message become badges and
- * leave the text; mentions mid-sentence stay in the text, without a badge,
- * so the sentence still reads.
- */
+/** Leading and metadata-only skills go above the text. Others render in place. */
 export const splitSkillMentions = (text: string, skillMentions: string[]) => {
-  const names = [...new Set(skillMentions)].sort(
-    (left, right) => right.length - left.length,
-  );
-  const badges: string[] = [];
-  let rest = text;
-
-  for (;;) {
-    const start = rest.length - rest.trimStart().length;
-    const name = names.find((item) => hasSkillMentionAt(rest, start, item));
-    if (!name) {
-      break;
-    }
-    if (!badges.includes(name)) {
-      badges.push(name);
-    }
-    rest = rest.slice(start + name.length + 1);
-  }
-
-  for (const name of names) {
-    if (!badges.includes(name) && !hasInlineSkillMention(rest, name)) {
-      badges.push(name);
+  const names = skillNamesByKey(skillMentions);
+  const badges = new Set<string>();
+  const mentioned = new Set<string>();
+  let offset = 0;
+  let leading = true;
+  for (const { name, start, end } of skillMentionsIn(text, names)) {
+    mentioned.add(name);
+    leading = leading && !text.slice(offset, start).trim();
+    if (leading) {
+      badges.add(name);
+      offset = end;
     }
   }
-
-  return { badges, text: rest.trimStart() };
+  for (const name of names.values()) {
+    if (!mentioned.has(name)) badges.add(name);
+  }
+  return { badges: [...badges], text: text.slice(offset).trimStart() };
 };
+
+type HastNode = {
+  type: string;
+  tagName?: string;
+  children?: HastNode[];
+  value?: string;
+  properties?: Record<string, string>;
+};
+
+// Transform parsed prose so code samples and link labels keep their literal text.
+const rehypeSkillMentions = ({ names }: { names: string[] }) => {
+  const byName = skillNamesByKey(names);
+  function visit(node: HastNode) {
+    if (!node.children || ["a", "code", "pre"].includes(node.tagName ?? "")) {
+      return;
+    }
+    node.children = node.children.flatMap((child) => {
+      if (child.type !== "text" || !child.value?.includes("$")) {
+        visit(child);
+        return child;
+      }
+      const parts: HastNode[] = [];
+      let offset = 0;
+      for (const { name, start, end } of skillMentionsIn(child.value, byName)) {
+        if (start > offset) {
+          parts.push({ type: "text", value: child.value.slice(offset, start) });
+        }
+        parts.push({
+          type: "element",
+          tagName: "dream-skill",
+          properties: { name },
+          children: [],
+        });
+        offset = end;
+      }
+      if (!offset) return child;
+      if (offset < child.value.length) {
+        parts.push({ type: "text", value: child.value.slice(offset) });
+      }
+      return parts;
+    });
+  }
+  return visit;
+};
+
+const SkillBadge = ({ name }: { name: string }) => (
+  <Badge
+    className="max-w-full gap-1.5 rounded-full border border-info-border bg-info-surface px-2.5 py-1 align-middle font-medium text-info-foreground dark:text-info-foreground"
+    variant="secondary"
+  >
+    <Package className="size-3 shrink-0" />
+    <span className="truncate font-mono text-xs">{name}</span>
+  </Badge>
+);
 
 export const PromptAttachments = () => {
   const assistantT = useTranslations("assistant");
@@ -281,14 +314,7 @@ export const UserMessageContent = ({
       {skillBadges.length > 0 ? (
         <div className="mb-2 flex flex-wrap gap-2">
           {skillBadges.map((name) => (
-            <Badge
-              className="max-w-full gap-1.5 rounded-full border border-info-border bg-info-surface px-2.5 py-1 font-medium text-info-foreground dark:text-info-foreground"
-              key={`skill:${name}`}
-              variant="secondary"
-            >
-              <Package className="size-3 shrink-0" />
-              <span className="truncate font-mono text-xs">{name}</span>
-            </Badge>
+            <SkillBadge key={name} name={name} />
           ))}
         </div>
       ) : null}
@@ -344,8 +370,15 @@ export const UserMessageContent = ({
             a: (props) => (
               <MarkdownFileLink {...props} projectPath={projectPath} />
             ),
+            "dream-skill": ({ name }) => <SkillBadge name={String(name)} />,
           }}
+          key={JSON.stringify(skillMentions)}
           lineBreaks
+          rehypePlugins={
+            skillMentions.length
+              ? [[rehypeSkillMentions, { names: skillMentions }]]
+              : undefined
+          }
         >
           {normalizeProjectFileLinksInMarkdown(renderedText, projectPath)}
         </MessageResponse>

@@ -148,8 +148,6 @@ export interface RouteResponses<Message = unknown, ParsedDiff = unknown> {
   createChatFolder: ChatFolderResponse;
   convertChatFolder: ChatFolderConvertResponse;
   remoteAccess: RemoteAccessStatus;
-  remoteAccessEnable: RemoteAccessStatus;
-  remoteAccessDisable: RemoteAccessStatus;
   remoteAccessCheck: RemoteAccessStatus;
   remotePairingCreate: RemotePairing;
   remoteSessions: { sessions: RemoteDeviceSession[] };

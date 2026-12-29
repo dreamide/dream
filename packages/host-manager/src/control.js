@@ -1,24 +1,16 @@
 // Only the main process reads daemon records or knows the launch credential.
 import path from "node:path";
 import {
-  disableLocalHostRelay,
-  enableLocalHostRelay,
   findRunningHost,
-  readLocalHostRemoteAccess,
   setStartsWithDream,
   startLocalHost,
   startsWithDream,
   stopRunningDaemon,
   verifyPinnedLocalHost,
 } from "@dream/host";
-import { requireRelayUrl } from "@dream/protocol/relay-url.js";
-import { readRemoteAccess } from "@dream/protocol/remote-access-view.js";
 
 const DEFAULT_RUNTIME = {
-  disableLocalHostRelay,
-  enableLocalHostRelay,
   findRunningHost,
-  readLocalHostRemoteAccess,
   setStartsWithDream,
   startLocalHost,
   startsWithDream,
@@ -28,7 +20,7 @@ const DEFAULT_RUNTIME = {
 
 export function localHostControl(
   options,
-  { confirmStop, showLog, openWeb },
+  { confirmStop, showLog },
   runtime = DEFAULT_RUNTIME,
 ) {
   const hostRuntime = { ...DEFAULT_RUNTIME, ...runtime };
@@ -43,38 +35,24 @@ export function localHostControl(
       );
     }
     const verified = await hostRuntime.verifyPinnedLocalHost({
+      managementOnly: true,
       runDirectory: found.runDirectory,
+      expectedRecordKey: JSON.stringify(found.record),
       stateDatabasePath: database,
     });
-    return { ...found, info: verified.info, record: verified.record };
+    return { ...found, problem: verified.problem, record: verified.record };
   };
-
-  const readAccess = (record) =>
-    hostRuntime.readLocalHostRemoteAccess({
-      port: record.port,
-      token: record.token,
-      timeoutMs: 5000,
-    });
 
   async function status() {
     const found = await find();
     const automatic = hostRuntime.startsWithDream(database);
     if (!found) return { automatic, running: false };
     const { record, owner } = found;
-    const access = await readAccess(record);
-    const view = readRemoteAccess(access);
     return {
-      address: view.address,
       automatic,
-      configured: view.configured,
-      enabled: access.enabled,
       external: owner !== "desktop",
-      locked: view.lockedBy?.join(", "),
-      name: access.machineName,
-      phase: view.phase,
       pid: record.pid,
-      problem: access.problem?.message,
-      relayUrl: access.relayUrl,
+      problem: found.problem,
       running: true,
       version: record.version,
     };
@@ -100,50 +78,18 @@ export function localHostControl(
         throw new Error("Manage this host where you started it.");
       if (!(await confirmStop(action))) return;
       const current = await find();
-      if (current?.record.token !== record.token)
+      if (current?.owner !== "desktop" || current.record.token !== record.token)
         throw new Error("The host changed. Try again.");
-      const result = await hostRuntime.stopRunningDaemon(runDirectory);
+      const result = await hostRuntime.stopRunningDaemon(runDirectory, {
+        expectedToken: record.token,
+      });
       if (result.running) throw new Error("The host did not stop.");
       if (action === "restart" && result.stopped)
         await hostRuntime.startLocalHost(options);
       return;
     }
 
-    const access = await readAccess(record);
-    const view = readRemoteAccess(access);
-    if (action === "web" && view.phase === "ready" && view.address) {
-      const url = new URL(view.address);
-      if (["http:", "https:"].includes(url.protocol)) return openWeb(url.href);
-    }
-    if (view.lockedBy)
-      throw new Error(
-        "Remote access is controlled by the host’s startup options.",
-      );
-    const endpoint = { port: record.port, token: record.token };
-    let result;
-    if (action === "disable" || action === "forget") {
-      result = await hostRuntime.disableLocalHostRelay({
-        ...endpoint,
-        clearCredentials: action === "forget",
-      });
-    } else if (action === "enable" && view.configured) {
-      result = await hostRuntime.enableLocalHostRelay(endpoint);
-    } else if (action === "register" && !access.enabled) {
-      const relayUrl = requireRelayUrl(payload.relayUrl, {
-        allowImplicitHttps: true,
-      });
-      const apiKey = payload.apiKey.trim();
-      if (!apiKey) throw new Error("Enter the relay API key.");
-      result = await hostRuntime.enableLocalHostRelay({
-        ...endpoint,
-        apiKey,
-        name: payload.name.trim().slice(0, 80),
-        relayUrl,
-      });
-    } else {
-      throw new Error("That action is unavailable. Refresh the host status.");
-    }
-    if (result.problem?.refused) throw new Error(result.problem.message);
+    throw new Error("That action is unavailable.");
   }
   return { perform, status };
 }

@@ -31,7 +31,7 @@ export interface ChatActions {
     title?: string,
     options?: { forceNew?: boolean },
   ) => string | null;
-  addChatBeside: (projectId: string) => string | null;
+  addSplitChat: (projectId: string) => string | null;
   branchChatInWorkspace: (options: {
     chatId: string;
     messageId: string;
@@ -42,8 +42,11 @@ export interface ChatActions {
     chatId: string;
     messageId: string;
   }) => Promise<{ chatId: string; projectId: string }>;
-  toggleProjectMultiChatMode: (projectId: string) => void;
-  /** Closes a side-by-side chat column; the chat stays. */
+  /** Opens an existing chat as a split chat, or focuses it if it is open. */
+  openSplitChat: (projectId: string, chatId: string) => void;
+  /** Closes every chat column but this one; the chats stay. */
+  closeOtherChatColumns: (projectId: string, chatId: string) => void;
+  /** Closes a chat's column beside others; the chat stays. */
   closeChatColumn: (projectId: string, chatId: string) => void;
   reorderChatColumns: (
     projectId: string,
@@ -101,10 +104,10 @@ export const createChatActions = (
     return chatId;
   },
 
-  addChatBeside: (projectId: string) => {
+  addSplitChat: (projectId: string) => {
     let chatId: string | null = null;
     set((state) => {
-      const result = workspace.addChatBeside(state, state.settings, projectId);
+      const result = workspace.addSplitChat(state, state.settings, projectId);
       chatId = result.chatId;
       return result.doc;
     });
@@ -202,8 +205,16 @@ export const createChatActions = (
     return { chatId: result.chatId, projectId: result.projectId };
   },
 
-  toggleProjectMultiChatMode: (projectId: string) => {
-    set((state) => workspace.toggleMultiChat(state, state.settings, projectId));
+  openSplitChat: (projectId, chatId) => {
+    set((state) =>
+      workspace.openSplitChat(state, state.settings, projectId, chatId),
+    );
+  },
+
+  closeOtherChatColumns: (projectId, chatId) => {
+    set((state) =>
+      workspace.closeOtherChatColumns(state, state.settings, projectId, chatId),
+    );
   },
 
   closeChatColumn: (projectId, chatId) => {
@@ -231,6 +242,7 @@ export const createChatActions = (
   },
 
   setActiveChatId: (projectId: string, chatId: string | null) => {
+    if (projectId === get().activeProjectId) get().cancelChatVisit?.();
     set((state) =>
       workspace.focusChat(state, state.settings, projectId, chatId),
     );
@@ -291,6 +303,7 @@ export const createChatActions = (
 
   deleteChat: (chatId: string) => {
     const state = get();
+    state.cancelChatVisit?.(chatId);
     // The Chat turn outcome forgets its mark (chat-turn-outcome.ts).
     void commitWorkspaceRemoval(
       set,

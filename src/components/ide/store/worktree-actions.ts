@@ -9,7 +9,6 @@
 // them when it creates the worktree, or when a worktree git lists is
 // opened (packages/host/src/host/hub.js); this window takes the Project it answers.
 
-import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
 import type { HubProject } from "@dream/protocol/types/hub.js";
 import { ApiError, apiClient } from "@/lib/api-client";
 import type {
@@ -61,15 +60,6 @@ export const resolveWorktreeParentId = (
   )?.id ??
   null;
 
-/**
- * The projects on one host: a path names a folder only together with its
- * machine. `hostId` absent is the local host.
- */
-const onHost = (projects: ProjectConfig[], hostId: string | undefined) => {
-  const host = getProjectHostId({ hostId });
-  return projects.filter((project) => getProjectHostId(project) === host);
-};
-
 /** The worktree actions in the store (`IdeState`). */
 export interface WorktreeActions {
   createWorktreeProject: (
@@ -88,8 +78,6 @@ export interface WorktreeActions {
   attachWorktreeProject: (
     worktree: ProjectGitWorktreeInfo,
     repo: {
-      /** The host of the project it was listed from; local when absent. */
-      hostId?: string;
       mainWorktreePath: string;
       repoRoot: string;
     },
@@ -114,8 +102,7 @@ export interface WorktreeActions {
     confirmedBranchHead?: string | null;
     deleteBranch?: boolean;
     force?: boolean;
-    /** The host the worktree is on; the local host when absent. */
-    hostId?: string;
+
     mainWorktreePath: string;
     worktreePath: string;
   }) => Promise<ProjectGitWorktreeCleanupResponse>;
@@ -128,8 +115,6 @@ export interface WorktreeActions {
     worktreePath: string,
     options?: {
       activateProjectId?: string | null;
-      /** The host the worktree is on; the local host when absent. */
-      hostId?: string;
     },
   ) => void;
 }
@@ -162,16 +147,13 @@ export const createWorktreeActions = (
   } = {},
 ): WorktreeActions => {
   /** Takes a Project its Host made or recorded, as its catalog would. */
-  const accept = (hostId: string, project: HubProject) =>
-    catalog?.applyCatalogChanges(
-      {
-        chats: [],
-        projects: [project],
-        removedChatIds: [],
-        removedProjectIds: [],
-      },
-      hostId,
-    );
+  const accept = (project: HubProject) =>
+    catalog?.applyCatalogChanges({
+      chats: [],
+      projects: [project],
+      removedChatIds: [],
+      removedProjectIds: [],
+    });
 
   return {
     createWorktreeProject: async (parentProjectId, options) => {
@@ -184,7 +166,6 @@ export const createWorktreeActions = (
 
       // The Host makes the checkout and its Project, named and configured
       // after the parent and recorded as its worktree.
-      const hostId = getProjectHostId(parentProject);
       await ensureProject(parentProject);
       const { project: hostProject } = await api.hubCreateWorktree(
         {
@@ -192,9 +173,9 @@ export const createWorktreeActions = (
           branchName: options.branchName,
           projectId: parentProjectId,
         },
-        { hostId },
+        {},
       );
-      accept(hostId, hostProject);
+      accept(hostProject);
       const seed = options.initialChatSeed ?? null;
       const created: { value: WorktreeProjectCreationResult | null } = {
         value: null,
@@ -208,7 +189,7 @@ export const createWorktreeActions = (
           {
             activate: options.activate,
             // On the parent's host: the worktree is a folder there.
-            hostId: parentProject.hostId,
+
             // Already taken from the Host above; should it not have been,
             // it is the Host's Project still.
             create: (project) => ({
@@ -252,18 +233,17 @@ export const createWorktreeActions = (
 
     attachWorktreeProject: async (
       listed: ProjectGitWorktreeInfo,
-      repo: { hostId?: string; mainWorktreePath: string; repoRoot: string },
+      _repo: { mainWorktreePath: string; repoRoot: string },
     ) => {
       // Its Host records it as a worktree of its main checkout (a detached
       // one is a plain folder), keeping what it recorded at creation.
-      const hostId = getProjectHostId({ hostId: repo.hostId });
       const activeBefore = get().activeProjectId;
       try {
         const { project } = await api.hubCreateProject(
           { path: listed.path },
-          { hostId },
+          {},
         );
-        accept(hostId, project);
+        accept(project);
       } catch (error) {
         // An older Host has no Hub API: the folder opens unrecorded.
         console.warn(`Unable to record the worktree ${listed.path}.`, error);
@@ -271,7 +251,6 @@ export const createWorktreeActions = (
       // Opened in the background when another project was picked meanwhile.
       get().addProject(listed.path, {
         activate: get().activeProjectId === activeBefore,
-        hostId: repo.hostId,
       });
     },
 
@@ -286,12 +265,12 @@ export const createWorktreeActions = (
           baseRef: project.worktree.baseRef,
           projectPath: project.path,
         },
-        { hostId: getProjectHostId(project) },
+        {},
       );
       if (result.status === "merged") {
         // The main checkout moved: its status is stale.
         const parentId = resolveWorktreeParentId(
-          onHost(get().projects, project.hostId),
+          get().projects,
           project.worktree,
         );
         if (parentId) {
@@ -306,13 +285,13 @@ export const createWorktreeActions = (
       confirmedBranchHead = null,
       deleteBranch = false,
       force = false,
-      hostId,
+
       mainWorktreePath,
       worktreePath,
     }) => {
       const state = get();
       const project = findProjectByPath(
-        onHost([...state.projects, ...state.closedProjects], hostId),
+        [...state.projects, ...state.closedProjects],
         worktreePath,
       );
       if (project && state.projects.includes(project)) {
@@ -323,7 +302,7 @@ export const createWorktreeActions = (
       // The main checkout's worktrees and branches change however the removal
       // ends, a partial one included: its git state is stale.
       const refreshMainCheckout = () => {
-        const mainId = resolveWorktreeParentId(onHost(get().projects, hostId), {
+        const mainId = resolveWorktreeParentId(get().projects, {
           mainWorktreePath,
           parentProjectId: project?.worktree?.parentProjectId ?? null,
         });
@@ -339,7 +318,7 @@ export const createWorktreeActions = (
             projectPath: mainWorktreePath,
             worktreePath,
           },
-          { hostId: getProjectHostId({ hostId }) },
+          {},
         );
       } catch (error) {
         // Git had already forgotten it: as gone as a removal would leave it.
@@ -361,14 +340,13 @@ export const createWorktreeActions = (
 
     purgeWorktreeProject: (worktreePath, options = {}) => {
       const worktreePathKey = normalizeProjectPathKey(worktreePath);
-      const hostProjects = onHost(get().projects, options.hostId);
+      const hostProjects = get().projects;
       const openProject = findProjectByPath(hostProjects, worktreePath);
       const activateProjectId =
         options.activateProjectId ??
         (openProject?.worktree
           ? resolveWorktreeParentId(hostProjects, openProject.worktree)
           : null);
-      const host = getProjectHostId({ hostId: options.hostId });
       if (openProject) {
         get().closeProject(openProject.id);
       }
@@ -383,9 +361,7 @@ export const createWorktreeActions = (
           current.settings,
           [...current.projects, ...current.closedProjects]
             .filter(
-              (item) =>
-                normalizeProjectPathKey(item.path) === worktreePathKey &&
-                getProjectHostId(item) === host,
+              (item) => normalizeProjectPathKey(item.path) === worktreePathKey,
             )
             .map((item) => item.id),
         ),

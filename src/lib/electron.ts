@@ -5,7 +5,11 @@ import type { DesktopApi } from "@/types/ide";
 // same methods: a method in one and not the other does not compile.
 type DesktopApiMethod = Exclude<
   keyof DesktopApi,
-  "apiSessionToken" | "hostMode" | "initialThemePreferences" | "isElectron"
+  | "externalOrigin"
+  | "apiSessionToken"
+  | "hostMode"
+  | "initialThemePreferences"
+  | "isElectron"
 >;
 type SameKeys<A, B> = [A] extends [B]
   ? [B] extends [A]

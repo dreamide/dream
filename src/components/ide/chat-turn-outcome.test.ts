@@ -54,7 +54,9 @@ const setUp = ({ storage = null }: { storage?: TurnStorage | null } = {}) => {
         hostAwaitingApprovalChatIds: running
           ? state.hostAwaitingApprovalChatIds
           : notAwaiting,
-        hostRunningChatIds: running ? { ...rest, [chatId]: "local" } : rest,
+        hostRunningChatIds: running
+          ? { ...rest, [chatId]: true as const }
+          : rest,
       });
     },
     awaiting: (chatId: string, awaiting: boolean) => {
@@ -62,7 +64,7 @@ const setUp = ({ storage = null }: { storage?: TurnStorage | null } = {}) => {
         ide.getState().hostAwaitingApprovalChatIds;
       ide.setState({
         hostAwaitingApprovalChatIds: awaiting
-          ? { ...rest, [chatId]: "local" }
+          ? { ...rest, [chatId]: true as const }
           : rest,
       });
     },
@@ -248,8 +250,8 @@ test("a host already running a turn when watching starts counts it", () => {
   const ide = createStore<WatchedIdeState>(() => ({
     activeProjectId: null,
     chats: [otherChat],
-    hostAwaitingApprovalChatIds: { [otherChat.id]: "local" },
-    hostRunningChatIds: { [otherChat.id]: "local" },
+    hostAwaitingApprovalChatIds: { [otherChat.id]: true as const },
+    hostRunningChatIds: { [otherChat.id]: true as const },
     projects: [project],
   }));
   const outcomes = createChatTurnOutcomes({ storage: null });

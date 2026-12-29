@@ -91,7 +91,7 @@ beforeAll(async () => {
   host = createHost({
     dataDirectory: mkdtempSync(path.join(os.tmpdir(), "dream-hub-mcp-")),
     remoteOverride: {
-      origins: [],
+      origins: ["https://127.0.0.1:1"],
       port: 0,
       sources: { remotePort: "--remote-port" },
       trustForwardedHost: false,

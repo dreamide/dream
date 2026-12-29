@@ -1,6 +1,17 @@
+import {
+  getProjectRelativeFilePath,
+  normalizePathForCompare,
+} from "@dream/protocol/change-path.js";
 import { ExternalLinkIcon, PenLineIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import {
+  lazy,
+  type ReactNode,
+  Suspense,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import {
   CodeBlock,
   CodeBlockActions,
@@ -9,14 +20,11 @@ import {
   CodeBlockHeader,
   CodeBlockTitle,
 } from "@/components/ai-elements/code-block";
-import type { ToolPart } from "@/components/ai-elements/tool";
 import { Button } from "@/components/ui/button";
 import { getApiErrorMessage } from "@/lib/api-client";
+import type { ProjectScope } from "@/lib/project-resource-cache";
 import { cn } from "@/lib/utils";
-import type {
-  ProjectGitChangeStatus,
-  ProjectGitStatusEntry,
-} from "@/types/ide";
+import type { ProjectGitChangeStatus } from "@/types/ide";
 import {
   describeWrite,
   getChipToolKind,
@@ -24,17 +32,13 @@ import {
   getToolCallSource,
   isToolLikePart,
   type MessagePart,
-  type ToolLikePart,
 } from "../../assistant-message-tools";
 import { MaterialFileIcon } from "../../material-file-icon";
-import {
-  gitDiffResourceKey,
-  projectResourceKey,
-  readProjectResource,
-} from "../../project-resources";
+import { readProjectFileDiff } from "../../project-resources";
 import { useOpenProjectFile } from "../../use-open-project-file";
 import {
   ActionApproval,
+  type ApprovalChipProps,
   ApprovalStatusLabel,
   buildWriteDiff,
   CHIP_DETAIL_HEADER_CLASSES,
@@ -43,14 +47,14 @@ import {
   ChipButton,
   ChipContent,
   getDiffStats,
+  getToolChipState,
   getWriteFileStateLabel,
   inferLanguage,
-  isString,
   JsonBlock,
   normalizeEmbeddedLineNumbers,
   parseSingleDiff,
-  type ToolApprovalHandler,
 } from "../shared";
+import { useChipExpansion } from "./use-chip-expansion";
 
 const LazyIdeDiffViewer = lazy(() =>
   import("../../diff-viewer").then((module) => ({
@@ -93,36 +97,6 @@ const getWriteDiffCode = ({
     });
   }
   return null;
-};
-
-const normalizePathForCompare = (value: string) =>
-  value.replace(/\\/g, "/").replace(/\/+$/g, "").toLowerCase();
-
-const getProjectRelativeFilePath = (
-  filePath: string | null,
-  projectPath: string | null | undefined,
-): string | null => {
-  if (!filePath) {
-    return null;
-  }
-
-  const normalizedFilePath = filePath.replace(/\\/g, "/");
-  if (!projectPath) {
-    return normalizedFilePath;
-  }
-
-  const normalizedProjectPath = projectPath
-    .replace(/\\/g, "/")
-    .replace(/\/+$/g, "");
-  const filePathKey = normalizePathForCompare(normalizedFilePath);
-  const projectPathKey = normalizePathForCompare(normalizedProjectPath);
-  const projectPrefix = `${projectPathKey}/`;
-
-  if (filePathKey.startsWith(projectPrefix)) {
-    return normalizedFilePath.slice(normalizedProjectPath.length + 1);
-  }
-
-  return normalizedFilePath;
 };
 
 const getPathBasename = (filePath: string): string | null => {
@@ -298,44 +272,123 @@ const WRITE_CHIP_HEADER_CLASSES = cn(
   "sticky top-0 z-10 bg-background",
 );
 
-export const WriteFileChip = ({
-  defaultExpanded = false,
-  messageParts,
-  part,
-  partIndex,
-  projectPath,
-  onToolApproval,
+function useWriteGitDiff(
+  project: ProjectScope | null,
+  filePath: string | null,
+  changeStatus: ReturnType<typeof describeWrite>["changeStatus"],
+) {
+  const assistantT = useTranslations("assistant");
+  const uiT = useTranslations("ui");
+  const [result, setResult] = useState<{
+    project: ProjectScope;
+    filePath: string;
+    diff?: string;
+    error?: string;
+  } | null>(null);
+  const projectPath = project?.projectPath;
+  const current =
+    result &&
+    result.project.projectPath === projectPath &&
+    result.filePath === filePath
+      ? result
+      : null;
+  useEffect(() => {
+    if (!projectPath || !filePath || current) return;
+    const scope = { projectPath };
+    const controller = new AbortController();
+    const { signal } = controller;
+    void readProjectFileDiff(
+      scope,
+      filePath,
+      inferProjectGitStatus(changeStatus),
+      signal,
+    ).then(
+      ({ diff }) => {
+        if (!signal.aborted) setResult({ project: scope, filePath, diff });
+      },
+      (error: unknown) => {
+        if (!signal.aborted)
+          setResult({
+            project: scope,
+            filePath,
+            error: getApiErrorMessage(
+              error,
+              assistantT("failedToLoadDiff"),
+              () => uiT("requestFailed"),
+            ),
+          });
+      },
+    );
+    return () => controller.abort();
+  }, [projectPath, filePath, changeStatus, current, assistantT, uiT]);
+  return {
+    fetchedGitDiffCode: current?.diff?.trim() ? current.diff : null,
+    currentGitDiffError: current?.error ?? null,
+    loading: Boolean(project && filePath && !current),
+  };
+}
+
+function WriteFilePreviewHeader({
+  headerFilePath,
+  filename,
+  canOpenFile,
+  handleOpenFile,
+  copyText,
 }: {
-  defaultExpanded?: boolean;
+  headerFilePath: string;
+  filename: string;
+  canOpenFile: boolean;
+  handleOpenFile: () => void;
+  copyText?: string;
+}) {
+  const assistantT = useTranslations("assistant");
+  return (
+    <CodeBlockHeader className={WRITE_CHIP_HEADER_CLASSES}>
+      <CodeBlockTitle className="min-w-0 flex-1 overflow-hidden">
+        <MaterialFileIcon className="size-3.5" path={headerFilePath} />
+        <CodeBlockFilename
+          className="block min-w-0 flex-1 truncate"
+          title={headerFilePath}
+        >
+          {headerFilePath}
+        </CodeBlockFilename>
+      </CodeBlockTitle>
+      <CodeBlockActions className="shrink-0">
+        <Button
+          aria-label={assistantT("openNamedInFiles", {
+            name: filename,
+          })}
+          className="shrink-0"
+          disabled={!canOpenFile}
+          onClick={handleOpenFile}
+          size="icon-xs"
+          title={assistantT("openInFiles")}
+          type="button"
+          variant="ghost"
+        >
+          <ExternalLinkIcon className="size-3.5" />
+        </Button>
+        <CodeBlockCopyButton text={copyText} />
+      </CodeBlockActions>
+    </CodeBlockHeader>
+  );
+}
+
+type WriteFileProps = ApprovalChipProps & {
   /**
    * The message's parts, at their indexes, where a command's output may
    * hold this write's diff. Only the command parts need be there; any other
    * may be null.
    */
   messageParts?: readonly (MessagePart | null)[];
-  part: ToolLikePart;
   partIndex?: number;
-  projectPath?: string | null;
-  onToolApproval?: ToolApprovalHandler;
-}) => {
-  const assistantT = useTranslations("assistant");
-  const uiT = useTranslations("ui");
-  const [expanded, setExpanded] = useState(defaultExpanded);
-  const [gitDiff, setGitDiff] = useState<{
-    diff: string;
-    filePath: string;
-  } | null>(null);
-  const [gitDiffError, setGitDiffError] = useState<{
-    filePath: string;
-    message: string;
-  } | null>(null);
-  const [gitDiffLoading, setGitDiffLoading] = useState(false);
-  const output = part.output;
-  const state = (part.state ?? "input-streaming") as ToolPart["state"];
-  const isRunning = state === "input-available" || state === "input-streaming";
-  const hasError = isString(part.errorText) && part.errorText.length > 0;
-  const isApprovalRequested = state === "approval-requested";
+};
 
+// Prefer the tool's own diff, then a sibling command, then Git on the Host.
+function useWritePreview(
+  { part, messageParts, partIndex }: WriteFileProps,
+  isRunning: boolean,
+) {
   const {
     changeStatus,
     content,
@@ -347,19 +400,18 @@ export const WriteFileChip = ({
     path: filePath,
     previousContent,
   } = describeWrite(getToolCallSource(part));
+  const {
+    canOpen: canOpenFile,
+    open: handleOpenFile,
+    project,
+  } = useOpenProjectFile(filePath);
   const projectRelativeFilePath = getProjectRelativeFilePath(
     filePath,
-    projectPath,
+    project?.projectPath,
   );
   const filename = namedFile ?? "file";
   const headerFilePath = projectRelativeFilePath ?? filePath ?? filename;
-  const hasOutput = output != null;
-  const approvalId = part.approval?.id;
-  const previewLanguage = inferLanguage(filePath ?? filename);
-  const normalizedContent =
-    content !== null ? normalizeEmbeddedLineNumbers(content) : null;
-  const previewCode = normalizedContent?.code ?? content ?? "";
-  const previewStartLine = normalizedContent?.startingLineNumber ?? 1;
+
   // describeWrite returns a new `edit` object each render, so key on its text.
   const editPrevious = edit?.previous ?? null;
   const editNext = edit?.next ?? null;
@@ -406,32 +458,19 @@ export const WriteFileChip = ({
       projectRelativeFilePath,
     ],
   );
-  const hasFetchedGitDiff =
-    Boolean(gitDiff) && gitDiff?.filePath === projectRelativeFilePath;
-  const fetchedGitDiffCode =
-    hasFetchedGitDiff && gitDiff?.diff.trim() ? gitDiff.diff : null;
-  const currentGitDiffError =
-    gitDiffError && gitDiffError.filePath === projectRelativeFilePath
-      ? gitDiffError.message
-      : null;
+  const { fetchedGitDiffCode, currentGitDiffError, loading } = useWriteGitDiff(
+    project,
+    !isRunning && !diffCode && !siblingCommandDiffCode
+      ? projectRelativeFilePath
+      : null,
+    changeStatus,
+  );
   const displayDiffCode =
     diffCode ?? siblingCommandDiffCode ?? fetchedGitDiffCode;
   const isFetchedGitDiffCode =
     fetchedGitDiffCode !== null && displayDiffCode === fetchedGitDiffCode;
-  const canExpand =
-    !isApprovalRequested &&
-    (hasError ||
-      displayDiffCode !== null ||
-      content !== null ||
-      hasOutput ||
-      !!projectRelativeFilePath ||
-      !!currentGitDiffError);
-  const displayFilename =
-    filename === "file" && isRunning ? uiT("writing") : filename;
-  const { canOpen: canOpenFile, open: handleOpenFile } = useOpenProjectFile(
-    projectPath,
-    filePath,
-  );
+
+  const headerProps = { headerFilePath, filename, canOpenFile, handleOpenFile };
   const parsedDiff = useMemo(
     () =>
       !isRunning && displayDiffCode
@@ -451,105 +490,158 @@ export const WriteFileChip = ({
     getWriteFileStateLabel(parsedDiff, mode, previousContent) ??
     getChangeStateLabel(changeStatus);
   const writeDiffStats = getDiffStats(parsedDiff);
-  const showFileDetails = expanded && canExpand;
-  const shouldLoadGitDiff =
-    !isRunning &&
-    !diffCode &&
-    !siblingCommandDiffCode &&
-    !hasFetchedGitDiff &&
-    !currentGitDiffError &&
-    Boolean(projectPath && projectRelativeFilePath);
 
-  useEffect(() => {
-    if (defaultExpanded) {
-      setExpanded(true);
-    }
-  }, [defaultExpanded]);
-
-  useEffect(() => {
-    if (!shouldLoadGitDiff || !projectPath || !projectRelativeFilePath) {
-      return;
-    }
-
-    const abortController = new AbortController();
-
-    const loadGitDiff = async () => {
-      setGitDiffLoading(true);
-
-      try {
-        // The project's full status at its current refresh, shared with
-        // every other chip and panel that asks for it.
-        const status = await readProjectResource(
-          projectResourceKey("gitStatus", projectPath, {
-            params: { detail: "full" },
-          }),
-        );
-        if (abortController.signal.aborted) {
-          return;
-        }
-        const normalizedTarget = normalizePathForCompare(
-          projectRelativeFilePath,
-        );
-        const matchingChange: ProjectGitStatusEntry | undefined =
-          status.changes.find(
-            (change) =>
-              normalizePathForCompare(change.path) === normalizedTarget,
-          );
-        const diffStatus =
-          matchingChange?.status ?? inferProjectGitStatus(changeStatus);
-        const previousPath = matchingChange?.previousPath ?? null;
-
-        // Shared with the Changes tab, and read a few at a time when a
-        // transcript shows many chips.
-        const payload = await readProjectResource(
-          gitDiffResourceKey(projectPath, {
-            path: matchingChange?.path ?? projectRelativeFilePath,
-            previousPath,
-            status: diffStatus,
-          }),
-        );
-        if (abortController.signal.aborted) {
-          return;
-        }
-
-        setGitDiff({
-          diff: payload.diff,
-          filePath: projectRelativeFilePath,
-        });
-        setGitDiffError(null);
-      } catch (error) {
-        if (abortController.signal.aborted) {
-          return;
-        }
-
-        setGitDiffError({
-          filePath: projectRelativeFilePath,
-          message: getApiErrorMessage(
-            error,
-            assistantT("failedToLoadDiff"),
-            () => uiT("requestFailed"),
-          ),
-        });
-      } finally {
-        if (!abortController.signal.aborted) {
-          setGitDiffLoading(false);
-        }
-      }
-    };
-
-    void loadGitDiff();
-
-    return () => {
-      abortController.abort();
-    };
-  }, [
-    assistantT,
-    changeStatus,
-    projectPath,
+  return {
+    content,
+    filePath,
+    filename,
     projectRelativeFilePath,
-    shouldLoadGitDiff,
-    uiT,
-  ]);
+    displayDiffCode,
+    parsedDiff,
+    addedFileContents,
+    writeFileStateLabel,
+    writeDiffStats,
+    headerProps,
+    currentGitDiffError,
+    loading,
+    outputMessage,
+    output: part.output,
+  } as const;
+}
+
+type Preview = ReturnType<typeof useWritePreview>;
+
+function WritePreviewCode({ preview }: { preview: Preview }) {
+  const assistantT = useTranslations("assistant");
+  const {
+    headerProps,
+    displayDiffCode,
+    parsedDiff,
+    addedFileContents,
+    content,
+    filePath,
+    filename,
+  } = preview;
+  if (displayDiffCode !== null && addedFileContents === null && parsedDiff) {
+    return (
+      <div className="max-h-96 overflow-auto rounded-md border bg-background text-xs">
+        <WriteFilePreviewHeader {...headerProps} copyText={displayDiffCode} />
+        <Suspense
+          fallback={
+            <p className="px-3 py-2 text-muted-foreground text-xs">
+              {assistantT("loadingDiff")}
+            </p>
+          }
+        >
+          <LazyIdeDiffViewer fileDiff={parsedDiff} />
+        </Suspense>
+      </div>
+    );
+  }
+
+  const rawPatch = displayDiffCode !== null && addedFileContents === null;
+  const normalized =
+    displayDiffCode === null && content !== null
+      ? normalizeEmbeddedLineNumbers(content)
+      : null;
+  const code =
+    addedFileContents ?? displayDiffCode ?? normalized?.code ?? content ?? "";
+  return (
+    <CodeBlock
+      className={WRITE_CHIP_PREVIEW_CLASSES}
+      code={code}
+      language={rawPatch ? "diff" : inferLanguage(filePath ?? filename)}
+      {...(rawPatch
+        ? {}
+        : {
+            showLineNumbers: true,
+            startingLineNumber: normalized?.startingLineNumber ?? 1,
+          })}
+      style={{ contentVisibility: "visible" }}
+    >
+      <WriteFilePreviewHeader {...headerProps} />
+    </CodeBlock>
+  );
+}
+
+function WritePreview({ preview }: { preview: Preview }) {
+  const assistantT = useTranslations("assistant");
+  const {
+    filePath,
+    content,
+    displayDiffCode,
+    loading,
+    currentGitDiffError,
+    projectRelativeFilePath,
+    writeFileStateLabel,
+    outputMessage,
+    output,
+  } = preview;
+  if (filePath && (displayDiffCode !== null || content !== null))
+    return (
+      <div>
+        <WritePreviewCode preview={preview} />
+      </div>
+    );
+  let message: ReactNode;
+  if (loading) message = assistantT("loadingDiff");
+  else if (currentGitDiffError)
+    message = assistantT("diffUnavailable", { error: currentGitDiffError });
+  else if (projectRelativeFilePath)
+    message = (
+      <>
+        {writeFileStateLabel
+          ? assistantT("writeStateFile", {
+              file: projectRelativeFilePath,
+              state: assistantT(`writeState.${writeFileStateLabel}`),
+            })
+          : assistantT("changedFile", {
+              file: projectRelativeFilePath,
+            })}{" "}
+        {assistantT("noWriteDiff")}
+      </>
+    );
+  else if (outputMessage) message = outputMessage;
+  else return output != null ? <JsonBlock value={output} /> : null;
+  return (
+    <p className="rounded-md bg-surface-50 dark:bg-surface-900 px-3 py-2 text-muted-foreground text-xs">
+      {message}
+    </p>
+  );
+}
+
+export const WriteFileChip = (props: WriteFileProps) => {
+  const { defaultExpanded = false, part, onToolApproval } = props;
+  const assistantT = useTranslations("assistant");
+  const uiT = useTranslations("ui");
+  const [expanded, setExpanded] = useChipExpansion(defaultExpanded);
+  const output = part.output;
+  const { state, isRunning, hasError, isApprovalRequested } =
+    getToolChipState(part);
+
+  const preview = useWritePreview(props, isRunning);
+  const {
+    filename,
+    displayDiffCode,
+    content,
+    currentGitDiffError,
+    projectRelativeFilePath,
+    filePath,
+    writeFileStateLabel,
+    writeDiffStats,
+  } = preview;
+  const hasOutput = output != null;
+  const canExpand =
+    !isApprovalRequested &&
+    (hasError ||
+      displayDiffCode !== null ||
+      content !== null ||
+      hasOutput ||
+      !!projectRelativeFilePath ||
+      !!currentGitDiffError);
+  const displayFilename =
+    filename === "file" && isRunning ? uiT("writing") : filename;
+  const showFileDetails = expanded && canExpand;
 
   return (
     <div className={expanded || isApprovalRequested ? "w-full" : undefined}>
@@ -610,22 +702,20 @@ export const WriteFileChip = ({
           <ApprovalStatusLabel approval={part.approval} state={state} />
         </div>
       </div>
-      {approvalId && part.approval && onToolApproval ? (
-        <ActionApproval
-          approval={part.approval}
-          className="mt-2"
-          onToolApproval={onToolApproval}
-          state={state}
-        >
-          <span>
-            {assistantT("allowWritingTo")}{" "}
-            <code className="rounded bg-surface-50 dark:bg-surface-900 px-1 py-0.5 text-xs">
-              {filePath ?? assistantT("file")}
-            </code>
-            ?
-          </span>
-        </ActionApproval>
-      ) : null}
+      <ActionApproval
+        approval={part.approval}
+        className="mt-2"
+        onToolApproval={onToolApproval}
+        state={state}
+      >
+        <span>
+          {assistantT("allowWritingTo")}{" "}
+          <code className="rounded bg-surface-50 dark:bg-surface-900 px-1 py-0.5 text-xs">
+            {filePath ?? assistantT("file")}
+          </code>
+          ?
+        </span>
+      </ActionApproval>
       {showFileDetails ? (
         <ChipContent hasError={hasError} tone="violet">
           {/* Error */}
@@ -634,204 +724,8 @@ export const WriteFileChip = ({
               {part.errorText}
             </pre>
           ) : null}
-          {/* Content preview */}
-          {displayDiffCode !== null && filePath ? (
-            <div>
-              {showAddedFileContents && addedFileContents !== null ? (
-                <CodeBlock
-                  className={WRITE_CHIP_PREVIEW_CLASSES}
-                  code={addedFileContents}
-                  language={previewLanguage}
-                  showLineNumbers
-                  startingLineNumber={1}
-                  style={{ contentVisibility: "visible" }}
-                >
-                  <CodeBlockHeader className={WRITE_CHIP_HEADER_CLASSES}>
-                    <CodeBlockTitle className="min-w-0 flex-1 overflow-hidden">
-                      <MaterialFileIcon
-                        className="size-3.5"
-                        path={headerFilePath}
-                      />
-                      <CodeBlockFilename
-                        className="block min-w-0 flex-1 truncate"
-                        title={headerFilePath}
-                      >
-                        {headerFilePath}
-                      </CodeBlockFilename>
-                    </CodeBlockTitle>
-                    <CodeBlockActions className="shrink-0">
-                      <Button
-                        aria-label={assistantT("openNamedInFiles", {
-                          name: filename,
-                        })}
-                        className="shrink-0"
-                        disabled={!canOpenFile}
-                        onClick={handleOpenFile}
-                        size="icon-xs"
-                        title={assistantT("openInFiles")}
-                        type="button"
-                        variant="ghost"
-                      >
-                        <ExternalLinkIcon className="size-3.5" />
-                      </Button>
-                      <CodeBlockCopyButton />
-                    </CodeBlockActions>
-                  </CodeBlockHeader>
-                </CodeBlock>
-              ) : parsedDiff ? (
-                <div className="max-h-96 overflow-auto rounded-md border bg-background text-xs">
-                  <CodeBlockHeader className={WRITE_CHIP_HEADER_CLASSES}>
-                    <CodeBlockTitle className="min-w-0 flex-1 overflow-hidden">
-                      <MaterialFileIcon
-                        className="size-3.5"
-                        path={headerFilePath}
-                      />
-                      <CodeBlockFilename
-                        className="block min-w-0 flex-1 truncate"
-                        title={headerFilePath}
-                      >
-                        {headerFilePath}
-                      </CodeBlockFilename>
-                    </CodeBlockTitle>
-                    <CodeBlockActions className="shrink-0">
-                      <Button
-                        aria-label={assistantT("openNamedInFiles", {
-                          name: filename,
-                        })}
-                        className="shrink-0"
-                        disabled={!canOpenFile}
-                        onClick={handleOpenFile}
-                        size="icon-xs"
-                        title={assistantT("openInFiles")}
-                        type="button"
-                        variant="ghost"
-                      >
-                        <ExternalLinkIcon className="size-3.5" />
-                      </Button>
-                      <CodeBlockCopyButton text={displayDiffCode} />
-                    </CodeBlockActions>
-                  </CodeBlockHeader>
-                  <Suspense
-                    fallback={
-                      <p className="px-3 py-2 text-muted-foreground text-xs">
-                        {assistantT("loadingDiff")}
-                      </p>
-                    }
-                  >
-                    <LazyIdeDiffViewer fileDiff={parsedDiff} />
-                  </Suspense>
-                </div>
-              ) : (
-                <CodeBlock
-                  className={WRITE_CHIP_PREVIEW_CLASSES}
-                  code={displayDiffCode}
-                  language="diff"
-                  style={{ contentVisibility: "visible" }}
-                >
-                  <CodeBlockHeader className={WRITE_CHIP_HEADER_CLASSES}>
-                    <CodeBlockTitle className="min-w-0 flex-1 overflow-hidden">
-                      <MaterialFileIcon
-                        className="size-3.5"
-                        path={headerFilePath}
-                      />
-                      <CodeBlockFilename
-                        className="block min-w-0 flex-1 truncate"
-                        title={headerFilePath}
-                      >
-                        {headerFilePath}
-                      </CodeBlockFilename>
-                    </CodeBlockTitle>
-                    <CodeBlockActions className="shrink-0">
-                      <Button
-                        aria-label={assistantT("openNamedInFiles", {
-                          name: filename,
-                        })}
-                        className="shrink-0"
-                        disabled={!canOpenFile}
-                        onClick={handleOpenFile}
-                        size="icon-xs"
-                        title={assistantT("openInFiles")}
-                        type="button"
-                        variant="ghost"
-                      >
-                        <ExternalLinkIcon className="size-3.5" />
-                      </Button>
-                      <CodeBlockCopyButton />
-                    </CodeBlockActions>
-                  </CodeBlockHeader>
-                </CodeBlock>
-              )}
-            </div>
-          ) : content !== null && filePath ? (
-            <div>
-              <CodeBlock
-                className={WRITE_CHIP_PREVIEW_CLASSES}
-                code={previewCode}
-                language={previewLanguage}
-                showLineNumbers
-                startingLineNumber={previewStartLine}
-                style={{ contentVisibility: "visible" }}
-              >
-                <CodeBlockHeader className={WRITE_CHIP_HEADER_CLASSES}>
-                  <CodeBlockTitle className="min-w-0 flex-1 overflow-hidden">
-                    <MaterialFileIcon
-                      className="size-3.5"
-                      path={headerFilePath}
-                    />
-                    <CodeBlockFilename
-                      className="block min-w-0 flex-1 truncate"
-                      title={headerFilePath}
-                    >
-                      {headerFilePath}
-                    </CodeBlockFilename>
-                  </CodeBlockTitle>
-                  <CodeBlockActions className="shrink-0">
-                    <Button
-                      aria-label={assistantT("openNamedInFiles", {
-                        name: filename,
-                      })}
-                      className="shrink-0"
-                      disabled={!canOpenFile}
-                      onClick={handleOpenFile}
-                      size="icon-xs"
-                      title={assistantT("openInFiles")}
-                      type="button"
-                      variant="ghost"
-                    >
-                      <ExternalLinkIcon className="size-3.5" />
-                    </Button>
-                    <CodeBlockCopyButton />
-                  </CodeBlockActions>
-                </CodeBlockHeader>
-              </CodeBlock>
-            </div>
-          ) : shouldLoadGitDiff || gitDiffLoading ? (
-            <p className="rounded-md bg-surface-50 dark:bg-surface-900 px-3 py-2 text-muted-foreground text-xs">
-              {assistantT("loadingDiff")}
-            </p>
-          ) : currentGitDiffError ? (
-            <p className="rounded-md bg-surface-50 dark:bg-surface-900 px-3 py-2 text-muted-foreground text-xs">
-              {assistantT("diffUnavailable", { error: currentGitDiffError })}
-            </p>
-          ) : projectRelativeFilePath ? (
-            <p className="rounded-md bg-surface-50 dark:bg-surface-900 px-3 py-2 text-muted-foreground text-xs">
-              {writeFileStateLabel
-                ? assistantT("writeStateFile", {
-                    file: projectRelativeFilePath,
-                    state: assistantT(`writeState.${writeFileStateLabel}`),
-                  })
-                : assistantT("changedFile", {
-                    file: projectRelativeFilePath,
-                  })}{" "}
-              {assistantT("noWriteDiff")}
-            </p>
-          ) : outputMessage ? (
-            <p className="rounded-md bg-surface-50 dark:bg-surface-900 px-3 py-2 text-muted-foreground text-xs">
-              {outputMessage}
-            </p>
-          ) : hasOutput ? (
-            <JsonBlock value={output} />
-          ) : null}
+
+          <WritePreview preview={preview} />
         </ChipContent>
       ) : null}
     </div>

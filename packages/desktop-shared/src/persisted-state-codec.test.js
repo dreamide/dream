@@ -632,16 +632,19 @@ test("encode then decode is the identity on a decoded state", () => {
 const PLAIN_FIELD_SAMPLES = {
   appView: "code",
   chatSort: "titleAsc",
-  hostConnections: [
-    {
-      fingerprint: "SHA256:sample",
-      hostId: "host_sample",
-      id: "local",
-      routes: [{ id: "local", kind: "local" }],
-      verifiedAt: "2026-10-18T00:00:00.000Z",
-      version: 1,
+  planUsage: {
+    antigravity: {
+      fetchedAt: "2025-01-01T00:00:00.000Z",
+      limits: [
+        {
+          label: "Weekly limit",
+          usedPercent: 5,
+          resetAt: "2025-01-07T00:00:00.000Z",
+          resetAfterSeconds: null,
+        },
+      ],
     },
-  ],
+  },
 };
 
 test("every plain persisted field has a sample", () => {
@@ -908,145 +911,23 @@ test("merging a workspace with a catalog opens only what this client had open", 
   assert.equal(state.activeProjectId, "b");
 });
 
-test("a host's catalog merges only that host's workspace rows, stamped with the host", () => {
-  const catalog = {
-    chats: [],
-    projects: [createRawProject({ id: "r1", path: "/srv/app" })],
-  };
+test("foreign workspace rows cannot replace the selected Project layout", () => {
   const workspace = {
     workspaceProjects: [
-      {
-        hostId: "devbox",
-        projectId: "r1",
-        sortOrder: 0,
-        status: "open",
-        ui: {},
-      },
-      {
-        hostId: "local",
-        projectId: "l1",
-        sortOrder: 1,
-        status: "open",
-        ui: {},
-      },
+      { projectId: "a", hostId: "local", status: "open" },
+      { projectId: "a", hostId: "devbox", status: "closed" },
     ],
   };
-
-  const state = decodePersistedState(
-    mergeWorkspaceAndCatalog({ catalog, hostId: "devbox", workspace }),
-  );
-
-  assert.deepEqual(
-    state.projects.map((project) => [project.id, project.hostId]),
-    [["r1", "devbox"]],
-  );
-});
-
-test("an SSH host not loaded yet shows its projects from the workspace snapshot, in workspace order", () => {
-  const catalog = {
-    chats: [],
-    projects: [
-      createRawProject({ id: "l1", path: "/local/one" }),
-      createRawProject({ id: "l2", path: "/local/two" }),
-    ],
-  };
-  const remote = projectToWorkspaceRow(
-    decodePersistedState({
-      projects: [
-        createRawProject({
-          hostId: "devbox",
-          id: "r1",
-          name: "App on devbox",
-          path: "/srv/app",
-        }),
-      ],
-    }).projects[0],
-    "open",
-    1,
-  );
-  const workspace = {
-    workspaceProjects: [
-      {
-        hostId: "local",
-        projectId: "l1",
-        sortOrder: 0,
-        status: "open",
-        ui: {},
-      },
-      { ...remote, ui: { multiChat: true } },
-      {
-        hostId: "local",
-        projectId: "l2",
-        sortOrder: 2,
-        status: "open",
-        ui: {},
-      },
-      // A host no longer in Settings is not shown.
-      { ...remote, hostId: "removed", projectId: "x1", sortOrder: 3 },
-      // A row with nothing cached has nothing to show.
-      {
-        hostId: "devbox",
-        projectId: "r2",
-        snapshot: {},
-        sortOrder: 4,
-        status: "open",
-        ui: {},
-      },
-    ],
-  };
-
-  const state = decodePersistedState(
-    mergeWorkspaceAndCatalog({
-      catalog,
-      snapshotHostIds: ["devbox"],
-      workspace,
-    }),
-  );
-
-  assert.deepEqual(
-    state.projects.map((project) => [project.id, project.hostId ?? "local"]),
-    [
-      ["l1", "local"],
-      ["r1", "devbox"],
-      ["l2", "local"],
-    ],
-  );
-  assert.equal(state.projects[1].name, "App on devbox");
-  assert.equal(state.projects[1].path, "/srv/app");
-  assert.equal(state.projects[1].ui.multiChat, true);
-  // No chats of its own until the host's catalog loads: a fresh draft only.
-  assert.deepEqual(
-    state.chats
-      .filter((chat) => chat.projectId === "r1")
-      .map((chat) => chat.messageCount ?? 0),
-    [0],
-  );
-});
-
-test("the same path on two hosts is two projects; a local project names no host", () => {
-  const state = decodePersistedState({
-    projects: [
-      createRawProject({ id: "local-app", path: "/srv/app" }),
-      createRawProject({
-        hostId: "devbox",
-        id: "remote-app",
-        path: "/srv/app",
-      }),
-      createRawProject({ hostId: "devbox", id: "duplicate", path: "/srv/app" }),
-    ],
+  const merged = mergeWorkspaceAndCatalog({
+    catalog: { projects: [{ id: "a" }], chats: [] },
+    workspace,
   });
-
   assert.deepEqual(
-    state.projects.map((project) => project.id),
-    ["local-app", "remote-app"],
+    merged.projects.map((p) => p.id),
+    ["a"],
   );
-  assert.equal(Object.hasOwn(state.projects[0], "hostId"), false);
-  assert.equal(
-    projectToWorkspaceRow(state.projects[1], "open", 0).hostId,
-    "devbox",
-  );
+  assert.equal(Object.hasOwn(merged.projects[0], "hostId"), false);
 });
-
 test("a project saved before standalone chats is not standalone", () => {
   const project = decodePersistedState({
     projects: [createRawProject()],

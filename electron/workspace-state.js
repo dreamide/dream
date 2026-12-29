@@ -26,6 +26,7 @@ import {
   stateToConfig,
   workspaceRowsOf,
 } from "@dream/desktop-shared/persisted-state-codec.js";
+import { WORKSPACE_MOVE_COLUMNS } from "@dream/desktop-shared/workspace-rows.js";
 import {
   CATALOG_WRITE_SET,
   resolveStateDatabasePath,
@@ -220,6 +221,13 @@ function shouldImportLegacyState(database, legacyState, hadRelationalState) {
     return false;
   }
 
+  if (
+    hadRelationalState &&
+    database
+      .prepare("SELECT 1 FROM config WHERE key='desktop.legacyImported'")
+      .get()
+  )
+    return false;
   if (!hadRelationalState) {
     return true;
   }
@@ -267,11 +275,11 @@ function workspaceRowWriters(database, now) {
     snapshot = excluded.snapshot,
     updated_at = excluded.updated_at
   `);
-  const move = statement(`
-    status = excluded.status,
-    sort_order = excluded.sort_order,
-    updated_at = excluded.updated_at
-  `);
+  const move = statement(
+    [...Object.values(WORKSPACE_MOVE_COLUMNS), "updated_at"]
+      .map((column) => `${column} = excluded.${column}`)
+      .join(", "),
+  );
   const write = (prepared) => (row) =>
     prepared.run(
       row.hostId,
@@ -309,6 +317,37 @@ export function saveWorkspaceChanges(database, changes) {
     return false;
   }
 
+  if (
+    database
+      .prepare("SELECT 1 FROM config WHERE key='desktop.workspaceOwner'")
+      .get()
+  ) {
+    for (const group of [
+      changes.upsertRows,
+      changes.moveRows,
+      changes.removeRows,
+    ]) {
+      if (
+        group !== undefined &&
+        (!Array.isArray(group) ||
+          group.some(
+            (row) =>
+              !isRecord(row) ||
+              row.hostId !== "local" ||
+              (row.snapshot?.hostId != null && row.snapshot.hostId !== "local"),
+          ))
+      )
+        throw new Error("Foreign workspace row");
+    }
+    if (
+      Object.keys(changes.config ?? {}).some(
+        (key) =>
+          key.startsWith("desktop.") ||
+          key === "workspaceDatabase.migratedFrom",
+      )
+    )
+      throw new Error("Reserved workspace key");
+  }
   const now = new Date().toISOString();
   const config = isRecord(changes.config) ? changes.config : {};
   for (const [key, value] of Object.entries(config)) {
@@ -378,12 +417,57 @@ function loadWorkspaceFromRelationalDatabase(database) {
   };
 }
 
+// Filter raw rows before the codec normalizes paths or deduplicates IDs.
+// An ambiguous transcript stays in the original blob, never in a local chat.
+export function localLegacyState(raw) {
+  const rows = (value) => (Array.isArray(value) ? value.filter(isRecord) : []);
+  const key = (value) => (typeof value === "string" ? value.trim() : null);
+  const local = (row) =>
+    row.hostId == null ||
+    (typeof row.hostId === "string" && ["", "local"].includes(key(row.hostId)));
+  const projects = rows(raw.projects),
+    closed = rows(raw.closedProjects);
+  const foreign = new Set(
+    [...projects, ...closed].filter((p) => !local(p)).map((p) => key(p.id)),
+  );
+  const chats = rows(raw.chats);
+  const unrelated = new Set(
+    chats
+      .filter((c) => !local(c) || foreign.has(key(c.projectId)))
+      .map((c) => key(c.id)),
+  );
+  const keepMap = (map) =>
+    Object.fromEntries(
+      Object.entries(isRecord(map) ? map : {}).filter(
+        ([id]) => !foreign.has(key(id)),
+      ),
+    );
+  return {
+    ...raw,
+    projects: projects.filter(local),
+    closedProjects: closed.filter(local),
+    chats: chats.filter((c) => !unrelated.has(key(c.id))),
+    browserTabsByProject: keepMap(raw.browserTabsByProject),
+    activeBrowserTabIdByProject: keepMap(raw.activeBrowserTabIdByProject),
+    activeProjectId: foreign.has(key(raw.activeProjectId))
+      ? null
+      : raw.activeProjectId,
+    messagesByChatId: Object.fromEntries(
+      Object.entries(
+        isRecord(raw.messagesByChatId) ? raw.messagesByChatId : {},
+      ).filter(([id]) => !unrelated.has(key(id))),
+    ),
+  };
+}
+
 function importLegacyState(database, legacyState) {
   // The pre-relational blob goes through the codec like any other input,
   // then splits: its projects, chats and transcripts become the local
   // host's catalog, the rest this client's workspace. It may predate saved
   // prompts; a state that lacks them leaves the table alone.
-  const encoded = encodePersistedState(decodePersistedState(legacyState));
+  const encoded = encodePersistedState(
+    decodePersistedState(localLegacyState(legacyState)),
+  );
   const { writes } = CATALOG_WRITE_SET;
   runInTransaction(database, () => {
     writes["catalog-changes"].run(database, {
@@ -393,18 +477,15 @@ function importLegacyState(database, legacyState) {
     for (const [chatId, messages] of Object.entries(encoded.messagesByChatId)) {
       writes.transcript.run(database, { chatId, messages });
     }
-  });
-  // The workspace goes in as one change set over an empty workspace, the
-  // same writer and row rule every later save uses.
-  runInTransaction(database, () =>
     saveWorkspaceChanges(database, {
       config: stateToConfig(encoded),
       ...(Array.isArray(legacyState.savedPrompts)
         ? { savedPrompts: encoded.savedPrompts }
         : {}),
       upsertRows: workspaceRowsOf(encoded),
-    }),
-  );
+    });
+    writeConfigValue(database, { key: "desktop.legacyImported", value: true });
+  });
 }
 
 /**
@@ -578,7 +659,10 @@ export function importLegacyStateDatabase(databasePath) {
   try {
     releaseLock = acquireStateLock(databasePath, { kind: "desktop" });
   } catch (error) {
-    if (error instanceof StateLockedError) return false;
+    if (error instanceof StateLockedError)
+      throw new Error("Stop the Host before importing this legacy workspace.", {
+        cause: error,
+      });
     throw error;
   }
   try {
@@ -586,6 +670,13 @@ export function importLegacyStateDatabase(databasePath) {
     // migrates the file.
     const pending = pendingLegacyImport(databasePath);
     if (!pending) return false;
+    const backupPath = `${databasePath}.before-import-${randomUUID()}.db`;
+    const original = new DatabaseSync(databasePath, { readOnly: true });
+    try {
+      original.prepare("VACUUM INTO ?").run(backupPath);
+    } finally {
+      original.close();
+    }
     const database = openWorkspaceDatabase(databasePath);
     try {
       importLegacyState(database, pending.legacyState);

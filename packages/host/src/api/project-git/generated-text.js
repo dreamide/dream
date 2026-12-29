@@ -25,6 +25,7 @@ import {
   listProjectGitChanges,
   runGitCommand,
 } from "./core.js";
+import { hashContent } from "./files.js";
 
 /** The longest diff a commit message prompt carries. */
 const COMMIT_MESSAGE_DIFF_MAX_CHARS = 20_000;
@@ -299,8 +300,8 @@ export const createGeneratedGitText = ({
   /**
    * One subject line for the changes a commit takes, or "" when there are
    * none, their diff is empty or the model gave nothing. Remembered by those
-   * changes (their fingerprint, read before any diff) and the settings; a
-   * request under way for the same key is joined. A failure is logged and
+   * changes, their full diff and the settings. Callers join a request
+   * already under way for the same key. A failure is logged and
    * answers "", or is thrown with `throwOnError`; it is never remembered.
    * @param {string} projectPath
    * @param {GenerationSettings & {
@@ -328,7 +329,19 @@ export const createGeneratedGitText = ({
       return "";
     }
 
+    // The same counts and paths can describe opposite edits. Read once
+    // per caller and use exactly this diff for both identity and prompt.
+    let diffText;
+    try {
+      diffText = await readDiff(projectPath, changes, { includeUnstaged });
+    } catch (error) {
+      warn("[git] Unable to read commit diff:", error);
+      if (throwOnError) throw error;
+      return "";
+    }
+    if (!diffText.trim()) return "";
     const key = getProjectGitChangesFingerprint(changes, {
+      diffHash: hashContent(diffText),
       customInstructions,
       includeUnstaged,
       model,
@@ -355,13 +368,6 @@ export const createGeneratedGitText = ({
     }
 
     const request = (async () => {
-      const diffText = await readDiff(projectPath, changes, {
-        includeUnstaged,
-      });
-      if (!diffText.trim()) {
-        return "";
-      }
-
       return sanitizeCommitMessage(
         await generateText({
           model,

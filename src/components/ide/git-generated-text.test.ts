@@ -49,10 +49,12 @@ const change = (path: string): ProjectGitStatusEntry => ({
   unstaged: true,
 });
 
+const snapshot = [change("b.ts"), change("a.ts")];
 const commitRequest = (model = "gpt-5-codex") => ({
-  changes: [change("b.ts"), change("a.ts")],
+  snapshot,
+  changes: snapshot,
   includeUnstaged: true,
-  hostId: "local",
+
   model,
   modelSpeed: "standard" as const,
   projectPath: "/work/app",
@@ -124,39 +126,6 @@ test("a pull request details failure reaches the caller and is not kept", async 
   expect(cachedPullRequestDetails(prRequest())?.title).toBe("Title");
 });
 
-test("identical projects on different hosts do not share text or pending requests", async () => {
-  api.gitCommitMessage.mockImplementation(async (_body, options) => ({
-    commitMessage: `commit on ${options.hostId}`,
-  }));
-  api.gitPullRequestDetails.mockImplementation(async (_body, options) => ({
-    title: `PR on ${options.hostId}`,
-    description: "Body",
-  }));
-  const hostA = { ...commitRequest(), hostId: "host-a" };
-  const hostB = { ...commitRequest(), hostId: "host-b" };
-  expect(
-    await Promise.all([
-      generateCommitMessage(hostA),
-      generateCommitMessage(hostA),
-      generateCommitMessage(hostB),
-    ]),
-  ).toEqual(["commit on host-a", "commit on host-a", "commit on host-b"]);
-  expect(api.gitCommitMessage).toHaveBeenCalledTimes(2);
-  expect(cachedCommitMessage(hostA)).toBe("commit on host-a");
-  expect(cachedCommitMessage(hostB)).toBe("commit on host-b");
-
-  const prA = { ...prRequest(), hostId: "host-a" };
-  const prB = { ...prRequest(), hostId: "host-b" };
-  const [first, second] = await Promise.all([
-    generatePullRequestDetails(prA),
-    generatePullRequestDetails(prB),
-  ]);
-  expect(first.title).toBe("PR on host-a");
-  expect(second.title).toBe("PR on host-b");
-  expect(cachedPullRequestDetails(prA)?.title).toBe("PR on host-a");
-  expect(cachedPullRequestDetails(prB)?.title).toBe("PR on host-b");
-});
-
 test("warming retains its host while its status read is pending", async () => {
   let finishStatus!: (status: unknown) => void;
   resources.readProjectResource.mockImplementation(
@@ -167,17 +136,17 @@ test("warming retains its host while its status read is pending", async () => {
   );
   api.gitCommitMessage.mockResolvedValue({ commitMessage: "Ready" });
   const request = commitRequest();
-  const warming = warmProjectCommitMessage({ ...request, hostId: "host-a" });
+  const warming = warmProjectCommitMessage({ ...request });
   expect(resources.projectResourceKey).toHaveBeenCalledWith(
     "gitStatus",
     request.projectPath,
-    expect.objectContaining({ hostId: "host-a" }),
+    expect.objectContaining({}),
   );
   finishStatus({ changes: request.changes });
   expect(await warming).toBe("Ready");
   expect(api.gitCommitMessage).toHaveBeenCalledWith(
     expect.objectContaining({ projectPath: request.projectPath }),
-    { hostId: "host-a" },
+    {},
   );
 });
 
@@ -194,4 +163,21 @@ test("pull request details are per git version", async () => {
   expect(
     cachedPullRequestDetails({ ...prRequest(), version: 4 }),
   ).toBeUndefined();
+});
+
+test("fresh status reads with identical counts consult the Host again", async () => {
+  api.gitCommitMessage
+    .mockResolvedValueOnce({ commitMessage: "Enable logs" })
+    .mockResolvedValueOnce({ commitMessage: "Disable logs" });
+  const changes = snapshot.map((entry) => ({ ...entry }));
+  const next = { ...commitRequest(), snapshot: changes, changes };
+  const first = generateCommitMessage(commitRequest());
+  const second = generateCommitMessage(next);
+  expect(await first).toBe("Enable logs");
+  expect(await second).toBe("Disable logs");
+  expect(cachedCommitMessage(next)).toBe("Disable logs");
+  expect(cachedCommitMessage(commitRequest())).toBe("Enable logs");
+  api.gitPullRequestDetails.mockResolvedValueOnce({ title: "Old" });
+  await generatePullRequestDetails(prRequest());
+  expect(cachedPullRequestDetails({ ...prRequest(), ...next })).toBeUndefined();
 });

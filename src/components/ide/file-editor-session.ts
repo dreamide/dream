@@ -50,6 +50,7 @@ const isPreviewUnavailable = (error: unknown) =>
 
 /** How an open file was read. */
 export interface FileMetadata {
+  projectPath: string;
   lineEnding: FileLineEnding;
   readOnlyReason: string | null;
   writable: boolean;
@@ -155,11 +156,7 @@ export interface FileEditorSession {
 
 export interface FileEditorSessionDependencies {
   api: Pick<ApiClient, "readProjectFile" | "writeProjectFile">;
-  /**
-   * The project's folder on its Host (`projectScope`), or null when it is
-   * no longer open. Reads and writes go to that Host, even when another
-   * Project has the same path on another Host.
-   */
+  /** The Project directory on the selected Host, or null after closing. */
   getProjectScope: (projectId: string) => ProjectScope | null;
   /** A file was written: the project's git state changed. */
   onSaved?: (projectId: string) => void;
@@ -175,6 +172,8 @@ export interface FileEditorSessions {
    * read again when shown; drafts stay.
    */
   refresh(projectId: string): void;
+  /** Close tabs from the previous folder, retaining any unsaved drafts. */
+  folderChanged(projectId: string): void;
   dirty(projectId?: string): DirtyEditorFile[];
   /** Awaits in-flight saves and writes every dirty buffer in scope. */
   saveDirty(projectId?: string): Promise<SaveDirtyResult>;
@@ -212,12 +211,14 @@ const metadataEqual = (a: FileMetadata | null, b: FileMetadata | null) =>
   a === b ||
   (a !== null &&
     b !== null &&
+    a.projectPath === b.projectPath &&
     a.lineEnding === b.lineEnding &&
     a.readOnlyReason === b.readOnlyReason &&
     a.writable === b.writable);
 
 type InternalSession = FileEditorSession & {
   refresh(): void;
+  folderChanged(): void;
   waitForSaving(path: string): Promise<boolean> | undefined;
 };
 
@@ -292,14 +293,12 @@ const createSession = (
       if (apply()) emit();
     };
     deps.api
-      .readProjectFile(
-        { filePath: path, projectPath: scope.projectPath },
-        { hostId: scope.hostId },
-      )
+      .readProjectFile({ filePath: path, projectPath: scope.projectPath }, {})
       .then(
         (payload) =>
           settle(() => {
             const nextMetadata: FileMetadata = {
+              projectPath: scope.projectPath,
               lineEnding: payload.lineEnding,
               readOnlyReason: payload.readOnlyReason,
               writable: payload.writable,
@@ -406,7 +405,7 @@ const createSession = (
     try {
       const payload = await deps.api.readProjectFile(
         { filePath: path, projectPath: scope.projectPath },
-        { hostId: scope.hostId },
+        {},
       );
       if (pendingConflictReads.get(path) !== token) return false;
       pendingConflictReads.delete(path);
@@ -446,6 +445,19 @@ const createSession = (
       return Promise.resolve(false);
     }
 
+    // Another window can change the folder while this one has a draft.
+    // Even matching disk content there does not make it the same file.
+    if (reads[path].metadata.projectPath !== scope.projectPath) {
+      reduceBuffers({
+        type: "save-failure",
+        key: path,
+        error: new Error(
+          "The project folder changed. Copy your edits before reloading the file.",
+        ),
+      });
+      emit();
+      return Promise.resolve(false);
+    }
     reduceBuffers({ type: "save-start", key: path });
     const saving = buffers[path];
     emit();
@@ -459,7 +471,7 @@ const createSession = (
             filePath: path,
             projectPath: scope.projectPath,
           },
-          { hostId: scope.hostId },
+          {},
         );
         if (buffers[path] !== saving) return false;
         clearConflict(path);
@@ -612,6 +624,25 @@ const createSession = (
 
     waitForSaving: (path) => savingPromises.get(path),
 
+    folderChanged: () => {
+      // Keep the session handle live for mounted subscribers. A draft may
+      // still be open if another client changed the folder.
+      reveal = null;
+      for (const { path } of tabState.tabs) {
+        if (
+          isBufferDirty(buffers[path]) ||
+          buffers[path]?.status === "saving"
+        ) {
+          clearConflict(path);
+          pendingReads.delete(path);
+          continue;
+        }
+        reduceTabs({ type: "close", path });
+        forget(path);
+      }
+      emit();
+    },
+
     refresh: () => {
       const prevBuffers = buffers;
       const prevReads = reads;
@@ -727,6 +758,7 @@ export const createFileEditorSessions = (
     },
 
     refresh: (projectId) => sessions.get(projectId)?.refresh(),
+    folderChanged: (projectId) => sessions.get(projectId)?.folderChanged(),
 
     dirty,
 

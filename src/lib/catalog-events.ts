@@ -17,7 +17,6 @@ import { isCatalogEventKind } from "@dream/protocol/catalog-events.js";
 import { CATALOG_CHANNEL } from "@dream/protocol/host-socket-messages.js";
 import type { CatalogEvent } from "@dream/protocol/types/catalog-events.js";
 import type { CatalogCursor } from "@dream/protocol/types/host-socket.js";
-import { LOCAL_HOST_ID } from "./host-routing";
 import {
   getHostSocketClient,
   type HostSocketClient,
@@ -95,22 +94,7 @@ export const createCatalogEventsClient = ({
   };
 };
 
-const catalogEventsClients = new Map<string, CatalogEventsClient>();
-
-/** The app's catalog events from `hostId`, created on first use. */
-export const getCatalogEventsClient = (hostId: string = LOCAL_HOST_ID) => {
-  let client = catalogEventsClients.get(hostId);
-  if (!client) {
-    client = createCatalogEventsClient({ socket: getHostSocketClient(hostId) });
-    catalogEventsClients.set(hostId, client);
-  }
-  return client;
-};
-
-/** Drops the cached catalog events client for a forgotten host. */
-export const forgetCatalogEventsClient = (hostId: string) => {
-  catalogEventsClients.delete(hostId);
-};
-
-/** The app's catalog events, from the local host. */
-export const catalogEventsClient = getCatalogEventsClient(LOCAL_HOST_ID);
+export const catalogEventsClient = createCatalogEventsClient({
+  socket: getHostSocketClient(),
+});
+export const getCatalogEventsClient = () => catalogEventsClient;

@@ -1,8 +1,6 @@
-// Whether the host a route reached is the host a connection expects. Every
-// route adapter, the route supervisor, the SSH modules, the desktop's home
-// host attachment and saved host connections ask these questions here;
-// each keeps its own refusal wording and decides when to ask (a refusal
-// before a device credential is sent stays before it).
+// Local attachment, the HTTPS client and the renderer check Host identity
+// and protocol here. The HTTPS client verifies the Host before sending
+// a saved device credential.
 //
 // Pure apart from the probes, which take the fetch to use: the renderer
 // checks a host descriptor with this module too, so no Node built-ins.

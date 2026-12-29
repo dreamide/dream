@@ -120,7 +120,6 @@ test("opening then closing a terminal clears every piece of it and settles its c
   if (!sessionId) throw new Error("terminal not opened");
   expect(api.terminalStart).toHaveBeenCalledWith(
     expect.objectContaining({ cwd: "/work/project-a", sessionId }),
-    undefined,
   );
   expect(store.getState().activeTerminalSessionIdByProject).toEqual({
     "project-a": sessionId,
@@ -147,7 +146,7 @@ test("opening then closing a terminal clears every piece of it and settles its c
   }
   expect(state.projects[0]?.ui.rightPanelOpen).toBe(false);
   expect(hasTerminalScrollback(sessionId)).toBe(false);
-  expect(api.terminalStop).toHaveBeenCalledWith({ sessionId }, undefined);
+  expect(api.terminalStop).toHaveBeenCalledWith({ sessionId });
   expect(refreshProject).toHaveBeenCalledExactlyOnceWith("project-a");
 });
 
@@ -194,10 +193,7 @@ test("leaving the terminal view discards only the terminals nobody typed into", 
   // What leaving the terminal view asks of the owner (panel-actions.ts).
   owner.discardUntouched("project-a");
   await vi.waitFor(() =>
-    expect(api.terminalStop).toHaveBeenCalledWith(
-      { sessionId: idle },
-      undefined,
-    ),
+    expect(api.terminalStop).toHaveBeenCalledWith({ sessionId: idle }),
   );
 
   expect(sessionsOf("project-a")).toEqual([typed]);

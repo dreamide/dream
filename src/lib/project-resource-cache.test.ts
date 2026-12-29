@@ -9,7 +9,7 @@ import {
   type ResourceSpec,
 } from "./project-resource-cache";
 
-const SCOPE = { hostId: "local", projectPath: "/work/app" };
+const SCOPE = { projectPath: "/work/app" };
 
 const setup = ({ minAgeMs }: { minAgeMs?: number } = {}) => {
   const versions = { files: 0, git: 0 };

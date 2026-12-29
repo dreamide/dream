@@ -1,19 +1,22 @@
 // The desktop's launch and quit with fake Electron parts, databases and
-// hosts: a held workspace ends the launch, a failed workspace move shares
+// hosts: a held workspace ends the launch, a failed workspace move blocks
 // the writer, host options are built once, and quit tears down in order.
 
+import path from "node:path";
 import { StateLockedError } from "@dream/host/storage";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createDesktopLaunch } from "./desktop-launch.js";
 
 const STATE_DB = "/data/dream.db";
-const WORKSPACE_DB = "/data/dream.workspace.db";
+// Derived with the platform separator (workspace-database.js).
+const WORKSPACE_DB = path.join("/data", "dream.workspace.db");
 
 const createFakes = ({
   env = {},
   isDevelopment = false,
   moveFails = false,
   locked = false,
+  external = false,
 } = {}) => {
   const steps = [];
   const shown = [];
@@ -30,10 +33,6 @@ const createFakes = ({
     listen: async (options) => steps.push(["host.listen", options]),
     startRemoteAccess: async () => steps.push("host.startRemoteAccess"),
   });
-  const connections = {
-    disconnectAll: async () => steps.push("connections.disconnectAll"),
-    getEndpoint: (hostId) => ({ hostId }),
-  };
   const ports = [5001, 5002];
   const launch = createDesktopLaunch({
     appName: "Dream",
@@ -43,7 +42,6 @@ const createFakes = ({
     },
     env,
     exit: (code) => exits.push(code),
-    getConnections: () => connections,
     hosts: {
       createHomeHostAttachment: (options) => {
         created.attachments.push(options);
@@ -58,10 +56,20 @@ const createFakes = ({
     isDevelopment,
     paths: {
       appDir: "/app/electron",
-      clientDirectory: "/app/dist",
       dataDirectory: "/data",
     },
     persistence: {
+      desktopProfile: (localPath) => ({
+        localPath,
+        read: () =>
+          external
+            ? { kind: "external", origin: "https://host.example" }
+            : { kind: "local" },
+        workspacePath: () => "/data/external.db",
+        save: (choice) => steps.push(["save", choice]),
+        installId: (id) => id,
+      }),
+      isolateWorkspace: () => null,
       acquireStateLock: (databasePath, options) => {
         steps.push(["lock", databasePath, options]);
         if (locked) {
@@ -147,8 +155,6 @@ describe("createDesktopLaunch", () => {
 
     expect(steps).toEqual([
       ["dataDirectory", "/data"],
-      ["importLegacy", STATE_DB],
-      ["prepareWorkspace", STATE_DB],
       ["lock", WORKSPACE_DB, { kind: "desktop" }],
     ]);
     expect(shown).toEqual([
@@ -163,26 +169,12 @@ describe("createDesktopLaunch", () => {
     expect(created.attachments).toEqual([]);
   });
 
-  it("shares the writer with a host in this process when the workspace cannot move", () => {
+  it("blocks autosave and releases the lock if migration fails", () => {
     const { created, launch, steps } = createFakes({ moveFails: true });
-
-    const prepared = launch.prepare();
-
-    // No workspace lock: the in-process host takes the state lock.
-    expect(steps.some((step) => step[0] === "lock")).toBe(false);
-    expect(prepared.workspaceDatabasePath).toBe(STATE_DB);
-    // One queue for the one file, taking the Host's writes too.
-    expect(
-      created.queues.map(({ databasePath, withCatalog }) => [
-        databasePath,
-        withCatalog,
-      ]),
-    ).toEqual([[STATE_DB, true]]);
-    expect(created.attachments).toEqual([]);
-    expect(created.hosts).toHaveLength(1);
-    expect(created.hosts[0].kind).toBe("desktop");
-    expect(created.hosts[0].getStateWriter()).toBe(prepared.saveQueue);
-    expect(prepared.hostMode()).toBe("in-process");
+    expect(() => launch.prepare()).toThrow("disk full");
+    expect(steps.at(-1)).toBe("lock.release");
+    expect(created.queues).toEqual([]);
+    expect(created.hosts).toEqual([]);
   });
 
   it("builds the host options once for the home host and its in-process fallback", () => {
@@ -198,16 +190,13 @@ describe("createDesktopLaunch", () => {
     ).toEqual([[WORKSPACE_DB, false]]);
     const [attachment] = created.attachments;
     expect(attachment).toEqual({
-      clientDirectory: "/app/dist",
       dataDirectory: "/data",
       diagnosticsEnabled: true,
       independent: false,
       replaceDesktopHost: false,
-      resolveRemoteHost: expect.any(Function),
       stateDatabasePath: STATE_DB,
       version: "1.2.3",
     });
-    expect(attachment.resolveRemoteHost("ssh-1")).toEqual({ hostId: "ssh-1" });
     expect(prepared.host.options).toMatchObject({
       fallBack: true,
       stateDatabasePath: STATE_DB,
@@ -221,13 +210,9 @@ describe("createDesktopLaunch", () => {
     const {
       independent: _independent,
       replaceDesktopHost: _replaceDesktopHost,
-      stateDatabasePath: _,
       ...shared
     } = attachment;
     expect(created.hosts).toEqual([{ ...shared, kind: "desktop" }]);
-    expect(created.hosts[0].resolveRemoteHost).toBe(
-      attachment.resolveRemoteHost,
-    );
     prepared.host.mode = "in-process";
     expect(prepared.hostMode()).toBe("in-process");
   });
@@ -265,11 +250,6 @@ describe("createDesktopLaunch", () => {
     ]);
 
     expect(launch.readInstallId()).toBe("install-1");
-    expect(steps.at(-1)).toEqual([
-      "queue.write",
-      "config",
-      { installId: "install-1", key: "installId" },
-    ]);
     expect(prepared.saveQueue).toBe(created.queues[0]);
   });
 
@@ -283,7 +263,6 @@ describe("createDesktopLaunch", () => {
 
     expect(steps).toEqual([
       "host.close",
-      "connections.disconnectAll",
       "renderer.stop",
       "queue.flushAndClose",
       "database.close",
@@ -303,4 +282,26 @@ describe("createDesktopLaunch", () => {
     expect(steps).not.toContain("queue.flushAndClose");
     expect(steps).not.toContain("lock.release");
   });
+});
+
+it("External verifies before opening a writer and skips every local Host path", async () => {
+  const { launch, created, steps } = createFakes({
+    external: true,
+    env: { DREAM_HOST_MODE: "in-process" },
+  });
+  const host = { mode: "detached", close: vi.fn() };
+  const prepared = await launch.prepare(async () => {
+    expect(created.queues).toEqual([]);
+    return { host, identity: { hostId: "h", fingerprint: "a" } };
+  });
+  expect(prepared.host).toBe(host);
+  expect(created.hosts).toEqual([]);
+  expect(created.attachments).toEqual([]);
+  expect(steps.flat()).not.toContain("importLegacy");
+  expect(steps.flat()).not.toContain("prepareWorkspace");
+  expect(created.queues[0].databasePath).toBe("/data/external.db");
+  await launch.quit({ kind: "local" });
+  expect(steps.indexOf("queue.flushAndClose")).toBeLessThan(
+    steps.findIndex((step) => step[0] === "save"),
+  );
 });

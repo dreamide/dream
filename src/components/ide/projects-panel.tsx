@@ -1,5 +1,11 @@
-import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
-import { Archive, FolderTree, FolderX, Pin, PinOff } from "lucide-react";
+import {
+  Archive,
+  FolderTree,
+  FolderX,
+  Pin,
+  PinOff,
+  SquareSplitHorizontal,
+} from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { type ReactNode, useCallback, useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
@@ -24,6 +30,7 @@ import { useChatTurnOutcomes } from "./chat-turn-outcome";
 import { RemoveWorktreeDialog } from "./git-actions/remove-worktree-dialog";
 import { byPinnedThenRecent, normalizeProjectPathKey } from "./ide-state";
 import { useIdeStore } from "./ide-store";
+import { isOrdinaryProject } from "./project-kind";
 import { projectResourceKey, useProjectResource } from "./project-resources";
 
 type WorktreeRepoPaths = { mainWorktreePath: string; repoRoot: string };
@@ -31,9 +38,7 @@ type WorktreeRepoPaths = { mainWorktreePath: string; repoRoot: string };
 /** The project's app-managed worktrees, read while the sidebar is shown. */
 const useAppManagedWorktrees = (project: ProjectConfig, visible: boolean) => {
   const resource = useProjectResource(
-    projectResourceKey("gitWorktrees", project.path, {
-      hostId: getProjectHostId(project),
-    }),
+    projectResourceKey("gitWorktrees", project.path, {}),
     { active: visible },
   );
   const payload = resource.error === undefined ? resource.data : undefined;
@@ -91,6 +96,8 @@ export const ProjectSidebar = ({
     (s) => s.projects.find((item) => item.id === project.id)?.ui ?? project.ui,
   );
   const setActiveChatId = useIdeStore((s) => s.setActiveChatId);
+  const openSplitChat = useIdeStore((s) => s.openSplitChat);
+  const splitChatsAvailable = isOrdinaryProject(project);
   const activity = useIdeStore(useShallow(selectChatActivity));
   const unreadChatIds = useChatTurnOutcomes((s) => s.unread);
   const titleGeneratingChatIds = useIdeStore((s) => s.titleGeneratingChatIds);
@@ -131,20 +138,13 @@ export const ProjectSidebar = ({
       if (repoPaths) {
         void attachWorktreeProject(worktree, {
           ...repoPaths,
-          hostId: project.hostId,
         });
       } else {
-        addProject(worktree.path, { hostId: project.hostId });
+        addProject(worktree.path, {});
       }
       onChatSelect?.();
     },
-    [
-      addProject,
-      attachWorktreeProject,
-      onChatSelect,
-      project.hostId,
-      repoPaths,
-    ],
+    [addProject, attachWorktreeProject, onChatSelect, repoPaths],
   );
 
   const renderChatRow = (
@@ -162,6 +162,7 @@ export const ProjectSidebar = ({
     const isAwaiting = isChatWaitingOnUser(activity, chat.id);
     const isCompleted =
       Boolean(unreadChatIds[chat.id]) && chat.id !== activeChatId;
+    const canOpenSplitChat = splitChatsAvailable && !isOpenChat;
     const lastActiveAt = chat.updatedAt || chat.createdAt;
 
     return (
@@ -184,7 +185,12 @@ export const ProjectSidebar = ({
             reserveDisclosureSpace ? "ps-9" : "ps-3",
           )}
           onClick={(event) => {
-            handleChatSelect(chat);
+            // As links do: Cmd or Ctrl opens it beside what is shown.
+            if (splitChatsAvailable && (event.metaKey || event.ctrlKey)) {
+              openSplitChat(project.id, chat.id);
+            } else {
+              handleChatSelect(chat);
+            }
             onChatSelect?.();
             if (event.detail > 0) {
               event.currentTarget.blur();
@@ -192,7 +198,12 @@ export const ProjectSidebar = ({
           }}
           type="button"
         >
-          <div className="flex min-w-0 items-center gap-2 pr-16">
+          <div
+            className={cn(
+              "flex min-w-0 items-center gap-2 pr-16",
+              canOpenSplitChat && "group-hover:pr-24 group-focus-within:pr-24",
+            )}
+          >
             {chat.pinned ? (
               <Pin
                 aria-label={projectsT("pinnedChat")}
@@ -214,6 +225,23 @@ export const ProjectSidebar = ({
           </span>
         </button>
         <div className="-translate-y-1/2 absolute top-1/2 right-2 flex gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
+          {canOpenSplitChat ? (
+            <Button
+              aria-label={projectsT("openNamedSplitChat", { name: chat.title })}
+              className="size-7 rounded-md p-0 text-muted-foreground hover:bg-muted hover:text-foreground"
+              onClick={(event) => {
+                event.stopPropagation();
+                openSplitChat(project.id, chat.id);
+                onChatSelect?.();
+              }}
+              size="icon-sm"
+              title={projectsT("openSplitChat")}
+              type="button"
+              variant="ghost"
+            >
+              <SquareSplitHorizontal className="size-3.5" />
+            </Button>
+          ) : null}
           <Button
             aria-label={projectsT(
               chat.pinned ? "unpinNamedChat" : "pinNamedChat",

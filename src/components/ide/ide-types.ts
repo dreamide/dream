@@ -37,7 +37,7 @@ export type SettingsSection =
   | "mcp"
   | "prompts"
   | "skills"
-  | "connections"
+  | "advanced"
   | "chats";
 export type { RightPanelView };
 /** The Git panel's tab until the project picks another: its changes. */

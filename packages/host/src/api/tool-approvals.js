@@ -77,6 +77,7 @@ const announce = (chatId, awaiting) => {
 const registerPendingToolApproval = ({
   id,
   chatId,
+  runId,
   provider,
   request,
   tool,
@@ -85,6 +86,7 @@ const registerPendingToolApproval = ({
   const first = typeof chatId === "string" && !isAwaiting(chatId);
   pendingToolApprovals.set(id, {
     chatId,
+    runId,
     provider,
     request,
     respond,
@@ -106,14 +108,19 @@ const registerPendingToolApproval = ({
 
 /**
  * The approvals waiting now, oldest first, with the tool each asks for and
- * its input as its user is shown them; only `chatIds`' when given.
- * @param {{ chatIds?: Iterable<string> }} [options]
+ * its input as its user is shown them. A run sees only its own requests.
+ * The chat view also includes turns started outside the queue.
+ * @param {{ chatIds?: Iterable<string>, runId?: string }} [options]
  * @returns {PendingToolApproval[]}
  */
-export const listToolApprovals = ({ chatIds } = {}) => {
+export const listToolApprovals = ({ chatIds, runId } = {}) => {
   const only = chatIds ? new Set(chatIds) : null;
   return [...pendingToolApprovals]
-    .filter(([, approval]) => !only || only.has(approval.chatId))
+    .filter(
+      ([, approval]) =>
+        (!only || only.has(approval.chatId)) &&
+        (runId === undefined || runId === approval.runId),
+    )
     .map(([id, approval]) => {
       const request =
         approval.request && typeof approval.request === "object"
@@ -154,6 +161,7 @@ const removePendingToolApproval = (id) => {
  * @param {{
  *   id: string,
  *   chatId?: string | null,
+ *   runId?: string | null,
  *   provider: string,
  *   request: unknown,
  *   tool?: { toolName?: string, title?: string, input?: unknown },
@@ -163,6 +171,7 @@ const removePendingToolApproval = (id) => {
 export const waitForToolApproval = ({
   id,
   chatId = null,
+  runId = null,
   provider,
   request,
   tool,
@@ -193,6 +202,7 @@ export const waitForToolApproval = ({
 
     registerPendingToolApproval({
       chatId,
+      runId,
       id,
       provider,
       request,

@@ -1,5 +1,4 @@
-import { getProjectHostId } from "@dream/protocol/catalog-entries.js";
-import { FolderTree, Plus, Server } from "lucide-react";
+import { FolderTree, Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -11,17 +10,13 @@ import {
   type SparklesPaletteName,
 } from "@/lib/sparkles-palettes";
 import { useUiStore } from "@/lib/ui-store";
-import { cn } from "@/lib/utils";
-import { useIdeStore } from "../ide-store";
-import {
-  isOrdinaryProject,
-  isProjectOnHost,
-  shellViewOf,
-} from "../project-kind";
+import { changeProjectFolder, useIdeStore } from "../ide-store";
+import { isOrdinaryProject, shellViewOf } from "../project-kind";
 import { type StandardTabItem, StandardTabs } from "../standard-tabs";
 import { useProjectEditorDestinations } from "../use-open-project-folder";
 import { ProjectActionsMenu } from "./project-actions-menu";
 import {
+  type FolderEdit,
   type ProjectEditChanges,
   ProjectEditDialog,
   type ProjectEditTarget,
@@ -39,7 +34,7 @@ const PROJECT_TABS_END_DRAG_SPACE = 48;
 export type ProjectTabItem = StandardTabItem & {
   awaitingAnswer: boolean;
   completed: boolean;
-  hostId?: string;
+
   path: string;
   sparklesPalette: SparklesPaletteName | string[];
   streaming: boolean;
@@ -75,7 +70,6 @@ const useProjectIconScanner = ({
         (project) => project.icon?.source !== "custom" && !project.standalone,
       )
       .map((project) => ({
-        hostId: getProjectHostId(project),
         id: project.id,
         path: project.path,
       }));
@@ -84,7 +78,7 @@ const useProjectIconScanner = ({
       void apiClient
         .projectIcon(
           { projectPath: project.path },
-          { hostId: project.hostId, signal: abortController.signal },
+          { signal: abortController.signal },
         )
         // Icon detection is best effort; the tab keeps its current icon.
         .catch(() => null)
@@ -132,16 +126,11 @@ export const ProjectTabs = () => {
   const appReady = useIdeStore((s) => s.appReady);
   const isMacOs = useIdeStore((s) => s.isMacOs);
   const openProjects = useIdeStore((s) => s.projects);
-  const activeHostId = useIdeStore((s) => s.activeHostId);
   // Standalone chats have a view of their own; every other open project on
   // the active machine is a tab here.
   const projects = useMemo(
-    () =>
-      openProjects.filter(
-        (project) =>
-          isOrdinaryProject(project) && isProjectOnHost(project, activeHostId),
-      ),
-    [activeHostId, openProjects],
+    () => openProjects.filter((project) => isOrdinaryProject(project)),
+    [openProjects],
   );
   const activeProjectId = useIdeStore((s) => s.activeProjectId);
   // The strip belongs to the Code view; the Chats view has its own sidebar.
@@ -155,7 +144,6 @@ export const ProjectTabs = () => {
   const closeProject = useIdeStore((s) => s.closeProject);
   const updateProject = useIdeStore((s) => s.updateProject);
   const chats = useIdeStore((s) => s.chats);
-  const hosts = useIdeStore((s) => s.hosts);
   const {
     awaitingAnswer: awaitingAnswerProjectIds,
     completed: completedProjectIds,
@@ -196,21 +184,30 @@ export const ProjectTabs = () => {
   }, []);
 
   const handleEditSubmit = useCallback(
-    (changes: ProjectEditChanges) => {
+    async (changes: ProjectEditChanges, folder?: FolderEdit) => {
       const nextName = editValue.trim();
-      if (!editTarget || !nextName) {
-        return;
-      }
-
-      updateProject(editTarget.id, (current) => ({
+      if (!editingProject || !nextName) return null;
+      const edit = (current: typeof editingProject) => ({
         ...current,
         ...changes,
-        name: nextName,
-      }));
-
+        name: nextName === editTarget?.name ? current.name : nextName,
+      });
+      if (folder) {
+        const problem = await changeProjectFolder(
+          editingProject,
+          folder.path,
+          edit,
+          folder.signal,
+          folder.onCommit,
+        );
+        if (problem || folder.signal.aborted) return problem;
+      } else {
+        updateProject(editingProject.id, edit);
+      }
       closeEditDialog();
+      return null;
     },
-    [closeEditDialog, editTarget, editValue, updateProject],
+    [closeEditDialog, editingProject, editTarget, editValue, updateProject],
   );
 
   const projectTabItems = useMemo<ProjectTabItem[]>(
@@ -239,19 +236,6 @@ export const ProjectTabs = () => {
               color="green"
             />
           </span>
-        ) : project.hostId ? (
-          // On an SSH host: the server icon, dimmed unless connected.
-          <span
-            className={cn(
-              "flex size-4 shrink-0 items-center justify-center self-center leading-none",
-              hosts[project.hostId]?.state === "connected"
-                ? "text-muted-foreground"
-                : "text-amber-500",
-            )}
-            key={`${project.id}:host:${project.hostId}`}
-          >
-            <Server className="size-3.5" />
-          </span>
         ) : project.worktree && project.icon?.source !== "custom" ? (
           <span
             className="flex size-4 shrink-0 items-center justify-center self-center leading-none text-muted-foreground"
@@ -265,7 +249,6 @@ export const ProjectTabs = () => {
             key={`${project.id}:${project.icon.path}:${project.icon.mtimeMs}`}
           >
             <ProjectTabIcon
-              hostId={getProjectHostId(project)}
               icon={project.icon}
               projectName={project.name}
               projectPath={project.path}
@@ -290,7 +273,7 @@ export const ProjectTabs = () => {
         return {
           awaitingAnswer,
           completed,
-          hostId: project.hostId,
+
           id: project.id,
           label: project.name,
           leading,
@@ -312,7 +295,6 @@ export const ProjectTabs = () => {
       projectsT,
       projects,
       runningProjectIds,
-      hosts,
     ],
   );
 

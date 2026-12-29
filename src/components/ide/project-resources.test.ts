@@ -8,13 +8,13 @@ import {
 } from "@dream/protocol/git-changes.js";
 import { beforeEach, test, vi } from "vitest";
 import { createProjectConfig, DEFAULT_SETTINGS } from "@/lib/ide-defaults";
-import { projectScope } from "@/lib/project-resource-cache";
 import type { ProjectGitStatusResponse } from "@/types/ide";
 
 const api = vi.hoisted(() => ({
   gitBranches: vi.fn(),
   gitDiff: vi.fn(),
   gitStatus: vi.fn(),
+  gitCommitMessage: vi.fn(),
   projectFiles: vi.fn(),
 }));
 vi.mock("@/lib/api-client", async (importOriginal) => {
@@ -97,6 +97,31 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 const statusKey = (detail: "full" | "summary") =>
   projectResourceKey("gitStatus", PROJECT_PATH, { params: { detail } });
+
+test("returning to a folder refreshes hidden git and file resources at the same version", async () => {
+  const git = statusKey("full");
+  const files = projectResourceKey("projectFiles", PROJECT_PATH, {
+    params: { maxResults: 20 },
+  });
+  const read = () =>
+    Promise.all([readProjectResource(git), readProjectResource(files)]);
+  await read();
+  const subscriptions = [git, files].map((key) =>
+    projectResources.subscribe(key, () => {}, false),
+  );
+  try {
+    for (const path of ["/work/other", PROJECT_PATH]) {
+      useIdeStore
+        .getState()
+        .updateProject(projectId, (project) => ({ ...project, path }));
+    }
+    await read();
+    assert.equal(api.gitStatus.mock.calls.length, 2);
+    assert.equal(api.projectFiles.mock.calls.length, 2);
+  } finally {
+    for (const subscription of subscriptions) subscription.unsubscribe();
+  }
+});
 
 test("readers at one refresh share a read; a bump makes the next read again", async () => {
   await Promise.all([
@@ -237,42 +262,32 @@ test("a file's diff is read as the status named it, once per refresh, and again 
   assert.equal(api.gitDiff.mock.calls.length, 3);
 });
 
-test("two Projects at one path on two Hosts each read and refresh on their own Host", async () => {
-  const home = createProjectConfig(PROJECT_PATH, DEFAULT_SETTINGS);
-  const remote = {
-    ...createProjectConfig(PROJECT_PATH, DEFAULT_SETTINGS),
-    hostId: "devbox",
-  };
-  useIdeStore.setState({
-    activeProjectId: remote.id,
-    projects: [home, remote],
-  });
-  const keyOf = (project: typeof home) => {
-    const { hostId, projectPath } = projectScope(project);
-    return projectResourceKey("gitStatus", projectPath, {
-      hostId,
-      params: { detail: "full" },
-    });
-  };
-  // A home-host Project names no Host; its scope is still the home Host,
-  // while the path alone guesses the active Project's.
-  assert.equal(keyOf(home).hostId, "local");
-  assert.equal(keyOf(remote).hostId, "devbox");
-  assert.equal(statusKey("full").hostId, "devbox");
-
-  await readProjectResource(keyOf(home));
-  await readProjectResource(keyOf(remote));
-  assert.deepEqual(
-    api.gitStatus.mock.calls.map(([, options]) => options?.hostId),
-    ["local", "devbox"],
+test("a status refresh rechecks generated text when only file contents changed", async () => {
+  const { cachedCommitMessage, warmProjectCommitMessage } = await import(
+    "./git-generated-text"
   );
-
-  // A bump of one makes only that one's resources stale.
-  useIdeStore.getState().bumpProjectGitRefreshKey(home.id);
-  await readProjectResource(keyOf(home));
-  await readProjectResource(keyOf(remote));
-  assert.deepEqual(
-    api.gitStatus.mock.calls.map(([, options]) => options?.hostId),
-    ["local", "devbox", "local"],
+  api.gitCommitMessage
+    .mockResolvedValueOnce({ commitMessage: "Enable logs" })
+    .mockResolvedValueOnce({ commitMessage: "Disable logs" });
+  const request = {
+    projectPath: PROJECT_PATH,
+    model: "test",
+    provider: "openai",
+    modelSpeed: "standard",
+    reasoningEffort: null,
+  } as const;
+  assert.equal(await warmProjectCommitMessage(request), "Enable logs");
+  const { changes } = await readProjectResource(statusKey("full"));
+  assert.equal(
+    cachedCommitMessage({
+      ...request,
+      changes,
+      snapshot: changes,
+      includeUnstaged: true,
+    }),
+    "Enable logs",
   );
+  useIdeStore.getState().bumpProjectGitRefreshKey(projectId);
+  assert.equal(await warmProjectCommitMessage(request), "Disable logs");
+  assert.equal(api.gitCommitMessage.mock.calls.length, 2);
 });

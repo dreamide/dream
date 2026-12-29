@@ -1,10 +1,11 @@
-// The OpenCode Provider adapter, replayed: only the SDK's `createOpencode` is
-// replaced, by a server whose client the test scripts. The adapter, the
-// server module (providers/opencode-server.js) and the turn writer run as
-// they do in the app.
+// Replay turns against a 1.x SDK server or a 2.x ACP process.
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { EventEmitter } from "node:events";
+import { PassThrough } from "node:stream";
 import { createOpencode } from "@opencode-ai/sdk";
 import { beforeEach, test, vi } from "vitest";
+import { getCliVersion } from "../shared/cli.js";
 import { turnObservers } from "./agent-turn.js";
 import {
   getOpenCodeDreamToolName,
@@ -12,6 +13,14 @@ import {
 } from "./opencode-stream.js";
 
 vi.mock("@opencode-ai/sdk", () => ({ createOpencode: vi.fn() }));
+vi.mock("../shared/cli.js", async (importOriginal) => ({
+  ...(await importOriginal()),
+  getCliVersion: vi.fn(async () => "1.19.6"),
+}));
+vi.mock("node:child_process", async (importOriginal) => ({
+  ...(await importOriginal()),
+  spawn: vi.fn(),
+}));
 
 const SESSION = "new-session";
 const flush = () => new Promise((resolve) => setTimeout(resolve, 10));
@@ -152,6 +161,68 @@ const errorOf = (chunks) =>
   chunks.find((chunk) => chunk.type === "error")?.errorText;
 
 beforeEach(() => vi.clearAllMocks());
+
+test.each([
+  null,
+  "saved",
+])("OpenCode 2 selects the requested model over ACP (resume %s)", async (resumeSessionId) => {
+  getCliVersion.mockResolvedValueOnce("opencode v2.6.7");
+  const child = Object.assign(new EventEmitter(), {
+    stdin: new PassThrough(),
+    stdout: new PassThrough(),
+    stderr: new PassThrough(),
+  });
+  spawn.mockReturnValueOnce(child);
+  const calls = [];
+  const send = (message) => child.stdout.write(`${JSON.stringify(message)}\n`);
+  const sessionId = resumeSessionId ?? SESSION;
+  child.stdin.on("data", (line) => {
+    const { id, method, params } = JSON.parse(line.toString());
+    calls.push({ method, params });
+    let result = {};
+    if (method === "initialize")
+      result = { agentCapabilities: { loadSession: true } };
+    if (method === "session/new") result = { sessionId };
+    if (method === "session/prompt") {
+      send({
+        method: "session/update",
+        params: {
+          sessionId,
+          update: {
+            sessionUpdate: "agent_message_chunk",
+            content: { type: "text", text: "OK" },
+          },
+        },
+      });
+      result = { stopReason: "end_turn" };
+    }
+    send({ id, result });
+  });
+
+  const model = "opencode-go/kimi-k3.2-flash";
+  const { chunks, starts } = await run({ model, resumeSessionId });
+  assert.equal(errorOf(chunks), undefined);
+  assert.equal(textOf(chunks), "OK");
+  assert.deepEqual(starts, [{ resumed: !!resumeSessionId }]);
+  assert.equal(createOpencode.mock.calls.length, 0);
+  assert.deepEqual(spawn.mock.calls[0].slice(0, 2), ["opencode", ["acp"]]);
+  assert.deepEqual(
+    calls.map(({ method }) => method),
+    [
+      "initialize",
+      resumeSessionId ? "session/load" : "session/new",
+      "session/set_config_option",
+      "session/prompt",
+    ],
+  );
+  assert.deepEqual(calls[2].params, {
+    configId: "model",
+    sessionId,
+    value: model,
+  });
+  assert.equal(calls[3].params.sessionId, sessionId);
+  assert.match(calls[3].params.prompt[0].text, /Hello/);
+});
 
 test("a fresh turn streams the answer, drops the echoed prompt, and closes its server", async () => {
   const { calls, close } = createFakeServer({

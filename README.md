@@ -1,6 +1,6 @@
 # Dream
 
-Dream is a desktop IDE for working with multiple AI coding agents.
+[Dream](https://dream.umami.is) is a desktop IDE for working with multiple AI coding agents.
 
 <img width="1920" height="1080" alt="image" src="https://github.com/user-attachments/assets/8b863bec-76ff-4973-b6c3-a66b1683500f" />
 
@@ -13,8 +13,10 @@ Dream is a desktop IDE for working with multiple AI coding agents.
 - File explorer, diff rendering, and editor launch integration
 - Integrated terminal
 - Built-in browser preview panel
-- Work on other machines: [SSH and paired hosts](docs/desktop-connections.md), and
-  [`dream-host`](docs/host-service.md) to keep agents running without the desktop app
+- [One Host per desktop](docs/desktop-connections.md). Work locally or pair
+  over HTTPS to continue the same chats and runs from another computer.
+- [Standalone Host](docs/host-service.md) with a scoped Hub API and MCP for
+  independent apps. The desktop and Host build separately.
 - Agent Skills: type `$` in the composer to pick a skill the selected agent can load
   (Claude Code, Codex, OpenCode and Antigravity skill folders are discovered the way
   each CLI discovers them); browse, toggle and scaffold skills in Settings > Skills
@@ -30,16 +32,16 @@ At least one supported agent CLI:
 ## Download
 
 ### macOS
-- [ARM64](https://github.com/dreamide/dream/releases/latest/download/Dream-mac-arm64.dmg)
-- [x64](https://github.com/dreamide/dream/releases/latest/download/Dream-mac-x64.dmg)
+- [ARM64](https://github.com/umami-software/dream/releases/latest/download/Dream-mac-arm64.dmg)
+- [x64](https://github.com/umami-software/dream/releases/latest/download/Dream-mac-x64.dmg)
 
 ### Windows
-- [x64](https://github.com/dreamide/dream/releases/latest/download/Dream-windows-x64.exe)
+- [x64](https://github.com/umami-software/dream/releases/latest/download/Dream-windows-x64.exe)
 
 ### Linux
-- [DEB x64](https://github.com/dreamide/dream/releases/latest/download/Dream-linux-amd64.deb)
-- [RPM x64](https://github.com/dreamide/dream/releases/latest/download/Dream-linux-x86_64.rpm)
-- [AppImage x64](https://github.com/dreamide/dream/releases/latest/download/Dream-linux-x86_64.AppImage)
+- [DEB x64](https://github.com/umami-software/dream/releases/latest/download/Dream-linux-amd64.deb)
+- [RPM x64](https://github.com/umami-software/dream/releases/latest/download/Dream-linux-x86_64.rpm)
+- [AppImage x64](https://github.com/umami-software/dream/releases/latest/download/Dream-linux-x86_64.AppImage)
 
 ## Installation
 
@@ -86,7 +88,7 @@ Artifacts are written to `release/` by `electron-builder`.
 
 No environment variables are required to package locally. Pushing a `v*` tag runs the
 `Package installers` workflow, which builds all platforms and publishes the installers and
-`latest*.yml` update metadata to [GitHub Releases](https://github.com/dreamide/dream/releases).
+`latest*.yml` update metadata to [GitHub Releases](https://github.com/umami-software/dream/releases).
 Installer filenames are unversioned (for example `Dream-mac-arm64.dmg`) so
 `releases/latest/download/<file>` links always point at the newest stable release. The app
 auto-updates from those releases via `electron-updater`.
@@ -99,13 +101,6 @@ pnpm package:mac
 pnpm package:win
 pnpm package:linux
 ```
-
-## Telemetry
-
-When it opens, the packaged app sends one request to `dreamide.app/hello`. The request
-contains the app version and release channel, the OS platform and CPU architecture, and a
-random install ID. To turn this off, set `DO_NOT_TRACK=1` in the app's environment (any
-value except empty, `0` or `false` works).
 
 ## License
 

@@ -1,8 +1,8 @@
 // `POST /api/browser-tools/call`: runs one browser tool on this window's
-// browser, for an agent on an SSH host. The host sends the call over its
+// browser, for an agent on the Local Host. The host sends the call over its
 // socket to the window that has the project open; the window's renderer
 // hands it here, where the browser bridge lives, and sends the result back
-// (host-socket/browser-relay.js, src/lib/browser-relay-client.ts).
+// (host-socket/browser-relay.js, src/lib/host-browser-relay.ts).
 
 import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
 import { browserToolCallRequestSchema } from "@dream/protocol/schemas/browser-tool-call.js";

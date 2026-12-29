@@ -1,5 +1,4 @@
 import { spawn } from "node:child_process";
-import "./load-env.js";
 import { existsSync, mkdirSync } from "node:fs";
 import { readdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
@@ -9,6 +8,7 @@ import {
   DESKTOP_SYNC_CHANNELS,
   desktopChannel,
 } from "@dream/desktop-shared/desktop-channels.js";
+import { isClientLocalUrl } from "@dream/desktop-shared/preview-url.js";
 import {
   configureHostDataDirectory,
   createHost,
@@ -33,25 +33,15 @@ import {
   safeStorage,
   shell,
   Tray,
-  WebContentsView,
 } from "electron";
 import getPort from "get-port";
-import {
-  configureApplicationMenu,
-  toggleWebContentsDevToolsDetached,
-} from "./app-menu.js";
+import { configureApplicationMenu } from "./app-menu.js";
 import { APP_USER_DATA_DIR_NAME, resolveDesktopAppPaths } from "./app-paths.js";
-import {
-  captureAppScreenshot,
-  isAppScreenshotShortcut,
-} from "./app-screenshot.js";
+import { captureAppScreenshot } from "./app-screenshot.js";
 import { createBrowserAgentBridge } from "./browser-agent-bridge.js";
 import { createBrowserSessionManager } from "./browser-sessions.js";
-import { createDesktopHostConnections } from "./connections/desktop-connections.js";
 import { createDeviceCredentials } from "./connections/device-credentials.js";
 import { createHttpsRoutes } from "./connections/https-route.js";
-import { createRelayConfig } from "./connections/relay-config.js";
-import { createRelayRoutes } from "./connections/relay-route.js";
 import {
   createDesktopHandlers,
   isHttpUrl,
@@ -62,20 +52,20 @@ import {
   withInProcessFallback,
 } from "./desktop-host.js";
 import { createDesktopLaunch } from "./desktop-launch.js";
+import { createDesktopLifecycle } from "./desktop-lifecycle.js";
 import { createTrayMode, homeHostKeepsRemoteAccess } from "./desktop-tray.js";
 import { createDevLogger, publishDevSession } from "./dev-inspection.js";
+import { createDraftConfirmation } from "./draft-confirmation.js";
 import { detectAvailableEditors, openProjectInEditor } from "./editors.js";
-import { getHelloUrl, isHelloDisabled } from "./hello.js";
+import { nextChoice, openExternal } from "./external-host.js";
+import { recoverHost, requestCode } from "./host-setup.js";
+import { applyDevelopmentDatabasePath } from "./load-env.js";
 import { createRendererServerManager } from "./renderer-server.js";
-import {
-  createRendererUnloadGuard,
-  getReloadShortcutOptions,
-} from "./renderer-unload-guard.js";
-import { DEV_RUNTIME_VERSION } from "./ssh/host-install.js";
-import { createSshPromptBroker } from "./ssh/prompt-broker.js";
-import { readSshConfigHosts } from "./ssh/ssh-config-hosts.js";
+import { createRendererUnloadGuard } from "./renderer-unload-guard.js";
 import { createThemeStore } from "./theme-store.js";
 import { initializeAutoUpdater } from "./updater.js";
+import { attachHelloView } from "./window-hello.js";
+import { configureDetachedDevToolsShortcuts } from "./window-shortcuts.js";
 import { prepareWorkspaceDatabase } from "./workspace-database.js";
 import {
   closeWorkspaceDatabase,
@@ -90,13 +80,13 @@ import {
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT_DIR = path.join(__dirname, "..");
-const {
-  clientDirectory: APP_CLIENT_DIRECTORY,
-  dataDirectory: APP_USER_DATA_PATH,
-  icon: appIconPath,
-} = resolveDesktopAppPaths({ app, rootDir: ROOT_DIR });
+const { dataDirectory: APP_USER_DATA_PATH, icon: appIconPath } =
+  resolveDesktopAppPaths({ app, rootDir: ROOT_DIR });
 
 const isDevelopment = process.env.NODE_ENV === "development";
+if (isDevelopment && !app.isPackaged) {
+  applyDevelopmentDatabasePath(APP_USER_DATA_PATH);
+}
 const devInspectionEnabled = isDevelopment && !app.isPackaged;
 let devLogger = null;
 const devToolsPort = Number(process.env.DREAM_DEVTOOLS_PORT);
@@ -171,714 +161,535 @@ const sweepStaleSessionDataDirs = async () => {
 };
 void sweepStaleSessionDataDirs();
 
-// The launch and quit sequence (desktop-launch.js): the workspace database
-// and its lock, the save queue and the home host here, before either
-// writer starts; the renderer server, remote access and the install id once
-// Electron is ready; the ordered teardown at quit.
-const launch = createDesktopLaunch({
-  appName: APP_NAME,
-  electron: { app, dialog },
-  env: process.env,
-  exit: (code) => process.exit(code),
-  // Created below, after the home host; used only once the host runs.
-  getConnections: () => desktopConnections,
-  hosts: {
-    createHomeHostAttachment,
-    createHost,
-    withInProcessFallback,
-  },
-  independent: true,
-  isDevelopment,
-  paths: {
-    appDir: __dirname,
-    clientDirectory: APP_CLIENT_DIRECTORY,
-    dataDirectory: APP_USER_DATA_PATH,
-  },
-  persistence: {
-    acquireStateLock,
-    closeWorkspaceDatabase,
-    configureHostDataDirectory,
-    createWorkspaceSaveQueue,
-    importLegacyStateDatabase,
-    installIdConfigValue,
-    prepareWorkspaceDatabase,
-    readOrCreatePersistedInstallId,
-    resolveStateDatabasePath,
-  },
-  renderer: { createRendererServerManager, getPort },
-  version: HOST_VERSION,
+let starting = true;
+app.on("window-all-closed", () => {
+  if (!starting && (process.platform !== "darwin" || isDevelopment)) app.quit();
 });
-// A workspace another desktop holds has ended the launch here (exit 1).
-const {
-  host,
-  hostMode: currentHostMode,
-  saveQueue: stateSaveQueue,
-  workspaceDatabasePath: WORKSPACE_DATABASE_PATH,
-} = launch.prepare();
-
-let mainWindow = null;
-let updateManager = null;
-let installId = null;
-let helloView = null;
-
-// The saved theme preferences (theme-store.js), and the window's
-// background painted from them.
-const themes = createThemeStore({
-  load: () =>
-    loadPersistedThemePreference({ databasePath: WORKSPACE_DATABASE_PATH }),
-  save: (preferences) => {
-    stateSaveQueue
-      .write("config", themePreferenceConfigValue(preferences))
-      .catch((error) => {
-        console.error("Failed to save theme preference:", error);
-      });
-  },
-});
-
-function getAliveMainWindow() {
-  return mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
+function relaunch() {
+  process.env.DREAM_DB_PATH = resolveStateDatabasePath();
+  app.relaunch();
 }
-
-function sendToRenderer(channel, payload) {
-  if (!mainWindow || mainWindow.isDestroyed()) {
+async function boot() {
+  // The launch and quit sequence (desktop-launch.js): the workspace database
+  // and its lock, the save queue and the home host here, before either
+  // writer starts; the renderer server, remote access and the install id once
+  // Electron is ready; the ordered teardown at quit.
+  const launch = createDesktopLaunch({
+    appName: APP_NAME,
+    electron: { app, dialog },
+    env: process.env,
+    exit: (code) => process.exit(code),
+    hosts: {
+      createHomeHostAttachment: (options) =>
+        createHomeHostAttachment({
+          ...options,
+          onUpgradeRequired: openHostManager,
+        }),
+      createHost,
+      withInProcessFallback,
+    },
+    independent: true,
+    isDevelopment,
+    paths: {
+      appDir: __dirname,
+      dataDirectory: APP_USER_DATA_PATH,
+    },
+    persistence: {
+      acquireStateLock,
+      closeWorkspaceDatabase,
+      configureHostDataDirectory,
+      createWorkspaceSaveQueue,
+      importLegacyStateDatabase,
+      installIdConfigValue,
+      prepareWorkspaceDatabase,
+      readOrCreatePersistedInstallId,
+      resolveStateDatabasePath,
+    },
+    renderer: { createRendererServerManager, getPort },
+    version: HOST_VERSION,
+  });
+  const prepared = await launch.prepare((profile) =>
+    openExternal({
+      profile,
+      routes: createHttpsRoutes({
+        credentials: createDeviceCredentials({
+          file: profile.credentialsFile,
+          safeStorage,
+        }),
+      }),
+      requestCode,
+      deviceName: os.hostname(),
+      recover: (error, choice) => recoverHost(profile, error, choice, relaunch),
+    }),
+  );
+  if (!prepared) {
+    app.quit();
     return;
   }
+  const {
+    host,
+    profile,
+    externalOrigin,
+    hostMode: currentHostMode,
+    saveQueue: stateSaveQueue,
+    workspaceDatabasePath: WORKSPACE_DATABASE_PATH,
+  } = prepared;
 
-  mainWindow.webContents.send(channel, payload);
-}
+  let mainWindow = null;
+  let updateManager = null;
+  let installId = null;
 
-const browserSessionManager = createBrowserSessionManager({
-  getMainWindow: () => mainWindow,
-  sendToRenderer,
-});
+  // The saved theme preferences (theme-store.js), and the window's
+  // background painted from them.
+  const themes = createThemeStore({
+    load: () =>
+      loadPersistedThemePreference({ databasePath: WORKSPACE_DATABASE_PATH }),
+    save: (preferences) => {
+      stateSaveQueue
+        .write("config", themePreferenceConfigValue(preferences))
+        .catch((error) => {
+          console.error("Failed to save theme preference:", error);
+        });
+    },
+  });
 
-// Lets agent tools (packages/host/src/api/chat/browser-tools.js) drive the renderer's
-// browser tabs. The API layer reads it through the browser-bridge holder.
-const browserAgentBridge = createBrowserAgentBridge({ sendToRenderer });
-setBrowserBridge(browserAgentBridge);
+  function getAliveMainWindow() {
+    return mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
+  }
 
-const processSessionManager = host.processSessions;
-
-// Logical host connections select routes behind the desktop adapter. SSH
-// prompts (passwords, 2FA, unknown keys) still go through the window.
-const sshPrompts = createSshPromptBroker({
-  canAsk: () => getAliveMainWindow() !== null,
-  send: (prompt) => sendToRenderer(desktopChannel("onHostPrompt"), prompt),
-});
-
-const relayConfig = createRelayConfig({
-  onRelayChanged: () => desktopConnections.retireRelayRoutes(),
-  file: `${WORKSPACE_DATABASE_PATH}.relay-config.json`,
-  legacyAccountFile: `${WORKSPACE_DATABASE_PATH}.relay-account.json`,
-  safeStorage,
-});
-
-const relayRoutes = createRelayRoutes({
-  getCredentials: () => relayConfig.getCredentials(),
-});
-
-const desktopConnections = createDesktopHostConnections({
-  httpsRoutes: createHttpsRoutes({
-    credentials: createDeviceCredentials({
-      file: `${WORKSPACE_DATABASE_PATH}.device-credentials`,
-      safeStorage,
-    }),
-  }),
-  relayRoutes,
-  onPrompt: (prompt) => sshPrompts.ask(prompt),
-  onStatus: (status) => {
-    console.log(
-      `[connections] ${status.hostId}: ${status.state}${status.routeId ? ` via ${status.routeId}` : ""}${status.error ? ` (${status.error})` : ""}`,
-    );
-    sendToRenderer(desktopChannel("onHostStatus"), {
-      error: status.error ?? null,
-      hostId: status.hostId,
-      refusal: status.refusal ?? null,
-      state: status.state,
-      routeId: status.routeId,
-      routes: status.routes,
-      version: status.endpoint?.version ?? null,
-    });
-  },
-  stateDirectory: path.join(os.homedir(), ".dream", "ssh"),
-  // Every SSH host gets the Host version this desktop ships installed. A
-  // development build has nothing published: its runtime is built on the
-  // host from the working tree (pnpm host:install-dev <target>).
-  runtimeVersion: app.isPackaged ? HOST_VERSION : DEV_RUNTIME_VERSION,
-});
-
-function isDevToolsShortcut(input) {
-  const key = typeof input?.key === "string" ? input.key.toLowerCase() : "";
-  return (
-    input?.type === "keyDown" &&
-    key === "i" &&
-    input.control &&
-    input.shift &&
-    !input.alt &&
-    !input.meta
-  );
-}
-
-// Stop desktop-owned terminals before unload. With a detached host the
-// desktop owns no processes, so its guard only reloads/detaches the page.
-const rendererUnloadGuard = createRendererUnloadGuard({
-  processes: processSessionManager,
-});
-
-let checkingDrafts = false;
-let nextDraftCheckId = 0;
-/** @type {Map<number, { acknowledge: () => void, resolve: (approved: boolean) => void }>} */
-const pendingDraftChecks = new Map();
-
-const confirmDraftsBridge = {
-  answer(requestId, outcome) {
-    const entry = pendingDraftChecks.get(requestId);
-    if (!entry) return;
-    if (outcome === "pending") {
-      entry.acknowledge();
+  function sendToRenderer(channel, payload) {
+    if (!mainWindow || mainWindow.isDestroyed()) {
       return;
     }
-    pendingDraftChecks.delete(requestId);
-    entry.resolve(Boolean(outcome));
-  },
-};
 
-async function confirmEditorDrafts() {
-  const win = getAliveMainWindow();
-  if (
-    !win ||
-    win.webContents.isCrashed() ||
-    !isRendererNavigation(win.webContents.getURL())
-  )
-    return true;
-  if (checkingDrafts) return false;
-  checkingDrafts = true;
-  const requestId = ++nextDraftCheckId;
-  try {
-    if (trayMode.inTray()) trayMode.showWindow();
-    return await new Promise((resolve) => {
-      const ackTimer = setTimeout(() => {
-        pendingDraftChecks.delete(requestId);
-        resolve(true);
-      }, 500);
-      const cleanup = () => {
-        clearTimeout(ackTimer);
-        win.off("closed", onClosed);
-        win.webContents.off("render-process-gone", onClosed);
-      };
-      const finish = (approved) => {
-        cleanup();
-        resolve(approved);
-      };
-      const onClosed = () => {
-        pendingDraftChecks.delete(requestId);
-        finish(true);
-      };
-      pendingDraftChecks.set(requestId, {
-        acknowledge: () => clearTimeout(ackTimer),
-        resolve: finish,
-      });
-      win.once("closed", onClosed);
-      win.webContents.once("render-process-gone", onClosed);
-      sendToRenderer(desktopChannel("onConfirmEditorDrafts"), {
-        requestId,
-      });
-    });
-  } catch (error) {
-    pendingDraftChecks.delete(requestId);
-    console.error("Unable to check editor drafts", error);
-    return win.isDestroyed() || win.webContents.isCrashed();
-  } finally {
-    checkingDrafts = false;
-  }
-}
-
-async function reloadMainWindow(browserWindow, options) {
-  if (!(await confirmEditorDrafts())) return;
-  const targetWindow =
-    browserWindow && !browserWindow.isDestroyed()
-      ? browserWindow
-      : getAliveMainWindow();
-  return rendererUnloadGuard.reload(targetWindow?.webContents, options);
-}
-
-// True for the main renderer and for <webview> guests embedded in it (the
-// browser panel), so the shortcut works wherever focus is inside the app.
-function belongsToMainWindow(contents) {
-  if (!mainWindow || mainWindow.isDestroyed()) {
-    return false;
+    mainWindow.webContents.send(channel, payload);
   }
 
-  const mainContentsId = mainWindow.webContents.id;
-  return (
-    contents.id === mainContentsId ||
-    contents.hostWebContents?.id === mainContentsId
-  );
-}
-
-// The renderer runs the capture (via app:capture-screenshot) so it can first
-// hide its own screenshot toast and keep it out of the image.
-function requestAppScreenshot() {
-  sendToRenderer(desktopChannel("onAppScreenshotRequested"));
-}
-
-function configureDetachedDevToolsShortcuts() {
-  app.on("web-contents-created", (_event, contents) => {
-    contents.on("before-input-event", (event, input) => {
-      if (isDevToolsShortcut(input)) {
-        event.preventDefault();
-        toggleWebContentsDevToolsDetached(contents);
-        return;
-      }
-
-      if (isAppScreenshotShortcut(input) && belongsToMainWindow(contents)) {
-        event.preventDefault();
-        requestAppScreenshot();
-        return;
-      }
-
-      const reloadOptions = getReloadShortcutOptions(input);
-      if (!reloadOptions) {
-        return;
-      }
-
-      // DevTools can have focus while the user is trying to reload Dream.
-      if (!mainWindow || mainWindow.isDestroyed()) {
-        return;
-      }
-      const mainContents = mainWindow.webContents;
-      if (
-        contents.id !== mainContents.id &&
-        contents.id !== mainContents.devToolsWebContents?.id
-      ) {
-        return;
-      }
-
-      event.preventDefault();
-      void reloadMainWindow(mainWindow, reloadOptions);
-    });
+  const browserSessionManager = createBrowserSessionManager({
+    getMainWindow: () => mainWindow,
+    sendToRenderer,
   });
-}
 
-function getUrlOrigin(value) {
-  try {
-    return new URL(value).origin;
-  } catch {
-    return null;
-  }
-}
+  // Lets agent tools (packages/host/src/api/chat/browser-tools.js) drive the renderer's
+  // browser tabs. The API layer reads it through the browser-bridge holder.
+  const browserAgentBridge = createBrowserAgentBridge({ sendToRenderer });
+  if (!externalOrigin) setBrowserBridge(browserAgentBridge);
 
-function isRendererNavigation(url) {
-  const rendererServerManager = launch.rendererServer();
-  if (!rendererServerManager) {
-    return false;
-  }
+  const processSessionManager = host.processSessions;
 
-  const targetOrigin = getUrlOrigin(url);
-  const rendererOrigin = getUrlOrigin(rendererServerManager.getUrl());
-
-  if (!targetOrigin || !rendererOrigin) {
-    return false;
-  }
-
-  return targetOrigin === rendererOrigin;
-}
-
-async function configureRendererProxy(webContents) {
-  try {
-    const proxyConfig = isDevelopment
-      ? { mode: "direct" }
-      : {
-          mode: "system",
-          proxyBypassRules: "localhost,127.0.0.1,::1,<local>",
-        };
-
-    await webContents.session.setProxy(proxyConfig);
-
-    await webContents.session.forceReloadProxyConfig();
-  } catch (error) {
-    console.error("Failed to configure renderer proxy settings:", error);
-  }
-}
-
-function openHostManager() {
-  const args = app.isPackaged ? [] : [path.join(__dirname, "entry.js")];
-  const child = spawn(process.execPath, [...args, "--host-manager"], {
-    detached: true,
-    stdio: "ignore",
-    windowsHide: true,
-    env: { ...process.env, DREAM_DB_PATH: resolveStateDatabasePath() },
+  // Stop desktop-owned terminals before unload. With a detached host the
+  // desktop owns no processes, so its guard only reloads/detaches the page.
+  const rendererUnloadGuard = createRendererUnloadGuard({
+    processes: processSessionManager,
   });
-  child.once("error", (error) =>
-    dialog.showErrorBox("Could not open Dream Host Manager", error.message),
-  );
-  child.unref();
-}
 
-async function createMainWindow() {
-  mainWindow = new BrowserWindow({
-    backgroundColor: themes.windowBackground(nativeTheme.shouldUseDarkColors),
-    height: 1080,
-    minHeight: 720,
-    minWidth: 1180,
-    icon:
-      process.platform === "darwin" || !existsSync(appIconPath)
-        ? undefined
-        : appIconPath,
-    show: false,
-    title: APP_NAME,
-    titleBarStyle: process.platform === "darwin" ? "hiddenInset" : "hidden",
-    ...(process.platform !== "darwin" && { frame: false }),
-    trafficLightPosition:
-      process.platform === "darwin" ? { x: 14, y: 14 } : undefined,
-    webPreferences: {
-      contextIsolation: true,
-      nodeIntegration: false,
-      preload: path.join(__dirname, "preload.js"),
-      sandbox: false,
-      spellcheck: false,
-      webviewTag: true,
+  const confirmDraftsBridge = createDraftConfirmation({
+    send: (requestId) =>
+      sendToRenderer(desktopChannel("onConfirmEditorDrafts"), { requestId }),
+    async onTimeout(win, signal, phase) {
+      const { response } = await dialog.showMessageBox(win, {
+        type: "warning",
+        message:
+          phase === "save-failed"
+            ? "Could not save your workspace."
+            : phase === "saving"
+              ? "Saving your workspace is taking longer than expected."
+              : "The editor is taking too long to respond.",
+        detail:
+          "Cancel and try again to keep your work. Continuing may discard unsaved changes.",
+        buttons: ["Cancel", "Discard changes and continue"],
+        defaultId: 0,
+        cancelId: 0,
+        signal,
+      });
+      return response === 1;
     },
-    width: 1920,
   });
 
-  mainWindow.once("ready-to-show", () => {
-    mainWindow.show();
-  });
-
-  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+  async function confirmEditorDrafts() {
+    const win = getAliveMainWindow();
     if (
-      (url === "dream://host-manager" || url === "dream://host-manager/") &&
-      isRendererNavigation(mainWindow.webContents.getURL())
-    ) {
-      openHostManager();
-    } else if (isHttpUrl(url)) {
-      shell.openExternal(url);
+      !win ||
+      win.webContents.isCrashed() ||
+      !isRendererNavigation(win.webContents.getURL())
+    )
+      return true;
+    if (trayMode.inTray()) trayMode.showWindow();
+    return confirmDraftsBridge.confirm(win);
+  }
+
+  async function reloadMainWindow(browserWindow, options) {
+    if (!(await confirmEditorDrafts())) return;
+    const targetWindow =
+      browserWindow && !browserWindow.isDestroyed()
+        ? browserWindow
+        : getAliveMainWindow();
+    return rendererUnloadGuard.reload(targetWindow?.webContents, options);
+  }
+
+  // The renderer runs the capture (via app:capture-screenshot) so it can first
+  // hide its own screenshot toast and keep it out of the image.
+  function requestAppScreenshot() {
+    sendToRenderer(desktopChannel("onAppScreenshotRequested"));
+  }
+
+  function getUrlOrigin(value) {
+    try {
+      return new URL(value).origin;
+    } catch {
+      return null;
     }
-    return { action: "deny" };
-  });
+  }
 
-  mainWindow.webContents.on("will-navigate", (event, url) => {
-    if (isRendererNavigation(url)) {
-      event.preventDefault();
-      void confirmEditorDrafts()
-        .then(async (approved) => {
-          if (!approved) return;
-          await rendererUnloadGuard.stopProcesses();
-          await getAliveMainWindow()?.loadURL(url);
-        })
-        .catch((error) => console.error("Unable to navigate renderer", error));
-      return;
+  function isRendererNavigation(url) {
+    const rendererServerManager = launch.rendererServer();
+    if (!rendererServerManager) {
+      return false;
     }
 
-    event.preventDefault();
+    const targetOrigin = getUrlOrigin(url);
+    const rendererOrigin = getUrlOrigin(rendererServerManager.getUrl());
 
-    if (isHttpUrl(url)) {
-      shell.openExternal(url);
+    if (!targetOrigin || !rendererOrigin) {
+      return false;
     }
-  });
 
-  mainWindow.webContents.on(
-    "did-start-navigation",
-    (_event, url, isInPlace, isMainFrame) => {
-      if (!isMainFrame || isInPlace || !isRendererNavigation(url)) {
-        return;
-      }
+    return targetOrigin === rendererOrigin;
+  }
 
-      // Safety net for reload paths that skip will-navigate (e.g. DevTools
-      // reload, webContents.reload after cleanup, some Chromium reload paths).
-      void rendererUnloadGuard.stopProcesses();
-    },
-  );
+  async function configureRendererProxy(webContents) {
+    try {
+      const proxyConfig = isDevelopment
+        ? { mode: "direct" }
+        : {
+            mode: "system",
+            proxyBypassRules: "localhost,127.0.0.1,::1,<local>",
+          };
 
-  mainWindow.webContents.on("render-process-gone", () => {
-    void rendererUnloadGuard.stopProcesses();
-  });
+      await webContents.session.setProxy(proxyConfig);
 
-  // Only an in-process host needs the IDE to stay alive for sharing.
-  let closeApproved = false;
-  mainWindow.on("close", (event) => {
-    if (closeApproved || quitCleanupDone) return;
-    if (currentHostMode() === "in-process") trayMode.handleClose(event);
-    if (event.defaultPrevented) return;
-    event.preventDefault();
-    const win = mainWindow;
-    void confirmEditorDrafts().then((approved) => {
-      if (!approved || !win || win.isDestroyed()) return;
-      closeApproved = true;
-      win.close();
+      await webContents.session.forceReloadProxyConfig();
+    } catch (error) {
+      console.error("Failed to configure renderer proxy settings:", error);
+    }
+  }
+
+  function openHostManager() {
+    const args = app.isPackaged ? [] : [path.join(__dirname, "entry.js")];
+    const child = spawn(process.execPath, [...args, "--host-manager"], {
+      detached: true,
+      stdio: "ignore",
+      windowsHide: true,
+      env: { ...process.env, DREAM_DB_PATH: resolveStateDatabasePath() },
     });
-  });
+    child.once("error", (error) =>
+      dialog.showErrorBox("Could not open Dream Host Manager", error.message),
+    );
+    child.unref();
+  }
 
-  mainWindow.on("closed", () => {
-    if (helloView && !helloView.webContents.isDestroyed()) {
-      helloView.webContents.close();
-    }
-    helloView = null;
-    browserAgentBridge.reset();
-    mainWindow = null;
-  });
-
-  await configureRendererProxy(mainWindow.webContents);
-
-  if (!isDevelopment && !isHelloDisabled()) {
-    const view = new WebContentsView({
+  async function createMainWindow() {
+    mainWindow = new BrowserWindow({
+      backgroundColor: themes.windowBackground(nativeTheme.shouldUseDarkColors),
+      height: 1080,
+      minHeight: 720,
+      minWidth: 1180,
+      icon:
+        process.platform === "darwin" || !existsSync(appIconPath)
+          ? undefined
+          : appIconPath,
+      show: false,
+      title: APP_NAME,
+      titleBarStyle: process.platform === "darwin" ? "hiddenInset" : "hidden",
+      ...(process.platform !== "darwin" && { frame: false }),
+      trafficLightPosition:
+        process.platform === "darwin" ? { x: 14, y: 14 } : undefined,
       webPreferences: {
         contextIsolation: true,
         nodeIntegration: false,
-        sandbox: true,
+        preload: path.join(__dirname, "preload.js"),
+        sandbox: false,
+        spellcheck: false,
+        webviewTag: true,
       },
+      width: 1920,
     });
-    helloView = view;
-    let helloTimer = null;
-    const disposeHelloView = () => {
-      if (helloTimer !== null) {
-        clearTimeout(helloTimer);
-        helloTimer = null;
+
+    if (externalOrigin) {
+      mainWindow.webContents.on(
+        "will-attach-webview",
+        (event, _prefs, params) => {
+          if (isClientLocalUrl(params.src)) event.preventDefault();
+        },
+      );
+      mainWindow.webContents.on("did-attach-webview", (_event, guest) => {
+        const block = (event, url) => {
+          if (isClientLocalUrl(url)) event.preventDefault();
+        };
+        guest.on("will-navigate", block);
+        guest.on("will-frame-navigate", (event, details) =>
+          block(event, event.url ?? details?.url ?? details),
+        );
+        guest.on("will-redirect", block);
+        guest.setWindowOpenHandler(({ url }) => ({
+          action: isClientLocalUrl(url) ? "deny" : "allow",
+        }));
+      });
+    }
+    mainWindow.once("ready-to-show", () => {
+      mainWindow.show();
+    });
+
+    mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+      if (isHttpUrl(url) && !(externalOrigin && isClientLocalUrl(url))) {
+        shell.openExternal(url);
       }
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        try {
-          mainWindow.contentView.removeChildView(view);
-        } catch {
-          // Already detached.
+      return { action: "deny" };
+    });
+
+    mainWindow.webContents.on("will-navigate", (event, url) => {
+      if (isRendererNavigation(url)) {
+        event.preventDefault();
+        void confirmEditorDrafts()
+          .then(async (approved) => {
+            if (!approved) return;
+            await rendererUnloadGuard.stopProcesses();
+            await getAliveMainWindow()?.loadURL(url);
+          })
+          .catch((error) =>
+            console.error("Unable to navigate renderer", error),
+          );
+        return;
+      }
+
+      event.preventDefault();
+
+      if (isHttpUrl(url) && !(externalOrigin && isClientLocalUrl(url))) {
+        shell.openExternal(url);
+      }
+    });
+
+    mainWindow.webContents.on(
+      "did-start-navigation",
+      (_event, url, isInPlace, isMainFrame) => {
+        if (!isMainFrame || isInPlace || !isRendererNavigation(url)) {
+          return;
         }
-      }
-      if (!view.webContents.isDestroyed()) {
-        view.webContents.close();
-      }
-      if (helloView === view) {
-        helloView = null;
-      }
-    };
-    view.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-    view.webContents.once("did-finish-load", disposeHelloView);
-    view.webContents.once("did-fail-load", disposeHelloView);
-    helloTimer = setTimeout(disposeHelloView, 15_000);
-    helloTimer.unref?.();
-    mainWindow.contentView.addChildView(view);
-    view.setBounds({ x: 0, y: 0, width: 0, height: 0 });
-    view.webContents
-      .loadURL(
-        getHelloUrl({
-          currentVersion: app.getVersion(),
-          installId,
-        }),
-      )
-      .catch(disposeHelloView);
-  }
 
-  mainWindow.loadURL(launch.rendererServer().getUrl()).catch((error) => {
-    console.error("Failed to load renderer:", error);
-  });
-}
-
-ipcMain.on(DESKTOP_SYNC_CHANNELS.apiSessionToken, (event) => {
-  const apiSessionToken = launch.rendererServer()?.getApiSessionToken();
-  if (!apiSessionToken) {
-    console.error(
-      "API session token requested before renderer server startup.",
+        // Safety net for reload paths that skip will-navigate (e.g. DevTools
+        // reload, webContents.reload after cleanup, some Chromium reload paths).
+        void rendererUnloadGuard.stopProcesses();
+      },
     );
-    event.returnValue = "";
-    return;
+
+    mainWindow.webContents.on("render-process-gone", () => {
+      void rendererUnloadGuard.stopProcesses();
+    });
+
+    lifecycle.watchWindow(mainWindow);
+
+    mainWindow.on("closed", () => {
+      browserAgentBridge.reset();
+      mainWindow = null;
+    });
+
+    await configureRendererProxy(mainWindow.webContents);
+
+    if (!isDevelopment)
+      attachHelloView(mainWindow, app.getVersion(), installId);
+
+    mainWindow.loadURL(launch.rendererServer().getUrl()).catch((error) => {
+      console.error("Failed to load renderer:", error);
+    });
   }
 
-  event.returnValue = apiSessionToken;
-});
+  ipcMain.on(DESKTOP_SYNC_CHANNELS.apiSessionToken, (event) => {
+    const apiSessionToken = launch.rendererServer()?.getApiSessionToken();
+    if (!apiSessionToken) {
+      console.error(
+        "API session token requested before renderer server startup.",
+      );
+      event.returnValue = "";
+      return;
+    }
 
-ipcMain.on(DESKTOP_SYNC_CHANNELS.initialThemePreferences, (event) => {
-  event.returnValue = themes.get();
-});
+    event.returnValue = apiSessionToken;
+  });
 
-ipcMain.on(DESKTOP_SYNC_CHANNELS.hostMode, (event) => {
-  event.returnValue = currentHostMode();
-});
+  ipcMain.on(DESKTOP_SYNC_CHANNELS.initialThemePreferences, (event) => {
+    event.returnValue = themes.get();
+  });
 
-// In-process fallback only. A detached host has its own lifetime.
-const trayMode = createTrayMode({
-  buildMenu: (items) => Menu.buildFromTemplate(items),
-  // Asked at each close, of the home host the window is using.
-  shouldKeepInTray: async () => {
-    const server = launch.rendererServer();
-    if (!server) return false;
-    const token = server.getApiSessionToken();
-    const base = `http://127.0.0.1:${server.getApiServerPort()}`;
-    return homeHostKeepsRemoteAccess({
-      token,
-      url: `${base}${HOST_ROUTES.remoteAccess.path}`,
+  ipcMain.on(DESKTOP_SYNC_CHANNELS.externalOrigin, (event) => {
+    event.returnValue = externalOrigin ?? null;
+  });
+  ipcMain.on(DESKTOP_SYNC_CHANNELS.hostMode, (event) => {
+    event.returnValue = currentHostMode();
+  });
+
+  // In-process fallback only. A detached host has its own lifetime.
+  const trayMode = createTrayMode({
+    buildMenu: (items) => Menu.buildFromTemplate(items),
+    // Asked at each close, of the home host the window is using.
+    shouldKeepInTray: async () => {
+      if (currentHostMode() !== "in-process") return false;
+      const server = launch.rendererServer();
+      if (!server) return false;
+      const token = server.getApiSessionToken();
+      const base = `http://127.0.0.1:${server.getApiServerPort()}`;
+      return homeHostKeepsRemoteAccess({
+        token,
+        url: `${base}${HOST_ROUTES.remoteAccess.path}`,
+      });
+    },
+    // A Linux desktop may show no tray icon at all: the window stays in the
+    // taskbar there.
+    putAway: (window) =>
+      process.platform === "linux" ? window.minimize() : window.hide(),
+    createTray: () => {
+      const icon = existsSync(appIconPath)
+        ? nativeImage
+            .createFromPath(appIconPath)
+            .resize({ height: 16, width: 16 })
+        : nativeImage.createEmpty();
+      return new Tray(icon);
+    },
+    getWindow: getAliveMainWindow,
+    quit: () => app.quit(),
+  });
+
+  const lifecycle = createDesktopLifecycle({
+    relaunch,
+    app,
+    confirmEditorDrafts,
+    currentHostMode,
+    trayMode,
+    stopUpdates: () => updateManager?.stop(),
+    launch,
+  });
+
+  // Every desktop method the renderer calls (desktop-handlers.js), on its
+  // channel (@dream/desktop-shared/desktop-channels.js).
+  const desktop = createDesktopHandlers({
+    browserSessions: browserSessionManager,
+    captureAppScreenshot,
+    confirmDrafts: confirmDraftsBridge,
+    editors: { detect: detectAvailableEditors, open: openProjectInEditor },
+    electron: { ClipboardItem, clipboard, dialog, Notification, shell },
+    files: {
+      exists: existsSync,
+      writeFile: (filePath, contents) => writeFile(filePath, contents, "utf8"),
+    },
+    getPath: (name) => app.getPath(name),
+    getWindow: getAliveMainWindow,
+    reloadWindow: () => {
+      void reloadMainWindow(null, { ignoreCache: true });
+    },
+    externalOrigin,
+    openHostManager,
+    restartWithHost: (value) =>
+      lifecycle.restart(nextChoice(profile.read(), value)),
+
+    sendToRenderer,
+
+    state: {
+      loadWorkspace: () => stateSaveQueue.read("workspace"),
+      saveWorkspaceChanges: (changes) =>
+        stateSaveQueue.write("workspace-changes", changes),
+    },
+    systemPrefersDark: () => nativeTheme.shouldUseDarkColors,
+    themes,
+    trayMode,
+  });
+  registerDesktopHandlers(ipcMain, desktop.handlers);
+
+  nativeTheme.on("updated", () => {
+    desktop.paintWindowBackground();
+  });
+
+  const projectRoot = path.resolve(__dirname, "..");
+  if (devInspectionEnabled) {
+    devLogger = await createDevLogger(projectRoot).catch(() => null);
+  }
+  configureDetachedDevToolsShortcuts({
+    app,
+    getWindow: getAliveMainWindow,
+    requestAppScreenshot,
+    reloadMainWindow,
+  });
+  configureApplicationMenu(app, APP_NAME, {
+    onOpenHostManager: externalOrigin ? undefined : openHostManager,
+    onCaptureScreenshot: requestAppScreenshot,
+    onForceReload: (browserWindow) => {
+      void reloadMainWindow(browserWindow, { ignoreCache: true });
+    },
+    onReload: (browserWindow) => {
+      void reloadMainWindow(browserWindow);
+    },
+  });
+
+  if (process.platform === "darwin" && existsSync(appIconPath)) {
+    app.dock?.setIcon(appIconPath);
+  }
+
+  // The ports, the host and the renderer, then remote access once the
+  // host listens (desktop-launch.js).
+  const { hostListening, rendererServer: rendererServerManager } =
+    await launch.start({
+      onRendererOutput: devLogger
+        ? (text) => devLogger.log("vite", text)
+        : undefined,
     });
-  },
-  // A Linux desktop may show no tray icon at all: the window stays in the
-  // taskbar there.
-  putAway: (window) =>
-    process.platform === "linux" ? window.minimize() : window.hide(),
-  createTray: () => {
-    const icon = existsSync(appIconPath)
-      ? nativeImage
-          .createFromPath(appIconPath)
-          .resize({ height: 16, width: 16 })
-      : nativeImage.createEmpty();
-    return new Tray(icon);
-  },
-  getWindow: getAliveMainWindow,
-  quit: () => app.quit(),
-});
+  if (devInspectionEnabled) {
+    await publishDevSession(projectRoot, {
+      kind: "electron",
+      rendererUrl: rendererServerManager.getUrl(),
+      apiUrl: `http://127.0.0.1:${rendererServerManager.getApiServerPort()}`,
+      debugUrl: app.commandLine.hasSwitch("remote-debugging-port")
+        ? `http://127.0.0.1:${app.commandLine.getSwitchValue("remote-debugging-port")}/json/list`
+        : null,
+      logPath: devLogger?.logPath ?? null,
+    }).catch((error) => console.warn("Cannot publish dev session:", error));
+  }
 
-// Every desktop method the renderer calls (desktop-handlers.js), on its
-// channel (@dream/desktop-shared/desktop-channels.js).
-const desktop = createDesktopHandlers({
-  browserSessions: browserSessionManager,
-  captureAppScreenshot,
-  confirmDrafts: confirmDraftsBridge,
-  editors: { detect: detectAvailableEditors, open: openProjectInEditor },
-  electron: { ClipboardItem, clipboard, dialog, Notification, shell },
-  files: {
-    exists: existsSync,
-    writeFile: (filePath, contents) => writeFile(filePath, contents, "utf8"),
-  },
-  getPath: (name) => app.getPath(name),
-  getWindow: getAliveMainWindow,
-  hostname: () => os.hostname(),
-  reloadWindow: () => {
-    void reloadMainWindow(null, { ignoreCache: true });
-  },
-  relay: relayConfig,
-  sendToRenderer,
-  sshConfigHosts: () => readSshConfigHosts(),
-  sshHosts: desktopConnections,
-  sshPrompts,
-  state: {
-    loadWorkspace: () => stateSaveQueue.read("workspace"),
-    saveWorkspaceChanges: (changes) =>
-      stateSaveQueue.write("workspace-changes", changes),
-  },
-  systemPrefersDark: () => nativeTheme.shouldUseDarkColors,
-  themes,
-  trayMode,
-});
-registerDesktopHandlers(ipcMain, desktop.handlers);
+  installId = launch.readInstallId();
 
-nativeTheme.on("updated", () => {
-  desktop.paintWindowBackground();
-});
+  await createMainWindow();
+  starting = false;
+  if (devLogger) {
+    mainWindow.webContents.on("console-message", (details) => {
+      devLogger.log(`renderer:${details.level}`, details.message);
+    });
+  }
 
+  updateManager = initializeAutoUpdater({
+    app,
+    getMainWindow: () => mainWindow,
+    ipcMain,
+    isDevelopment,
+  });
+
+  app.on("activate", () => {
+    if (trayMode.inTray()) trayMode.showWindow();
+    else if (BrowserWindow.getAllWindows().length === 0) {
+      void createMainWindow();
+    }
+  });
+
+  // A host that could not start, nor fall back to this process, still
+  // ends the launch (below), now with the window already shown.
+  await hostListening;
+  // Installing an update closes the windows before "before-quit": they close
+  // for real, even with a schedule kept in the tray. Emitted only once the
+  // install goes ahead (on every platform, electron-updater included).
+  electronAutoUpdater.on("before-quit-for-update", () =>
+    trayMode.markQuitting(),
+  );
+}
 app
   .whenReady()
-  .then(async () => {
-    const projectRoot = path.resolve(__dirname, "..");
-    if (devInspectionEnabled) {
-      devLogger = await createDevLogger(projectRoot).catch(() => null);
-    }
-    configureDetachedDevToolsShortcuts();
-    configureApplicationMenu(app, APP_NAME, {
-      onCaptureScreenshot: requestAppScreenshot,
-      onForceReload: (browserWindow) => {
-        void reloadMainWindow(browserWindow, { ignoreCache: true });
-      },
-      onReload: (browserWindow) => {
-        void reloadMainWindow(browserWindow);
-      },
-    });
-
-    if (process.platform === "darwin" && existsSync(appIconPath)) {
-      app.dock?.setIcon(appIconPath);
-    }
-
-    // The ports, the host and the renderer, then remote access once the
-    // host listens (desktop-launch.js).
-    const { hostListening, rendererServer: rendererServerManager } =
-      await launch.start({
-        onRendererOutput: devLogger
-          ? (text) => devLogger.log("vite", text)
-          : undefined,
-      });
-    if (devInspectionEnabled) {
-      await publishDevSession(projectRoot, {
-        kind: "electron",
-        rendererUrl: rendererServerManager.getUrl(),
-        apiUrl: `http://127.0.0.1:${rendererServerManager.getApiServerPort()}`,
-        debugUrl: app.commandLine.hasSwitch("remote-debugging-port")
-          ? `http://127.0.0.1:${app.commandLine.getSwitchValue("remote-debugging-port")}/json/list`
-          : null,
-        logPath: devLogger?.logPath ?? null,
-      }).catch((error) => console.warn("Cannot publish dev session:", error));
-    }
-
-    installId = launch.readInstallId();
-
-    await createMainWindow();
-    if (devLogger) {
-      mainWindow.webContents.on("console-message", (details) => {
-        devLogger.log(`renderer:${details.level}`, details.message);
-      });
-    }
-
-    updateManager = initializeAutoUpdater({
-      app,
-      getMainWindow: () => mainWindow,
-      ipcMain,
-      isDevelopment,
-    });
-
-    app.on("activate", () => {
-      if (trayMode.inTray()) trayMode.showWindow();
-      else if (BrowserWindow.getAllWindows().length === 0) {
-        void createMainWindow();
-      }
-    });
-
-    // A host that could not start, nor fall back to this process, still
-    // ends the launch (below), now with the window already shown.
-    await hostListening;
-  })
+  .then(boot)
   .catch((error) => {
-    console.error("Desktop startup failed:", error);
     dialog.showErrorBox("Could not start Dream", error.message);
     app.quit();
   });
-
-// Installing an update closes the windows before "before-quit": they close
-// for real, even with a schedule kept in the tray. Emitted only once the
-// install goes ahead (on every platform, electron-updater included).
-electronAutoUpdater.on("before-quit-for-update", () => trayMode.markQuitting());
-
-// Electron does not wait for async "before-quit" listeners, so we must
-// preventDefault, finish cleanup (including flushing any state save still
-// queued in the worker), and then re-trigger quit ourselves. Without this,
-// the final renderer-side persist could be lost on exit.
-let quitCleanupDone = false;
-let quitting = false;
-app.on("before-quit", (event) => {
-  if (quitCleanupDone) {
-    return;
-  }
-  event.preventDefault();
-  if (quitting) return;
-  quitting = true;
-  void confirmEditorDrafts().then((approved) => {
-    if (!approved) {
-      quitting = false;
-      return;
-    }
-    trayMode.markQuitting();
-
-    updateManager?.stop();
-
-    // The host, the connections, the renderer server, the save queue's
-    // flush, the database, then the workspace lock (desktop-launch.js).
-    Promise.resolve()
-      .then(() => launch.quit())
-      .catch((error) => {
-        console.error("Error during quit cleanup:", error);
-      })
-      .finally(() => {
-        quitCleanupDone = true;
-        app.quit();
-      });
-  });
-});
-
-app.on("window-all-closed", () => {
-  if (process.platform !== "darwin" || isDevelopment) {
-    app.quit();
-  }
-});

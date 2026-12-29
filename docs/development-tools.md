@@ -2,25 +2,41 @@
 
 ## Run alongside the installed app
 
-Use a separate `DREAM_DB_PATH` for development. **Settings > Connections >
-Manage local host…** opens the manager for that database. Restart the
+Set a separate `DREAM_DB_PATH` in the checkout's `.env` for development.
+If a terminal inherited the installed app's default `dream.db` path from an
+older host, `pnpm dev` uses the checkout's setting. Other database paths
+supplied by the shell still take precedence.
+
+**Settings → Advanced → Open Host Manager** manages that Local database. Restart the
 development host there to pick up host code changes after any active work
 finishes. Restarting the IDE reuses a running detached host.
 
 Each app's host runs in its own process, beside its state database: with
-`DREAM_DB_PATH=dev.db`, its run record and log are under `dev.db.host/run/p1/`
+`DREAM_DB_PATH=dev.db`, its run record and log are under `dev.db.host/run/p5/`
 (`host.log`), separate from the installed app's `dream.db.host/`. The window's
 own log names the host's process and log at startup. `DREAM_HOST_MODE=in-process`
 runs the host inside the app again, with its output in the app's log.
 
-Remote-access settings and host identity follow the host's state database. The
-default `dream.db` keeps using `remote-access.json`, `relay-access.json`, and
-`host-identity.json` beside the database. A custom database such as `dev.db`
-uses `dev.db.remote-access.json`, `dev.db.relay-access.json`, and
-`dev.db.host-identity.json` beside it, giving development its own host identity
-and remote access state without revoking or overwriting the installed app's
-relay registration or settings. The app data folder stays the same; keep the
-databases separate with `DREAM_DB_PATH`, as before.
+The Host identity lives beside its database in `host-identity.json` or
+`dev.db.host-identity.json` for a custom database. Each desktop profile has
+its own `<workspace>.desktop.json` launch preference and an encrypted
+`<workspace>.device-credentials` file. Use disposable profiles when testing pairing. A default Host is
+local-only even when old relay settings remain. An External launch connects
+directly to the selected HTTPS origin. It skips Local startup. See
+[desktop setup](desktop-connections.md) for a two-computer rehearsal.
+
+## Standalone verification
+
+Build a runtime into a new scratch directory with
+`node packages/host/scripts/build-runtime.mjs --out <scratch>/host --archive`.
+Set `DREAM_TEST_HOST_RUNTIME` to that absolute Host directory and run
+`pnpm test tests/integration/https-route.test.js`. The test uses OpenSSL,
+a temporary HTTPS proxy, a disposable home and the bundled Node binary.
+It exercises device credentials, scoped App tokens on HTTP and MCP,
+restart, revocation and restoration from a stopped backup.
+The separate source test uses a fake agent for a live turn and approval.
+Run `node scripts/build-host-installers.mjs --out <scratch>/installers` to
+build installers. The desktop builds with `pnpm package:dir`.
 
 For Cloudflare, give each independent app its own tunnel and public hostname;
 connectors sharing one tunnel can send requests to different hosts. See
@@ -44,6 +60,19 @@ For native inspection, set `DREAM_DEVTOOLS_PORT` to an unused loopback port befo
 the next user-controlled development launch. `inspect:dev` reports its `/json/list`
 endpoint; attach a CDP-capable browser tool to the main Dream renderer target.
 The debugger is opt-in and is unnecessary for the fixture browser page.
+
+## Offline renderer checks
+
+Run `pnpm check:renderer` with a graphical session and the project's Electron
+dependencies installed. It builds a temporary page and runs the actual React
+components in a hidden, isolated Electron window. The checks cover delayed
+worktree diffs, cancellation and retry, tool approvals, copying all four
+write previews, Chat file opens and delayed diffs while switching Projects,
+stale skill previews, sending from a remounted stash composer during skill
+catalog replacement, browser picker cancellation, shell
+discovery, workspace and history panel resizing, and retrying a conflicted
+pull in both themes. Git and skill responses, browser captures and clipboard
+writes stay in memory. The check needs no running server or open workspace.
 
 ## Visual fixtures
 
