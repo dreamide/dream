@@ -1,15 +1,30 @@
 import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 
 const APP_NAME = "Dream";
 
-if (process.platform !== "darwin") {
+if (process.platform !== "darwin" && process.platform !== "win32") {
   process.exit(0);
 }
 
 const require = createRequire(import.meta.url);
+if (process.platform === "win32") {
+  // Host-only CI installs dependencies without downloading Electron.
+  if (process.env.ELECTRON_SKIP_BINARY_DOWNLOAD) process.exit(0);
+  const electron = require("electron");
+  const host = join(dirname(electron), "dream-host.exe");
+  if (
+    !existsSync(host) ||
+    statSync(host).mtimeMs < statSync(electron).mtimeMs
+  ) {
+    const { prepareWindowsHost } = require("./windows-host-executable.cjs");
+    await prepareWindowsHost(electron);
+  }
+  process.exit(0);
+}
+
 const electronPackagePath = require.resolve("electron/package.json");
 const electronPackageDir = dirname(electronPackagePath);
 const electronAppPath = join(electronPackageDir, "dist", "Electron.app");

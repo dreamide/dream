@@ -56,7 +56,7 @@ if (-not (Test-Path $marker)) {
     & (Join-Path $env:SystemRoot "System32\tar.exe") -xzf $archive -C $runtime
     if ($LASTEXITCODE -ne 0) { throw "Could not unpack $name." }
 
-    & (Join-Path $runtime "node\node.exe") (Join-Path $runtime "lib\dream-host.js") version | Out-Null
+    & (Join-Path $runtime "bin\dream-host.cmd") version | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "The Dream host $version does not run on this machine." }
 
     if (Test-Path $dir) { Remove-Item -Recurse -Force $dir }

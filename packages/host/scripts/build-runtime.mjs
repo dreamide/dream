@@ -119,7 +119,7 @@ const nodeOut = path.join(out, "node");
 mkdirSync(nodeOut, { recursive: true });
 const nodeBinary = path.join(
   nodeOut,
-  platform === "win32" ? "node.exe" : "node",
+  platform === "win32" ? "dream-host.exe" : "node",
 );
 copyFileSync(process.execPath, nodeBinary);
 if (platform !== "win32") chmodSync(nodeBinary, 0o755);
@@ -130,7 +130,7 @@ mkdirSync(bin, { recursive: true });
 if (platform === "win32") {
   writeFileSync(
     path.join(bin, "dream-host.cmd"),
-    '@"%~dp0..\\node\\node.exe" "%~dp0..\\lib\\dream-host.js" %*\r\n',
+    '@"%~dp0..\\node\\dream-host.exe" "%~dp0..\\lib\\dream-host.js" %*\r\n',
   );
 } else {
   const launcher = path.join(bin, "dream-host");

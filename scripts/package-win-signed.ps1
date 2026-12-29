@@ -281,7 +281,7 @@ function Get-RunningPackagedAppProcess {
 
   $normalizedUnpackedDir = [System.IO.Path]::GetFullPath($unpackedDir).TrimEnd("\")
 
-  Get-CimInstance Win32_Process -Filter "name = 'Dream.exe'" |
+  Get-CimInstance Win32_Process -Filter "name = 'Dream.exe' OR name = 'dream-host.exe'" |
     Where-Object {
       $_.ExecutablePath -and
       [System.IO.Path]::GetFullPath($_.ExecutablePath).StartsWith(
@@ -410,24 +410,26 @@ Invoke-Step "Package unpacked Windows app" {
   pnpm exec electron-builder --win dir --x64 "--config.directories.output=$buildReleaseDir" --config.win.signExecutable=false --publish never
 }
 
-$appExe = Join-Path $unpackedDir "Dream.exe"
-if (-not (Test-Path -LiteralPath $appExe)) {
-  throw "Could not find unpacked app executable: $appExe"
-}
-
 if (Test-Path -LiteralPath $signedAppDir) {
   Remove-Item -LiteralPath $signedAppDir -Recurse -Force
 }
 New-Item -ItemType Directory -Path $signedAppDir | Out-Null
 
-$signedAppExe = Invoke-CodeSignTool `
-  -Title "Sign unpacked app executable with SSL.com" `
-  -InputPath $appExe `
-  -OutputDirectory $signedAppDir
-Copy-Item -LiteralPath $signedAppExe -Destination $appExe -Force
-
-Invoke-Step "Verify signed app executable" {
-  Assert-CodeSignature -Path $appExe
+foreach ($name in @("Dream.exe", "dream-host.exe")) {
+  $appExe = Join-Path $unpackedDir $name
+  if (-not (Test-Path -LiteralPath $appExe)) {
+    throw "Could not find unpacked executable: $appExe"
+  }
+  $outputDir = Join-Path $signedAppDir ([System.IO.Path]::GetFileNameWithoutExtension($name))
+  New-Item -ItemType Directory -Path $outputDir | Out-Null
+  $signedAppExe = Invoke-CodeSignTool `
+    -Title "Sign $name with SSL.com" `
+    -InputPath $appExe `
+    -OutputDirectory $outputDir
+  Copy-Item -LiteralPath $signedAppExe -Destination $appExe -Force
+  Invoke-Step "Verify signed $name" {
+    Assert-CodeSignature -Path $appExe
+  }
 }
 
 Invoke-Step "Package NSIS installer from signed app" {
@@ -435,7 +437,7 @@ Invoke-Step "Package NSIS installer from signed app" {
 }
 
 $installer = Get-ChildItem -LiteralPath $buildReleaseDir -Filter "*.exe" -File |
-  Where-Object { $_.FullName -ne $appExe -and $_.FullName -notlike "*\signed-*" } |
+  Where-Object { $_.FullName -notlike "*\signed-*" } |
   Sort-Object LastWriteTime -Descending |
   Select-Object -First 1
 
@@ -469,5 +471,5 @@ Invoke-Step "Verify signed installer" {
 }
 
 Write-Host ""
-Write-Host "Signed app: $appExe"
+Write-Host "Signed app and host in $unpackedDir"
 Write-Host "Signed installer: $finalInstaller"

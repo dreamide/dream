@@ -132,12 +132,17 @@ const describe = (record, { withToken = false } = {}) => ({
 
 const waitForDaemon = async (runDirectory, { pid, child } = {}) => {
   let exited = false;
+  let spawnError;
+  child?.once("error", (error) => {
+    spawnError = error;
+  });
   child?.once("exit", () => {
     exited = true;
   });
   const deadline = Date.now() + START_TIMEOUT_MS;
   while (Date.now() < deadline) {
     const record = await probeDaemon(runDirectory);
+    if (spawnError) throw new DaemonStartError(spawnError.message);
     if (record && (pid === undefined || record.pid === pid)) return record;
     if (exited) return null;
     await sleep(POLL_MS);
@@ -199,8 +204,12 @@ export async function ensureDaemon({
     const withoutHome = flags.filter(
       (flag, index) => flag !== "--home" && flags[index - 1] !== "--home",
     );
+    const executable =
+      process.platform === "win32" && process.versions.electron
+        ? path.join(path.dirname(process.execPath), "dream-host.exe")
+        : process.execPath;
     const child = spawn(
-      process.execPath,
+      executable,
       [CLI_ENTRY, "serve", "--home", home, ...withoutHome],
       {
         cwd: home,

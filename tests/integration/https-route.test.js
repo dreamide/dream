@@ -421,7 +421,7 @@ if (runtime)
     const program = path.resolve(
       runtime,
       "node",
-      process.platform === "win32" ? "node.exe" : "node",
+      process.platform === "win32" ? "dream-host.exe" : "node",
     );
     const entry = path.resolve(runtime, "lib/dream-host.js");
     const cli = async (...args) => {

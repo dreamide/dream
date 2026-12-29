@@ -29,6 +29,10 @@ irm https://github.com/umami-software/dream/releases/download/v<version>/install
 Runtimes are built for macOS on Apple silicon, Linux x64 and arm64, and
 Windows x64.
 
+On Windows, Task Manager's **Details** tab lists the background Host as
+`dream-host.exe` and the desktop as `Dream.exe`. Match the PID in Host Manager
+or `dream-host status` to identify a specific Host when several are running.
+
 ## Run
 
 ```sh

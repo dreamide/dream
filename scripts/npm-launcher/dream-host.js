@@ -73,14 +73,16 @@ export const runtimeRoot = (env = process.env) =>
   path.join(os.homedir(), ".dream", "host", "versions");
 
 /** How to run the runtime in `directory`: its own Node on its entry point. */
-export const runtimeCommand = (directory, platform = process.platform) => ({
-  program: path.join(
-    directory,
-    "node",
-    platform === "win32" ? "node.exe" : "node",
-  ),
-  script: path.join(directory, "lib", "dream-host.js"),
-});
+export const runtimeCommand = (directory, platform = process.platform) => {
+  const node = path.join(directory, "node");
+  let program = path.join(node, "node");
+  if (platform === "win32") {
+    program = path.join(node, "dream-host.exe");
+    // Earlier releases installed their runtime under its original name.
+    if (!existsSync(program)) program = path.join(node, "node.exe");
+  }
+  return { program, script: path.join(directory, "lib", "dream-host.js") };
+};
 
 /**
  * The system's tar: on Windows its own bsdtar, never a GNU tar on PATH (Git

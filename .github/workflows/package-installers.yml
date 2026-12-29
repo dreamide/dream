@@ -534,7 +534,7 @@ jobs:
           import os from 'node:os';
           import path from 'node:path';
           const home = mkdtempSync(path.join(os.tmpdir(), 'dream-runtime-'));
-          const program = path.resolve('release/host/node', process.platform === 'win32' ? 'node.exe' : 'node');
+          const program = path.resolve('release/host/node', process.platform === 'win32' ? 'dream-host.exe' : 'node');
           const entry = path.resolve('release/host/lib/dream-host.js');
           const cli = (...args) => JSON.parse(execFileSync(program, [entry, ...args, '--home', home], { encoding: 'utf8' }).trim());
           try {
