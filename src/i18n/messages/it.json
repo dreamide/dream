@@ -179,7 +179,18 @@
     "title": "Apri cartella",
     "browse": "Sfoglia"
   },
+  "bots": {
+    "create": "Crea bot",
+    "edit": "Modifica bot",
+    "delete": "Elimina bot",
+    "prompt": "Prompt (facoltativo)",
+    "changes": "Le modifiche al prompt e al modello si applicano alle nuove chat.",
+    "confirm": "Eliminare definitivamente {name}, tutte le sue chat e la cartella condivisa qui sotto?",
+    "busy": "Prima interrompi le attività in sospeso, chiudi i terminali e salva i file aperti.",
+    "failed": "Impossibile salvare le modifiche al bot."
+  },
   "workspace": {
+    "bots": "Bot",
     "chatHistory": "Cronologia chat",
     "chatHistoryRunning": "Cronologia chat: una chat è in corso",
     "chatHistoryWaiting": "Cronologia chat: una chat ti sta aspettando",
@@ -205,6 +216,10 @@
     "trayTooltip": "Dream è in esecuzione in background"
   },
   "chat": {
+    "botFiles": "Le chat con questo bot condividono i file. Ogni chat avvia una nuova conversazione.",
+    "chatPrompt": "Prompt della chat",
+    "blankPrompt": "Nessun prompt",
+    "promptUnsupported": "Connettiti a un host che supporti i prompt delle chat. Aggiorna o riavvia l’host se necessario.",
     "visualUnavailable": "Impossibile mostrare questa visualizzazione.",
     "visualUnsupported": "Questa finestra non può mostrare visualizzazioni interattive in modo sicuro.",
     "historyLoadFailed": "Impossibile caricare la cronologia della chat.",

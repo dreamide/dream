@@ -2,12 +2,16 @@ import {
   ensureActiveProject,
   mergeWorkspaceAndCatalog,
 } from "@dream/desktop-shared/persisted-state-codec.js";
+import { BOT_KIND } from "@dream/desktop-shared/views.js";
 import type {
   AppSettings,
   PersistedWorkspaceProject,
   ProjectConfig,
 } from "@/types/ide";
-import { shownStandaloneChatProject } from "../project-kind";
+import {
+  shownStandaloneChatProject,
+  shownStandaloneProject,
+} from "../project-kind";
 import {
   allProjectsOf,
   type CatalogChanges,
@@ -36,6 +40,8 @@ export const restore = (
     );
     if (
       activeChat &&
+      !activeChat.branchedFrom &&
+      !activeChat.delegatedByChatId &&
       activeChat.deletedAt === null &&
       activeChat.messageCount === 0
     ) {
@@ -80,6 +86,8 @@ const oneOpenPerStandaloneKind = ({
     if (keep.get(key) === activeProjectId) continue;
     keep.set(key, project.id);
   }
+  const bot = shownStandaloneProject(projects, activeProjectId, BOT_KIND);
+  if (bot) keep.set(BOT_KIND, bot.id);
   const shownChat = shownStandaloneChatProject(projects, activeProjectId);
   if (shownChat) keep.set("chat", shownChat.id);
   const closing = projects.filter(

@@ -10,6 +10,8 @@ interface ChatRuntimeTranslators {
 }
 
 const FALLBACK_CHAT_MESSAGES: Record<string, string> = {
+  promptUnsupported:
+    "Connect to a Host that supports chat prompts. Update or restart the Host if needed.",
   sendFailed: "Unable to send the message.",
   enableModelFirst: "Enable at least one model in Settings first.",
   hostNotConnected: "{host} is not connected. Send again once it is back.",

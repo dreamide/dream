@@ -1,8 +1,7 @@
 import type { ProjectConfig } from "@/types/ide";
-import { isStandaloneChatProject } from "./project-kind";
 
 /**
- * Number of recently visited standalone chat workspaces kept mounted at z-0
+ * Number of recently visited standalone workspaces kept mounted at z-0
  * after closing so switching back between recent chats is instant and does not
  * tear down and re-parse their transcripts.
  */
@@ -16,7 +15,7 @@ export interface UpdateRecentStandaloneChatIdsInput {
 }
 
 /**
- * Maintains a bounded MRU list of standalone chat project IDs that still exist
+ * Maintains a bounded MRU list of standalone project IDs that still exist
  * (open or closed) with at least one live chat. Returns `current` unchanged
  * when the resulting order is identical.
  */
@@ -31,18 +30,12 @@ export const updateRecentStandaloneChatIds = (
 ): string[] => {
   const validStandaloneIds = new Set<string>();
   for (const project of projects) {
-    if (
-      isStandaloneChatProject(project) &&
-      liveChatProjectIds.has(project.id)
-    ) {
+    if (project.standalone && liveChatProjectIds.has(project.id)) {
       validStandaloneIds.add(project.id);
     }
   }
   for (const project of closedProjects) {
-    if (
-      isStandaloneChatProject(project) &&
-      liveChatProjectIds.has(project.id)
-    ) {
+    if (project.standalone && liveChatProjectIds.has(project.id)) {
       validStandaloneIds.add(project.id);
     }
   }
@@ -101,7 +94,7 @@ export const resolveMountedProjects = ({
   const keptClosedStandalones = closedProjects.filter(
     (project) =>
       !openIds.has(project.id) &&
-      isStandaloneChatProject(project) &&
+      project.standalone &&
       recentStandaloneSet.has(project.id),
   );
 
@@ -128,14 +121,14 @@ export const resolveMountedProjects = ({
   for (const id of recentStandaloneChatIds) mountedOpenIds.add(id);
   for (const id of agentBrowserProjectIds) mountedOpenIds.add(id);
 
-  // Keep ordinary projects in tab order and standalone chat workspaces in stable
+  // Keep ordinary projects in tab order and standalone workspaces in stable
   // id order so moving a kept-alive standalone chat between `projects` and
   // `closedProjects` never unmounts or reorders its DOM node.
   const ordinaryMounted: ProjectConfig[] = [];
   const standaloneMounted: ProjectConfig[] = [];
   for (const project of projects) {
     if (!mountedOpenIds.has(project.id)) continue;
-    if (isStandaloneChatProject(project)) {
+    if (project.standalone) {
       standaloneMounted.push(project);
     } else {
       ordinaryMounted.push(project);

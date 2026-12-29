@@ -38,6 +38,7 @@ export const busyStandaloneProjectIds = (
       IdeState,
       "chats" | "projects" | "projectTerminalSessionIds" | "terminalStatus"
     >,
+  hasUnsavedFiles?: (projectId: string) => boolean,
 ): Set<string> => {
   const open = new Set(
     state.projects
@@ -48,15 +49,19 @@ export const busyStandaloneProjectIds = (
   for (const projectId of open) {
     // A session with no status yet is still starting.
     const sessions = state.projectTerminalSessionIds[projectId] ?? [];
-    if (sessions.some((id) => state.terminalStatus[id] !== "stopped")) {
+    if (
+      hasUnsavedFiles?.(projectId) ||
+      sessions.some((id) => state.terminalStatus[id] !== "stopped")
+    ) {
       busy.add(projectId);
     }
   }
   for (const chat of state.chats) {
     if (
       open.has(chat.projectId) &&
-      chat.deletedAt === null &&
-      (isChatRunning(state, chat.id) || isChatWaitingOnUser(state, chat.id))
+      (state.sendingChatIds[chat.id] ||
+        isChatRunning(state, chat.id) ||
+        isChatWaitingOnUser(state, chat.id))
     ) {
       busy.add(chat.projectId);
     }

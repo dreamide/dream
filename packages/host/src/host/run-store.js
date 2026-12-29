@@ -228,6 +228,17 @@ const enqueueRun = (db, operation, now) => {
     db.prepare("SELECT * FROM chat_runs WHERE id = ?").get(id),
   );
   if (existing) return checkDuplicate(existing, operation);
+  // A concurrent draft edit between preparation and enqueue must not leave
+  // the first turn and the now-frozen conversation with different prompts.
+  if (request.chatPrompt !== undefined) {
+    const saved = db
+      .prepare(
+        "SELECT json_extract(metadata, '$.chatPrompt') AS prompt FROM chats WHERE id = ?",
+      )
+      .get(chatId);
+    if ((saved?.prompt ?? "") !== request.chatPrompt)
+      throw new Error("Chat prompt changed. Reopen the chat before sending.");
+  }
   // Only a fresh submission resumes the queue. Commit that decision with
   // the run, so a later Pause still holds when the receipt reaches its client.
   db.prepare(

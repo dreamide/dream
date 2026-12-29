@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CHAT_PROMPT_LIMIT } from "../catalog-entries.js";
 import { CHAT_PERMISSION_MODES } from "../chat-permissions.js";
 import { MCP_SERVER_NAME_PATTERN, MCP_TRANSPORTS } from "../mcp-servers.js";
 import { MODEL_SPEEDS, REASONING_EFFORTS } from "../model-selection.js";
@@ -93,6 +94,8 @@ export const chatSubmitRequestSchema = chatRequestBodySchema
   .omit({ messages: true })
   .extend({
     chatId: z.string().min(1),
+    // The Host checks the snapshot against the catalog atomically at enqueue.
+    chatPrompt: z.string().max(CHAT_PROMPT_LIMIT).optional(),
     requestId: z.string().min(1).max(200),
     message: z.object({
       id: z.string().min(1),

@@ -19,6 +19,7 @@ import { useUiStore } from "@/lib/ui-store";
 import { cn } from "@/lib/utils";
 import { startActivityNotifications } from "./activity-notifications";
 import { AppScreenshotToast } from "./app-screenshot-toast";
+import { BotsSidebar } from "./bots/bots-sidebar";
 import { ChatRuntimeHost } from "./chat/chat-runtime-host";
 import { ChatSearchDialog } from "./chat-search-dialog";
 import { chatTurnOutcomes } from "./chat-turn-outcome";
@@ -41,6 +42,7 @@ import { OpenProjectDialog } from "./open-project/open-project-dialog";
 import {
   isStandaloneChatProject,
   shownStandaloneChatProject,
+  viewOf,
 } from "./project-kind";
 import { flushProjectPanelRefresh } from "./project-panel-refresh";
 import { ProjectWorkspace } from "./project-workspace";
@@ -182,6 +184,7 @@ export const IdeShell = () => {
   const renderedProject =
     mountedProjects.find((project) => project.id === renderedActiveProjectId) ??
     null;
+  const botsViewShown = viewOf(renderedProject).sidebar === "bots";
   const [chatsCollapsed, setChatsCollapsed] = useState(false);
   const chatsWidth = chatsCollapsed
     ? WORKSPACE_SIDE_NAV_WIDTH_PX
@@ -375,14 +378,26 @@ export const IdeShell = () => {
       {!appReady && <AppLoadingScreen />}
       <ChatRuntimeHost />
       <GlobalShortcuts />
-      <IdeHeader sidebarWidthPx={chatsViewShown ? chatsWidth : null} />
+      <IdeHeader
+        sidebarWidthPx={
+          botsViewShown ? SIDEBAR_WIDTH_PX : chatsViewShown ? chatsWidth : null
+        }
+      />
 
       <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
         {!stateHydrated ? null : (
           <>
+            {botsViewShown && renderedProject ? (
+              <div
+                className="absolute inset-y-0 left-0 z-20 bg-surface-50 dark:bg-surface-900"
+                style={{ width: SIDEBAR_WIDTH_PX }}
+              >
+                <BotsSidebar project={renderedProject} />
+              </div>
+            ) : null}
             {chatsProject ? (
-              // Match the workspace surface so the mounted Code view stays
-              // covered as the sidebar's own background fades away.
+              // Match the workspace surface so mounted inactive Code views stay
+              // covered behind the sidebar.
               <div
                 aria-hidden={!chatsViewShown}
                 className={cn(
@@ -428,7 +443,11 @@ export const IdeShell = () => {
                   key={project.id}
                   // A standalone chat leaves room for the Chats sidebar.
                   style={{
-                    left: isStandaloneChatProject(project) ? chatsWidth : 0,
+                    left: isStandaloneChatProject(project)
+                      ? chatsWidth
+                      : viewOf(project).sidebar
+                        ? SIDEBAR_WIDTH_PX
+                        : 0,
                   }}
                 >
                   <ProjectWorkspace active={active} project={project} />

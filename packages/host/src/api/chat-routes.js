@@ -367,6 +367,7 @@ export async function executeChatRequest(
         modelSpeed,
         permissionMode,
         projectPath: resolvedProjectPath,
+        chatPrompt: agentCommand ? "" : data.chatPrompt,
         projectReferencesPrompt:
           formatProjectReferencesForPrompt(projectReferences) || null,
         reasoningEffort,

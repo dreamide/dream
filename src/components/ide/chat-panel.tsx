@@ -75,7 +75,7 @@ import { isChatRunning } from "./chat-activity";
 import { chatTurnOutcomes, useChatTurnOutcomes } from "./chat-turn-outcome";
 import { HostAwayNotice, useHostAway } from "./connection/host-away-notice";
 import { chatQueues, useIdeStore } from "./ide-store";
-import { isStandaloneChatProject } from "./project-kind";
+import { isBotProject, isStandaloneChatProject, viewOf } from "./project-kind";
 import { ProjectBranchFooter } from "./project-status-bar";
 import { RunSavedPromptSubmenu } from "./saved-prompts/run-saved-prompt-submenu";
 import { ChatFileProject } from "./use-open-project-file";
@@ -206,7 +206,7 @@ export const ChatPanel = ({
     (message: string | null) => chatTurnOutcomes.reportError(chat.id, message),
     [chat.id],
   );
-  const hasGit = !isStandaloneChatProject(project);
+  const hasGit = viewOf(project).git;
   const { branch: currentGitBranch, isRepo } = useProjectGitStatus(
     hasGit ? project.path : null,
     {
@@ -543,6 +543,7 @@ export const ChatPanel = ({
           <ChatPanelHeader
             canCloseChat={canCloseChat}
             canShowChatMenu={canShowChatMenu}
+            chatPrompt={chat.chatPrompt}
             chatMenuOpen={chatMenuOpen}
             continueInTerminalDisabled={isProcessing}
             isTitleGenerating={isTitleGenerating}
@@ -595,6 +596,15 @@ export const ChatPanel = ({
                 ) : (
                   <Spinner className="size-5 text-muted-foreground" />
                 )}
+              </div>
+            ) : messages.length === 0 && isBotProject(project) ? (
+              <div className="flex flex-1 flex-col items-center justify-center gap-2 px-6 text-center">
+                <p className="max-w-full truncate font-medium text-lg">
+                  {project.name}
+                </p>
+                <p className="text-muted-foreground text-sm">
+                  {chatT("botFiles")}
+                </p>
               </div>
             ) : messages.length === 0 ? (
               <div className="flex flex-1 flex-col items-center justify-center gap-4 text-center">

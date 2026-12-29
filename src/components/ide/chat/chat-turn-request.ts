@@ -5,6 +5,7 @@ import { ApiError, apiClient } from "@/lib/api-client";
 import { getDesktopApi } from "@/lib/electron";
 import type { ProjectReference } from "@/types/ide";
 import { hostCatalogBaselines, useIdeStore } from "../ide-store";
+import { isBotProject } from "../project-kind";
 import { PROVIDER_PRESENTATION } from "../provider-presentation";
 import {
   HUB_API_CAPABILITY,
@@ -140,6 +141,11 @@ const submitTurn = async (
     ? state.projects.find((item) => item.id === config.projectId)
     : undefined;
   if (!config || !project) throw new Error(chatT("notInActiveProject"));
+  if (
+    (config.chatPrompt || isBotProject(project)) &&
+    !hostHasCapability("chat-prompts")
+  )
+    throw new Error(chatT("promptUnsupported"));
   if (config.branchedFrom) await state.ensureBranchSaved(chatId);
 
   const { selectedProvider } = resolveChatModelSelection(
@@ -205,6 +211,9 @@ const submitTurn = async (
     ...selectionMetadata,
     chatId,
     requestId: message.id,
+    ...(config.chatPrompt !== undefined
+      ? { chatPrompt: config.chatPrompt }
+      : {}),
     message: message as Parameters<typeof apiClient.submitChat>[0]["message"],
     // Only the executing host supplies MCP credentials.
     ...(!hostKeepsSettings()

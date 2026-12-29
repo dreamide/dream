@@ -179,7 +179,18 @@
     "title": "打开文件夹",
     "browse": "浏览"
   },
+  "bots": {
+    "create": "创建机器人",
+    "edit": "编辑机器人",
+    "delete": "删除机器人",
+    "prompt": "提示词（可选）",
+    "changes": "提示词和模型的更改仅适用于新对话。",
+    "confirm": "要删除 {name}、所有相关对话及以下共享文件夹吗？此操作无法撤销。",
+    "busy": "请先停止待处理的任务和终端，并保存打开的文件。",
+    "failed": "无法保存机器人的更改。"
+  },
   "workspace": {
+    "bots": "机器人",
     "chatHistory": "聊天记录",
     "chatHistoryRunning": "聊天记录：有聊天正在运行",
     "chatHistoryWaiting": "聊天记录：有聊天在等待你",
@@ -205,6 +216,10 @@
     "trayTooltip": "Dream 正在后台运行"
   },
   "chat": {
+    "botFiles": "与此机器人的对话共享文件，每次对话都从头开始。",
+    "chatPrompt": "对话提示词",
+    "blankPrompt": "无提示词",
+    "promptUnsupported": "请连接支持对话提示词的主机。必要时请更新或重启主机。",
     "visualUnavailable": "无法显示此图表。",
     "visualUnsupported": "此窗口无法安全地显示交互式图表。",
     "historyLoadFailed": "无法加载聊天记录。",

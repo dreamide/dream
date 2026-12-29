@@ -20,9 +20,9 @@
  * connection cannot overwrite what the new one brought.
  */
 
+import { desktopKinds } from "@dream/desktop-shared/views.js";
 import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
 import { HOST_CHANNEL } from "@dream/protocol/host-socket-messages.js";
-import { CHAT_KIND, FOLDER_KIND } from "@dream/protocol/project-kinds.js";
 import type {
   HostResumeMessage,
   HostSocketEnvelope,
@@ -309,7 +309,7 @@ export const createHostSocketClient = ({
  * catalog or opens its socket: a host sends no Project of any other kind,
  * so another client's Projects stay out of these views and intact.
  */
-export const SHOWN_PROJECT_KINDS = [CHAT_KIND, FOLDER_KIND];
+export const SHOWN_PROJECT_KINDS = [...desktopKinds];
 
 export const hostSocketClient = createHostSocketClient({
   kinds: SHOWN_PROJECT_KINDS,

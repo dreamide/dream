@@ -1,3 +1,8 @@
+import {
+  BOT_KIND,
+  CODE_VIEW,
+  DESKTOP_VIEWS,
+} from "@dream/desktop-shared/views.js";
 import type {
   ProjectConfig,
   ProjectStandaloneInfo,
@@ -14,6 +19,15 @@ export const isStandaloneChatProject = <T extends WithStandalone>(
   project: T | null | undefined,
 ): project is OfKind<T, "chat"> => project?.standalone?.kind === "chat";
 
+export const isBotProject = <T extends WithStandalone>(
+  project: T | null | undefined,
+): project is OfKind<T, typeof BOT_KIND> =>
+  project?.standalone?.kind === BOT_KIND;
+
+export const viewOf = (project: WithStandalone | null | undefined) =>
+  DESKTOP_VIEWS.find((view) => view.kind === project?.standalone?.kind) ??
+  CODE_VIEW;
+
 /** A Project the user opened as a folder: a tab of its own in the Code view. */
 export const isOrdinaryProject = (
   project: WithStandalone | null | undefined,
@@ -28,7 +42,7 @@ export const rightPanelViewFor = (
   project: WithStandalone,
   view: RightPanelView,
 ): RightPanelView =>
-  view === "git" && !isOrdinaryProject(project) ? "explorer" : view;
+  view === "git" && !viewOf(project).git ? "explorer" : view;
 
 /**
  * The open standalone project of `kind` its view shows: the active
@@ -71,16 +85,15 @@ export const shownStandaloneChatProject = <
 ) => shownStandaloneProject(projects, activeProjectId, "chat");
 
 /** The views the header switches between, one per kind of Project. */
-export type ShellView = "chats" | "code";
+export type ShellView = (typeof DESKTOP_VIEWS)[number]["id"];
 
 /**
- * The view a Project renders in: a standalone chat's in the Chats view,
- * every other Project's in the Code view. With no active Project the
+ * The view a Project renders in: derived from its kind. With no active Project the
  * new-project page is on screen, which belongs to the Code view.
  */
 export const shellViewOf = (
   project: WithStandalone | null | undefined,
-): ShellView => (isStandaloneChatProject(project) ? "chats" : "code");
+): ShellView => viewOf(project).id;
 
 /**
  * The open ordinary Project used last, which the Code view returns to;

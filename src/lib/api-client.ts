@@ -48,6 +48,7 @@ import type {
 import type {
   chatFolderConvertRequestSchema,
   chatFolderCreateRequestSchema,
+  kindFolderCreateRequestSchema,
 } from "@dream/protocol/schemas/chat-folders.js";
 import type {
   checkpointChangesRequestSchema,
@@ -434,6 +435,10 @@ export const API_ROUTES = {
     Responses["hubCreateWorktree"]
   >("hubCreateWorktree"),
 
+  createKindFolder: route<
+    Input<typeof kindFolderCreateRequestSchema>,
+    Responses["createKindFolder"]
+  >("createKindFolder"),
   // The folder of a new standalone chat, created on its host
   createChatFolder: route<
     Input<typeof chatFolderCreateRequestSchema>,

@@ -28,6 +28,8 @@ export interface CatalogChangesResponse {
    * without the `project-kinds` capability.
    */
   appDataRefused?: string[];
+  /** Chats whose prompt was kept because a turn had already started. */
+  frozenPromptIds?: string[];
   /** Projects refused for a kind that is not a Project kind. */
   invalidKinds?: string[];
 }

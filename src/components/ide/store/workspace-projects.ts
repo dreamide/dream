@@ -245,12 +245,13 @@ export const showStandaloneProject = (
   settings: AppSettings,
   path: string,
   options?: OpenStandaloneOptions,
+  kind: StandaloneKind = "chat",
 ): WorkspaceRemoval & { chatId: string | null; projectId: string } => {
   const {
     doc: next,
     chatId,
     projectId,
-  } = openStandaloneProject(doc, settings, path, options);
+  } = openStandaloneProject(doc, settings, path, options, kind);
   return { ...removalBetween(doc, next), chatId, projectId };
 };
 

@@ -179,7 +179,18 @@
     "title": "開啟資料夾",
     "browse": "瀏覽"
   },
+  "bots": {
+    "create": "建立機器人",
+    "edit": "編輯機器人",
+    "delete": "刪除機器人",
+    "prompt": "提示詞（選填）",
+    "changes": "提示詞和模型的變更僅適用於新對話。",
+    "confirm": "要刪除 {name}、所有相關對話及以下共用資料夾嗎？此操作無法復原。",
+    "busy": "請先停止待處理的工作和終端機，並儲存開啟的檔案。",
+    "failed": "無法儲存機器人的變更。"
+  },
   "workspace": {
+    "bots": "機器人",
     "chatHistory": "聊天記錄",
     "chatHistoryRunning": "聊天記錄：有聊天正在執行",
     "chatHistoryWaiting": "聊天記錄：有聊天在等待你",
@@ -205,6 +216,10 @@
     "trayTooltip": "Dream 正在背景執行"
   },
   "chat": {
+    "botFiles": "與此機器人的對話共用檔案，每次對話都從頭開始。",
+    "chatPrompt": "對話提示詞",
+    "blankPrompt": "無提示詞",
+    "promptUnsupported": "請連線至支援對話提示詞的主機。必要時請更新或重新啟動主機。",
     "visualUnavailable": "無法顯示此圖表。",
     "visualUnsupported": "此視窗無法安全地顯示互動式圖表。",
     "historyLoadFailed": "無法載入聊天記錄。",

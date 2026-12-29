@@ -19,7 +19,7 @@ export const SIDEBAR_WIDTH_PX = 288;
  * full height.
  */
 export const SIDEBAR_COLUMN_CLASS_NAME =
-  "flex h-full w-full flex-col overflow-hidden border-border border-e bg-surface-100 dark:bg-surface-950";
+  "flex h-full w-full flex-col overflow-hidden border-border border-e";
 export const EMPTY_TERMINAL_SESSION_IDS: string[] = [];
 export const EMPTY_BROWSER_TABS: BrowserTabState[] = [];
 export const CHAT_HISTORY_PANEL_DEFAULT_WIDTH_PX = 400;

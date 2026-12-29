@@ -1,16 +1,14 @@
-import { Code2, type LucideIcon, MessageSquare } from "lucide-react";
+import { DESKTOP_VIEWS } from "@dream/desktop-shared/views.js";
+import { Bot, Code2, type LucideIcon, MessageSquare } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { SegmentIndicator } from "@/components/ui/segmented-toggle";
 import { StatusDot, type StatusDotColor } from "@/components/ui/status-dot";
 import { cn } from "@/lib/utils";
+import { openBotsView } from "../bots/bot-actions";
+import { BotDialog } from "../bots/bot-dialog";
 import { useIdeStore } from "../ide-store";
-import {
-  isOrdinaryProject,
-  isStandaloneChatProject,
-  type ShellView,
-  shellViewOf,
-} from "../project-kind";
+import { type ShellView, shellViewOf } from "../project-kind";
 import { useOpenChatsView } from "../standalone-chats";
 import { type ActivitySummary, summarizeActivity } from "./project-tab-status";
 import { useProjectActivity } from "./use-project-activity";
@@ -35,7 +33,7 @@ interface ViewOption {
 }
 
 /**
- * Switches between the Chat and Code views. The view on screen follows the
+ * Switches between desktop views. The view on screen follows the
  * active Project, so switching shows a Project of that view's kind: where
  * the user left off in it, never closing what another view has open. Each
  * view says when one of its chats needs the user, finished unseen, or is
@@ -49,6 +47,7 @@ export const ViewSwitcher = () => {
   const closedProjects = useIdeStore((s) => s.closedProjects);
   const activeProjectId = useIdeStore((s) => s.activeProjectId);
   const showCodeView = useIdeStore((s) => s.showCodeView);
+  const [creating, setCreating] = useState(false);
   const openChatsView = useOpenChatsView();
   const activity = useProjectActivity();
 
@@ -57,33 +56,23 @@ export const ViewSwitcher = () => {
   );
 
   const options = useMemo<ViewOption[]>(() => {
-    const hostProjects = projects;
-    const everyProject = [...hostProjects, ...closedProjects];
-    const idsOf = (list: typeof projects) => list.map((project) => project.id);
-    return [
-      {
-        // A standalone chat can finish after its Project closed.
-        activity: summarizeActivity(
-          activity,
-          idsOf(everyProject.filter(isStandaloneChatProject)),
-          activeProjectId,
-        ),
-        icon: MessageSquare,
-        id: "chats",
-        label: commonT("chat"),
-      },
-      {
-        // Only the open ones: a closed Project's chats do not run.
-        activity: summarizeActivity(
-          activity,
-          idsOf(hostProjects.filter(isOrdinaryProject)),
-          activeProjectId,
-        ),
-        icon: Code2,
-        id: "code",
-        label: t("workspaceCode"),
-      },
-    ];
+    const everyProject = [...projects, ...closedProjects];
+    const entries = {
+      chats: { icon: MessageSquare, label: commonT("chat") },
+      bots: { icon: Bot, label: t("bots") },
+      code: { icon: Code2, label: t("workspaceCode") },
+    };
+    return DESKTOP_VIEWS.map(({ id, sidebar }) => ({
+      id,
+      ...entries[id],
+      activity: summarizeActivity(
+        activity,
+        (sidebar ? everyProject : projects)
+          .filter((p) => shellViewOf(p) === id)
+          .map((p) => p.id),
+        activeProjectId,
+      ),
+    }));
   }, [activeProjectId, activity, closedProjects, commonT, projects, t]);
 
   const show = (view: ShellView) => {
@@ -91,12 +80,14 @@ export const ViewSwitcher = () => {
       useIdeStore.getState().cancelChatVisit();
       return;
     }
-    if (view === "chats") {
-      void openChatsView();
-      return;
-    }
-    // Back to the Project used last on this machine, else the page that opens one.
-    showCodeView();
+    const activate = {
+      chats: openChatsView,
+      bots: () => {
+        if (!openBotsView()) setCreating(true);
+      },
+      code: showCodeView,
+    };
+    void activate[view]();
   };
 
   if (!appReady) return null;
@@ -107,45 +98,51 @@ export const ViewSwitcher = () => {
   );
 
   return (
-    <nav
-      aria-label={t("workspaces")}
-      className="relative inline-grid shrink-0 auto-cols-fr grid-flow-col rounded-md bg-surface-200/70 p-0.5 [-webkit-app-region:no-drag] dark:bg-surface-800/60"
-    >
-      <SegmentIndicator count={options.length} selectedIndex={selectedIndex} />
-      {options.map((option, index) => {
-        const selected = index === selectedIndex;
-        const Icon = option.icon;
-        const dot = option.activity ? ACTIVITY_DOT[option.activity] : null;
-        const title = dot
-          ? `${option.label} · ${t(dot.labelKey)}`
-          : option.label;
-        return (
-          <button
-            aria-current={selected ? "page" : undefined}
-            aria-label={title}
-            className={cn(
-              "relative z-10 flex size-7 items-center justify-center rounded-sm outline-none transition-colors duration-200 focus-visible:ring-[3px] focus-visible:ring-surface-400 dark:focus-visible:ring-surface-500",
-              selected
-                ? "text-foreground"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-            key={option.id}
-            onClick={() => show(option.id)}
-            title={title}
-            type="button"
-          >
-            <span className="relative flex">
-              <Icon className="size-3.5" />
-              {dot ? (
-                <StatusDot
-                  className="-right-1 -top-1 absolute size-1.5"
-                  color={dot.color}
-                />
-              ) : null}
-            </span>
-          </button>
-        );
-      })}
-    </nav>
+    <>
+      {creating && <BotDialog onClose={() => setCreating(false)} />}
+      <nav
+        aria-label={t("workspaces")}
+        className="relative inline-grid shrink-0 auto-cols-fr grid-flow-col rounded-md bg-surface-200/70 p-0.5 [-webkit-app-region:no-drag] dark:bg-surface-800/60"
+      >
+        <SegmentIndicator
+          count={options.length}
+          selectedIndex={selectedIndex}
+        />
+        {options.map((option, index) => {
+          const selected = index === selectedIndex;
+          const Icon = option.icon;
+          const dot = option.activity ? ACTIVITY_DOT[option.activity] : null;
+          const title = dot
+            ? `${option.label} · ${t(dot.labelKey)}`
+            : option.label;
+          return (
+            <button
+              aria-current={selected ? "page" : undefined}
+              aria-label={title}
+              className={cn(
+                "relative z-10 flex size-7 items-center justify-center rounded-sm outline-none transition-colors duration-200 focus-visible:ring-[3px] focus-visible:ring-surface-400 dark:focus-visible:ring-surface-500",
+                selected
+                  ? "text-foreground"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+              key={option.id}
+              onClick={() => show(option.id)}
+              title={title}
+              type="button"
+            >
+              <span className="relative flex">
+                <Icon className="size-3.5" />
+                {dot ? (
+                  <StatusDot
+                    className="-right-1 -top-1 absolute size-1.5"
+                    color={dot.color}
+                  />
+                ) : null}
+              </span>
+            </button>
+          );
+        })}
+      </nav>
+    </>
   );
 };

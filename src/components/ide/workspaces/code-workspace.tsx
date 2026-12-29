@@ -7,9 +7,9 @@ import { areProjectsEqualExceptLastUsedAt } from "../ide-state";
 import { useIdeStore } from "../ide-store";
 import type { RightPanelView } from "../ide-types";
 import {
-  isOrdinaryProject,
   isStandaloneChatProject,
   rightPanelViewFor,
+  viewOf,
 } from "../project-kind";
 import { projectResourceKey, useProjectResource } from "../project-resources";
 import { useShortcut } from "../shortcuts/shortcuts";
@@ -70,10 +70,10 @@ const useChatFolderHasFiles = (project: ProjectConfig, read: boolean) => {
  */
 const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
   const projectId = project.id;
-  const standalone = project.standalone !== null;
   const standaloneChat = isStandaloneChatProject(project);
-  // The shell's Chats sidebar stands in for a chat's side nav and history.
-  const ownSidebar = !standaloneChat;
+  // Views with a shell sidebar provide their own history.
+  const view = viewOf(project);
+  const ownSidebar = !view.sidebar;
 
   // ── Store selectors ─────────────────────────────────────────────────
   const projectUi = useIdeStore(
@@ -86,7 +86,7 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
   const chatColumnWidths = projectUi.chatColumnWidths;
   // Split chats are a Code view Project's; the Chats view shows one chat at a
   // time.
-  const splitChatsAvailable = isOrdinaryProject(project);
+  const splitChatsAvailable = view.split;
   const chats = useIdeStore(
     useShallow((s) => s.chats.filter((chat) => chat.projectId === projectId)),
   );
@@ -498,10 +498,10 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
     () => handleSelectRightPanelView("explorer"),
     active && filesAvailable,
   );
-  useShortcut("showChanges", handleShowChanges, active && !standalone);
+  useShortcut("showChanges", handleShowChanges, active && view.git);
   useShortcut("showBrowser", handleShowBrowser, active);
-  useShortcut("showGit", handleShowGit, active && !standalone);
-  useShortcut("showPullRequests", handleShowPullRequest, active && !standalone);
+  useShortcut("showGit", handleShowGit, active && view.git);
+  useShortcut("showPullRequests", handleShowPullRequest, active && view.git);
   useShortcut("showStash", () => handleSelectRightPanelView("stash"), active);
   useShortcut(
     "findInFiles",
@@ -634,7 +634,7 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
           projectPath={project.path}
           rightPanelView={rightPanelView}
           rightVisible={rightVisible}
-          showGit={!standalone}
+          showGit={view.git}
           stashAvailable={stashAvailable}
           terminalHiddenWithActiveSession={terminalHiddenWithActiveSession}
         />

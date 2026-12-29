@@ -27,9 +27,11 @@ import os from "node:os";
 import path from "node:path";
 import { normalizeProjectPathKey } from "@dream/protocol/catalog-entries.js";
 import {
+  BOT_KIND,
   CHAT_KIND,
   isBuiltInKind,
   isProjectKind,
+  projectKindOf,
 } from "@dream/protocol/project-kinds.js";
 import { resolveHostDirectory } from "../api/host-directory-routes.js";
 import { runGitCommand } from "../api/project-git/core.js";
@@ -174,17 +176,25 @@ export const slugOfName = (name, fallback = "project") =>
 export const getChatFoldersRoot = (home = os.homedir()) =>
   path.join(home, ".dream", "chats");
 
-/** The folder that holds every client kind's folders on this host. */
+/** The default parent for client kinds without a dedicated directory. */
 export const getKindFoldersRoot = (home = os.homedir()) =>
   path.join(home, ".dream", "projects");
+
+const dedicatedFolders = new Map([[BOT_KIND, "bots"]]);
+const defaultKindRoot = (kind, home) =>
+  path.join(getKindFoldersRoot(home), kind);
 
 /**
  * The folder that holds the folders of Projects of a client's `kind`.
  * @param {string} kind
  * @param {string} [home]
  */
-export const getKindFolderRoot = (kind, home = os.homedir()) =>
-  path.join(getKindFoldersRoot(home), kind);
+export const getKindFolderRoot = (kind, home = os.homedir()) => {
+  const directory = dedicatedFolders.get(kind);
+  return directory
+    ? path.join(home, ".dream", directory)
+    : defaultKindRoot(kind, home);
+};
 
 /**
  * A chat folder's name: the host's local date, the start of the Project id
@@ -206,7 +216,7 @@ export const getChatFolderName = (projectId, date, owner) =>
 export const getKindFolderName = (projectId, name, owner) =>
   `${slugOfName(name, "project")}-${projectId.slice(0, ID_PREFIX_LENGTH)}-${owner}`;
 
-/** Whether `kind` gets client-kind folders under `~/.dream/projects/<kind>`. */
+/** Whether `kind` gets client-kind folders. */
 const isClientFolderKind = (kind) =>
   isProjectKind(kind) && !isBuiltInKind(kind);
 
@@ -487,7 +497,11 @@ export async function removeManagedFolders(
       typeof entry.id === "string" &&
       PROJECT_ID_PATTERN.test(entry.id)
     ) {
-      root = getKindFolderRoot(entry.kind, home);
+      // A move to a dedicated root may have been deferred (e.g. an open file).
+      const original = defaultKindRoot(entry.kind, home);
+      root = samePath(path.dirname(folder), path.resolve(original))
+        ? original
+        : getKindFolderRoot(entry.kind, home);
       isName = (name) =>
         isKindFolderName(name, { owner: tag, projectId: entry.id });
     } else {
@@ -527,6 +541,82 @@ const readOwnedProjectKeys = async (catalog) => {
   );
 };
 
+// A broken symlink or inaccessible path still blocks a move.
+const missingEntry = (folder) =>
+  lstat(folder).then(
+    () => false,
+    (error) => error.code === "ENOENT",
+  );
+
+async function moveToDedicatedRoot(catalog, project, owner, original, target) {
+  const source = project.path;
+  const root = path.dirname(target);
+  const isName = (name) =>
+    isKindFolderName(name, { owner, projectId: project.id });
+  const moved = await verifyManagedFolder(source, original, isName);
+  if (moved) {
+    if (!(await missingEntry(target))) return;
+    await mkdir(root, { recursive: true });
+    await rename(source, target);
+  } else {
+    // Recover a Host exit between the rename and the catalog commit.
+    if (!(await missingEntry(source))) return;
+    if (!(await verifyManagedFolder(target, root, isName))) return;
+  }
+  try {
+    const result = await catalog.applyChanges({
+      projects: [{ ...project, path: target }],
+    });
+    if (!result.projectIds.includes(project.id))
+      throw new Error("Project path was refused.");
+  } catch (error) {
+    if (moved && (await missingEntry(source))) await rename(target, source);
+    throw error;
+  }
+}
+
+/**
+ * Run under the Host's state lock, before serving clients or resuming turns.
+ * Move only cataloged folders owned by this database. A locked folder or
+ * name collision leaves the Project usable at its original path.
+ * @param {ReturnType<typeof import("./catalog.js").createHostCatalog>} catalog
+ */
+export async function migrateDedicatedFolders(catalog, home = os.homedir()) {
+  const owner = await defaultManagedFolderOwner();
+  if (!owner) return;
+  for (const kind of dedicatedFolders.keys()) {
+    const original = defaultKindRoot(kind, home);
+    if (!(await exists(original))) continue;
+    const inOriginal = (folder) => samePath(path.dirname(folder), original);
+    const paths = await catalog.listProjectPaths();
+    if (!paths.some(inOriginal)) continue;
+    const root = getKindFolderRoot(kind, home);
+    const parent = await nearestExistingFolder(root);
+    if (parent && (await defaultFindGitTopLevel(parent))) continue;
+    const claimed = new Set(paths.map(pathKey));
+    const { projects } = await catalog.list();
+    for (const project of projects) {
+      if (
+        projectKindOf(project.standalone) !== kind ||
+        !PROJECT_ID_PATTERN.test(project.id) ||
+        !inOriginal(project.path)
+      )
+        continue;
+      const source = project.path;
+      const target = path.join(root, path.basename(source));
+      if (claimed.has(pathKey(target))) continue;
+      try {
+        await moveToDedicatedRoot(catalog, project, owner, original, target);
+      } catch (error) {
+        console.warn(
+          `Unable to move managed folder ${source} to ${target}.`,
+          error,
+        );
+      }
+    }
+  }
+}
+
 // Keep each candidate's root and ownership predicate for the final
 // realpath check. A successful scan alone never authorizes removal.
 async function collectSweepCandidates(home, kinds, tag) {
@@ -558,14 +648,22 @@ async function collectSweepCandidates(home, kinds, tag) {
   }
 
   if (kindSet.has("client-kinds")) {
+    const scanKind = async (root) => {
+      try {
+        await scanRoot(root, "client-kinds", (name) =>
+          isKindFolderName(name, { owner: tag }),
+        );
+      } catch (error) {
+        console.warn(`Unable to scan ${root} for cleanup.`, error);
+      }
+    };
+    for (const kind of dedicatedFolders.keys()) {
+      await scanKind(getKindFolderRoot(kind, home));
+    }
     try {
       for (const kind of await listDirEntries(getKindFoldersRoot(home))) {
         if (!kind.isDirectory() || !isClientFolderKind(kind.name)) continue;
-        await scanRoot(
-          getKindFolderRoot(kind.name, home),
-          "client-kinds",
-          (name) => isKindFolderName(name, { owner: tag }),
-        );
+        await scanKind(defaultKindRoot(kind.name, home));
       }
     } catch (error) {
       console.warn("Unable to scan client-kind folders for cleanup.", error);

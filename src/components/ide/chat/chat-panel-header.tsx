@@ -2,15 +2,22 @@ import {
   Archive,
   Ellipsis,
   FilePenLine,
+  FileText,
   Pin,
   PinOff,
   SquareTerminal,
   X,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
-import type { PointerEvent as ReactPointerEvent } from "react";
+import { type PointerEvent as ReactPointerEvent, useState } from "react";
 import { Shimmer } from "@/components/ai-elements/shimmer";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -19,6 +26,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 
 export interface ChatPanelHeaderProps {
+  chatPrompt?: string;
   canShowChatMenu: boolean;
   canCloseChat?: boolean;
   chatMenuOpen: boolean;
@@ -39,6 +47,7 @@ export interface ChatPanelHeaderProps {
 }
 
 export const ChatPanelHeader = ({
+  chatPrompt,
   canShowChatMenu,
   canCloseChat = false,
   chatMenuOpen,
@@ -55,6 +64,7 @@ export const ChatPanelHeader = ({
   onHeaderPointerDown,
   title,
 }: ChatPanelHeaderProps) => {
+  const [promptOpen, setPromptOpen] = useState(false);
   const chatT = useTranslations("chat");
   const commonT = useTranslations("common");
   const projectsT = useTranslations("projects");
@@ -64,6 +74,18 @@ export const ChatPanelHeader = ({
 
   return (
     <div className="shrink-0 px-2 pt-2">
+      {promptOpen && (
+        <Dialog open onOpenChange={setPromptOpen}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>{chatT("chatPrompt")}</DialogTitle>
+            </DialogHeader>
+            <p className="max-h-[60vh] overflow-auto whitespace-pre-wrap break-words text-sm">
+              {chatPrompt || chatT("blankPrompt")}
+            </p>
+          </DialogContent>
+        </Dialog>
+      )}
       <div
         className={`mx-auto flex min-h-8 w-full max-w-[700px] items-center justify-between gap-3 pb-2${onHeaderPointerDown ? " cursor-grab active:cursor-grabbing" : ""}`}
         onPointerDown={onHeaderPointerDown}
@@ -130,6 +152,12 @@ export const ChatPanelHeader = ({
                   <Ellipsis className="size-4" />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-48">
+                  {chatPrompt !== undefined && (
+                    <DropdownMenuItem onClick={() => setPromptOpen(true)}>
+                      <FileText className="size-4" />
+                      {chatT("chatPrompt")}
+                    </DropdownMenuItem>
+                  )}
                   {onContinueInTerminal ? (
                     <DropdownMenuItem
                       disabled={continueInTerminalDisabled}

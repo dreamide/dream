@@ -179,7 +179,18 @@
     "title": "Mở thư mục",
     "browse": "Duyệt"
   },
+  "bots": {
+    "create": "Tạo bot",
+    "edit": "Chỉnh sửa bot",
+    "delete": "Xóa bot",
+    "prompt": "Lời nhắc (không bắt buộc)",
+    "changes": "Thay đổi lời nhắc và mô hình sẽ áp dụng cho cuộc trò chuyện mới.",
+    "confirm": "Xóa {name}, mọi cuộc trò chuyện của bot và thư mục dùng chung bên dưới? Không thể hoàn tác.",
+    "busy": "Hãy dừng các tác vụ đang chờ và thiết bị đầu cuối rồi lưu các tệp đang mở.",
+    "failed": "Không thể lưu thay đổi cho bot."
+  },
   "workspace": {
+    "bots": "Bot",
     "chatHistory": "Lịch sử chat",
     "chatHistoryRunning": "Lịch sử chat: có một chat đang chạy",
     "chatHistoryWaiting": "Lịch sử chat: có một chat đang chờ bạn",
@@ -205,6 +216,10 @@
     "trayTooltip": "Dream đang chạy trong nền"
   },
   "chat": {
+    "botFiles": "Các cuộc trò chuyện với bot này dùng chung tệp. Mỗi cuộc trò chuyện bắt đầu lại từ đầu.",
+    "chatPrompt": "Lời nhắc trò chuyện",
+    "blankPrompt": "Không có lời nhắc",
+    "promptUnsupported": "Kết nối với máy chủ hỗ trợ lời nhắc trò chuyện. Cập nhật hoặc khởi động lại máy chủ nếu cần.",
     "visualUnavailable": "Không thể hiển thị hình minh họa này.",
     "visualUnsupported": "Cửa sổ này không thể hiển thị hình minh họa tương tác một cách an toàn.",
     "historyLoadFailed": "Không tải được lịch sử trò chuyện.",

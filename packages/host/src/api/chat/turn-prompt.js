@@ -90,6 +90,17 @@ export const boundForContextWindow = (
   };
 };
 
+const requirePromptSpace = (bound, text) => {
+  if (
+    (bound.maxChars != null && text.length > bound.maxChars) ||
+    (bound.maxBytes != null && utf8ByteLength(text) > bound.maxBytes)
+  ) {
+    throw new Error(
+      "The chat prompt and latest message exceed the model’s input limit. Shorten the message or start a chat with a shorter prompt.",
+    );
+  }
+};
+
 const reserveBoundPrefix = (bound, prefix) => {
   if (!bound || !prefix) return bound;
   const charLimit = getCharLimit(bound.maxChars);
@@ -206,6 +217,9 @@ const truncateText = (
   return `${metric.sliceHead(value, headUnits)}${marker}${metric.sliceTail(value, tailUnits)}`;
 };
 
+const truncationNotice = (label) =>
+  `[Conversation transcript truncated to fit ${label} input limits.]`;
+
 const buildBoundedTranscript = (
   serializedMessages,
   maxUnits,
@@ -218,7 +232,7 @@ const buildBoundedTranscript = (
     return transcript;
   }
 
-  const notice = `[Conversation transcript truncated to fit ${limitLabel} input limits.]`;
+  const notice = truncationNotice(limitLabel);
   const noticeSize = metric.measure(notice);
   if (limit <= noticeSize) {
     return metric.sliceHead(notice, limit);
@@ -399,6 +413,7 @@ export const applySkillSlashPrefix = (prompt, slashCommand) => {
  *     maxToolValueChars?: number } | null,
  *   currentTurnAttachments?: string | null,
  *   currentTurnProjectReferences?: string | null,
+ *   preserveLatest?: boolean,
  *   limitLabel?: string,
  *   messages: any[],
  *   projectPath: string,
@@ -410,6 +425,7 @@ export const buildReconstructedPrompt = ({
   bound = null,
   currentTurnAttachments,
   currentTurnProjectReferences,
+  preserveLatest = false,
   limitLabel = "provider",
   messages,
   projectPath,
@@ -441,6 +457,16 @@ export const buildReconstructedPrompt = ({
       .join("\n\n");
   const charLimit = getCharLimit(maxChars);
   const byteLimit = getCharLimit(maxBytes);
+  if (preserveLatest && bound) {
+    // Reserve the actual framing, latest request and standing instructions,
+    // including the notice when earlier messages have to be dropped.
+    const latest = serializedMessages.at(-1) ?? "";
+    const minimum =
+      serializedMessages.length > 1
+        ? [truncationNotice(limitLabel), latest].join("\n\n")
+        : latest;
+    requirePromptSpace(bound, composePrompt(minimum));
+  }
   const promptWithoutTranscript = composePrompt(null);
   const transcriptPrefix = "Conversation transcript:\n\n";
 
@@ -693,7 +719,7 @@ export const boundStructuredMessages = (messages, options) => {
     return anyChanged ? bounded.map((entry) => entry.message) : messages;
   }
 
-  const noticeText = `[Conversation transcript truncated to fit ${limitLabel} input limits.]`;
+  const noticeText = truncationNotice(limitLabel);
   const lastEntry = bounded[bounded.length - 1];
   const selected = [lastEntry.message];
   let remaining = maxChars - noticeText.length - lastEntry.size;
@@ -729,6 +755,7 @@ export const boundStructuredMessages = (messages, options) => {
  *   bound?: { maxChars?: number, maxMessageChars?: number,
  *     maxToolValueChars?: number } | null,
  *   limitLabel?: string,
+ *   chatPrompt?: string,
  *   projectReferencesPrompt?: string | null, sessionHandoff?: string | null }} options
  * @returns {{ resumed: boolean, messages: any[], context: string | null }}
  */
@@ -736,11 +763,27 @@ export const decideTurnContent = ({
   bound = null,
   limitLabel = "provider",
   messages,
+  chatPrompt = "",
   projectReferencesPrompt = null,
   resumed,
   sessionHandoff = null,
 }) => {
-  const references = projectReferencesPrompt || null;
+  const instructions = chatPrompt
+    ? `User instructions for this chat:\n${chatPrompt}`
+    : null;
+  const references =
+    [instructions, projectReferencesPrompt].filter(Boolean).join("\n\n") ||
+    null;
+  if (instructions && bound) {
+    const latest = serializeTurnMessage(getLatestUserMessage(messages));
+    requirePromptSpace(
+      bound,
+      [latest, references, resumed && sessionHandoff]
+        .filter(Boolean)
+        .join("\n\n"),
+    );
+    bound = reserveBoundPrefix(bound, references);
+  }
   return resumed
     ? {
         context: withSessionHandoff(references, sessionHandoff),
@@ -769,6 +812,7 @@ export const decideTurnContent = ({
  *   resumed: boolean,
  *   messages: any[],
  *   projectPath: string,
+ *   chatPrompt?: string,
  *   projectReferencesPrompt?: string | null,
  *   sessionHandoff?: string | null,
  *   currentTurnAttachments?: string | null,
@@ -784,6 +828,7 @@ export const buildTurnPrompt = ({
   form,
   messages,
   projectPath,
+  chatPrompt = "",
   projectReferencesPrompt = null,
   resumed,
   sessionHandoff = null,
@@ -791,29 +836,33 @@ export const buildTurnPrompt = ({
 }) => {
   const { context } = decideTurnContent({
     messages,
+    chatPrompt,
     projectReferencesPrompt,
     resumed,
     sessionHandoff,
   });
   const plain = form.plain === true;
   const slashPrefix = skillSlashCommand ? `/${skillSlashCommand} ` : "";
-  const prompt =
-    resumed || (plain && messages.length <= 1)
-      ? buildLatestUserPrompt(messages, currentTurnAttachments, context, {
-          labelled: !plain,
-        })
-      : buildReconstructedPrompt({
-          bound: reserveBoundPrefix(
-            form.bound ?? RECONSTRUCTED_PROMPT_BOUND,
-            slashPrefix,
-          ),
-          currentTurnAttachments,
-          currentTurnProjectReferences: context,
-          limitLabel: form.label,
-          messages,
-          projectPath,
-          runtimeDescription: form.runtimeDescription,
-          systemPrompt: form.systemPrompt,
-        });
+  const bound = reserveBoundPrefix(
+    form.bound ?? RECONSTRUCTED_PROMPT_BOUND,
+    slashPrefix,
+  );
+  const latestOnly = resumed || (plain && messages.length <= 1);
+  const prompt = latestOnly
+    ? buildLatestUserPrompt(messages, currentTurnAttachments, context, {
+        labelled: !plain,
+      })
+    : buildReconstructedPrompt({
+        bound,
+        currentTurnAttachments,
+        currentTurnProjectReferences: context,
+        preserveLatest: Boolean(chatPrompt),
+        limitLabel: form.label,
+        messages,
+        projectPath,
+        runtimeDescription: form.runtimeDescription,
+        systemPrompt: form.systemPrompt,
+      });
+  if (latestOnly && chatPrompt) requirePromptSpace(bound, prompt);
   return applySkillSlashPrefix(prompt, skillSlashCommand);
 };

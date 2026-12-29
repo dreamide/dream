@@ -379,7 +379,8 @@ Choices made (2026-12-05):
   change result's `appDataRefused`.
 - A kind's folder: `~/.dream/projects/<kind>/<slug of name>-<id8>-<owner>`,
   created by `POST /api/project-folders` (`projectId`, `kind`, optional
-  `name` and seed `files`).
+  `name` and seed `files`). [AW-02](agent-workspaces.md#aw-02-bring-back-bots-as-a-view)
+  assigns `dream.bot` a dedicated root at `~/.dream/bots/`.
 - Kind-fixing allows exactly one change: a standalone chat becoming a
   folder (conversion). Every other change keeps the stored record.
 - The catalog index fails open for an id it does not know only for a client
@@ -1684,6 +1685,11 @@ Remaining/deferred:
 ## HUB-09: View and panel registries
 
 Status: proposed
+
+See [Dream workspaces, starting with Bots](agent-workspaces.md) for the
+proposed first use of this work after the original Bots feature was removed.
+AW-02 covers the switcher and view integration. Track the remaining registry
+criteria here. Use the native desktop modes in Recovery for client checks.
 
 Problem and trigger: each view is written into the shell by hand. Adding one
 changes the switcher, the shell, the header, `code-workspace.tsx`, the

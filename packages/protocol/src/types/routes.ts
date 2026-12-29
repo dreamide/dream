@@ -147,6 +147,7 @@ export interface RouteResponses<Message = unknown, ParsedDiff = unknown> {
   hubCreateProject: HubProjectCreateResponse;
   hubCreateWorktree: HubWorktreeCreateResponse;
   createChatFolder: ChatFolderResponse;
+  createKindFolder: ChatFolderResponse;
   convertChatFolder: ChatFolderConvertResponse;
   remoteAccess: RemoteAccessStatus;
   remoteAccessCheck: RemoteAccessStatus;

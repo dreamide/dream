@@ -18,6 +18,9 @@ export const FOLDER_KIND = "folder";
 /** A standalone chat's Project. */
 export const CHAT_KIND = "chat";
 
+/** Dream's Bots view uses a client kind with a dedicated folder root. */
+export const BOT_KIND = "dream.bot";
+
 /**
  * What a client that names no kinds is sent: what every client released
  * before kinds were open expects.

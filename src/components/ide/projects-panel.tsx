@@ -71,11 +71,13 @@ const useAppManagedWorktrees = (project: ProjectConfig, visible: boolean) => {
  * the Chats sidebar instead (chats/chats-sidebar.tsx).
  */
 export const ProjectSidebar = ({
+  inline = false,
   className,
   onChatSelect,
   project,
   visible = true,
 }: {
+  inline?: boolean;
   className?: string;
   onChatSelect?: () => void;
   project: ProjectConfig;
@@ -288,6 +290,18 @@ export const ProjectSidebar = ({
     );
   };
 
+  const history = (
+    <ChatHistoryList
+      chats={activeProjectChats}
+      query={searchQuery}
+      activeChatId={activeChatId}
+      emptyLabel={
+        search ? projectsT("noMatchingChats") : projectsT("noChatsForProject")
+      }
+      renderChat={(chat, options) => renderChatRow(chat, options)}
+    />
+  );
+  if (inline) return <div className="my-1 ms-4 border-s ps-2">{history}</div>;
   const activeProjectPathKey = normalizeProjectPathKey(project.path);
   return (
     <div
@@ -377,19 +391,7 @@ export const ProjectSidebar = ({
             </section>
           ) : null}
 
-          <section>
-            <ChatHistoryList
-              chats={activeProjectChats}
-              query={searchQuery}
-              activeChatId={activeChatId}
-              emptyLabel={
-                search
-                  ? projectsT("noMatchingChats")
-                  : projectsT("noChatsForProject")
-              }
-              renderChat={(chat, options) => renderChatRow(chat, options)}
-            />
-          </section>
+          <section>{history}</section>
         </div>
       </ScrollArea>
       {pendingRemoveWorktree ? (

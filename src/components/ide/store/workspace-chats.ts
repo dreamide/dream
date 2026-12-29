@@ -1,6 +1,10 @@
 import { createDefaultChatConfig } from "@/lib/ide-defaults";
 import type { AppSettings, ProjectConfig } from "@/types/ide";
-import { isOrdinaryProject, isStandaloneChatProject } from "../project-kind";
+import {
+  isBotProject,
+  isOrdinaryProject,
+  isStandaloneChatProject,
+} from "../project-kind";
 import {
   isLiveChatOf,
   removalBetween,
@@ -197,8 +201,10 @@ export const chatDestination = (
   const open = doc.projects.find((item) => item.id === chat.projectId);
   const project =
     open ??
-    (intent !== "open" &&
-      doc.closedProjects.find((item) => item.id === chat.projectId));
+    doc.closedProjects.find(
+      (item) =>
+        item.id === chat.projectId && (intent !== "open" || isBotProject(item)),
+    );
   if (
     !project ||
     (intent === "standalone" && !isStandaloneChatProject(project))

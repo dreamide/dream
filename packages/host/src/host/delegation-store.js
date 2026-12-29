@@ -55,6 +55,7 @@ export function enqueueDelegatedTask(
   const now = new Date().toISOString();
   const request = {
     ...original,
+    chatPrompt: "",
     provider: input.provider,
     model: input.model,
     modelLabel: input.model,

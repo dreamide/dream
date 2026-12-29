@@ -298,6 +298,8 @@ const purgedManagedFolders = (database, changes) => {
  *   removedManagedFolders: { id: string, kind: string, path: string }[],
  *   conflicts: { id: string, existingId: string, path: string }[],
  *   appDataRefused: string[],
+ *   frozenPromptIds?: string[],
+ *   busyProjectId?: string,
  *   invalidKinds: string[],
  * }} what was applied, and the projects refused for a taken path;
  *   `projects` and `chats` as stored, once merged with what was there;
@@ -342,6 +344,19 @@ export function applyCatalogChanges(
   // when the change removes every chat it has: a chat another client added
   // or restored meanwhile keeps its folder.
   const purgedFolders = purgedManagedFolders(database, changes);
+
+  // Check the durable queue in the removal transaction, including paused runs.
+  for (const folder of purgedFolders) {
+    if (
+      hasKindFolder(folder.kind) &&
+      database
+        .prepare(
+          "SELECT 1 FROM chat_runs JOIN chats ON chats.id = chat_runs.chat_id WHERE chats.project_id = ? AND chat_runs.status IN ('queued','running','waiting') LIMIT 1",
+        )
+        .get(folder.id)
+    )
+      return { ...result, busyProjectId: folder.id };
+  }
 
   const recordOwner = database.prepare(
     "INSERT OR IGNORE INTO project_owners (project_id, app_token_id, created_at) VALUES (?, ?, ?)",
@@ -428,7 +443,9 @@ export function applyCatalogChanges(
     "SELECT 1 FROM projects WHERE id = ? LIMIT 1",
   );
   const storedChat = database.prepare(
-    "SELECT metadata FROM chats WHERE id = ?",
+    `SELECT metadata, EXISTS (SELECT 1 FROM chat_runs WHERE chat_id = chats.id)
+      OR EXISTS (SELECT 1 FROM chat_messages WHERE chat_id = chats.id) AS started
+       FROM chats WHERE id = ?`,
   );
   // A chat sent back untitled keeps the title it has: a client may write
   // a whole chat it read before its Host titled it.
@@ -460,10 +477,17 @@ export function applyCatalogChanges(
       continue;
     }
     const createdAt = row.createdAt ?? now;
-    const merged = mergeMetadata(
-      parseJson(storedChat.get(row.id)?.metadata, {}),
-      row.metadata,
-    );
+    const previous = storedChat.get(row.id);
+    const before = parseJson(previous?.metadata, {});
+    // A delayed draft save must not change the instructions of a conversation already in use.
+    if (previous?.started && row.metadata.chatPrompt !== undefined) {
+      if (row.metadata.chatPrompt !== (before.chatPrompt ?? "")) {
+        result.frozenPromptIds ??= [];
+        result.frozenPromptIds.push(row.id);
+      }
+      delete row.metadata.chatPrompt;
+    }
+    const merged = mergeMetadata(before, row.metadata);
     if (merged.appRefused) result.appDataRefused.push(row.id);
     const stored = upsertChat.get(
       row.id,

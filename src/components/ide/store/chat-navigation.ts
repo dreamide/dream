@@ -27,6 +27,7 @@ export const createChatNavigation = (
   store: StoreApi<IdeState>,
   hosts: Pick<HostReach, "reach">,
   terminals: Pick<TerminalSessionOwner, "dropProject">,
+  hasUnsavedFiles?: (projectId: string) => boolean,
 ): ChatNavigation => {
   let pending: { chatId: string; cancel: () => void } | undefined;
   const cancelChatVisit = (chatId?: string) => {
@@ -78,7 +79,7 @@ export const createChatNavigation = (
         state,
         state.settings,
         target,
-        busyStandaloneProjectIds(state),
+        busyStandaloneProjectIds(state, hasUnsavedFiles),
       );
       void commitWorkspaceRemoval(store.setState, terminals, removal);
       if (

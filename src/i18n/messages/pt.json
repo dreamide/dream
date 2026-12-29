@@ -179,7 +179,18 @@
     "title": "Abrir pasta",
     "browse": "Procurar"
   },
+  "bots": {
+    "create": "Criar bot",
+    "edit": "Editar bot",
+    "delete": "Excluir bot",
+    "prompt": "Prompt (opcional)",
+    "changes": "As alterações no prompt e no modelo se aplicam a novos chats.",
+    "confirm": "Excluir {name}, todos os seus chats e a pasta compartilhada abaixo? Esta ação é irreversível.",
+    "busy": "Primeiro interrompa as tarefas pendentes e os terminais e salve os arquivos abertos.",
+    "failed": "Não foi possível salvar as alterações do bot."
+  },
   "workspace": {
+    "bots": "Bots",
     "chatHistory": "Histórico de chats",
     "chatHistoryRunning": "Histórico de chats: um chat está em andamento",
     "chatHistoryWaiting": "Histórico de chats: um chat está esperando por você",
@@ -205,6 +216,10 @@
     "trayTooltip": "O Dream está em execução em segundo plano"
   },
   "chat": {
+    "botFiles": "Os chats com este bot compartilham arquivos. Cada chat inicia uma nova conversa.",
+    "chatPrompt": "Prompt do chat",
+    "blankPrompt": "Sem prompt",
+    "promptUnsupported": "Conecte-se a um host compatível com prompts de chat. Atualize ou reinicie o host se necessário.",
     "visualUnavailable": "Não foi possível exibir esta visualização.",
     "visualUnsupported": "Esta janela não pode exibir visualizações interativas com segurança.",
     "historyLoadFailed": "Não foi possível carregar o histórico da conversa.",

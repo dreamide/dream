@@ -179,7 +179,18 @@
     "title": "Ouvrir un dossier",
     "browse": "Parcourir"
   },
+  "bots": {
+    "create": "Créer un bot",
+    "edit": "Modifier le bot",
+    "delete": "Supprimer le bot",
+    "prompt": "Prompt (facultatif)",
+    "changes": "Les changements de prompt et de modèle s’appliquent aux nouvelles discussions.",
+    "confirm": "Supprimer définitivement {name}, toutes ses discussions et le dossier partagé ci-dessous ?",
+    "busy": "Arrêtez les tâches en attente et les terminaux, puis enregistrez les fichiers ouverts.",
+    "failed": "Impossible d’enregistrer les modifications du bot."
+  },
   "workspace": {
+    "bots": "Bots",
     "chatHistory": "Historique des chats",
     "chatHistoryRunning": "Historique des chats : un chat est en cours",
     "chatHistoryWaiting": "Historique des chats : un chat vous attend",
@@ -205,6 +216,10 @@
     "trayTooltip": "Dream fonctionne en arrière-plan"
   },
   "chat": {
+    "botFiles": "Les discussions avec ce bot partagent leurs fichiers. Chaque discussion commence une nouvelle conversation.",
+    "chatPrompt": "Prompt de discussion",
+    "blankPrompt": "Aucun prompt",
+    "promptUnsupported": "Connectez-vous à un hôte prenant en charge les prompts de discussion. Mettez-le à jour ou redémarrez-le si nécessaire.",
     "visualUnavailable": "Impossible d’afficher ce visuel.",
     "visualUnsupported": "Cette fenêtre ne permet pas d’afficher des visuels interactifs en toute sécurité.",
     "historyLoadFailed": "Impossible de charger l’historique de la conversation.",

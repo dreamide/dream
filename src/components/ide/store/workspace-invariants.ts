@@ -14,9 +14,10 @@ import type {
   ProjectUiState,
 } from "@/types/ide";
 import {
+  isBotProject,
   isOrdinaryProject,
   isStandaloneChatProject,
-  shownStandaloneChatProject,
+  shownStandaloneProject,
 } from "../project-kind";
 
 export interface WorkspaceDocument {
@@ -308,8 +309,12 @@ export const nextOpenProject = (
 
   closing?: ProjectConfig | null,
 ): string | null => {
-  if (closing && isStandaloneChatProject(closing)) {
-    const busy = shownStandaloneChatProject(projects, null);
+  if (closing?.standalone) {
+    const busy = shownStandaloneProject(
+      projects,
+      null,
+      closing.standalone.kind,
+    );
     if (busy) return busy.id;
   }
   if (closing && isOrdinaryProject(closing)) {
@@ -376,6 +381,24 @@ export const settle = (
       messagesByChatId = { ...messagesByChatId, [chat.id]: [] };
       draftChatIdByProject = { ...draftChatIdByProject, [project.id]: chat.id };
       activeChatId = chat.id;
+    }
+    // Closing a view drops its runtime maps. Reclaim its empty conversation
+    // when bringing a bot back, including a draft received from another client.
+    if (isBotProject(project) && !draftChatIdByProject[project.id]) {
+      const draft = chatsOf(project.id).find(
+        (chat) =>
+          chat.id === activeChatId &&
+          !chat.deletedAt &&
+          !chat.messageCount &&
+          !chat.branchedFrom &&
+          !chat.delegatedByChatId &&
+          !messagesByChatId[chat.id]?.length,
+      );
+      if (draft)
+        draftChatIdByProject = {
+          ...draftChatIdByProject,
+          [project.id]: draft.id,
+        };
     }
     const next = sanitized(project, activeChatId);
     projectsChanged ||= next !== project;

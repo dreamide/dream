@@ -208,6 +208,7 @@ export function createHubRuns(
       } = settled;
       request = defined({
         ...configured,
+        chatPrompt: newChat?.chatPrompt ?? configured.chatPrompt,
         message,
         projectId,
         projectReferences: [],

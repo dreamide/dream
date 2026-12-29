@@ -241,10 +241,17 @@ export const createCatalogSync = ({
       });
     },
 
+    // Explicit edits must wait behind earlier saves and receive an acknowledgement
+    // before the editor closes or a first message can be sent.
+    commitChanges: (changes: Partial<CatalogChangeSet>) =>
+      enqueue(() => api.catalogChanges(changes)),
+
     /** Makes sure the host has `project`, and `chat` when given. */
     ensureChat: (project: ProjectConfig, chat: ChatConfig | null) =>
       enqueue(async () => {
         const projects = syncedProjects.has(project.id) ? [] : [project];
+        // Existing drafts are edited with commitChanges. Never push a snapshot
+        // captured before a provider refresh over a more recent catalog event.
         const chats = !chat || syncedChats.has(chat.id) ? [] : [chat];
         if (!projects.length && !chats.length) return;
         const result = await api.catalogChanges({

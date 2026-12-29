@@ -28,6 +28,7 @@ export const HOST_PROTOCOL_VERSION = 5;
  * updates may clear those overrides independently of MCP servers.
  * `plan-usage`: usage reads can skip local session statistics.
  * `force-usage-refresh`: explicit usage reads can bypass the Host caches.
+ * `chat-prompts`: instructions saved per conversation and queued turn.
  * `html-render`: Codex can publish inline documents for a chat.
  */
 export const HOST_CAPABILITIES = Object.freeze([
@@ -42,6 +43,7 @@ export const HOST_CAPABILITIES = Object.freeze([
   "plan-usage",
   "force-usage-refresh",
   "html-render",
+  "chat-prompts",
 ]);
 
 /** The host protocol versions this app can talk to, as a client. */

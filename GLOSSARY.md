@@ -12,12 +12,12 @@ reopened with its chats intact).
 
 ## View switcher
 
-The header control that shows the **Chats view** or the **Code view**
+The header control that shows the **Chats view**, **Bots view** or **Code view**
 (`header/view-switcher.tsx`), as icons in the header after the back and
 forward arrows. The view on screen is not saved on its own: it follows the
 active Project's kind (`shellViewOf` in `project-kind.ts`), and with no
 active Project the new-project page belongs to the Code view. Switching
-shows where the user left off in that view (the shown standalone chat, or
+shows where the user left off in that view (the shown standalone chat, bot, or
 the ordinary Project used last, `lastUsedOrdinaryProject`) and closes
 nothing. Each view carries one status
 dot for its Projects' chats, most urgent first: waiting on the user, finished
@@ -107,7 +107,7 @@ chat converted into a Project.
 A client names the kinds it shows when it lists the catalog and opens the
 host socket, and is sent only those Projects, their chats and the events
 about them (**catalog view**, `packages/host/src/host/catalog-view.js`). A client
-that names none gets `chat` and `folder`, which Dream names too.
+that names none gets `chat` and `folder`. Dream also subscribes to `dream.bot` (`packages/desktop-shared/src/views.js`).
 The **catalog index** (`packages/host/src/host/catalog-view.js`) keeps each
 Project's kind, creator token and each chat's Project in the host's memory, so
 an event is filtered by what its ids were when it happened, a removed Project
@@ -127,9 +127,10 @@ own views keep no App data.
 
 A Project folder the Host makes and removes with the Project
 (`packages/host/src/host/managed-folders.js`): a Standalone chat's chat folder
-(`~/.dream/chats/<date>-<id8>-<owner>`), and the folder of a Project of a
-client's kind (`~/.dream/projects/<kind>/<slug>-<id8>-<owner>`), optionally
-seeded with files (`POST /api/project-folders`). One lifecycle module owns
+(`~/.dream/chats/<date>-<id8>-<owner>`), a Bot's shared folder
+(`~/.dream/bots/<slug>-<id8>-<owner>`), or another client kind's folder
+(`~/.dream/projects/<kind>/<slug>-<id8>-<owner>`). Clients can seed files
+via `POST /api/project-folders`. One lifecycle module owns
 creation, verification (`realpath` + owner tag), removal, sweeping, chat
 restore, and chat-to-Project conversion with a single `ManagedFolderError`.
 Each name ends with the Host's owner tag, a hash of its state database path; a Host
@@ -219,6 +220,21 @@ sends a chat back untitled keeps the title it has, so a client that read
 the chat before its title arrived cannot erase it. Dream's window does none
 of these; on a Host that says `hub-api` it shows a new chat's title as
 being written until the Host's arrives.
+
+## Bot
+
+A named Project of kind `dream.bot` in the **Bots view**. Its chats share
+a Managed folder. Each starts with its own conversation and a copy of the
+bot's model choices and optional **Chat prompt**. Editing a bot changes
+defaults for new chats and its unused draft. An existing conversation and
+its branches keep their original prompt. Removing the last chat keeps the
+Project. Deleting the bot removes its chats and folder.
+
+The **Chat prompt** is user-authored context for ordinary turns, stored
+as `defaultChatPrompt` on a Project and `chatPrompt` on a Chat and its queued
+runs. `packages/host/src/api/chat/turn-prompt.js` includes it when preparing
+provider input. Empty prompts add nothing. A saved prompt is a message the
+user chooses to send.
 
 ## Standalone chat
 

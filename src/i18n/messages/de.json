@@ -179,7 +179,18 @@
     "title": "Ordner öffnen",
     "browse": "Durchsuchen"
   },
+  "bots": {
+    "create": "Bot erstellen",
+    "edit": "Bot bearbeiten",
+    "delete": "Bot löschen",
+    "prompt": "Prompt (optional)",
+    "changes": "Änderungen an Prompt und Modell gelten für neue Chats.",
+    "confirm": "{name}, alle zugehörigen Chats und den folgenden gemeinsamen Ordner endgültig löschen?",
+    "busy": "Beende zuerst ausstehende Aufgaben und Terminals und speichere offene Dateien.",
+    "failed": "Änderungen am Bot konnten nicht gespeichert werden."
+  },
   "workspace": {
+    "bots": "Bots",
     "chatHistory": "Chatverlauf",
     "chatHistoryRunning": "Chatverlauf: Ein Chat läuft",
     "chatHistoryWaiting": "Chatverlauf: Ein Chat wartet auf dich",
@@ -205,6 +216,10 @@
     "trayTooltip": "Dream läuft im Hintergrund"
   },
   "chat": {
+    "botFiles": "Chats mit diesem Bot teilen Dateien. Jeder Chat beginnt mit einer neuen Unterhaltung.",
+    "chatPrompt": "Chat-Prompt",
+    "blankPrompt": "Kein Prompt",
+    "promptUnsupported": "Verbinde dich mit einem Host, der Chat-Prompts unterstützt. Aktualisiere oder starte den Host bei Bedarf neu.",
     "visualUnavailable": "Die Grafik konnte nicht angezeigt werden.",
     "visualUnsupported": "Dieses Fenster kann interaktive Grafiken nicht sicher anzeigen.",
     "historyLoadFailed": "Der Chatverlauf konnte nicht geladen werden.",

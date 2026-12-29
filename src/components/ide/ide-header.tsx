@@ -14,7 +14,7 @@ export const IdeHeader = ({
   sidebarWidthPx,
 }: {
   /**
-   * The width of the Chats sidebar on screen, if it is: the header continues
+   * The width of the active sidebar on screen, if it is: the header continues
    * its column behind the arrows and view switcher.
    */
   sidebarWidthPx: number | null;
@@ -62,7 +62,6 @@ export const IdeHeader = ({
           {/* Back and forward through projects and chats. */}
           <HistoryNavButtons />
 
-          {/* Chats and Code. */}
           <ViewSwitcher />
         </div>
 

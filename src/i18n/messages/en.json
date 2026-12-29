@@ -179,7 +179,18 @@
     "title": "Open folder",
     "browse": "Browse"
   },
+  "bots": {
+    "create": "Create bot",
+    "edit": "Edit bot",
+    "delete": "Delete bot",
+    "prompt": "Prompt (optional)",
+    "changes": "Changes to the prompt and model apply to new chats.",
+    "confirm": "Delete {name}, all its chats and the shared folder below? This cannot be undone.",
+    "busy": "Stop pending work and terminals, and save open files first.",
+    "failed": "Couldn’t save changes to this bot."
+  },
   "workspace": {
+    "bots": "Bots",
     "chatHistory": "Chat history",
     "chatHistoryRunning": "Chat history: a chat is running",
     "chatHistoryWaiting": "Chat history: a chat is waiting for you",
@@ -205,6 +216,10 @@
     "trayTooltip": "Dream is running in the background"
   },
   "chat": {
+    "botFiles": "Chats with this bot share files. Each starts with a fresh conversation.",
+    "chatPrompt": "Chat prompt",
+    "blankPrompt": "No prompt",
+    "promptUnsupported": "Connect to a Host that supports chat prompts. Update or restart the Host if needed.",
     "visualUnavailable": "Couldn’t display this visual.",
     "visualUnsupported": "This window can’t safely display interactive visuals.",
     "historyLoadFailed": "Couldn't load chat history.",

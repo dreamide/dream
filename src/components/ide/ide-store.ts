@@ -99,6 +99,8 @@ const hostCatalog = createCatalogActions(setStore, getStore, {
   persist,
   terminals: terminalSessionOwner,
 });
+export const applyHostCatalogChanges = hostCatalog.applyCatalogChanges;
+export const reloadHostCatalog = hostCatalog.reloadCatalog;
 export const hostCatalogBaselines = hostCatalog.baselines;
 
 const transcriptCache = createTranscriptCache(
@@ -238,7 +240,12 @@ export const useIdeStore = create<IdeState>((set, get, store) => ({
   },
 
   // ── Actions: projects and chats ─────────────────────────────────────
-  ...createChatNavigation(store, hostReach, terminalSessionOwner),
+  ...createChatNavigation(
+    store,
+    hostReach,
+    terminalSessionOwner,
+    (id) => fileEditorSessions.dirty(id).length > 0,
+  ),
   ...createProjectLifecycleActions(set, get, {
     hosts: hostReach,
     confirmClose: (id) => fileEditorSessions.confirmClose(id),

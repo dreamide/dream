@@ -29,6 +29,7 @@ import {
  * @property {string} path
  * @property {object | null} icon
  * @property {string} runCommand
+ * @property {string} [defaultChatPrompt]
  * @property {boolean} [useProjectModel]
  * @property {ChatPermissionMode} [defaultPermissionMode]
  * @property {string} browserUrl
@@ -52,6 +53,7 @@ import {
 /**
  * A chat as the catalog shares it.
  * @typedef {object} ChatEntry
+ * @property {string} [chatPrompt]
  * @property {ChatBranchPoint | null} branchedFrom
  * @property {string} [delegatedByChatId] The Chat that launched this
  *   delegated task, as reported by its Host.
@@ -142,6 +144,18 @@ export const normalizeProjectPathKey = (projectPath) => {
 const appDataOf = (source) =>
   isRecord(source) && isRecord(source.app) ? { app: source.app } : {};
 
+export const CHAT_PROMPT_LIMIT = 16_000;
+
+/** Keep an explicit empty string when clearing a previously saved prompt.
+ * @param {unknown} value
+ */
+export const normalizeChatPrompt = (value) => {
+  if (typeof value !== "string" || !value.trim()) return "";
+  if (value.length > CHAT_PROMPT_LIMIT)
+    throw new Error(`Chat prompt exceeds ${CHAT_PROMPT_LIMIT} characters.`);
+  return value;
+};
+
 /** The host id of the machine Dream's window runs on. */
 export const LOCAL_HOST_ID = "local";
 
@@ -195,6 +209,9 @@ export const projectToCatalogRow = (project) => {
         : {}),
       worktree: isRecord(project.worktree) ? project.worktree : null,
       standalone: isRecord(project.standalone) ? project.standalone : null,
+      ...(project.defaultChatPrompt !== undefined
+        ? { defaultChatPrompt: normalizeChatPrompt(project.defaultChatPrompt) }
+        : {}),
       ...appDataOf(project),
     },
   };
@@ -240,6 +257,9 @@ export const projectFromRow = (row, workspace = null) => {
     ui: workspace ? workspace.ui : metadata.ui,
     worktree: metadata.worktree,
     standalone: metadata.standalone,
+    ...(typeof metadata.defaultChatPrompt === "string"
+      ? { defaultChatPrompt: metadata.defaultChatPrompt }
+      : {}),
     ...appDataOf(metadata),
   };
 };
@@ -301,6 +321,9 @@ export const chatToRow = (chat) => {
         projectPath: asNullableString(chat.remoteConversationProjectPath),
       },
       sparklesPalette: normalizeSparklesPaletteName(chat.sparklesPalette),
+      ...(chat.chatPrompt !== undefined
+        ? { chatPrompt: normalizeChatPrompt(chat.chatPrompt) }
+        : {}),
       ...appDataOf(chat),
     },
   };
@@ -321,6 +344,9 @@ export const chatFromRow = (row) => {
     // The retired Plan/Build switch, kept so an old Standard mode reads right.
     agentMode: modelSelection.agentMode,
     branchedFrom: metadata.branchedFrom,
+    ...(typeof metadata.chatPrompt === "string"
+      ? { chatPrompt: metadata.chatPrompt }
+      : {}),
     ...(typeof row.parent_chat_id === "string"
       ? { delegatedByChatId: row.parent_chat_id }
       : {}),
@@ -351,7 +377,7 @@ export const chatFromRow = (row) => {
 
 /**
  * A new chat in `project`, on its model unless `overrides` names another.
- * @param {Pick<ProjectEntry, "id" | "model" | "modelSpeed" | "provider" | "reasoningEffort">} project
+ * @param {Pick<ProjectEntry, "defaultChatPrompt" | "id" | "model" | "modelSpeed" | "provider" | "reasoningEffort">} project
  * @param {Partial<Pick<ChatEntry, "model" | "modelSpeed" | "permissionMode" | "provider" | "reasoningEffort" | "title">>} [overrides]
  * @returns {ChatEntry}
  */
@@ -360,6 +386,9 @@ export const createChatConfig = (project, overrides) => {
 
   return {
     branchedFrom: null,
+    ...(project.defaultChatPrompt !== undefined
+      ? { chatPrompt: normalizeChatPrompt(project.defaultChatPrompt) }
+      : {}),
     createdAt: timestamp,
     deletedAt: null,
     id: crypto.randomUUID(),

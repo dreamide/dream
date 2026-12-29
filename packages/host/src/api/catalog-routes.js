@@ -4,6 +4,7 @@
 // a change names itself in the client id header, so its own echo can be
 // told apart.
 
+import { CHAT_PROMPT_LIMIT } from "@dream/protocol/catalog-entries.js";
 import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
 import {
   CLIENT_ID_HEADER,
@@ -69,7 +70,30 @@ export function registerCatalogRoutes(app, catalog, { describeHost } = {}) {
     handleJsonRoute(
       c,
       catalogChangesRequestSchema,
-      (changes) => catalog.applyChanges(changes, { origin: origin(c) }),
+      async (changes) => {
+        for (const row of [
+          ...(changes.projects ?? []),
+          ...(changes.chats ?? []),
+        ]) {
+          for (const key of ["defaultChatPrompt", "chatPrompt"]) {
+            const value = Reflect.get(row, key);
+            if (
+              value !== undefined &&
+              (typeof value !== "string" || value.length > CHAT_PROMPT_LIMIT)
+            )
+              throw new RouteError("Invalid or oversized chat prompt.", 400);
+          }
+        }
+        const result = await catalog.applyChanges(changes, {
+          origin: origin(c),
+        });
+        if (result.busyProjectId)
+          throw new RouteError(
+            "Stop pending work before deleting this project.",
+            409,
+          );
+        return result;
+      },
       { errorStatus: 500 },
     ),
   );

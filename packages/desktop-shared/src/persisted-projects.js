@@ -12,7 +12,7 @@ import {
   normalizeModelSpeed,
   normalizeReasoningEffort,
 } from "@dream/protocol/model-selection.js";
-import { isBuiltInKind, projectKindOf } from "@dream/protocol/project-kinds.js";
+import { projectKindOf } from "@dream/protocol/project-kinds.js";
 import { normalizeSparklesPaletteName } from "@dream/protocol/sparkles-palettes.js";
 import {
   asBoolean,
@@ -27,6 +27,7 @@ import {
   isRecord,
   RETIRED_CURSOR_PROVIDER,
 } from "./persisted-fields.js";
+import { BOT_KIND, DESKTOP_VIEWS } from "./views.js";
 
 /** @typedef {import("./workspace.js").AppSettings} AppSettings */
 /** @typedef {import("./workspace.js").ChatConfig} ChatConfig */
@@ -266,7 +267,9 @@ const normalizeProjectStandalone = (value) => {
   if (!isRecord(value)) return null;
   const createdAt =
     asNullableString(value.createdAt) ?? new Date(0).toISOString();
-  return { createdAt, kind: "chat" };
+  return value.kind === BOT_KIND
+    ? { createdAt, kind: BOT_KIND }
+    : { createdAt, kind: "chat" };
 };
 
 /**
@@ -322,11 +325,13 @@ export const normalizeProject = (value, settings) => {
   if (!id) {
     return null;
   }
-  // Dream's views show standalone chats and folders. A Project of a
+  // Dream decodes only its own views. A Project of a
   // client's own kind is left out rather than read as a standalone chat: a
   // host that does not filter by kind (one released before kinds) still
   // lists it, and a view that showed it would write it back as a chat.
-  if (!isBuiltInKind(projectKindOf(value.standalone))) {
+  if (
+    !DESKTOP_VIEWS.some((view) => view.kind === projectKindOf(value.standalone))
+  ) {
     return null;
   }
 
@@ -345,6 +350,9 @@ export const normalizeProject = (value, settings) => {
     name: asString(value.name).trim() || getProjectName(path),
     path,
     runCommand: asString(value.runCommand, "pnpm dev"),
+    ...(typeof value.defaultChatPrompt === "string"
+      ? { defaultChatPrompt: value.defaultChatPrompt }
+      : {}),
     ...(value.useProjectModel === true ? { useProjectModel: true } : {}),
     ...(value.defaultPermissionMode != null
       ? {
@@ -360,7 +368,7 @@ export const normalizeProject = (value, settings) => {
     modelSpeed: normalizeModelSpeed(value.modelSpeed),
     reasoningEffort: normalizeReasoningEffort(value.reasoningEffort),
     ui: normalizeProjectUi(value.ui, {
-      defaultRightPanelOpen: standalone?.kind !== "chat",
+      defaultRightPanelOpen: !standalone,
     }),
     worktree: normalizeProjectWorktree(value.worktree),
     standalone,
@@ -404,6 +412,9 @@ export const normalizeChat = (value, projectsById, legacyPermissionMode) => {
   const delegatedByChatId = asNullableString(value.delegatedByChatId);
 
   return {
+    ...(typeof value.chatPrompt === "string"
+      ? { chatPrompt: value.chatPrompt }
+      : {}),
     ...(delegatedByChatId ? { delegatedByChatId } : {}),
     branchedFrom:
       branchChatId && branchMessageId

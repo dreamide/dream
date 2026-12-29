@@ -93,11 +93,13 @@ export interface ProjectIconInfo {
   mtimeMs: number;
 }
 
-export type ProjectStandaloneInfo = {
-  /** A standalone chat's Project, in the Chats view. */
-  kind: "chat";
-  createdAt: string;
-};
+export type ProjectStandaloneInfo =
+  | { kind: typeof import("./views.js").BOT_KIND; createdAt: string }
+  | {
+      /** A standalone chat's Project, in the Chats view. */
+      kind: "chat";
+      createdAt: string;
+    };
 
 export interface ProjectWorktreeInfo {
   kind: "worktree";

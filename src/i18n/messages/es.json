@@ -179,7 +179,18 @@
     "title": "Abrir carpeta",
     "browse": "Examinar"
   },
+  "bots": {
+    "create": "Crear bot",
+    "edit": "Editar bot",
+    "delete": "Eliminar bot",
+    "prompt": "Prompt (opcional)",
+    "changes": "Los cambios en el prompt y el modelo se aplican a los chats nuevos.",
+    "confirm": "¿Eliminar {name}, todos sus chats y la carpeta compartida que se muestra abajo? No se puede deshacer.",
+    "busy": "Primero detén las tareas pendientes y los terminales y guarda los archivos abiertos.",
+    "failed": "No se pudieron guardar los cambios del bot."
+  },
   "workspace": {
+    "bots": "Bots",
     "chatHistory": "Historial de chats",
     "chatHistoryRunning": "Historial de chats: un chat está en curso",
     "chatHistoryWaiting": "Historial de chats: un chat te está esperando",
@@ -205,6 +216,10 @@
     "trayTooltip": "Dream se ejecuta en segundo plano"
   },
   "chat": {
+    "botFiles": "Los chats con este bot comparten archivos. Cada chat inicia una conversación nueva.",
+    "chatPrompt": "Prompt del chat",
+    "blankPrompt": "Sin prompt",
+    "promptUnsupported": "Conéctate a un host compatible con prompts de chat. Actualiza o reinicia el host si es necesario.",
     "visualUnavailable": "No se pudo mostrar esta visualización.",
     "visualUnsupported": "Esta ventana no puede mostrar visualizaciones interactivas de forma segura.",
     "historyLoadFailed": "No se pudo cargar el historial del chat.",

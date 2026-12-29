@@ -1,0 +1,141 @@
+import {
+  Bot,
+  Ellipsis,
+  FilePenLine,
+  Plus,
+  SquarePen,
+  Trash2,
+} from "lucide-react";
+import { useTranslations } from "next-intl";
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { cn } from "@/lib/utils";
+import type { ProjectConfig } from "@/types/ide";
+import { ChatStatusIndicator } from "../chat-status-indicator";
+import { useProjectActivity } from "../header/use-project-activity";
+import { useIdeStore } from "../ide-store";
+import { isBotProject } from "../project-kind";
+import { ProjectSidebar } from "../projects-panel";
+import { SIDEBAR_COLUMN_CLASS_NAME } from "../workspace/constants";
+import { WorkspaceActions } from "../workspace/workspace-actions";
+import { showBot } from "./bot-actions";
+import { BotDialog } from "./bot-dialog";
+
+export function BotsSidebar({ project }: { project: ProjectConfig }) {
+  const t = useTranslations("bots");
+  const workspace = useTranslations("workspace");
+  const projects = useIdeStore((s) => s.projects);
+  const closed = useIdeStore((s) => s.closedProjects);
+  const addChat = useIdeStore((s) => s.addChat);
+  const activity = useProjectActivity();
+  const [action, setAction] = useState<{
+    type: "create" | "edit" | "delete";
+    id: string;
+  } | null>(null);
+  if (action && action.id !== project.id) setAction(null);
+  const dialog = action?.id === project.id ? action.type : null;
+  const setDialog = (type: "create" | "edit" | "delete" | null) =>
+    setAction(type ? { type, id: project.id } : null);
+  const list = [...projects, ...closed]
+    .filter(isBotProject)
+    .sort((a, b) => a.name.localeCompare(b.name));
+  return (
+    <aside className={SIDEBAR_COLUMN_CLASS_NAME}>
+      <div className="flex shrink-0 items-center justify-between gap-2 p-2">
+        <Button
+          className="min-w-0 flex-1 justify-start text-sm"
+          variant="ghost"
+          onClick={() => addChat(project.id)}
+        >
+          <SquarePen />
+          {workspace("newChat")}
+        </Button>
+        <Button
+          variant="ghost"
+          title={t("create")}
+          aria-label={t("create")}
+          size="icon"
+          onClick={() => setDialog("create")}
+        >
+          <Plus />
+        </Button>
+      </div>
+      <ScrollArea className="min-h-0 flex-1">
+        <div className="space-y-1 px-2">
+          {list.map((bot) => {
+            const selected = project.id === bot.id;
+            return (
+              <section key={bot.id}>
+                <div
+                  className={cn(
+                    "flex items-center rounded-md",
+                    selected
+                      ? "bg-surface-200 dark:bg-surface-800"
+                      : "hover:bg-muted",
+                  )}
+                >
+                  <Button
+                    className="min-w-0 flex-1 justify-start gap-2 text-sm"
+                    aria-current={selected ? "page" : undefined}
+                    variant="ghost"
+                    onClick={() => showBot(bot.id)}
+                  >
+                    <Bot />
+                    <span className="truncate">{bot.name}</span>
+                    <ChatStatusIndicator
+                      awaiting={activity.awaitingAnswer.has(bot.id)}
+                      running={activity.running.has(bot.id)}
+                      completed={activity.completed.has(bot.id)}
+                      titleGenerating={false}
+                    />
+                  </Button>
+                  {selected && (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger
+                        render={
+                          <Button
+                            size="icon-sm"
+                            variant="ghost"
+                            aria-label={bot.name}
+                          />
+                        }
+                      >
+                        <Ellipsis />
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem onClick={() => setDialog("edit")}>
+                          <FilePenLine />
+                          {t("edit")}
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => setDialog("delete")}>
+                          <Trash2 />
+                          {t("delete")}
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  )}
+                </div>
+                {selected && <ProjectSidebar project={project} inline />}
+              </section>
+            );
+          })}
+        </div>
+      </ScrollArea>
+      <WorkspaceActions className="m-2 self-start" />
+      {dialog && (
+        <BotDialog
+          project={dialog === "create" ? undefined : project}
+          remove={dialog === "delete"}
+          onClose={() => setDialog(null)}
+        />
+      )}
+    </aside>
+  );
+}

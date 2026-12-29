@@ -47,6 +47,7 @@ import {
   loadHostIdentity,
 } from "./identity.js";
 import {
+  migrateDedicatedFolders,
   removeManagedFolders,
   sweepManagedFolders,
 } from "./managed-folders.js";
@@ -351,6 +352,9 @@ export function createHost({
       // Before any event: the catalog channel filters each client's events
       // with it.
       await catalog.loadIndex();
+      await migrateDedicatedFolders(catalog).catch((error) => {
+        console.warn("Unable to migrate managed folders.", error);
+      });
       await catalog.discardPendingHtml();
       await scheduler.initialize();
       // Removals a previous run could not finish.

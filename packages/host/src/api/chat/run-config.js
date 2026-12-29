@@ -15,6 +15,7 @@
 // the parent's. MCP servers are settled when it runs, so their secrets
 // are never stored with the queued run.
 
+import { normalizeChatPrompt } from "@dream/protocol/catalog-entries.js";
 import {
   DEFAULT_HOST_SETTINGS,
   PERMISSION_MODES,
@@ -129,6 +130,7 @@ export const resolveRunRequest = (
   return {
     ...request,
     ...choice,
+    chatPrompt: normalizeChatPrompt(request.chatPrompt ?? chat?.chatPrompt),
     // A label names the model the client chose; one the Host chose has none.
     ...(nonEmpty(request.model)
       ? {}

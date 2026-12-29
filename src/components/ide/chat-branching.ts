@@ -30,6 +30,9 @@ export const createBranchedChatConfig = (
 
   return {
     ...branchedChat,
+    ...(sourceChat.projectId === targetProject.id
+      ? { chatPrompt: sourceChat.chatPrompt }
+      : {}),
     branchedFrom: {
       chatId: sourceChat.id,
       messageId,
