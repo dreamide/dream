@@ -73,6 +73,8 @@ function UsageOverview({
   const moveLabel = popup ? t("usage.reattach") : t("usage.detach");
   const frameless = Boolean(popup && isElectron);
   const Title = popup ? "h1" : DialogTitle;
+  const overviewClassName =
+    "grid-rows-[auto_minmax(0,1fr)] gap-3.5 bg-surface-50 p-4 text-foreground leading-normal dark:bg-surface-900";
   const content = (
     <>
       <DialogHeader
@@ -87,7 +89,7 @@ function UsageOverview({
         </Title>
         <div
           className={cn(
-            "flex items-center gap-1 text-muted-foreground",
+            "flex items-center gap-1",
             frameless && "[-webkit-app-region:no-drag]",
           )}
         >
@@ -157,9 +159,9 @@ function UsageOverview({
           {providers.map((id) => (
             <section
               key={id}
-              className="min-w-0 rounded-lg border border-surface-200 bg-white p-3 text-surface-700 dark:border-[#2e303a] dark:bg-[#1e1f27] dark:text-[#9ca3af]"
+              className="min-w-0 rounded-lg border border-surface-200 bg-white p-3 dark:border-surface-800 dark:bg-surface-950"
             >
-              <h3 className="mb-2.5 flex items-center gap-2 font-semibold text-[14px] text-foreground dark:text-[#f3f4f6]">
+              <h3 className="mb-2.5 flex items-center gap-2 font-semibold text-sm">
                 <ProviderIcon
                   provider={id}
                   aria-hidden
@@ -186,7 +188,7 @@ function UsageOverview({
 
   if (popup) {
     return createPortal(
-      <main className="grid h-screen grid-rows-[auto_minmax(0,1fr)] gap-3.5 overflow-hidden bg-surface-50 p-4 leading-normal dark:bg-[#16171d]">
+      <main className={cn("grid h-screen overflow-hidden", overviewClassName)}>
         {content}
       </main>,
       popup.document.body,
@@ -195,7 +197,10 @@ function UsageOverview({
   return (
     <DialogContent
       ref={dialogRef}
-      className="max-h-[calc(100vh-2rem)] max-w-[calc(100vw-2rem)] grid-rows-[auto_minmax(0,1fr)] gap-3.5 bg-surface-50 p-4 leading-normal sm:max-w-[calc(100vw-2rem)] dark:border-[#2e303a] dark:bg-[#16171d]"
+      className={cn(
+        "max-h-[calc(100vh-2rem)] max-w-[calc(100vw-2rem)] sm:max-w-[calc(100vw-2rem)]",
+        overviewClassName,
+      )}
       style={{ width }}
     >
       {content}

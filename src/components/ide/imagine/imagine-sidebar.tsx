@@ -26,7 +26,10 @@ import { useIdeStore } from "../ide-store";
 import { showNamedProject } from "../named-projects";
 import { isCollectionProject } from "../project-kind";
 import { ProjectSidebar } from "../projects-panel";
-import { SIDEBAR_COLUMN_CLASS_NAME } from "../workspace/constants";
+import {
+  NEW_CHAT_BUTTON_CLASS_NAME,
+  SIDEBAR_COLUMN_CLASS_NAME,
+} from "../workspace/constants";
 import { WorkspaceActions } from "../workspace/workspace-actions";
 import { CollectionDialog } from "./collection-dialog";
 
@@ -54,7 +57,10 @@ export const ImagineSidebar = ({ project }: { project: ProjectConfig }) => {
     <aside className={SIDEBAR_COLUMN_CLASS_NAME}>
       <div className="flex shrink-0 items-start gap-1 p-2">
         <Button
-          className="min-w-0 flex-1 justify-start gap-2 px-[7px]"
+          className={cn(
+            NEW_CHAT_BUTTON_CLASS_NAME,
+            "min-w-0 flex-1 justify-start gap-2 px-[7px]",
+          )}
           onClick={() => addChat(project.id)}
           variant="ghost"
         >

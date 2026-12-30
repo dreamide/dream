@@ -1354,9 +1354,15 @@ async function checkUsage() {
       "Five hourly and seven daily dots",
     );
     const bars = cards[0].querySelectorAll("div[style*='width']");
+    const themeColor = (token) => {
+      const { style } = document.createElement("span");
+      style.color = getComputedStyle(cards[0]).getPropertyValue(token);
+      return style.color;
+    };
     check(
-      getComputedStyle(bars[0]).backgroundColor === "rgb(34, 197, 94)" &&
-        getComputedStyle(bars[1]).backgroundColor === "rgb(239, 68, 68)",
+      getComputedStyle(bars[0]).backgroundColor === themeColor("--primary") &&
+        getComputedStyle(bars[1]).backgroundColor ===
+          themeColor("--destructive"),
       "Usage colors should use the unrounded percentage",
     );
     check(

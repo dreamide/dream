@@ -105,22 +105,17 @@ function UsageLimitRow({
           })}
         </span>
       </div>
-      <div
-        className={cn(
-          "h-1.5 overflow-hidden rounded-full",
-          compact ? "bg-muted" : "bg-surface-200 dark:bg-[#2e303a]",
-        )}
-      >
+      <div className="h-1.5 overflow-hidden rounded-full bg-muted">
         <div
           className={cn(
             "h-full rounded-full motion-safe:transition-[width] motion-safe:duration-300",
             compact
               ? "bg-black dark:bg-white"
               : percent > 80
-                ? "bg-[#ef4444]"
+                ? "bg-destructive"
                 : percent > 50
-                  ? "bg-[#eab308]"
-                  : "bg-[#22c55e]",
+                  ? "bg-warning-foreground"
+                  : "bg-primary",
           )}
           style={{ width: `${percent}%` }}
         />
@@ -128,10 +123,8 @@ function UsageLimitRow({
       {reset !== null ? (
         <div
           className={cn(
-            "flex flex-wrap items-center justify-between gap-x-2",
-            compact
-              ? "mt-1.5 text-[11px] text-muted-foreground"
-              : "mt-[3px] text-[12px] text-surface-600 dark:text-[#9096a3]",
+            "flex flex-wrap items-center justify-between gap-x-2 text-muted-foreground",
+            compact ? "mt-1.5 text-[11px]" : "mt-[3px] text-xs",
           )}
         >
           <span className="inline-flex items-center gap-2">
