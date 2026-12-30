@@ -1,8 +1,8 @@
 import { DESKTOP_VIEWS } from "@dream/desktop-shared/views.js";
 import {
+  Astroid,
   Bot,
   Code2,
-  Images,
   type LucideIcon,
   MessageSquare,
 } from "lucide-react";
@@ -73,7 +73,7 @@ export const ViewSwitcher = () => {
     const entries = {
       chats: { icon: MessageSquare, label: commonT("chat") },
       bots: { icon: Bot, label: t("bots") },
-      imagine: { icon: Images, label: imagineT("title") },
+      imagine: { icon: Astroid, label: imagineT("title") },
       code: { icon: Code2, label: t("workspaceCode") },
     };
     return DESKTOP_VIEWS.map(({ id, sidebar }) => ({
