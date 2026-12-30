@@ -87,6 +87,7 @@ export interface RouteResponses<Message = unknown, ParsedDiff = unknown> {
   projectFiles: ProjectFilesResponse;
   readProjectFile: ProjectFileReadResponse;
   writeProjectFile: ProjectFileWriteResponse;
+  deleteCollectionImage: { ok: true };
   searchProjectFiles: ProjectSearchResponse;
   projectIcon: ProjectIconResponse;
   gitStatus: ProjectGitStatusResponse;

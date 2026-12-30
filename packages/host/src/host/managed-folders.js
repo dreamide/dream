@@ -405,6 +405,24 @@ export const verifyManagedFolder = async (folder, root, isName) => {
     : null;
 };
 
+/** The real folder of an image collection owned by this Host. */
+export const verifyCollectionFolder = async (folder, projectId) => {
+  const owner = await defaultManagedFolderOwner();
+  if (!owner || !PROJECT_ID_PATTERN.test(projectId)) return null;
+  const root = kindFolderRootForPath(IMAGE_KIND, folder);
+  return verifyManagedFolder(folder, root, (name) =>
+    isKindFolderName(name, { owner, projectId }),
+  );
+};
+
+// A move to a dedicated root may have been deferred (e.g. an open file).
+const kindFolderRootForPath = (kind, folder, home = os.homedir()) => {
+  const original = defaultKindRoot(kind, home);
+  return samePath(path.dirname(path.resolve(folder)), path.resolve(original))
+    ? original
+    : getKindFolderRoot(kind, home);
+};
+
 // ── Unified kind-parameterized lifecycle ─────────────────────────────
 
 /**
@@ -513,11 +531,7 @@ export async function removeManagedFolders(
       typeof entry.id === "string" &&
       PROJECT_ID_PATTERN.test(entry.id)
     ) {
-      // A move to a dedicated root may have been deferred (e.g. an open file).
-      const original = defaultKindRoot(entry.kind, home);
-      root = samePath(path.dirname(folder), path.resolve(original))
-        ? original
-        : getKindFolderRoot(entry.kind, home);
+      root = kindFolderRootForPath(entry.kind, folder, home);
       isName = (name) =>
         isKindFolderName(name, { owner: tag, projectId: entry.id });
     } else {

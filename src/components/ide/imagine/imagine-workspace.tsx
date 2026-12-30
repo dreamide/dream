@@ -1,5 +1,5 @@
 import { isImageFile } from "@dream/protocol/image-files.js";
-import { Settings } from "lucide-react";
+import { PanelRight, Settings } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -19,7 +19,9 @@ import {
   BROWSER_PANEL_MIN_WIDTH_PX,
   CHAT_PANEL_MIN_WIDTH_PX,
   PANEL_RESIZE_HANDLE_SIZE_PX,
+  RESERVED_SLIDING_PANEL_TRANSITION,
 } from "../workspace";
+import { WorkspaceNavButton } from "../workspace/nav-button";
 import { WorkspaceSlidingPanel } from "../workspace/sliding-panel";
 import { useWorkspaceWidth } from "../workspace/use-workspace-width";
 import { hostKeepsCollections } from "./collection-actions";
@@ -110,6 +112,8 @@ const ImagineWorkspaceComponent = ({
 }) => {
   const rootRef = useRef<HTMLDivElement>(null);
   const width = useWorkspaceWidth(active, rootRef);
+  const common = useTranslations("common");
+  const t = useTranslations("imagine");
   const ui = useIdeStore(
     (s) => s.projects.find((item) => item.id === project.id)?.ui ?? project.ui,
   );
@@ -119,8 +123,13 @@ const ImagineWorkspaceComponent = ({
   );
   const addChat = useIdeStore((s) => s.addChat);
   const setPanelSizes = useIdeStore((s) => s.setProjectPanelSizes);
-  const images = useCollectionImages(project.path, active);
+  const [galleryOpen, setGalleryOpen] = useState(true);
+  const images = useCollectionImages(project.path, active && galleryOpen);
   const [selected, setSelected] = useState<string | null>(null);
+  const showImage = useCallback((file: string) => {
+    setSelected(file);
+    setGalleryOpen(true);
+  }, []);
 
   useEffect(() => {
     if (active && !activeChatId) addChat(project.id);
@@ -160,7 +169,7 @@ const ImagineWorkspaceComponent = ({
         <SetupNotice active={active} project={project} />
         {chat ? (
           <div className="min-h-0 flex-1">
-            <ShowImage.Provider value={setSelected}>
+            <ShowImage.Provider value={showImage}>
               <ChatPanel
                 chat={chat}
                 isActive={active}
@@ -171,32 +180,47 @@ const ImagineWorkspaceComponent = ({
           </div>
         ) : null}
       </div>
-      <WorkspaceSlidingPanel
-        contentMinWidth={BROWSER_PANEL_MIN_WIDTH_PX}
-        maxWidth={Math.max(
-          BROWSER_PANEL_MIN_WIDTH_PX,
-          width - CHAT_PANEL_MIN_WIDTH_PX - PANEL_RESIZE_HANDLE_SIZE_PX,
-        )}
-        minWidth={BROWSER_PANEL_MIN_WIDTH_PX}
-        onResizeEnd={(rightPanelWidth) =>
-          setPanelSizes(project.id, (sizes) => ({ ...sizes, rightPanelWidth }))
-        }
-        open
-        panelClassName="border-border border-s"
-        reserveSpace
-        side="right"
-        transition="none"
-        width={ui.panelSizes.rightPanelWidth}
-      >
-        <Gallery
-          active={active}
-          files={images}
-          onSelect={setSelected}
-          onUse={handleUse}
-          projectPath={project.path}
-          selected={selected && images?.includes(selected) ? selected : null}
-        />
-      </WorkspaceSlidingPanel>
+      <aside aria-label={t("images")} className="relative min-w-12 shrink-0">
+        <WorkspaceNavButton
+          aria-expanded={galleryOpen}
+          aria-label={t("images")}
+          className="absolute end-2 top-1.5 z-20 aria-expanded:bg-transparent aria-expanded:text-muted-foreground aria-expanded:hover:bg-muted aria-expanded:hover:text-foreground"
+          onClick={() => setGalleryOpen((open) => !open)}
+          title={common(galleryOpen ? "collapse" : "expand")}
+          type="button"
+        >
+          <PanelRight className="size-4" />
+        </WorkspaceNavButton>
+        <WorkspaceSlidingPanel
+          contentMinWidth={BROWSER_PANEL_MIN_WIDTH_PX}
+          maxWidth={Math.max(
+            BROWSER_PANEL_MIN_WIDTH_PX,
+            width - CHAT_PANEL_MIN_WIDTH_PX - PANEL_RESIZE_HANDLE_SIZE_PX,
+          )}
+          minWidth={BROWSER_PANEL_MIN_WIDTH_PX}
+          onResizeEnd={(rightPanelWidth) =>
+            setPanelSizes(project.id, (sizes) => ({
+              ...sizes,
+              rightPanelWidth,
+            }))
+          }
+          open={galleryOpen}
+          panelClassName="border-border border-s"
+          reserveSpace
+          side="right"
+          transition={RESERVED_SLIDING_PANEL_TRANSITION}
+          width={ui.panelSizes.rightPanelWidth}
+        >
+          <Gallery
+            active={active && galleryOpen}
+            files={images}
+            onSelect={setSelected}
+            onUse={handleUse}
+            project={project}
+            selected={selected && images?.includes(selected) ? selected : null}
+          />
+        </WorkspaceSlidingPanel>
+      </aside>
     </div>
   );
 };

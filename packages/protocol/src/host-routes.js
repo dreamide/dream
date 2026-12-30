@@ -385,6 +385,11 @@ export const HOST_ROUTES = Object.freeze(
       path: "/api/project-file",
       remote: "operate",
     },
+    deleteCollectionImage: {
+      method: "POST",
+      path: "/api/collection-image/delete",
+      remote: "operate",
+    },
 
     // Git
     gitStatus: {

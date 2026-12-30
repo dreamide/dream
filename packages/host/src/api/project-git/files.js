@@ -285,7 +285,7 @@ export const newestFilesFirst = async (projectRoot, files) => {
   );
 };
 
-const resolveRealProjectDirectory = async (projectRoot, directory) => {
+export const resolveRealProjectDirectory = async (projectRoot, directory) => {
   const realProjectRoot = await fs.realpath(projectRoot);
   const targetDirectory = resolveProjectPath(realProjectRoot, directory);
   const relativeDirectory = path.relative(realProjectRoot, targetDirectory);

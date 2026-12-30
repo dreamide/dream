@@ -32,6 +32,7 @@ export const HOST_PROTOCOL_VERSION = 5;
  * `html-render`: Codex can publish inline documents for a chat.
  * `image-collections`: the Host saves the images created in a Project of kind
  * `dream.image` into its folder, and can list a Project's files newest first.
+ * `delete-collection-image`: the Host can delete one image in a collection.
  */
 export const HOST_CAPABILITIES = Object.freeze([
   "host-socket",
@@ -47,6 +48,7 @@ export const HOST_CAPABILITIES = Object.freeze([
   "html-render",
   "chat-prompts",
   "image-collections",
+  "delete-collection-image",
 ]);
 
 /** The host protocol versions this app can talk to, as a client. */

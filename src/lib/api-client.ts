@@ -62,6 +62,7 @@ import type { hostSettingsWriteSchema } from "@dream/protocol/schemas/host-setti
 import type { hostSocketTicketRequestSchema } from "@dream/protocol/schemas/host-socket.js";
 import type { mcpImportCandidatesRequestSchema } from "@dream/protocol/schemas/mcp-servers.js";
 import type {
+  deleteCollectionImageRequestSchema,
   projectDirectoryRequestSchema,
   projectFileRequestSchema,
   projectFilesRequestSchema,
@@ -180,6 +181,10 @@ export const API_ROUTES = {
     Input<typeof projectFileWriteRequestSchema>,
     Responses["writeProjectFile"]
   >("writeProjectFile"),
+  deleteCollectionImage: route<
+    Input<typeof deleteCollectionImageRequestSchema>,
+    Responses["deleteCollectionImage"]
+  >("deleteCollectionImage"),
   searchProjectFiles: route<
     Input<typeof projectSearchRequestSchema>,
     Responses["searchProjectFiles"]

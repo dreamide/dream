@@ -1,4 +1,5 @@
 import { IMAGE_KIND } from "@dream/desktop-shared/views.js";
+import { apiClient } from "@/lib/api-client";
 import { getDefaultModelSelection } from "@/lib/ide-defaults";
 import type { ProjectConfig } from "@/types/ide";
 import {
@@ -47,6 +48,18 @@ export const collectionEditor = (existing?: ProjectConfig) => {
 
 export const deleteCollection = (id: string) =>
   deleteNamedProject(id, collectionsReady);
+
+export const deleteCollectionImage = async (
+  project: ProjectConfig,
+  filePath: string,
+) => {
+  await apiClient.deleteCollectionImage({
+    filePath,
+    projectId: project.id,
+    projectPath: project.path,
+  });
+  useIdeStore.getState().bumpProjectFilesRefreshKey(project.id);
+};
 
 let creatingFirst: Promise<void> | null = null;
 

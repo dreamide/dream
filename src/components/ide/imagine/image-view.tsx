@@ -1,4 +1,4 @@
-import { ArrowLeft, AtSign, Copy } from "lucide-react";
+import { ArrowLeft, Copy, Pencil } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef } from "react";
 import { toast } from "sonner";
@@ -32,6 +32,7 @@ export const ImageView = ({
   projectPath: string;
 }) => {
   const t = useTranslations("imagine");
+  const common = useTranslations("common");
   const viewerT = useTranslations("imageViewer");
   const selectedRef = useRef<HTMLButtonElement>(null);
 
@@ -77,9 +78,10 @@ export const ImageView = ({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <header className="flex h-11 shrink-0 items-center gap-1 px-2">
+      <header className="flex h-11 shrink-0 items-center gap-1 ps-2 pe-12">
         <Button
           aria-label={t("backToGallery")}
+          className="text-muted-foreground hover:text-foreground"
           onClick={onClose}
           size="icon-sm"
           title={t("backToGallery")}
@@ -95,6 +97,7 @@ export const ImageView = ({
         </h2>
         <Button
           aria-label={viewerT("copyImage")}
+          className="text-muted-foreground hover:text-foreground"
           onClick={() => void copy()}
           size="icon-sm"
           title={viewerT("copyImage")}
@@ -103,8 +106,8 @@ export const ImageView = ({
           <Copy />
         </Button>
         <Button onClick={() => onUse(file)} size="sm" variant="outline">
-          <AtSign />
-          {t("useInChat")}
+          <Pencil />
+          {common("edit")}
         </Button>
       </header>
       <ProjectImage

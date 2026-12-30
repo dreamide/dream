@@ -1,7 +1,10 @@
 import { createReadStream, promises as fs } from "node:fs";
+import path from "node:path";
 import { Readable } from "node:stream";
 import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
+import { isImageFile } from "@dream/protocol/image-files.js";
 import {
+  deleteCollectionImageRequestSchema,
   projectDirectoryRequestSchema,
   projectFileRequestSchema,
   projectFilesRequestSchema,
@@ -33,6 +36,7 @@ import {
   projectIconRequestSchema,
   projectSearchRequestSchema,
 } from "@dream/protocol/schemas/project-git.js";
+import { verifyCollectionFolder } from "../host/managed-folders.js";
 import {
   commitProjectGitChanges,
   createProjectPullRequest,
@@ -62,6 +66,7 @@ import {
   listProjectFiles,
   MIME_TYPES,
   newestFilesFirst,
+  resolveRealProjectDirectory,
 } from "./project-git/files.js";
 import { generatedGitText } from "./project-git/generated-text.js";
 import { detectProjectIcon } from "./project-git/icons.js";
@@ -79,7 +84,11 @@ import {
   resolveRealProjectFilePath,
   writeProjectFile,
 } from "./project-text.js";
-import { handleJsonRoute, registerProjectRoute } from "./shared/json-route.js";
+import {
+  handleJsonRoute,
+  registerProjectRoute,
+  RouteError,
+} from "./shared/json-route.js";
 import { registerRoute } from "./shared/register-route.js";
 
 export const registerProjectGitRoutes = (app) => {
@@ -134,6 +143,37 @@ export const registerProjectGitRoutes = (app) => {
     handleJsonRoute(c, projectFileWriteRequestSchema, writeProjectFile, {
       errorMessage: "Unable to save file.",
     }),
+  );
+
+  registerProjectRoute(
+    app,
+    HOST_ROUTES.deleteCollectionImage,
+    deleteCollectionImageRequestSchema,
+    async ({ filePath, projectId, projectPath }) => {
+      const root = await verifyCollectionFolder(projectPath, projectId);
+      if (!root) throw new RouteError("Invalid collection folder.", 400);
+      // Gallery paths are relative, with forward slashes even on Windows.
+      if (
+        !isImageFile(filePath) ||
+        (process.platform === "win32" && /[\\:]/.test(filePath)) ||
+        filePath
+          .split("/")
+          .some((part) => !part || part === "." || part === "..")
+      ) {
+        throw new RouteError("Invalid image path.", 400);
+      }
+      const { realDirectory } = await resolveRealProjectDirectory(
+        root,
+        path.dirname(filePath),
+      );
+      const file = path.join(realDirectory, path.basename(filePath));
+      if (!(await fs.lstat(file)).isFile()) {
+        throw new RouteError("Not an image file.", 400);
+      }
+      await fs.unlink(file);
+      return { ok: true };
+    },
+    { errorMessage: "Unable to delete image." },
   );
 
   registerProjectRoute(

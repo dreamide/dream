@@ -1,6 +1,7 @@
 import {
   Ellipsis,
   FilePenLine,
+  FolderOpen,
   Images,
   Plus,
   SquarePen,
@@ -19,6 +20,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 import type { ProjectConfig } from "@/types/ide";
 import { ChatStatusIndicator } from "../chat-status-indicator";
+import { useOpenLocalPath } from "../connection/use-open-local-path";
 import { useProjectActivity } from "../header/use-project-activity";
 import { useIdeStore } from "../ide-store";
 import { showNamedProject } from "../named-projects";
@@ -32,6 +34,7 @@ export const ImagineSidebar = ({ project }: { project: ProjectConfig }) => {
   const t = useTranslations("imagine");
   const common = useTranslations("common");
   const workspaceT = useTranslations("workspace");
+  const openLocalPath = useOpenLocalPath();
   const projects = useIdeStore((s) => s.projects);
   const closed = useIdeStore((s) => s.closedProjects);
   const activity = useProjectActivity();
@@ -131,6 +134,14 @@ export const ImagineSidebar = ({ project }: { project: ProjectConfig }) => {
                         >
                           <FilePenLine />
                           {common("rename")}
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          onClick={() =>
+                            openLocalPath(collection.path, collection.id)
+                          }
+                        >
+                          <FolderOpen />
+                          {t("showFolder")}
                         </DropdownMenuItem>
                         <DropdownMenuItem
                           onClick={() =>
