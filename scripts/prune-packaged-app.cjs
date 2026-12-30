@@ -55,8 +55,8 @@ function getGithubPublishConfig() {
 }
 
 // electron-builder only writes app-update.yml itself when the run includes a
-// dmg/zip (macOS) or nsis (Windows) target. The signed CI flows package with
-// "dir" first and then --prepackaged (which skips afterPack), so we always
+// dmg/zip (macOS) or nsis (Windows) target. The signed macOS build packages
+// "dir" first and then uses --prepackaged (which skips afterPack), so we always
 // write the file here to guarantee auto-updates work in shipped builds.
 function getAppUpdateYml() {
   const { owner, repo } = getGithubPublishConfig();

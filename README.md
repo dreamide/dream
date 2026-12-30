@@ -86,12 +86,15 @@ pnpm package
 
 Artifacts are written to `release/` by `electron-builder`.
 
-No environment variables are required to package locally. Pushing a `v*` tag runs the
+Unsigned local builds need no environment variables. Pushing a `v*` tag runs the
 `Package installers` workflow, which builds all platforms and publishes the installers and
 `latest*.yml` update metadata to [GitHub Releases](https://github.com/umami-software/dream/releases).
 Installer filenames are unversioned (for example `Dream-mac-arm64.dmg`) so
 `releases/latest/download/<file>` links always point at the newest stable release. The app
 auto-updates from those releases via `electron-updater`.
+
+Tagged releases require [Azure Artifact Signing for Windows](docs/windows-signing.md).
+The same signing setup supports local builds with `pnpm package:win:signed`.
 
 Platform-specific and unpacked variants:
 
