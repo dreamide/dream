@@ -165,6 +165,7 @@ function UsageOverview({
                 <ProviderIcon
                   provider={id}
                   aria-hidden
+                  branded
                   className="size-4 shrink-0"
                 />
                 {PROVIDER_PRESENTATION[id].usageLabel}

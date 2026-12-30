@@ -9,6 +9,7 @@ import {
   OpenAiIcon,
   OpenCodeIcon,
 } from "@/components/ai-elements/provider-icons";
+import { cn } from "@/lib/utils";
 import type { AiProvider } from "@/types/ide";
 
 /**
@@ -89,8 +90,18 @@ export const PROVIDER_PRESENTATION: Record<AiProvider, ProviderPresentation> = {
 
 export const ProviderIcon = ({
   provider,
+  branded,
+  className,
   ...props
-}: ComponentProps<"svg"> & { provider: AiProvider }) => {
+}: ComponentProps<"svg"> & { provider: AiProvider; branded?: boolean }) => {
   const { Icon } = PROVIDER_PRESENTATION[provider];
-  return <Icon {...props} />;
+  return (
+    <Icon
+      className={cn(
+        className,
+        branded && provider === "anthropic" && "text-[#D97757]",
+      )}
+      {...props}
+    />
+  );
 };

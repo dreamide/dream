@@ -125,14 +125,6 @@ const getSharedProjectReferenceIndex = (files: readonly string[]) => {
   return cached;
 };
 
-const modelSelectorIconClassName = (provider: AiProvider) =>
-  cn(
-    "size-3.5 shrink-0",
-    provider === "anthropic"
-      ? "text-[#D97757]"
-      : "text-surface-500 dark:text-surface-400",
-  );
-
 /**
  * The project's files and folders, for the `@` menu: loaded lazily when a
  * mention is opened (or reused from a list the file explorer already read),
@@ -814,9 +806,8 @@ export const ChatComposer = ({
                     <SelectValue placeholder={chatT("model")}>
                       <span className="flex items-center gap-1.5">
                         <ProviderIcon
-                          className={modelSelectorIconClassName(
-                            selectedProvider,
-                          )}
+                          branded
+                          className="size-3.5 shrink-0 text-muted-foreground"
                           provider={selectedProvider}
                         />
                         <span className="truncate">{controls.modelLabel}</span>
@@ -839,9 +830,8 @@ export const ChatComposer = ({
                         >
                           <span className="flex items-center gap-1.5">
                             <ProviderIcon
-                              className={modelSelectorIconClassName(
-                                option.provider,
-                              )}
+                              branded
+                              className="size-3.5 shrink-0 text-muted-foreground"
                               provider={option.provider}
                             />
                             <span className="truncate">{option.label}</span>

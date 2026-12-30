@@ -101,7 +101,9 @@ function UsageLimitRow({
         <span className="[overflow-wrap:anywhere]">{label}</span>
         <span className="shrink-0">
           {t("percentUsed", {
-            percent: compact ? percent : Math.round(limit.usedPercent),
+            percent: compact
+              ? format.number(percent, { maximumFractionDigits: 2 })
+              : Math.round(limit.usedPercent),
           })}
         </span>
       </div>

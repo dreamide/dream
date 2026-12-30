@@ -44,6 +44,7 @@ export const UsageLimitsPopover = ({
         <div className="flex items-center gap-2 font-medium text-sm">
           <ProviderIcon
             aria-hidden="true"
+            branded
             className="size-4 shrink-0 text-foreground"
             provider={provider}
             role="presentation"
