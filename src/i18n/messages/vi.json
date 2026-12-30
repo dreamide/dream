@@ -98,6 +98,7 @@
     "copy": "Sao chép",
     "description": "Mô tả",
     "edit": "Chỉnh sửa",
+    "rename": "Đổi tên",
     "enterName": "Nhập tên",
     "loading": "Đang tải",
     "maximize": "Tối đa hóa",
@@ -786,7 +787,6 @@
       "lastUpdated": "Cập nhật lần cuối",
       "created": "Ngày tạo"
     },
-    "renameChat": "Đổi tên",
     "convertDescription": "Chọn một thư mục mới cho cuộc trò chuyện này. Các tệp của nó sẽ được chuyển đến đó và cuộc trò chuyện trở thành dự án.",
     "convertFolderLabel": "Thư mục mới",
     "convertSubmit": "Di chuyển và mở",

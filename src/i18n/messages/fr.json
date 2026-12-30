@@ -98,6 +98,7 @@
     "copy": "Copier",
     "description": "Description",
     "edit": "Modifier",
+    "rename": "Renommer",
     "enterName": "Entrez un nom",
     "loading": "Chargement",
     "maximize": "Maximiser",
@@ -786,7 +787,6 @@
       "lastUpdated": "Dernière mise à jour",
       "created": "Date de création"
     },
-    "renameChat": "Renommer",
     "convertDescription": "Choisissez un nouveau dossier pour cette discussion. Ses fichiers y sont déplacés et la discussion devient un projet.",
     "convertFolderLabel": "Nouveau dossier",
     "convertSubmit": "Déplacer et ouvrir",

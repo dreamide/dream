@@ -24,6 +24,7 @@ import { BotIcon } from "./bot-icon";
 
 export function BotsSidebar({ project }: { project: ProjectConfig }) {
   const t = useTranslations("bots");
+  const common = useTranslations("common");
   const workspace = useTranslations("workspace");
   const projects = useIdeStore((s) => s.projects);
   const closed = useIdeStore((s) => s.closedProjects);
@@ -42,9 +43,9 @@ export function BotsSidebar({ project }: { project: ProjectConfig }) {
     .sort((a, b) => a.name.localeCompare(b.name));
   return (
     <aside className={SIDEBAR_COLUMN_CLASS_NAME}>
-      <div className="flex shrink-0 items-center justify-between gap-2 p-2">
+      <div className="flex shrink-0 items-start gap-1 p-2">
         <Button
-          className="min-w-0 flex-1 justify-start text-sm"
+          className="min-w-0 flex-1 justify-start gap-2 px-[7px]"
           variant="ghost"
           onClick={() => addChat(project.id)}
         >
@@ -55,7 +56,7 @@ export function BotsSidebar({ project }: { project: ProjectConfig }) {
           variant="ghost"
           title={t("create")}
           aria-label={t("create")}
-          size="icon"
+          size="icon-sm"
           onClick={() => setDialog("create")}
         >
           <Plus />
@@ -76,7 +77,8 @@ export function BotsSidebar({ project }: { project: ProjectConfig }) {
                   )}
                 >
                   <Button
-                    className="min-w-0 flex-1 justify-start gap-2 text-sm hover:bg-transparent dark:hover:bg-transparent"
+                    className="min-w-0 flex-1 justify-start gap-2 px-[7px] hover:bg-transparent dark:hover:bg-transparent"
+                    size="sm"
                     aria-current={selected ? "page" : undefined}
                     variant="ghost"
                     onClick={(event) => {
@@ -109,14 +111,14 @@ export function BotsSidebar({ project }: { project: ProjectConfig }) {
                       >
                         <Ellipsis />
                       </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
+                      <DropdownMenuContent align="end" className="w-max">
                         <DropdownMenuItem onClick={() => setDialog("edit")}>
                           <FilePenLine />
-                          {t("edit")}
+                          {common("edit")}
                         </DropdownMenuItem>
                         <DropdownMenuItem onClick={() => setDialog("delete")}>
                           <Trash2 />
-                          {t("delete")}
+                          {common("delete")}
                         </DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>

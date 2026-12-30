@@ -49,9 +49,9 @@ export const ImagineSidebar = ({ project }: { project: ProjectConfig }) => {
 
   return (
     <aside className={SIDEBAR_COLUMN_CLASS_NAME}>
-      <div className="flex shrink-0 items-center justify-between gap-2 p-2">
+      <div className="flex shrink-0 items-start gap-1 p-2">
         <Button
-          className="min-w-0 flex-1 justify-start text-sm"
+          className="min-w-0 flex-1 justify-start gap-2 px-[7px]"
           onClick={() => addChat(project.id)}
           variant="ghost"
         >
@@ -61,7 +61,7 @@ export const ImagineSidebar = ({ project }: { project: ProjectConfig }) => {
         <Button
           aria-label={t("newCollection")}
           onClick={() => setAction({ id: project.id, type: "create" })}
-          size="icon"
+          size="icon-sm"
           title={t("newCollection")}
           variant="ghost"
         >
@@ -84,7 +84,8 @@ export const ImagineSidebar = ({ project }: { project: ProjectConfig }) => {
                 >
                   <Button
                     aria-current={selected ? "page" : undefined}
-                    className="min-w-0 flex-1 justify-start gap-2 text-sm hover:bg-transparent dark:hover:bg-transparent"
+                    className="min-w-0 flex-1 justify-start gap-2 px-[7px] hover:bg-transparent dark:hover:bg-transparent"
+                    size="sm"
                     onClick={(event) => {
                       if (event.detail < 2) showNamedProject(collection.id);
                     }}
@@ -119,7 +120,7 @@ export const ImagineSidebar = ({ project }: { project: ProjectConfig }) => {
                       >
                         <Ellipsis />
                       </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
+                      <DropdownMenuContent align="end" className="w-max">
                         <DropdownMenuItem
                           onClick={() =>
                             setAction({
@@ -129,7 +130,7 @@ export const ImagineSidebar = ({ project }: { project: ProjectConfig }) => {
                           }
                         >
                           <FilePenLine />
-                          {t("renameCollection")}
+                          {common("rename")}
                         </DropdownMenuItem>
                         <DropdownMenuItem
                           onClick={() =>
@@ -140,7 +141,7 @@ export const ImagineSidebar = ({ project }: { project: ProjectConfig }) => {
                           }
                         >
                           <Trash2 />
-                          {t("deleteCollection")}
+                          {common("delete")}
                         </DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>

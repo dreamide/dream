@@ -98,6 +98,7 @@
     "copy": "コピー",
     "description": "説明",
     "edit": "編集",
+    "rename": "名前を変更",
     "enterName": "名前を入力してください",
     "loading": "読み込み中",
     "maximize": "最大化",
@@ -786,7 +787,6 @@
       "lastUpdated": "最終更新日",
       "created": "作成日"
     },
-    "renameChat": "名前を変更",
     "convertDescription": "このチャット用の新しいフォルダーを選んでください。ファイルがそこへ移動し、チャットはプロジェクトになります。",
     "convertFolderLabel": "新しいフォルダー",
     "convertSubmit": "移動して開く",

@@ -98,6 +98,7 @@
     "copy": "複製",
     "description": "說明",
     "edit": "編輯",
+    "rename": "重新命名",
     "enterName": "輸入名稱",
     "loading": "載入中",
     "maximize": "最大化",
@@ -786,7 +787,6 @@
       "lastUpdated": "上次更新時間",
       "created": "建立時間"
     },
-    "renameChat": "重新命名",
     "convertDescription": "為此聊天選擇新的資料夾。它的檔案會移到那裡，聊天將變成專案。",
     "convertFolderLabel": "新資料夾",
     "convertSubmit": "移動並開啟",

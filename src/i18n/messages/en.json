@@ -98,6 +98,7 @@
     "copy": "Copy",
     "description": "Description",
     "edit": "Edit",
+    "rename": "Rename",
     "enterName": "Enter a name",
     "loading": "Loading",
     "maximize": "Maximize",
@@ -786,7 +787,6 @@
       "lastUpdated": "Last updated",
       "created": "Created"
     },
-    "renameChat": "Rename",
     "convertDescription": "Choose a new folder for this chat. Its files move there and the chat becomes a project.",
     "convertFolderLabel": "New folder",
     "convertSubmit": "Move and open",

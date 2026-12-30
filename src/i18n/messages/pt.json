@@ -98,6 +98,7 @@
     "copy": "Copiar",
     "description": "Descrição",
     "edit": "Editar",
+    "rename": "Renomear",
     "enterName": "Digite um nome",
     "loading": "Carregando",
     "maximize": "Maximizar",
@@ -786,7 +787,6 @@
       "lastUpdated": "Última atualização",
       "created": "Data de criação"
     },
-    "renameChat": "Renomear",
     "convertDescription": "Escolha uma nova pasta para este chat. Os arquivos dele são movidos para lá e o chat vira um projeto.",
     "convertFolderLabel": "Nova pasta",
     "convertSubmit": "Mover e abrir",
