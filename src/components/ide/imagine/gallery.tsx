@@ -1,6 +1,5 @@
 import {
   Ellipsis,
-  FolderOpen,
   Layers,
   MessageSquarePlus,
   Pencil,
@@ -19,7 +18,6 @@ import { Spinner } from "@/components/ui/spinner";
 import { getApiErrorMessage } from "@/lib/api-client";
 import type { ProjectConfig } from "@/types/ide";
 import { ConfirmationDialog } from "../confirmation-dialog";
-import { useOpenLocalPath } from "../connection/use-open-local-path";
 import { ProjectImage } from "../project-image";
 import { hostHasCapability } from "../store/host-capabilities";
 import { deleteCollectionImage } from "./collection-actions";
@@ -115,7 +113,6 @@ export const Gallery = ({
 }) => {
   const t = useTranslations("imagine");
   const common = useTranslations("common");
-  const openLocalPath = useOpenLocalPath();
   const projectPath = project.path;
   const [menu, setMenu] = useState<ImageMenuTarget | null>(null);
   const [deleting, setDeleting] = useState<string[] | null>(null);
@@ -210,23 +207,13 @@ export const Gallery = ({
   const menuStack = menu ? stackWith(stacks, menu.file) : undefined;
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <header className="flex h-11 shrink-0 items-center justify-between gap-2 ps-4 pe-12">
+      <header className="flex h-11 shrink-0 items-center ps-4 pe-12">
         <h2 className="font-medium text-sm">
           {t("images")}
           {stacks?.length ? (
             <span className="ms-2 text-muted-foreground">{stacks.length}</span>
           ) : null}
         </h2>
-        <Button
-          aria-label={t("showFolder")}
-          className="text-muted-foreground hover:text-foreground"
-          onClick={() => openLocalPath(projectPath, null)}
-          size="icon-sm"
-          title={t("showFolder")}
-          variant="ghost"
-        >
-          <FolderOpen />
-        </Button>
       </header>
       {stacks === null ? (
         <div className="flex flex-1 items-center justify-center">
