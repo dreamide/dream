@@ -7,7 +7,6 @@ import {
   PanelLeft,
   Pin,
   PinOff,
-  SquarePen,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import {
@@ -49,11 +48,13 @@ import {
   useStartStandaloneChat,
 } from "../standalone-chats";
 import {
-  NEW_CHAT_BUTTON_CLASS_NAME,
   SIDEBAR_COLUMN_CLASS_NAME,
   SIDEBAR_WIDTH_PX,
 } from "../workspace/constants";
-import { WorkspaceNavButton } from "../workspace/nav-button";
+import {
+  WorkspaceNavButton,
+  WorkspaceNewChatButton,
+} from "../workspace/nav-button";
 import { WorkspaceActions } from "../workspace/workspace-actions";
 import { ConvertChatDialog } from "./convert-chat-dialog";
 
@@ -341,31 +342,17 @@ const ChatsSidebarImpl = ({
         )}
       />
       <div className="relative z-10 m-2 h-9 shrink-0">
-        <Button
-          aria-label={workspaceT("newChat")}
+        <WorkspaceNewChatButton
           className={cn(
-            NEW_CHAT_BUTTON_CLASS_NAME,
-            "absolute top-0 left-0 min-w-8 justify-start gap-2 overflow-hidden px-[7px] duration-200 ease-in-out motion-reduce:transition-none",
+            "absolute top-0 left-0 min-w-8 duration-200 ease-in-out motion-reduce:transition-none",
             collapsed ? "h-8 w-full translate-y-9" : "w-[calc(100%-2.25rem)]",
           )}
+          collapsed={collapsed}
           onClick={startChat}
-          title={collapsed ? workspaceT("newChat") : undefined}
-          type="button"
-          variant="ghost"
-        >
-          <SquarePen className="size-4 shrink-0" />
-          <span
-            className={cn(
-              "truncate motion-safe:transition-opacity",
-              collapsed && "opacity-0",
-            )}
-          >
-            {workspaceT("newChat")}
-          </span>
-        </Button>
+        />
         <WorkspaceNavButton
           aria-expanded={!collapsed}
-          className="absolute top-0 right-0 aria-expanded:bg-transparent aria-expanded:text-muted-foreground aria-expanded:hover:bg-muted aria-expanded:hover:text-foreground"
+          className="absolute top-0 right-0 aria-expanded:top-0.5 aria-expanded:bg-transparent aria-expanded:text-muted-foreground aria-expanded:hover:text-foreground aria-expanded:focus-visible:text-foreground"
           onClick={() => onCollapsedChange(!collapsed)}
           title={commonT(collapsed ? "expand" : "collapse")}
           type="button"

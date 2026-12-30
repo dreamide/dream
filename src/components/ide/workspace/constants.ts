@@ -20,8 +20,6 @@ export const SIDEBAR_WIDTH_PX = 288;
  */
 export const SIDEBAR_COLUMN_CLASS_NAME =
   "flex h-full w-full flex-col overflow-hidden border-border border-e";
-export const NEW_CHAT_BUTTON_CLASS_NAME =
-  "text-muted-foreground hover:bg-surface-200/60 hover:text-foreground focus-visible:bg-surface-200/60 focus-visible:text-foreground active:bg-surface-200 active:text-foreground active:duration-0 dark:hover:bg-surface-800/60 dark:focus-visible:bg-surface-800/60 dark:active:bg-surface-800";
 export const EMPTY_TERMINAL_SESSION_IDS: string[] = [];
 export const EMPTY_BROWSER_TABS: BrowserTabState[] = [];
 export const CHAT_HISTORY_PANEL_DEFAULT_WIDTH_PX = 400;

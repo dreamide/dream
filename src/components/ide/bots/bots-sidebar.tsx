@@ -1,4 +1,4 @@
-import { Ellipsis, FilePenLine, Plus, SquarePen, Trash2 } from "lucide-react";
+import { Ellipsis, FilePenLine, Plus, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -17,10 +17,11 @@ import { useIdeStore } from "../ide-store";
 import { showNamedProject } from "../named-projects";
 import { isBotProject } from "../project-kind";
 import { ProjectSidebar } from "../projects-panel";
+import { SIDEBAR_COLUMN_CLASS_NAME } from "../workspace/constants";
 import {
-  NEW_CHAT_BUTTON_CLASS_NAME,
-  SIDEBAR_COLUMN_CLASS_NAME,
-} from "../workspace/constants";
+  WorkspaceNavButton,
+  WorkspaceNewChatButton,
+} from "../workspace/nav-button";
 import { WorkspaceActions } from "../workspace/workspace-actions";
 import { BotDialog } from "./bot-dialog";
 import { BotIcon } from "./bot-icon";
@@ -28,7 +29,6 @@ import { BotIcon } from "./bot-icon";
 export function BotsSidebar({ project }: { project: ProjectConfig }) {
   const t = useTranslations("bots");
   const common = useTranslations("common");
-  const workspace = useTranslations("workspace");
   const projects = useIdeStore((s) => s.projects);
   const closed = useIdeStore((s) => s.closedProjects);
   const addChat = useIdeStore((s) => s.addChat);
@@ -46,27 +46,14 @@ export function BotsSidebar({ project }: { project: ProjectConfig }) {
     .sort((a, b) => a.name.localeCompare(b.name));
   return (
     <aside className={SIDEBAR_COLUMN_CLASS_NAME}>
-      <div className="flex shrink-0 items-start gap-1 p-2">
-        <Button
-          className={cn(
-            NEW_CHAT_BUTTON_CLASS_NAME,
-            "min-w-0 flex-1 justify-start gap-2 px-[7px]",
-          )}
-          variant="ghost"
-          onClick={() => addChat(project.id)}
-        >
-          <SquarePen />
-          {workspace("newChat")}
-        </Button>
-        <Button
-          variant="ghost"
+      <div className="flex shrink-0 items-center gap-1 p-2">
+        <WorkspaceNewChatButton onClick={() => addChat(project.id)} />
+        <WorkspaceNavButton
           title={t("create")}
-          aria-label={t("create")}
-          size="icon-sm"
           onClick={() => setDialog("create")}
         >
-          <Plus />
-        </Button>
+          <Plus className="size-4" />
+        </WorkspaceNavButton>
       </div>
       <ScrollArea className="min-h-0 flex-1">
         <div className="space-y-1 px-2">

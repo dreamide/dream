@@ -9,7 +9,6 @@ import { Spinner } from "@/components/ui/spinner";
 import { StatusDot } from "@/components/ui/status-dot";
 import type { ChatsActivity } from "../chat-activity";
 import { useShortcutTitle } from "../shortcuts/shortcut-keys";
-import { NEW_CHAT_BUTTON_CLASS_NAME } from "./constants";
 import { WorkspaceNavButton } from "./nav-button";
 import { WorkspaceActions } from "./workspace-actions";
 
@@ -74,7 +73,6 @@ const WorkspaceSideNavImpl = ({
       </WorkspaceNavButton>
       <WorkspaceNavButton
         aria-label={t("newChat")}
-        className={NEW_CHAT_BUTTON_CLASS_NAME}
         onClick={onAddChat}
         title={newChatTitle}
       >
