@@ -4,6 +4,7 @@ import { Readable } from "node:stream";
 import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
 import { isImageFile } from "@dream/protocol/image-files.js";
 import {
+  collectionHistoryRequestSchema,
   deleteCollectionImageRequestSchema,
   projectDirectoryRequestSchema,
   projectFileRequestSchema,
@@ -37,6 +38,7 @@ import {
   projectSearchRequestSchema,
 } from "@dream/protocol/schemas/project-git.js";
 import { verifyCollectionFolder } from "../host/managed-folders.js";
+import { forgetImage, readImageHistory } from "./chat/image-history.js";
 import {
   commitProjectGitChanges,
   createProjectPullRequest,
@@ -86,8 +88,8 @@ import {
 } from "./project-text.js";
 import {
   handleJsonRoute,
-  registerProjectRoute,
   RouteError,
+  registerProjectRoute,
 } from "./shared/json-route.js";
 import { registerRoute } from "./shared/register-route.js";
 
@@ -147,6 +149,18 @@ export const registerProjectGitRoutes = (app) => {
 
   registerProjectRoute(
     app,
+    HOST_ROUTES.collectionHistory,
+    collectionHistoryRequestSchema,
+    async ({ projectId, projectPath }) => {
+      const root = await verifyCollectionFolder(projectPath, projectId);
+      if (!root) throw new RouteError("Invalid collection folder.", 400);
+      return { images: await readImageHistory(root) };
+    },
+    { errorMessage: "Unable to read image history." },
+  );
+
+  registerProjectRoute(
+    app,
     HOST_ROUTES.deleteCollectionImage,
     deleteCollectionImageRequestSchema,
     async ({ filePath, projectId, projectPath }) => {
@@ -171,6 +185,10 @@ export const registerProjectGitRoutes = (app) => {
         throw new RouteError("Not an image file.", 400);
       }
       await fs.unlink(file);
+      await forgetImage(root, filePath).catch((error) => {
+        // The image is gone all the same.
+        console.warn("[images] Updating the image history failed.", error);
+      });
       return { ok: true };
     },
     { errorMessage: "Unable to delete image." },

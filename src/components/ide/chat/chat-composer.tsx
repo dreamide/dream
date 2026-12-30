@@ -35,15 +35,10 @@ import {
 import {
   type PromptAttachmentState,
   PromptInput,
-  PromptInputActionAddAttachments,
-  PromptInputActionMenu,
-  PromptInputActionMenuContent,
-  PromptInputActionMenuTrigger,
   PromptInputBody,
   type PromptInputMessage,
   PromptInputSubmit,
   PromptInputTextarea,
-  PromptInputTools,
   usePromptInputAttachments,
 } from "@/components/ai-elements/prompt-input";
 import { PermissionSelector } from "@/components/ide/chat/permission-selector";
@@ -76,7 +71,10 @@ import { useIdeStore } from "../ide-store";
 import { MaterialFileIcon, MaterialFolderIcon } from "../material-file-icon";
 import { projectResourceKey, useProjectResource } from "../project-resources";
 import { ProviderIcon } from "../provider-presentation";
-import { ChatComposerInsertContext } from "./chat-composer-insert-context";
+import {
+  COMPOSER_INPUT_CLASS_NAME,
+  COMPOSER_SUBMIT_CLASS_NAME,
+} from "./chat-constants";
 import { appendDraftText } from "./chat-drafts";
 import {
   type ChatModelSelection,
@@ -84,6 +82,7 @@ import {
   findModelOption,
   getModelSelectionControls,
 } from "./chat-model-selection";
+import { ComposerActionMenu } from "./composer-action-menu";
 import {
   applyComposerEdit,
   buildProjectReferenceIndex,
@@ -264,7 +263,7 @@ const ChatComposerSubmitButton = ({
 
   return (
     <PromptInputSubmit
-      className="size-8 rounded-md bg-surface-900 text-surface-50 hover:bg-surface-800 dark:bg-surface-200 dark:text-surface-900 dark:hover:bg-surface-300"
+      className={COMPOSER_SUBMIT_CLASS_NAME}
       disabled={
         !isActive ||
         (!isProcessing &&
@@ -368,27 +367,12 @@ export const ChatComposer = ({
   const settingsT = useTranslations("settings");
   const skillsT = useTranslations("skills");
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-  // Set when a + menu item inserted text, so closing the menu lands the caret
-  // at the end of the prompt instead of back on the + button.
-  const focusPromptOnActionMenuCloseRef = useRef(false);
   const insertPromptText = useCallback(
     (text: string) => {
       onDraftChange({ ...value, text: appendDraftText(value.text, text) });
-      focusPromptOnActionMenuCloseRef.current = true;
     },
     [onDraftChange, value],
   );
-  const resolveActionMenuFinalFocus = useCallback(() => {
-    if (!focusPromptOnActionMenuCloseRef.current) {
-      return true;
-    }
-    focusPromptOnActionMenuCloseRef.current = false;
-    const textarea = textareaRef.current;
-    requestAnimationFrame(() => {
-      textarea?.setSelectionRange(textarea.value.length, textarea.value.length);
-    });
-    return textarea;
-  }, []);
   const todoPanelId = useId();
   const [isTodoPanelOpen, setIsTodoPanelOpen] = useState(false);
 
@@ -732,7 +716,10 @@ export const ChatComposer = ({
                 attachmentState={attachmentState}
                 clearOnSubmit="immediate"
                 id={promptInputDomId}
-                className="relative z-10 -mx-px -mt-px w-[calc(100%+2px)] overflow-hidden rounded-lg border border-surface-300 bg-background dark:border-surface-700 [&_[data-slot=input-group]]:h-auto [&_[data-slot=input-group]]:flex-wrap [&_[data-slot=input-group]]:py-1.5 [&_[data-slot=input-group]]:rounded-none [&_[data-slot=input-group]]:border-0 [&_[data-slot=input-group]]:bg-transparent [&_[data-slot=input-group]]:shadow-none [&_[data-slot=input-group]]:backdrop-blur-none [&_[data-slot=input-group]]:ring-0 [&_[data-slot=input-group]]:focus-within:ring-0 [&_[data-slot=input-group]]:focus-within:border-0"
+                className={cn(
+                  "relative z-10 -mx-px -mt-px w-[calc(100%+2px)]",
+                  COMPOSER_INPUT_CLASS_NAME,
+                )}
                 onSubmit={handleComposerSubmit}
                 onSubmitCapture={(event) => {
                   // Enter can submit even with a disabled send button. Keep
@@ -744,23 +731,12 @@ export const ChatComposer = ({
               >
                 <PromptInputBody>
                   <PromptAttachments />
-                  <PromptInputTools className="shrink-0 pl-2">
-                    <PromptInputActionMenu>
-                      <PromptInputActionMenuTrigger
-                        className="text-muted-foreground hover:text-foreground"
-                        tooltip={chatT("attachFile")}
-                      />
-                      <PromptInputActionMenuContent
-                        finalFocus={resolveActionMenuFinalFocus}
-                        side="top"
-                      >
-                        <PromptInputActionAddAttachments />
-                        <ChatComposerInsertContext value={insertPromptText}>
-                          {actionMenuItems}
-                        </ChatComposerInsertContext>
-                      </PromptInputActionMenuContent>
-                    </PromptInputActionMenu>
-                  </PromptInputTools>
+                  <ComposerActionMenu
+                    onInsert={insertPromptText}
+                    textareaRef={textareaRef}
+                  >
+                    {actionMenuItems}
+                  </ComposerActionMenu>
                   <div className="relative min-w-0 flex-1">
                     {view.hasMentions ? (
                       <ComposerMentionOverlay segments={view.segments} />

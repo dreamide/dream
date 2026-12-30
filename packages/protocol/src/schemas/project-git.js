@@ -47,6 +47,11 @@ export const projectSearchRequestSchema = z.object({
   wholeWord: z.boolean().default(false),
 });
 
+export const collectionHistoryRequestSchema = z.object({
+  projectId: z.string().min(1),
+  projectPath: z.string().min(1),
+});
+
 export const deleteCollectionImageRequestSchema = z.object({
   filePath: z.string().min(1),
   projectId: z.string().min(1),

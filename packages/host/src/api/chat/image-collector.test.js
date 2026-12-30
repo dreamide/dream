@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { beforeEach, expect, test, vi } from "vitest";
 import { createImageCollector } from "./image-collector.js";
+import { readImageHistory } from "./image-history.js";
 
 let folder;
 let session;
@@ -59,7 +60,7 @@ test("leaves an image the agent put in the folder where it is", async () => {
   const images = await createImageCollector(folder);
   await writeFile(path.join(folder, "fox.png"), "made");
   expect(await images.save(path.join(folder, "fox.png"), "x")).toBe("fox.png");
-  expect(await readdir(folder)).toEqual(["fox.png"]);
+  expect(await readdir(folder)).toEqual([".dream-history.json", "fox.png"]);
   expect(await images.findNew()).toEqual([]);
 });
 
@@ -105,4 +106,30 @@ test("an image one chat's turn made is not new to another's", async () => {
 
   expect(await second.findNew()).toEqual(["owl.png"]);
   expect(await first.findNew()).toEqual([]);
+});
+
+test("an edit is named after its image and remembered as made from it", async () => {
+  await writeFile(path.join(folder, "fox-2.png"), "original");
+  const source = path.join(session, "1.png");
+  await writeFile(source, "made");
+  const images = await createImageCollector(folder, {
+    asked: "@fox-2.png make it red",
+    edit: { file: "fox-2.png", prompt: "make it red" },
+  });
+
+  expect(await images.save(source, "red fox")).toBe("fox.png");
+  // An agent that saves its own, and one changed where it was.
+  await writeFile(path.join(folder, "mine.png"), "made");
+  await writeFile(path.join(folder, "fox-2.png"), "changed in place");
+  expect(await images.findNew()).toEqual(["fox-2.png", "mine.png"]);
+
+  const history = await readImageHistory(folder);
+  expect(
+    history.map(({ file, parent, prompt }) => [file, parent, prompt]),
+  ).toEqual([
+    ["fox-2.png", null, null],
+    ["fox.png", "fox-2.png", "make it red"],
+    ["mine.png", "fox-2.png", "make it red"],
+  ]);
+  expect(new Set(history.map(({ stack }) => stack)).size).toBe(1);
 });

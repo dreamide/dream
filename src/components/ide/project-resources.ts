@@ -15,6 +15,7 @@ import {
   SUMMARY_GIT_STATUS_DETAIL,
 } from "@dream/protocol/git-changes.js";
 import type {
+  CollectionHistoryResponse,
   ProjectFileReadResponse,
   ProjectFilesResponse,
 } from "@dream/protocol/types/project-files.js";
@@ -164,6 +165,17 @@ const specs = {
       return { count: files.length, files };
     },
   } satisfies ResourceSpec<ProjectFilesResponse>,
+  collectionHistory: {
+    group: "files",
+    load: (key) =>
+      apiClient.collectionHistory(
+        {
+          projectId: String(key.params?.projectId),
+          projectPath: key.projectPath,
+        },
+        hostOptions(key),
+      ),
+  } satisfies ResourceSpec<CollectionHistoryResponse>,
   projectFileText: {
     group: "files",
     // One file's text, for a view that shows it (not the editor, which

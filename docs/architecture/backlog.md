@@ -165,8 +165,9 @@ From AW-03, [agent-workspaces.md](tasks/agent-workspaces.md#aw-03-imagine).
   another provider's agent.
 - An image made in an ordinary chat stays where its agent keeps it. The
   transcript offers to open it but does not show it.
-- Deleting one image, dragging one into the chat, thumbnails in the sidebar,
-  and video.
+- Dragging an image into the chat, thumbnails in the sidebar, and video.
+- Pointing at the part of an image to change, and one-click edits such as
+  removing the background.
 - The view lists the first 5,000 files of a collection's folder.
 
 ## Git

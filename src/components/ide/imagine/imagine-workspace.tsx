@@ -15,6 +15,7 @@ import { useIdeStore } from "../ide-store";
 import { projectResourceKey, useProjectResource } from "../project-resources";
 import { PROVIDER_PRESENTATION } from "../provider-presentation";
 import { useShortcut } from "../shortcuts/shortcuts";
+import { hostHasCapability } from "../store/host-capabilities";
 import {
   BROWSER_PANEL_MIN_WIDTH_PX,
   CHAT_PANEL_MIN_WIDTH_PX,
@@ -27,11 +28,28 @@ import { useWorkspaceWidth } from "../workspace/use-workspace-width";
 import { hostKeepsCollections } from "./collection-actions";
 import { Gallery } from "./gallery";
 import { imageProviders } from "./image-providers";
+import { stackImages } from "./image-stacks";
 
 const COLLECTION_FILE_LIMIT = 5000;
 
-/** The images in the collection's folder, or null until they are known. */
-const useCollectionImages = (path: string, active: boolean) => {
+/** The collection's images with their versions, or null until they are known. */
+const useCollectionImages = (
+  { id, path }: Pick<ProjectConfig, "id" | "path">,
+  active: boolean,
+) => {
+  const {
+    data: history,
+    error,
+    loading,
+  } = useProjectResource(
+    // Without a history, every image is one of its own.
+    hostHasCapability("image-edits")
+      ? projectResourceKey("collectionHistory", path, {
+          params: { projectId: id },
+        })
+      : null,
+    { active },
+  );
   const { data } = useProjectResource(
     projectResourceKey("projectFiles", path, {
       params: { maxResults: COLLECTION_FILE_LIMIT, order: "newest" },
@@ -42,7 +60,15 @@ const useCollectionImages = (path: string, active: boolean) => {
   const last = useRef<string[] | null>(null);
   if (data) last.current = data.files;
   const files = last.current;
-  return useMemo(() => files?.filter(isImageFile) ?? null, [files]);
+  // The first images appear in their stacks, not one by one.
+  const pending = loading && !history && !error;
+  return useMemo(
+    () =>
+      files && !pending
+        ? stackImages(files.filter(isImageFile), history?.images ?? [])
+        : null,
+    [files, history, pending],
+  );
 };
 
 /** Why no chat here can create an image, when none can. */
@@ -124,7 +150,7 @@ const ImagineWorkspaceComponent = ({
   const addChat = useIdeStore((s) => s.addChat);
   const setPanelSizes = useIdeStore((s) => s.setProjectPanelSizes);
   const [galleryOpen, setGalleryOpen] = useState(true);
-  const images = useCollectionImages(project.path, active && galleryOpen);
+  const stacks = useCollectionImages(project, active && galleryOpen);
   const [selected, setSelected] = useState<string | null>(null);
   const showImage = useCallback((file: string) => {
     setSelected(file);
@@ -213,11 +239,12 @@ const ImagineWorkspaceComponent = ({
         >
           <Gallery
             active={active && galleryOpen}
-            files={images}
+            chatId={chat?.id ?? null}
             onSelect={setSelected}
             onUse={handleUse}
             project={project}
-            selected={selected && images?.includes(selected) ? selected : null}
+            selected={selected}
+            stacks={stacks}
           />
         </WorkspaceSlidingPanel>
       </aside>

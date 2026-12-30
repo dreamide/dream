@@ -1,6 +1,13 @@
-import { Ellipsis, FolderOpen, Pencil, Trash2 } from "lucide-react";
+import {
+  Ellipsis,
+  FolderOpen,
+  Layers,
+  MessageSquarePlus,
+  Pencil,
+  Trash2,
+} from "lucide-react";
 import { useTranslations } from "next-intl";
-import { memo, useState } from "react";
+import { memo, useCallback, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -16,9 +23,16 @@ import { useOpenLocalPath } from "../connection/use-open-local-path";
 import { ProjectImage } from "../project-image";
 import { hostHasCapability } from "../store/host-capabilities";
 import { deleteCollectionImage } from "./collection-actions";
+import type { ImageStack } from "./image-stacks";
 import { ImageView } from "./image-view";
 
 type ImageMenuTarget = { anchor: HTMLButtonElement; file: string };
+
+/** No stack holds an image that is still to be listed. */
+const stackWith = (stacks: readonly ImageStack[] | null, file: string | null) =>
+  stacks?.find(({ versions }) =>
+    versions.some((version) => version.file === file),
+  );
 
 const ImageTile = memo(function ImageTile({
   file,
@@ -26,13 +40,16 @@ const ImageTile = memo(function ImageTile({
   onOpenMenu,
   onSelect,
   projectPath,
+  versionCount,
 }: {
   file: string;
   menuOpen: boolean;
   onOpenMenu: (target: ImageMenuTarget) => void;
   onSelect: (file: string) => void;
   projectPath: string;
+  versionCount: number;
 }) {
+  const t = useTranslations("imagine");
   const common = useTranslations("common");
   return (
     <div className="group relative aspect-square">
@@ -50,6 +67,15 @@ const ImageTile = memo(function ImageTile({
           projectPath={projectPath}
         />
       </button>
+      {versionCount > 1 ? (
+        <span
+          className="pointer-events-none absolute start-1.5 bottom-1.5 flex items-center gap-1 rounded-md border border-border bg-background px-1.5 py-0.5 text-xs"
+          title={t("versions")}
+        >
+          <Layers className="size-3" />
+          {versionCount}
+        </span>
+      ) : null}
       <Button
         aria-expanded={menuOpen}
         aria-haspopup="menu"
@@ -69,15 +95,18 @@ const ImageTile = memo(function ImageTile({
 /** The images in a collection's folder, beside its chats; or one of them. */
 export const Gallery = ({
   active,
-  files,
+  chatId,
+  stacks,
   onSelect,
   onUse,
   project,
   selected,
 }: {
   active: boolean;
+  /** The chat that makes the edits; null while there is none. */
+  chatId: string | null;
   /** Newest first; null until they are known. */
-  files: readonly string[] | null;
+  stacks: readonly ImageStack[] | null;
   onSelect: (file: string | null) => void;
   /** Mentions an image in the chat's message. */
   onUse: (file: string) => void;
@@ -89,22 +118,42 @@ export const Gallery = ({
   const openLocalPath = useOpenLocalPath();
   const projectPath = project.path;
   const [menu, setMenu] = useState<ImageMenuTarget | null>(null);
-  const [deleting, setDeleting] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<string[] | null>(null);
+  const [editFocus, setEditFocus] = useState(0);
   const [pending, setPending] = useState(false);
 
-  const requestDelete = (file: string) => {
+  const shown = selected ? stackWith(stacks, selected) : undefined;
+  const close = useCallback(() => {
+    setEditFocus(0);
+    onSelect(null);
+  }, [onSelect]);
+  const step = useCallback(
+    (by: 1 | -1) => {
+      const next =
+        stacks && shown ? stacks[stacks.indexOf(shown) + by] : undefined;
+      if (next) onSelect(next.latest);
+    },
+    [onSelect, shown, stacks],
+  );
+
+  const requestDelete = (files: string[]) => {
     if (!hostHasCapability("delete-collection-image")) {
       toast.error(t("deleteUnsupported"));
       return;
     }
-    setDeleting(file);
+    setDeleting(files);
   };
 
-  const remove = async (file: string) => {
+  const remove = async (files: string[]) => {
     setPending(true);
     try {
-      await deleteCollectionImage(project, file);
-      if (selected === file) onSelect(null);
+      for (const file of files) await deleteCollectionImage(project, file);
+      if (selected && files.includes(selected)) {
+        const left = shown?.versions.filter(
+          ({ file }) => !files.includes(file),
+        );
+        onSelect(left?.at(-1)?.file ?? null);
+      }
     } catch (error) {
       toast.error(getApiErrorMessage(error, t("failed")));
     } finally {
@@ -113,47 +162,59 @@ export const Gallery = ({
     }
   };
 
-  const deleteDialog = deleting && active ? (
-    <ConfirmationDialog
-      cancelLabel={common("cancel")}
-      confirmLabel={common("delete")}
-      description={t("confirmDeleteImage", { name: deleting })}
-      disabled={pending}
-      dismissOnBackdropClick
-      onConfirm={() => void remove(deleting)}
-      onOpenChange={(open) => {
-        if (!open && !pending) setDeleting(null);
-      }}
-      open
-      title={t("deleteImage")}
-      variant="destructive"
-    />
-  ) : null;
+  const deleteDialog =
+    deleting && active ? (
+      <ConfirmationDialog
+        cancelLabel={common("cancel")}
+        confirmLabel={common("delete")}
+        description={
+          deleting.length > 1
+            ? t("confirmDeleteVersions", {
+                count: deleting.length,
+                name: deleting[0],
+              })
+            : t("confirmDeleteImage", { name: deleting[0] })
+        }
+        disabled={pending}
+        dismissOnBackdropClick
+        onConfirm={() => void remove(deleting)}
+        onOpenChange={(open) => {
+          if (!open && !pending) setDeleting(null);
+        }}
+        open
+        title={t("deleteImage")}
+        variant="destructive"
+      />
+    ) : null;
 
-  if (files && selected) {
+  if (selected && shown) {
     return (
       <>
         <ImageView
           active={active && !deleting}
           file={selected}
-          files={files}
-          onClose={() => onSelect(null)}
-          onDelete={requestDelete}
+          chatId={chatId}
+          editFocus={editFocus}
+          onClose={close}
+          onDelete={(file) => requestDelete([file])}
           onSelect={onSelect}
-          onUse={onUse}
+          onStep={step}
+          projectId={project.id}
+          stack={shown}
           projectPath={projectPath}
         />
         {deleteDialog}
       </>
     );
   }
+  const menuStack = menu ? stackWith(stacks, menu.file) : undefined;
   return (
     <div className="flex h-full min-h-0 flex-col">
       <header className="flex h-11 shrink-0 items-center justify-between gap-2 ps-4 pe-12">
         <h2 className="font-medium text-sm">
           {t("images")}
-          {files?.length ? (
-            <span className="ms-2 text-muted-foreground">{files.length}</span>
+          {stacks?.length ? (
+            <span className="ms-2 text-muted-foreground">{stacks.length}</span>
           ) : null}
         </h2>
         <Button
@@ -167,31 +228,35 @@ export const Gallery = ({
           <FolderOpen />
         </Button>
       </header>
-      {files === null ? (
+      {stacks === null ? (
         <div className="flex flex-1 items-center justify-center">
           <Spinner className="size-5 text-muted-foreground" />
         </div>
-      ) : files.length === 0 ? (
+      ) : stacks.length === 0 ? (
         <p className="flex flex-1 items-center justify-center px-6 text-center text-muted-foreground text-sm">
           {t("noImages")}
         </p>
       ) : (
         <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-1 pb-4">
           <div className="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-3">
-            {files.map((file) => (
+            {stacks.map(({ latest: file, versions }) => (
               <ImageTile
                 file={file}
-                key={file}
+                key={versions[0].file}
                 menuOpen={menu?.file === file}
                 onOpenMenu={setMenu}
-                onSelect={onSelect}
+                onSelect={(next) => {
+                  setEditFocus(0);
+                  onSelect(next);
+                }}
                 projectPath={projectPath}
+                versionCount={versions.length}
               />
             ))}
           </div>
         </div>
       )}
-      {menu && active && files?.includes(menu.file) ? (
+      {menu && active && menuStack ? (
         <DropdownMenu
           open
           onOpenChange={(open) => {
@@ -207,7 +272,8 @@ export const Gallery = ({
             <DropdownMenuItem
               onClick={() => {
                 setMenu(null);
-                onUse(menu.file);
+                setEditFocus((count) => count + 1);
+                onSelect(menu.file);
               }}
             >
               <Pencil />
@@ -216,7 +282,16 @@ export const Gallery = ({
             <DropdownMenuItem
               onClick={() => {
                 setMenu(null);
-                requestDelete(menu.file);
+                onUse(menu.file);
+              }}
+            >
+              <MessageSquarePlus />
+              {t("useInChat")}
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onClick={() => {
+                setMenu(null);
+                requestDelete(menuStack.versions.map(({ file }) => file));
               }}
             >
               <Trash2 />

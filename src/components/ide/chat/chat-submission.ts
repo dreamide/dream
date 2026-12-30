@@ -13,7 +13,8 @@
  * the chat, before the host has it, and put back when the send fails. Later
  * edits and returned messages stay in the draft. Every other sender lets go of
  * its message when it calls `sendChatMessage`, so a message from one that is not sent is added to
- * the chat's draft, whether or not a panel shows the chat.
+ * the chat's draft, whether or not a panel shows the chat. An image edit is
+ * the exception: the box it was typed in takes it back.
  *
  * From the gate until the host has the message, the chat is in the store's
  * `sendingChatIds`: Chat activity counts it as not accepting a message, and
@@ -26,6 +27,7 @@
  * send through.
  */
 
+import type { ImageEdit } from "@dream/protocol/image-edits.js";
 import type { FileUIPart } from "ai";
 import { projectScope } from "@/lib/project-resource-cache";
 import { chatTurnOutcomes } from "../chat-turn-outcome";
@@ -46,12 +48,15 @@ import { serializeForProvider } from "./provider-skills";
 /** The captured text and references, before resolving any picked mentions. */
 export interface ChatSubmission extends ComposerDraft {
   files?: FileUIPart[];
+  /** The collection image this message changes. */
+  imageEdit?: ImageEdit;
 }
 
 /** Who sends: only the composer's message is the chat's draft. */
 export type ChatSubmissionOrigin =
   | "composer"
   | "feedback"
+  | "image-edit"
   | "saved-prompt"
   | "stash";
 
@@ -151,7 +156,9 @@ const returnToDraft = (
   submission: ChatSubmission,
   origin: ChatSubmissionOrigin,
 ) => {
-  if (origin === "composer" || !submission.text.trim()) return;
+  // An edit goes back to the box it was typed in (imagine/image-editor.tsx).
+  if (origin === "composer" || origin === "image-edit") return;
+  if (!submission.text.trim()) return;
   if (!useIdeStore.getState().chats.some((chat) => chat.id === chatId)) return;
   chatDrafts.append(chatId, submission.text);
 };
@@ -208,6 +215,7 @@ export const sendChatMessage: SendChatMessage = async (
     // returns its promise, so the composer lets go of it in the same step.
     const started = startChatTurn(chatId, {
       files: submission.files ?? [],
+      imageEdit: submission.imageEdit,
       ...serialized,
     });
     if (submittedDraft) retired = chatDrafts.sent(chatId, submittedDraft);

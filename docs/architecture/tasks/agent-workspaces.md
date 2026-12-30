@@ -211,8 +211,12 @@ Decisions:
 - Shape and number are said in the message. A separate image composer, a
   gallery grouped by request and a switch between images and conversation
   were built first and dropped: they hid the chat that does the work.
-- An image in the chat opens beside it. **Use in chat** mentions the file, so
-  editing one is an ordinary message.
+- An image in the chat opens beside it. **Use in chat** mentions the file.
+- **Edit** shows the image large with a box for the change, its versions and
+  what was asked for each. The box sends an ordinary message to the chat
+  beside it, so the chat still shows the work. Any version can be continued
+  from. Only a change asked for in the box makes a version: one asked for in
+  the chat makes an image of its own.
 - The model picker offers only models whose provider's agent can create
   images. Creating is that agent's tool, so there is no image model to pick.
 - No Files, Git, terminal, browser or stash (`panels` in
@@ -241,7 +245,8 @@ adapters are covered by tests on the output seen there.
 
 Remaining:
 
-- Live checks in the app: create and edit with Codex, Grok and Antigravity;
+- Live checks in the app: create and edit (does the agent change the version
+  shown, and keep the rest?) with Codex, Grok and Antigravity;
   two chats creating at once; quota and sign-in failures; stop;
   delete a collection; an older Host and an External Host.
 

@@ -251,6 +251,15 @@ beside the folder's images, newest first
 panels. Using an image in a chat mentions its file in the message. Deleting
 the collection removes its chats and folder.
 
+An **image edit** is a message that changes one image, asked for under the
+image (`imagine/image-editor.tsx`) and sent to the chat beside it. It names the
+image in `metadata.imageEdit` (`packages/protocol/src/image-edits.js`). The
+new image is a **version**: it and those it was made from are one **image
+stack**, a single tile in the gallery (`imagine/image-stacks.ts`). The Host
+keeps what each was made from in `.dream-history.json` in the folder
+(`packages/host/src/api/chat/image-history.js`), so it outlives the chats. A
+Host that does this has the `image-edits` capability.
+
 Creating an image is a tool the provider's agent calls, so what can create
 one is a provider (`images` in `packages/protocol/src/provider-capabilities.js`,
 and what its account reports), not a model. A collection's chats offer only

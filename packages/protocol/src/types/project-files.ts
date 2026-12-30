@@ -17,6 +17,22 @@ export interface ProjectFilesResponse {
   files: string[];
 }
 
+export interface CollectionHistoryImage {
+  /** Relative to the collection's folder. It may be gone. */
+  file: string;
+  /** The image it was made from, or null for one made from none. */
+  parent: string | null;
+  /** What was asked for, or null when it is not known. */
+  prompt: string | null;
+  /** Shared by the images made from one another. */
+  stack: string;
+}
+
+export interface CollectionHistoryResponse {
+  /** Oldest first. */
+  images: CollectionHistoryImage[];
+}
+
 export type ProjectFileLineEnding = "crlf" | "lf";
 
 export interface ProjectFileReadResponse {

@@ -19,6 +19,8 @@ const RUN_MODIFIER_KEY =
 export interface RunSavedPromptSubmenuProps {
   /** The chat whose composer this sits in; Ctrl+click sends a saved prompt to it. */
   chatId: string;
+  /** Sends a saved prompt instead, where the box adds something to it. */
+  onRun?: (prompt: string) => void;
   projectId: string;
 }
 
@@ -30,6 +32,7 @@ export interface RunSavedPromptSubmenuProps {
  */
 export const RunSavedPromptSubmenu = ({
   chatId,
+  onRun,
   projectId,
 }: RunSavedPromptSubmenuProps) => {
   const t = useTranslations("savedPrompts");
@@ -60,7 +63,8 @@ export const RunSavedPromptSubmenu = ({
                 // A busy chat cannot take a run, so Ctrl+click falls back to
                 // inserting rather than dropping the prompt.
                 if ((event.ctrlKey || event.metaKey) && accepts) {
-                  void runSavedPrompt(projectId, savedPrompt.id, chatId);
+                  if (onRun) onRun(savedPrompt.prompt);
+                  else void runSavedPrompt(projectId, savedPrompt.id, chatId);
                 } else {
                   insertPromptText?.(savedPrompt.prompt);
                 }

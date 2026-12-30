@@ -1,5 +1,6 @@
 // Build one durable submission after skill resolution. The same message id
 // is reused when a lost receipt leaves the outcome uncertain.
+import type { ImageEdit } from "@dream/protocol/image-edits.js";
 import type { FileUIPart, UIMessage } from "ai";
 import { ApiError, apiClient } from "@/lib/api-client";
 import { getDesktopApi } from "@/lib/electron";
@@ -59,6 +60,7 @@ export function modelProblem(
 /** A message ready for the host: serialized, with the skills it mentions. */
 interface ChatTurnPrompt {
   files: FileUIPart[];
+  imageEdit?: ImageEdit;
   references: ProjectReference[];
   /** `$skill` names the text mentions; shown on the sent message. */
   skills: string[];
@@ -117,6 +119,7 @@ const createTurnMessage = (prompt: ChatTurnPrompt): UIMessage => {
     metadata: {
       createdAt: new Date().toISOString(),
       projectReferences: prompt.references,
+      ...(prompt.imageEdit ? { imageEdit: prompt.imageEdit } : {}),
       ...(prompt.skills.length ? { skillMentions: prompt.skills } : {}),
     },
   };

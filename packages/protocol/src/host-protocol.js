@@ -33,6 +33,8 @@ export const HOST_PROTOCOL_VERSION = 5;
  * `image-collections`: the Host saves the images created in a Project of kind
  * `dream.image` into its folder, and can list a Project's files newest first.
  * `delete-collection-image`: the Host can delete one image in a collection.
+ * `image-edits`: the Host reads the image a message edits
+ * (@dream/protocol/image-edits.js) and keeps what each image was made from.
  */
 export const HOST_CAPABILITIES = Object.freeze([
   "host-socket",
@@ -49,6 +51,7 @@ export const HOST_CAPABILITIES = Object.freeze([
   "chat-prompts",
   "image-collections",
   "delete-collection-image",
+  "image-edits",
 ]);
 
 /** The host protocol versions this app can talk to, as a client. */

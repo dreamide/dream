@@ -1,8 +1,10 @@
 import { ImageOff } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
+import { Dialog, DialogTrigger } from "@/components/ui/dialog";
 import { fetchApiBlob, getProjectFileRawUrl } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
+import { ImageLightboxContent } from "./chat/image-lightbox-content";
 
 /** How far outside the view an image starts loading. */
 const LOAD_MARGIN = "400px";
@@ -17,11 +19,14 @@ export const ProjectImage = ({
   alt,
   className,
   filePath,
+  preview = false,
   projectPath,
 }: {
   alt: string;
   className?: string;
   filePath: string;
+  /** Clicking it shows it full size, as an image in a message does. */
+  preview?: boolean;
   projectPath: string;
 }) => {
   const t = useTranslations("imagine");
@@ -67,15 +72,34 @@ export const ProjectImage = ({
   }, [filePath, key, near, projectPath]);
 
   if (url) {
-    return (
+    const image = (
       <img
         alt={alt}
-        className={cn("object-contain", className)}
+        className={cn("object-contain", preview ? "size-full" : className)}
         decoding="async"
         draggable={false}
         onError={() => setLoaded({ key, url: null })}
         src={url}
       />
+    );
+    if (!preview) return image;
+    return (
+      <Dialog>
+        <DialogTrigger
+          render={
+            <button
+              className={cn(
+                "block cursor-pointer rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                className,
+              )}
+              type="button"
+            />
+          }
+        >
+          {image}
+        </DialogTrigger>
+        <ImageLightboxContent label={alt} url={url} />
+      </Dialog>
     );
   }
   return (

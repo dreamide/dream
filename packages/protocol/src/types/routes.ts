@@ -27,6 +27,7 @@ import type {
 } from "./hub.js";
 import type { McpImportCandidatesResponse } from "./mcp-servers.js";
 import type {
+  CollectionHistoryResponse,
   ProjectDirectoryResponse,
   ProjectFileReadResponse,
   ProjectFilesResponse,
@@ -87,6 +88,7 @@ export interface RouteResponses<Message = unknown, ParsedDiff = unknown> {
   projectFiles: ProjectFilesResponse;
   readProjectFile: ProjectFileReadResponse;
   writeProjectFile: ProjectFileWriteResponse;
+  collectionHistory: CollectionHistoryResponse;
   deleteCollectionImage: { ok: true };
   searchProjectFiles: ProjectSearchResponse;
   projectIcon: ProjectIconResponse;

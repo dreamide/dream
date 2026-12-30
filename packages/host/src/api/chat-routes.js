@@ -2,6 +2,7 @@ import { promises as fs } from "node:fs";
 import { orchestrationToolSet } from "@dream/protocol/agent-turn-contract.js";
 import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
 import { HTML_RENDER_TOOL } from "@dream/protocol/html-render.js";
+import { readImageEdit } from "@dream/protocol/image-edits.js";
 import { IMAGE_KIND } from "@dream/protocol/project-kinds.js";
 import {
   chatQueueControlSchema,
@@ -352,6 +353,9 @@ export async function executeChatRequest(
       });
 
   const inCollection = (await runConfig.projectKind(data)) === IMAGE_KIND;
+  const imageEdit = inCollection
+    ? readImageEdit(messages.at(-1)?.metadata)
+    : null;
 
   const runTurn = async (abortSignal) => {
     // The turn's browser tools, by the Provider's mechanism (browser-attach.js):
@@ -382,7 +386,7 @@ export async function executeChatRequest(
         projectReferencesPrompt:
           [
             formatProjectReferencesForPrompt(projectReferences),
-            inCollection && formatImageInstructions(providerId),
+            inCollection && formatImageInstructions(providerId, imageEdit),
           ]
             .filter(Boolean)
             .join("\n\n") || null,
@@ -406,6 +410,7 @@ export async function executeChatRequest(
         images: inCollection
           ? await createImageCollector(resolvedProjectPath, {
               asked: getMessageText(messages.at(-1)),
+              edit: imageEdit,
             })
           : null,
         finalize: async () => {

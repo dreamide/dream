@@ -385,6 +385,12 @@ export const HOST_ROUTES = Object.freeze(
       path: "/api/project-file",
       remote: "operate",
     },
+    /** What each image of a collection was made from. */
+    collectionHistory: {
+      method: "POST",
+      path: "/api/collection-history",
+      remote: "view",
+    },
     deleteCollectionImage: {
       method: "POST",
       path: "/api/collection-image/delete",

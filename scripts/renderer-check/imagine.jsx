@@ -1,4 +1,7 @@
-import { startChatRuntime } from "@/components/ide/chat/chat-runtime";
+import {
+  getChatSession,
+  startChatRuntime,
+} from "@/components/ide/chat/chat-runtime";
 import { useIdeStore } from "@/components/ide/ide-store";
 import { ImagineSidebar } from "@/components/ide/imagine/imagine-sidebar";
 import { ImagineWorkspace } from "@/components/ide/imagine/imagine-workspace";
@@ -12,7 +15,7 @@ import { createChatConfig, createProjectConfig } from "@/lib/ide-defaults";
 
 const picture = (name) => {
   const hue = [...name].reduce((sum, letter) => sum + letter.charCodeAt(0), 0);
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="hsl(${hue * 7} 60% 70%)"/><circle cx="32" cy="32" r="18" fill="hsl(${hue * 7 + 180} 60% 45%)"/></svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 64 64"><rect width="64" height="64" fill="hsl(${hue * 7} 60% 70%)"/><circle cx="32" cy="32" r="18" fill="hsl(${hue * 7 + 180} 60% 45%)"/></svg>`;
 };
 
 const created = (id, prompt, files) => [
@@ -60,6 +63,7 @@ export async function checkImagine({ check, render, theme, waitFor }) {
   project.ui = { ...project.ui, activeChatId: chat.id };
   const submitted = [];
   const files = ["fox.png", "fox-2.png", "sketch.png"];
+  const history = [];
   window.fetch = async (input, init) => {
     const url = new URL(String(input), "http://fixture");
     if (url.pathname === "/api/project-file-raw")
@@ -68,6 +72,8 @@ export async function checkImagine({ check, render, theme, waitFor }) {
       });
     if (url.pathname === "/api/project-files")
       return Response.json({ count: files.length, files });
+    if (url.pathname === "/api/collection-history")
+      return Response.json({ images: history });
     if (url.pathname === "/api/chat/submit") {
       const body = JSON.parse(String(init.body));
       submitted.push(body);
@@ -95,7 +101,7 @@ export async function checkImagine({ check, render, theme, waitFor }) {
   const stopRuntime = startChatRuntime();
   try {
     connectionSupervisor.set("ready");
-    rememberHostCapabilities(["image-collections"]);
+    rememberHostCapabilities(["image-collections", "image-edits"]);
     useIdeStore.setState({
       activeProjectId: project.id,
       chats: [chat],
@@ -117,6 +123,7 @@ export async function checkImagine({ check, render, theme, waitFor }) {
           ],
         },
       },
+      savedPrompts: [{ id: "night", name: "Night", prompt: "make it night" }],
       settings,
       stateHydrated: true,
     });
@@ -172,18 +179,38 @@ export async function checkImagine({ check, render, theme, waitFor }) {
       "An image in the chat should open beside it",
     );
     check(composer(), "The chat should stay while an image is shown");
-    button(messages.imagine.useInChat).click();
+    button(messages.imagine.backToGallery).click();
+    const openMenu = async (file) => {
+      await waitFor(
+        () => button(`${messages.common.more}: ${file}`),
+        `${file} should be in the gallery`,
+      );
+      button(`${messages.common.more}: ${file}`).click();
+    };
+    const menuItem = (label) =>
+      [...document.querySelectorAll('[role="menuitem"]')].find(
+        (item) => item.innerText.trim() === label,
+      );
+    await openMenu("fox-2.png");
+    await waitFor(
+      () => menuItem(messages.imagine.useInChat),
+      "An image's menu should offer it to the chat",
+    );
+    menuItem(messages.imagine.useInChat).click();
     await waitFor(
       () =>
         composer().value.includes("fox-2.png") &&
         document.activeElement === composer(),
       "Using an image should mention it in the message",
     );
-    Object.getOwnPropertyDescriptor(
-      HTMLTextAreaElement.prototype,
-      "value",
-    ).set.call(composer(), `${composer().value}make it red`);
-    composer().dispatchEvent(new Event("input", { bubbles: true }));
+    const type = (input, value) => {
+      Object.getOwnPropertyDescriptor(
+        HTMLTextAreaElement.prototype,
+        "value",
+      ).set.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+    type(composer(), `${composer().value}make it red`);
     await waitFor(
       () => !composer().form.querySelector('[type="submit"]').disabled,
       "A described change can be sent",
@@ -225,6 +252,180 @@ export async function checkImagine({ check, render, theme, waitFor }) {
     await waitFor(
       () => button(messages.imagine.backToGallery),
       "An image badge should open its image beside the chat",
+    );
+
+    // Editing: the change is described under the image, not in the chat.
+    button(messages.imagine.backToGallery).click();
+    await openMenu("fox-2.png");
+    await waitFor(
+      () => menuItem(messages.common.edit),
+      "An image's menu should offer to edit it",
+    );
+    menuItem(messages.common.edit).click();
+    const editBox = () => document.querySelector('textarea[name="image-edit"]');
+    await waitFor(
+      () => editBox() && document.activeElement === editBox(),
+      "Editing should show the image with the caret in its box",
+    );
+    // The chat's + menu: files, and saved prompts put in this box.
+    editBox()
+      .form.querySelector(`button[title="${messages.chat.attachFile}"]`)
+      .click();
+    await waitFor(
+      () => menuItem(messages.savedPrompts.addPrompt),
+      "The edit box should have the chat's + menu",
+    );
+    menuItem(messages.savedPrompts.addPrompt).click();
+    const saved = () =>
+      [...document.querySelectorAll('[role="menuitem"]')].find((item) =>
+        item.innerText.startsWith("Night"),
+      );
+    await waitFor(saved, "The + menu should list saved prompts");
+    saved().click();
+    await waitFor(
+      () => editBox().value === "make it night" && composer().value === "",
+      "A saved prompt should go in the box whose menu was opened",
+    );
+    const picked = new DataTransfer();
+    picked.items.add(new File(["hat"], "hat.txt", { type: "text/plain" }));
+    editBox().form.dispatchEvent(
+      new DragEvent("drop", { bubbles: true, dataTransfer: picked }),
+    );
+    await waitFor(
+      () => editBox().form.innerText.includes("hat.txt"),
+      "A file should attach to the edit",
+    );
+    type(editBox(), "add a hat");
+    await waitFor(
+      () => !button(messages.imagine.sendEdit).disabled,
+      "A described edit can be sent",
+    );
+    button(messages.imagine.sendEdit).click();
+    await waitFor(() => submitted.length === 2, "The edit was never sent");
+    const edit = submitted[1].message;
+    check(
+      edit.metadata.imageEdit.file === "fox-2.png" &&
+        edit.metadata.imageEdit.prompt === "add a hat" &&
+        edit.parts.some((part) => part.text === "@fox-2.png add a hat") &&
+        edit.parts.some((part) => part.filename === "hat.txt") &&
+        submitted[1].projectReferences[0].path === "fox-2.png" &&
+        composer().value === "",
+      `The edit lost its image: ${JSON.stringify(submitted[1])}`,
+    );
+    await waitFor(
+      () => !useIdeStore.getState().sendingChatIds[chat.id],
+      "The sent edit never settled",
+    );
+
+    // Its image arrives: one tile, whose versions are reached from it.
+    render(null);
+    files.unshift("fox-3.png", "fox-4.png");
+    history.push(
+      { file: "fox-2.png", parent: null, prompt: "A fox", stack: "fox" },
+      {
+        file: "fox-4.png",
+        parent: "fox-2.png",
+        prompt: "add a hat",
+        stack: "fox",
+      },
+      {
+        file: "fox-3.png",
+        parent: "fox-2.png",
+        prompt: "make it night",
+        stack: "fox",
+      },
+    );
+    project.path = `${project.path}/edited`;
+    useIdeStore.setState({
+      messagesByChatId: { [chat.id]: [message] },
+      projects: [{ ...project }],
+    });
+    mount();
+    await waitFor(
+      () => document.querySelectorAll("#root .aspect-square img").length === 3,
+      `An image and its edits should be one tile: ${text()}`,
+    );
+    document
+      .querySelector('#root .aspect-square button[aria-label="fox-3.png"]')
+      .click();
+    const versions = () =>
+      document.querySelectorAll(
+        `#root fieldset[aria-label="${messages.imagine.versions}"] button`,
+      );
+    await waitFor(
+      () => versions().length === 3 && versions()[2].ariaCurrent === "true",
+      "The latest version should show with those before it",
+    );
+    check(
+      text().includes("make it night") && text().includes("from version 1"),
+      `A version should say how it was made: ${text()}`,
+    );
+    check(
+      button(messages.imagine.compare),
+      "An edited version should compare with its source",
+    );
+    // Clicked, the image shows full size; Escape closes only that.
+    const lightbox = () =>
+      document.querySelector('[role="dialog"][data-open] img');
+    const shown = () => document.querySelector('#root img[alt="fox-3.png"]');
+    await waitFor(
+      () => shown()?.closest("button"),
+      "The shown image should load as a button",
+    );
+    shown().closest("button").click();
+    await waitFor(
+      () =>
+        lightbox()?.alt === "fox-3.png" &&
+        document.activeElement.closest('[role="dialog"]'),
+      "Clicking the image should show it full size",
+    );
+    document.activeElement.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        bubbles: true,
+        cancelable: true,
+        key: "Escape",
+      }),
+    );
+    await waitFor(() => !lightbox(), "Escape should close the full size image");
+    check(
+      versions().length === 3,
+      "The image should stay open beside the chat",
+    );
+    versions()[0].click();
+    await waitFor(
+      () => versions()[0].ariaCurrent === "true" && editBox(),
+      "An older version can be continued from",
+    );
+
+    // An edit seen being made shows its image once it is there.
+    const setRunning = (running) =>
+      useIdeStore.getState().setChatSending(chat.id, running);
+    setRunning(true);
+    getChatSession(chat.id).chat.messages = [edit];
+    await waitFor(
+      () => text().includes(messages.imagine.editing),
+      "A running edit should show under its image",
+    );
+    files.unshift("fox-5.png");
+    history.push({
+      file: "fox-5.png",
+      parent: "fox-2.png",
+      prompt: "add a hat",
+      stack: "fox",
+    });
+    getChatSession(chat.id).chat.messages = [
+      edit,
+      created("edit", "add a hat", ["fox-5.png"])[1],
+    ];
+    useIdeStore.getState().bumpProjectFilesRefreshKey(project.id);
+    await waitFor(
+      () => versions().length === 4 && versions()[3].ariaCurrent === "true",
+      "The new version should replace the image it was made from",
+    );
+    setRunning(false);
+    await waitFor(
+      () => !text().includes(messages.imagine.editing),
+      "A finished edit should stop showing as running",
     );
 
     const panels = document.querySelectorAll(

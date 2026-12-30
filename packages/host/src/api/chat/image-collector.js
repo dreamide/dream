@@ -6,6 +6,7 @@
 import { constants, promises as fs } from "node:fs";
 import path from "node:path";
 import { isImageFile } from "@dream/protocol/image-files.js";
+import { rememberImage } from "./image-history.js";
 
 /** No agent makes an image near this size; a larger file is something else. */
 const MAX_IMAGE_BYTES = 64 * 1024 * 1024;
@@ -62,20 +63,41 @@ const imagesIn = async (folder) => {
 /**
  * Files are named after `asked`, the user's own words: the prompt an agent
  * writes from them opens with instructions. It is used when they said none.
+ * The turn of an `edit` names them after the image it changes instead. Each
+ * new image is put in the collection's history before it is reported.
  * @param {string} projectPath
- * @param {{ asked?: string | null }} [options]
+ * @param {{
+ *   asked?: string | null,
+ *   edit?: import("@dream/protocol/image-edits.js").ImageEdit | null,
+ * }} [options]
  * @returns {Promise<{
  *   save: (sourcePath: string, prompt?: string | null) => Promise<string>,
  *   findNew: () => Promise<string[]>,
  * }>}
  */
-export const createImageCollector = async (projectPath, { asked } = {}) => {
+export const createImageCollector = async (
+  projectPath,
+  { asked, edit = null } = {},
+) => {
   const before = await imagesIn(projectPath);
   const reported = new Set();
   const running = runningIn.get(projectPath) ?? new Set();
   runningIn.set(projectPath, running.add(reported));
   const report = (file) => {
     for (const files of running) files.add(file);
+  };
+  const remember = async (file, prompt) => {
+    // One changed in place is what it was, not a new version of itself.
+    if (before.has(file) || file === edit?.file) return;
+    try {
+      await rememberImage(projectPath, {
+        file,
+        parent: edit?.file ?? null,
+        prompt: edit?.prompt || asked || prompt || null,
+      });
+    } catch (error) {
+      console.warn("[images] Updating the image history failed.", error);
+    }
   };
 
   return {
@@ -89,13 +111,18 @@ export const createImageCollector = async (projectPath, { asked } = {}) => {
       if (isWithin(projectPath, source)) {
         const file = path.relative(projectPath, source).replaceAll("\\", "/");
         report(file);
+        await remember(file, prompt);
         return file;
       }
       const stats = await fs.stat(source);
       if (!stats.isFile() || stats.size > MAX_IMAGE_BYTES)
         throw new Error("The created image could not be saved.");
 
-      const base = nameOf(asked) || nameOf(prompt) || "image";
+      const base =
+        (edit && path.parse(edit.file).name.replace(/-\d+$/, "")) ||
+        nameOf(asked) ||
+        nameOf(prompt) ||
+        "image";
       const extension = path.extname(source).toLowerCase();
       for (let attempt = 1; attempt <= MAX_NAME_ATTEMPTS; attempt += 1) {
         const file = `${base}${attempt === 1 ? "" : `-${attempt}`}${extension}`;
@@ -107,6 +134,7 @@ export const createImageCollector = async (projectPath, { asked } = {}) => {
             constants.COPYFILE_EXCL,
           );
           report(file);
+          await remember(file, prompt);
           return file;
         } catch (error) {
           if (error?.code !== "EEXIST") throw error;
@@ -130,7 +158,10 @@ export const createImageCollector = async (projectPath, { asked } = {}) => {
         )
         .map(([name]) => name)
         .sort();
-      for (const name of found) report(name);
+      for (const name of found) {
+        report(name);
+        await remember(name, null);
+      }
       return found;
     },
   };
