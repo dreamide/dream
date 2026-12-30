@@ -189,9 +189,11 @@ test("window.dream has exactly the methods above, and its values", () => {
     hostMode,
     initialThemePreferences,
     isElectron,
+    isolatedHtml,
     ...methods
   } = exposed.dream;
   assert.equal(isElectron, true);
+  assert.equal(isolatedHtml, false);
   assert.equal(apiSessionToken, "session-token");
   assert.equal(externalOrigin, null);
   assert.equal(hostMode, "detached");
