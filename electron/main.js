@@ -17,6 +17,7 @@ import {
   setBrowserBridge,
 } from "@dream/host";
 import { acquireStateLock } from "@dream/host/storage";
+import { localHostControl } from "@dream/local-host-manager/control.js";
 import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
 import {
   app,
@@ -626,7 +627,18 @@ async function boot() {
       void reloadMainWindow(null, { ignoreCache: true });
     },
     externalOrigin,
-    openHostManager,
+    // The renderer confirms before it asks to stop or restart.
+    localHost: localHostControl(
+      {
+        dataDirectory: APP_USER_DATA_PATH,
+        diagnosticsEnabled: !app.isPackaged,
+        stateDatabasePath: resolveStateDatabasePath(),
+      },
+      {
+        confirmStop: async () => true,
+        showLog: (file) => shell.showItemInFolder(file),
+      },
+    ),
     restartWithHost: (value) =>
       lifecycle.restart(nextChoice(profile.read(), value)),
 

@@ -91,5 +91,18 @@ export function localHostControl(
 
     throw new Error("That action is unavailable.");
   }
-  return { perform, status };
+  // One change at a time, whichever window asked.
+  let busy = false;
+  return {
+    async perform(action, payload) {
+      if (busy) throw new Error("Another action is in progress.");
+      busy = true;
+      try {
+        await perform(action, payload);
+      } finally {
+        busy = false;
+      }
+    },
+    status,
+  };
 }

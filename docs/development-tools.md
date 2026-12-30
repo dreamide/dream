@@ -7,7 +7,7 @@ If a terminal inherited the installed app's default `dream.db` path from an
 older host, `pnpm dev` uses the checkout's setting. Other database paths
 supplied by the shell still take precedence.
 
-**Settings → Advanced → Open Host Manager** manages that Local database. Restart the
+**Settings → Advanced → Host** manages that Local database. Restart the
 development host there to pick up host code changes after any active work
 finishes. Restarting the IDE reuses a running detached host.
 

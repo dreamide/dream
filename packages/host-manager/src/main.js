@@ -78,19 +78,12 @@ export function runHostManager({ dataDirectory, icon }) {
       showLog: (file) => shell.showItemInFolder(file),
     },
   );
-  let busy = false;
   ipcMain.handle("host-manager", async (event, action, payload) => {
     if (!window || event.senderFrame !== window.webContents.mainFrame)
       throw new Error("Unknown window.");
     if (action === "status") return control.status();
-    if (busy) throw new Error("Another action is in progress.");
-    busy = true;
-    try {
-      await control.perform(action, payload);
-      return await control.status();
-    } finally {
-      busy = false;
-    }
+    await control.perform(action, payload);
+    return control.status();
   });
 
   app

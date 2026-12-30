@@ -323,12 +323,41 @@ export type AppScreenshotResult =
 /** How a Local Host runs: in its own process, or inside the app. */
 export type HomeHostMode = "detached" | "in-process";
 
+export type LocalHostAction =
+  | "automatic"
+  | "logs"
+  | "restart"
+  | "start"
+  | "stop";
+
+/** The Host on this computer (packages/host-manager/src/control.js). */
+export type LocalHostStatus = {
+  /** Whether it starts with Dream. */
+  automatic: boolean;
+} & (
+  | { running: false }
+  | {
+      running: true;
+      /** Started outside Dream, which cannot stop it. */
+      external: boolean;
+      pid: number;
+      problem?: string | null;
+      version?: string | null;
+    }
+);
+
 export interface DesktopApi {
   isElectron: true;
   isolatedHtml?: boolean;
   apiSessionToken: string;
   externalOrigin?: string | null;
-  openHostManager: () => Promise<void>;
+  /** Local mode only, like `controlLocalHost`. */
+  getLocalHostStatus: () => Promise<LocalHostStatus>;
+  /** Answers the status after the action. `value` is for `automatic`. */
+  controlLocalHost: (
+    action: LocalHostAction,
+    value?: boolean,
+  ) => Promise<LocalHostStatus>;
   restartWithHost: (
     choice: { kind: "local" } | { kind: "external"; origin: string },
   ) => Promise<void>;

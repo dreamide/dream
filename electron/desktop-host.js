@@ -345,7 +345,7 @@ export function createHomeHostAttachment({
         await startOwn();
       } else {
         // Keep the edge available for a later local start
-        // (whether started from Host Manager or an external `dream-host serve`).
+        // (whether started from Settings, Host Manager or an external `dream-host serve`).
         current = null;
         return false;
       }
@@ -389,7 +389,7 @@ export function createHomeHostAttachment({
   return createHostAttachment({
     getRunDirectory: () => current?.runDirectory ?? null,
     rediscover,
-    shutdownMessage: "Start the local host in Dream Host Manager.",
+    shutdownMessage: "Start the local host in Settings → Advanced.",
     start,
     async stop() {
       if (independent || !current?.owned) return;
@@ -398,7 +398,7 @@ export function createHomeHostAttachment({
     },
     stateDatabasePath,
     unavailableMessage:
-      "The local host is offline. Start it in Dream Host Manager.",
+      "The local host is offline. Start it in Settings → Advanced.",
   });
 }
 

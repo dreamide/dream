@@ -56,7 +56,10 @@ const createFakes = ({ window = true, externalOrigin = null } = {}) => {
   const existing = new Set();
   const { handlers, paintWindowBackground } = createDesktopHandlers({
     externalOrigin,
-    openHostManager: record("manager"),
+    localHost: {
+      perform: async (...args) => record("host")(...args),
+      status: async () => ({ running: true }),
+    },
     browserSessions: {
       capturePage: (payload) => ({ captured: payload }),
       update: record("browser update"),
@@ -289,11 +292,24 @@ test("draft and workspace confirmation phases reach the close guard intact", () 
   }
 });
 
-test("only Local can launch Host Manager", () => {
+test("only Local can manage the Host on this computer", async () => {
   const local = createFakes(),
     remote = createFakes({ externalOrigin: "https://example.org" });
-  local.handlers.openHostManager();
-  remote.handlers.openHostManager();
-  assert.deepEqual(local.log, [["manager"]]);
+  assert.deepEqual(await local.handlers.getLocalHostStatus(), {
+    running: true,
+  });
+  assert.deepEqual(
+    await local.handlers.controlLocalHost({
+      action: "automatic",
+      value: false,
+    }),
+    { running: true },
+  );
+  assert.deepEqual(local.log, [["host", "automatic", false]]);
+  assert.throws(() => remote.handlers.getLocalHostStatus(), /External/);
+  await assert.rejects(
+    remote.handlers.controlLocalHost({ action: "stop" }),
+    /External/,
+  );
   assert.deepEqual(remote.log, []);
 });

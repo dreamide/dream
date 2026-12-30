@@ -99,7 +99,12 @@ const SENT = [
   ["windowMinimize", [], ["invoke", "window:minimize"]],
   ["windowMaximize", [], ["invoke", "window:maximize"]],
   ["windowClose", [], ["invoke", "window:close"]],
-  ["openHostManager", [], ["invoke", "host:open-manager"]],
+  ["getLocalHostStatus", [], ["invoke", "host:local-status"]],
+  [
+    "controlLocalHost",
+    ["automatic", false],
+    ["invoke", "host:local-control", { action: "automatic", value: false }],
+  ],
   ["restartWithHost", [payload], ["invoke", "host:restart-with", payload]],
   ["windowReload", [], ["send", "window:reload", undefined]],
   [

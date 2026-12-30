@@ -69,6 +69,8 @@ const fields = (payload) =>
  * @param {(options: { chooseSavePath: (fileName: string) => Promise<string | null>, copyPng: (png: Uint8Array) => Promise<void>, webContents: unknown }) => Promise<{ status: string, filePath?: string }>} deps.captureAppScreenshot
  * @param {{ setLabels: (payload: unknown) => void }} [deps.trayMode] The
  *   tray that keeps the desktop up for remote access (desktop-tray.js).
+ * @param {{ status: () => Promise<unknown>, perform: (action: string, value?: unknown) => Promise<void> }} [deps.localHost]
+ *   The Host on this computer (packages/host-manager/src/control.js).
  * @param {{ answer: (requestId: unknown, outcome: unknown) => void }} [deps.confirmDrafts]
  */
 export const createDesktopHandlers = ({
@@ -80,7 +82,7 @@ export const createDesktopHandlers = ({
   getPath,
   getWindow,
   externalOrigin,
-  openHostManager,
+  localHost,
   restartWithHost,
   reloadWindow,
   sendToRenderer,
@@ -136,10 +138,20 @@ export const createDesktopHandlers = ({
   /** @type {Set<unknown>} */
   const shownNotifications = new Set();
 
+  const requireLocalHost = () => {
+    if (externalOrigin || !localHost)
+      throw new Error("This desktop uses an External Host.");
+    return localHost;
+  };
+
   /** @satisfies {Partial<Record<DesktopMethod, (payload: any) => unknown>>} */
   const handlers = {
-    openHostManager: () => {
-      if (!externalOrigin) openHostManager();
+    getLocalHostStatus: () => requireLocalHost().status(),
+    controlLocalHost: async (/** @type {unknown} */ payload) => {
+      const control = requireLocalHost();
+      const { action, value } = fields(payload);
+      await control.perform(action, value);
+      return control.status();
     },
     restartWithHost: (payload) => restartWithHost(payload),
     openExternal: (/** @type {unknown} */ payload) => {

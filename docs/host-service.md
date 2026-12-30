@@ -73,15 +73,16 @@ The table is generated from the host's own option list
 
 ## Dream Host Manager
 
-In Local mode choose **Settings → Advanced → Open Host Manager**. You can
-also launch the executable with `--host-manager` or use `pnpm host:manager`.
-The manager opens independently of the IDE. Closing its window puts it
+In Local mode, **Settings → Advanced → Host** starts, stops and restarts the
+local host, shows its log file and sets automatic startup. Dream Host Manager
+offers the same controls without the IDE: launch the executable with
+`--host-manager` or use `pnpm host:manager`. The manager opens independently of the IDE. Closing its window puts it
 in the tray where available. Quitting either app leaves the detached host
 running. An idle host shuts down after an hour by default. Running agents,
 terminals, connected clients and enabled remote access keep it alive.
 
 The IDE attaches to the running Host that owns its database. For manual
-startup, clear **Start the local host when Dream opens**. External mode
+startup, turn off **Start automatically**. External mode
 skips Local startup automatically. Stop and restart interrupt agents and
 terminals. For a separately managed Host, use the CLI or service that
 started it to stop or restart it.

@@ -5,6 +5,7 @@
   "description": "Local Dream host management for the bundled Electron runtime.",
   "type": "module",
   "exports": {
-    ".": "./src/main.js"
+    ".": "./src/main.js",
+    "./control.js": "./src/control.js"
   }
 }

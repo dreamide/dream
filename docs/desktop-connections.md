@@ -3,7 +3,7 @@
 Dream starts in **Local** mode. It uses the Host on this computer, starting
 one when necessary unless automatic startup is off. In **Settings → Advanced
 → Host**, choose **External**, enter an HTTPS origin such as
-`https://dream.example.com`, and select **Save and restart**. Finish or save
+`https://dream.example.com`, and select **Restart Dream**. Finish or save
 editor work when prompted. Cancelling keeps the current session. Switching
 back to Local also takes a restart.
 
@@ -22,7 +22,7 @@ same running Host.
 2. Finish active turns, save drafts and stop terminal jobs before changing
    ownership. [Disable legacy sharing](relay.md) while the old Host is
    running, if applicable. Quit the IDE. The detached Host keeps running. Stop that
-   writer in **Host Manager** or through the service that started it. Clear
+   writer in [**Host Manager**](host-service.md#dream-host-manager) or through the service that started it. Clear
    **Start the local host when Dream opens** to avoid starting a replacement
    while changing services. Back up the stopped data, Host identity and
    MCP secrets together as described under [recovery](#upgrade-and-recovery).

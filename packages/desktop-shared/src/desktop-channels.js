@@ -22,10 +22,15 @@
 
 export const DESKTOP_METHODS =
   /** @satisfies {Record<string, DesktopMethodSpec>} */ ({
-    openHostManager: {
-      channel: "host:open-manager",
+    getLocalHostStatus: {
+      channel: "host:local-status",
       kind: "invoke",
       params: [],
+    },
+    controlLocalHost: {
+      channel: "host:local-control",
+      kind: "invoke",
+      params: ["action", "value"],
     },
     restartWithHost: { channel: "host:restart-with", kind: "invoke" },
     openExternal: {
