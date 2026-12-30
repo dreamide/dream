@@ -1,6 +1,8 @@
+import { isImageFile } from "@dream/protocol/image-files.js";
 import type { UIMessage } from "ai";
 import { Package, PaperclipIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { type ComponentProps, useContext } from "react";
 import {
   Attachment,
   AttachmentInfo,
@@ -13,11 +15,15 @@ import { MessageResponse } from "@/components/ai-elements/message";
 import { usePromptInputAttachments } from "@/components/ai-elements/prompt-input";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogTrigger } from "@/components/ui/dialog";
+import { cn } from "@/lib/utils";
 import type { ProjectReference } from "@/types/ide";
+import { ShowImage } from "../assistant-message/image-call";
 import { MaterialFileIcon, MaterialFolderIcon } from "../material-file-icon";
+import { ChatFileProject } from "../use-open-project-file";
 import { SKILL_MENTION_PATTERN } from "./composer-draft";
 import { ImageLightboxContent } from "./image-lightbox-content";
 import {
+  getProjectFilePathFromHref,
   MarkdownFileLink,
   normalizeProjectFileLinksInMarkdown,
 } from "./markdown-file-link";
@@ -163,15 +169,77 @@ const rehypeSkillMentions = ({ names }: { names: string[] }) => {
   return visit;
 };
 
+const MENTION_BADGE_CLASS_NAME =
+  "max-w-full gap-1.5 rounded-full border border-info-border bg-info-surface px-2.5 py-1 align-middle font-medium text-info-foreground dark:text-info-foreground";
+
 const SkillBadge = ({ name }: { name: string }) => (
-  <Badge
-    className="max-w-full gap-1.5 rounded-full border border-info-border bg-info-surface px-2.5 py-1 align-middle font-medium text-info-foreground dark:text-info-foreground"
-    variant="secondary"
-  >
+  <Badge className={MENTION_BADGE_CLASS_NAME} variant="secondary">
     <Package className="size-3 shrink-0" />
     <span className="truncate font-mono text-xs">{name}</span>
   </Badge>
 );
+
+/** A mentioned file or folder. An image opens beside the chat, where it can. */
+const ReferenceBadge = ({
+  label,
+  reference,
+}: {
+  label: string;
+  reference: ProjectReference;
+}) => {
+  const showImage = useContext(ShowImage);
+  const opensImage =
+    showImage && reference.kind === "file" && isImageFile(reference.path);
+
+  return (
+    <Badge
+      className={cn(
+        MENTION_BADGE_CLASS_NAME,
+        opensImage && "cursor-pointer outline-none",
+      )}
+      render={
+        opensImage ? (
+          <button onClick={() => showImage(reference.path)} type="button" />
+        ) : undefined
+      }
+      title={reference.path}
+      variant="secondary"
+    >
+      {reference.kind === "folder" ? (
+        <MaterialFolderIcon
+          className="size-3.5 shrink-0"
+          name={reference.name}
+        />
+      ) : (
+        <MaterialFileIcon className="size-3.5 shrink-0" path={reference.path} />
+      )}
+      <span className="truncate font-mono text-xs">{label}</span>
+    </Badge>
+  );
+};
+
+/**
+ * A link in a user message. With no Files panel to open it in, a mentioned
+ * file is a badge, since its link would be plain text.
+ */
+const UserMessageLink = ({
+  references,
+  ...props
+}: ComponentProps<typeof MarkdownFileLink> & {
+  references: ProjectReference[];
+}) => {
+  const fileProject = useContext(ChatFileProject);
+  const path = fileProject
+    ? null
+    : getProjectFilePathFromHref(props.href, props.projectPath);
+  const reference = references.find((item) => item.path === path);
+
+  return reference ? (
+    <ReferenceBadge label={reference.name} reference={reference} />
+  ) : (
+    <MarkdownFileLink {...props} />
+  );
+};
 
 export const PromptAttachments = () => {
   const assistantT = useTranslations("assistant");
@@ -321,26 +389,11 @@ export const UserMessageContent = ({
       {projectReferences.length > 0 && !hasInlineProjectReferences ? (
         <div className="mb-2 flex flex-wrap gap-2">
           {projectReferences.map((reference) => (
-            <Badge
-              className="max-w-full gap-1.5 rounded-full border border-info-border bg-info-surface px-2.5 py-1 font-medium text-info-foreground dark:text-info-foreground"
+            <ReferenceBadge
               key={`${reference.kind}:${reference.path}`}
-              variant="secondary"
-            >
-              {reference.kind === "folder" ? (
-                <MaterialFolderIcon
-                  className="size-3.5 shrink-0"
-                  name={reference.name}
-                />
-              ) : (
-                <MaterialFileIcon
-                  className="size-3.5 shrink-0"
-                  path={reference.path}
-                />
-              )}
-              <span className="truncate font-mono text-xs">
-                {reference.path}
-              </span>
-            </Badge>
+              label={reference.path}
+              reference={reference}
+            />
           ))}
         </div>
       ) : null}
@@ -368,7 +421,11 @@ export const UserMessageContent = ({
         <MessageResponse
           components={{
             a: (props) => (
-              <MarkdownFileLink {...props} projectPath={projectPath} />
+              <UserMessageLink
+                {...props}
+                projectPath={projectPath}
+                references={projectReferences}
+              />
             ),
             "dream-skill": ({ name }) => <SkillBadge name={String(name)} />,
           }}

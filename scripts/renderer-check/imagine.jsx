@@ -204,6 +204,29 @@ export async function checkImagine({ check, render, theme, waitFor }) {
       "The sent message never settled",
     );
 
+    // The fixture Host keeps no transcript, so the sent message is put in it.
+    render(null);
+    useIdeStore.setState({ messagesByChatId: { [chat.id]: [message] } });
+    mount();
+    const mention = () =>
+      document.querySelector(
+        `#chat-panel-${chat.id} [data-slot="badge"][title="fox-2.png"]`,
+      );
+    await waitFor(
+      () => mention() && button("fox-2.png"),
+      "A sent image mention should be a badge",
+    );
+    check(
+      mention().closest("p")?.innerText.includes("make it red") &&
+        mention().querySelector("svg, img"),
+      "The image badge should have an icon and stay in the sentence",
+    );
+    mention().click();
+    await waitFor(
+      () => button(messages.imagine.backToGallery),
+      "An image badge should open its image beside the chat",
+    );
+
     const panels = document.querySelectorAll(
       ["files", "globe", "square-terminal", "inbox", "folder"]
         .map((icon) => `#root button svg.lucide-${icon}`)
