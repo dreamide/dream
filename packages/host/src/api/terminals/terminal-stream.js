@@ -10,6 +10,12 @@
 // flow-control high watermark, so every batch a client has not yet
 // acknowledged is still retained.
 //
+// Flow control must not outlive the client it waits for: a shell held for an
+// acknowledgment that cannot come is frozen. A resume cursor acknowledges
+// what the client received, since the acknowledgments themselves may have
+// been lost with its old socket, and with no client connected the channel
+// acknowledges the output itself, having retained it for the next one.
+//
 // Messages, all with `channel: "terminal"`:
 //   host -> client   data {sessionId, chunk, generation?, sequence?}
 //                    status {sessionId, status, transport?, shell?, pid?, ...}
@@ -37,12 +43,15 @@ const GAP_NOTICE =
 /**
  * @param {{
  *   broadcast: (message: object) => void,
+ *   hasClients?: () => boolean,
  *   replayBudget?: number,
  * }} options
  *   `broadcast`: sends a message to every client of the host socket.
+ *   `hasClients`: whether any is connected.
  */
 export function createTerminalStream({
   broadcast,
+  hasClients = () => true,
   replayBudget = TERMINAL_REPLAY_BUDGET,
 }) {
   /** sessionId -> { generation, batches: {sequence, chunk}[], size } */
@@ -71,18 +80,22 @@ export function createTerminalStream({
     }
   };
 
+  const acknowledge = (sessionId, generation, sequence) =>
+    sessions?.acknowledgeTerminalOutput({ sessionId, generation, sequence });
+
   /** The process-session manager's emitter. */
   const publish = (event, payload) => {
     if (!payload || typeof payload.sessionId !== "string") return;
 
     if (event === "terminal:data") {
-      if (
-        typeof payload.generation === "string" &&
-        typeof payload.sequence === "number"
-      ) {
-        retain(payload);
-      }
+      const { generation, sequence, sessionId } = payload;
+      const numbered =
+        typeof generation === "string" && typeof sequence === "number";
+      if (numbered) retain(payload);
       broadcast(message("data", payload));
+      if (numbered && !hasClients()) {
+        acknowledge(sessionId, generation, sequence);
+      }
       return;
     }
 
@@ -113,6 +126,7 @@ export function createTerminalStream({
     const sameGeneration = cursor.generation === entry.generation;
     const after =
       sameGeneration && Number.isInteger(cursor.sequence) ? cursor.sequence : 0;
+    if (after > 0) acknowledge(sessionId, entry.generation, after);
     const missed = entry.batches.filter((batch) => batch.sequence > after);
     if (missed.length === 0) return;
 
@@ -150,6 +164,15 @@ export function createTerminalStream({
         if (cursor && typeof cursor.sessionId === "string") {
           replaySession(send, cursor);
         }
+      }
+    },
+
+    /** A client left; without another, no shell waits for one. */
+    close() {
+      if (hasClients()) return;
+      for (const [sessionId, { batches, generation }] of retained) {
+        const last = batches.at(-1);
+        if (last) acknowledge(sessionId, generation, last.sequence);
       }
     },
 

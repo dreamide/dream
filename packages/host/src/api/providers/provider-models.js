@@ -1,3 +1,4 @@
+import { readCodexImageSupport } from "../chat/codex-app-server-client.js";
 import {
   execCliCommand,
   getCliVersion,
@@ -234,8 +235,9 @@ export const readProviderModels = async ({
   }
 };
 
-export const fetchOpenAiModels = ({ force = false } = {}) =>
-  readProviderModels({
+export const fetchOpenAiModels = async ({ force = false } = {}) => {
+  let imageSupport = null;
+  const result = await readProviderModels({
     emptyError: "Codex returned no models.",
     failedError: "Unable to fetch Codex models.",
     isInstalled: () => isCliCommandAvailable("codex"),
@@ -245,10 +247,17 @@ export const fetchOpenAiModels = ({ force = false } = {}) =>
       if (!accessToken) {
         return { error: "Run `codex login` to fetch Codex models." };
       }
-      return fetchOpenAiModelsWithCodexChatgpt(accessToken, cliVersion);
+      const [models, images] = await Promise.all([
+        fetchOpenAiModelsWithCodexChatgpt(accessToken, cliVersion),
+        readCodexImageSupport(),
+      ]);
+      imageSupport = images;
+      return models;
     },
     version: () => getCliVersion("codex", { force }),
   });
+  return imageSupport === null ? result : { ...result, images: imageSupport };
+};
 
 export const fetchGrokModels = ({ force = false } = {}) =>
   readProviderModels({

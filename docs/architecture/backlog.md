@@ -157,6 +157,18 @@ written. The originals are in git history:
   over injected sources like the other Provider auth modules. (was ARC17-13,
   review-20261117.md)
 
+## Imagine
+
+From AW-03, [agent-workspaces.md](tasks/agent-workspaces.md#aw-03-imagine).
+
+- Create images with OpenCode, and let Claude Code hand an image request to
+  another provider's agent.
+- An image made in an ordinary chat stays where its agent keeps it. The
+  transcript offers to open it but does not show it.
+- Deleting one image, dragging one into the chat, thumbnails in the sidebar,
+  and video.
+- The view lists the first 5,000 files of a collection's folder.
+
 ## Git
 
 - A branch's base is not fully consolidated: the status's `baseBranch` and the

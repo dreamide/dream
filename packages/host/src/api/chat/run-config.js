@@ -30,6 +30,7 @@ import {
   normalizeModelSpeed,
   normalizeProvider,
 } from "@dream/protocol/model-selection.js";
+import { projectKindOf } from "@dream/protocol/project-kinds.js";
 import { PROVIDER_CAPABILITIES } from "@dream/protocol/provider-capabilities.js";
 import { capByCeiling } from "../../host/auth/grants.js";
 
@@ -204,6 +205,15 @@ export function createRunConfig({ catalog, hostSettings = null }) {
         contextOf(request),
       ]);
       return resolveRunRequest(request, { ...context, settings });
+    },
+
+    /**
+     * The kind of the Project a request runs in.
+     * @param {Record<string, any>} request
+     */
+    async projectKind(request) {
+      const { project } = await contextOf(request);
+      return projectKindOf(project?.standalone);
     },
 
     /** @param {Record<string, any>} request a resolved one */

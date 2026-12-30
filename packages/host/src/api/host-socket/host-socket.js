@@ -63,6 +63,7 @@ export function createHostSocket({
 
   const terminals = createTerminalStream({
     broadcast,
+    hasClients: () => clients.size > 0,
     replayBudget: terminalReplayBudget,
   });
   // One text per distinct message: clients with the same view share it.

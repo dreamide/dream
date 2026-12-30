@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { useIdeStore } from "../ide-store";
-import { isBotProject } from "../project-kind";
+import { isNamedProject } from "../project-kind";
 import type { IdeState } from "./ide-store-types";
 import {
   EMPTY_NAV_HISTORY,
@@ -38,9 +38,9 @@ const createNavLocationValidator = (
   state: Pick<IdeState, "chats" | "projects" | "closedProjects">,
 ) => {
   const openProjectIds = new Set(state.projects.map((project) => project.id));
-  // Selecting a different bot closes the old one without retiring its history.
+  // Selecting a different bot or collection closes the old one without retiring its history.
   for (const project of state.closedProjects)
-    if (isBotProject(project)) openProjectIds.add(project.id);
+    if (isNamedProject(project)) openProjectIds.add(project.id);
   const liveChatProjectIds = new Map<string, string>();
   for (const chat of state.chats) {
     if (chat.deletedAt === null) {

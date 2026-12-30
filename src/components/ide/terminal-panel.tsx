@@ -299,6 +299,11 @@ export const TerminalPanel = ({
 
   useEffect(() => {
     statusRef.current = terminalStatus;
+    // A new shell in this tab starts at the default size, not this one.
+    if (terminalStatus === "running") {
+      terminalSizeRef.current = null;
+      fitTerminalRef.current?.();
+    }
   }, [terminalStatus]);
 
   useEffect(() => {

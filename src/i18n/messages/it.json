@@ -218,6 +218,30 @@
       "music": "Musica"
     }
   },
+  "imagine": {
+    "title": "Immagini",
+    "firstCollection": "Le mie immagini",
+    "newCollection": "Nuova raccolta",
+    "renameCollection": "Rinomina raccolta",
+    "deleteCollection": "Elimina raccolta",
+    "confirmDelete": "Eliminare {name}, tutte le sue chat e tutte le immagini nella cartella indicata sotto? L’operazione non può essere annullata.",
+    "busy": "Prima interrompi il lavoro in sospeso.",
+    "failed": "Impossibile salvare le modifiche a questa raccolta.",
+    "hostOutdated": "Aggiorna l’Host per creare immagini qui.",
+    "create": "Crea",
+    "image": "Immagine",
+    "images": "Immagini",
+    "imageUnavailable": "Immagine non disponibile",
+    "creating": "Creazione…",
+    "useInChat": "Usa nella chat",
+    "noImages": "Le immagini delle chat di questa raccolta appaiono qui.",
+    "backToGallery": "Torna alla galleria",
+    "showFolder": "Mostra nella cartella",
+    "emptyTitle": "Cosa vuoi creare?",
+    "setupTitle": "Nessun provider può ancora creare immagini.",
+    "setupDescription": "Configura uno di questi: {providers}.",
+    "openProviders": "Apri impostazioni dei provider"
+  },
   "workspace": {
     "bots": "Bot",
     "chatHistory": "Cronologia chat",

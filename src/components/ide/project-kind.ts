@@ -2,6 +2,7 @@ import {
   BOT_KIND,
   CODE_VIEW,
   DESKTOP_VIEWS,
+  IMAGE_KIND,
 } from "@dream/desktop-shared/views.js";
 import type {
   ProjectConfig,
@@ -23,6 +24,20 @@ export const isBotProject = <T extends WithStandalone>(
   project: T | null | undefined,
 ): project is OfKind<T, typeof BOT_KIND> =>
   project?.standalone?.kind === BOT_KIND;
+
+/** A collection of images (GLOSSARY.md, Collection). */
+export const isCollectionProject = <T extends WithStandalone>(
+  project: T | null | undefined,
+): project is OfKind<T, typeof IMAGE_KIND> =>
+  project?.standalone?.kind === IMAGE_KIND;
+
+/** The kinds the user names and keeps, unlike a standalone chat's Project. */
+export const NAMED_KINDS = [BOT_KIND, IMAGE_KIND] as const;
+
+/** A bot or a collection: listed in its view's sidebar, open or closed. */
+export const isNamedProject = (
+  project: WithStandalone | null | undefined,
+): boolean => isBotProject(project) || isCollectionProject(project);
 
 export const viewOf = (project: WithStandalone | null | undefined) =>
   DESKTOP_VIEWS.find((view) => view.kind === project?.standalone?.kind) ??

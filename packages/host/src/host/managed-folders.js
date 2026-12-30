@@ -29,6 +29,7 @@ import { normalizeProjectPathKey } from "@dream/protocol/catalog-entries.js";
 import {
   BOT_KIND,
   CHAT_KIND,
+  IMAGE_KIND,
   isBuiltInKind,
   isProjectKind,
   projectKindOf,
@@ -192,7 +193,10 @@ export const getChatFoldersRoot = (home = os.homedir()) =>
 export const getKindFoldersRoot = (home = os.homedir()) =>
   path.join(home, ".dream", "projects");
 
-const dedicatedFolders = new Map([[BOT_KIND, "bots"]]);
+const dedicatedFolders = new Map([
+  [BOT_KIND, "bots"],
+  [IMAGE_KIND, "images"],
+]);
 const defaultKindRoot = (kind, home) =>
   path.join(getKindFoldersRoot(home), kind);
 

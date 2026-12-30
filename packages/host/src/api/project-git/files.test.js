@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
+import { mkdtemp, utimes, writeFile } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { test } from "vitest";
-import { hashContent, normalizePath, resolveProjectPath } from "./files.js";
+import {
+  hashContent,
+  newestFilesFirst,
+  normalizePath,
+  resolveProjectPath,
+} from "./files.js";
 
 const root = path.resolve(path.sep, "tmp", "dream-project");
 
@@ -66,4 +73,20 @@ test("hashes content with sha256 hex output", () => {
   );
   assert.match(hashContent("other"), /^[0-9a-f]{64}$/);
   assert.notEqual(hashContent("a"), hashContent("b"));
+});
+
+test("puts the file changed last first, and one that is gone last", async () => {
+  const folder = await mkdtemp(path.join(os.tmpdir(), "dream-newest-"));
+  for (const [name, changedAt] of [
+    ["a.png", 100],
+    ["b.png", 300],
+    ["c.png", 200],
+  ]) {
+    await writeFile(path.join(folder, name), "");
+    await utimes(path.join(folder, name), changedAt, changedAt);
+  }
+  assert.deepEqual(
+    await newestFilesFirst(folder, ["a.png", "b.png", "c.png", "gone.png"]),
+    ["b.png", "c.png", "a.png", "gone.png"],
+  );
 });

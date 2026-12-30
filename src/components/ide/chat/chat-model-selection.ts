@@ -8,9 +8,12 @@ import type {
   AppSettings,
   ChatConfig,
   ModelSpeed,
+  ProjectConfig,
   ReasoningEffort,
 } from "@/types/ide";
 import { MODEL_SPEED_OPTIONS, REASONING_EFFORT_OPTIONS } from "../ide-types";
+import { canCreateImages } from "../imagine/image-providers";
+import { isCollectionProject } from "../project-kind";
 import { hostModelGroups } from "../store/host-preferences";
 import type { IdeState } from "../store/ide-store-types";
 
@@ -68,11 +71,36 @@ export const getChatModelOptions = (
     },
   );
 
-export const chatOptionsForHost = (state: IdeState) =>
-  getChatModelOptions(
-    state.settings,
+/**
+ * The models a Project's chats can use: in a collection of images, those of
+ * the providers whose agents can create one. A provider that is not installed
+ * is left out there once another can.
+ */
+export const modelOptionsForProject = (
+  options: ChatPanelModelOption[],
+  project: Pick<ProjectConfig, "standalone">,
+  providerModels: IdeState["providerModels"],
+) => {
+  if (!isCollectionProject(project)) return options;
+  const capable = options.filter(({ provider }) =>
+    canCreateImages(provider, providerModels),
+  );
+  const installed = capable.filter((option) => option.installed);
+  return installed.length > 0 ? installed : capable;
+};
+
+export const chatOptionsForHost = (
+  state: IdeState,
+  project: Pick<ProjectConfig, "standalone">,
+) =>
+  modelOptionsForProject(
+    getChatModelOptions(
+      state.settings,
+      state.providerModels,
+      !!getDesktopApi()?.externalOrigin,
+    ),
+    project,
     state.providerModels,
-    !!getDesktopApi()?.externalOrigin,
   );
 
 /**

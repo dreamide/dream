@@ -4,6 +4,17 @@ import {
   createSubagentTracker,
   isSpawnAgentToolItem,
 } from "./codex-subagents.js";
+
+const describeImageFailure = (failure) => {
+  if (failure?.type !== "usageLimitExceeded") {
+    return "Codex could not create the image.";
+  }
+  const resetsAt = Number(failure.resetsAt);
+  return resetsAt > 0
+    ? `Codex image limit reached. It resets ${new Date(resetsAt * 1000).toLocaleString()}.`
+    : "Codex image limit reached.";
+};
+
 export function createNotificationHandler({
   turn,
   life,
@@ -54,6 +65,28 @@ export function createNotificationHandler({
       toolName: "writeFile",
     });
 
+  // The prompt Codex wrote is known only once the image is done.
+  const ensureImageToolStarted = (item) =>
+    turn.toolStart({
+      input: { prompt: item.revisedPrompt || null },
+      title: "Create image",
+      toolCallId: item?.id,
+      toolName: "generateImage",
+    });
+
+  /** `item.result` is the image itself, as base64: never written to the turn. */
+  const completeImage = (item) => {
+    ensureImageToolStarted(item);
+    if (item.failure || !item.savedPath) {
+      turn.toolError(item.id, describeImageFailure(item.failure));
+      return;
+    }
+    turn.imageOutput(item.id, {
+      path: item.savedPath,
+      prompt: item.revisedPrompt || null,
+    });
+  };
+
   const completeToolCall = async (item) => {
     if (!item?.id) {
       return;
@@ -68,6 +101,11 @@ export function createNotificationHandler({
         output: commandOutputs.take(item),
         status: item.status ?? "completed",
       });
+      return;
+    }
+
+    if (item.type === "imageGeneration") {
+      completeImage(item);
       return;
     }
 
@@ -100,6 +138,8 @@ export function createNotificationHandler({
       ensureCommandToolStarted(item);
     } else if (item.type === "fileChange") {
       ensureFileToolStarted(item);
+    } else if (item.type === "imageGeneration") {
+      ensureImageToolStarted(item);
     } else if (isSpawnAgentToolItem(item)) {
       agents.startSpawn(item);
     } else if (item.type === "subAgentActivity") {

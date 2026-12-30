@@ -34,12 +34,14 @@ import {
   terminalSessionOwner,
   useIdeStore,
 } from "./ide-store";
+import { ImagineSidebar } from "./imagine/imagine-sidebar";
 import {
   resolveMountedProjects,
   updateRecentStandaloneChatIds,
 } from "./mounted-projects";
 import { OpenProjectDialog } from "./open-project/open-project-dialog";
 import {
+  isCollectionProject,
   isStandaloneChatProject,
   shownStandaloneChatProject,
   viewOf,
@@ -184,7 +186,13 @@ export const IdeShell = () => {
   const renderedProject =
     mountedProjects.find((project) => project.id === renderedActiveProjectId) ??
     null;
-  const botsViewShown = viewOf(renderedProject).sidebar === "bots";
+  const namedSidebar = viewOf(renderedProject).sidebar;
+  const NamedSidebar =
+    namedSidebar === "bots"
+      ? BotsSidebar
+      : namedSidebar === "imagine"
+        ? ImagineSidebar
+        : null;
   const [chatsCollapsed, setChatsCollapsed] = useState(false);
   const chatsWidth = chatsCollapsed
     ? WORKSPACE_SIDE_NAV_WIDTH_PX
@@ -353,7 +361,8 @@ export const IdeShell = () => {
   // open project's git is out of date. Only the project in front is read
   // now; the others when they are shown (ProjectResourcesShown). A
   // standalone chat's files are read again too: whether its folder has any
-  // decides whether its Files are offered.
+  // decides whether its Files are offered. So are a collection's, which its
+  // gallery shows.
   useEffect(
     () =>
       watchWindowReturn(() => {
@@ -364,7 +373,10 @@ export const IdeShell = () => {
         } = useIdeStore.getState();
         for (const project of projects) {
           bumpProjectGitRefreshKey(project.id);
-          if (isStandaloneChatProject(project)) {
+          if (
+            isStandaloneChatProject(project) ||
+            isCollectionProject(project)
+          ) {
             bumpProjectFilesRefreshKey(project.id);
           }
         }
@@ -380,19 +392,19 @@ export const IdeShell = () => {
       <GlobalShortcuts />
       <IdeHeader
         sidebarWidthPx={
-          botsViewShown ? SIDEBAR_WIDTH_PX : chatsViewShown ? chatsWidth : null
+          NamedSidebar ? SIDEBAR_WIDTH_PX : chatsViewShown ? chatsWidth : null
         }
       />
 
       <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
         {!stateHydrated ? null : (
           <>
-            {botsViewShown && renderedProject ? (
+            {NamedSidebar && renderedProject ? (
               <div
                 className="absolute inset-y-0 left-0 z-20 bg-surface-50 dark:bg-surface-900"
                 style={{ width: SIDEBAR_WIDTH_PX }}
               >
-                <BotsSidebar project={renderedProject} />
+                <NamedSidebar project={renderedProject} />
               </div>
             ) : null}
             {chatsProject ? (

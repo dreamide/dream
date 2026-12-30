@@ -205,3 +205,19 @@ test("a command without a tab id means the agent's most recent tab", () => {
     [secondTabId, firstTabId],
   );
 });
+
+test("a collection of images has no browser for its agent", () => {
+  const store = resetStore();
+  store.setState({
+    projects: [
+      {
+        ...agentProject,
+        standalone: { createdAt: "2026-01-01T00:00:00Z", kind: "dream.image" },
+      },
+    ],
+  });
+  expect(() => command("open-tab", { url: "https://example.com" })).toThrow(
+    "no browser",
+  );
+  expect(store.getState().browserTabsByProject).toEqual({});
+});

@@ -107,7 +107,7 @@ chat converted into a Project.
 A client names the kinds it shows when it lists the catalog and opens the
 host socket, and is sent only those Projects, their chats and the events
 about them (**catalog view**, `packages/host/src/host/catalog-view.js`). A client
-that names none gets `chat` and `folder`. Dream also subscribes to `dream.bot` (`packages/desktop-shared/src/views.js`).
+that names none gets `chat` and `folder`. Dream also subscribes to `dream.bot` and `dream.image` (`packages/desktop-shared/src/views.js`).
 The **catalog index** (`packages/host/src/host/catalog-view.js`) keeps each
 Project's kind, creator token and each chat's Project in the host's memory, so
 an event is filtered by what its ids were when it happened, a removed Project
@@ -232,11 +232,32 @@ defaults for new chats and its unused draft. An existing conversation and
 its branches keep their original prompt. Removing the last chat keeps the
 Project. Deleting the bot removes its chats and folder.
 
+Bots and collections are the **named Projects** (`isNamedProject`): the user
+names and keeps them, and their view's sidebar lists them open or closed.
+`src/components/ide/named-projects.ts` saves, shows and deletes both.
+
 The **Chat prompt** is user-authored context for ordinary turns, stored
 as `defaultChatPrompt` on a Project and `chatPrompt` on a Chat and its queued
 runs. `packages/host/src/api/chat/turn-prompt.js` includes it when preparing
 provider input. Empty prompts add nothing. A saved prompt is a message the
 user chooses to send.
+
+## Collection
+
+A named Project of kind `dream.image` in the **Imagine view**: a folder of
+images, `~/.dream/images/<name>…`, that its chats share. The view shows a chat
+beside the folder's images, newest first
+(`src/components/ide/imagine/imagine-workspace.tsx`), and has no other
+panels. Using an image in a chat mentions its file in the message. Deleting
+the collection removes its chats and folder.
+
+Creating an image is a tool the provider's agent calls, so what can create
+one is a provider (`images` in `packages/protocol/src/provider-capabilities.js`,
+and what its account reports), not a model. A collection's chats offer only
+those providers' models (`modelOptionsForProject`). The **image collector**
+(`packages/host/src/api/chat/image-collector.js`) copies each image a turn
+makes into the folder, and reports any the agent saved there itself.
+A Host that does this has the `image-collections` capability.
 
 ## Standalone chat
 
@@ -786,7 +807,14 @@ untouched mark, and its shell through the terminal client. Opening, closing,
 discarding untouched terminals, typed input, a Project's close or removal
 (`dropProject`) and a Host's removal go through it, and so do host
 events: output and its acknowledgement, status, a detached Local Host's
-surviving terminals and their discovery.
+surviving terminals and their discovery. A tab outlives its shell: when the
+shell ends the tab says so, and Enter starts a new one in the same folder.
+
+The Host pauses a shell whose output no client has acknowledged
+(`packages/host/src/terminal-output.js`), which blocks whatever runs in it.
+Only a connected client that keeps up may hold it: a resume cursor
+acknowledges what was received, a shell with no client connected runs on, and
+a client that stops acknowledging holds it for a few seconds at a time.
 
 ## Project resources
 

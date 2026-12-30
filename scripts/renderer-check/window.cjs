@@ -7,6 +7,9 @@ async function check() {
   await app.whenReady();
   const win = new BrowserWindow({
     show: false,
+    // The smallest window the app allows (electron/main.js).
+    width: 1180,
+    height: 720,
     webPreferences: {
       partition: "renderer-check",
       sandbox: true,
@@ -27,7 +30,7 @@ async function check() {
   await win.loadFile(page);
   await win.webContents.executeJavaScript("window.checkRenderer()");
   console.log(
-    "Worktree diffs, approvals, write previews, skill selection, element inspection, shell and provider settings, panel sizing and pull retries passed in both themes.",
+    "Worktree diffs, approvals, write previews, skill selection, element inspection, shell and provider settings, panel sizing, image collections and pull retries passed in both themes.",
   );
 }
 check()

@@ -218,6 +218,30 @@
       "music": "音樂"
     }
   },
+  "imagine": {
+    "title": "影像",
+    "firstCollection": "我的影像",
+    "newCollection": "新增收藏集",
+    "renameCollection": "重新命名收藏集",
+    "deleteCollection": "刪除收藏集",
+    "confirmDelete": "要刪除 {name}、其所有對話以及下方資料夾中的所有影像嗎？此操作無法復原。",
+    "busy": "請先停止待處理的工作。",
+    "failed": "無法儲存此收藏集的變更。",
+    "hostOutdated": "請更新 Host 以在此建立影像。",
+    "create": "建立",
+    "image": "影像",
+    "images": "影像",
+    "imageUnavailable": "影像無法顯示",
+    "creating": "正在建立…",
+    "useInChat": "在對話中使用",
+    "noImages": "此收藏集的對話所建立的影像會顯示在這裡。",
+    "backToGallery": "返回圖庫",
+    "showFolder": "在資料夾中顯示",
+    "emptyTitle": "你想建立什麼？",
+    "setupTitle": "尚無可建立影像的提供者。",
+    "setupDescription": "請設定以下任一項：{providers}。",
+    "openProviders": "開啟提供者設定"
+  },
   "workspace": {
     "bots": "機器人",
     "chatHistory": "聊天記錄",

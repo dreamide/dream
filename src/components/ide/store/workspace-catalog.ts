@@ -2,13 +2,13 @@ import {
   ensureActiveProject,
   mergeWorkspaceAndCatalog,
 } from "@dream/desktop-shared/persisted-state-codec.js";
-import { BOT_KIND } from "@dream/desktop-shared/views.js";
 import type {
   AppSettings,
   PersistedWorkspaceProject,
   ProjectConfig,
 } from "@/types/ide";
 import {
+  NAMED_KINDS,
   shownStandaloneChatProject,
   shownStandaloneProject,
 } from "../project-kind";
@@ -86,8 +86,10 @@ const oneOpenPerStandaloneKind = ({
     if (keep.get(key) === activeProjectId) continue;
     keep.set(key, project.id);
   }
-  const bot = shownStandaloneProject(projects, activeProjectId, BOT_KIND);
-  if (bot) keep.set(BOT_KIND, bot.id);
+  for (const kind of NAMED_KINDS) {
+    const shown = shownStandaloneProject(projects, activeProjectId, kind);
+    if (shown) keep.set(kind, shown.id);
+  }
   const shownChat = shownStandaloneChatProject(projects, activeProjectId);
   if (shownChat) keep.set("chat", shownChat.id);
   const closing = projects.filter(

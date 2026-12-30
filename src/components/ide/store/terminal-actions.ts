@@ -38,6 +38,12 @@ import type {
 } from "./ide-store-types";
 import * as workspace from "./workspace-document";
 
+// Leaves whatever screen and input modes the ended program had set.
+const RESET_MODES =
+  "\u001b[?1047l\u001b[?1000l\u001b[?1002l\u001b[?1003l\u001b[?1006l\u001b[!p";
+const RESTART_HINT = "Press Enter to start a new shell.";
+const notice = (text: string) => `\r\n\u001b[2m[terminal] ${text}\u001b[0m\r\n`;
+
 type TerminalStoreSet = (
   update: Partial<IdeState> | ((state: IdeState) => Partial<IdeState>),
 ) => void;
@@ -74,6 +80,45 @@ export const createTerminalSessionOwner = (
     localHostSocket = () => getHostSocketClient(),
   }: TerminalSessionOwnerParts = {},
 ) => {
+  /** Where each session was opened, for a new shell in the same place. */
+  const openedIn = new Map<string, { cwd: string; strictCwd?: boolean }>();
+  const restarting = new Set<string>();
+
+  /**
+   * A new shell in the tab of one that ended. The first command it was
+   * opened with does not run again. The Host's status marks it running.
+   */
+  const restart = async (sessionId: string) => {
+    const { projects, projectTerminalSessionIds, settings } = get();
+    const project = projects.find((item) =>
+      projectTerminalSessionIds[item.id]?.includes(sessionId),
+    );
+    if (!project || restarting.has(sessionId)) return;
+    restarting.add(sessionId);
+    observation.open(sessionId, project.id);
+    try {
+      const { cwd, strictCwd } = openedIn.get(sessionId) ?? {
+        cwd: project.path,
+      };
+      const result = await client.start({
+        cwd,
+        sessionId,
+        shellPath: settings.shellPath || undefined,
+        strictCwd,
+      });
+      if (result.status !== "running") {
+        throw new Error("Terminal failed to start.");
+      }
+      // Closed meanwhile: its stop may have come before this shell existed.
+      if (!hasTerminalScrollback(sessionId)) await client.stop(sessionId);
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      publishTerminalOutput(sessionId, notice(`${reason} ${RESTART_HINT}`));
+    } finally {
+      restarting.delete(sessionId);
+    }
+  };
+
   const close = async (
     projectId: string,
     sessionId: string,
@@ -146,6 +191,7 @@ export const createTerminalSessionOwner = (
       return nextState;
     });
     deleteTerminalScrollback(sessionId);
+    openedIn.delete(sessionId);
 
     await client.stop(sessionId);
   };
@@ -252,13 +298,18 @@ export const createTerminalSessionOwner = (
         };
       });
 
+      const place = {
+        cwd: options.cwd?.trim() || project.path,
+        strictCwd: options.strictCwd,
+      };
+      openedIn.set(sessionId, place);
+
       try {
         const result = await client.start({
+          ...place,
           command: options.command,
-          cwd: options.cwd?.trim() || project.path,
           sessionId,
           shellPath: settings.shellPath || undefined,
-          strictCwd: options.strictCwd,
         });
 
         if (result.status !== "running") {
@@ -317,8 +368,15 @@ export const createTerminalSessionOwner = (
       await client.stop(sessionId);
     },
 
-    /** What the person typed, for the shell and for command observation. */
+    /**
+     * What the person typed, for the shell and for command observation. In
+     * a tab whose shell ended, Enter starts a new one.
+     */
     input: (sessionId: string, data: string) => {
+      if (get().terminalStatus[sessionId] === "stopped") {
+        if (data === "\r") void restart(sessionId);
+        return;
+      }
       observation.input(sessionId, data);
       client.sendInput({ data, sessionId });
     },
@@ -333,6 +391,7 @@ export const createTerminalSessionOwner = (
       const sessionIds = get().projectTerminalSessionIds?.[projectId] ?? [];
       const stops = sessionIds.map(async (sessionId) => {
         deleteTerminalScrollback(sessionId);
+        openedIn.delete(sessionId);
         try {
           await client.stop(sessionId);
         } catch (error) {
@@ -354,6 +413,7 @@ export const createTerminalSessionOwner = (
         for (const sessionId of get().projectTerminalSessionIds?.[projectId] ??
           []) {
           deleteTerminalScrollback(sessionId);
+          openedIn.delete(sessionId);
         }
       }
     },
@@ -375,7 +435,7 @@ export const createTerminalSessionOwner = (
     /**
      * A session's status from a Host. A detached selected Host's running shell
      * this window does not know is restored first; a session still unknown
-     * here is ignored.
+     * here is ignored. A Project's terminal whose shell ended says so.
      */
     receiveStatus: (event: TerminalStatusEvent) => {
       const { sessionId } = event;
@@ -389,6 +449,10 @@ export const createTerminalSessionOwner = (
       if (!hasTerminalScrollback(sessionId)) return;
       const shell = typeof event.shell === "string" ? event.shell.trim() : "";
       const { transport } = event;
+      const ended =
+        event.status === "stopped" &&
+        get().terminalStatus[sessionId] !== "stopped" &&
+        sessionId.startsWith(PROJECT_TERMINAL_SESSION_PREFIX);
       set((state) => ({
         terminalStatus: { ...state.terminalStatus, [sessionId]: event.status },
         ...(transport
@@ -403,6 +467,12 @@ export const createTerminalSessionOwner = (
           ? { terminalShell: { ...state.terminalShell, [sessionId]: shell } }
           : {}),
       }));
+      if (ended) {
+        publishTerminalOutput(
+          sessionId,
+          RESET_MODES + notice(`The shell has ended. ${RESTART_HINT}`),
+        );
+      }
     },
 
     /**

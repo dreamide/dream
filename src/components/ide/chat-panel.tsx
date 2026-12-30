@@ -75,7 +75,12 @@ import { isChatRunning } from "./chat-activity";
 import { chatTurnOutcomes, useChatTurnOutcomes } from "./chat-turn-outcome";
 import { HostAwayNotice, useHostAway } from "./connection/host-away-notice";
 import { chatQueues, useIdeStore } from "./ide-store";
-import { isBotProject, isStandaloneChatProject, viewOf } from "./project-kind";
+import {
+  isBotProject,
+  isCollectionProject,
+  isStandaloneChatProject,
+  viewOf,
+} from "./project-kind";
 import { ProjectBranchFooter } from "./project-status-bar";
 import { RunSavedPromptSubmenu } from "./saved-prompts/run-saved-prompt-submenu";
 import { ChatFileProject } from "./use-open-project-file";
@@ -165,10 +170,14 @@ export const ChatPanel = ({
 }) => {
   const chatT = useTranslations("chat");
   const commonT = useTranslations("common");
+  const imagineT = useTranslations("imagine");
   const workspaceT = useTranslations("workspace");
+  const { git: hasGit, panels: hasPanels } = viewOf(project);
+  // With no Files panel to open them in, file names are plain text.
   const fileProject = useMemo(
-    () => ({ projectId: project.id, projectPath: project.path }),
-    [project.id, project.path],
+    () =>
+      hasPanels ? { projectId: project.id, projectPath: project.path } : null,
+    [hasPanels, project.id, project.path],
   );
   const panelDomId = `chat-panel-${chat.id}`;
   const conversationDomId = `chat-conversation-${chat.id}`;
@@ -206,7 +215,6 @@ export const ChatPanel = ({
     (message: string | null) => chatTurnOutcomes.reportError(chat.id, message),
     [chat.id],
   );
-  const hasGit = viewOf(project).git;
   const { branch: currentGitBranch, isRepo } = useProjectGitStatus(
     hasGit ? project.path : null,
     {
@@ -216,7 +224,10 @@ export const ChatPanel = ({
       detail: "summary",
     },
   );
-  const allModelOptions = useChatModelOptions(hostReady && isProjectActive);
+  const allModelOptions = useChatModelOptions(
+    hostReady && isProjectActive,
+    project,
+  );
   const modelSelection = useMemo(
     () => resolveChatModelSelection(chat, allModelOptions),
     [allModelOptions, chat],
@@ -316,6 +327,7 @@ export const ChatPanel = ({
   const claudeSessionProjectPath =
     chat.remoteConversationProjectPath?.trim() ?? "";
   const canContinueInTerminal =
+    hasPanels &&
     chat.provider === "anthropic" &&
     CLAUDE_SESSION_ID_PATTERN.test(claudeSessionId) &&
     Boolean(claudeSessionProjectPath);
@@ -616,11 +628,13 @@ export const ChatPanel = ({
                 />
                 {/* A chat is a conversation; building is a Project's. */}
                 <p className="font-medium text-lg">
-                  {chatT(
-                    isStandaloneChatProject(project)
-                      ? "helpPrompt"
-                      : "buildAnything",
-                  )}
+                  {isCollectionProject(project)
+                    ? imagineT("emptyTitle")
+                    : chatT(
+                        isStandaloneChatProject(project)
+                          ? "helpPrompt"
+                          : "buildAnything",
+                      )}
                 </p>
               </div>
             ) : (
@@ -792,7 +806,9 @@ export const ChatPanel = ({
           />
         )}
 
-        <ProjectBranchFooter active={isProjectActive} project={project} />
+        {hasPanels ? (
+          <ProjectBranchFooter active={isProjectActive} project={project} />
+        ) : null}
       </div>
 
       {editTarget !== null ? (

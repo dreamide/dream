@@ -6,6 +6,7 @@ import { test } from "vitest";
 import {
   describeAgent,
   describeCommand,
+  describeImage,
   describeList,
   describeManageTask,
   describeMcp,
@@ -652,4 +653,23 @@ test("other tool outputs name no session file", () => {
   ]) {
     assert.equal(describeSessionFile({ output }), null);
   }
+});
+
+// ── Images ────────────────────────────────────────────────────────────
+
+test("an image call names its prompt and where the image is", () => {
+  assert.equal(getToolKindForName("image_gen"), "image");
+  assert.equal(getToolKindForName("generateImage"), "image");
+  assert.deepEqual(
+    describeImage({
+      input: { prompt: null },
+      output: { file: "fox.png", path: "/s/1.png", prompt: "A fox" },
+    }),
+    { file: "fox.png", path: "/s/1.png", prompt: "A fox" },
+  );
+  assert.deepEqual(describeImage({ input: { prompt: "A fox" } }), {
+    file: null,
+    path: null,
+    prompt: "A fox",
+  });
 });

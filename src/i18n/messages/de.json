@@ -218,6 +218,30 @@
       "music": "Musik"
     }
   },
+  "imagine": {
+    "title": "Bilder",
+    "firstCollection": "Meine Bilder",
+    "newCollection": "Neue Sammlung",
+    "renameCollection": "Sammlung umbenennen",
+    "deleteCollection": "Sammlung löschen",
+    "confirmDelete": "{name}, alle zugehörigen Chats und alle Bilder im unten genannten Ordner löschen? Das kann nicht rückgängig gemacht werden.",
+    "busy": "Beende zuerst laufende Arbeiten.",
+    "failed": "Die Änderungen an dieser Sammlung konnten nicht gespeichert werden.",
+    "hostOutdated": "Aktualisiere den Host, um hier Bilder zu erstellen.",
+    "create": "Erstellen",
+    "image": "Bild",
+    "images": "Bilder",
+    "imageUnavailable": "Bild nicht verfügbar",
+    "creating": "Wird erstellt …",
+    "useInChat": "Im Chat verwenden",
+    "noImages": "Bilder aus den Chats dieser Sammlung erscheinen hier.",
+    "backToGallery": "Zurück zur Galerie",
+    "showFolder": "Im Ordner anzeigen",
+    "emptyTitle": "Was möchtest du erstellen?",
+    "setupTitle": "Noch kein Anbieter kann Bilder erstellen.",
+    "setupDescription": "Richte einen davon ein: {providers}.",
+    "openProviders": "Anbietereinstellungen öffnen"
+  },
   "workspace": {
     "bots": "Bots",
     "chatHistory": "Chatverlauf",

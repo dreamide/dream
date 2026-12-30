@@ -14,11 +14,11 @@ import type { ProjectConfig } from "@/types/ide";
 import { ChatStatusIndicator } from "../chat-status-indicator";
 import { useProjectActivity } from "../header/use-project-activity";
 import { useIdeStore } from "../ide-store";
+import { showNamedProject } from "../named-projects";
 import { isBotProject } from "../project-kind";
 import { ProjectSidebar } from "../projects-panel";
 import { SIDEBAR_COLUMN_CLASS_NAME } from "../workspace/constants";
 import { WorkspaceActions } from "../workspace/workspace-actions";
-import { showBot } from "./bot-actions";
 import { BotDialog } from "./bot-dialog";
 import { BotIcon } from "./bot-icon";
 
@@ -80,7 +80,7 @@ export function BotsSidebar({ project }: { project: ProjectConfig }) {
                     aria-current={selected ? "page" : undefined}
                     variant="ghost"
                     onClick={(event) => {
-                      if (event.detail < 2) showBot(bot.id);
+                      if (event.detail < 2) showNamedProject(bot.id);
                     }}
                     onDoubleClick={() =>
                       setAction({ type: "edit", id: bot.id })

@@ -30,6 +30,8 @@ export const HOST_PROTOCOL_VERSION = 5;
  * `force-usage-refresh`: explicit usage reads can bypass the Host caches.
  * `chat-prompts`: instructions saved per conversation and queued turn.
  * `html-render`: Codex can publish inline documents for a chat.
+ * `image-collections`: the Host saves the images created in a Project of kind
+ * `dream.image` into its folder, and can list a Project's files newest first.
  */
 export const HOST_CAPABILITIES = Object.freeze([
   "host-socket",
@@ -44,6 +46,7 @@ export const HOST_CAPABILITIES = Object.freeze([
   "force-usage-refresh",
   "html-render",
   "chat-prompts",
+  "image-collections",
 ]);
 
 /** The host protocol versions this app can talk to, as a client. */

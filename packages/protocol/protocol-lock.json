@@ -16,7 +16,8 @@
     "plan-usage",
     "force-usage-refresh",
     "html-render",
-    "chat-prompts"
+    "chat-prompts",
+    "image-collections"
   ],
   "routes": {
     "POST /api/host/shutdown": {
@@ -3599,6 +3600,14 @@
           "minimum": 1,
           "maximum": 50000
         },
+        "order": {
+          "default": "path",
+          "type": "string",
+          "enum": [
+            "path",
+            "newest"
+          ]
+        },
         "projectPath": {
           "type": "string",
           "minLength": 1
@@ -5068,7 +5077,7 @@
     "types/providers.ts#UsageLimitWindow": "export interface UsageLimitWindow { label: string; resetAfterSeconds?: number | null; resetAt?: string | null; usedPercent: number; }",
     "types/providers.ts#UsageLimitsResponse": "export interface UsageLimitsResponse { error?: string | null; fetchedAt?: string; limits?: UsageLimitWindow[]; note?: string | null; provider?: AiProvider; source?: string; status?: \"ok\" | \"unavailable\"; }",
     "types/providers.ts#ProviderModelsResponse": "export type ProviderModelsResponse = Partial<Record<AiProvider, ProviderModelFetchResult>> & { fetchedAt: string; };",
-    "types/providers.ts#ProviderModelFetchResult": "export interface ProviderModelFetchResult { installed: boolean; models: ModelOption[]; source: ModelFetchSource; error?: string; version?: string | null; }",
+    "types/providers.ts#ProviderModelFetchResult": "export interface ProviderModelFetchResult { installed: boolean; models: ModelOption[]; source: ModelFetchSource; images?: boolean; error?: string; version?: string | null; }",
     "types/providers.ts#ModelFetchSource": "export type ModelFetchSource = \"cli\" | \"unavailable\";",
     "types/providers.ts#ProviderCommandsResponse": "export interface ProviderCommandsResponse { commands: AgentCommand[]; errors: string[]; provider: AiProvider; }",
     "types/providers.ts#AgentCommand": "export interface AgentCommand { aliases: string[]; argumentHint: string; description: string; name: string; source: \"builtin\" | \"custom\"; }",

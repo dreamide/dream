@@ -268,3 +268,12 @@ test("sweepChatFolders and sweepManagedFolders enforce realpath across chat and 
   expect(existsSync(chatB.path)).toBe(false);
   expect(existsSync(clientB.path)).toBe(false);
 });
+
+test("collections of images have a folder of their own in the Dream folder", async () => {
+  const home = tempHome();
+  const root = getKindFolderRoot("dream.image", home);
+  expect(path.basename(root)).toBe("images");
+  expect(path.dirname(root)).toBe(
+    path.dirname(getKindFolderRoot("dream.bot", home)),
+  );
+});

@@ -2,6 +2,7 @@ import { promises as fs } from "node:fs";
 import { orchestrationToolSet } from "@dream/protocol/agent-turn-contract.js";
 import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
 import { HTML_RENDER_TOOL } from "@dream/protocol/html-render.js";
+import { IMAGE_KIND } from "@dream/protocol/project-kinds.js";
 import {
   chatQueueControlSchema,
   chatQueueRequestSchema,
@@ -19,10 +20,13 @@ import {
   resolveCommandDispatch,
 } from "./chat/command-dispatch.js";
 import { createHtmlPublisher } from "./chat/html-render.js";
+import { createImageCollector } from "./chat/image-collector.js";
+import { formatImageInstructions } from "./chat/image-instructions.js";
 import { startProviderSession } from "./chat/provider-session.js";
 import { createRunConfig } from "./chat/run-config.js";
 import {
   applySkillDispatchToMessages,
+  getMessageText,
   resolveSkillDispatch,
 } from "./chat/skill-dispatch.js";
 import { generateChatTitle } from "./chat/title.js";
@@ -347,11 +351,18 @@ export async function executeChatRequest(
         provider: providerId,
       });
 
+  const inCollection = (await runConfig.projectKind(data)) === IMAGE_KIND;
+
   const runTurn = async (abortSignal) => {
     // The turn's browser tools, by the Provider's mechanism (browser-attach.js):
     // ended once the turn settles, however it ends.
     const browser = attachBrowser({
-      mechanism: provider.browserTools,
+      // A collection shows no browser. Codex keeps its shared endpoint: its
+      // process is shared, and other MCP servers would restart it.
+      mechanism:
+        inCollection && provider.browserTools !== "shared-url"
+          ? "none"
+          : provider.browserTools,
       mcpServers,
       projectId,
     });
@@ -369,7 +380,12 @@ export async function executeChatRequest(
         projectPath: resolvedProjectPath,
         chatPrompt: agentCommand ? "" : data.chatPrompt,
         projectReferencesPrompt:
-          formatProjectReferencesForPrompt(projectReferences) || null,
+          [
+            formatProjectReferencesForPrompt(projectReferences),
+            inCollection && formatImageInstructions(providerId),
+          ]
+            .filter(Boolean)
+            .join("\n\n") || null,
         reasoningEffort,
         resumeSessionId: providerSession.resumeSessionId,
         sessionHandoff: providerSession.handoff,
@@ -387,6 +403,11 @@ export async function executeChatRequest(
         providerSession,
         onChunk,
         onSessionId: browser.session,
+        images: inCollection
+          ? await createImageCollector(resolvedProjectPath, {
+              asked: getMessageText(messages.at(-1)),
+            })
+          : null,
         finalize: async () => {
           browser.end();
           await publisher?.settle();

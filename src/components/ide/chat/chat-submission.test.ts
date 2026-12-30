@@ -820,3 +820,30 @@ test("store actions send through the same entry point", async () => {
   );
   assert.deepEqual(sentTexts(), ["Run the tests"]);
 });
+
+test("a collection's chat sends with a model that can create images", async () => {
+  const { chat, project } = setUp();
+  const { providerModels, settings } = useIdeStore.getState();
+  useIdeStore.setState({
+    projects: [
+      {
+        ...project,
+        standalone: { createdAt: "2026-01-01T00:00:00Z", kind: "dream.image" },
+      },
+    ],
+    providerModels: {
+      ...providerModels,
+      openai: { ...providerModels.openai, installed: true },
+    },
+    settings: { ...settings, openAiSelectedModels: ["gpt-test"] },
+  });
+
+  await sendChatMessage(
+    chat.id,
+    { references: [], text: "A fox" },
+    { origin: "stash" },
+  );
+
+  assert.equal(submits()[0]?.body.provider, "openai");
+  assert.equal(submits()[0]?.body.model, "gpt-test");
+});

@@ -95,6 +95,9 @@ export const getProviderModelsFromResponse = (
       const options = dedupeModelOptions(result.models);
       return {
         error: result.error ?? null,
+        ...(typeof result.images === "boolean"
+          ? { images: result.images }
+          : {}),
         installed: result.installed,
         loading: false,
         models: MODEL_OPTION_VIEWS[provider]?.(options) ?? options,

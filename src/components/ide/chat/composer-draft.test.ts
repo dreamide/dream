@@ -17,6 +17,7 @@ import {
   handleComposerKey,
   hasPossibleSkillMention,
   MENTION_ICON_SLOT,
+  mentionFile,
   readComposerDraft,
   searchProviderSkills,
   serializeComposerDraft,
@@ -543,4 +544,19 @@ describe("typing and picking an Agent command", () => {
       composerNeedsCommandCatalog({ ...state, text: "hello /go" }, true),
     ).toBe(false);
   });
+});
+
+test("a file mentioned from outside the composer is sent as its path, once", () => {
+  const written = { references: [], text: "Make it red like" };
+  const draft = mentionFile(written, "sets/fox.png");
+  expect(serializeComposerDraft(draft, []).text.trim()).toBe(
+    "Make it red like @sets/fox.png",
+  );
+  expect(mentionFile(draft, "sets/fox.png")).toBe(draft);
+  const two = serializeComposerDraft(mentionFile(draft, "owl.png"), []);
+  expect(two.text.trim()).toBe("Make it red like @sets/fox.png @owl.png");
+  expect(two.references.map(({ path }) => path)).toEqual([
+    "sets/fox.png",
+    "owl.png",
+  ]);
 });

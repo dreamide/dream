@@ -4,9 +4,13 @@ const HIGH_WATERMARK = 256 * 1024;
 const LOW_WATERMARK = 64 * 1024;
 const BATCH_CHARACTERS = 32 * 1024;
 const BATCH_DELAY_MS = 4;
+/** How long a paused shell waits for an acknowledgment before it goes on. */
+export const STALL_TIMEOUT_MS = 5_000;
 
 // Count UTF-16 code units consistently across the Electron bridge. Only an
-// acknowledgment of a known batch can release its outstanding budget.
+// acknowledgment of a known batch can release its outstanding budget, or a
+// stall: a paused shell blocks whatever runs in it, input included, so a
+// client that stops acknowledging slows the shell but never stops it.
 export function createTerminalOutput({ sessionId, send, pause, resume }) {
   const generation = randomUUID();
   const pending = new Map();
@@ -15,6 +19,7 @@ export function createTerminalOutput({ sessionId, send, pause, resume }) {
   let outstanding = 0;
   let sequence = 0;
   let timer = null;
+  let stallTimer = null;
   let paused = false;
   let disposed = false;
   let peakOutstanding = 0;
@@ -34,6 +39,26 @@ export function createTerminalOutput({ sessionId, send, pause, resume }) {
     send("terminal:data", { sessionId, generation, sequence: batch, chunk });
   }
 
+  function resumeShell() {
+    clearTimeout(stallTimer);
+    stallTimer = null;
+    if (!paused) return;
+    paused = false;
+    pauseDurationMs += performance.now() - pausedAt;
+    resume();
+  }
+
+  function awaitAcknowledgment() {
+    clearTimeout(stallTimer);
+    stallTimer = setTimeout(() => {
+      // Clients can still be sent these batches (terminal-stream.js retains
+      // them); they no longer count against the shell.
+      pending.clear();
+      outstanding = queued;
+      resumeShell();
+    }, STALL_TIMEOUT_MS);
+  }
+
   function write(chunk) {
     if (disposed || !chunk) return;
     outstanding += chunk.length;
@@ -42,6 +67,7 @@ export function createTerminalOutput({ sessionId, send, pause, resume }) {
       paused = true;
       pausedAt = performance.now();
       pause();
+      awaitAcknowledgment();
     }
     // Bound individual IPC messages, including unusually large source chunks.
     for (let offset = 0; offset < chunk.length; ) {
@@ -69,17 +95,17 @@ export function createTerminalOutput({ sessionId, send, pause, resume }) {
       acked = true;
     }
     if (!acked) return;
-    if (paused && outstanding <= LOW_WATERMARK) {
-      paused = false;
-      pauseDurationMs += now - pausedAt;
-      resume();
-    }
+    if (!paused) return;
+    if (outstanding <= LOW_WATERMARK) resumeShell();
+    else awaitAcknowledgment();
   }
 
   function dispose() {
     disposed = true;
     clearTimeout(timer);
     timer = null;
+    clearTimeout(stallTimer);
+    stallTimer = null;
     chunks = [];
     pending.clear();
     queued = 0;

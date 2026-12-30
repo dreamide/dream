@@ -86,3 +86,16 @@ test("External never reads or overwrites Local provider results", () => {
   bridge.externalOrigin = "";
   assert.equal(readCachedProviderModels().openai.installed, true);
 });
+
+test("keeps whether the provider's account can create images", () => {
+  writeCachedProviderModels({
+    ...DEFAULT_PROVIDER_MODELS,
+    grok: { ...DEFAULT_PROVIDER_MODELS.grok, images: true },
+    openai: { ...DEFAULT_PROVIDER_MODELS.openai, images: false },
+  });
+
+  const restored = readCachedProviderModels();
+  assert.equal(restored.openai.images, false);
+  assert.equal(restored.grok.images, true);
+  assert.equal(restored.anthropic.images, undefined);
+});

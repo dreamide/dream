@@ -25,7 +25,7 @@ import {
   connectionSupervisor,
 } from "@/lib/connections/runtime";
 import { getActivityAttention } from "../activity-status";
-import { getChipToolKind } from "../assistant-message-tools";
+import { getToolKind } from "../assistant-message-tools";
 import { isChatRunning } from "../chat-activity";
 import { mergeChatMessageHistories } from "../chat-message-history";
 import { chatTurnOutcomes } from "../chat-turn-outcome";
@@ -340,8 +340,9 @@ const observeSessionMessages = (session: InternalChatSession) => {
   if (config && latestMessage?.role === "assistant") {
     let shouldRefreshProjectPanels = false;
     latestMessage.parts.forEach((part, partIndex) => {
+      const kind = getToolKind(part);
       if (
-        getChipToolKind(part) !== "write" ||
+        (kind !== "write" && kind !== "image") ||
         (part as Record<string, unknown>).state !== "output-available"
       ) {
         return;

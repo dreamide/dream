@@ -150,7 +150,7 @@ const submitTurn = async (
 
   const { selectedProvider } = resolveChatModelSelection(
     config,
-    chatOptionsForHost(state),
+    chatOptionsForHost(state, project),
   );
   if (
     !state.providerModels[selectedProvider].installed ||
@@ -162,7 +162,7 @@ const submitTurn = async (
   const settings = current.settings;
   const selection = resolveChatModelSelection(
     config,
-    chatOptionsForHost(current),
+    chatOptionsForHost(current, project),
   );
   const problem = modelProblem(selection, current.providerModels, "submit");
   if (problem) throw new Error(problem.message);

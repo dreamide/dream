@@ -339,7 +339,7 @@ const StashPanelImpl = ({
   const commonT = useTranslations("common");
   const stashT = useTranslations("stash");
   const away = useHostAway(project);
-  const allModelOptions = useChatModelOptions(active && !away);
+  const allModelOptions = useChatModelOptions(active && !away, project);
   const stashItems = useIdeStore(
     (state) =>
       state.projects.find((entry) => entry.id === project.id)?.ui.stashItems ??

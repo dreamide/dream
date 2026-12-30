@@ -1,13 +1,25 @@
 import { DESKTOP_VIEWS } from "@dream/desktop-shared/views.js";
-import { Bot, Code2, type LucideIcon, MessageSquare } from "lucide-react";
+import {
+  Bot,
+  Code2,
+  Images,
+  type LucideIcon,
+  MessageSquare,
+} from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
+import { toast } from "sonner";
 import { SegmentIndicator } from "@/components/ui/segmented-toggle";
 import { StatusDot, type StatusDotColor } from "@/components/ui/status-dot";
+import { getApiErrorMessage } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import { openBotsView } from "../bots/bot-actions";
 import { BotDialog } from "../bots/bot-dialog";
 import { useIdeStore } from "../ide-store";
+import {
+  hostKeepsCollections,
+  openImagineView,
+} from "../imagine/collection-actions";
 import { type ShellView, shellViewOf } from "../project-kind";
 import { useOpenChatsView } from "../standalone-chats";
 import { type ActivitySummary, summarizeActivity } from "./project-tab-status";
@@ -42,6 +54,7 @@ interface ViewOption {
 export const ViewSwitcher = () => {
   const t = useTranslations("workspace");
   const commonT = useTranslations("common");
+  const imagineT = useTranslations("imagine");
   const appReady = useIdeStore((s) => s.appReady);
   const projects = useIdeStore((s) => s.projects);
   const closedProjects = useIdeStore((s) => s.closedProjects);
@@ -60,6 +73,7 @@ export const ViewSwitcher = () => {
     const entries = {
       chats: { icon: MessageSquare, label: commonT("chat") },
       bots: { icon: Bot, label: t("bots") },
+      imagine: { icon: Images, label: imagineT("title") },
       code: { icon: Code2, label: t("workspaceCode") },
     };
     return DESKTOP_VIEWS.map(({ id, sidebar }) => ({
@@ -73,7 +87,15 @@ export const ViewSwitcher = () => {
         activeProjectId,
       ),
     }));
-  }, [activeProjectId, activity, closedProjects, commonT, projects, t]);
+  }, [
+    activeProjectId,
+    activity,
+    closedProjects,
+    commonT,
+    imagineT,
+    projects,
+    t,
+  ]);
 
   const show = (view: ShellView) => {
     if (view === currentView) {
@@ -85,6 +107,15 @@ export const ViewSwitcher = () => {
       bots: () => {
         if (!openBotsView()) setCreating(true);
       },
+      imagine: () =>
+        openImagineView(imagineT("firstCollection")).catch((error) => {
+          toast.error(
+            hostKeepsCollections()
+              ? imagineT("failed")
+              : imagineT("hostOutdated"),
+            { description: getApiErrorMessage(error, "") || undefined },
+          );
+        }),
       code: showCodeView,
     };
     void activate[view]();

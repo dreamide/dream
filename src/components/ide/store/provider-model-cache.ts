@@ -55,6 +55,7 @@ const readProviderState = (
 
   return {
     ...fallback,
+    ...(typeof raw.images === "boolean" ? { images: raw.images } : {}),
     installed: raw.installed === true,
     models: raw.models.flatMap((entry) => {
       const model = readModelOption(entry);
@@ -117,8 +118,9 @@ export const writeCachedProviderModels = (
 
     const snapshot = Object.fromEntries(
       ALL_PROVIDERS.map((provider) => {
-        const { installed, models, source, version } = providerModels[provider];
-        return [provider, { installed, models, source, version }];
+        const { images, installed, models, source, version } =
+          providerModels[provider];
+        return [provider, { images, installed, models, source, version }];
       }),
     );
     localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));

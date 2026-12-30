@@ -123,7 +123,7 @@ const refusalOf = (
       chatT("hostNotConnected", { host: away.label }),
     );
   return modelProblem(
-    resolveChatModelSelection(chat, chatOptionsForHost(state)),
+    resolveChatModelSelection(chat, chatOptionsForHost(state, project)),
     state.providerModels,
     "preflight",
   );
@@ -140,7 +140,7 @@ const skillTarget = (chatId: string) => {
   const scope = projectScope(project);
   const { selectedProvider } = resolveChatModelSelection(
     chat,
-    chatOptionsForHost(state),
+    chatOptionsForHost(state, project),
   );
   return { scope, selectedProvider };
 };

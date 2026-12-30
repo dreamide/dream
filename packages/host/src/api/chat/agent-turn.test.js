@@ -597,3 +597,95 @@ test("streamAgentTurn hands execute the turn's lifetime: Stop reaches it, and th
   assert.equal(chunks.find((c) => c.type === "text-delta").delta, "working");
   assert.ok(types(chunks).includes("text-end"), "open parts are closed");
 });
+
+// ── images ────────────────────────────────────────────────────────────
+
+const imageTurn = (images, execute) =>
+  turnObservers.run({ images, onMessage: () => {} }, async () =>
+    readChunks(
+      streamAgentTurn({
+        provider: "openai",
+        label: "Codex",
+        messages: [],
+        execute,
+      }),
+    ),
+  );
+
+const makeImage = (turn, id = "img") => {
+  turn.toolStart({ toolCallId: id, toolName: "generateImage" });
+  turn.imageOutput(id, { path: "/session/1.png", prompt: "A fox" });
+};
+
+test("a collection's image is saved before the turn ends, and named in its output", async () => {
+  const chunks = await imageTurn(
+    {
+      save: async (source, prompt) => {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        return `${prompt} from ${source}`;
+      },
+      findNew: async () => ["other.png"],
+    },
+    async (turn) => makeImage(turn),
+  );
+  const outputs = chunks.filter((c) => c.type === "tool-output-available");
+  assert.deepEqual(
+    outputs.map((c) => c.output),
+    [
+      {
+        file: "A fox from /session/1.png",
+        path: "/session/1.png",
+        prompt: "A fox",
+      },
+      { file: "other.png" },
+    ],
+  );
+  assert.deepEqual(
+    chunks
+      .filter((c) => c.type === "tool-input-available")
+      .map((c) => c.toolMetadata.kind),
+    ["image", "image"],
+  );
+});
+
+test("an image made before the provider failed is still reported", async () => {
+  const chunks = await imageTurn(
+    { save: async () => "fox.png", findNew: async () => [] },
+    async (turn) => {
+      makeImage(turn);
+      throw new Error("boom");
+    },
+  );
+  assert.ok(chunks.some((c) => c.output?.file === "fox.png"));
+  assert.ok(chunks.some((c) => c.type === "error"));
+});
+
+test("an image that cannot be saved is a failed tool, not a failed turn", async () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const chunks = await imageTurn(
+    {
+      save: async () => {
+        throw new Error("disk full");
+      },
+      findNew: async () => {
+        throw new Error("gone");
+      },
+    },
+    async (turn) => makeImage(turn),
+  );
+  warn.mockRestore();
+  assert.match(
+    chunks.find((c) => c.type === "tool-output-error").errorText,
+    /could not be saved/,
+  );
+  assert.ok(!chunks.some((c) => c.type === "error"));
+});
+
+test("outside a collection an image's output is where the agent left it", () => {
+  const { chunks, turn } = collect();
+  makeImage(turn);
+  assert.deepEqual(chunks.at(-1).output, {
+    path: "/session/1.png",
+    prompt: "A fox",
+  });
+});

@@ -540,3 +540,54 @@ test("an Agent command on a session that could not be loaded is refused", async 
     ),
   );
 });
+
+test("Grok's image tools stay image tools once retitled, and name their file", async () => {
+  const { adapter } = createFakeAdapter({
+    script: async (connection, sessionId) => {
+      const update = (fields) =>
+        connection.onNotification("session/update", {
+          sessionId,
+          update: { toolCallId: "t", ...fields },
+        });
+      update({
+        _meta: { "x.ai/tool": { kind: "image_gen", name: "image_gen" } },
+        rawInput: { prompt: "A fox" },
+        sessionUpdate: "tool_call",
+        title: "image_gen",
+      });
+      update({
+        kind: "other",
+        sessionUpdate: "tool_call_update",
+        title: "imagine: A fox",
+      });
+      update({
+        rawOutput: {
+          filename: "1.jpg",
+          path: "/grok/s/images/1.jpg",
+          session_folder: "images",
+        },
+        sessionUpdate: "tool_call_update",
+        status: "completed",
+      });
+    },
+  });
+  const chunks = await readChunks(
+    streamAcpResponse({
+      adapter,
+      messages: [{ id: "m", role: "user", parts: [] }],
+      projectPath: "/p",
+    }),
+  );
+  const started = chunks.find((c) => c.type === "tool-input-available");
+  assert.equal(started.toolName, "image_gen");
+  assert.equal(started.toolMetadata.kind, "image");
+  assert.deepEqual(
+    chunks.find((c) => c.type === "tool-output-available").output,
+    {
+      filename: "1.jpg",
+      path: "/grok/s/images/1.jpg",
+      prompt: "A fox",
+      session_folder: "images",
+    },
+  );
+});

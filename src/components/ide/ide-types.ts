@@ -57,6 +57,8 @@ export type CliUpgradeResult =
   | { status: "failed"; error: string };
 
 export interface ProviderModelState {
+  /** Whether the CLI says it can create images; absent when it does not say. */
+  images?: boolean;
   installed: boolean;
   models: ModelOption[];
   source: ModelFetchSource;

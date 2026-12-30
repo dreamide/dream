@@ -22,6 +22,12 @@ export const CHAT_KIND = "chat";
 export const BOT_KIND = "dream.bot";
 
 /**
+ * A collection of images in Dream's Imagine view, a client kind with a
+ * dedicated folder root. The Host saves the images its chats create in it.
+ */
+export const IMAGE_KIND = "dream.image";
+
+/**
  * What a client that names no kinds is sent: what every client released
  * before kinds were open expects.
  */

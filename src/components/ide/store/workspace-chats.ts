@@ -1,7 +1,7 @@
 import { createDefaultChatConfig } from "@/lib/ide-defaults";
 import type { AppSettings, ProjectConfig } from "@/types/ide";
 import {
-  isBotProject,
+  isNamedProject,
   isOrdinaryProject,
   isStandaloneChatProject,
 } from "../project-kind";
@@ -203,7 +203,8 @@ export const chatDestination = (
     open ??
     doc.closedProjects.find(
       (item) =>
-        item.id === chat.projectId && (intent !== "open" || isBotProject(item)),
+        item.id === chat.projectId &&
+        (intent !== "open" || isNamedProject(item)),
     );
   if (
     !project ||

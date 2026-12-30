@@ -10,11 +10,14 @@ import {
   SourcesTrigger,
 } from "@/components/ai-elements/sources";
 import { AssistantMessagePart } from "../assistant-message";
+import { ImageCall } from "../assistant-message/image-call";
 import { ChipAnimateProvider } from "../assistant-message/shared";
 import {
   getChipToolKind,
+  getToolKind,
   isChipToolPart,
   isRedundantDirectWebToolSearchPart,
+  type ToolLikePart,
 } from "../assistant-message-tools";
 import { CollapsibleUserMessage } from "./collapsible-user-message";
 import {
@@ -239,6 +242,21 @@ export const ChatMessage = memo(
                       chatId={continueChat.chat.id}
                       part={part}
                       streaming={isActivelyStreaming}
+                    />,
+                  );
+                } else if (getToolKind(part) === "image") {
+                  // Never folded into a group: the image is the answer.
+                  flushChipGroup();
+                  elements.push(
+                    <ImageCall
+                      key={getMessagePartKey(
+                        message.id,
+                        part as Record<string, unknown>,
+                        i,
+                      )}
+                      onToolApproval={addToolApprovalResponse}
+                      part={part as ToolLikePart}
+                      projectPath={projectPath}
                     />,
                   );
                 } else if (isChipToolPart(part)) {

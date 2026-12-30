@@ -61,6 +61,7 @@ import {
   listProjectDirectory,
   listProjectFiles,
   MIME_TYPES,
+  newestFilesFirst,
 } from "./project-git/files.js";
 import { generatedGitText } from "./project-git/generated-text.js";
 import { detectProjectIcon } from "./project-git/icons.js";
@@ -95,14 +96,20 @@ export const registerProjectGitRoutes = (app) => {
     app,
     HOST_ROUTES.projectFiles,
     projectFilesRequestSchema,
-    async ({ directory, maxResults, projectPath }, c) => {
+    async ({ directory, maxResults, order, projectPath }, c) => {
       const files = await listProjectFiles(
         projectPath,
         directory,
         maxResults,
         c.req.raw.signal,
       );
-      return { count: files.length, files };
+      return {
+        count: files.length,
+        files:
+          order === "newest"
+            ? await newestFilesFirst(projectPath, files)
+            : files,
+      };
     },
     { errorMessage: "Unable to list files." },
   );

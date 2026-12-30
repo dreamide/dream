@@ -18,7 +18,7 @@
 // Adding a tool spelling means adding it here, and nowhere else.
 
 /**
- * @typedef {"agent" | "command" | "list" | "manageTask" | "mcp" | "orchestration"
+ * @typedef {"agent" | "command" | "image" | "list" | "manageTask" | "mcp" | "orchestration"
  *   | "htmlRender" | "planMode" | "question" | "read" | "search" | "skill" | "taskCreate"
  *   | "taskOutput" | "taskUpdate" | "todo"
  *   | "toolSearch" | "webFetch" | "write"} ToolKind
@@ -103,6 +103,7 @@ export const TOOL_NAMES_BY_KIND = {
     "runcommand",
     "shellcommand",
   ],
+  image: ["editimage", "generateimage", "imageedit", "imagegen"],
   list: ["listdir", "listfiles"],
   // Antigravity's manage_task: checks on or stops a background command.
   manageTask: ["managetask"],
@@ -1045,3 +1046,27 @@ export const describeSessionFile = ({ output }) => {
   if (!filename || !path || !folder) return null;
   return { path, sessionPath: `${folder}/${filename}` };
 };
+
+// ── Images ────────────────────────────────────────────────────────────
+
+/**
+ * What an image tool was asked for and what it made. `file` is the image in
+ * the Project's folder, relative to it, once the Host saved it there; `path`
+ * is where the agent left it, absolute.
+ * @typedef {object} ImageCall
+ * @property {string | null} prompt The prompt the agent wrote.
+ * @property {string | null} file
+ * @property {string | null} path
+ */
+
+/**
+ * @param {ToolCallSource} part
+ * @returns {ImageCall}
+ */
+export const describeImage = ({ input, output }) => ({
+  prompt:
+    getStringFromPaths(output, [["prompt"]]) ??
+    getStringFromPaths(input, [["prompt"]]),
+  file: getStringFromPaths(output, [["file"]]),
+  path: getStringFromPaths(output, [["path"]]),
+});

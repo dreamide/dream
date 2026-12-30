@@ -218,6 +218,30 @@
       "music": "Âm nhạc"
     }
   },
+  "imagine": {
+    "title": "Hình ảnh",
+    "firstCollection": "Hình ảnh của tôi",
+    "newCollection": "Bộ sưu tập mới",
+    "renameCollection": "Đổi tên bộ sưu tập",
+    "deleteCollection": "Xóa bộ sưu tập",
+    "confirmDelete": "Xóa {name}, mọi cuộc trò chuyện và tất cả hình ảnh trong thư mục bên dưới? Không thể hoàn tác thao tác này.",
+    "busy": "Trước tiên hãy dừng công việc đang chờ.",
+    "failed": "Không thể lưu thay đổi cho bộ sưu tập này.",
+    "hostOutdated": "Hãy cập nhật Host để tạo hình ảnh tại đây.",
+    "create": "Tạo",
+    "image": "Hình ảnh",
+    "images": "Hình ảnh",
+    "imageUnavailable": "Không có hình ảnh",
+    "creating": "Đang tạo…",
+    "useInChat": "Dùng trong cuộc trò chuyện",
+    "noImages": "Hình ảnh từ các cuộc trò chuyện của bộ sưu tập này sẽ xuất hiện tại đây.",
+    "backToGallery": "Quay lại thư viện",
+    "showFolder": "Hiện trong thư mục",
+    "emptyTitle": "Bạn muốn tạo gì?",
+    "setupTitle": "Chưa có nhà cung cấp nào tạo được hình ảnh.",
+    "setupDescription": "Thiết lập một trong số này: {providers}.",
+    "openProviders": "Mở cài đặt nhà cung cấp"
+  },
   "workspace": {
     "bots": "Bot",
     "chatHistory": "Lịch sử chat",

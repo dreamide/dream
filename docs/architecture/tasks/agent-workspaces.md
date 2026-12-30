@@ -1,7 +1,7 @@
 # Dream workspaces, starting with Bots
 
-Status: AW-01 and AW-02 implemented in the working tree, 2026-12-29.
-Live verification is pending. Images remains a follow-up.
+Status: AW-01, AW-02 and AW-03 (Imagine) implemented in the working tree,
+2026-12-29. Live verification is pending.
 
 The user chose a **Bots view** with separate history and shared files for
 each bot. A bot can have a prompt or just model presets.
@@ -12,7 +12,7 @@ Start with what the user wants to work on. **A view decides what is on
 screen. A Project holds the work. A Chat is a conversation about that work.**
 The same Host runs the agent in every case.
 
-In the UI, Chats, Code and Bots are workspaces. In code, keep the
+In the UI, Chats, Imagine, Code and Bots are workspaces. In code, keep the
 [glossary](../../../GLOSSARY.md) terms. The desktop already calls its saved
 collection of Projects and layouts the workspace. Keep that one document.
 
@@ -21,11 +21,11 @@ collection of Projects and layouts the workspace. Keep that one document.
 | Chats | A conversation | Transcript and composer |
 | Code | A repository or folder | Editor, files, Git, terminal and chat |
 | Bots | A named prompt and model defaults | Bot list, selected bot's history and chat |
-| Images | An image collection | Gallery, selected image and chat |
+| Imagine | An image collection | Gallery, selected image and chat |
 | Story planning | A story | Outline, scene or character notes and chat |
 | Animation studio | A production | Timeline, preview, assets and chat |
 
-The last three are examples. A view can give most of the window to the
+The last two are examples. A view can give most of the window to the
 work itself. Dragging a scene in an outline should save the outline directly.
 “Rewrite this scene” sends a normal message with the selected scene as a
 reference. Both actions update the same underlying file. The user can close
@@ -195,14 +195,59 @@ themes. These checks do not exercise the new Bots flow. There was no
 running renderer for this checkout at verification time. The live scenarios
 above remain open for Local and External desktops.
 
-## After Bots
+## AW-03: Imagine
 
-Use [HUB-12](host-hub.md#hub-12-a-fourth-view-built-from-outside) as the next
-design check. Open an Images Project, ask the agent to create an image with
-an available tool, select the resulting file in a gallery and ask for a
-variation. Reopen the Project and rebuild the gallery from the files. Record
-anything that required changing the Host, shell or chat panel. This tests
-the design with a workspace where the output takes center stage.
+Status: implemented in the working tree, 2026-12-29.
+
+Problem: not every model can create images, and an image made in an
+ordinary chat ends up wherever its agent keeps it.
+
+Decisions:
+
+- A **collection** is a folder of images, a Project of kind `dream.image`
+  under `~/.dream/images`, and its chats share it. The view is chats and
+  files like every other one: collections with their chats in the sidebar, a
+  normal chat, and the folder's images beside it. The verb is **Create**.
+- Shape and number are said in the message. A separate image composer, a
+  gallery grouped by request and a switch between images and conversation
+  were built first and dropped: they hid the chat that does the work.
+- An image in the chat opens beside it. **Use in chat** mentions the file, so
+  editing one is an ordinary message.
+- The model picker offers only models whose provider's agent can create
+  images. Creating is that agent's tool, so there is no image model to pick.
+- No Files, Git, terminal, browser or stash (`panels` in
+  `packages/desktop-shared/src/views.js`). The agent gets no browser tools,
+  except from Codex's shared process, where a call is refused.
+
+| Provider | Creates images | How an image reaches the folder |
+| --- | --- | --- |
+| Codex | Yes, unless its account reports otherwise | Copied from the path its item reports |
+| Grok | Yes | Copied from its image tool's output |
+| Antigravity | Yes | The agent saves it there; found when the turn ends |
+| Claude Code, OpenCode | No | |
+
+This needed changes to the Host (kind folder, collector, instructions), the
+Protocol (tool kind, capability, file order), the shell's sidebar and the
+transcript. HUB-12's claim that a new view needs none of these does not hold
+for work the Host has to do during a turn.
+
+Validation: lint, type checking and the Protocol lock pass. The full test run
+passes but for `electron/preload.test.js` (see Recovery). `pnpm
+check:renderer` shows a chat beside its images in both themes, opens one from
+the chat and sends it back in a message. One real Codex turn, run through the Host's
+adapter without the app, saved its image in the folder and reported it. Grok
+and Antigravity were tried through their CLIs with these instructions; their
+adapters are covered by tests on the output seen there.
+
+Remaining:
+
+- Live checks in the app: create and edit with Codex, Grok and Antigravity;
+  two chats creating at once; quota and sign-in failures; stop;
+  delete a collection; an older Host and an External Host.
+
+Deferred: see [Imagine in the backlog](../backlog.md#imagine).
+
+## After Imagine
 
 Remaining/deferred: AW-01 and AW-02 are the proposed first release. The
 broader panel registry, SDK and package split remain in HUB-09 through
@@ -212,7 +257,8 @@ bot records. This plan creates new bots.
 
 ## Recovery
 
-Task: docs/architecture/tasks/agent-workspaces.md, AW-01 and AW-02.
+Task: docs/architecture/tasks/agent-workspaces.md, AW-01 to AW-03. The
+validation below is for AW-01 and AW-02; AW-03 has its own above.
 Status: implemented in the working tree. Opus 5.6 and Gemini Neon reviewed
 the changes. Follow-up fixes cover first-send races, draft restoration,
 navigation with unsaved files and deletion with queued work.

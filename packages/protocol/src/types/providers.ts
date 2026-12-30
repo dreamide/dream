@@ -40,6 +40,8 @@ export interface ProviderModelFetchResult {
   installed: boolean;
   models: ModelOption[];
   source: ModelFetchSource;
+  /** Whether the CLI says it can create images; left out when it does not say. */
+  images?: boolean;
   error?: string;
   version?: string | null;
 }

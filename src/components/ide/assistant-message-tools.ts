@@ -20,6 +20,7 @@ export {
   type CommandToolCall,
   describeAgent,
   describeCommand,
+  describeImage,
   describeList,
   describeManageTask,
   describeMcp,

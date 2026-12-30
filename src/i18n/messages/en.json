@@ -218,6 +218,30 @@
       "music": "Music"
     }
   },
+  "imagine": {
+    "title": "Imagine",
+    "firstCollection": "My images",
+    "newCollection": "New collection",
+    "renameCollection": "Rename collection",
+    "deleteCollection": "Delete collection",
+    "confirmDelete": "Delete {name}, all its chats and all the images in the folder below? This cannot be undone.",
+    "busy": "Stop pending work first.",
+    "failed": "Couldn’t save changes to this collection.",
+    "hostOutdated": "Update the Host to create images here.",
+    "create": "Create",
+    "image": "Image",
+    "images": "Images",
+    "imageUnavailable": "Image unavailable",
+    "creating": "Creating…",
+    "useInChat": "Use in chat",
+    "noImages": "Images from this collection’s chats appear here.",
+    "backToGallery": "Back to gallery",
+    "showFolder": "Show in folder",
+    "emptyTitle": "What do you want to create?",
+    "setupTitle": "No provider can create images yet.",
+    "setupDescription": "Set up one of these: {providers}.",
+    "openProviders": "Open provider settings"
+  },
   "workspace": {
     "bots": "Bots",
     "chatHistory": "Chat history",

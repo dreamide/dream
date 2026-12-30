@@ -148,6 +148,7 @@ const specs = {
         {
           directory: String(key.params?.directory ?? "."),
           maxResults: Number(key.params?.maxResults ?? 2000),
+          order: key.params?.order === "newest" ? "newest" : "path",
           projectPath: key.projectPath,
         },
         hostOptions(key),
@@ -156,6 +157,7 @@ const specs = {
     // list of the same directory begins with every shorter one.
     serves: (have, want) =>
       (have.directory ?? ".") === (want.directory ?? ".") &&
+      have.order === want.order &&
       Number(have.maxResults) >= Number(want.maxResults),
     serve: (payload, want) => {
       const files = payload.files.slice(0, Number(want.maxResults));

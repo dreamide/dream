@@ -1,7 +1,8 @@
 import { memo } from "react";
 import type { ProjectConfig } from "@/types/ide";
 import { areProjectsEqualExceptLastUsedAt } from "./ide-state";
-import { shellViewOf } from "./project-kind";
+import { ImagineWorkspace } from "./imagine/imagine-workspace";
+import { isCollectionProject, shellViewOf } from "./project-kind";
 import { ProjectResourcesShown } from "./project-resources";
 import { CodeWorkspace } from "./workspaces/code-workspace";
 
@@ -28,7 +29,11 @@ const ProjectWorkspaceComponent = ({
     data-workspace-view={shellViewOf(project)}
   >
     <ProjectResourcesShown value={active}>
-      <CodeWorkspace active={active} project={project} />
+      {isCollectionProject(project) ? (
+        <ImagineWorkspace active={active} project={project} />
+      ) : (
+        <CodeWorkspace active={active} project={project} />
+      )}
     </ProjectResourcesShown>
   </div>
 );

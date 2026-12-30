@@ -1,11 +1,22 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import type { ProjectStandaloneInfo } from "@/types/ide";
-import { lastUsedOrdinaryProject, shellViewOf } from "./project-kind";
+import {
+  isNamedProject,
+  isOrdinaryProject,
+  lastUsedOrdinaryProject,
+  rightPanelViewFor,
+  shellViewOf,
+} from "./project-kind";
 
 const chat: ProjectStandaloneInfo = {
   createdAt: "2026-01-01T00:00:00Z",
   kind: "chat",
+};
+
+const collection: ProjectStandaloneInfo = {
+  createdAt: "2026-01-01T00:00:00Z",
+  kind: "dream.image",
 };
 
 const project = (
@@ -59,4 +70,13 @@ test("lastUsedOrdinaryProject prefers the later one in the list on a tie or with
 test("lastUsedOrdinaryProject is null with only standalone Projects open", () => {
   assert.equal(lastUsedOrdinaryProject([project("c", null, chat)]), null);
   assert.equal(lastUsedOrdinaryProject([]), null);
+});
+
+test("a collection is named, shows in the Imagine view and has no Git panel", () => {
+  const images = project("i", null, collection);
+  assert.equal(shellViewOf(images), "imagine");
+  assert.equal(isNamedProject(images), true);
+  assert.equal(isNamedProject(project("c", null, chat)), false);
+  assert.equal(isOrdinaryProject(images), false);
+  assert.equal(rightPanelViewFor(images, "git"), "explorer");
 });

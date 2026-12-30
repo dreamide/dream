@@ -883,6 +883,26 @@ const insertMention = (
   };
 };
 
+/** `draft` with a file mentioned at its end, unless it already is. */
+export const mentionFile = (
+  draft: ComposerDraft,
+  path: string,
+): ComposerDraft => {
+  const reference: ProjectReference = {
+    kind: "file",
+    name: getReferenceName(path),
+    parentPath: getReferenceParentPath(path),
+    path: normalizeProjectPath(path),
+  };
+  if (draft.references.some((known) => isSameReference(known, reference)))
+    return draft;
+  const before = /\S$/.test(draft.text) ? `${draft.text} ` : draft.text;
+  return {
+    references: [...draft.references, reference],
+    text: `${before}${getReferenceMentionText(reference)} `,
+  };
+};
+
 const keepMentionedReferences = (
   text: string,
   references: ProjectReference[],

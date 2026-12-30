@@ -45,3 +45,58 @@ test("only the root completion drains pending tools then closes active children 
     expect(events).toEqual(["file", "subagent-child", "settled"]),
   );
 });
+
+const imageHandler = () => {
+  const turn = {
+    imageOutput: vi.fn(),
+    metadata: vi.fn(),
+    todosFromTool: () => false,
+    toolError: vi.fn(),
+    toolStart: vi.fn(() => true),
+  };
+  const notify = createNotificationHandler({
+    root: { threadId: "root" },
+    life: { ended: false },
+    goals: {},
+    turn,
+  });
+  return {
+    turn,
+    item: (method, item) =>
+      notify({
+        method,
+        params: { item: { type: "imageGeneration", id: "i", ...item } },
+      }),
+  };
+};
+
+test("a created image is a tool call that never carries the image's bytes", () => {
+  const { item, turn } = imageHandler();
+  item("item/started", { result: "", revisedPrompt: null });
+  expect(turn.toolStart).toHaveBeenCalledWith(
+    expect.objectContaining({ toolCallId: "i", toolName: "generateImage" }),
+  );
+  item("item/completed", {
+    failure: null,
+    result: "aGVsbG8=",
+    revisedPrompt: "A fox",
+    savedPath: "/codex/exec-1.png",
+  });
+  expect(turn.imageOutput).toHaveBeenCalledWith("i", {
+    path: "/codex/exec-1.png",
+    prompt: "A fox",
+  });
+});
+
+test("a failed image says so, with the limit when that is why", () => {
+  const { item, turn } = imageHandler();
+  item("item/completed", {
+    failure: { type: "usageLimitExceeded", limitId: "x", resetsAt: null },
+  });
+  item("item/completed", { failure: null, savedPath: null });
+  expect(turn.toolError.mock.calls).toEqual([
+    ["i", "Codex image limit reached."],
+    ["i", "Codex could not create the image."],
+  ]);
+  expect(turn.imageOutput).not.toHaveBeenCalled();
+});

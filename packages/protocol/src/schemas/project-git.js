@@ -16,6 +16,8 @@ const gitGenerationProviderSchema = z.enum(PROVIDER_IDS).default("openai");
 export const projectFilesRequestSchema = z.object({
   directory: z.string().min(1).default("."),
   maxResults: z.number().int().min(1).max(50_000).default(2000),
+  /** `newest` puts the file changed last first; otherwise by path. */
+  order: z.enum(["path", "newest"]).default("path"),
   projectPath: z.string().min(1),
 });
 

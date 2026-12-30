@@ -218,6 +218,30 @@
       "music": "음악"
     }
   },
+  "imagine": {
+    "title": "이미지",
+    "firstCollection": "내 이미지",
+    "newCollection": "새 컬렉션",
+    "renameCollection": "컬렉션 이름 변경",
+    "deleteCollection": "컬렉션 삭제",
+    "confirmDelete": "{name}, 해당 채팅 전체와 아래 폴더의 모든 이미지를 삭제할까요? 이 작업은 되돌릴 수 없습니다.",
+    "busy": "먼저 대기 중인 작업을 중지하세요.",
+    "failed": "이 컬렉션의 변경 사항을 저장하지 못했습니다.",
+    "hostOutdated": "여기에서 이미지를 만들려면 Host를 업데이트하세요.",
+    "create": "만들기",
+    "image": "이미지",
+    "images": "이미지",
+    "imageUnavailable": "이미지를 표시할 수 없음",
+    "creating": "만드는 중…",
+    "useInChat": "채팅에서 사용",
+    "noImages": "이 컬렉션의 채팅에서 만든 이미지가 여기에 표시됩니다.",
+    "backToGallery": "갤러리로 돌아가기",
+    "showFolder": "폴더에서 보기",
+    "emptyTitle": "무엇을 만들고 싶으신가요?",
+    "setupTitle": "아직 이미지를 만들 수 있는 제공자가 없습니다.",
+    "setupDescription": "다음 중 하나를 설정하세요: {providers}.",
+    "openProviders": "제공자 설정 열기"
+  },
   "workspace": {
     "bots": "봇",
     "chatHistory": "채팅 기록",

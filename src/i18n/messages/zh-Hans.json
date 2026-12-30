@@ -218,6 +218,30 @@
       "music": "音乐"
     }
   },
+  "imagine": {
+    "title": "图像",
+    "firstCollection": "我的图像",
+    "newCollection": "新建合集",
+    "renameCollection": "重命名合集",
+    "deleteCollection": "删除合集",
+    "confirmDelete": "删除 {name}、其所有对话以及下方文件夹中的所有图像？此操作无法撤销。",
+    "busy": "请先停止待处理的工作。",
+    "failed": "无法保存对此合集的更改。",
+    "hostOutdated": "请更新 Host 以在此创建图像。",
+    "create": "创建",
+    "image": "图像",
+    "images": "图像",
+    "imageUnavailable": "图像不可用",
+    "creating": "正在创建…",
+    "useInChat": "在对话中使用",
+    "noImages": "此合集的对话所创建的图像会显示在这里。",
+    "backToGallery": "返回图库",
+    "showFolder": "在文件夹中显示",
+    "emptyTitle": "你想创建什么？",
+    "setupTitle": "还没有可以创建图像的提供商。",
+    "setupDescription": "请设置以下任一项：{providers}。",
+    "openProviders": "打开提供商设置"
+  },
   "workspace": {
     "bots": "机器人",
     "chatHistory": "聊天记录",

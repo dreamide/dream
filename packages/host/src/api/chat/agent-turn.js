@@ -11,6 +11,7 @@
 //   turn.endText(id, type?) / turn.closeText()           part boundaries
 //   turn.toolStart / turn.toolOutput / turn.toolError    provider-run tools
 //                                   (each stamped with its kind, see below)
+//   turn.imageOutput(id, image)                          a tool made an image
 //   turn.approval(...)                                   ask the user
 //   turn.todos(payload) / turn.todosFromTool(item)       plan updates
 //   turn.compaction(id, state)                           context compaction
@@ -28,6 +29,7 @@
 // so the transcript classifies a tool once, here, whatever produced it.
 
 import { AsyncLocalStorage } from "node:async_hooks";
+import { randomUUID } from "node:crypto";
 import { formatApprovalId } from "@dream/protocol/agent-turn-contract.js";
 import { getToolKindForName, isToolKind } from "@dream/protocol/tool-call.js";
 import { createUIMessageStream, createUIMessageStreamResponse } from "ai";
@@ -184,6 +186,7 @@ export const createAgentTurn = ({
   runId = null,
   onSessionStart,
   onSessionId,
+  images = null,
 }) => {
   let sessionId = null;
   // What the host records about how the turn started (provider-session.js),
@@ -367,6 +370,49 @@ export const createAgentTurn = ({
     return true;
   };
 
+  const savingImages = new Set();
+
+  /**
+   * The output of a tool that made an image: `image.path` is where the agent
+   * left it. In a collection the image is saved in the Project's folder
+   * first, and the output names it there as `file`.
+   */
+  const imageOutput = (toolCallId, image) => {
+    if (!images) return toolOutput(toolCallId, image);
+    const saving = images
+      .save(image.path, image.prompt)
+      .then((file) => toolOutput(toolCallId, { ...image, file }))
+      .catch((error) => {
+        console.warn("[turn] Saving a created image failed.", error);
+        toolError(toolCallId, "The image was created but could not be saved.");
+      })
+      .finally(() => savingImages.delete(saving));
+    savingImages.add(saving);
+    return true;
+  };
+
+  /**
+   * Waits for the images still being saved, then reports those the agent put
+   * in the folder without telling. Never rejects: it runs as a turn ends.
+   */
+  const finishImages = async () => {
+    if (!images) return;
+    await Promise.all(savingImages);
+    try {
+      for (const file of await images.findNew()) {
+        const toolCallId = `image-${randomUUID()}`;
+        toolStart({
+          title: "Create image",
+          toolCallId,
+          toolName: "generateImage",
+        });
+        toolOutput(toolCallId, { file });
+      }
+    } catch (error) {
+      console.warn("[turn] Looking for created images failed.", error);
+    }
+  };
+
   return {
     get aborted() {
       return abortSignal?.aborted === true;
@@ -395,6 +441,8 @@ export const createAgentTurn = ({
     toolStart,
     toolOutput,
     toolError,
+    imageOutput,
+    finishImages,
     hasStartedTool: (toolCallId) => startedTools.has(toolCallId),
 
     /**
@@ -515,11 +563,13 @@ export const createAgentTurn = ({
  * Its `chatId` names the chat (a turn waiting on an approval is announced
  * under it, api/tool-approvals.js); its `onSessionStart` hears how the turn
  * started (`turn.session`) and answers the metadata that records it, and its
- * `onSessionId` hears each Provider session id the turn reports.
+ * `onSessionId` hears each Provider session id the turn reports. `images`
+ * saves the images the turn creates (image-collector.js), in a collection.
  * @type {AsyncLocalStorage<{
  *   chatId?: string,
  *   onSessionStart?: (start: { resumed: boolean, reason?: string }) => Record<string, unknown>,
  *   onSessionId?: (sessionId: string) => void,
+ *   images?: Awaited<ReturnType<typeof import("./image-collector.js").createImageCollector>> | null,
  *   saveIntervalMs?: number,
  *   onChunk?: (chunk: unknown) => Promise<unknown> | unknown,
  *   onMessage: (message: unknown, options: { final: boolean }) => Promise<unknown> | unknown,
@@ -597,6 +647,7 @@ export const streamAgentTurn = ({
         runId: observer?.runId ?? null,
         onSessionStart: observer?.onSessionStart,
         onSessionId: observer?.onSessionId,
+        images: observer?.images ?? null,
         ...turnOptions,
       });
       // Establish the response identity before metadata can create a temporary
@@ -623,6 +674,7 @@ export const streamAgentTurn = ({
           throw error;
         }
       } finally {
+        await turn.finishImages();
         turn.closeText();
       }
     },

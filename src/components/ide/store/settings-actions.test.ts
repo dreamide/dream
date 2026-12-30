@@ -323,9 +323,9 @@ test.each([
   await refresh();
   expect(count()).toBe(2);
   expect(store.getState().providerModels.openai.version).toBe("new");
-  const option = chatOptionsForHost(store.getState()).find(
-    (model) => model.id === "gpt-b",
-  );
+  const option = chatOptionsForHost(store.getState(), {
+    standalone: null,
+  }).find((model) => model.id === "gpt-b");
   expect(option?.installed).toBe(true);
   expect(option?.unavailable).not.toBe(true);
   expect(calls.filter((call) => call.name === "cliUpdates")).toHaveLength(1);

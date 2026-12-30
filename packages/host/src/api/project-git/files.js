@@ -268,6 +268,23 @@ export const listProjectFiles = async (
   return files;
 };
 
+/** `files` with the one changed last first. One that is gone goes last. */
+export const newestFilesFirst = async (projectRoot, files) => {
+  const changedAt = new Map(
+    await Promise.all(
+      files.map(async (file) => {
+        const stats = await fs
+          .stat(path.join(projectRoot, file))
+          .catch(() => null);
+        return /** @type {const} */ ([file, stats?.mtimeMs ?? 0]);
+      }),
+    ),
+  );
+  return files.toSorted(
+    (left, right) => changedAt.get(right) - changedAt.get(left),
+  );
+};
+
 const resolveRealProjectDirectory = async (projectRoot, directory) => {
   const realProjectRoot = await fs.realpath(projectRoot);
   const targetDirectory = resolveProjectPath(realProjectRoot, directory);

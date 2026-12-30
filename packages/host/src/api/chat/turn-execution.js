@@ -37,6 +37,7 @@ export const createTurnRecorder = ({
   onChunk,
   onSessionId,
   providerSession,
+  images = null,
 }) => {
   let resolveDone;
   let saveError;
@@ -77,6 +78,7 @@ export const createTurnRecorder = ({
     onEnd: () => resolveDone(saveError),
     onSessionStart: (start) => providerSession?.started(start) ?? {},
     onSessionId,
+    images,
     saveIntervalMs,
     async onMessage(message, { final }) {
       if (final)
@@ -111,6 +113,7 @@ export const executeAgentTurn = async (
     onSessionId,
     finalize,
     saveIntervalMs,
+    images,
   },
   streamTurn,
 ) => {
@@ -131,6 +134,7 @@ export const executeAgentTurn = async (
           },
           onSessionId,
           saveIntervalMs,
+          images,
         })
       : null;
   const finalizeCheckpoint = async () => {

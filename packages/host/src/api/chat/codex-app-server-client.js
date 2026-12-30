@@ -477,6 +477,45 @@ export const getCodexAppServerClient = async ({ mcpServers = [] } = {}) => {
   return sharedClientPromise;
 };
 
+const CAPABILITIES_TIMEOUT_MS = 10_000;
+
+/**
+ * Whether Codex says its configured model provider can create images, or
+ * null when it does not say. Asked of the shared process when one runs, else
+ * of one of its own, so the shared process never restarts for it.
+ * @returns {Promise<boolean | null>}
+ */
+export const readCodexImageSupport = async () => {
+  let ownClient = null;
+  let timer;
+  try {
+    let client = sharedClient;
+    if (!client || client.isClosed()) {
+      ownClient = await createCodexAppServerClient({
+        configOverrideArgs: [],
+        fingerprint: null,
+        onClosed: () => {},
+      });
+      client = ownClient;
+    }
+    const capabilities = await Promise.race([
+      client.sendRequest("modelProvider/capabilities/read", {}),
+      new Promise((resolve) => {
+        timer = setTimeout(resolve, CAPABILITIES_TIMEOUT_MS);
+      }),
+    ]);
+    return typeof capabilities?.imageGeneration === "boolean"
+      ? capabilities.imageGeneration
+      : null;
+  } catch {
+    // An older Codex has no such request.
+    return null;
+  } finally {
+    clearTimeout(timer);
+    await ownClient?.stop();
+  }
+};
+
 export const stopCodexAppServer = async () => {
   cancelIdleShutdown();
   const clientPromise = sharedClientPromise;

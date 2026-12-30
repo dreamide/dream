@@ -2,7 +2,7 @@ import type { GitPanelTab, PanelSizes, RightPanelView } from "@/types/ide";
 import type { FileEditorSessions } from "../file-editor-session";
 import { DEFAULT_GIT_PANEL_TAB } from "../ide-types";
 import { resolveProjectFilePath } from "../project-file-path";
-import { rightPanelViewFor } from "../project-kind";
+import { rightPanelViewFor, viewOf } from "../project-kind";
 import { updateProjectUiInList } from "./helpers";
 import type {
   IdeStoreGet,
@@ -108,7 +108,7 @@ export const createPanelActions = (
   ) => {
     const state = get();
     const project = state.projects.find((item) => item.id === projectId);
-    if (!project) return;
+    if (!project || !viewOf(project).panels) return;
     const view = rightPanelViewFor(project, requested);
 
     const { rightPanelOpen, rightPanelView } = project.ui;
@@ -214,10 +214,12 @@ export const createPanelActions = (
     openProjectFile: (projectId, filePath, position) => {
       const project = get().projects.find((item) => item.id === projectId);
       // However the caller named it, the file opens under one path: relative
-      // to the project. A path outside the project does not open here.
-      const path = project
-        ? resolveProjectFilePath(project.path, filePath)
-        : null;
+      // to the project. A path outside the project does not open here, and
+      // neither does any in a view without a Files panel.
+      const path =
+        project && viewOf(project).panels
+          ? resolveProjectFilePath(project.path, filePath)
+          : null;
       if (!project || !path) {
         return false;
       }

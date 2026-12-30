@@ -54,6 +54,9 @@
  * @property {boolean} nativeFork The adapter can fork from an exact recorded native boundary.
  * @property {boolean} toolsFixedAtSessionStart Tools registered when a native
  *   session starts cannot change when it resumes (Codex's dynamic tools).
+ * @property {boolean} images Whether the agent can create images Dream can
+ *   show. The agent calls an image tool of its own, so this holds whichever
+ *   chat model runs the turn.
  * @property {BrowserToolsMechanism} browserTools How an Agent turn gets
  *   Dream's browser tools (browser-attach.js).
  */
@@ -92,6 +95,7 @@ export const PROVIDER_CAPABILITIES = {
     skills: { dispatch: "native" },
     commands: { dispatch: "method" },
     usageLimits: true,
+    images: true,
     browserTools: "shared-url",
   },
   anthropic: {
@@ -110,6 +114,7 @@ export const PROVIDER_CAPABILITIES = {
     },
     commands: { dispatch: "sdk" },
     usageLimits: true,
+    images: false,
     browserTools: "in-process",
   },
   opencode: {
@@ -127,6 +132,7 @@ export const PROVIDER_CAPABILITIES = {
     },
     commands: { dispatch: "session-command" },
     usageLimits: true,
+    images: false,
     browserTools: "project-url",
   },
   grok: {
@@ -142,6 +148,7 @@ export const PROVIDER_CAPABILITIES = {
     skills: { dispatch: "slash" },
     commands: { dispatch: "prompt" },
     usageLimits: true,
+    images: true,
     browserTools: "project-url",
   },
   antigravity: {
@@ -155,6 +162,7 @@ export const PROVIDER_CAPABILITIES = {
     skills: { dispatch: "slash" },
     commands: null,
     usageLimits: true,
+    images: true,
     browserTools: "none",
   },
 };

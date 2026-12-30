@@ -216,3 +216,19 @@ test("a standalone project shows its files where Git was asked for", () => {
   ordinary.store.getState().toggleRightPanel(ordinary.project.id);
   expect(ordinary.panel().rightPanelView).toBe("git");
 });
+
+test("a collection of images opens no panel, whatever asks for one", () => {
+  const { openProjectTerminal, panel, project, store } = createTestStore(
+    {},
+    { createdAt: "2026-01-01T00:00:00Z", kind: "dream.image" },
+  );
+  const before = panel();
+  const actions = store.getState();
+  actions.showRightPanelView(project.id, "terminal");
+  actions.showRightPanelView(project.id, "browser");
+  actions.toggleRightPanel(project.id);
+  actions.openProjectFileSearch(project.id);
+  expect(actions.openProjectFile(project.id, "fox.png")).toBe(false);
+  expect(panel()).toEqual(before);
+  expect(openProjectTerminal).not.toHaveBeenCalled();
+});

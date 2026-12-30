@@ -14,7 +14,7 @@ import type {
   ProjectUiState,
 } from "@/types/ide";
 import {
-  isBotProject,
+  isNamedProject,
   isOrdinaryProject,
   isStandaloneChatProject,
   shownStandaloneProject,
@@ -383,8 +383,8 @@ export const settle = (
       activeChatId = chat.id;
     }
     // Closing a view drops its runtime maps. Reclaim its empty conversation
-    // when bringing a bot back, including a draft received from another client.
-    if (isBotProject(project) && !draftChatIdByProject[project.id]) {
+    // when bringing a bot or collection back, including a draft received from another client.
+    if (isNamedProject(project) && !draftChatIdByProject[project.id]) {
       const draft = chatsOf(project.id).find(
         (chat) =>
           chat.id === activeChatId &&

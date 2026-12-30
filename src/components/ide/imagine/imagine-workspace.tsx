@@ -1,0 +1,210 @@
+import { isImageFile } from "@dream/protocol/image-files.js";
+import { Settings } from "lucide-react";
+import { useTranslations } from "next-intl";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import type { ProjectConfig } from "@/types/ide";
+import { ShowImage } from "../assistant-message/image-call";
+import { chatDrafts } from "../chat/chat-drafts";
+import { useChatModelOptions } from "../chat/chat-panel-hooks";
+import { mentionFile } from "../chat/composer-draft";
+import { ChatPanel } from "../chat-panel";
+import { useHostAway } from "../connection/host-away-notice";
+import { areProjectsEqualExceptLastUsedAt } from "../ide-state";
+import { useIdeStore } from "../ide-store";
+import { projectResourceKey, useProjectResource } from "../project-resources";
+import { PROVIDER_PRESENTATION } from "../provider-presentation";
+import { useShortcut } from "../shortcuts/shortcuts";
+import {
+  BROWSER_PANEL_MIN_WIDTH_PX,
+  CHAT_PANEL_MIN_WIDTH_PX,
+  PANEL_RESIZE_HANDLE_SIZE_PX,
+} from "../workspace";
+import { WorkspaceSlidingPanel } from "../workspace/sliding-panel";
+import { useWorkspaceWidth } from "../workspace/use-workspace-width";
+import { hostKeepsCollections } from "./collection-actions";
+import { Gallery } from "./gallery";
+import { imageProviders } from "./image-providers";
+
+const COLLECTION_FILE_LIMIT = 5000;
+
+/** The images in the collection's folder, or null until they are known. */
+const useCollectionImages = (path: string, active: boolean) => {
+  const { data } = useProjectResource(
+    projectResourceKey("projectFiles", path, {
+      params: { maxResults: COLLECTION_FILE_LIMIT, order: "newest" },
+    }),
+    { active },
+  );
+  // A failed read keeps the last list, so images do not vanish.
+  const last = useRef<string[] | null>(null);
+  if (data) last.current = data.files;
+  const files = last.current;
+  return useMemo(() => files?.filter(isImageFile) ?? null, [files]);
+};
+
+/** Why no chat here can create an image, when none can. */
+const SetupNotice = ({
+  active,
+  project,
+}: {
+  active: boolean;
+  project: ProjectConfig;
+}) => {
+  const t = useTranslations("imagine");
+  const listings = useIdeStore((s) => s.providerModels);
+  const setSettingsOpen = useIdeStore((s) => s.setSettingsOpen);
+  const setSettingsSection = useIdeStore((s) => s.setSettingsSection);
+  const options = useChatModelOptions(active, project);
+  const away = useHostAway(project);
+
+  if (away) return null;
+  const outdated = !hostKeepsCollections();
+  // Until every provider has been looked for, none is known to be missing.
+  const ready =
+    !listings.fetchedAt || options.some((option) => option.installed);
+  if (!outdated && ready) return null;
+  return (
+    <div
+      className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-border border-b px-4 py-3 text-sm"
+      role="status"
+    >
+      {outdated ? (
+        t("hostOutdated")
+      ) : (
+        <>
+          <p className="min-w-0 flex-1">
+            <span className="font-medium">{t("setupTitle")}</span>{" "}
+            <span className="text-muted-foreground">
+              {t("setupDescription", {
+                providers: imageProviders(listings)
+                  .map((provider) => PROVIDER_PRESENTATION[provider].agentLabel)
+                  .join(", "),
+              })}
+            </span>
+          </p>
+          <Button
+            onClick={() => {
+              setSettingsSection("providers");
+              setSettingsOpen(true);
+            }}
+            size="sm"
+            variant="outline"
+          >
+            <Settings />
+            {t("openProviders")}
+          </Button>
+        </>
+      )}
+    </div>
+  );
+};
+
+/** A collection: a chat, beside the images in the folder its chats share. */
+const ImagineWorkspaceComponent = ({
+  active,
+  project,
+}: {
+  active: boolean;
+  project: ProjectConfig;
+}) => {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const width = useWorkspaceWidth(active, rootRef);
+  const ui = useIdeStore(
+    (s) => s.projects.find((item) => item.id === project.id)?.ui ?? project.ui,
+  );
+  const { activeChatId } = ui;
+  const chat = useIdeStore((s) =>
+    s.chats.find((item) => item.id === activeChatId),
+  );
+  const addChat = useIdeStore((s) => s.addChat);
+  const setPanelSizes = useIdeStore((s) => s.setProjectPanelSizes);
+  const images = useCollectionImages(project.path, active);
+  const [selected, setSelected] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (active && !activeChatId) addChat(project.id);
+  }, [active, activeChatId, addChat, project.id]);
+
+  const focusComposer = useCallback(() => {
+    // After the draft has rendered, so the caret lands behind it.
+    requestAnimationFrame(() => {
+      const textarea = rootRef.current?.querySelector<HTMLTextAreaElement>(
+        'textarea[name="message"]:not(:disabled)',
+      );
+      textarea?.focus();
+      textarea?.setSelectionRange(textarea.value.length, textarea.value.length);
+    });
+  }, []);
+  const handleUse = useCallback(
+    (file: string) => {
+      if (!activeChatId) return;
+      chatDrafts.set(
+        activeChatId,
+        mentionFile(chatDrafts.get(activeChatId), file),
+      );
+      focusComposer();
+    },
+    [activeChatId, focusComposer],
+  );
+
+  useShortcut("newChat", () => addChat(project.id), active);
+  useShortcut("focusChatInput", focusComposer, active);
+
+  return (
+    <div className="flex h-full overflow-hidden" ref={rootRef}>
+      <div
+        className="flex min-w-0 flex-1 flex-col"
+        style={{ minWidth: CHAT_PANEL_MIN_WIDTH_PX }}
+      >
+        <SetupNotice active={active} project={project} />
+        {chat ? (
+          <div className="min-h-0 flex-1">
+            <ShowImage.Provider value={setSelected}>
+              <ChatPanel
+                chat={chat}
+                isActive={active}
+                key={chat.id}
+                project={project}
+              />
+            </ShowImage.Provider>
+          </div>
+        ) : null}
+      </div>
+      <WorkspaceSlidingPanel
+        contentMinWidth={BROWSER_PANEL_MIN_WIDTH_PX}
+        maxWidth={Math.max(
+          BROWSER_PANEL_MIN_WIDTH_PX,
+          width - CHAT_PANEL_MIN_WIDTH_PX - PANEL_RESIZE_HANDLE_SIZE_PX,
+        )}
+        minWidth={BROWSER_PANEL_MIN_WIDTH_PX}
+        onResizeEnd={(rightPanelWidth) =>
+          setPanelSizes(project.id, (sizes) => ({ ...sizes, rightPanelWidth }))
+        }
+        open
+        panelClassName="border-border border-s"
+        reserveSpace
+        side="right"
+        transition="none"
+        width={ui.panelSizes.rightPanelWidth}
+      >
+        <Gallery
+          active={active}
+          files={images}
+          onSelect={setSelected}
+          onUse={handleUse}
+          projectPath={project.path}
+          selected={selected && images?.includes(selected) ? selected : null}
+        />
+      </WorkspaceSlidingPanel>
+    </div>
+  );
+};
+
+export const ImagineWorkspace = memo(
+  ImagineWorkspaceComponent,
+  (previous, next) =>
+    previous.active === next.active &&
+    areProjectsEqualExceptLastUsedAt(previous.project, next.project),
+);
+ImagineWorkspace.displayName = "ImagineWorkspace";

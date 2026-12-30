@@ -27,7 +27,7 @@ import {
   isRecord,
   RETIRED_CURSOR_PROVIDER,
 } from "./persisted-fields.js";
-import { BOT_KIND, DESKTOP_VIEWS } from "./views.js";
+import { BOT_KIND, DESKTOP_VIEWS, IMAGE_KIND } from "./views.js";
 
 /** @typedef {import("./workspace.js").AppSettings} AppSettings */
 /** @typedef {import("./workspace.js").ChatConfig} ChatConfig */
@@ -270,8 +270,8 @@ const normalizeProjectStandalone = (value) => {
   if (!isRecord(value)) return null;
   const createdAt =
     asNullableString(value.createdAt) ?? new Date(0).toISOString();
-  return value.kind === BOT_KIND
-    ? { createdAt, kind: BOT_KIND }
+  return value.kind === BOT_KIND || value.kind === IMAGE_KIND
+    ? { createdAt, kind: value.kind }
     : { createdAt, kind: "chat" };
 };
 

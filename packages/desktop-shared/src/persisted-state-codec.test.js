@@ -991,3 +991,20 @@ test("standalone chat decoded without UI state defaults rightPanelOpen to false"
   });
   assert.equal(decoded.projects[0].ui.rightPanelOpen, false);
 });
+
+test("a collection keeps its kind when its Project is saved and read back", () => {
+  const standalone = {
+    createdAt: "2026-07-19T12:00:00.000Z",
+    kind: "dream.image",
+  };
+  const [project] = decodePersistedState({
+    projects: [createRawProject({ standalone })],
+  }).projects;
+  assert.deepEqual(project.standalone, standalone);
+
+  const row = projectToCatalogRow(project);
+  const [restored] = decodePersistedState({
+    projects: [projectFromRow(row, projectToWorkspaceRow(project, "open", 0))],
+  }).projects;
+  assert.deepEqual(restored.standalone, standalone);
+});

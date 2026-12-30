@@ -8,6 +8,7 @@ import { createFakeHostSocket } from "@/lib/host-socket-fake";
 import { createTerminalClient } from "@/lib/terminal-client";
 import { TERMINAL_COMMAND_QUIET_MS } from "../terminal-command-refresh";
 import {
+  getTerminalScrollback,
   hasTerminalScrollback,
   subscribeToTerminalOutput,
 } from "../terminal-scrollback";
@@ -316,4 +317,81 @@ test("discovery asks the detached host once Projects are known, and restores ses
   } as unknown as Partial<IdeState>);
   expect(discoveries()).toHaveLength(2);
   stop();
+});
+
+test("a tab whose shell ended says so, and Enter starts a new one in its place", async () => {
+  const { api, owner, sessionsOf, status, store, transport } = await setup();
+  await store.getState().addProjectTerminal("project-a", {
+    command: "pnpm dev",
+    cwd: "/work/tree",
+  });
+  const [sessionId] = sessionsOf("project-a");
+  if (!sessionId) throw new Error("terminal not opened");
+  const inputs = () =>
+    transport()?.sent.filter((message) => message.type === "input") ?? [];
+
+  status(sessionId, "stopped");
+  status(sessionId, "stopped");
+  expect(
+    getTerminalScrollback(sessionId).match(/Press Enter to start/g),
+  ).toHaveLength(1);
+
+  // Only Enter starts it, and nothing typed goes to a shell that is gone.
+  owner.input(sessionId, "l");
+  expect(api.terminalStart).toHaveBeenCalledTimes(1);
+  owner.input(sessionId, "\r");
+  owner.input(sessionId, "\r");
+  expect(inputs()).toEqual([]);
+  expect(api.terminalStart).toHaveBeenCalledTimes(2);
+  // The folder it was opened in, without running its first command again.
+  expect(api.terminalStart).toHaveBeenLastCalledWith({
+    cwd: "/work/tree",
+    sessionId,
+    shellPath: undefined,
+    strictCwd: undefined,
+  });
+
+  status(sessionId, "running");
+  owner.input(sessionId, "ls\r");
+  expect(sessionsOf("project-a")).toEqual([sessionId]);
+  expect(inputs()).toHaveLength(1);
+});
+
+test("a shell that cannot start again leaves its tab ready for another try", async () => {
+  const { api, owner, sessionsOf, status, store } = await setup();
+  await store.getState().addProjectTerminal("project-a");
+  const [sessionId] = sessionsOf("project-a");
+  if (!sessionId) throw new Error("terminal not opened");
+  status(sessionId, "stopped");
+
+  api.terminalStart.mockRejectedValueOnce(new Error("Host unreachable"));
+  owner.input(sessionId, "\r");
+  await vi.waitFor(() =>
+    expect(getTerminalScrollback(sessionId)).toContain("Host unreachable"),
+  );
+  expect(store.getState().terminalStatus[sessionId]).toBe("stopped");
+
+  owner.input(sessionId, "\r");
+  expect(api.terminalStart).toHaveBeenCalledTimes(3);
+});
+
+test("closing a tab while its shell starts again stops that shell", async () => {
+  const { api, owner, sessionsOf, status, store } = await setup();
+  await store.getState().addProjectTerminal("project-a");
+  const [sessionId] = sessionsOf("project-a");
+  if (!sessionId) throw new Error("terminal not opened");
+  status(sessionId, "stopped");
+  let started = () => {};
+  api.terminalStart.mockReturnValueOnce(
+    new Promise((resolve) => {
+      started = () => resolve({ status: "running" });
+    }),
+  );
+
+  owner.input(sessionId, "\r");
+  await store.getState().closeProjectTerminal("project-a", sessionId);
+  started();
+
+  await vi.waitFor(() => expect(api.terminalStop).toHaveBeenCalledTimes(2));
+  expect(sessionsOf("project-a")).toEqual([]);
 });

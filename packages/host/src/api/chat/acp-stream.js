@@ -4,7 +4,10 @@
 // and custom requests become calls on the agent turn.
 import path from "node:path";
 import { getModelContextWindow } from "@dream/protocol/model-options.js";
-import { getOrchestrationToolName } from "@dream/protocol/tool-call.js";
+import {
+  getOrchestrationToolName,
+  getToolKindForName,
+} from "@dream/protocol/tool-call.js";
 import { streamAgentTurn } from "./agent-turn.js";
 import { commandSessionError, formatAgentCommand } from "./command-dispatch.js";
 import { toAcpMcpServers } from "./mcp-servers.js";
@@ -29,6 +32,11 @@ export const getDreamToolName = (toolCall) => {
   const orchestration = getOrchestrationToolName(title);
   if (orchestration) return orchestration;
 
+  // Grok Build retitles its image tools once they run; this name stays.
+  const nativeName = toolCall?._meta?.["x.ai/tool"]?.name;
+  for (const name of [nativeName, title]) {
+    if (getToolKindForName(name) === "image") return name;
+  }
   if (["edit", "delete", "move"].includes(kind)) return "writeFile";
   if (kind === "read") return "readFile";
   if (kind === "search") return "searchInFiles";
@@ -201,10 +209,18 @@ export const createAcpSessionBridge = ({
       return;
     }
     if (status === "completed") {
-      turn.toolOutput(
-        merged.toolCallId,
-        resolveToolOutput(merged, merged.toolName),
-      );
+      const output = resolveToolOutput(merged, merged.toolName);
+      if (
+        getToolKindForName(merged.toolName) === "image" &&
+        typeof output?.path === "string"
+      ) {
+        turn.imageOutput(merged.toolCallId, {
+          ...output,
+          prompt: merged.input?.prompt ?? null,
+        });
+        return;
+      }
+      turn.toolOutput(merged.toolCallId, output);
     }
   };
 

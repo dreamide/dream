@@ -9,9 +9,13 @@ import {
 import type { StickToBottomContext } from "use-stick-to-bottom";
 import { getDesktopApi } from "@/lib/electron";
 import { getConnectedProviders } from "@/lib/ide-defaults";
+import type { ProjectConfig } from "@/types/ide";
 import { scrollElementToChatBottom } from "../chat";
 import { useIdeStore } from "../ide-store";
-import { getChatModelOptions } from "./chat-model-selection";
+import {
+  getChatModelOptions,
+  modelOptionsForProject,
+} from "./chat-model-selection";
 import {
   flushChatSession,
   getChatSession,
@@ -22,7 +26,10 @@ import {
 
 const CHAT_AUTO_SCROLL_MIN_INTERVAL_MS = 100;
 
-export const useChatModelOptions = (active: boolean) => {
+export const useChatModelOptions = (
+  active: boolean,
+  project: ProjectConfig,
+) => {
   const settings = useIdeStore((state) => state.settings);
   const providerModels = useIdeStore((state) => state.providerModels);
   const refresh = useIdeStore((state) => state.refreshProviderModels);
@@ -33,12 +40,16 @@ export const useChatModelOptions = (active: boolean) => {
   }, [active, refresh, settings]);
   return useMemo(
     () =>
-      getChatModelOptions(
-        settings,
+      modelOptionsForProject(
+        getChatModelOptions(
+          settings,
+          providerModels,
+          !!getDesktopApi()?.externalOrigin,
+        ),
+        project,
         providerModels,
-        !!getDesktopApi()?.externalOrigin,
       ),
-    [providerModels, settings],
+    [project, providerModels, settings],
   );
 };
 

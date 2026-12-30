@@ -30,6 +30,7 @@ import { WriteFileChip } from "@/components/ide/assistant-message/chips/write-fi
 import { WorktreeComparison } from "@/components/ide/git-actions/worktree-comparison";
 import messages from "@/i18n/messages/en.json";
 import { apiClient } from "@/lib/api-client";
+import { checkImagine } from "./imagine";
 
 const root = createRoot(document.getElementById("root"));
 const render = (child) =>
@@ -1588,6 +1589,7 @@ window.checkRenderer = async () => {
       await checkProjectFolder();
       await checkUsage();
       checkProvidersSetting();
+      await checkImagine({ check, render, theme, waitFor });
     } finally {
       render(null);
       Object.assign(apiClient, originalApi);

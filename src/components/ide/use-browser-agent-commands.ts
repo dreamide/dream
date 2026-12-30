@@ -6,6 +6,7 @@ import type {
   BrowserAgentTabInfo,
 } from "@/types/ide";
 import { useIdeStore } from "./ide-store";
+import { viewOf } from "./project-kind";
 
 /**
  * Answers browser commands issued by agent tools running in the main process.
@@ -165,10 +166,14 @@ export const runBrowserAgentCommand = (
   command: BrowserAgentCommand,
 ): BrowserAgentCommandResult => {
   const { payload = {}, projectId, type } = command;
-  if (!getProject(projectId)) {
+  const project = getProject(projectId);
+  if (!project) {
     throw new Error(
       "The project for this chat is not open in Dream, so its browser cannot be used.",
     );
+  }
+  if (!viewOf(project).panels) {
+    throw new Error("This chat has no browser.");
   }
 
   switch (type) {

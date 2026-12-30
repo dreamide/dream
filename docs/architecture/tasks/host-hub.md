@@ -1805,7 +1805,9 @@ Completion criteria:
 
 Validation: not started.
 
-Remaining/deferred: none yet.
+Remaining/deferred: an images view now exists inside Dream
+([AW-03](agent-workspaces.md#aw-03-imagine)). It needed Host, Protocol, shell
+and transcript changes, so this candidate needs a different view as its test.
 
 ## Deferred
 

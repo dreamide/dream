@@ -99,6 +99,7 @@ export interface ProjectIconInfo {
 
 export type ProjectStandaloneInfo =
   | { kind: typeof import("./views.js").BOT_KIND; createdAt: string }
+  | { kind: typeof import("./views.js").IMAGE_KIND; createdAt: string }
   | {
       /** A standalone chat's Project, in the Chats view. */
       kind: "chat";
