@@ -1,12 +1,14 @@
-import { ArrowLeft, Copy, Pencil } from "lucide-react";
+import { ArrowLeft, Check, Copy, Pencil, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { fetchApiBlob, getProjectFileRawUrl } from "@/lib/api-client";
 import { copyImageToClipboard } from "@/lib/copy-image";
 import { cn } from "@/lib/utils";
 import { ProjectImage } from "../project-image";
+
+const COPIED_FEEDBACK_MS = 2000;
 
 const isTyping = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
@@ -18,6 +20,7 @@ export const ImageView = ({
   file,
   files,
   onClose,
+  onDelete,
   onSelect,
   onUse,
   projectPath,
@@ -27,6 +30,7 @@ export const ImageView = ({
   /** Every image, in the gallery's order. */
   files: readonly string[];
   onClose: () => void;
+  onDelete: (file: string) => void;
   onSelect: (file: string) => void;
   onUse: (file: string) => void;
   projectPath: string;
@@ -35,6 +39,15 @@ export const ImageView = ({
   const common = useTranslations("common");
   const viewerT = useTranslations("imageViewer");
   const selectedRef = useRef<HTMLButtonElement>(null);
+  const [lastCopy, setLastCopy] = useState<{ file: string } | null>(null);
+  const copied = lastCopy?.file === file;
+  const copyLabel = viewerT(copied ? "copied" : "copyImage");
+
+  useEffect(() => {
+    if (!lastCopy) return;
+    const timer = window.setTimeout(() => setLastCopy(null), COPIED_FEEDBACK_MS);
+    return () => window.clearTimeout(timer);
+  }, [lastCopy]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: scrolls when another image is shown
   useEffect(() => {
@@ -66,8 +79,9 @@ export const ImageView = ({
       const blob = await fetchApiBlob(getProjectFileRawUrl(projectPath, file));
       url = URL.createObjectURL(blob);
       await copyImageToClipboard(url);
-      toast.success(viewerT("copied"));
+      setLastCopy({ file });
     } catch (error) {
+      setLastCopy(null);
       toast.error(viewerT("copyFailed"), {
         description: error instanceof Error ? error.message : String(error),
       });
@@ -96,18 +110,34 @@ export const ImageView = ({
           {file}
         </h2>
         <Button
-          aria-label={viewerT("copyImage")}
+          aria-label={common("edit")}
+          className="text-muted-foreground hover:text-foreground"
+          onClick={() => onUse(file)}
+          size="icon-sm"
+          title={common("edit")}
+          variant="ghost"
+        >
+          <Pencil />
+        </Button>
+        <Button
+          aria-label={copyLabel}
           className="text-muted-foreground hover:text-foreground"
           onClick={() => void copy()}
           size="icon-sm"
-          title={viewerT("copyImage")}
+          title={copyLabel}
           variant="ghost"
         >
-          <Copy />
+          {copied ? <Check /> : <Copy />}
         </Button>
-        <Button onClick={() => onUse(file)} size="sm" variant="outline">
-          <Pencil />
-          {common("edit")}
+        <Button
+          aria-label={common("delete")}
+          className="text-muted-foreground hover:text-foreground"
+          onClick={() => onDelete(file)}
+          size="icon-sm"
+          title={common("delete")}
+          variant="ghost"
+        >
+          <Trash2 />
         </Button>
       </header>
       <ProjectImage

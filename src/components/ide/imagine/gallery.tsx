@@ -92,10 +92,19 @@ export const Gallery = ({
   const [deleting, setDeleting] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
+  const requestDelete = (file: string) => {
+    if (!hostHasCapability("delete-collection-image")) {
+      toast.error(t("deleteUnsupported"));
+      return;
+    }
+    setDeleting(file);
+  };
+
   const remove = async (file: string) => {
     setPending(true);
     try {
       await deleteCollectionImage(project, file);
+      if (selected === file) onSelect(null);
     } catch (error) {
       toast.error(getApiErrorMessage(error, t("failed")));
     } finally {
@@ -104,17 +113,38 @@ export const Gallery = ({
     }
   };
 
+  const deleteDialog = deleting && active ? (
+    <ConfirmationDialog
+      cancelLabel={common("cancel")}
+      confirmLabel={common("delete")}
+      description={t("confirmDeleteImage", { name: deleting })}
+      disabled={pending}
+      dismissOnBackdropClick
+      onConfirm={() => void remove(deleting)}
+      onOpenChange={(open) => {
+        if (!open && !pending) setDeleting(null);
+      }}
+      open
+      title={t("deleteImage")}
+      variant="destructive"
+    />
+  ) : null;
+
   if (files && selected) {
     return (
-      <ImageView
-        active={active}
-        file={selected}
-        files={files}
-        onClose={() => onSelect(null)}
-        onSelect={onSelect}
-        onUse={onUse}
-        projectPath={projectPath}
-      />
+      <>
+        <ImageView
+          active={active && !deleting}
+          file={selected}
+          files={files}
+          onClose={() => onSelect(null)}
+          onDelete={requestDelete}
+          onSelect={onSelect}
+          onUse={onUse}
+          projectPath={projectPath}
+        />
+        {deleteDialog}
+      </>
     );
   }
   return (
@@ -186,11 +216,7 @@ export const Gallery = ({
             <DropdownMenuItem
               onClick={() => {
                 setMenu(null);
-                if (!hostHasCapability("delete-collection-image")) {
-                  toast.error(t("deleteUnsupported"));
-                  return;
-                }
-                setDeleting(menu.file);
+                requestDelete(menu.file);
               }}
             >
               <Trash2 />
@@ -199,21 +225,7 @@ export const Gallery = ({
           </DropdownMenuContent>
         </DropdownMenu>
       ) : null}
-      {deleting && active ? (
-        <ConfirmationDialog
-          cancelLabel={common("cancel")}
-          confirmLabel={common("delete")}
-          description={t("confirmDeleteImage", { name: deleting })}
-          disabled={pending}
-          onConfirm={() => void remove(deleting)}
-          onOpenChange={(open) => {
-            if (!open && !pending) setDeleting(null);
-          }}
-          open
-          title={t("deleteImage")}
-          variant="destructive"
-        />
-      ) : null}
+      {deleteDialog}
     </div>
   );
 };

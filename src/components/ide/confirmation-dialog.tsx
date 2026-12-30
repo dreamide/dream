@@ -18,6 +18,7 @@ export function ConfirmationDialog({
   confirmLabel,
   onConfirm,
   disabled,
+  dismissOnBackdropClick,
   variant,
 }: {
   open: boolean;
@@ -28,11 +29,16 @@ export function ConfirmationDialog({
   confirmLabel: string;
   onConfirm: () => void;
   disabled?: boolean;
+  dismissOnBackdropClick?: boolean;
   variant?: "destructive" | "default";
 }) {
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent>
+      <AlertDialogContent
+        onBackdropClick={
+          dismissOnBackdropClick ? () => onOpenChange(false) : undefined
+        }
+      >
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription>{description}</AlertDialogDescription>
