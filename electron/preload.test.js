@@ -62,7 +62,12 @@ beforeAll(async () => {
     matchMedia: () => ({ matches: true }),
   };
   globalThis.document = { documentElement: root };
-  await import("./preload.js");
+  process.isMainFrame = true;
+  try {
+    await import("./preload.js");
+  } finally {
+    delete process.isMainFrame;
+  }
 });
 
 afterAll(() => {
