@@ -1,6 +1,6 @@
 import { isImageFile } from "@dream/protocol/image-files.js";
 import type { UIMessage } from "ai";
-import { Package, PaperclipIcon } from "lucide-react";
+import { ImageOff, Package, PaperclipIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { type ComponentProps, useContext } from "react";
 import {
@@ -17,7 +17,7 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogTrigger } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import type { ProjectReference } from "@/types/ide";
-import { ShowImage } from "../assistant-message/image-call";
+import { useChatImage } from "../imagine/chat-image";
 import { MaterialFileIcon, MaterialFolderIcon } from "../material-file-icon";
 import { ChatFileProject } from "../use-open-project-file";
 import { SKILL_MENTION_PATTERN } from "./composer-draft";
@@ -187,18 +187,31 @@ const ReferenceBadge = ({
   label: string;
   reference: ProjectReference;
 }) => {
-  const showImage = useContext(ShowImage);
-  const opensImage =
-    showImage && reference.kind === "file" && isImageFile(reference.path);
+  const t = useTranslations("imagine");
+  const image = reference.kind === "file" && isImageFile(reference.path);
+  const { deleted, showImage } = useChatImage(image ? reference.path : null);
+  if (deleted) {
+    return (
+      <Badge
+        className="max-w-full gap-1.5 align-middle text-muted-foreground"
+        title={t("imageDeleted")}
+        variant="secondary"
+      >
+        <ImageOff aria-hidden />
+        <span className="truncate font-mono text-xs line-through">{label}</span>
+        <span className="sr-only">{t("imageDeleted")}</span>
+      </Badge>
+    );
+  }
 
   return (
     <Badge
       className={cn(
         MENTION_BADGE_CLASS_NAME,
-        opensImage && "cursor-pointer outline-none",
+        showImage && "cursor-pointer outline-none",
       )}
       render={
-        opensImage ? (
+        showImage ? (
           <button onClick={() => showImage(reference.path)} type="button" />
         ) : undefined
       }

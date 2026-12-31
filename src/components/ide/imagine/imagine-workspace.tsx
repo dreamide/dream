@@ -4,7 +4,6 @@ import { useTranslations } from "next-intl";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { ProjectConfig } from "@/types/ide";
-import { ShowImage } from "../assistant-message/image-call";
 import { chatDrafts } from "../chat/chat-drafts";
 import { useChatModelOptions } from "../chat/chat-panel-hooks";
 import { mentionFile } from "../chat/composer-draft";
@@ -25,6 +24,7 @@ import {
 import { WorkspaceNavButton } from "../workspace/nav-button";
 import { WorkspaceSlidingPanel } from "../workspace/sliding-panel";
 import { useWorkspaceWidth } from "../workspace/use-workspace-width";
+import { CollectionImages } from "./chat-image";
 import { hostKeepsCollections } from "./collection-actions";
 import { Gallery } from "./gallery";
 import { imageProviders } from "./image-providers";
@@ -152,10 +152,16 @@ const ImagineWorkspaceComponent = ({
   const [galleryOpen, setGalleryOpen] = useState(true);
   const stacks = useCollectionImages(project, active && galleryOpen);
   const [selected, setSelected] = useState<string | null>(null);
-  const showImage = useCallback((file: string) => {
-    setSelected(file);
-    setGalleryOpen(true);
-  }, []);
+  const collectionImages = useMemo(
+    () => ({
+      projectPath: project.path,
+      show(file: string) {
+        setSelected(file);
+        setGalleryOpen(true);
+      },
+    }),
+    [project.path],
+  );
 
   useEffect(() => {
     if (active && !activeChatId) addChat(project.id);
@@ -195,14 +201,14 @@ const ImagineWorkspaceComponent = ({
         <SetupNotice active={active} project={project} />
         {chat ? (
           <div className="min-h-0 flex-1">
-            <ShowImage.Provider value={showImage}>
+            <CollectionImages.Provider value={collectionImages}>
               <ChatPanel
                 chat={chat}
                 isActive={active}
                 key={chat.id}
                 project={project}
               />
-            </ShowImage.Provider>
+            </CollectionImages.Provider>
           </div>
         ) : null}
       </div>

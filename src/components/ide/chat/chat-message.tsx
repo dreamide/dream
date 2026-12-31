@@ -257,6 +257,7 @@ export const ChatMessage = memo(
                       onToolApproval={addToolApprovalResponse}
                       part={part as ToolLikePart}
                       projectPath={projectPath}
+                      streaming={isActivelyStreaming}
                     />,
                   );
                 } else if (isChipToolPart(part)) {

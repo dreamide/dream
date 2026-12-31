@@ -28,7 +28,7 @@ export const CollectionDialog = ({
   remove,
 }: {
   onClose: () => void;
-  /** The collection to rename or delete; none to create one. */
+  /** The collection to edit or delete; none to create one. */
   project?: ProjectConfig;
   remove: boolean;
 }) => {
@@ -46,7 +46,7 @@ export const CollectionDialog = ({
   const title = remove
     ? t("deleteCollection")
     : project
-      ? t("renameCollection")
+      ? t("editCollection")
       : t("newCollection");
 
   const submit = async () => {

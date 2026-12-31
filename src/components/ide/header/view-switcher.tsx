@@ -8,18 +8,13 @@ import {
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useMemo } from "react";
-import { toast } from "sonner";
 import { SegmentIndicator } from "@/components/ui/segmented-toggle";
 import { StatusDot, type StatusDotColor } from "@/components/ui/status-dot";
-import { getApiErrorMessage } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import { openBotsView } from "../bots/bot-actions";
 import { useIdeStore } from "../ide-store";
-import {
-  hostKeepsCollections,
-  openImagineView,
-} from "../imagine/collection-actions";
-import { type ShellView, shellViewOf } from "../project-kind";
+import { openImagineView } from "../imagine/collection-actions";
+import { type EmptyView, type ShellView, shellViewOf } from "../project-kind";
 import { useOpenChatsView } from "../standalone-chats";
 import { type ActivitySummary, summarizeActivity } from "./project-tab-status";
 import { useProjectActivity } from "./use-project-activity";
@@ -45,7 +40,7 @@ interface ViewOption {
 
 export interface ViewSwitcherProps {
   currentView: ShellView;
-  onEmptyViewChange: (view: "code" | "bots") => void;
+  onEmptyViewChange: (view: EmptyView) => void;
 }
 
 /** Return to the last Project in a view when one is available. */
@@ -98,29 +93,15 @@ export const ViewSwitcher = ({
       useIdeStore.getState().cancelChatVisit();
       return;
     }
-    const activate = {
-      chats: openChatsView,
-      bots: () => {
-        if (!openBotsView()) {
-          useIdeStore.getState().setActiveProjectId(null);
-          onEmptyViewChange("bots");
-        }
-      },
-      imagine: () =>
-        openImagineView(imagineT("firstCollection")).catch((error) => {
-          toast.error(
-            hostKeepsCollections()
-              ? imagineT("failed")
-              : imagineT("hostOutdated"),
-            { description: getApiErrorMessage(error, "") || undefined },
-          );
-        }),
-      code: () => {
-        onEmptyViewChange("code");
-        showCodeView();
-      },
-    };
-    void activate[view]();
+    if (view === "chats") {
+      void openChatsView();
+    } else if (view === "code") {
+      onEmptyViewChange("code");
+      showCodeView();
+    } else if (!(view === "bots" ? openBotsView() : openImagineView())) {
+      useIdeStore.getState().setActiveProjectId(null);
+      onEmptyViewChange(view);
+    }
   };
 
   if (!appReady) return null;

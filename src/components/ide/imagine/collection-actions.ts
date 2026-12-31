@@ -14,6 +14,7 @@ import {
   openNamedProjects,
 } from "../named-projects";
 import { hostHasCapability } from "../store/host-capabilities";
+import { removeChatImage } from "./chat-image";
 
 /** Whether the Host saves created images into their collection. */
 export const hostKeepsCollections = () =>
@@ -58,19 +59,8 @@ export const deleteCollectionImage = async (
     projectId: project.id,
     projectPath: project.path,
   });
+  removeChatImage(project.path, filePath);
   useIdeStore.getState().bumpProjectFilesRefreshKey(project.id);
 };
 
-let creatingFirst: Promise<void> | null = null;
-
-/**
- * Shows the collection used last. The first visit makes one, named `name`,
- * so there is somewhere to create an image at once.
- */
-export const openImagineView = async (name: string) => {
-  if (openNamedProjects(IMAGE_KIND)) return;
-  creatingFirst ??= collectionEditor()(name).finally(() => {
-    creatingFirst = null;
-  });
-  await creatingFirst;
-};
+export const openImagineView = () => openNamedProjects(IMAGE_KIND);

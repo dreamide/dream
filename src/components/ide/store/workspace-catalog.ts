@@ -8,6 +8,7 @@ import type {
   ProjectConfig,
 } from "@/types/ide";
 import {
+  isCollectionProject,
   NAMED_KINDS,
   shownStandaloneChatProject,
   shownStandaloneProject,
@@ -156,35 +157,42 @@ export const applyCatalogChanges = (
     allProjectsOf(doc).map((project) => project.id),
   );
 
-  return removalBetween(
-    doc,
-    settleRaw(doc, settings, {
-      chats: [
-        ...doc.chats
-          .filter(
-            (chat) =>
-              !removedChatIds.has(chat.id) &&
-              !removedProjectIds.has(chat.projectId),
-          )
-          .map((chat): unknown => {
-            const incoming = incomingChats.get(chat.id);
-            return incoming
-              ? { ...incoming, messageCount: chat.messageCount }
-              : chat;
-          }),
-        ...[...incomingChats.values()].filter(
-          (chat) => !chatsById.has(chat.id),
-        ),
-      ],
-      closedProjects: [
-        ...doc.closedProjects.filter(keepProject).map(mergeProject),
-        ...[...incomingProjects.values()].filter(
-          (project) => !knownProjectIds.has(project.id as string),
-        ),
-      ],
-      projects: doc.projects.filter(keepProject).map(mergeProject),
-    }),
-  );
+  const next = settleRaw(doc, settings, {
+    chats: [
+      ...doc.chats
+        .filter(
+          (chat) =>
+            !removedChatIds.has(chat.id) &&
+            !removedProjectIds.has(chat.projectId),
+        )
+        .map((chat): unknown => {
+          const incoming = incomingChats.get(chat.id);
+          return incoming
+            ? { ...incoming, messageCount: chat.messageCount }
+            : chat;
+        }),
+      ...[...incomingChats.values()].filter((chat) => !chatsById.has(chat.id)),
+    ],
+    closedProjects: [
+      ...doc.closedProjects.filter(keepProject).map(mergeProject),
+      ...[...incomingProjects.values()].filter(
+        (project) => !knownProjectIds.has(project.id as string),
+      ),
+    ],
+    projects: doc.projects.filter(keepProject).map(mergeProject),
+  });
+  // Keep Imagine empty instead of selecting a project from another view.
+  if (
+    doc.activeProjectId &&
+    removedProjectIds.has(doc.activeProjectId) &&
+    isCollectionProject(
+      doc.projects.find((p) => p.id === doc.activeProjectId),
+    ) &&
+    !allProjectsOf(next).some(isCollectionProject)
+  ) {
+    return removalBetween(doc, { ...next, activeProjectId: null });
+  }
+  return removalBetween(doc, next);
 };
 
 /**
