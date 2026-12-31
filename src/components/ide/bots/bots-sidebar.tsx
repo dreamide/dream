@@ -1,4 +1,4 @@
-import { Ellipsis, FilePenLine, Plus, Trash2 } from "lucide-react";
+import { Ellipsis, FilePenLine, FolderOpen, Plus, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 import type { ProjectConfig } from "@/types/ide";
 import { ChatStatusIndicator } from "../chat-status-indicator";
+import { useOpenLocalPath } from "../connection/use-open-local-path";
 import { useProjectActivity } from "../header/use-project-activity";
 import { useIdeStore } from "../ide-store";
 import { showNamedProject } from "../named-projects";
@@ -29,6 +30,8 @@ import { BotIcon } from "./bot-icon";
 export function BotsSidebar({ project }: { project: ProjectConfig }) {
   const t = useTranslations("bots");
   const common = useTranslations("common");
+  const imagine = useTranslations("imagine");
+  const openLocalPath = useOpenLocalPath();
   const projects = useIdeStore((s) => s.projects);
   const closed = useIdeStore((s) => s.closedProjects);
   const addChat = useIdeStore((s) => s.addChat);
@@ -108,6 +111,12 @@ export function BotsSidebar({ project }: { project: ProjectConfig }) {
                         <DropdownMenuItem onClick={() => setDialog("edit")}>
                           <FilePenLine />
                           {common("edit")}
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          onClick={() => openLocalPath(bot.path, bot.id)}
+                        >
+                          <FolderOpen />
+                          {imagine("showFolder")}
                         </DropdownMenuItem>
                         <DropdownMenuItem onClick={() => setDialog("delete")}>
                           <Trash2 />

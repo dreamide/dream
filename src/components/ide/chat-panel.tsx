@@ -7,6 +7,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   startTransition,
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -83,7 +84,7 @@ import {
 } from "./project-kind";
 import { ProjectBranchFooter } from "./project-status-bar";
 import { RunSavedPromptSubmenu } from "./saved-prompts/run-saved-prompt-submenu";
-import { ChatFileProject } from "./use-open-project-file";
+import { ChatFileProject, ChatFileViewer } from "./use-open-project-file";
 import { WORKSPACE_VIEWPORT_BACKGROUND } from "./workspace";
 
 const CHAT_PANEL_BACKGROUND_STYLE: CSSProperties = {
@@ -173,11 +174,18 @@ export const ChatPanel = ({
   const imagineT = useTranslations("imagine");
   const workspaceT = useTranslations("workspace");
   const { git: hasGit, panels: hasPanels } = viewOf(project);
-  // With no Files panel to open them in, file names are plain text.
+  const openFile = useContext(ChatFileViewer);
+  // With no Files panel or viewer to open them in, file names are plain text.
   const fileProject = useMemo(
     () =>
-      hasPanels ? { projectId: project.id, projectPath: project.path } : null,
-    [hasPanels, project.id, project.path],
+      hasPanels || openFile
+        ? {
+            openFile: openFile ?? undefined,
+            projectId: project.id,
+            projectPath: project.path,
+          }
+        : null,
+    [hasPanels, openFile, project.id, project.path],
   );
   const panelDomId = `chat-panel-${chat.id}`;
   const conversationDomId = `chat-conversation-${chat.id}`;

@@ -55,13 +55,27 @@ sends a message.
 Use one sidebar. Keep the selected bot's chats immediately below its name,
 and collapse the other bots to one row each. Keep **New bot** and **New
 chat** distinct. The main area uses Dream's chat panel. Put **Edit bot** in
-the bot menu and expose the existing Files panel on demand. No setup tabs,
+the bot menu. Files open from the chat, as described below. No setup tabs,
 special transcript, or permanent inspector.
 
 Make the boundary visible above an empty composer, for example “Chats with
 Editor share files. Each starts with a fresh conversation.” The agent can
 read those files with its usual permissions. A separate folder gives the
 bot a working directory, without promising filesystem isolation.
+
+### Files in a bot's chat
+
+Decided 2026-12-31, in place of the existing Files panel: a workspace handles
+files in its own way, as Imagine does. Bots has no Files, terminal, browser
+or stash (`panels` in `packages/desktop-shared/src/views.js`). A reply ends
+with a card for each file it made, and a card or a linked file opens in a
+read-only viewer beside the chat: Markdown as it reads, images as pictures,
+other text as text. The bot's menu shows its folder.
+
+A bot's agent gets no Dream browser tools, as in a collection, since nothing
+on screen can hold a page. Its provider's own web tools still work.
+
+Next: a Files page for each bot, then browsing shown in the chat.
 
 ### What changes when you edit a bot
 

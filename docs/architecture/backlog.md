@@ -170,6 +170,19 @@ From AW-03, [agent-workspaces.md](tasks/agent-workspaces.md#aw-03-imagine).
   removing the background.
 - The view lists the first 5,000 files of a collection's folder.
 
+## Bots
+
+From AW-02, [agent-workspaces.md](tasks/agent-workspaces.md#files-in-a-bots-chat).
+
+- A Files page for each bot: a flat list of its folder, newest first, to add,
+  open and remove files.
+- Browsing shown in the chat, so a bot's agent can have Dream's browser tools
+  again. Until then its turns get none.
+- Previews of PDF, Office and HTML files. They open in another app.
+- When two of a bot's chats run at once, a reply that ran a command can show a
+  card for a file the other chat made: a checkpoint covers the whole folder.
+- Chats still has the workspace's panels. It could use the cards and viewer.
+
 ## Git
 
 - A branch's base is not fully consolidated: the status's `baseBranch` and the

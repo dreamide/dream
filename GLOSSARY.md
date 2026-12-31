@@ -232,6 +232,15 @@ defaults for new chats and its unused draft. An existing conversation and
 its branches keep their original prompt. Removing the last chat keeps the
 Project. Deleting the bot removes its chats and folder.
 
+The view is a chat with no other panels
+(`src/components/ide/bots/bots-workspace.tsx`). A finished reply ends with a
+**file card** for each file it made or changed (`chat/file-cards.tsx`): those
+its writes name, and those its checkpoint found when a command or another
+agent ran. A card, or a file the chat links, opens in the **file viewer**
+beside the chat (`bots/file-viewer.tsx`), which only reads. A workspace with a
+viewer of its own sets `ChatFileViewer`; elsewhere files open in the Files
+panel and replies have no cards.
+
 Bots and collections are the **named Projects** (`isNamedProject`): the user
 names and keeps them, and their view's sidebar lists them open or closed.
 `src/components/ide/named-projects.ts` saves, shows and deletes both.
