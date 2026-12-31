@@ -68,5 +68,6 @@
         }
       }
     }
-  ]
+  ],
+  "plugins": ["./biome-plugins/one-get-first-string.grit"]
 }
