@@ -17,6 +17,7 @@ import {
   readAntigravityQuestionResponse,
 } from "./antigravity-questions.js";
 import { getMessageFileParts } from "./attachment-content.js";
+import { toFiniteNumber } from "./finite-number.js";
 import { getLatestUserMessage } from "./turn-prompt.js";
 
 // Antigravity CLI hard-truncates USER_INPUT from the tail at 192,000 UTF-8
@@ -54,9 +55,6 @@ const getFirstString = (...values) => {
   }
   return null;
 };
-
-const toFiniteNumber = (value) =>
-  typeof value === "number" && Number.isFinite(value) ? value : undefined;
 
 export const resolveAntigravityContextWindow = (model) => {
   if (typeof model === "string") {
