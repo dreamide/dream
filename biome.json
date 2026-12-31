@@ -68,5 +68,6 @@
         }
       }
     }
-  ]
+  ],
+  "plugins": ["./biome-plugins/one-image-file-check.grit"]
 }

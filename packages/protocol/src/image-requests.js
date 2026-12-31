@@ -7,6 +7,8 @@
 //
 // Pure (no Node built-ins): the renderer and the Host both read it.
 
+import { isImageFile } from "./image-files.js";
+
 /** @typedef {"square" | "landscape" | "portrait"} ImageShape */
 
 /**
@@ -23,14 +25,6 @@ export const IMAGE_SHAPES = Object.freeze(["square", "landscape", "portrait"]);
 export const IMAGE_COUNT_MAX = 4;
 
 const IMAGE_REFERENCES_MAX = 8;
-
-const IMAGE_FILE_PATTERN = /\.(?:png|jpe?g|webp|gif|avif)$/i;
-
-/**
- * Whether a file name is one of the image types an agent creates.
- * @param {string} filePath
- */
-export const isImageFile = (filePath) => IMAGE_FILE_PATTERN.test(filePath);
 
 /** @param {unknown} value @returns {value is string} */
 const isReference = (value) =>
