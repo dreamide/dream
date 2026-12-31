@@ -38,6 +38,10 @@ The separate source test uses a fake agent for a live turn and approval.
 Run `node scripts/build-host-installers.mjs --out <scratch>/installers` to
 build installers. The desktop builds with `pnpm package:dir`.
 
+On Windows, after changing `build/installer.nsh` or upgrading electron-builder,
+run `node scripts/test-windows-installer.mjs`. It upgrades a throwaway app while
+its window and Host are running; an installed Dream is untouched.
+
 For Cloudflare, give each independent app its own tunnel and public hostname;
 connectors sharing one tunnel can send requests to different hosts. See
 [Cloudflare Tunnel setup](cloudflare-tunnel.md).

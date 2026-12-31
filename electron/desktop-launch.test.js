@@ -17,6 +17,7 @@ const createFakes = ({
   moveFails = false,
   locked = false,
   external = false,
+  showRunning,
 } = {}) => {
   const steps = [];
   const shown = [];
@@ -54,6 +55,7 @@ const createFakes = ({
       withInProcessFallback: (options) => ({ ...options.attached, options }),
     },
     isDevelopment,
+    showRunning,
     paths: {
       appDir: "/app/electron",
       dataDirectory: "/data",
@@ -167,6 +169,19 @@ describe("createDesktopLaunch", () => {
     expect(created.queues).toEqual([]);
     expect(created.hosts).toEqual([]);
     expect(created.attachments).toEqual([]);
+  });
+
+  it("hands a second launch to the running desktop without an error", () => {
+    const { created, exits, launch, shown } = createFakes({
+      locked: true,
+      showRunning: () => true,
+    });
+
+    expect(launch.prepare()).toBeNull();
+
+    expect(shown).toEqual([]);
+    expect(exits).toEqual([0]);
+    expect(created.queues).toEqual([]);
   });
 
   it("blocks autosave and releases the lock if migration fails", () => {

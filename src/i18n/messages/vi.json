@@ -181,6 +181,7 @@
     "browse": "Duyệt"
   },
   "bots": {
+    "description": "Mỗi bot có mô hình, hướng dẫn và tệp riêng để dùng trong mọi cuộc trò chuyện.",
     "create": "Tạo bot",
     "edit": "Chỉnh sửa bot",
     "delete": "Xóa bot",

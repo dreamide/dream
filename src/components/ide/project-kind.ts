@@ -102,10 +102,7 @@ export const shownStandaloneChatProject = <
 /** The views the header switches between, one per kind of Project. */
 export type ShellView = (typeof DESKTOP_VIEWS)[number]["id"];
 
-/**
- * The view a Project renders in: derived from its kind. With no active Project the
- * new-project page is on screen, which belongs to the Code view.
- */
+/** The view for a Project's kind, defaulting to Code. */
 export const shellViewOf = (
   project: WithStandalone | null | undefined,
 ): ShellView => viewOf(project).id;

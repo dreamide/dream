@@ -181,6 +181,7 @@
     "browse": "Parcourir"
   },
   "bots": {
+    "description": "Chaque bot utilise son propre modèle, ses instructions et ses fichiers dans toutes ses discussions.",
     "create": "Créer un bot",
     "edit": "Modifier le bot",
     "delete": "Supprimer le bot",

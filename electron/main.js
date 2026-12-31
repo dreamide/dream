@@ -12,9 +12,11 @@ import { isClientLocalUrl } from "@dream/desktop-shared/preview-url.js";
 import {
   configureHostDataDirectory,
   createHost,
+  findRunningHost,
   HOST_VERSION,
   resolveStateDatabasePath,
   setBrowserBridge,
+  stopRunningDaemon,
 } from "@dream/host";
 import { acquireStateLock } from "@dream/host/storage";
 import { localHostControl } from "@dream/local-host-manager/control.js";
@@ -171,6 +173,11 @@ function relaunch() {
   process.env.DREAM_DB_PATH = resolveStateDatabasePath();
   app.relaunch();
 }
+/** Stops the Host that runs from this app, not one the user installed. */
+async function stopDesktopHost() {
+  const found = await findRunningHost(resolveStateDatabasePath());
+  if (found?.owner === "desktop") await stopRunningDaemon(found.runDirectory);
+}
 async function boot() {
   // The launch and quit sequence (desktop-launch.js): the workspace database
   // and its lock, the save queue and the home host here, before either
@@ -191,6 +198,9 @@ async function boot() {
       withInProcessFallback,
     },
     independent: true,
+    // Asks the running Dream to show its window; false when it cannot be asked
+    // (a version from before it listened).
+    showRunning: () => app.isPackaged && !app.requestSingleInstanceLock(),
     isDevelopment,
     paths: {
       appDir: __dirname,
@@ -599,6 +609,14 @@ async function boot() {
     quit: () => app.quit(),
   });
 
+  // Listens for a second launch (showRunning). The workspace lock is what keeps
+  // two apart, so one on another database still runs beside this one.
+  if (app.isPackaged) app.requestSingleInstanceLock();
+  app.on("second-instance", () => {
+    // Still starting: the window shows itself once it is ready.
+    if (!starting) trayMode.showWindow();
+  });
+
   const lifecycle = createDesktopLifecycle({
     relaunch,
     app,
@@ -720,6 +738,14 @@ async function boot() {
     getMainWindow: () => mainWindow,
     ipcMain,
     isDevelopment,
+    quitForUpdate: (install) =>
+      lifecycle.quitForUpdate(async () => {
+        // The Host outlives the window but runs from the install folder.
+        await stopDesktopHost().catch((error) =>
+          console.error("Could not stop the host before updating:", error),
+        );
+        install();
+      }),
   });
 
   app.on("activate", () => {

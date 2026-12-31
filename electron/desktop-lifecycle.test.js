@@ -75,6 +75,41 @@ test("tray close skips confirmation, approved window close does not prompt twice
   expect(desktop.confirmEditorDrafts).toHaveBeenCalledOnce();
 });
 
+test("an update installs only after drafts are settled and teardown ends", async () => {
+  const { app, lifecycle, quit, confirmEditorDrafts, launch, cleanup } =
+    setup();
+  const install = vi.fn(async () => {});
+  confirmEditorDrafts.mockResolvedValueOnce(false);
+  const declined = lifecycle.quitForUpdate(install);
+  quit();
+  expect(await declined).toBe(false);
+  expect(launch.quit).not.toHaveBeenCalled();
+
+  const approved = lifecycle.quitForUpdate(install);
+  expect(await lifecycle.quitForUpdate(install)).toBe(false);
+  quit();
+  expect(await approved).toBe(true);
+  await vi.waitFor(() => expect(launch.quit).toHaveBeenCalledOnce());
+  expect(install).not.toHaveBeenCalled();
+  app.quit.mockClear();
+  cleanup.resolve();
+  await vi.waitFor(() => expect(app.quit).toHaveBeenCalledOnce());
+  expect(install).toHaveBeenCalledOnce();
+  expect(quit()).toBe(false);
+});
+
+test("an update still installs when teardown fails", async () => {
+  const { app, lifecycle, quit, cleanup } = setup();
+  vi.spyOn(console, "error").mockImplementationOnce(() => {});
+  const install = vi.fn(async () => {});
+  void lifecycle.quitForUpdate(install);
+  quit();
+  app.quit.mockClear();
+  cleanup.reject(new Error("disk full"));
+  await vi.waitFor(() => expect(app.quit).toHaveBeenCalledOnce());
+  expect(install).toHaveBeenCalledOnce();
+});
+
 test("cancelling a restart forgets the change and relaunch waits for teardown", async () => {
   const { app, lifecycle, quit, confirmEditorDrafts, launch, cleanup } =
     setup();

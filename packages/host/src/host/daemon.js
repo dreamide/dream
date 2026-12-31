@@ -52,7 +52,9 @@ import {
 import { runtimeContract } from "./runtime-contract.js";
 
 const CLI_ENTRY = fileURLToPath(new URL("./dream-host.js", import.meta.url));
-const START_TIMEOUT_MS = 20_000;
+// The first start after an update can be slow: antivirus scans the new files.
+// Shorter than the start lock's staleness (acquireStartLock).
+const START_TIMEOUT_MS = 50_000;
 const STOP_TIMEOUT_MS = 10_000;
 const POLL_MS = 100;
 
@@ -232,6 +234,9 @@ export async function ensureDaemon({
       pid: child.pid,
     });
     if (!started) {
+      // Left running, it would take the database once it is ready and block
+      // the next attempt.
+      child.kill();
       throw new DaemonStartError(
         "The host did not start.",
         path.join(runDirectory, "host.log"),

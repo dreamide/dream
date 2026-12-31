@@ -41,6 +41,7 @@ const parsePort = (value) => {
  *   appName: string,
  *   version: string | null,
  *   independent?: boolean,
+ *   showRunning?: () => boolean,
  *   isDevelopment: boolean,
  *   paths: { appDir: string, dataDirectory: string },
  *   persistence: {
@@ -77,6 +78,7 @@ export function createDesktopLaunch({
   appName,
   version,
   independent = false,
+  showRunning = () => false,
   isDevelopment,
   paths,
   persistence,
@@ -118,6 +120,12 @@ export function createDesktopLaunch({
       );
     } catch (error) {
       if (!(error instanceof StateLockedError)) throw error;
+      // Opened twice, often because the first is still starting: that one
+      // comes to the front, and there is nothing for the user to resolve.
+      if (showRunning()) {
+        exit(0);
+        return null;
+      }
       dialog.showErrorBox(
         "Dream is already running",
         `Another Dream window (process ${error.holder?.pid ?? "unknown"}) is using this workspace. Switch to it (it may be in the system tray or menu bar), or quit it first.`,

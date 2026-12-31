@@ -131,6 +131,7 @@ export function initializeAutoUpdater({
   getMainWindow,
   ipcMain,
   isDevelopment,
+  quitForUpdate,
 }) {
   const devUpdatesEnabled =
     isDevelopment && process.env.DREAM_ENABLE_DEV_UPDATES === "1";
@@ -228,9 +229,11 @@ export function initializeAutoUpdater({
       return false;
     }
 
-    setImmediate(() => {
-      autoUpdater.quitAndInstall(false, true);
-    });
+    const install = () => autoUpdater.quitAndInstall(false, true);
+    // The Windows installer starts at once and ends whatever still runs from
+    // the install folder, so Dream closes first.
+    if (process.platform === "win32") return quitForUpdate(install);
+    setImmediate(install);
     return true;
   });
 

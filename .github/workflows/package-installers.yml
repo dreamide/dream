@@ -363,6 +363,10 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Test upgrading over running processes
+        timeout-minutes: 10
+        run: node scripts/test-windows-installer.mjs
+
       # See docs/windows-signing.md for the OIDC trust and certificate profile.
       - name: Set up .NET for Azure Artifact Signing
         if: env.ENABLE_SIGNING == 'true'

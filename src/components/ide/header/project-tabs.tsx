@@ -11,7 +11,7 @@ import {
 } from "@/lib/sparkles-palettes";
 import { useUiStore } from "@/lib/ui-store";
 import { changeProjectFolder, useIdeStore } from "../ide-store";
-import { isOrdinaryProject, shellViewOf } from "../project-kind";
+import { isOrdinaryProject } from "../project-kind";
 import { type StandardTabItem, StandardTabs } from "../standard-tabs";
 import { useProjectEditorDestinations } from "../use-open-project-folder";
 import { ProjectActionsMenu } from "./project-actions-menu";
@@ -121,7 +121,7 @@ const useProjectIconScanner = ({
   }, [appReady, projectIconScanSignature, updateProject]);
 };
 
-export const ProjectTabs = () => {
+export const ProjectTabs = ({ hidden = false }: { hidden?: boolean }) => {
   const projectsT = useTranslations("projects");
   const appReady = useIdeStore((s) => s.appReady);
   const isMacOs = useIdeStore((s) => s.isMacOs);
@@ -133,12 +133,6 @@ export const ProjectTabs = () => {
     [openProjects],
   );
   const activeProjectId = useIdeStore((s) => s.activeProjectId);
-  // The strip belongs to the Code view; the Chats view has its own sidebar.
-  const codeViewShown = useIdeStore(
-    (s) =>
-      shellViewOf(s.projects.find((p) => p.id === s.activeProjectId)) ===
-      "code",
-  );
   const setActiveProjectId = useIdeStore((s) => s.setActiveProjectId);
   const reorderProjects = useIdeStore((s) => s.reorderProjects);
   const closeProject = useIdeStore((s) => s.closeProject);
@@ -308,7 +302,7 @@ export const ProjectTabs = () => {
   return (
     <>
       <div className="min-w-0 flex-1 [-webkit-app-region:drag]">
-        {appReady && codeViewShown ? (
+        {appReady && !hidden ? (
           <StandardTabs
             activeId={activeProjectId}
             after={

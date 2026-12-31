@@ -181,6 +181,7 @@
     "browse": "Examinar"
   },
   "bots": {
+    "description": "Cada bot tiene su propio modelo, instrucciones y archivos que usa en todos sus chats.",
     "create": "Crear bot",
     "edit": "Editar bot",
     "delete": "Eliminar bot",

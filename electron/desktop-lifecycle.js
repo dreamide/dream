@@ -16,6 +16,8 @@ export function createDesktopLifecycle({
   let quitCleanupDone = false;
   let quitting = false;
   let next = null;
+  /** @type {{ install: () => Promise<void>, settle: (approved: boolean) => void } | null} */
+  let update = null;
   app.on("before-quit", (event) => {
     if (quitCleanupDone) {
       return;
@@ -27,8 +29,11 @@ export function createDesktopLifecycle({
       if (!approved) {
         next = null;
         quitting = false;
+        update?.settle(false);
+        update = null;
         return;
       }
+      update?.settle(true);
       trayMode.markQuitting();
 
       stopUpdates();
@@ -43,6 +48,10 @@ export function createDesktopLifecycle({
         .catch((error) => {
           console.error("Error during quit cleanup:", error);
         })
+        .then(() => update?.install())
+        .catch((error) => {
+          console.error("Could not install the update:", error);
+        })
         .finally(() => {
           quitCleanupDone = true;
           app.quit();
@@ -55,6 +64,19 @@ export function createDesktopLifecycle({
       if (quitting || next) return;
       next = choice;
       app.quit();
+    },
+    /**
+     * Quits, running `install` once everything is saved and closed. Resolves
+     * with false, and Dream stays open, when the user keeps their drafts.
+     * @param {() => Promise<void>} install
+     * @returns {Promise<boolean>}
+     */
+    quitForUpdate(install) {
+      if (quitting || next || update) return Promise.resolve(false);
+      return new Promise((settle) => {
+        update = { install, settle };
+        app.quit();
+      });
     },
     watchWindow(mainWindow) {
       // Only an in-process host needs the IDE to stay alive for sharing.

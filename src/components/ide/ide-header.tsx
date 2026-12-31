@@ -2,7 +2,7 @@ import { cn } from "@/lib/utils";
 import { HistoryNavButtons } from "./header/history-nav-buttons";
 import { ProjectTabs } from "./header/project-tabs";
 import { HeaderUpdateButton } from "./header/update-button";
-import { ViewSwitcher } from "./header/view-switcher";
+import { ViewSwitcher, type ViewSwitcherProps } from "./header/view-switcher";
 import { WindowControls } from "./header/window-controls";
 import { useIdeStore } from "./ide-store";
 import {
@@ -11,8 +11,10 @@ import {
 } from "./workspace/constants";
 
 export const IdeHeader = ({
+  currentView,
+  onEmptyViewChange,
   sidebarWidthPx,
-}: {
+}: ViewSwitcherProps & {
   /**
    * The width of the active sidebar on screen, if it is: the header continues
    * its column behind the arrows and view switcher.
@@ -62,10 +64,13 @@ export const IdeHeader = ({
           {/* Back and forward through projects and chats. */}
           <HistoryNavButtons />
 
-          <ViewSwitcher />
+          <ViewSwitcher
+            currentView={currentView}
+            onEmptyViewChange={onEmptyViewChange}
+          />
         </div>
 
-        <ProjectTabs />
+        <ProjectTabs hidden={currentView !== "code"} />
 
         <HeaderUpdateButton />
 

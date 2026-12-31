@@ -181,6 +181,7 @@
     "browse": "Browse"
   },
   "bots": {
+    "description": "Each bot has its own model, instructions, and files that it uses across chats.",
     "create": "Create bot",
     "edit": "Edit bot",
     "delete": "Delete bot",

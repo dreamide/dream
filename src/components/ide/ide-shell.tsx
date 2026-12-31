@@ -20,6 +20,7 @@ import { cn } from "@/lib/utils";
 import { startActivityNotifications } from "./activity-notifications";
 import { AppScreenshotToast } from "./app-screenshot-toast";
 import { BotsSidebar } from "./bots/bots-sidebar";
+import { EmptyBotsWorkspace } from "./bots/empty-bots-workspace";
 import { ChatRuntimeHost } from "./chat/chat-runtime-host";
 import { ChatSearchDialog } from "./chat-search-dialog";
 import { chatTurnOutcomes } from "./chat-turn-outcome";
@@ -43,6 +44,7 @@ import { OpenProjectDialog } from "./open-project/open-project-dialog";
 import {
   isCollectionProject,
   isStandaloneChatProject,
+  shellViewOf,
   shownStandaloneChatProject,
   viewOf,
 } from "./project-kind";
@@ -100,6 +102,13 @@ export const IdeShell = () => {
   const projects = useIdeStore((s) => s.projects);
   const closedProjects = useIdeStore((s) => s.closedProjects);
   const activeProjectId = useIdeStore((s) => s.activeProjectId);
+  // Only an empty workspace needs an explicit view. Once a project opens,
+  // clearing the selection again should show Code's new-project page.
+  const [emptyView, setEmptyView] = useState<"code" | "bots">("code");
+  if (activeProjectId && emptyView !== "code") setEmptyView("code");
+  const currentView = activeProjectId
+    ? shellViewOf(projects.find((project) => project.id === activeProjectId))
+    : emptyView;
   const deferredActiveProjectId = useDeferredValue(activeProjectId);
   const agentBrowserProjectIds = useIdeStore(
     useShallow((s) =>
@@ -391,6 +400,8 @@ export const IdeShell = () => {
       <ChatRuntimeHost />
       <GlobalShortcuts />
       <IdeHeader
+        currentView={currentView}
+        onEmptyViewChange={setEmptyView}
         sidebarWidthPx={
           NamedSidebar ? SIDEBAR_WIDTH_PX : chatsViewShown ? chatsWidth : null
         }
@@ -468,7 +479,11 @@ export const IdeShell = () => {
             })}
             {!renderedActiveProjectId ? (
               <div className="absolute inset-0 z-20 bg-surface-50 p-3 dark:bg-surface-900">
-                <EmptyProjectWorkspace />
+                {emptyView === "bots" ? (
+                  <EmptyBotsWorkspace />
+                ) : (
+                  <EmptyProjectWorkspace />
+                )}
                 <WorkspaceActions className="absolute bottom-2 left-2" />
               </div>
             ) : null}

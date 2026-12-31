@@ -181,6 +181,7 @@
     "browse": "Durchsuchen"
   },
   "bots": {
+    "description": "Jeder Bot verwendet in allen seinen Chats dasselbe Modell, dieselben Anweisungen und dieselben Dateien.",
     "create": "Bot erstellen",
     "edit": "Bot bearbeiten",
     "delete": "Bot löschen",
