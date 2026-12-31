@@ -44,7 +44,5 @@ and in `docs/architecture/backlog.md` once the task is done.
 
 ## Comments
 
-Task documents are temporary and are deleted once their work ships. Do not
-cite task IDs (`CONN-02`, `DH-14`) or task documents in code comments; say what
-the code does and why on its own terms. Leave history to git, and record work
-that is not built yet in `docs/architecture/backlog.md`.
+Say what the code does and why on its own terms. Leave history to git, and
+record work that is not built yet in `docs/architecture/backlog.md`.
