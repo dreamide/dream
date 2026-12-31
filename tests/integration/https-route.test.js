@@ -11,6 +11,7 @@ import https from "node:https";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
+import { createGzip } from "node:zlib";
 import {
   decodePersistedState,
   mergeWorkspaceAndCatalog,
@@ -134,8 +135,21 @@ async function tlsProxy(onTestFinished) {
           method: req.method,
         },
         (reply) => {
-          res.writeHead(reply.statusCode, reply.headers);
           reply.on("aborted", () => res.destroy());
+          // Compresses JSON for a client that accepts it, as Cloudflare does.
+          if (
+            /gzip/.test(req.headers["accept-encoding"] ?? "") &&
+            /json/.test(reply.headers["content-type"] ?? "")
+          ) {
+            const { "content-length": _length, ...headers } = reply.headers;
+            res.writeHead(reply.statusCode, {
+              ...headers,
+              "content-encoding": "gzip",
+            });
+            reply.pipe(createGzip()).pipe(res);
+            return;
+          }
+          res.writeHead(reply.statusCode, reply.headers);
           reply.pipe(res);
         },
       );

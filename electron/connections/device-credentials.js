@@ -14,16 +14,31 @@ export function createDeviceCredentials({ file, safeStorage }) {
         "Unlock the OS credential store before pairing this desktop.",
       );
   };
-  const read = () => {
+  /** The saved records; null when this desktop can no longer decrypt them. */
+  const readable = () => {
     available();
+    let encrypted;
     try {
-      return JSON.parse(safeStorage.decryptString(readFileSync(file)));
+      encrypted = readFileSync(file);
     } catch (error) {
       if (error.code === "ENOENT") return {};
-      throw new Error(
-        "The desktop's device credentials cannot be unlocked. Restore the OS credential store or pair again.",
-      );
+      throw error;
     }
+    try {
+      return JSON.parse(safeStorage.decryptString(encrypted));
+    } catch {
+      return null;
+    }
+  };
+  const read = () => {
+    const records = readable();
+    if (records) return records;
+    throw Object.assign(
+      new Error(
+        "This desktop can no longer decrypt its saved pairing. Choose Retry to pair again with a new code from the Host.",
+      ),
+      { fatal: true, refusal: "unauthorized" },
+    );
   };
   const write = (records) => {
     available();
@@ -37,11 +52,12 @@ export function createDeviceCredentials({ file, safeStorage }) {
     renameSync(temporary, file);
   };
   return {
+    /** Throws when a new pairing could not be saved. */
     check: () => {
-      read();
+      readable();
     },
     matching(origin) {
-      const entries = Object.entries(read()).filter(
+      const entries = Object.entries(readable() ?? {}).filter(
         ([, record]) => record.origin === origin,
       );
       if (!entries.length) return null;
@@ -58,7 +74,12 @@ export function createDeviceCredentials({ file, safeStorage }) {
       return { identity: { hostId, fingerprint }, credentialId };
     },
     put(record) {
-      const records = read();
+      let records = readable();
+      if (!records) {
+        // Set aside rather than lost, in case its key comes back.
+        renameSync(file, `${file}.unreadable`);
+        records = {};
+      }
       const id = randomUUID();
       for (const [key, prior] of Object.entries(records)) {
         if (
