@@ -18,6 +18,7 @@
       "src/components/ai-elements/streamdown-*.tsx"
     ]
   },
+  "plugins": ["./biome-plugins/no-local-sleep.grit"],
   "formatter": {
     "enabled": true,
     "indentStyle": "space",
