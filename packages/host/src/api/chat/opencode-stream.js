@@ -3,6 +3,7 @@
 // through and the turn ends each part when OpenCode does.
 
 import { spawn } from "node:child_process";
+import { isRecord } from "@dream/protocol/is-record.js";
 import { getModelContextWindow } from "@dream/protocol/model-options.js";
 import { getOrchestrationToolName } from "@dream/protocol/tool-call.js";
 import { Agent } from "undici";
@@ -218,9 +219,6 @@ const getFirstString = (...values) => {
 
   return null;
 };
-
-const isRecord = (value) =>
-  value !== null && typeof value === "object" && !Array.isArray(value);
 
 const isOpenCodeWriteToolPart = (part) =>
   part?.type === "tool" &&
