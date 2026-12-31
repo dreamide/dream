@@ -113,12 +113,13 @@ export const createEmptyPersistedState = () => ({
 
 // ── Small readers over unknown input ──────────────────────────────────
 
+import { isRecord } from "@dream/protocol/is-record.js";
+
 /**
  * @param {unknown} value
  * @returns {value is UnknownRecord}
  */
-export const isRecord = (value) =>
-  value !== null && typeof value === "object" && !Array.isArray(value);
+export { isRecord };
 
 /**
  * @param {unknown} value

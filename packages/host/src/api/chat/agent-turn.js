@@ -31,6 +31,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import { formatApprovalId } from "@dream/protocol/agent-turn-contract.js";
+import { isRecord } from "@dream/protocol/is-record.js";
 import { getToolKindForName, isToolKind } from "@dream/protocol/tool-call.js";
 import { createUIMessageStream, createUIMessageStreamResponse } from "ai";
 import { withTemporaryChatAttachments } from "../../host/chat-attachments.js";
@@ -41,9 +42,6 @@ import { followTurnMessage } from "./turn-message.js";
 import { createDeltaJoiner, createTurnStopBoundary } from "./turn-output.js";
 
 export const DEFAULT_MAX_TEXT_CHARS = 250_000;
-
-const isRecord = (value) =>
-  value !== null && typeof value === "object" && !Array.isArray(value);
 
 const toFiniteNumber = (value) =>
   typeof value === "number" && Number.isFinite(value) ? value : undefined;
