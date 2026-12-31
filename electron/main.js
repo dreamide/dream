@@ -60,6 +60,7 @@ import { createTrayMode, homeHostKeepsRemoteAccess } from "./desktop-tray.js";
 import { createDevLogger, publishDevSession } from "./dev-inspection.js";
 import { createDraftConfirmation } from "./draft-confirmation.js";
 import { detectAvailableEditors, openProjectInEditor } from "./editors.js";
+import { keepEncryptionKey } from "./encryption-key.js";
 import { nextChoice, openExternal } from "./external-host.js";
 import { recoverHost, requestCode } from "./host-setup.js";
 import { secureInlineFrames } from "./inline-frames.js";
@@ -132,6 +133,10 @@ mkdirSync(APP_SESSION_DATA_PATH, { recursive: true });
 app.setPath("userData", APP_USER_DATA_PATH);
 // Keep Chromium caches per process so parallel launches do not lock user data.
 app.setPath("sessionData", APP_SESSION_DATA_PATH);
+keepEncryptionKey({
+  sessionData: APP_SESSION_DATA_PATH,
+  userData: APP_USER_DATA_PATH,
+});
 
 // Remove orphaned session-<pid> temp folders left by previous exited launches.
 const sweepStaleSessionDataDirs = async () => {

@@ -236,7 +236,12 @@ export function createVerifiedHttps({
         {
           agent,
           method: init.method ?? "GET",
-          headers: Object.fromEntries(new Headers(init.headers)),
+          // Node does not decompress a reply as fetch does, and a proxy (such
+          // as Cloudflare) compresses one for a browser's Accept-Encoding.
+          headers: {
+            ...Object.fromEntries(new Headers(init.headers)),
+            "accept-encoding": "identity",
+          },
           signal: init.signal,
         },
         (res) => {
