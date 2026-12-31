@@ -236,7 +236,8 @@ async function boot() {
       }),
       requestCode,
       deviceName: os.hostname(),
-      recover: (error, choice) => recoverHost(profile, error, choice, relaunch),
+      recover: (error, choice, needsCode) =>
+        recoverHost(profile, error, choice, relaunch, needsCode),
     }),
   );
   if (!prepared) {

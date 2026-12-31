@@ -77,11 +77,14 @@ export function createHttpsRoutes({
             signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)]),
           },
         );
-        if (!response.ok)
-          throw fatal(
+        if (!response.ok) {
+          const error = fatal(
             (await refusal(response)) ??
               `Pairing was refused (${response.status}).`,
           );
+          if (response.status === 401) error.invalidPairingCode = true;
+          throw error;
+        }
         return keepSession(transport, origin, await response.json());
       } finally {
         transport.close();
@@ -138,7 +141,7 @@ export function createHttpsRoutes({
           onLost(
             refused(
               "unauthorized",
-              "This device's grant was revoked, expired, or lacks access. Pair again on the host.",
+              "This device's access was revoked or expired. Pair again with a new code.",
             ),
           );
         return response;

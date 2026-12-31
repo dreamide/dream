@@ -1,9 +1,11 @@
 import { PlugZap, WifiOff } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { connectionRecovery } from "@/lib/connections/runtime";
 import { useConnectionState } from "@/lib/connections/use-connection-state";
+import { desktopErrorMessage, getDesktopApi } from "@/lib/electron";
 import { useIdeStore } from "../ide-store";
 import { awayHost, type HostAway } from "./host-away";
 
@@ -23,10 +25,18 @@ export const useHostAway = (
  */
 export const HostAwayNotice = ({ away }: { away: HostAway }) => {
   const t = useTranslations("hostConnection");
+  const settings = useTranslations("settings");
   const home = useConnectionState();
+  const desktop = getDesktopApi();
+  const origin = desktop?.externalOrigin;
   const pending = away.state === "connecting" || away.state === "reconnecting";
   // Connected with the catalog still loading reads as connecting.
   const loading = away.state === "connected";
+  const canReconnect =
+    !pending &&
+    !loading &&
+    home.status !== "unauthorized" &&
+    home.status !== "incompatible";
 
   return (
     <div className="shrink-0 px-2 pb-1">
@@ -47,10 +57,21 @@ export const HostAwayNotice = ({ away }: { away: HostAway }) => {
               : t("disconnectedFrom", { host: away.label })}
           {!pending && !loading && away.error ? ` ${away.error}` : null}
         </span>
-        {pending ||
-        loading ||
-        home.status === "unauthorized" ||
-        home.status === "incompatible" ? null : (
+        {home.status === "unauthorized" && desktop && origin && (
+          <Button
+            className="shrink-0"
+            onClick={() =>
+              void desktop
+                .restartWithHost({ kind: "external", origin })
+                .catch((error) => toast.error(desktopErrorMessage(error)))
+            }
+            size="sm"
+            variant="outline"
+          >
+            {settings("restartHostChoice")}
+          </Button>
+        )}
+        {canReconnect && (
           <Button
             className="shrink-0"
             onClick={() => void connectionRecovery.replace()}

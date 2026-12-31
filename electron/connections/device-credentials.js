@@ -35,7 +35,7 @@ export function createDeviceCredentials({ file, safeStorage }) {
     if (records) return records;
     throw Object.assign(
       new Error(
-        "This desktop can no longer decrypt its saved pairing. Choose Retry to pair again with a new code from the Host.",
+        "This desktop can no longer decrypt its saved pairing. Enter a new code from the Host.",
       ),
       { fatal: true, refusal: "unauthorized" },
     );
@@ -98,7 +98,7 @@ export function createDeviceCredentials({ file, safeStorage }) {
       if (!record)
         throw Object.assign(
           new Error(
-            "This route needs pairing again; its device credential is missing.",
+            "The saved pairing is missing. Enter a new code from the Host.",
           ),
           { fatal: true, refusal: "unauthorized" },
         );

@@ -74,8 +74,16 @@ same running Host.
 
 Use `dream-host devices --home "$RUN_HOME"` and
 `dream-host revoke <sessionId> --home "$RUN_HOME"` on the Studio to end a
-device's access. After revocation, pair again with a new code. Give independent
-apps [App tokens](host-service.md#app-tokens) with their own Grants.
+device's access. If the desktop is open, use **Restart Dream** in the
+disconnected chat or reopen Dream. When the Host refuses a saved session,
+Dream goes straight to the code prompt for the same Host. Enter a fresh
+code there. You can stay in External mode throughout.
+
+The default pairing grants `view` and `operate`. To let a trusted desktop
+update provider CLIs and manage Host settings, generate its code with
+`dream-host pair --home "$RUN_HOME" --scopes view,operate,manage`.
+Give independent apps [App tokens](host-service.md#app-tokens) with their
+own Grants.
 
 ## What changes in External
 

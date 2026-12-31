@@ -107,6 +107,8 @@ export async function openExternal({
 }) {
   let choice = profile.read();
   let needsCode = !choice.credentialId;
+  let pairingNotice = "";
+  let pairedThisLaunch = false;
   for (;;) {
     let host;
     try {
@@ -119,11 +121,8 @@ export async function openExternal({
         }
       }
       if (needsCode) {
-        const code = await requestCode(choice.origin);
-        if (!code)
-          throw new Error(
-            "Pairing cancelled. Retry with a device code or change the Host setting.",
-          );
+        const code = await requestCode(choice.origin, pairingNotice);
+        if (!code) throw new Error("Pairing cancelled.");
         const result = await routes.pairWithCode({
           address: choice.origin,
           code,
@@ -142,14 +141,26 @@ export async function openExternal({
         };
         profile.save(choice);
         needsCode = false;
+        pairedThisLaunch = true;
+        pairingNotice = "";
       }
       host = externalHost({ routes, choice });
       await host.verify();
       return { host, identity: choice.identity };
     } catch (error) {
       await host?.close();
-      if (error.refusal === "unauthorized") needsCode = true;
-      if (!(await recover(error, choice))) return null;
+      if (host && error.refusal === "unauthorized") {
+        // Keep the saved Host pin for the exchange. If even a fresh session
+        // is refused, show the failure instead of asking for codes forever.
+        needsCode = true;
+        pairingNotice = error.message;
+        if (!pairedThisLaunch) continue;
+      }
+      if (error.invalidPairingCode) {
+        pairingNotice = error.message;
+        continue;
+      }
+      if (!(await recover(error, choice, needsCode))) return null;
     }
   }
 }
