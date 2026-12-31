@@ -17,6 +17,7 @@ import {
   readAntigravityQuestionResponse,
 } from "./antigravity-questions.js";
 import { getMessageFileParts } from "./attachment-content.js";
+import { getFirstString } from "./first-string.js";
 import { getLatestUserMessage } from "./turn-prompt.js";
 
 // Antigravity CLI hard-truncates USER_INPUT from the tail at 192,000 UTF-8
@@ -47,13 +48,6 @@ const IMAGE_DATA_URL_PATTERN = /^data:(image\/[a-z0-9.+-]+);base64,(.+)$/i;
 
 const isRecord = (value) =>
   value !== null && typeof value === "object" && !Array.isArray(value);
-
-const getFirstString = (...values) => {
-  for (const value of values) {
-    if (typeof value === "string" && value.trim()) return value;
-  }
-  return null;
-};
 
 const toFiniteNumber = (value) =>
   typeof value === "number" && Number.isFinite(value) ? value : undefined;

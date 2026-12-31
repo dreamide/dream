@@ -7,7 +7,8 @@ import {
   gitRepositories,
   listProjectGitChanges,
 } from "../project-git/core.js";
-import { getFirstString, getString, isRecord } from "./codex-values.js";
+import { getString, isRecord } from "./codex-values.js";
+import { getFirstString } from "./first-string.js";
 
 const getFileChangePath = (change) =>
   getFirstString(
