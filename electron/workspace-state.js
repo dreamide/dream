@@ -43,13 +43,10 @@ import {
   StateLockedError,
   tableExists,
 } from "@dream/host/storage";
+import { isRecord } from "@dream/protocol/is-record.js";
 
 const INSTALL_ID_CONFIG_KEY = "installId";
 const THEME_PREFERENCES_CONFIG_KEY = "themePreferences";
-
-function isRecord(value) {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
 
 function toJson(value) {
   return JSON.stringify(value === undefined ? null : value);

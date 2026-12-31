@@ -1,0 +1,9 @@
+language js
+
+or {
+  `const isRecord = $_`,
+  `function isRecord($args) { $body }`
+} as $definition where {
+  $filename <: not r".*packages/protocol/src/is-record\.js",
+  register_diagnostic(span=$definition, message="Import isRecord from @dream/protocol/is-record.js (./is-record.js inside packages/protocol) instead of defining another copy.", severity="error")
+}
