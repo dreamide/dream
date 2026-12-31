@@ -14,6 +14,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { Arch, build, Platform } from "electron-builder";
 
@@ -62,8 +63,6 @@ const loggedPids = () =>
   existsSync(pidLog)
     ? readFileSync(pidLog, "utf8").trim().split("\n").map(Number)
     : [];
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
 async function buildInstaller(version) {
   const project = path.join(root, `project-${version}`);
   const app = path.join(project, "app");
