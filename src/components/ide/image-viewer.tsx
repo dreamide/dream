@@ -18,6 +18,7 @@ import {
   useState,
 } from "react";
 import { Button } from "@/components/ui/button";
+import { ButtonGroup } from "@/components/ui/button-group";
 import { Dialog, DialogPortal, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { ProjectImage } from "./project-image";
@@ -53,7 +54,7 @@ const ComparisonSlider = ({
       )}
     >
       <div
-        className="absolute inset-0 overflow-hidden bg-background"
+        className="absolute inset-0 overflow-hidden bg-surface-50 dark:bg-surface-900"
         style={{ clipPath: `inset(0 ${100 - split}% 0 0)` }}
       >
         <ProjectImage
@@ -159,12 +160,7 @@ export const ImageViewer = ({
     Record<string, { height: number; width: number }>
   >({});
   const zoom = useImageZoom(stackId, sizes[file]);
-  const zoomLabel = zoom.zoomed ? `${Math.round(zoom.scale * 100)}%` : t("fit");
-  const zoomTitle = zoom.zoomed
-    ? t("fitWindow")
-    : zoom.scale < 1
-      ? t("actualSize")
-      : t("zoomIn");
+  const zoomLabel = zoom.ready ? `${Math.round(zoom.scale * 100)}%` : "—";
   // For one image only: another starts out whole.
   const [comparedFile, setComparedFile] = useState<string | null>(null);
   const comparing = comparison !== null && comparedFile === file;
@@ -259,8 +255,8 @@ export const ImageViewer = ({
             popupRef.current?.focus();
             return;
           }
-          if (zoom.zoomed) {
-            zoom.reset();
+          if (!zoom.fitting) {
+            zoom.fitWindow();
             return;
           }
           if (comparing) {
@@ -274,7 +270,7 @@ export const ImageViewer = ({
     >
       <DialogPortal>
         <DialogPrimitive.Popup
-          className="fixed inset-x-0 top-12 bottom-0 z-50 flex flex-col border-border border-t bg-background text-foreground outline-none"
+          className="fixed inset-x-0 top-12 bottom-0 z-50 flex flex-col bg-surface-50 text-foreground outline-none dark:bg-surface-900"
           data-slot="image-viewer"
           initialFocus={popupRef}
           onKeyDown={onKeyDown}
@@ -319,25 +315,25 @@ export const ImageViewer = ({
                 <span className="max-[440px]:hidden">{t("compareAction")}</span>
               </Button>
             ) : null}
-            <div className="flex items-center rounded-lg border border-border">
+            <ButtonGroup aria-label={t("zoom")}>
               <Button
                 aria-label={t("zoomOut")}
-                disabled={!zoom.zoomed}
+                disabled={!zoom.canDecrease}
                 onClick={zoom.decrease}
-                size="icon-sm"
+                size="icon-xs"
                 title={t("zoomOut")}
-                variant="ghost"
+                variant="outline"
               >
                 <Minus />
               </Button>
               <Button
-                aria-label={`${zoomLabel} · ${zoomTitle}`}
-                className="min-w-14 rounded-none border-x-border px-1.5 tabular-nums"
+                aria-label={`${zoomLabel} · ${t("actualSize")}`}
+                className="w-12 px-1 tabular-nums"
                 disabled={!zoom.ready}
-                onClick={zoom.toggleCenter}
-                size="sm"
-                title={zoomTitle}
-                variant="ghost"
+                onClick={zoom.actualSize}
+                size="xs"
+                title={`${t("actualSize")} (100%)`}
+                variant="outline"
               >
                 {zoomLabel}
               </Button>
@@ -345,20 +341,20 @@ export const ImageViewer = ({
                 aria-label={t("zoomIn")}
                 disabled={!zoom.canIncrease}
                 onClick={zoom.increase}
-                size="icon-sm"
+                size="icon-xs"
                 title={t("zoomIn")}
-                variant="ghost"
+                variant="outline"
               >
                 <Plus />
               </Button>
-            </div>
+            </ButtonGroup>
             {actions}
           </header>
           <div className="flex min-h-0 flex-1">
             {aside}
             <div
               className={cn(
-                "group/canvas relative flex min-w-0 flex-1 overflow-hidden rounded-lg bg-muted/40",
+                "group/canvas relative min-w-0 flex-1 overflow-hidden",
                 !aside && "ms-3",
                 !rail && "me-3",
                 !children && "mb-3",
@@ -366,10 +362,13 @@ export const ImageViewer = ({
             >
               <div
                 ref={zoom.setViewportElement}
-                className="absolute inset-2 flex items-center justify-center overflow-hidden"
+                className="absolute inset-2 flex items-center justify-center"
               >
                 <div
-                  className="relative size-full shrink-0 overflow-hidden rounded-lg"
+                  className={cn(
+                    "relative size-full shrink-0 overflow-hidden rounded-lg",
+                    zoom.ready && "shadow-md",
+                  )}
                   style={zoom.ready ? zoom.frame : undefined}
                 >
                   {layers.map((layer) => {

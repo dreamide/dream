@@ -13,7 +13,8 @@ type Point = { x: number; y: number };
 /** The point at the center of the viewport, in fractions of the image. */
 type View = Point & { scale: number; stackId: string };
 
-const STEPS = [0.05, 0.1, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4, 6, 8];
+const STEPS = [0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4, 6, 8];
+const MIN_SCALE = STEPS[0];
 const MAX_SCALE = STEPS[STEPS.length - 1];
 
 function constrain(center: number, viewport: number, length: number) {
@@ -45,7 +46,8 @@ export function useImageZoom(stackId: string, size: Size | undefined) {
   const fit = ready
     ? Math.min(1, viewport.width / size.width, viewport.height / size.height)
     : 1;
-  const scale = Math.max(fit, view?.scale ?? fit);
+  // Fit follows the viewport, even when the whole image needs less than 50%.
+  const scale = view?.scale ?? fit;
   const width = (size?.width ?? 1) * scale;
   const height = (size?.height ?? 1) * scale;
   const x = constrain(view?.x ?? 0.5, viewport.width, width);
@@ -62,12 +64,11 @@ export function useImageZoom(stackId: string, size: Size | undefined) {
   };
   const zoomed = ready && scale > fit;
   const canPan = zoomed && (width > viewport.width || height > viewport.height);
-  const clickScale = fit < 1 ? 1 : 2;
-  const reset = () => setView(null);
+  const fitWindow = () => setView(null);
   const change = (next: number, at?: Point) => {
     if (!ready) return;
-    if (next <= fit) return reset();
-    const target = Math.min(MAX_SCALE, next);
+    if (scale <= MIN_SCALE && next < scale) return;
+    const target = Math.max(MIN_SCALE, Math.min(MAX_SCALE, next));
     // Keep the pixel under the pointer there as the image grows or shrinks.
     const delta = 1 / scale - 1 / target;
     setView({
@@ -133,11 +134,11 @@ export function useImageZoom(stackId: string, size: Size | undefined) {
   };
   const toggle = (event: MouseEvent<HTMLButtonElement>) => {
     if (!ready || (event.detail && dragged.current)) return;
-    if (zoomed) return reset();
+    if (zoomed) return fitWindow();
     const box = event.currentTarget.getBoundingClientRect();
     setView({
       stackId,
-      scale: clickScale,
+      scale: scale < 1 ? 1 : 2,
       x: event.detail ? (event.clientX - box.left) / box.width : 0.5,
       y: event.detail ? (event.clientY - box.top) / box.height : 0.5,
     });
@@ -149,12 +150,14 @@ export function useImageZoom(stackId: string, size: Size | undefined) {
     ready,
     zoomed,
     scale,
-    reset,
+    fitting: view === null,
+    fitWindow,
     canPan,
+    canDecrease: ready && scale > MIN_SCALE,
     canIncrease: ready && scale < MAX_SCALE,
     increase: () => change(STEPS.find((step) => step > scale) ?? MAX_SCALE),
-    decrease: () => change(STEPS.findLast((step) => step < scale) ?? fit),
-    toggleCenter: () => (zoomed ? reset() : change(clickScale)),
+    decrease: () => change(STEPS.findLast((step) => step < scale) ?? MIN_SCALE),
+    actualSize: () => change(1),
     toggle,
     pan: {
       onPointerDown,
