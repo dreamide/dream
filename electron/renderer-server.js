@@ -120,7 +120,7 @@ export function createRendererServerManager({
   startApi,
   onRendererOutput,
 }) {
-  const apiSessionToken = createApiSessionToken();
+  let apiSessionToken = createApiSessionToken();
 
   let rendererUrl = developmentRendererUrl;
   let viteDevProcess = null;
@@ -304,6 +304,15 @@ export function createRendererServerManager({
   return {
     getApiServerPort: () => apiServerPort,
     getApiSessionToken: () => apiSessionToken,
+    // A request left over from the previous page cannot reach the next Host.
+    async attach(host) {
+      apiSessionToken = createApiSessionToken();
+      hostListening = host.listen({
+        port: apiServerPort,
+        apiToken: apiSessionToken,
+      });
+      await hostListening;
+    },
     getInternalRendererPort: () => internalRendererPort,
     getUrl: () => rendererUrl,
     start,

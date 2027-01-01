@@ -7,6 +7,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   startTransition,
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -28,6 +29,11 @@ import { getUsageReasoningTokens } from "@/lib/ai-usage";
 import { connectionSupervisor } from "@/lib/connections/runtime";
 import { getModelContextWindow } from "@/lib/models";
 import type { ChatConfig, ProjectConfig } from "@/types/ide";
+import { ScheduleButton } from "./bots/schedule-button";
+import { ScheduleForm } from "./bots/schedule-form";
+import { ScheduleNote } from "./bots/schedule-note";
+import { useScheduleChatSeen } from "./bots/schedule-seen";
+import { useSchedulesStore } from "./bots/schedules-store";
 import {
   CHAT_CONTENT_BOTTOM_PADDING_PX,
   ChatMessage,
@@ -83,7 +89,7 @@ import {
 } from "./project-kind";
 import { ProjectBranchFooter } from "./project-status-bar";
 import { RunSavedPromptSubmenu } from "./saved-prompts/run-saved-prompt-submenu";
-import { ChatFileProject } from "./use-open-project-file";
+import { ChatFileProject, ChatFileViewer } from "./use-open-project-file";
 import { WORKSPACE_VIEWPORT_BACKGROUND } from "./workspace";
 
 const CHAT_PANEL_BACKGROUND_STYLE: CSSProperties = {
@@ -173,11 +179,18 @@ export const ChatPanel = ({
   const imagineT = useTranslations("imagine");
   const workspaceT = useTranslations("workspace");
   const { git: hasGit, panels: hasPanels } = viewOf(project);
-  // With no Files panel to open them in, file names are plain text.
+  const openFile = useContext(ChatFileViewer);
+  // With no Files panel or viewer to open them in, file names are plain text.
   const fileProject = useMemo(
     () =>
-      hasPanels ? { projectId: project.id, projectPath: project.path } : null,
-    [hasPanels, project.id, project.path],
+      hasPanels || openFile
+        ? {
+            openFile: openFile ?? undefined,
+            projectId: project.id,
+            projectPath: project.path,
+          }
+        : null,
+    [hasPanels, openFile, project.id, project.path],
   );
   const panelDomId = `chat-panel-${chat.id}`;
   const conversationDomId = `chat-conversation-${chat.id}`;
@@ -537,6 +550,9 @@ export const ChatPanel = ({
     [closeEditDialog, editTarget, editValue, updateChat],
   );
 
+  useScheduleChatSeen(chat, isActive && isProjectActive);
+  const scheduleForm = useSchedulesStore((s) => s.forms[chat.id]);
+
   const showChatHeader = messages.length > 0 || canCloseChat;
   // The reusable draft ID tracks only one chat; any empty chat is a draft.
   // Keep saved chats' actions available while their transcript is loading.
@@ -588,6 +604,7 @@ export const ChatPanel = ({
             }
             style={{ paddingBottom: CHAT_CONTENT_BOTTOM_PADDING_PX }}
           >
+            {chat.schedule ? <ScheduleNote schedule={chat.schedule} /> : null}
             {!messagesLoaded ? (
               <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
                 {transcriptLoadFailed ? (
@@ -730,7 +747,16 @@ export const ChatPanel = ({
           />
         ) : null}
 
-        {readOnly ? null : (
+        {readOnly ? null : scheduleForm ? (
+          <ScheduleForm
+            chat={chat}
+            isActive={isProjectActive && !hostAway}
+            key={scheduleForm.scheduleId}
+            modelSelection={modelSelection}
+            project={project}
+            scheduleId={scheduleForm.scheduleId}
+          />
+        ) : (
           <ChatComposer
             attachmentState={attachmentState}
             chatProvider={chat.provider}
@@ -798,6 +824,14 @@ export const ChatPanel = ({
             permissionMode={chat.permissionMode}
             projectPath={project.path}
             sparklesPalette={chat.sparklesPalette}
+            sendActions={
+              isBotProject(project) ? (
+                <ScheduleButton
+                  chatId={chat.id}
+                  hasAttachments={attachmentState[0].length > 0}
+                />
+              ) : null
+            }
             status={status}
             todoSummary={todoSummary}
             actionMenuItems={

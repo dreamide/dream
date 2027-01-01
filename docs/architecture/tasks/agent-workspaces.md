@@ -1,7 +1,8 @@
 # Dream workspaces, starting with Bots
 
-Status: AW-01, AW-02 and AW-03 (Imagine) implemented in the working tree,
-2026-12-29. Live verification is pending.
+Status: AW-01, AW-02 and AW-03 (Imagine) implemented, 2026-12-29. AW-04
+(Schedules) implemented in the working tree, 2026-12-31. Live verification is
+pending.
 
 The user chose a **Bots view** with separate history and shared files for
 each bot. A bot can have a prompt or just model presets.
@@ -55,13 +56,27 @@ sends a message.
 Use one sidebar. Keep the selected bot's chats immediately below its name,
 and collapse the other bots to one row each. Keep **New bot** and **New
 chat** distinct. The main area uses Dream's chat panel. Put **Edit bot** in
-the bot menu and expose the existing Files panel on demand. No setup tabs,
+the bot menu. Files open from the chat, as described below. No setup tabs,
 special transcript, or permanent inspector.
 
 Make the boundary visible above an empty composer, for example “Chats with
 Editor share files. Each starts with a fresh conversation.” The agent can
 read those files with its usual permissions. A separate folder gives the
 bot a working directory, without promising filesystem isolation.
+
+### Files in a bot's chat
+
+Decided 2026-12-31, in place of the existing Files panel: a workspace handles
+files in its own way, as Imagine does. Bots has no Files, terminal, browser
+or stash (`panels` in `packages/desktop-shared/src/views.js`). A reply ends
+with a card for each file it made, and a card or a linked file opens in a
+read-only viewer beside the chat: Markdown as it reads, images as pictures,
+other text as text. The bot's menu shows its folder.
+
+A bot's agent gets no Dream browser tools, as in a collection, since nothing
+on screen can hold a page. Its provider's own web tools still work.
+
+Next: a Files page for each bot, then browsing shown in the chat.
 
 ### What changes when you edit a bot
 
@@ -252,18 +267,58 @@ Remaining:
 
 Deferred: see [Imagine in the backlog](../backlog.md#imagine).
 
+## AW-04: Schedules
+
+Status: implemented in the working tree, 2026-12-31.
+
+Problem: a bot only works while someone sends it a message. The removed Bots
+feature kept one long chat per bot and let the agent set its own schedules.
+
+Decisions, all the user's:
+
+- Each time starts a **new chat**. Chats are disposable, and one long chat is
+  hard to search.
+- The user makes a schedule in a form, from the composer's clock button or the
+  sidebar's **+**. No agent makes one, and no message is read as a request for
+  one.
+- Nothing is deleted, archived or hidden automatically. A one-off schedule
+  stays, marked Done, and deleting a schedule leaves its chats.
+- A time is passed over only while the schedule's last chat is still going or
+  waiting on an approval, and the schedule and its next chat say so. A missed
+  time starts one chat when the Host is back, and that chat says so.
+- An approval with nobody there waits, and the chat is marked as needing one.
+- An active schedule keeps the Host from its idle shutdown.
+- Only bots have schedules. The user picks the time; reading it from the prompt
+  comes later.
+
+The Host keeps schedules in their own table (migration 0024) and answers each
+change with the bot's whole list. The desktop shows none of this on a Host
+without the `schedules` capability.
+
+Validation: lint, type checking and the Protocol lock pass. Host tests cover
+new, late, skipped, one-off, paused, edited and deleted schedules, and unread
+marks. `pnpm check:renderer` makes, edits, pauses and deletes one through the
+form and sidebar in both themes, with the Host's answers in memory. A real Host
+with no window and an 8-second idle timeout stayed up 18 seconds for a one-off
+schedule, started its chat on time with Claude Code, marked the reply unread
+and then shut down.
+
+Remaining, live: using it in the app; a time missed while the Host was down; an
+approval that waits; an older Host and an External Host. Deferred: see
+[Bots in the backlog](../backlog.md#bots).
+
 ## After Imagine
 
 Remaining/deferred: AW-01 and AW-02 are the proposed first release. The
 broader panel registry, SDK and package split remain in HUB-09 through
-HUB-11. No plugin loader, workspace builder, scheduling, inbox, automatic
+HUB-11. No plugin loader, workspace builder, inbox, automatic
 memory, persona files or legacy bot import. Migration 0021 removed the old
 bot records. This plan creates new bots.
 
 ## Recovery
 
-Task: docs/architecture/tasks/agent-workspaces.md, AW-01 to AW-03. The
-validation below is for AW-01 and AW-02; AW-03 has its own above.
+Task: docs/architecture/tasks/agent-workspaces.md, AW-01 to AW-04. The
+validation below is for AW-01 and AW-02; AW-03 and AW-04 have their own above.
 Status: implemented in the working tree. Opus 5.6 and Gemini Neon reviewed
 the changes. Follow-up fixes cover first-send races, draft restoration,
 navigation with unsaved files and deletion with queued work.

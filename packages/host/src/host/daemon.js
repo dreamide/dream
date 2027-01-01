@@ -30,6 +30,7 @@ import {
   API_SESSION_TOKEN_HEADER,
   createApiSessionToken,
 } from "../api/shared/session-token.js";
+import { hostBuildId } from "./build-id.js";
 import { createDaemonEnvironment } from "./daemon-environment.js";
 import { createIdleMonitor } from "./idle-monitor.js";
 import {
@@ -297,6 +298,10 @@ async function serve({ runDirectory, values, log, resolved }) {
   ensurePrivateDirectory(options.dataDir);
 
   const version = readAppVersion();
+  const buildId =
+    options.owner === "desktop" && typeof __DREAM_HOST_VERSION__ !== "string"
+      ? await hostBuildId().catch(() => null)
+      : null;
   const { createHost } = await import("./index.js");
   const host = createHost({
     // What runs it, named in its state lock: a desktop's own host says so,
@@ -311,6 +316,7 @@ async function serve({ runDirectory, values, log, resolved }) {
     stateDatabasePath: options.database,
     remoteOverride: remoteOverride(resolved),
     trackActivity: true,
+    buildId,
     version,
   });
   const token = createApiSessionToken();
@@ -338,6 +344,8 @@ async function serve({ runDirectory, values, log, resolved }) {
 
   const { fingerprint, hostId } = host.getHostDescriptor();
   writeHostRecord(runDirectory, {
+    buildId,
+    idleTimeout: options.idleTimeout,
     fingerprint,
     hostId,
     hostProtocolVersion: HOST_PROTOCOL_VERSION,

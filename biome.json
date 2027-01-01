@@ -18,7 +18,6 @@
       "src/components/ai-elements/streamdown-*.tsx"
     ]
   },
-  "plugins": ["./biome-plugins/no-local-sleep.grit"],
   "formatter": {
     "enabled": true,
     "indentStyle": "space",
@@ -49,6 +48,10 @@
     }
   },
   "overrides": [
+    {
+      "includes": ["electron/**", "packages/host/**", "scripts/**"],
+      "plugins": ["./biome-plugins/no-local-sleep.grit"]
+    },
     {
       "includes": [
         "electron/**/*.js",

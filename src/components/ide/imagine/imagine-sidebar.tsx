@@ -42,7 +42,7 @@ export const ImagineSidebar = ({ project }: { project: ProjectConfig }) => {
   const activity = useProjectActivity();
   const addChat = useIdeStore((s) => s.addChat);
   const [action, setAction] = useState<{
-    type: "create" | "rename" | "delete";
+    type: "create" | "edit" | "delete";
     id: string;
   } | null>(null);
   // A dialog belongs to the collection it was opened on.
@@ -87,7 +87,7 @@ export const ImagineSidebar = ({ project }: { project: ProjectConfig }) => {
                     onDoubleClick={() =>
                       setAction({
                         id: collection.id,
-                        type: "rename",
+                        type: "edit",
                       })
                     }
                     variant="ghost"
@@ -120,12 +120,12 @@ export const ImagineSidebar = ({ project }: { project: ProjectConfig }) => {
                           onClick={() =>
                             setAction({
                               id: collection.id,
-                              type: "rename",
+                              type: "edit",
                             })
                           }
                         >
                           <FilePenLine />
-                          {common("rename")}
+                          {common("edit")}
                         </DropdownMenuItem>
                         <DropdownMenuItem
                           onClick={() =>

@@ -15,7 +15,10 @@ import {
 
 export type PromptInputTextareaProps = ComponentProps<
   typeof InputGroupTextarea
->;
+> & {
+  /** False where Enter starts a new line, as Shift+Enter always does. */
+  submitOnEnter?: boolean;
+};
 
 export const PromptInputTextarea = forwardRef<
   HTMLTextAreaElement,
@@ -27,6 +30,7 @@ export const PromptInputTextarea = forwardRef<
       onKeyDown,
       className,
       placeholder,
+      submitOnEnter = true,
       ...props
     },
     ref,
@@ -45,7 +49,7 @@ export const PromptInputTextarea = forwardRef<
             return;
           }
 
-          if (e.key === "Enter") {
+          if (e.key === "Enter" && submitOnEnter) {
             if (isComposing || e.nativeEvent.isComposing) {
               return;
             }
@@ -77,7 +81,7 @@ export const PromptInputTextarea = forwardRef<
             }
           }
         },
-        [onKeyDown, isComposing, attachments],
+        [onKeyDown, isComposing, attachments, submitOnEnter],
       );
 
     const handlePaste: ClipboardEventHandler<HTMLTextAreaElement> =

@@ -419,6 +419,13 @@ export const normalizeChat = (value, projectsById, legacyPermissionMode) => {
       ? { chatPrompt: value.chatPrompt }
       : {}),
     ...(delegatedByChatId ? { delegatedByChatId } : {}),
+    ...(isRecord(value.schedule)
+      ? {
+          schedule: /** @type {ChatConfig["schedule"]} */ (
+            /** @type {unknown} */ (value.schedule)
+          ),
+        }
+      : {}),
     branchedFrom:
       branchChatId && branchMessageId
         ? { chatId: branchChatId, messageId: branchMessageId }

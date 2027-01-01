@@ -336,7 +336,7 @@ export function createHomeHostAttachment({
       ) {
         onUpgradeRequired?.();
         throw new Error(
-          "An older desktop Host is still running. Finish active work, then restart the Host in Host Manager and reopen Dream. Older Hosts may still share through Dream Relay.",
+          `An older desktop Host is still running. Finish active work, then restart it ${onUpgradeRequired ? "in Host Manager" : "using the controls below"}. Older Hosts may still share through Dream Relay.`,
         );
       }
       if (found) {
@@ -345,7 +345,7 @@ export function createHomeHostAttachment({
         await startOwn();
       } else {
         // Keep the edge available for a later local start
-        // (whether started from Settings, Host Manager or an external `dream-host serve`).
+        // (whether started from Settings or an external `dream-host serve`).
         current = null;
         return false;
       }

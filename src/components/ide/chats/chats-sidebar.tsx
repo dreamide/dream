@@ -447,7 +447,7 @@ const ChatsSidebarImpl = ({
               }}
             >
               <FilePenLine className="size-4" />
-              {commonT("rename")}
+              {commonT("edit")}
             </DropdownMenuItem>
             <DropdownMenuItem
               onClick={() => {

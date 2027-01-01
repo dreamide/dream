@@ -35,7 +35,10 @@ import {
 } from "../../assistant-message-tools";
 import { MaterialFileIcon } from "../../material-file-icon";
 import { readProjectFileDiff } from "../../project-resources";
-import { useOpenProjectFile } from "../../use-open-project-file";
+import {
+  useOpenFileLabel,
+  useOpenProjectFile,
+} from "../../use-open-project-file";
 import {
   ActionApproval,
   type ApprovalChipProps,
@@ -330,18 +333,17 @@ function useWriteGitDiff(
 
 function WriteFilePreviewHeader({
   headerFilePath,
-  filename,
   canOpenFile,
   handleOpenFile,
+  openLabel,
   copyText,
 }: {
   headerFilePath: string;
-  filename: string;
   canOpenFile: boolean;
   handleOpenFile: () => void;
+  openLabel: ReturnType<typeof useOpenFileLabel>;
   copyText?: string;
 }) {
-  const assistantT = useTranslations("assistant");
   return (
     <CodeBlockHeader className={WRITE_CHIP_HEADER_CLASSES}>
       <CodeBlockTitle className="min-w-0 flex-1 overflow-hidden">
@@ -355,14 +357,12 @@ function WriteFilePreviewHeader({
       </CodeBlockTitle>
       <CodeBlockActions className="shrink-0">
         <Button
-          aria-label={assistantT("openNamedInFiles", {
-            name: filename,
-          })}
+          aria-label={openLabel.named}
           className="shrink-0"
           disabled={!canOpenFile}
           onClick={handleOpenFile}
           size="icon-xs"
-          title={assistantT("openInFiles")}
+          title={openLabel.title}
           type="button"
           variant="ghost"
         >
@@ -411,6 +411,7 @@ function useWritePreview(
   );
   const filename = namedFile ?? "file";
   const headerFilePath = projectRelativeFilePath ?? filePath ?? filename;
+  const openLabel = useOpenFileLabel(project, filename);
 
   // describeWrite returns a new `edit` object each render, so key on its text.
   const editPrevious = edit?.previous ?? null;
@@ -470,7 +471,12 @@ function useWritePreview(
   const isFetchedGitDiffCode =
     fetchedGitDiffCode !== null && displayDiffCode === fetchedGitDiffCode;
 
-  const headerProps = { headerFilePath, filename, canOpenFile, handleOpenFile };
+  const headerProps = {
+    headerFilePath,
+    canOpenFile,
+    handleOpenFile,
+    openLabel,
+  };
   const parsedDiff = useMemo(
     () =>
       !isRunning && displayDiffCode

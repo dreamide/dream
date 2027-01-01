@@ -38,6 +38,9 @@ export const createThemeStore = ({ load, save }) => {
 
   return {
     get,
+    reset: () => {
+      preferences = null;
+    },
 
     /**
      * Changes the given preferences and saves them. A value that is not
