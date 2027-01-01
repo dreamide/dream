@@ -392,6 +392,7 @@ export const settle = (
           !chat.messageCount &&
           !chat.branchedFrom &&
           !chat.delegatedByChatId &&
+          !chat.schedule &&
           !messagesByChatId[chat.id]?.length,
       );
       if (draft)

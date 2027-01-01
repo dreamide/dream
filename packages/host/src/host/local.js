@@ -1,5 +1,5 @@
 // Local-host runtime lifecycle and identity-pinned verification shared by
-// the desktop IDE (electron/desktop-host.js) and Dream Host Manager
+// the desktop attachment (electron/desktop-host.js) and in-app controls
 // (packages/host-manager/src/control.js).
 
 import { existsSync, rmSync, writeFileSync } from "node:fs";

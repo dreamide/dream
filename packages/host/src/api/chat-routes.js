@@ -3,7 +3,7 @@ import { orchestrationToolSet } from "@dream/protocol/agent-turn-contract.js";
 import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
 import { HTML_RENDER_TOOL } from "@dream/protocol/html-render.js";
 import { readImageEdit } from "@dream/protocol/image-edits.js";
-import { IMAGE_KIND } from "@dream/protocol/project-kinds.js";
+import { BOT_KIND, IMAGE_KIND } from "@dream/protocol/project-kinds.js";
 import {
   chatQueueControlSchema,
   chatQueueRequestSchema,
@@ -352,7 +352,8 @@ export async function executeChatRequest(
         provider: providerId,
       });
 
-  const inCollection = (await runConfig.projectKind(data)) === IMAGE_KIND;
+  const projectKind = await runConfig.projectKind(data);
+  const inCollection = projectKind === IMAGE_KIND;
   const imageEdit = inCollection
     ? readImageEdit(messages.at(-1)?.metadata)
     : null;
@@ -361,10 +362,12 @@ export async function executeChatRequest(
     // The turn's browser tools, by the Provider's mechanism (browser-attach.js):
     // ended once the turn settles, however it ends.
     const browser = attachBrowser({
-      // A collection shows no browser. Codex keeps its shared endpoint: its
-      // process is shared, and other MCP servers would restart it.
+      // A bot or a collection shows no browser. Codex keeps its shared
+      // endpoint: its process is shared, and other MCP servers would restart
+      // it. The desktop refuses the calls it gets there.
       mechanism:
-        inCollection && provider.browserTools !== "shared-url"
+        (inCollection || projectKind === BOT_KIND) &&
+        provider.browserTools !== "shared-url"
           ? "none"
           : provider.browserTools,
       mcpServers,

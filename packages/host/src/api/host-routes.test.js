@@ -32,6 +32,7 @@ const services = {
   onShutdownRequest: () => {},
   remoteAccess: {},
   scheduler: {},
+  schedules: {},
   terminals: { detectShells: () => [], sessions: {} },
 };
 

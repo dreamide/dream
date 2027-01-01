@@ -69,7 +69,11 @@ const fields = (payload) =>
  * @param {(options: { chooseSavePath: (fileName: string) => Promise<string | null>, copyPng: (png: Uint8Array) => Promise<void>, webContents: unknown }) => Promise<{ status: string, filePath?: string }>} deps.captureAppScreenshot
  * @param {{ setLabels: (payload: unknown) => void }} [deps.trayMode] The
  *   tray that keeps the desktop up for remote access (desktop-tray.js).
- * @param {{ status: () => Promise<unknown>, perform: (action: string, value?: unknown) => Promise<void> }} [deps.localHost]
+ * @param {string | null} [deps.externalOrigin]
+ * @param {() => boolean} [deps.allowLocalFiles]
+ * @param {boolean} [deps.allowLocalManagement] Only for the trusted desktop window.
+ * @param {(payload: unknown) => unknown} [deps.restartWithHost]
+ * @param {{ status: (options?: { tail: boolean }) => Promise<unknown>, perform: (action: string, value?: unknown) => Promise<void> }} [deps.localHost]
  *   The Host on this computer (packages/host-manager/src/control.js).
  * @param {{ answer: (requestId: unknown, outcome: unknown) => void }} [deps.confirmDrafts]
  */
@@ -82,6 +86,8 @@ export const createDesktopHandlers = ({
   getPath,
   getWindow,
   externalOrigin,
+  allowLocalManagement = false,
+  allowLocalFiles,
   localHost,
   restartWithHost,
   reloadWindow,
@@ -138,8 +144,9 @@ export const createDesktopHandlers = ({
   /** @type {Set<unknown>} */
   const shownNotifications = new Set();
 
+  const canUseLocalFiles = allowLocalFiles ?? (() => !externalOrigin);
   const requireLocalHost = () => {
-    if (externalOrigin || !localHost)
+    if ((!allowLocalManagement && !canUseLocalFiles()) || !localHost)
       throw new Error("This desktop uses an External Host.");
     return localHost;
   };
@@ -150,6 +157,7 @@ export const createDesktopHandlers = ({
     controlLocalHost: async (/** @type {unknown} */ payload) => {
       const control = requireLocalHost();
       const { action, value } = fields(payload);
+      if (action === "tail") return control.status({ tail: true });
       await control.perform(action, value);
       return control.status();
     },
@@ -157,13 +165,13 @@ export const createDesktopHandlers = ({
     openExternal: (/** @type {unknown} */ payload) => {
       const { url } = fields(payload);
       if (typeof url !== "string" || !url || !isHttpUrl(url)) return false;
-      if (externalOrigin && isClientLocalUrl(url)) return false;
+      if (!canUseLocalFiles() && isClientLocalUrl(url)) return false;
       shell.openExternal(url);
       return true;
     },
 
     openPath: async (/** @type {unknown} */ payload) => {
-      if (externalOrigin) return false;
+      if (!canUseLocalFiles()) return false;
       const { path: targetPath } = fields(payload);
       if (
         typeof targetPath !== "string" ||
@@ -299,7 +307,7 @@ export const createDesktopHandlers = ({
     },
 
     pickProjectDirectory: async () => {
-      if (externalOrigin) return null;
+      if (!canUseLocalFiles()) return null;
       const window = getWindow();
       if (!window) return null;
       const result = await dialog.showOpenDialog(window, {
@@ -338,9 +346,9 @@ export const createDesktopHandlers = ({
     captureBrowserPage: (/** @type {unknown} */ payload) =>
       browserSessions.capturePage(payload),
 
-    detectEditors: () => (externalOrigin ? [] : editors.detect()),
+    detectEditors: () => (canUseLocalFiles() ? editors.detect() : []),
     openInEditor: (/** @type {unknown} */ payload) => {
-      if (externalOrigin) return false;
+      if (!canUseLocalFiles()) return false;
       const { editorId, projectPath } = fields(payload);
       return editors.open({ editorId, projectPath });
     },
@@ -354,18 +362,26 @@ export const createDesktopHandlers = ({
  * a `send` method only listens.
  * @param {{ handle: (channel: string, listener: (event: unknown, payload: unknown) => unknown) => void, on: (channel: string, listener: (event: unknown, payload: unknown) => void) => void }} ipcMain
  * @param {Partial<Record<DesktopMethod, (payload: any) => unknown>>} handlers
+ * @param {(event: unknown) => boolean} [trusted]
  */
-export const registerDesktopHandlers = (ipcMain, handlers) => {
+export const registerDesktopHandlers = (
+  ipcMain,
+  handlers,
+  trusted = () => true,
+) => {
   for (const [method, handler] of Object.entries(handlers)) {
     const spec = DESKTOP_METHODS[/** @type {DesktopMethod} */ (method)];
     if (!spec || spec.kind === "subscribe" || !handler) {
       throw new Error(`${method} is not a desktop method the renderer calls.`);
     }
     if (spec.kind === "invoke") {
-      ipcMain.handle(spec.channel, (_event, payload) => handler(payload));
+      ipcMain.handle(spec.channel, (event, payload) => {
+        if (!trusted(event)) throw new Error("Untrusted desktop request.");
+        return handler(payload);
+      });
     } else {
-      ipcMain.on(spec.channel, (_event, payload) => {
-        handler(payload);
+      ipcMain.on(spec.channel, (event, payload) => {
+        if (trusted(event)) handler(payload);
       });
     }
   }

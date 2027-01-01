@@ -1,6 +1,4 @@
-import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { trackedSourceFiles } from "./tracked-source-files.mjs";
 
 // Task documents are deleted once their work ships, so a task ID in code
 // points at nothing. Standard names that share the shape are allowed.
@@ -14,21 +12,9 @@ const STANDARD_NAMES = new Set([
   "UTF-32",
 ]);
 
-const root = fileURLToPath(new URL("../", import.meta.url));
-const files = execFileSync(
-  "git",
-  ["ls-files", "-z", "--", "src", "electron", "scripts"],
-  { cwd: root, encoding: "utf8" },
-)
-  .split("\0")
-  .filter((name) => /\.(?:[cm]?[jt]sx?|mts)$/.test(name));
-
 const failures = [];
-for (const name of files) {
-  const lines = readFileSync(new URL(name, `file://${root}`), "utf8").split(
-    "\n",
-  );
-  lines.forEach((line, index) => {
+for (const { name, text } of trackedSourceFiles()) {
+  text.split("\n").forEach((line, index) => {
     for (const [id] of line.matchAll(TASK_ID)) {
       if (!STANDARD_NAMES.has(id)) {
         failures.push(`${name}:${index + 1}: ${id}`);

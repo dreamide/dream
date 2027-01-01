@@ -1,5 +1,6 @@
 import { cn } from "@/lib/utils";
 import { HistoryNavButtons } from "./header/history-nav-buttons";
+import { HostUpdateButton } from "./header/host-update-button";
 import { ProjectTabs } from "./header/project-tabs";
 import { HeaderUpdateButton } from "./header/update-button";
 import { ViewSwitcher, type ViewSwitcherProps } from "./header/view-switcher";
@@ -72,6 +73,7 @@ export const IdeHeader = ({
 
         <ProjectTabs hidden={currentView !== "code"} />
 
+        <HostUpdateButton />
         <HeaderUpdateButton />
 
         {showWindowControls ? <WindowControls /> : null}

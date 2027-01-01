@@ -23,8 +23,7 @@ runs the connector. Dream never needs its tunnel token.
    The desktop verifies the signed identity during connection. Run
    `dream-host pair` with the same `--home`. On the other desktop, choose
    **Settings → Advanced → Host → External**, enter the HTTPS origin and
-   choose **Save and restart**. Enter the code in the native prompt after
-   restart.
+   choose **Connect to a Dream Host**. Enter the code in the same panel.
 
 If the check fails, compare the hostname, proxy target, port and Host ID.
 Check for a second connector pointing at a different database. Test

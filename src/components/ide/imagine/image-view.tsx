@@ -13,17 +13,11 @@ import { fetchApiBlob, getProjectFileRawUrl } from "@/lib/api-client";
 import { copyImageToClipboard } from "@/lib/copy-image";
 import { cn } from "@/lib/utils";
 import { ProjectImage } from "../project-image";
+import { takesKeys } from "../workspace/takes-keys";
 import { ImageEditor, useImageEditState } from "./image-editor";
 import type { ImageStack } from "./image-stacks";
 
 const COPIED_FEEDBACK_MS = 2000;
-
-/** Whether a key pressed on `target` is for a field or an open dialog. */
-const takesKeys = (target: EventTarget | null) =>
-  target instanceof HTMLElement &&
-  (target.isContentEditable ||
-    target.matches("input, textarea, select") ||
-    target.closest('[role="dialog"], [role="alertdialog"]') !== null);
 
 /** One image, large, with its versions and a box to ask for the next one. */
 export const ImageView = ({
