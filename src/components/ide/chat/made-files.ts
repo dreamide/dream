@@ -21,23 +21,23 @@ const UNREPORTED_WRITERS: ReadonlySet<ToolKind | null> = new Set([
   null,
 ]);
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
+const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
 
 /** Codex names a change's kind as text or as `{ type }`. */
 const isDeletion = (kind: unknown) =>
   /^(?:delete|deleted|remove|removed)$/i.test(
-    String(isRecord(kind) ? kind.type : kind),
+    String(isObject(kind) ? kind.type : kind),
   );
 
 /** Every file one write names: a single call can change several. */
 const pathsWritten = (part: ToolLikePart): string[] => {
   const changes = [part.input, part.output].flatMap((value) =>
-    isRecord(value) && Array.isArray(value.changes) ? value.changes : [],
+    isObject(value) && Array.isArray(value.changes) ? value.changes : [],
   );
   if (changes.length > 0) {
     return changes.flatMap((change) =>
-      isRecord(change) &&
+      isObject(change) &&
       typeof change.path === "string" &&
       !isDeletion(change.kind ?? change.status ?? change.type)
         ? [change.path]

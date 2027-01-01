@@ -1,0 +1,8 @@
+language js
+
+or {
+  `const toFiniteNumber = $_`,
+  `function toFiniteNumber($args) { $body }`
+} as $definition where {
+  register_diagnostic(span=$definition, message="Import toFiniteNumber instead of defining another copy: from packages/host/src/api/chat/finite-number.js when only a finite number counts, or from packages/host/src/api/providers/usage-policy.js when numeric strings should be converted.", severity="error")
+}

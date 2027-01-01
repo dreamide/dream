@@ -1,14 +1,20 @@
 // An MCP server's configuration, as a Host keeps it and a client sends it:
 // a repair of anything shaped like one, and of a list of them (invalid
 // entries dropped, ids unique).
+import { isRecord } from "./is-record.js";
+
 export const MCP_SERVER_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
 export const MCP_TRANSPORTS = Object.freeze(
   /** @type {const} */ (["stdio", "http", "sse"]),
 );
 const MCP_TRANSPORT_SET = new Set(MCP_TRANSPORTS);
 
-const isRecord = (value) =>
-  Boolean(value) && typeof value === "object" && !Array.isArray(value);
+/**
+ * @param {unknown} value
+ * @returns {value is (typeof MCP_TRANSPORTS)[number]}
+ */
+const isMcpTransport = (value) =>
+  typeof value === "string" && MCP_TRANSPORT_SET.has(value);
 
 const normalizeStringRecord = (raw) => {
   if (!isRecord(raw)) {
@@ -36,7 +42,7 @@ export const normalizeMcpServer = (raw) => {
   if (
     !id ||
     !MCP_SERVER_NAME_PATTERN.test(name) ||
-    !MCP_TRANSPORT_SET.has(transport)
+    !isMcpTransport(transport)
   ) {
     return null;
   }

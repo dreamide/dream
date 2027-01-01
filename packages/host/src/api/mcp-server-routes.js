@@ -2,15 +2,13 @@ import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
+import { isRecord } from "@dream/protocol/is-record.js";
 import { mcpImportCandidatesRequestSchema } from "@dream/protocol/schemas/mcp-servers.js";
 import { parseTomlLite } from "./mcp-servers/toml-lite.js";
 import { handleJsonRoute } from "./shared/json-route.js";
 import { registerRoute } from "./shared/register-route.js";
 
 const MCP_SERVER_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
-
-const isRecord = (value) =>
-  Boolean(value) && typeof value === "object" && !Array.isArray(value);
 
 const sanitizeMcpServerName = (raw) => {
   const replaced = String(raw ?? "")

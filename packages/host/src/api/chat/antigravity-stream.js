@@ -2,6 +2,7 @@
 // shared persistent `agy acp` process (`antigravity-acp-client.js`).
 
 import { randomUUID } from "node:crypto";
+import { isRecord } from "@dream/protocol/is-record.js";
 import { getToolKindForName } from "@dream/protocol/tool-call.js";
 import { resolveAntigravityEffort } from "../providers/antigravity-cli.js";
 import {
@@ -17,6 +18,8 @@ import {
   readAntigravityQuestionResponse,
 } from "./antigravity-questions.js";
 import { getMessageFileParts } from "./attachment-content.js";
+import { toFiniteNumber } from "./finite-number.js";
+import { getFirstString } from "./first-string.js";
 import { getLatestUserMessage } from "./turn-prompt.js";
 
 // Antigravity CLI hard-truncates USER_INPUT from the tail at 192,000 UTF-8
@@ -44,19 +47,6 @@ const ANTIGRAVITY_PROMPT_FORM = {
 // text, tool calls, and `remoteConversationId`.
 const CANCEL_GRACE_MS = 600;
 const IMAGE_DATA_URL_PATTERN = /^data:(image\/[a-z0-9.+-]+);base64,(.+)$/i;
-
-const isRecord = (value) =>
-  value !== null && typeof value === "object" && !Array.isArray(value);
-
-const getFirstString = (...values) => {
-  for (const value of values) {
-    if (typeof value === "string" && value.trim()) return value;
-  }
-  return null;
-};
-
-const toFiniteNumber = (value) =>
-  typeof value === "number" && Number.isFinite(value) ? value : undefined;
 
 export const resolveAntigravityContextWindow = (model) => {
   if (typeof model === "string") {

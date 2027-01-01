@@ -6,6 +6,7 @@
 //
 // Pure (no Node built-ins): the renderer and the Host both read it.
 import { CHAT_PERMISSION_MODES } from "./chat-permissions.js";
+import { isRecord } from "./is-record.js";
 import { decodeSelectedModels, isReasoningEffort } from "./model-selection.js";
 import {
   PROVIDER_CAPABILITIES,
@@ -52,13 +53,6 @@ export const DEFAULT_HOST_SETTINGS = Object.freeze({
   disabledProviders: [],
   ...decodeSelectedModels({}),
 });
-
-/**
- * @param {unknown} value
- * @returns {value is Record<string, unknown>}
- */
-const isRecord = (value) =>
-  value !== null && typeof value === "object" && !Array.isArray(value);
 
 /**
  * One setting's value, cleaned, or undefined when `value` is not one it

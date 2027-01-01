@@ -1,7 +1,5 @@
-import {
-  isImageFile,
-  readImageRequest,
-} from "@dream/protocol/image-requests.js";
+import { isImageFile } from "@dream/protocol/image-files.js";
+import { readImageRequest } from "@dream/protocol/image-requests.js";
 import { isProviderId } from "@dream/protocol/provider-capabilities.js";
 import type { UIMessage } from "ai";
 import type { AiProvider } from "@/types/ide";

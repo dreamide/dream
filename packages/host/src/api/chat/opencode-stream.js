@@ -3,6 +3,7 @@
 // through and the turn ends each part when OpenCode does.
 
 import { spawn } from "node:child_process";
+import { isRecord } from "@dream/protocol/is-record.js";
 import { getModelContextWindow } from "@dream/protocol/model-options.js";
 import { getOrchestrationToolName } from "@dream/protocol/tool-call.js";
 import { Agent } from "undici";
@@ -18,6 +19,7 @@ import { streamAcpResponse } from "./acp-stream.js";
 import { streamAgentTurn } from "./agent-turn.js";
 import { commandSessionError, formatAgentCommand } from "./command-dispatch.js";
 import { formatStreamError } from "./errors.js";
+import { getFirstString } from "./first-string.js";
 import { toOpenCodeMcpConfig } from "./mcp-servers.js";
 import { resolveOpenCodeDisabledTools } from "./opencode-tool-budget.js";
 import {
@@ -208,19 +210,6 @@ const normalizeOpenCodeToolName = (toolName) =>
     .replace(/([a-z])([A-Z])/g, "$1-$2")
     .replace(/[\s_]+/g, "-")
     .toLowerCase();
-
-const getFirstString = (...values) => {
-  for (const value of values) {
-    if (typeof value === "string" && value.trim()) {
-      return value;
-    }
-  }
-
-  return null;
-};
-
-const isRecord = (value) =>
-  value !== null && typeof value === "object" && !Array.isArray(value);
 
 const isOpenCodeWriteToolPart = (part) =>
   part?.type === "tool" &&

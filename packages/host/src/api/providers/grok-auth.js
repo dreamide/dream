@@ -19,11 +19,7 @@
 import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-
-const toFiniteNumber = (value) => {
-  const number = Number(value);
-  return Number.isFinite(number) ? number : null;
-};
+import { toFiniteNumber } from "./usage-policy.js";
 
 /**
  * An expiry as an ISO time: a date string, or seconds (milliseconds past

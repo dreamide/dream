@@ -1,5 +1,4 @@
-const isRecord = (value) =>
-  value !== null && typeof value === "object" && !Array.isArray(value);
+import { isRecord } from "@dream/protocol/is-record.js";
 
 export const ANTIGRAVITY_QUESTION_TOOL = "ask_question";
 

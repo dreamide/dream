@@ -17,6 +17,7 @@
 // reaches only some Projects sees only those, by each Project's id and the
 // App token that created it, which the index keeps beside its kind.
 
+import { isRecord } from "@dream/protocol/is-record.js";
 import {
   clientKindsOf,
   DEFAULT_CLIENT_KINDS,
@@ -36,9 +37,6 @@ import { grantReaches, reachesAll } from "./auth/grants.js";
  * }} CatalogView what one client is sent: `sees` is given a Project's
  *   facts, or undefined for an id the index does not know
  */
-
-const isRecord = (value) =>
-  value !== null && typeof value === "object" && !Array.isArray(value);
 
 const strings = (value) =>
   Array.isArray(value) ? value.filter((id) => typeof id === "string") : [];
