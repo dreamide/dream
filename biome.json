@@ -71,6 +71,13 @@
           }
         }
       }
+    },
+    {
+      "includes": [
+        "packages/host/src/**",
+        "!packages/host/src/api/chat/first-string.js"
+      ],
+      "plugins": ["./biome-plugins/one-get-first-string.grit"]
     }
   ]
 }
