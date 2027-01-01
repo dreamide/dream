@@ -79,6 +79,7 @@ import { createHostStateBus } from "./state-bus.js";
  *   stateDatabasePath?: string,
  *   diagnosticsEnabled?: boolean,
  *   trackActivity?: boolean,
+ *   buildId?: string | null,
  *   version?: string | null,
  *   getStateWriter?: () => object,
  *   kind?: string,
@@ -114,6 +115,7 @@ export function createHost({
   stateDatabasePath,
   diagnosticsEnabled = false,
   trackActivity = false,
+  buildId = null,
   version = null,
   getStateWriter,
   kind = "host",
@@ -274,6 +276,15 @@ export function createHost({
   const getHostInfo = () => ({
     ...getHostDescriptor(),
     arch: process.arch,
+    buildId,
+    workload: {
+      clients: hostSocket.getClientCount(),
+      terminals: processSessions.activeCount(),
+      turns: turns.runningChatIds().length,
+      schedules: schedules.upcomingCount(),
+    },
+    remote: remoteAccess.status().phase,
+    remoteOrigin: remoteAccess.status().address,
     pid: process.pid,
     platform: process.platform,
   });

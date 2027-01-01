@@ -183,7 +183,7 @@ export const HOST_OPTIONS = Object.freeze([
     default: "user",
     defaultText: "user",
     description:
-      "Who manages the host: user for an external service or CLI, desktop for the bundled Host Manager.",
+      "Who manages the host: user for an external service or CLI, desktop for the bundled Host.",
   },
   {
     name: "diagnostics",

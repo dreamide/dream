@@ -566,6 +566,7 @@ export function createProcessSessionManager({ emit }) {
     getTerminalOutputDiagnostics: () =>
       [...terminalOutputs.values()].map((output) => output.getDiagnostics()),
     hasActiveSessions,
+    activeCount: () => terminalSessions.size,
     resizeTerminal,
     startTerminal,
     stopAllProcesses,

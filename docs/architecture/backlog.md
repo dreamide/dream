@@ -8,6 +8,12 @@ written. The originals are in git history:
 
 ## Single-Host release checks
 
+- Verify the in-app connection screen on installed builds with an unreachable
+  External Host and an incompatible Local Host. Check theme, pairing, changed
+  identity, draft cancellation and switching in the same window. Compare a
+  running Host with an updated build, inspect the workload and logs, then
+  confirm that a manual restart clears the warning. Repeat after editing
+  Host source in development. (HM-03)
 - Before release, run the [two-computer rehearsal](../desktop-connections.md)
   on a Mac Studio and MacBook with two installed desktops. Search old
   history, watch a live turn, sleep and reconnect, reply once, and check
@@ -23,7 +29,7 @@ written. The originals are in git history:
   Host ID and fingerprint survived both transitions. (SH-02–07)
 - Run the installer workflow on Linux x64 and arm64, Windows x64 and macOS
   arm64 before publishing. Check PowerShell, systemd, signatures, checksums,
-  published downloads, terminal recovery and the installed Host Manager.
+  published downloads, terminal recovery and in-app Host controls.
   Keep the Host and desktop release versions aligned. Version 0.44.0
   identifies the old protocol and must not be reused. (SH-05–07)
 

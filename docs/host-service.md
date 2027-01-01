@@ -30,7 +30,7 @@ Runtimes are built for macOS on Apple silicon, Linux x64 and arm64, and
 Windows x64.
 
 On Windows, Task Manager's **Details** tab lists the background Host as
-`dream-host.exe` and the desktop as `Dream.exe`. Match the PID in Host Manager
+`dream-host.exe` and the desktop as `Dream.exe`. Match the PID in Host settings
 or `dream-host status` to identify a specific Host when several are running.
 
 ## Run
@@ -65,22 +65,25 @@ The table is generated from the host's own option list
 | `--remote-port` | `DREAM_HOST_REMOTE_PORT` | off | Serve devices and apps on this loopback port behind your reverse proxy. Requires --remote-origin. |
 | `--remote-origin` | `DREAM_HOST_REMOTE_ORIGINS` | none | The public origin(s) the reverse proxy serves the remote port at. Repeat the flag, or separate them with commas. |
 | `--trust-forwarded-host` | `DREAM_HOST_TRUST_FORWARDED_HOST` | `false` | Let the reverse proxy name the host in X-Forwarded-Host. |
-| `--owner` | `DREAM_HOST_OWNER` | `user` | Who manages the host: user for an external service or CLI, desktop for the bundled Host Manager. |
+| `--owner` | `DREAM_HOST_OWNER` | `user` | Who manages the host: user for an external service or CLI, desktop for the bundled Host. |
 | `--diagnostics` | `DREAM_HOST_DIAGNOSTICS` | `false` | Serve terminal flow-control diagnostics (development). |
 
 
 `dream-host` reads no `.env` file: give it variables in its environment.
 
-## Dream Host Manager
+## Local Host controls
 
-In Local mode, **Settings → Advanced → Host** starts, stops and restarts the
-local host, shows its log file and sets automatic startup. Dream Host Manager
-offers the same controls without the IDE: launch the executable with
-`--host-manager` or use `pnpm host:manager`. The manager opens independently of the IDE. Closing its window puts it
-in the tray where available. Quitting either app leaves the detached host
-running. An idle host shuts down after an hour by default. Running agents,
-terminals, connected clients, enabled remote access and a bot's active
-schedules keep it alive.
+Open **Settings → Advanced → Host** or use the connection screen when a
+Host cannot be reached. In either mode you can manage this computer’s Host,
+inspect its process and activity, and read the recent log. The desktop checks
+the running bundled Host against its protocol, version and code. A header
+notice opens these controls when a restart is recommended. A Host from
+before build tracking can report an unknown build until its first restart.
+Finish active work and confirm **Restart** when ready.
+
+Closing Dream leaves the detached Host running. An idle host shuts down
+after an hour by default. Running agents, terminals, connected clients,
+enabled remote access and a bot's active schedules keep it alive.
 
 The IDE attaches to the running Host that owns its database. For manual
 startup, turn off **Start automatically**. External mode
@@ -99,7 +102,7 @@ dream-host serve --data-dir "<desktop data directory>" --idle-timeout 0
 The desktop data directory is `~/Library/Application Support/dream` on macOS,
 `%APPDATA%\dream` on Windows, and `~/.config/dream` on Linux. A desktop
 started with `DREAM_DB_PATH` uses that database: pass the same path as
-`--database`. Stop any bundled host in Host Manager first. Only one host
+`--database`. Stop any bundled host in Dream first. Only one host
 can use a database at a time.
 
 On upgrade, Dream renames the old `dreamide` folder to `dream` once its
@@ -137,8 +140,8 @@ dream-host revoke <sessionId>
 ```
 
 On the other desktop, choose **Settings → Advanced → Host → External**.
-Enter the printed HTTPS origin and choose **Save and restart**. Enter the
-single-use code in the native prompt after the desktop restarts. A device
+Enter the printed HTTPS origin and choose **Connect to a Dream Host**. Enter the
+single-use code in the same panel. A device
 with operating access can run commands as the Host user. Pair only trusted
 devices. To disable remote access, restart without the remote flags or their
 environment equivalents. Stop any old [relay service](relay.md) separately.

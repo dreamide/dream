@@ -37,8 +37,8 @@ import {
 } from "./run-store.js";
 import {
   readDueSchedules,
-  readNextScheduleTime,
   readSchedule,
+  readScheduleSummary,
   readSchedules,
   readUnsentScheduleChats,
 } from "./schedule-store.js";
@@ -1012,7 +1012,7 @@ export const catalogReads = {
   schedule: readSchedule,
   schedules: readSchedules,
   "due-schedules": readDueSchedules,
-  "next-schedule-time": readNextScheduleTime,
+  "schedule-summary": readScheduleSummary,
   "unsent-schedule-chats": readUnsentScheduleChats,
   "run-reply": (database, { runId }) => readRunReply(database, runId),
   run: (database, { runId }) => readRun(database, runId),

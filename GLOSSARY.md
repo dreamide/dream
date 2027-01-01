@@ -587,7 +587,7 @@ tests check imports in both directions.
 
 The process that owns one catalog, database, worktree set and execution
 environment (`packages/host/src/host/index.js`). Many desktops and apps
-can use one Host concurrently. A desktop uses one Host until restart.
+can use one Host concurrently. A desktop uses one Host at a time.
 Projects, chats, terminals and Git commands execute against that selection.
 The [desktop guide](docs/desktop-connections.md) covers continuity.
 
@@ -611,12 +611,13 @@ a directly reachable HTTPS Host and skips all Local startup and fallback.
 
 ## Desktop startup
 
-`electron/desktop-launch.js` locks the profile, reads `electron/desktop-profile.js`
-preferences and opens one workspace. **Settings → Advanced → Host** requests
-a restart through Electron after editor confirmation and a successful
-flush. The profile stores one selection and the installation ID separately
-from layouts. `electron/external-host.js` coordinates verification, pairing,
-encrypted device credentials and recovery before opening an External layout.
+`electron/desktop-launch.js` holds the profile lock and renderer across
+workspace changes. `electron/desktop-session.js` selects one Host, using
+`electron/external-host.js` to verify External before opening its layout.
+The main window can present Host settings without a workspace. A switch
+confirms drafts, closes the previous writer, rotates the API token and
+reloads the renderer. `electron/desktop-profile.js` stores one selection,
+the installation ID and theme preferences separately from layouts.
 
 ## Host options
 
@@ -625,10 +626,10 @@ defaults and help. The operator chooses the data directory, database,
 run home, idle timeout and direct access at startup. See
 [Host options](docs/host-service.md#options).
 
-## Dream Host Manager
+## Local Host controls
 
-The separate local lifecycle window (`packages/host-manager`) controls
-automatic startup, logs, start, stop and restart. Its main process verifies
+The React Host settings use `packages/host-manager/src/control.js` for
+automatic startup, logs, start, stop and restart. Electron main verifies
 the database owner and identity. It can manage an older desktop-owned
 writer without attaching the IDE to it. User-owned services must be stopped
 where they were started. The startup preference is stored beside the database.

@@ -55,7 +55,7 @@ export function createSchedules({
   // Only the latest arming may set the timer, so two never leave two timers.
   let generation = 0;
   let ticking = null;
-  let upcoming = false;
+  let upcoming = 0;
   const now = () => new Date(clock.now()).toISOString();
 
   const list = async (projectId) => {
@@ -69,9 +69,9 @@ export function createSchedules({
     let wait = SCHEDULE_RECHECK_MS;
     try {
       await bus.settled();
-      const next = await bus.read("next-schedule-time");
+      const { next, count } = await bus.read("schedule-summary");
       if (mine !== generation) return;
-      upcoming = next !== null;
+      upcoming = count;
       if (next !== null)
         wait = Math.min(
           wait,
@@ -248,7 +248,8 @@ export function createSchedules({
     tick,
 
     /** Whether a time is still to come: the Host stays up for it. */
-    hasUpcoming: () => upcoming && !closed,
+    hasUpcoming: () => upcoming > 0 && !closed,
+    upcomingCount: () => (closed ? 0 : upcoming),
 
     list: ({ projectId }) => list(projectId),
 

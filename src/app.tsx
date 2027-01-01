@@ -2,14 +2,24 @@ import { NextIntlClientProvider } from "next-intl";
 import { useEffect, useState } from "react";
 import { loadLocaleFonts, loadWebFonts } from "@/app/fonts";
 import { IdeShell } from "@/components/ide/ide-shell";
+import { HostSetup } from "@/components/ide/settings/host-setup";
 import { ThemeProvider } from "@/components/theme-provider";
-import { type AppLocale, DEFAULT_LOCALE } from "@/i18n/config";
+import {
+  type AppLocale,
+  DEFAULT_LOCALE,
+  normalizeLocalePreference,
+} from "@/i18n/config";
 import { loadMessages, type Messages } from "@/i18n/messages";
+import { getDesktopApi } from "@/lib/electron";
 import { useUiStore } from "@/lib/ui-store";
 import { useIdeStore } from "./components/ide/ide-store";
 
 export const App = () => {
-  const locale = useIdeStore((s) => s.settings.locale);
+  const setup = getDesktopApi()?.hostMode === "setup";
+  const savedLocale = useIdeStore((s) => s.settings.locale);
+  const locale = setup
+    ? normalizeLocalePreference(navigator.language)
+    : savedLocale;
 
   const [loadedMessages, setLoadedMessages] = useState<{
     locale: AppLocale;
@@ -23,9 +33,9 @@ export const App = () => {
   // Overlap persisted workspace hydration with locale message loading so the
   // IDE does not wait for messages before reading the selected Host catalog.
   useEffect(() => {
-    void useIdeStore.getState().hydrate();
+    if (!setup) void useIdeStore.getState().hydrate();
     useUiStore.getState().hydrateUi();
-  }, []);
+  }, [setup]);
 
   useEffect(() => {
     loadLocaleFonts(locale);
@@ -74,7 +84,7 @@ export const App = () => {
         enableSystem
         storageKey="dream-theme"
       >
-        <IdeShell />
+        {setup ? <HostSetup /> : <IdeShell />}
       </ThemeProvider>
     </NextIntlClientProvider>
   );

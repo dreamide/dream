@@ -46,10 +46,13 @@ export const readDueSchedules = (database, { now }) =>
     .all(now)
     .map(scheduleFromRow);
 
-/** The earliest next time of any schedule, or null. */
-export const readNextScheduleTime = (database) =>
-  database.prepare("SELECT MIN(next_at) AS next FROM schedules").get()?.next ??
-  null;
+/** One snapshot for the scheduler timer and the local activity display. */
+export const readScheduleSummary = (database) =>
+  database
+    .prepare(
+      "SELECT MIN(next_at) AS next, COUNT(next_at) AS count FROM schedules",
+    )
+    .get();
 
 /** Chats a schedule made whose prompt is queued and was never sent. */
 export const readUnsentScheduleChats = (database) =>

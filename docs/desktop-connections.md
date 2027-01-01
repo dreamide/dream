@@ -3,9 +3,14 @@
 Dream starts in **Local** mode. It uses the Host on this computer, starting
 one when necessary unless automatic startup is off. In **Settings → Advanced
 → Host**, choose **External**, enter an HTTPS origin such as
-`https://dream.example.com`, and select **Restart Dream**. Finish or save
-editor work when prompted. Cancelling keeps the current session. Switching
-back to Local also takes a restart.
+`https://dream.example.com`, and select **Connect to a Dream Host**. Enter the
+one-time code here when prompted. Dream checks the connection before
+asking you to finish or save editor work. Cancelling keeps the current
+workspace. Switching reloads the workspace in the same window.
+
+If startup fails, the connection screen offers the same Host controls and a
+theme selector. You can correct the address, pair, inspect the local log or
+switch to Local. External never starts Local automatically.
 
 The Host owns Projects, checkouts, chats, running agents, terminals, CLI
 credentials, skills and MCP servers. Each desktop remembers its own tabs,
@@ -21,11 +26,11 @@ same running Host.
    path and data directory. Check **Local** for a known Project and chat.
 2. Finish active turns, save drafts and stop terminal jobs before changing
    ownership. [Disable legacy sharing](relay.md) while the old Host is
-   running, if applicable. Quit the IDE. The detached Host keeps running. Stop that
-   writer in [**Host Manager**](host-service.md#dream-host-manager) or through the service that started it. Clear
-   **Start the local host when Dream opens** to avoid starting a replacement
-   while changing services. Back up the stopped data, Host identity and
-   MCP secrets together as described under [recovery](#upgrade-and-recovery).
+   running, if applicable. In [Local Host controls](host-service.md#local-host-controls),
+   clear **Start automatically** and stop the bundled Host, or stop a
+   separately managed Host through its service. Quit the desktop. Back up
+   the stopped data, Host identity and MCP secrets together as described
+   under [recovery](#upgrade-and-recovery).
 3. Install a [compatible Host](host-service.md#install) as the same OS user.
    Configure a reverse proxy with a stable HTTPS origin, WebSockets and
    unbuffered streaming. Forward to the dedicated remote loopback port only.
@@ -60,7 +65,7 @@ same running Host.
    ```
 
 6. On the MacBook, select **External** as above. Enter the single-use code
-   in the native prompt. The desktop verifies the Host and stores an
+   in Dream. The desktop verifies the Host and stores an
    encrypted device credential. For later launches, keep the Studio awake
    and online. An offline or refused Host offers recovery without switching
    to a new local database. If the identity changes, verify the origin,
@@ -74,10 +79,10 @@ same running Host.
 
 Use `dream-host devices --home "$RUN_HOME"` and
 `dream-host revoke <sessionId> --home "$RUN_HOME"` on the Studio to end a
-device's access. If the desktop is open, use **Restart Dream** in the
-disconnected chat or reopen Dream. When the Host refuses a saved session,
-Dream goes straight to the code prompt for the same Host. Enter a fresh
-code there. You can stay in External mode throughout.
+device's access. If the desktop is open, follow the connection button in
+the disconnected chat to **Settings → Advanced → Host**. Enter a fresh
+code there, selecting **Reconnect** first if the code field is hidden.
+You can stay in External mode throughout.
 
 The default pairing grants `view` and `operate`. To let a trusted desktop
 update provider CLIs and manage Host settings, generate its code with
@@ -99,7 +104,7 @@ This desktop requires **Host protocol 5**. Check `dream-host version` and
 External service. An older daemon can keep serving its previous clients,
 including a retired relay, until its owner stops it. See [retiring existing
 services and credentials](relay.md). Finish active work before confirming a
-restart of an older bundled Host in Host Manager. A separately managed
+restart of an older bundled Host in Dream. A separately managed
 Host must be stopped and upgraded through its original service or CLI.
 
 The first launch defaults to Local. The desktop locks the workspace and

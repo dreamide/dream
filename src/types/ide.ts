@@ -326,14 +326,27 @@ export type HomeHostMode = "detached" | "in-process";
 export type LocalHostAction =
   | "automatic"
   | "logs"
+  | "tail"
   | "restart"
   | "start"
   | "stop";
 
 /** The Host on this computer (packages/host-manager/src/control.js). */
+export type HostWorkload = {
+  clients: number;
+  terminals: number;
+  turns: number;
+  schedules: number;
+};
+
 export type LocalHostStatus = {
   /** Whether it starts with Dream. */
   automatic: boolean;
+  problem?: string | null;
+  log?: string;
+  logPath?: string;
+  database?: string;
+  dataDirectory?: string;
 } & (
   | { running: false }
   | {
@@ -341,27 +354,55 @@ export type LocalHostStatus = {
       /** Started outside Dream, which cannot stop it. */
       external: boolean;
       pid: number;
-      problem?: string | null;
+      port: number;
+      protocol?: number;
+      startedAt?: string;
+      remote?: string;
+      remotePort?: number;
+      remoteOrigin?: string;
+      idleTimeout?: number;
+      workload?: HostWorkload;
+      stale?: "protocol" | "version" | "code" | "unknown" | null;
+      bundledVersion: string;
       version?: string | null;
     }
 );
+
+export type HostConnectionResult = {
+  confirmStop?: boolean;
+  workload?: HostWorkload;
+  message?: string;
+  connected?: boolean;
+  cancelled?: boolean;
+  needsCode?: boolean;
+  replacement?: { hostId: string; fingerprint: string };
+};
 
 export interface DesktopApi {
   isElectron: true;
   isolatedHtml?: boolean;
   apiSessionToken: string;
   externalOrigin?: string | null;
-  /** Local mode only, like `controlLocalHost`. */
+  /** Always refers to this machine, including during External setup. */
   getLocalHostStatus: () => Promise<LocalHostStatus>;
-  /** Answers the status after the action. `value` is for `automatic`. */
+  /** Answers the status after the action. `value` is the automatic setting or the confirmed process ID. */
   controlLocalHost: (
     action: LocalHostAction,
-    value?: boolean,
+    value?: boolean | number,
   ) => Promise<LocalHostStatus>;
+  /** Reloads the workspace in this window. Keeps the existing IPC name. */
   restartWithHost: (
-    choice: { kind: "local" } | { kind: "external"; origin: string },
-  ) => Promise<void>;
-  hostMode?: HomeHostMode;
+    choice:
+      | { kind: "startup" | "cancel" | "local" }
+      | {
+          kind: "external";
+          origin: string;
+          code?: string;
+          replace?: string;
+          allowStop?: boolean;
+        },
+  ) => Promise<HostConnectionResult>;
+  hostMode?: HomeHostMode | "setup";
   initialThemePreferences?: {
     accentColor?: string;
     baseColor?: string;

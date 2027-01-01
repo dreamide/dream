@@ -23,9 +23,6 @@ function toggleFocusedDevToolsDetached(browserWindow) {
 }
 
 export function configureApplicationMenu(app, appName, options = {}) {
-  const manager = options.onOpenHostManager
-    ? [{ label: "Host Manager", click: options.onOpenHostManager }]
-    : [];
   if (process.platform !== "darwin") {
     return;
   }
@@ -43,7 +40,6 @@ export function configureApplicationMenu(app, appName, options = {}) {
         label: appName,
         submenu: [
           { label: `About ${appName}`, role: "about" },
-          ...manager,
           { type: "separator" },
           { role: "services" },
           { type: "separator" },
