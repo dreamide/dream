@@ -226,7 +226,7 @@ export const SettingsWorkspace = () => {
     { id: "skills", icon: Package, label: skillsT("title") },
     { id: "mcp", icon: McpIcon, label: settingsT("mcpServers") },
     { id: "chats", icon: Archive, label: settingsT("archivedChats") },
-    { id: "advanced", icon: Server, label: settingsT("advanced") },
+    { id: "advanced", icon: Server, label: settingsT("host") },
   ] as const;
 
   return (

@@ -7,10 +7,10 @@ If a terminal inherited the installed app's default `dream.db` path from an
 older host, `pnpm dev` uses the checkout's setting. Other database paths
 supplied by the shell still take precedence.
 
-**Settings → Advanced → Host** manages that Local database. Restart the
+**Settings → Host** manages that Local database. Restart the
 development host there to pick up host code changes after any active work
 finishes. A header notice links to those controls when the code changes.
-Expand the process details for workload counts and the recent log. Restarting the IDE reuses a running detached host.
+The Host card shows workload counts and start time. Restarting the IDE reuses a running detached host.
 
 Each app's host runs in its own process, beside its state database: with
 `DREAM_DB_PATH=dev.db`, its run record and log are under `dev.db.host/run/p5/`

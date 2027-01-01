@@ -1,21 +1,21 @@
-import { useTranslations } from "next-intl";
+import { Play, RotateCw, Square } from "lucide-react";
+import { useFormatter, useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { Switch } from "@/components/ui/switch";
 import { desktopErrorMessage } from "@/lib/electron";
 import { cn } from "@/lib/utils";
 import type { DesktopApi, LocalHostAction, LocalHostStatus } from "@/types/ide";
 import { ConfirmationDialog } from "../confirmation-dialog";
-import {
-  SettingsControlRow,
-  SettingsGroup,
-  SettingsSwitchRow,
-} from "./settings-shared";
+import { SettingsGroup } from "./settings-shared";
 
 /** The Host this desktop runs: its state, lifecycle and automatic startup. */
 export function LocalHostControls({ desktop }: { desktop: DesktopApi }) {
   const t = useTranslations("settings");
   const common = useTranslations("common");
+  const format = useFormatter();
   const [status, setStatus] = useState<LocalHostStatus | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -24,7 +24,6 @@ export function LocalHostControls({ desktop }: { desktop: DesktopApi }) {
     action: "stop" | "restart";
     pid: number;
   } | null>(null);
-  const [expanded, setExpanded] = useState(false);
   // Only the latest request may update the status.
   const latest = useRef(0);
 
@@ -43,12 +42,7 @@ export function LocalHostControls({ desktop }: { desktop: DesktopApi }) {
 
   useEffect(() => {
     if (busy) return;
-    const refresh = () =>
-      void update(
-        expanded
-          ? desktop.controlLocalHost("tail")
-          : desktop.getLocalHostStatus(),
-      );
+    const refresh = () => void update(desktop.getLocalHostStatus());
     refresh();
     window.addEventListener("focus", refresh);
     const interval = window.setInterval(refresh, 5000);
@@ -57,7 +51,7 @@ export function LocalHostControls({ desktop }: { desktop: DesktopApi }) {
       window.clearInterval(interval);
       window.removeEventListener("focus", refresh);
     };
-  }, [busy, desktop, expanded, update]);
+  }, [busy, desktop, update]);
 
   const run = async (action: LocalHostAction, value?: boolean | number) => {
     setBusy(true);
@@ -65,17 +59,7 @@ export function LocalHostControls({ desktop }: { desktop: DesktopApi }) {
     try {
       const next = await desktop.controlLocalHost(action, value);
       latest.current += 1;
-      setStatus((prior) =>
-        expanded && prior
-          ? {
-              ...next,
-              log: prior.log,
-              logPath: prior.logPath,
-              dataDirectory: prior.dataDirectory,
-              database: prior.database,
-            }
-          : next,
-      );
+      setStatus(next);
       setError("");
     } catch (error) {
       latest.current += 1;
@@ -95,164 +79,187 @@ export function LocalHostControls({ desktop }: { desktop: DesktopApi }) {
     );
   }
 
+  const workload = status.running ? status.workload : undefined;
+  const stats =
+    workload &&
+    ([
+      [t("hostActiveTurns"), workload.turns],
+      [t("hostTerminals"), workload.terminals],
+      [t("hostClients"), workload.clients],
+      [t("hostSchedules"), workload.schedules],
+    ] as const);
+
+  function idleLabel(seconds?: number) {
+    if (seconds === undefined) return null;
+    if (seconds === 0) return t("hostIdleDisabled");
+    const duration =
+      seconds % 3600 === 0
+        ? format.number(seconds / 3600, { style: "unit", unit: "hour" })
+        : seconds % 60 === 0
+          ? format.number(seconds / 60, { style: "unit", unit: "minute" })
+          : format.number(seconds, { style: "unit", unit: "second" });
+    return t("hostIdle", { duration });
+  }
+
   const details = status.running
     ? [
         status.version && `v${status.version}`,
-        `PID ${status.pid}`,
-        `127.0.0.1:${status.port}`,
-      ]
-        .filter(Boolean)
-        .join(" · ")
-    : null;
+        status.protocol != null &&
+          t("hostProtocol", { version: status.protocol }),
+        status.startedAt &&
+          t("hostStarted", {
+            time: format.dateTime(new Date(status.startedAt), {
+              dateStyle: "short",
+              timeStyle: "short",
+            }),
+          }),
+        status.remote && t("hostRemote", { state: status.remote }),
+        idleLabel(status.idleTimeout),
+      ].filter((detail): detail is string => Boolean(detail))
+    : [];
 
-  const workload =
-    status.running && status.workload ? t("hostWorkload", status.workload) : "";
   return (
     <div className="space-y-3">
       <SettingsGroup>
-        <SettingsControlRow
-          controlClassName="flex-wrap gap-2 @2xl:w-auto"
-          label={t("hostOnThisComputer")}
-          description={
-            <>
-              <span className="flex flex-wrap items-center gap-2">
-                {busy ? (
-                  <Spinner className="size-3" />
-                ) : (
-                  <span
-                    aria-hidden
-                    className={cn(
-                      "size-2 rounded-full",
-                      status.running ? "bg-emerald-500" : "bg-surface-500",
-                    )}
-                  />
-                )}
-                <span role="status">
+        <div className="@container space-y-4 p-4">
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <h4 className="font-medium text-sm">
+                  {t("hostOnThisComputer")}
+                </h4>
+                <Badge
+                  role="status"
+                  variant="secondary"
+                  className={cn(
+                    "gap-1.5",
+                    status.running &&
+                      "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400",
+                  )}
+                >
+                  {busy ? (
+                    <Spinner />
+                  ) : (
+                    <span
+                      aria-hidden
+                      className="size-1.5 rounded-full bg-current"
+                    />
+                  )}
                   {status.running
                     ? t("hostRunning")
                     : status.problem
                       ? common("unknown")
                       : t("hostStopped")}
-                </span>
-                {details ? <span className="text-xs">{details}</span> : null}
-              </span>
-              {status.running && status.external ? (
-                <p>{t("hostManagedElsewhere")}</p>
-              ) : null}
-              {workload && <p>{workload}</p>}
-              {status.running && status.stale && (
-                <p className="mt-1 text-amber-700 dark:text-amber-400">
-                  {t("hostRestartNeeded")} ·{" "}
-                  {status.stale === "code"
-                    ? t("hostCodeChanged")
-                    : status.stale === "version"
-                      ? `v${status.version} → v${status.bundledVersion}`
-                      : status.stale === "protocol"
-                        ? t("hostProtocol", { version: status.protocol ?? "?" })
-                        : t("hostBuildUnknown")}
-                </p>
-              )}
-              {status.problem ? <p>{status.problem}</p> : null}
-            </>
-          }
-        >
-          {!status.running ? (
-            <Button
-              disabled={busy || Boolean(status.problem)}
-              onClick={() => void run("start")}
-              type="button"
-            >
-              {t("startHost")}
-            </Button>
-          ) : status.external ? null : (
-            <>
-              <Button
-                disabled={busy}
-                onClick={() =>
-                  setConfirming({ action: "restart", pid: status.pid })
-                }
-                type="button"
-                variant="outline"
-              >
-                {t("restartHost")}
-              </Button>
-              <Button
-                disabled={busy}
-                onClick={() =>
-                  setConfirming({ action: "stop", pid: status.pid })
-                }
-                type="button"
-                variant="outline"
-              >
-                {t("stopHost")}
-              </Button>
-            </>
-          )}
-        </SettingsControlRow>
-        <SettingsSwitchRow
-          disabled={busy}
-          checked={status.automatic}
-          description={t("startHostAutomaticallyDescription")}
-          label={t("startHostAutomatically")}
-          onCheckedChange={(checked) => {
-            if (!busy) void run("automatic", checked);
-          }}
-        />
-        <details
-          onToggle={(event) => setExpanded(event.currentTarget.open)}
-          className="px-4 py-3 text-sm"
-        >
-          <summary className="cursor-pointer font-medium">
-            {t("hostDetails")}
-          </summary>
-          {expanded && (
-            <div className="mt-3 space-y-2 text-muted-foreground text-xs wrap-anywhere">
-              {status.running && (
-                <>
-                  <p>
-                    {status.external ? t("hostManagedElsewhere") : "Dream"} ·{" "}
-                    {t("hostProtocol", { version: status.protocol ?? "?" })}
-                    {status.startedAt &&
-                      ` · ${t("hostStarted", { time: new Date(status.startedAt).toLocaleString() })}`}
-                  </p>
-                  {status.remote && (
-                    <p>
-                      {t("hostRemote", { state: status.remote })}{" "}
-                      {status.remoteOrigin && (
-                        <span className="select-text">
-                          {status.remoteOrigin}
-                        </span>
-                      )}
-                      {status.remotePort && ` · 127.0.0.1:${status.remotePort}`}
-                    </p>
-                  )}
-                  {status.idleTimeout !== undefined && (
-                    <p>{t("hostIdle", { seconds: status.idleTimeout })}</p>
-                  )}
-                </>
-              )}
-              <p className="font-mono select-text">{status.dataDirectory}</p>
-              <p className="font-mono select-text">{status.database}</p>
-              <div className="flex items-center justify-between gap-2">
-                <code className="select-text">{status.logPath}</code>
-                <Button
-                  disabled={busy}
-                  onClick={() => void run("logs")}
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                >
-                  {t("showHostLog")}
-                </Button>
+                </Badge>
               </div>
-              {status.log && (
-                <pre className="max-h-60 overflow-y-auto rounded-md bg-muted p-3 whitespace-pre-wrap select-text">
-                  {status.log}
-                </pre>
+              {!status.running ? (
+                <Button
+                  disabled={busy || Boolean(status.problem)}
+                  onClick={() => void run("start")}
+                  size="sm"
+                  type="button"
+                >
+                  <Play aria-hidden className="size-3.5" />
+                  {t("startHost")}
+                </Button>
+              ) : status.external ? null : (
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    disabled={busy}
+                    onClick={() =>
+                      setConfirming({ action: "restart", pid: status.pid })
+                    }
+                    size="sm"
+                    type="button"
+                    variant="outline"
+                  >
+                    <RotateCw aria-hidden className="size-3.5" />
+                    {t("restartHost")}
+                  </Button>
+                  <Button
+                    disabled={busy}
+                    onClick={() =>
+                      setConfirming({ action: "stop", pid: status.pid })
+                    }
+                    size="sm"
+                    type="button"
+                    variant="outline"
+                  >
+                    <Square aria-hidden className="size-3" />
+                    {t("stopHost")}
+                  </Button>
+                </div>
               )}
             </div>
+            {details.length > 0 && (
+              <ul className="flex flex-wrap gap-x-4 overflow-hidden text-muted-foreground text-xs leading-5">
+                {details.map((detail) => (
+                  <li
+                    key={detail}
+                    className="relative before:absolute before:-start-2 before:top-1/2 before:size-0.5 before:-translate-y-1/2 before:rounded-full before:bg-current"
+                  >
+                    {detail}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          {stats && (
+            <dl className="grid grid-cols-2 gap-y-3 rounded-lg bg-surface-50 py-3 @lg:grid-cols-4 dark:bg-surface-900">
+              {stats.map(([label, count]) => (
+                <div
+                  key={label}
+                  className="flex flex-col justify-between gap-0.5 border-surface-200 px-4 wrap-anywhere even:border-s @lg:not-first:border-s dark:border-surface-800"
+                >
+                  <dt className="text-muted-foreground text-xs">{label}</dt>
+                  <dd className="font-medium text-lg tabular-nums">
+                    {format.number(count)}
+                  </dd>
+                </div>
+              ))}
+            </dl>
           )}
-        </details>
+          {status.running && status.external && (
+            <p className="text-muted-foreground text-sm">
+              {t("hostManagedElsewhere")}
+            </p>
+          )}
+          {status.running && status.stale && (
+            <p className="text-amber-700 text-sm dark:text-amber-400">
+              {t("hostRestartNeeded")} ·{" "}
+              {status.stale === "code"
+                ? t("hostCodeChanged")
+                : status.stale === "version"
+                  ? `v${status.version} → v${status.bundledVersion}`
+                  : status.stale === "protocol"
+                    ? t("hostProtocol", { version: status.protocol ?? "?" })
+                    : t("hostBuildUnknown")}
+            </p>
+          )}
+          {status.problem && (
+            <p className="text-destructive text-sm wrap-anywhere">
+              {status.problem}
+            </p>
+          )}
+        </div>
+        <div className="flex items-center justify-between gap-4 px-4 py-3">
+          <span className="space-y-1">
+            <span className="block font-medium text-sm">
+              {t("startHostAutomatically")}
+            </span>
+            <span className="block text-muted-foreground text-xs">
+              {t("startHostAutomaticallyDescription")}
+            </span>
+          </span>
+          <Switch
+            aria-label={t("startHostAutomatically")}
+            disabled={busy}
+            checked={status.automatic}
+            onCheckedChange={(checked) => {
+              if (!busy) void run("automatic", checked);
+            }}
+          />
+        </div>
       </SettingsGroup>
       {(error || pollError) && (
         <p role="alert" className="text-destructive text-sm wrap-anywhere">
@@ -268,7 +275,10 @@ export function LocalHostControls({ desktop }: { desktop: DesktopApi }) {
           description={
             !status.running || status.pid !== confirming.pid
               ? t("hostProcessChanged")
-              : [workload, t("interruptHostDescription")]
+              : [
+                  workload && t("hostWorkload", workload),
+                  t("interruptHostDescription"),
+                ]
                   .filter(Boolean)
                   .join(". ")
           }

@@ -73,9 +73,9 @@ The table is generated from the host's own option list
 
 ## Local Host controls
 
-Open **Settings → Advanced → Host** or use the connection screen when a
+Open **Settings → Host** or use the connection screen when a
 Host cannot be reached. In either mode you can manage this computer’s Host,
-inspect its process and activity, and read the recent log. The desktop checks
+see its status and check its workload. The desktop checks
 the running bundled Host against its protocol, version and code. A header
 notice opens these controls when a restart is recommended. A Host from
 before build tracking can report an unknown build until its first restart.
@@ -139,7 +139,7 @@ dream-host devices
 dream-host revoke <sessionId>
 ```
 
-On the other desktop, choose **Settings → Advanced → Host → External**.
+On the other desktop, choose **Settings → Host → External**.
 Enter the printed HTTPS origin and choose **Connect to a Dream Host**. Enter the
 single-use code in the same panel. A device
 with operating access can run commands as the Host user. Pair only trusted

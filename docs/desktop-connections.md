@@ -1,8 +1,8 @@
 # One Host per desktop
 
 Dream starts in **Local** mode. It uses the Host on this computer, starting
-one when necessary unless automatic startup is off. In **Settings → Advanced
-→ Host**, choose **External**, enter an HTTPS origin such as
+one when necessary unless automatic startup is off. In **Settings → Host**,
+choose **External**, enter an HTTPS origin such as
 `https://dream.example.com`, and select **Connect to a Dream Host**. Enter the
 one-time code here when prompted. Dream checks the connection before
 asking you to finish or save editor work. Cancelling keeps the current
@@ -80,7 +80,7 @@ same running Host.
 Use `dream-host devices --home "$RUN_HOME"` and
 `dream-host revoke <sessionId> --home "$RUN_HOME"` on the Studio to end a
 device's access. If the desktop is open, follow the connection button in
-the disconnected chat to **Settings → Advanced → Host**. Enter a fresh
+the disconnected chat to **Settings → Host**. Enter a fresh
 code there, selecting **Reconnect** first if the code field is hidden.
 You can stay in External mode throughout.
 

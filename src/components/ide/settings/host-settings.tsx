@@ -128,7 +128,7 @@ export function HostSettings() {
               <Radio.Root
                 aria-describedby={descriptionId}
                 aria-labelledby={titleId}
-                className="group relative flex cursor-pointer flex-col gap-4 rounded-xl border border-surface-300 bg-white p-5 text-start outline-none transition-colors hover:border-surface-500 focus-visible:ring-3 focus-visible:ring-surface-400 data-checked:border-primary data-checked:ring-1 data-checked:ring-primary data-disabled:cursor-not-allowed data-disabled:opacity-50 dark:border-surface-700 dark:bg-surface-950 dark:data-checked:border-primary dark:focus-visible:ring-surface-500 dark:hover:border-surface-500"
+                className="group relative flex cursor-pointer flex-col gap-4 rounded-xl border border-surface-300 bg-white p-5 text-start outline-none transition-colors data-unchecked:hover:border-surface-500 focus-visible:ring-3 focus-visible:ring-surface-400 data-checked:border-primary data-checked:ring-1 data-checked:ring-primary data-disabled:cursor-not-allowed data-disabled:opacity-50 dark:border-surface-700 dark:bg-surface-950 dark:data-checked:border-primary dark:focus-visible:ring-surface-500 dark:data-unchecked:hover:border-surface-500"
                 key={option}
                 value={option}
               >
