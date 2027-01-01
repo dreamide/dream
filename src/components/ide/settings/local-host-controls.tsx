@@ -1,6 +1,7 @@
-import { Play, RotateCw, Square } from "lucide-react";
+import { Info, Play, RotateCw, Square } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
@@ -225,16 +226,22 @@ export function LocalHostControls({ desktop }: { desktop: DesktopApi }) {
             </p>
           )}
           {status.running && status.stale && (
-            <p className="text-amber-700 text-sm dark:text-amber-400">
-              {t("hostRestartNeeded")} ·{" "}
-              {status.stale === "code"
-                ? t("hostCodeChanged")
-                : status.stale === "version"
-                  ? `v${status.version} → v${status.bundledVersion}`
-                  : status.stale === "protocol"
-                    ? t("hostProtocol", { version: status.protocol ?? "?" })
-                    : t("hostBuildUnknown")}
-            </p>
+            <Alert
+              role="status"
+              className="border-warning-border/50 bg-warning-surface/40 px-3 py-2.5 text-warning-foreground"
+            >
+              <Info aria-hidden />
+              <AlertTitle>{t("hostRestartNeeded")}</AlertTitle>
+              <AlertDescription className="text-warning-foreground/80 text-xs">
+                {status.stale === "code"
+                  ? t("hostCodeChanged")
+                  : status.stale === "version"
+                    ? `v${status.version} → v${status.bundledVersion}`
+                    : status.stale === "protocol"
+                      ? t("hostProtocol", { version: status.protocol ?? "?" })
+                      : t("hostBuildUnknown")}
+              </AlertDescription>
+            </Alert>
           )}
           {status.problem && (
             <p className="text-destructive text-sm wrap-anywhere">

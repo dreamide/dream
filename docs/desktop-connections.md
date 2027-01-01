@@ -3,14 +3,19 @@
 Dream starts in **Local** mode. It uses the Host on this computer, starting
 one when necessary unless automatic startup is off. In **Settings → Host**,
 choose **External**, enter an HTTPS origin such as
-`https://dream.example.com`, and select **Connect to a Dream Host**. Enter the
-one-time code here when prompted. Dream checks the connection before
+`https://dream.example.com`, and select **Continue**. If Dream asks for a
+one-time code, enter it and select **Connect**. Open **How do I get a code?**
+for the pairing commands. Dream checks the connection before
 asking you to finish or save editor work. Cancelling keeps the current
 workspace. Switching reloads the workspace in the same window.
 
+When connected, the **External** tab shows the current address. Choose
+**Change host** to enter another address. To return to this computer,
+choose **Local** and then **Use this computer**.
+
 If startup fails, the connection screen offers the same Host controls and a
-theme selector. You can correct the address, pair, inspect the local log or
-switch to Local. External never starts Local automatically.
+theme selector. You can correct the address, pair or switch to Local.
+External never starts Local automatically.
 
 The Host owns Projects, checkouts, chats, running agents, terminals, CLI
 credentials, skills and MCP servers. Each desktop remembers its own tabs,

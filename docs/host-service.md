@@ -140,8 +140,8 @@ dream-host revoke <sessionId>
 ```
 
 On the other desktop, choose **Settings → Host → External**.
-Enter the printed HTTPS origin and choose **Connect to a Dream Host**. Enter the
-single-use code in the same panel. A device
+Enter the printed HTTPS origin and choose **Continue**. If prompted, enter
+the single-use code and select **Connect**. A device
 with operating access can run commands as the Host user. Pair only trusted
 devices. To disable remote access, restart without the remote flags or their
 environment equivalents. Stop any old [relay service](relay.md) separately.
