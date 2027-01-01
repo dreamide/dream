@@ -1,4 +1,4 @@
-import { MessageSquarePlus, Trash2 } from "lucide-react";
+import { Ellipsis, MessageSquarePlus, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import {
   type ReactNode,
@@ -8,11 +8,18 @@ import {
   useRef,
   useState,
 } from "react";
-import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { CopyProjectImageButton } from "../copy-project-image-button";
 import { ImageViewer } from "../image-viewer";
 import { ProjectImage } from "../project-image";
+import { WorkspaceNavButton } from "../workspace/nav-button";
+import { RightRail } from "../workspace/right-rail";
 import { ImageEditor, useImageEditState } from "./image-editor";
 import type { ImageStack } from "./image-stacks";
 
@@ -78,43 +85,45 @@ export const ImageView = ({
 
   return (
     <ImageViewer
-      actions={
-        <>
+      rail={
+        <RightRail>
+          <WorkspaceNavButton
+            onClick={() => onUse(file)}
+            title={t("useInChat")}
+          >
+            <MessageSquarePlus />
+          </WorkspaceNavButton>
           <CopyProjectImageButton
-            className="text-muted-foreground hover:text-foreground"
+            className="text-muted-foreground hover:bg-transparent hover:text-foreground dark:hover:bg-transparent"
             file={file}
             projectPath={projectPath}
             size="icon-sm"
             variant="ghost"
           />
-          <Button
-            aria-label={t("useInChat")}
-            className="text-muted-foreground hover:text-foreground"
-            onClick={() => onUse(file)}
-            size="icon-sm"
-            title={t("useInChat")}
-            variant="ghost"
-          >
-            <MessageSquarePlus />
-          </Button>
-          <Button
-            aria-label={common("delete")}
-            className="text-muted-foreground hover:text-foreground"
-            onClick={() => onDelete(file)}
-            size="icon-sm"
-            title={common("delete")}
-            variant="ghost"
-          >
-            <Trash2 />
-          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={<WorkspaceNavButton title={common("more")} />}
+            >
+              <Ellipsis />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent side="left" className="w-max">
+              <DropdownMenuItem
+                onClick={() => onDelete(file)}
+                variant="destructive"
+              >
+                <Trash2 />
+                {common("delete")}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
           {dialog}
-        </>
+        </RightRail>
       }
       aside={
         versions.length > 1 ? (
           <fieldset
             aria-label={t("versions")}
-            className="flex w-20 shrink-0 flex-col items-center gap-2 overflow-y-auto py-2"
+            className="flex w-18 min-w-0 shrink-0 flex-col items-center gap-3 overflow-y-auto py-2"
           >
             {versions
               .map((version, position) => {
@@ -127,9 +136,9 @@ export const ImageView = ({
                     aria-current={current ? "true" : undefined}
                     aria-label={label}
                     className={cn(
-                      "relative size-14 shrink-0 overflow-hidden rounded-md border outline-none focus-visible:border-foreground/50",
+                      "relative size-14 shrink-0 overflow-hidden rounded-md border focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-primary",
                       current
-                        ? "border-surface-400 dark:border-surface-500"
+                        ? "border-primary"
                         : "border-border opacity-70 hover:opacity-100",
                     )}
                     key={version.file}
@@ -164,6 +173,8 @@ export const ImageView = ({
           : null
       }
       file={file}
+      stackId={versions[0]?.file}
+      version={versions.length > 1 ? versionLabel(index) : undefined}
       inputRef={inputRef}
       newer={versions[index + 1]?.file ?? null}
       next={next}

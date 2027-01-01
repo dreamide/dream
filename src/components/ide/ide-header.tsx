@@ -43,6 +43,8 @@ export const IdeHeader = ({
           className={cn(
             SIDEBAR_COLUMN_CLASS_NAME,
             "absolute inset-y-0 left-0 motion-safe:transition-[width,opacity] motion-safe:duration-200 motion-safe:ease-in-out",
+            currentView === "imagine" &&
+              "[body:has([data-slot=image-viewer])_&]:border-transparent",
             sidebarWidthPx < SIDEBAR_WIDTH_PX && "opacity-0",
           )}
           style={{ width: sidebarWidthPx }}

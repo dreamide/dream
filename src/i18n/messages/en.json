@@ -1252,6 +1252,12 @@
   },
   "imageViewer": {
     "compare": "Compare versions",
+    "compareAction": "Compare",
+    "fit": "Fit",
+    "fitWindow": "Fit to window",
+    "actualSize": "Actual size",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
     "previous": "Previous image",
     "next": "Next image",
     "zoom": "Zoom",

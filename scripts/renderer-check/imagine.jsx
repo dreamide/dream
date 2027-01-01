@@ -229,8 +229,8 @@ export async function checkImagine({ check, render, theme, waitFor }) {
       .querySelector('#root .aspect-square button[aria-label="fox-2.png"]')
       .click();
     await waitFor(
-      () => viewer()?.contains(button(messages.common.delete)),
-      "Opening a gallery image should offer to delete it",
+      () => viewer()?.contains(button(messages.common.more)),
+      "Opening a gallery image should offer its actions",
     );
     button(messages.imagine.useInChat).click();
     await waitFor(
@@ -489,7 +489,12 @@ export async function checkImagine({ check, render, theme, waitFor }) {
     // Deleting asks first, over the viewer.
     const confirmation = () =>
       document.querySelector('[role="alertdialog"][data-open]');
-    button(messages.common.delete).click();
+    button(messages.common.more).click();
+    await waitFor(
+      () => menuItem(messages.common.delete),
+      "The image actions should offer to delete it",
+    );
+    menuItem(messages.common.delete).click();
     await waitFor(
       () => confirmation()?.contains(document.activeElement),
       "Deleting the shown image should ask first",
@@ -578,7 +583,7 @@ export async function checkImagine({ check, render, theme, waitFor }) {
       "The arrows should go through the chat's images",
     );
     check(
-      !editBox() && !button(messages.common.delete),
+      !editBox() && !viewer().querySelector('button[aria-haspopup="menu"]'),
       "Images outside a collection should only be looked at",
     );
   } finally {

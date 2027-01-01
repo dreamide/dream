@@ -1,6 +1,6 @@
 import { ImageOff } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useEffect, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { Dialog, DialogTrigger } from "@/components/ui/dialog";
 import { fetchApiBlob, getProjectFileRawUrl } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
@@ -22,6 +22,7 @@ export const ProjectImage = ({
   onLoad,
   preview = false,
   projectPath,
+  style,
 }: {
   alt: string;
   className?: string;
@@ -30,6 +31,7 @@ export const ProjectImage = ({
   /** Clicking it shows it full size, as an image in a message does. */
   preview?: boolean;
   projectPath: string;
+  style?: CSSProperties;
 }) => {
   const t = useTranslations("imagine");
   const placeholderRef = useRef<HTMLDivElement>(null);
@@ -83,6 +85,7 @@ export const ProjectImage = ({
         onLoad={(event) => onLoad?.(event.currentTarget)}
         onError={() => setLoaded({ key, url: null })}
         src={url}
+        style={style}
       />
     );
     if (!preview) return image;

@@ -1252,6 +1252,12 @@
   },
   "imageViewer": {
     "compare": "比較版本",
+    "compareAction": "比較",
+    "fit": "符合",
+    "fitWindow": "符合視窗大小",
+    "actualSize": "實際大小",
+    "zoomIn": "放大",
+    "zoomOut": "縮小",
     "previous": "上一張圖片",
     "next": "下一張圖片",
     "zoom": "縮放",

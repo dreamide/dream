@@ -1252,6 +1252,12 @@
   },
   "imageViewer": {
     "compare": "버전 비교",
+    "compareAction": "비교",
+    "fit": "맞춤",
+    "fitWindow": "창에 맞추기",
+    "actualSize": "실제 크기",
+    "zoomIn": "확대",
+    "zoomOut": "축소",
     "previous": "이전 이미지",
     "next": "다음 이미지",
     "zoom": "확대",

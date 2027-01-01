@@ -1252,6 +1252,12 @@
   },
   "imageViewer": {
     "compare": "Confronta versioni",
+    "compareAction": "Confronta",
+    "fit": "Adatta",
+    "fitWindow": "Adatta alla finestra",
+    "actualSize": "Dimensioni reali",
+    "zoomIn": "Aumenta zoom",
+    "zoomOut": "Riduci zoom",
     "previous": "Immagine precedente",
     "next": "Immagine successiva",
     "zoom": "Zoom",

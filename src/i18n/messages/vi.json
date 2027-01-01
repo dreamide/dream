@@ -1252,6 +1252,12 @@
   },
   "imageViewer": {
     "compare": "So sánh các phiên bản",
+    "compareAction": "So sánh",
+    "fit": "Vừa",
+    "fitWindow": "Vừa với cửa sổ",
+    "actualSize": "Kích thước thực",
+    "zoomIn": "Phóng to",
+    "zoomOut": "Thu nhỏ",
     "previous": "Ảnh trước",
     "next": "Ảnh tiếp theo",
     "zoom": "Phóng to",

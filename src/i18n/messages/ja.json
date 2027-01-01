@@ -1252,6 +1252,12 @@
   },
   "imageViewer": {
     "compare": "バージョンを比較",
+    "compareAction": "比較",
+    "fit": "全体表示",
+    "fitWindow": "ウィンドウに合わせる",
+    "actualSize": "実際のサイズ",
+    "zoomIn": "拡大",
+    "zoomOut": "縮小",
     "previous": "前の画像",
     "next": "次の画像",
     "zoom": "拡大",
