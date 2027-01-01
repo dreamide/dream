@@ -1,7 +1,7 @@
 # Included by electron-builder in both the installer and the uninstaller.
 #
 # Closes everything running from the install folder before files are replaced:
-# the window, its detached Host (dream-host.exe), Host Manager, and bundled
+# the window, its detached Host (dream-host.exe), and bundled
 # tools such as the Claude CLI. Any of them holds files open, which makes the
 # upgrade fail.
 #

@@ -1,8 +1,7 @@
 import { getProjectRelativeFilePath } from "@dream/protocol/change-path.js";
 import { isImageFile } from "@dream/protocol/image-files.js";
-import { ExternalLink, ImageIcon } from "lucide-react";
+import { ExternalLink, ImageIcon, ImageOff } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { createContext, useContext } from "react";
 import { Button } from "@/components/ui/button";
 import {
   describeImage,
@@ -10,6 +9,7 @@ import {
   type ToolLikePart,
 } from "../assistant-message-tools";
 import { useOpenLocalPath } from "../connection/use-open-local-path";
+import { useChatImage } from "../imagine/chat-image";
 import { ProjectImage } from "../project-image";
 import {
   ActionApproval,
@@ -20,9 +20,6 @@ import {
   getToolChipState,
   type ToolApprovalHandler,
 } from "./shared";
-
-/** Shows an image of the Project beside the chat, where there is room for it. */
-export const ShowImage = createContext<((file: string) => void) | null>(null);
 
 /** Where in the Project the image is, or null when it is outside. */
 const fileInProject = (
@@ -44,20 +41,25 @@ export const ImageCall = ({
   onToolApproval,
   part,
   projectPath,
+  streaming,
 }: {
   onToolApproval?: ToolApprovalHandler;
   part: ToolLikePart;
   projectPath: string;
+  streaming: boolean;
 }) => {
   const t = useTranslations("imagine");
   const assistantT = useTranslations("assistant");
   const commonT = useTranslations("common");
   const openLocalPath = useOpenLocalPath();
-  const showImage = useContext(ShowImage);
   const { hasError, isApprovalRequested, isRunning, state } =
     getToolChipState(part);
   const image = describeImage(getToolCallSource(part));
   const file = fileInProject(image, projectPath);
+  const { deleted, showImage } = useChatImage(
+    isRunning || isApprovalRequested || hasError ? null : file,
+    streaming,
+  );
   const elsewhere =
     !file && image.path && isImageFile(image.path) ? image.path : null;
   const label = image.prompt ?? t("image");
@@ -118,7 +120,15 @@ export const ImageCall = ({
         <p className="text-destructive text-sm">{part.errorText}</p>
       ) : null}
       {file ? (
-        showImage ? (
+        deleted ? (
+          <span
+            className="inline-flex items-center gap-2 rounded-lg border border-dashed px-3 py-2 text-muted-foreground text-sm"
+            title={file}
+          >
+            <ImageOff aria-hidden className="size-4" />
+            {t("imageDeleted")}
+          </span>
+        ) : showImage ? (
           <button
             aria-label={file}
             className="max-w-full rounded-lg outline-none focus-visible:ring-[3px] focus-visible:ring-surface-400 dark:focus-visible:ring-surface-500"

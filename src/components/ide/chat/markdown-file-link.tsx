@@ -15,6 +15,10 @@ type MarkdownFileLinkProps = ComponentProps<"a"> & {
 
 const PROJECT_FILE_LINK_PREFIX = "/__dream_project_file__/";
 
+/** A link to a Project file that the Markdown renderer lets through. */
+export const projectFileHref = (file: string) =>
+  `${PROJECT_FILE_LINK_PREFIX}${file}`;
+
 const stripLineSuffix = (value: string) =>
   value.replace(/:(\d+)(?::\d+)?$/, "");
 

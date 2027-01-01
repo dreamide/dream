@@ -1,5 +1,3 @@
-// Shared desktop app paths used by both the IDE (electron/main.js) and
-// Dream Host Manager (electron/entry.js).
 import { randomUUID } from "node:crypto";
 import {
   existsSync,

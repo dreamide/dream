@@ -8,6 +8,12 @@ written. The originals are in git history:
 
 ## Single-Host release checks
 
+- Verify the in-app connection screen on installed builds with an unreachable
+  External Host and an incompatible Local Host. Check theme, pairing, changed
+  identity, draft cancellation and switching in the same window. Compare a
+  running Host with an updated build, inspect the workload and logs, then
+  confirm that a manual restart clears the warning. Repeat after editing
+  Host source in development. (HM-03)
 - Before release, run the [two-computer rehearsal](../desktop-connections.md)
   on a Mac Studio and MacBook with two installed desktops. Search old
   history, watch a live turn, sleep and reconnect, reply once, and check
@@ -23,7 +29,7 @@ written. The originals are in git history:
   Host ID and fingerprint survived both transitions. (SH-02–07)
 - Run the installer workflow on Linux x64 and arm64, Windows x64 and macOS
   arm64 before publishing. Check PowerShell, systemd, signatures, checksums,
-  published downloads, terminal recovery and the installed Host Manager.
+  published downloads, terminal recovery and in-app Host controls.
   Keep the Host and desktop release versions aligned. Version 0.44.0
   identifies the old protocol and must not be reused. (SH-05–07)
 
@@ -169,6 +175,23 @@ From AW-03, [agent-workspaces.md](tasks/agent-workspaces.md#aw-03-imagine).
 - Pointing at the part of an image to change, and one-click edits such as
   removing the background.
 - The view lists the first 5,000 files of a collection's folder.
+
+## Bots
+
+From AW-02, [agent-workspaces.md](tasks/agent-workspaces.md#files-in-a-bots-chat).
+
+- A Files page for each bot: a flat list of its folder, newest first, to add,
+  open and remove files.
+- Browsing shown in the chat, so a bot's agent can have Dream's browser tools
+  again. Until then its turns get none.
+- Previews of PDF, Office and HTML files. They open in another app.
+- When two of a bot's chats run at once, a reply that ran a command can show a
+  card for a file the other chat made: a checkpoint covers the whole folder.
+- Chats still has the workspace's panels. It could use the cards and viewer.
+- Schedules, from AW-04: read the time from the typed prompt and fill in the
+  form with it; a chat with nothing to report that stays quiet; starting Dream
+  at login so times are not missed; giving a chat the last one's result;
+  schedules outside Bots.
 
 ## Git
 

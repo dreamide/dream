@@ -1,11 +1,10 @@
 import { PlugZap, WifiOff } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { connectionRecovery } from "@/lib/connections/runtime";
 import { useConnectionState } from "@/lib/connections/use-connection-state";
-import { desktopErrorMessage, getDesktopApi } from "@/lib/electron";
+import { getDesktopApi } from "@/lib/electron";
 import { useIdeStore } from "../ide-store";
 import { awayHost, type HostAway } from "./host-away";
 
@@ -57,20 +56,22 @@ export const HostAwayNotice = ({ away }: { away: HostAway }) => {
               : t("disconnectedFrom", { host: away.label })}
           {!pending && !loading && away.error ? ` ${away.error}` : null}
         </span>
-        {home.status === "unauthorized" && desktop && origin && (
-          <Button
-            className="shrink-0"
-            onClick={() =>
-              void desktop
-                .restartWithHost({ kind: "external", origin })
-                .catch((error) => toast.error(desktopErrorMessage(error)))
-            }
-            size="sm"
-            variant="outline"
-          >
-            {settings("restartHostChoice")}
-          </Button>
-        )}
+        {(home.status === "unauthorized" || home.status === "incompatible") &&
+          desktop &&
+          origin && (
+            <Button
+              className="shrink-0"
+              onClick={() => {
+                const store = useIdeStore.getState();
+                store.setSettingsSection("advanced");
+                store.setSettingsOpen(true);
+              }}
+              size="sm"
+              variant="outline"
+            >
+              {settings("connectHost")}
+            </Button>
+          )}
         {canReconnect && (
           <Button
             className="shrink-0"
