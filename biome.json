@@ -49,6 +49,10 @@
   },
   "overrides": [
     {
+      "includes": ["electron/**", "packages/host/**", "scripts/**"],
+      "plugins": ["./biome-plugins/no-local-sleep.grit"]
+    },
+    {
       "includes": [
         "electron/**/*.js",
         "packages/**/*.js",

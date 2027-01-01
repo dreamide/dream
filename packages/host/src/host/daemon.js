@@ -19,6 +19,7 @@
 import { spawn } from "node:child_process";
 import { closeSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { runServiceCommand } from "@dream/linux-service";
@@ -60,8 +61,6 @@ const STOP_TIMEOUT_MS = 10_000;
 const POLL_MS = 100;
 
 export const EXIT_NOT_RUNNING = 3;
-
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // The runtime has the Host version built in (scripts/build-runtime.mjs);
 // otherwise it is this package's.
