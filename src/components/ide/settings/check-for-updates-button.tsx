@@ -1,3 +1,4 @@
+import { RefreshCw } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -5,10 +6,9 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { desktopErrorMessage, getDesktopApi } from "@/lib/electron";
 
-export const SettingsVersionButton = ({ version }: { version: string }) => {
+export const CheckForUpdatesButton = () => {
   const updatesT = useTranslations("updates");
   const [checking, setChecking] = useState(false);
-  const label = updatesT(checking ? "checkingUpdate" : "checkForUpdates");
 
   const handleCheckForUpdates = async () => {
     const desktopApi = getDesktopApi();
@@ -57,17 +57,13 @@ export const SettingsVersionButton = ({ version }: { version: string }) => {
   return (
     <Button
       aria-busy={checking}
-      aria-label={`${label} (v${version})`}
-      className="h-auto gap-2 p-0 font-mono text-muted-foreground text-xs hover:bg-transparent hover:text-foreground"
       disabled={checking}
       onClick={handleCheckForUpdates}
-      size="xs"
-      title={label}
-      type="button"
-      variant="ghost"
+      size="sm"
+      variant="outline"
     >
-      v{version}
-      {checking ? <Spinner className="size-3" /> : null}
+      {checking ? <Spinner /> : <RefreshCw />}
+      {updatesT(checking ? "checkingUpdate" : "checkForUpdates")}
     </Button>
   );
 };

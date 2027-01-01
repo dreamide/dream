@@ -1227,6 +1227,7 @@
     "tooManyFiles": "ファイルが多すぎます。追加されていないものもあります。"
   },
   "updates": {
+    "version": "バージョン",
     "checkForUpdates": "アップデートを確認",
     "upToDate": "最新バージョンです",
     "updateReady": "アップデートをインストールできます",

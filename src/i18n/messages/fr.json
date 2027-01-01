@@ -1227,6 +1227,7 @@
     "tooManyFiles": "Trop de fichiers. Certains n'ont pas été ajoutés."
   },
   "updates": {
+    "version": "Version",
     "checkForUpdates": "Rechercher des mises à jour",
     "upToDate": "Vous êtes à jour",
     "updateReady": "Mise à jour prête à installer",

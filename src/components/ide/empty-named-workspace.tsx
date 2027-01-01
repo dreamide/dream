@@ -1,4 +1,4 @@
-import { Astroid, Bot, Plus } from "lucide-react";
+import { Bot, Plus, WandSparkles } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -19,7 +19,7 @@ export function EmptyNamedWorkspace({ view }: { view: "bots" | "imagine" }) {
   const workspace = useTranslations("workspace");
   const [creating, setCreating] = useState(false);
   const isImagine = view === "imagine";
-  const Icon = isImagine ? Astroid : Bot;
+  const Icon = isImagine ? WandSparkles : Bot;
   const CreateDialog = isImagine ? CollectionDialog : BotDialog;
 
   return (

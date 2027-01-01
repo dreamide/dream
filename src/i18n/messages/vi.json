@@ -1227,6 +1227,7 @@
     "tooManyFiles": "Quá nhiều tập tin. Một số không được thêm vào."
   },
   "updates": {
+    "version": "Phiên bản",
     "checkForUpdates": "Kiểm tra cập nhật",
     "upToDate": "Bạn đang dùng phiên bản mới nhất",
     "updateReady": "Bản cập nhật đã sẵn sàng để cài đặt",

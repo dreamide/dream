@@ -1227,6 +1227,7 @@
     "tooManyFiles": "파일이 너무 많습니다. 일부는 추가되지 않았습니다."
   },
   "updates": {
+    "version": "버전",
     "checkForUpdates": "업데이트 확인",
     "upToDate": "최신 버전입니다",
     "updateReady": "업데이트를 설치할 준비가 되었습니다",

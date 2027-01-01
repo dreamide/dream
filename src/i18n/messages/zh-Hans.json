@@ -1227,6 +1227,7 @@
     "tooManyFiles": "文件太多。有些没有添加。"
   },
   "updates": {
+    "version": "版本",
     "checkForUpdates": "检查更新",
     "upToDate": "已是最新版本",
     "updateReady": "更新已准备好安装",

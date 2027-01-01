@@ -63,12 +63,12 @@ import {
   SettingsSectionHeader,
   SettingsSwitchRow,
 } from "./settings";
+import { CheckForUpdatesButton } from "./settings/check-for-updates-button";
 import { ConnectionSettings } from "./settings/connection-settings";
 import { HostPreferences } from "./settings/host-preferences";
 import { KeyboardShortcutsSection } from "./settings/keyboard-shortcuts-section";
 import { McpServersSection } from "./settings/mcp-servers-section";
 import { ProviderPreferences } from "./settings/provider-preferences";
-import { SettingsVersionButton } from "./settings/settings-version-button";
 import { SkillsSettingsSection } from "./skills/skills-settings-section";
 
 import { standaloneProjectsEmptiedBy } from "./store/workspace-document";
@@ -100,6 +100,7 @@ export const SettingsWorkspace = () => {
   const skillsT = useTranslations("skills");
   const shortcutsT = useTranslations("shortcuts");
   const themeT = useTranslations("theme");
+  const updatesT = useTranslations("updates");
   const uiT = useTranslations("ui");
   const getColorLabel = (color: AccentColor | BaseColor) =>
     uiT(`colors.${color === "black-white" ? "blackWhite" : color}`);
@@ -293,19 +294,6 @@ export const SettingsWorkspace = () => {
               )}
             </section>
           ))}
-
-          <div
-            className={cn(
-              "shrink-0 px-3 py-2 font-mono text-muted-foreground text-xs",
-              platform.kind === "desktop" && "md:mt-auto",
-            )}
-          >
-            {platform.kind === "desktop" ? (
-              <SettingsVersionButton version={appVersion} />
-            ) : (
-              `v${appVersion}`
-            )}
-          </div>
         </nav>
 
         <div className="@container relative min-h-0 min-w-0 flex-1">
@@ -354,6 +342,19 @@ export const SettingsWorkspace = () => {
                           ))}
                         </SelectContent>
                       </Select>
+                    </SettingsControlRow>
+
+                    <SettingsControlRow
+                      description={
+                        <span className="select-text tabular-nums">
+                          v{appVersion}
+                        </span>
+                      }
+                      label={updatesT("version")}
+                    >
+                      {platform.kind === "desktop" ? (
+                        <CheckForUpdatesButton />
+                      ) : null}
                     </SettingsControlRow>
                   </SettingsGroup>
 
