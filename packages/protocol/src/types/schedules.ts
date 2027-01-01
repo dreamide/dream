@@ -27,6 +27,8 @@ export interface ScheduleSkip {
 export interface Schedule {
   id: string;
   projectId: string;
+  /** Optional on hosts without `schedule-titles`; empty string when unset. */
+  title?: string;
   prompt: string;
   references: ScheduleReference[];
   /** `$skill` names the prompt mentions. */

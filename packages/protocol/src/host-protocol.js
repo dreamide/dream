@@ -37,6 +37,8 @@ export const HOST_PROTOCOL_VERSION = 5;
  * (@dream/protocol/image-edits.js) and keeps what each image was made from.
  * `schedules`: the Host keeps a Bot's schedules, starts their chats at their
  * times, and remembers which of those chats nobody has opened yet.
+ * `schedule-titles`: each schedule keeps a user-chosen title in addition to
+ * its prompt.
  * `host-controls`: paired devices can inspect workload and discover which
  * lifecycle actions the Host's launcher supports.
  */
@@ -57,6 +59,7 @@ export const HOST_CAPABILITIES = Object.freeze([
   "delete-collection-image",
   "image-edits",
   "schedules",
+  "schedule-titles",
   "host-controls",
 ]);
 

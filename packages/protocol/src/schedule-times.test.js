@@ -110,7 +110,18 @@ test("what cannot be saved says why", () => {
   );
 });
 
-test("a schedule is called by the first line of its prompt", () => {
+test("a schedule is called by its title, or the first line of its prompt", () => {
+  assert.equal(
+    scheduleName({
+      prompt: "\n  Morning news \nIn five points.",
+      title: "  Daily briefing ",
+    }),
+    "Daily briefing",
+  );
+  assert.equal(
+    scheduleName({ prompt: "\n  Morning news \nIn five points.", title: "  " }),
+    "Morning news",
+  );
   assert.equal(
     scheduleName("\n  Morning news \nIn five points."),
     "Morning news",

@@ -33,7 +33,7 @@ import { byPinnedThenCreated } from "../ide-state";
 import { ProjectChatRow } from "../project-chat-row";
 import { RightPanelHeader } from "../right-panel-header";
 import type { useBotHistory } from "./bot-history";
-import { ScheduleForm } from "./schedule-form";
+import { ScheduleDialog } from "./schedule-dialog";
 import { useSkipText } from "./schedule-note";
 import { describeTiming, formatWhen } from "./schedule-timing";
 import { changeSchedules } from "./schedules-store";
@@ -52,7 +52,7 @@ function ScheduleItem({
   activeChatId: string | null;
   /** The chats it started and their subagents' chats, newest first. */
   chats: ChatConfig[];
-  onEdit?: () => void;
+  onEdit: () => void;
   onShowChat: () => void;
   project: ProjectConfig;
   schedule: Schedule;
@@ -66,7 +66,7 @@ function ScheduleItem({
   const [expanded, setExpanded] = useState<boolean>();
   const [all, setAll] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const name = scheduleName(schedule.prompt);
+  const name = scheduleName(schedule);
   const done = schedule.kind === "once" && schedule.nextAt === null;
   const unread = chats.some(
     ({ id, schedule }) =>
@@ -102,7 +102,6 @@ function ScheduleItem({
         <button
           aria-expanded={chats.length ? open : undefined}
           className="flex w-full min-w-0 items-start gap-2 rounded-[inherit] py-1.5 ps-2 pe-9 text-left"
-          disabled={!chats.length && !onEdit}
           onClick={chats.length ? () => setExpanded(!open) : onEdit}
           title={schedule.prompt}
           type="button"
@@ -149,7 +148,6 @@ function ScheduleItem({
             render={
               <Button
                 aria-label={t("actions", { name })}
-                disabled={!onEdit}
                 className="absolute end-1 top-1 size-7 p-0 text-muted-foreground hover:text-foreground"
                 size="icon-sm"
                 variant="ghost"
@@ -251,9 +249,8 @@ function ScheduleItem({
   );
 }
 
-/** The form stays mounted when a file is opened beside the chat. */
+/** Lists the bot's schedules and their chats; create and edit open a dialog. */
 export function SchedulesPanel({
-  active,
   expanded,
   history,
   onClose,
@@ -261,7 +258,6 @@ export function SchedulesPanel({
   onToggleExpanded,
   project,
 }: {
-  active: boolean;
   expanded: boolean;
   history: ReturnType<typeof useBotHistory>;
   onClose: () => void;
@@ -286,18 +282,18 @@ export function SchedulesPanel({
         icon={Clock}
         onClose={onClose}
         onToggleExpanded={onToggleExpanded}
-        title={editor ? (editor.schedule ? t("edit") : t("new")) : t("title")}
+        title={t("title")}
       >
-        {!editor && (
-          <Button
-            onClick={() => setEditor({ schedule: null })}
-            size="sm"
-            variant="ghost"
-          >
-            <Plus />
-            {t("new")}
-          </Button>
-        )}
+        <Button
+          aria-label={t("new")}
+          className="text-muted-foreground hover:text-foreground"
+          onClick={() => setEditor({ schedule: null })}
+          size="icon-sm"
+          title={t("new")}
+          variant="ghost"
+        >
+          <Plus />
+        </Button>
       </RightPanelHeader>
       <div className="min-h-0 flex-1 overflow-y-auto" data-right-panel-body>
         {schedules?.length ? (
@@ -309,31 +305,42 @@ export function SchedulesPanel({
                   byPinnedThenCreated,
                 )}
                 key={schedule.id}
-                onEdit={editor ? undefined : () => setEditor({ schedule })}
+                onEdit={() => setEditor({ schedule })}
                 onShowChat={onShowChat}
                 project={project}
                 schedule={schedule}
               />
             ))}
           </ul>
+        ) : schedules ? (
+          <div
+            className="flex flex-col items-center gap-3 px-4 py-8 text-center"
+            role="status"
+          >
+            <p className="text-muted-foreground text-sm">{t("empty")}</p>
+            <Button
+              onClick={() => setEditor({ schedule: null })}
+              size="sm"
+              variant="outline"
+            >
+              <Plus />
+              {t("new")}
+            </Button>
+          </div>
         ) : (
           <div className="p-3" role="status">
-            <AppShellPlaceholder
-              message={schedules ? t("empty") : common("loading")}
-            />
+            <AppShellPlaceholder message={common("loading")} />
           </div>
         )}
       </div>
-      {editor && (
-        <div className="max-h-[calc(100%-50px)] shrink-0 overflow-y-auto">
-          <ScheduleForm
-            active={active}
-            onClose={() => setEditor(null)}
-            project={project}
-            schedule={editor.schedule}
-          />
-        </div>
-      )}
+      {editor ? (
+        <ScheduleDialog
+          key={editor.schedule?.id ?? "new"}
+          onClose={() => setEditor(null)}
+          project={project}
+          schedule={editor.schedule}
+        />
+      ) : null}
     </section>
   );
 }

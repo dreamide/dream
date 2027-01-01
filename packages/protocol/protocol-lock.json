@@ -21,6 +21,7 @@
     "delete-collection-image",
     "image-edits",
     "schedules",
+    "schedule-titles",
     "host-controls"
   ],
   "routes": {
@@ -4816,6 +4817,11 @@
     "schemas/schedules.js#scheduleCreateRequestSchema": {
       "type": "object",
       "properties": {
+        "title": {
+          "default": "",
+          "type": "string",
+          "maxLength": 200
+        },
         "prompt": {
           "type": "string",
           "minLength": 1,
@@ -4992,6 +4998,11 @@
     "schemas/schedules.js#scheduleUpdateRequestSchema": {
       "type": "object",
       "properties": {
+        "title": {
+          "default": "",
+          "type": "string",
+          "maxLength": 200
+        },
         "prompt": {
           "type": "string",
           "minLength": 1,
@@ -5519,7 +5530,7 @@
     "types/routes.ts#RouteResponses": "export interface RouteResponses<Message = unknown, ParsedDiff = unknown> { hostStatus: { instanceId: string; startedAt: string; idleTimeout?: number; protocol: number; version: string | null; workload: HostWorkload; manager: boolean; controllable: boolean; }; controlHost: { accepted: true; }; projectDirectory: ProjectDirectoryResponse; projectFiles: ProjectFilesResponse; readProjectFile: ProjectFileReadResponse; writeProjectFile: ProjectFileWriteResponse; collectionHistory: CollectionHistoryResponse; deleteCollectionImage: { ok: true; }; searchProjectFiles: ProjectSearchResponse; projectIcon: ProjectIconResponse; gitStatus: ProjectGitStatusResponse; gitBranches: ProjectGitBranchesResponse; gitCheckout: ProjectGitCheckoutResponse; gitBranchDeletePreview: ProjectGitBranchDeletePreview; gitBranchDelete: ProjectGitBranchDeleteResponse; gitDiff: ProjectGitDiffResponse<ParsedDiff>; gitRevertFile: ProjectGitRevertFileResponse; gitRevertAll: ProjectGitRevertAllResponse; gitCommit: ProjectGitCommitResponse; gitCommitMessage: ProjectGitCommitMessageResponse; gitPush: ProjectGitPushResponse; gitPushPreview: ProjectGitPushPreviewResponse; gitFetch: { remote: string; }; gitPull: ProjectGitPullResponse; gitRemoteUrl: { url: string; }; gitLog: ProjectGitLogResponse; gitCreatePullRequest: ProjectGitCreatePrResponse; gitPullRequestDetails: ProjectGitPullRequestDetailsResponse; gitWorktrees: ProjectGitWorktreesResponse; gitWorktreeCreate: ProjectGitCreateWorktreeResponse; gitWorktreeCompare: ProjectGitWorktreeCompareResponse; gitWorktreeCompareDiff: ProjectGitDiffResponse<ParsedDiff>; gitWorktreeMerge: ProjectGitWorktreeMergeResponse; gitWorktreeCleanup: ProjectGitWorktreeCleanupResponse; checkpointChanges: CheckpointChangesResponse; checkpointDiff: CheckpointDiffResponse<ParsedDiff>; checkpointRestore: CheckpointRestoreResponse; providerModels: ProviderModelsResponse; providerUsageLimits: UsageLimitsResponse; cliUpdates: CliUpdatesResponse; cliUpgrade: CliUpgradeResponse; skills: ProviderSkillsResponse; commands: ProviderCommandsResponse; readSkill: SkillFileContents; createSkill: CreateSkillResponse; setSkillEnabled: { ok: true; }; claudeSkillLinks: ClaudeSkillLinkStatus; setClaudeSkillLinks: ClaudeSkillLinkStatus; stopChatTurn: { stopped: boolean; }; toolApprovalResponse: ToolApprovalResolution; submitChat: { id: string; duplicate: boolean; }; chatQueue: ChatQueueResponse; htmlDocument: { html: string; }; controlChatQueue: ChatQueueResponse; schedules: SchedulesResponse; createSchedule: SchedulesResponse; updateSchedule: SchedulesResponse; pauseSchedule: SchedulesResponse; deleteSchedule: SchedulesResponse; startSchedule: ScheduleStartResponse; chatSeen: { ok: true; }; catalog: CatalogResponse; catalogChanges: CatalogChangesResponse; catalogTranscript: Message[]; catalogTranscriptPage: TranscriptPage<Message>; catalogSearch: CatalogSearchResponse; saveCatalogTranscript: { saved: boolean; }; callBrowserTool: unknown; hostDirectories: HostDirectoriesResponse; hostSettings: HostSettingsResponse; updateHostSettings: HostSettingsResponse; importHostSettings: { imported: boolean; }; hubCreateProject: HubProjectCreateResponse; hubCreateWorktree: HubWorktreeCreateResponse; createChatFolder: ChatFolderResponse; createKindFolder: ChatFolderResponse; convertChatFolder: ChatFolderConvertResponse; remoteAccess: RemoteAccessStatus; remoteAccessCheck: RemoteAccessStatus; remotePairingCreate: RemotePairing; remoteSessions: { sessions: RemoteDeviceSession[]; }; remoteSessionRevoke: { session: RemoteDeviceSession; }; appTokens: { tokens: AppTokenRecord[]; }; appTokenCreate: { appToken: AppTokenRecord; token: string; }; appTokenRevoke: { appToken: AppTokenRecord; }; hostSocketTicket: { ticket: string; }; terminalShells: TerminalShellOption[]; terminalStart: TerminalStartResponse; terminalStop: boolean; terminalStopAll: boolean; terminalDiagnostics: TerminalOutputDiagnostics[]; mcpImportCandidates: McpImportCandidatesResponse; codePullRequests: unknown; }",
     "types/schedules.ts#ScheduleReference": "export interface ScheduleReference { kind: \"file\" | \"folder\"; name?: string; parentPath?: string; path: string; }",
     "types/schedules.ts#ScheduleSkip": "export interface ScheduleSkip { count: number; lastAt: string; chatId: string; chatStartedAt: string; reason: \"running\" | \"waiting\"; }",
-    "types/schedules.ts#Schedule": "export interface Schedule { id: string; projectId: string; prompt: string; references: ScheduleReference[]; skills: string[]; kind: \"cron\" | \"once\"; spec: string; timezone: string; provider: AiProvider; model: string; modelSpeed: ModelSpeed; reasoningEffort: ReasoningEffort | null; permissionMode: ChatPermissionMode; enabled: boolean; nextAt: string | null; skipped: ScheduleSkip | null; createdAt: string; updatedAt: string; }",
+    "types/schedules.ts#Schedule": "export interface Schedule { id: string; projectId: string; title?: string; prompt: string; references: ScheduleReference[]; skills: string[]; kind: \"cron\" | \"once\"; spec: string; timezone: string; provider: AiProvider; model: string; modelSpeed: ModelSpeed; reasoningEffort: ReasoningEffort | null; permissionMode: ChatPermissionMode; enabled: boolean; nextAt: string | null; skipped: ScheduleSkip | null; createdAt: string; updatedAt: string; }",
     "types/schedules.ts#ChatSchedule": "export interface ChatSchedule { id: string; name: string; runId: string; dueAt: string | null; startedAt: string; late: boolean; skipped: ScheduleSkip | null; unread: boolean; }",
     "types/schedules.ts#SchedulesResponse": "export interface SchedulesResponse { schedules: Schedule[]; }",
     "types/schedules.ts#ScheduleStartResponse": "export interface ScheduleStartResponse { chatId: string; }",

@@ -1,0 +1,1 @@
+ALTER TABLE `schedules` ADD `title` text DEFAULT '' NOT NULL;

@@ -229,15 +229,23 @@ test("pausing, editing, starting now and deleting", async () => {
   const [{ id }] = (await schedules.create(FIELDS)).schedules;
   await schedules.pause({ id, paused: true });
   assert.equal(schedules.hasUpcoming(), false);
-  // An edit leaves it paused.
-  const edited = await schedules.update({ ...fields, id, spec: "0 9 * * *" });
+  // An edit leaves it paused and updates its title.
+  const edited = await schedules.update({
+    ...fields,
+    id,
+    spec: "0 9 * * *",
+    title: "Daily briefing",
+  });
   assert.equal(edited.schedules[0].nextAt, null);
+  assert.equal(edited.schedules[0].title, "Daily briefing");
 
   // Started by the user, twice, whatever its times or its last chat.
   await schedules.startNow({ id });
   await schedules.startNow({ id });
   const chats = await host.chats();
   assert.equal(chats.length, 2);
+  assert.equal(chats[0].title, "Daily briefing");
+  assert.equal(chats[0].schedule.name, "Daily briefing");
   assert.equal(chats[0].schedule.dueAt, null);
 
   const resumed = await schedules.pause({ id, paused: false });

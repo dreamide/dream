@@ -241,8 +241,9 @@ beside the chat (`bots/file-viewer.tsx`), which only reads. A workspace with a
 viewer of its own sets `ChatFileViewer`; elsewhere files open in the Files
 panel and replies have no cards.
 
-A **Schedule** is a prompt, a model, permissions and a time, kept by the Host
-for a bot (`packages/host/src/host/schedules.js`). At that time the Host starts
+A **Schedule** is a title, a prompt, a model, permissions and a time, kept by
+the Host for a bot (`packages/host/src/host/schedules.js`). At that time the
+Host starts
 a new chat of the bot and sends the prompt there as written, with nobody
 watching. It passes over a time only while its last chat is still running or
 waiting on an approval, and says so (`skipped`). A time missed while the Host
@@ -251,8 +252,9 @@ started it, when and why late (`Chat.schedule`, the Host's alone), and is an
 ordinary chat otherwise: deleting the schedule leaves it, and nothing removes
 or archives it but the user. When its times are is one set of rules, for the
 Host and the form (`packages/protocol/src/schedule-times.js`). The right rail
-opens the bot's schedules and their chats (`bots/schedules-panel.tsx`). The
-form there has its own draft (`bots/schedule-form.tsx`). The left sidebar
+opens the bot's schedules and their chats (`bots/schedules-panel.tsx`), and
+creating or editing one opens a dialog with its own draft
+(`bots/schedule-dialog.tsx`). The left sidebar
 lists the bot's other chats (`bots/bot-history.tsx`).
 
 Bots and collections are the **named Projects** (`isNamedProject`): the user

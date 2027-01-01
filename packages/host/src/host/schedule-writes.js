@@ -33,12 +33,13 @@ const unfinishedChat = (database, schedule) =>
 const saveFields = (database, id, fields, { enabled, nextAt, now }) =>
   database
     .prepare(
-      `UPDATE schedules SET prompt = ?, mentions = ?, kind = ?, spec = ?,
-        timezone = ?, provider = ?, model = ?, model_speed = ?,
+      `UPDATE schedules SET title = ?, prompt = ?, mentions = ?, kind = ?,
+        spec = ?, timezone = ?, provider = ?, model = ?, model_speed = ?,
         reasoning_effort = ?, permission_mode = ?, enabled = ?, next_at = ?,
         updated_at = ? WHERE id = ?`,
     )
     .run(
+      fields.title ?? "",
       fields.prompt,
       JSON.stringify({ references: fields.references, skills: fields.skills }),
       fields.kind,
@@ -65,7 +66,7 @@ const startChat = (database, schedule, { chat, dueAt, late, now, run }) => {
     .run(
       JSON.stringify({
         id: schedule.id,
-        name: scheduleName(schedule.prompt),
+        name: scheduleName(schedule),
         runId: run.id,
         dueAt,
         startedAt: now,

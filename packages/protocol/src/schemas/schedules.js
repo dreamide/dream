@@ -6,6 +6,7 @@ import { PROVIDER_IDS } from "../provider-capabilities.js";
 import {
   SCHEDULE_KINDS,
   SCHEDULE_PROMPT_MAX_LENGTH,
+  SCHEDULE_TITLE_MAX_LENGTH,
 } from "../schedule-times.js";
 
 const id = z.string().min(1).max(200);
@@ -13,6 +14,7 @@ const id = z.string().min(1).max(200);
 export const scheduleListRequestSchema = z.object({ projectId: id });
 
 const scheduleFieldsSchema = z.object({
+  title: z.string().trim().max(SCHEDULE_TITLE_MAX_LENGTH).default(""),
   prompt: z.string().trim().min(1).max(SCHEDULE_PROMPT_MAX_LENGTH),
   references: z
     .array(

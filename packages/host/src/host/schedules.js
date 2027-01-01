@@ -143,7 +143,7 @@ export function createSchedules({
         permissionMode: settled.permissionMode,
         provider: settled.provider,
         reasoningEffort: settled.reasoningEffort,
-        title: scheduleName(schedule.prompt),
+        title: scheduleName(schedule),
       }),
       createdAt: at,
       updatedAt: at,

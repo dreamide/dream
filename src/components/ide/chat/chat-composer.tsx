@@ -1,17 +1,7 @@
 import type { ChatStatus, LanguageModelUsage } from "ai";
-import {
-  FolderGit2,
-  Grid2x2,
-  LaptopMinimal,
-  Package,
-  Settings2,
-  SquareSlash,
-  Trash2,
-  UserRound,
-} from "lucide-react";
+import { Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import {
-  type ChangeEventHandler,
   type KeyboardEventHandler,
   type ReactNode,
   useCallback,
@@ -63,13 +53,10 @@ import type {
   AiProvider,
   ChatPermissionMode,
   ModelSpeed,
-  ProviderSkill,
   ReasoningEffort,
 } from "@/types/ide";
 import { PromptAttachments } from "../chat";
 import { useIdeStore } from "../ide-store";
-import { MaterialFileIcon, MaterialFolderIcon } from "../material-file-icon";
-import { projectResourceKey, useProjectResource } from "../project-resources";
 import { ProviderIcon } from "../provider-presentation";
 import {
   COMPOSER_INPUT_CLASS_NAME,
@@ -83,150 +70,17 @@ import {
   getModelSelectionControls,
 } from "./chat-model-selection";
 import { ComposerActionMenu } from "./composer-action-menu";
+import type { ComposerDraft } from "./composer-draft";
 import {
-  applyComposerEdit,
-  buildProjectReferenceIndex,
-  type ComposerCatalog,
-  type ComposerDraft,
-  type ComposerEdit,
-  type ComposerEditResult,
-  type ComposerSegment,
-  type ComposerState,
-  composerNeedsCommandCatalog,
-  composerNeedsSkillCatalog,
-  getSkillLabel,
-  handleComposerKey,
-  MENTION_ICON_SLOT,
-  readComposerDraft,
-} from "./composer-draft";
-import { providerSupportsCommands } from "./provider-commands";
-import { providerSupportsSkills } from "./provider-skills";
+  ComposerMentionMenu,
+  ComposerMentionOverlay,
+  useComposerMentions,
+} from "./composer-mentions";
 import type { ChatTodoSummary } from "./todo-list";
 import { TodoListPopover } from "./todo-list-popover";
 import { UsageLimitsPopover } from "./usage-limits-popover";
-import { useProviderCommands } from "./use-provider-commands";
-import { useProviderSkills } from "./use-provider-skills";
 
 export type { ChatPanelModelOption } from "./chat-model-selection";
-
-const PROJECT_REFERENCE_FILE_LIMIT = 2500;
-const EMPTY_PROJECT_FILES: string[] = [];
-const projectReferenceIndexCache = new WeakMap<
-  readonly string[],
-  ReturnType<typeof buildProjectReferenceIndex>
->();
-
-const getSharedProjectReferenceIndex = (files: readonly string[]) => {
-  let cached = projectReferenceIndexCache.get(files);
-  if (!cached) {
-    cached = buildProjectReferenceIndex(files as string[]);
-    projectReferenceIndexCache.set(files, cached);
-  }
-  return cached;
-};
-
-/**
- * The project's files and folders, for the `@` menu: loaded lazily when a
- * mention is opened (or reused from a list the file explorer already read),
- * respecting `ProjectResourcesShown` so background projects do not walk disk.
- */
-const useProjectReferenceIndex = (projectPath: string, needed: boolean) => {
-  const key = useMemo(
-    () =>
-      projectResourceKey("projectFiles", projectPath, {
-        params: { maxResults: PROJECT_REFERENCE_FILE_LIMIT },
-      }),
-    [projectPath],
-  );
-  const resource = useProjectResource(key, { active: needed });
-  const files =
-    resource.error === undefined
-      ? (resource.data?.files ?? EMPTY_PROJECT_FILES)
-      : EMPTY_PROJECT_FILES;
-  return useMemo(() => getSharedProjectReferenceIndex(files), [files]);
-};
-
-const MENTION_CLASS_NAME =
-  "text-foreground [-webkit-text-stroke:0.35px_currentColor]";
-const MENTION_ICON_CLASS_NAME =
-  "absolute left-0.5 top-1/2 size-3.5 -translate-y-1/2";
-
-const MentionIconSlot = ({ children }: { children: ReactNode }) => (
-  <span className="relative inline-block text-transparent">
-    {MENTION_ICON_SLOT}
-    {children}
-  </span>
-);
-
-const renderSegment = (segment: ComposerSegment) => {
-  switch (segment.kind) {
-    case "text":
-      return (
-        <span className="whitespace-pre-wrap" key={`text-${segment.start}`}>
-          {segment.text}
-        </span>
-      );
-    case "typed-skill":
-      return (
-        <span className={MENTION_CLASS_NAME} key={`skill-${segment.start}`}>
-          {segment.text}
-        </span>
-      );
-    case "command":
-      return (
-        <span className={MENTION_CLASS_NAME} key={`command-${segment.start}`}>
-          {segment.text}
-        </span>
-      );
-    case "picked-skill":
-      return (
-        <span
-          className={MENTION_CLASS_NAME}
-          key={`picked-skill-${segment.start}`}
-        >
-          <MentionIconSlot>
-            <Package
-              className={cn(MENTION_ICON_CLASS_NAME, "text-muted-foreground")}
-            />
-          </MentionIconSlot>
-          {segment.label}
-        </span>
-      );
-    case "reference":
-      return (
-        <span className={MENTION_CLASS_NAME} key={`reference-${segment.start}`}>
-          <MentionIconSlot>
-            {segment.reference.kind === "folder" ? (
-              <MaterialFolderIcon
-                className={MENTION_ICON_CLASS_NAME}
-                name={segment.reference.name}
-              />
-            ) : (
-              <MaterialFileIcon
-                className={MENTION_ICON_CLASS_NAME}
-                path={segment.reference.path}
-              />
-            )}
-          </MentionIconSlot>
-          {segment.reference.name}
-        </span>
-      );
-  }
-};
-
-/** Draws the draft's mentions over the (then transparent) textarea text. */
-const ComposerMentionOverlay = ({
-  segments,
-}: {
-  segments: ComposerSegment[];
-}) => (
-  <div
-    aria-hidden="true"
-    className="pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words px-3 py-2 text-sm leading-normal"
-  >
-    {segments.map(renderSegment)}
-  </div>
-);
 
 const ChatComposerSubmitButton = ({
   isActive,
@@ -287,14 +141,6 @@ export interface ChatComposerProps {
   modelId: string;
   /** The model, effort and speed the pickers show, and what they offer. */
   modelSelection: ChatModelSelection;
-  promptPlaceholder?: string;
-  /** A row between the text and the pickers, in a form built on the box. */
-  fields?: ReactNode;
-  /**
-   * False in a form: it offers no attachments, Enter starts a new line, and
-   * a button of its own in `footerActions` submits it.
-   */
-  sends?: boolean;
   /** Extra controls beside the stash delete button. */
   footerActions?: ReactNode;
   onDelete?: () => void;
@@ -326,7 +172,6 @@ export interface ChatComposerProps {
 }
 
 const noop = () => {};
-const NO_ATTACHMENTS: PromptAttachmentState = [[], noop];
 
 export const ChatComposer = ({
   attachmentState,
@@ -342,9 +187,6 @@ export const ChatComposer = ({
   isWorking = isProcessing,
   modelId,
   modelSelection,
-  promptPlaceholder,
-  fields,
-  sends = true,
   footerActions,
   onDelete,
   onModelChange,
@@ -369,7 +211,6 @@ export const ChatComposer = ({
   const chatT = useTranslations("chat");
   const modelT = useTranslations("models");
   const settingsT = useTranslations("settings");
-  const skillsT = useTranslations("skills");
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const insertPromptText = useCallback(
     (text: string) => {
@@ -380,48 +221,24 @@ export const ChatComposer = ({
   const todoPanelId = useId();
   const [isTodoPanelOpen, setIsTodoPanelOpen] = useState(false);
 
-  // The draft is the caller's (text and picked references); only the token
-  // at the caret, which means nothing once the composer is gone, is here.
-  const [token, setToken] = useState<ComposerState["token"]>(null);
-  const draft = useMemo<ComposerState>(
-    () => ({ references: value.references, text: value.text, token }),
-    [token, value],
-  );
-
   const { selectedProvider } = modelSelection;
-  const skillsSupported = providerSupportsSkills(selectedProvider);
-  const { skills } = useProviderSkills({
-    enabled: composerNeedsSkillCatalog(draft, skillsSupported),
-
+  const {
+    clearToken,
+    draft,
+    edit,
+    handleCaretMove,
+    handlePromptChange,
+    handlePromptKeyDown,
+    menu,
+    view,
+  } = useComposerMentions({
+    draft: value,
+    onDraftChange,
+    onPromptKeyDown,
     projectPath,
     provider: selectedProvider,
+    textareaRef,
   });
-  const commandsSupported = providerSupportsCommands(selectedProvider);
-  const { commands } = useProviderCommands({
-    enabled: composerNeedsCommandCatalog(draft, commandsSupported),
-
-    projectPath,
-    provider: selectedProvider,
-  });
-  const projectReferences = useProjectReferenceIndex(
-    projectPath,
-    draft.token?.kind === "reference",
-  );
-  const catalog = useMemo<ComposerCatalog>(
-    () => ({
-      commands,
-      commandsSupported,
-      projectReferences,
-      skills,
-      skillsSupported,
-    }),
-    [commands, commandsSupported, projectReferences, skills, skillsSupported],
-  );
-  const view = useMemo(
-    () => readComposerDraft(draft, catalog),
-    [catalog, draft],
-  );
-  const { menu } = view;
 
   const accentColor = useUiStore((s) => s.accentColor);
   const accentSparklesPalette = useMemo(
@@ -431,89 +248,11 @@ export const ChatComposer = ({
   const resolvedSparklesPalette =
     sparklesPalette === "accent" ? accentSparklesPalette : sparklesPalette;
 
-  // Emptied from outside (sent, or replaced by history): no token is open.
-  useEffect(() => {
-    if (value.text === "") {
-      setToken(null);
-    }
-  }, [value.text]);
-
   useEffect(() => {
     if (todoSummary.totalCount === 0) {
       setIsTodoPanelOpen(false);
     }
   }, [todoSummary.totalCount]);
-
-  const commit = useCallback(
-    ({ caret, state }: ComposerEditResult) => {
-      if (state.text !== value.text || state.references !== value.references) {
-        onDraftChange({ references: state.references, text: state.text });
-      }
-      setToken(state.token);
-      if (caret !== undefined) {
-        requestAnimationFrame(() => {
-          textareaRef.current?.focus();
-          textareaRef.current?.setSelectionRange(caret, caret);
-        });
-      }
-    },
-    [onDraftChange, value],
-  );
-
-  const edit = useCallback(
-    (composerEdit: ComposerEdit) =>
-      commit(applyComposerEdit(draft, composerEdit, catalog)),
-    [catalog, commit, draft],
-  );
-
-  const handlePromptChange: ChangeEventHandler<HTMLTextAreaElement> =
-    useCallback(
-      (event) =>
-        edit({
-          caret: event.currentTarget.selectionStart,
-          text: event.currentTarget.value,
-          type: "input",
-        }),
-      [edit],
-    );
-
-  // Reads the textarea's own value: a select event can arrive before the
-  // parent's new text has rendered.
-  const handleCaretMove = useCallback(
-    ({ currentTarget }: { currentTarget: HTMLTextAreaElement }) =>
-      edit(
-        currentTarget.value === draft.text
-          ? { caret: currentTarget.selectionStart, type: "caret" }
-          : {
-              caret: currentTarget.selectionStart,
-              text: currentTarget.value,
-              type: "input",
-            },
-      ),
-    [draft.text, edit],
-  );
-
-  const handlePromptKeyDown: KeyboardEventHandler<HTMLTextAreaElement> =
-    useCallback(
-      (event) => {
-        const result = handleComposerKey(
-          draft,
-          {
-            key: event.key,
-            selectionEnd: event.currentTarget.selectionEnd,
-            selectionStart: event.currentTarget.selectionStart,
-          },
-          catalog,
-        );
-        if (result) {
-          event.preventDefault();
-          commit(result);
-          return;
-        }
-        onPromptKeyDown?.(event);
-      },
-      [catalog, commit, draft, onPromptKeyDown],
-    );
 
   const { allModelOptions, selectedModelOption } = modelSelection;
   const handleComposerSubmit = useCallback(
@@ -522,176 +261,19 @@ export const ChatComposer = ({
       // as it was would hand the sent text back. Only the token at the caret,
       // which is this composer's, closes here, and before the send: one opened
       // while it is under way belongs to the next message.
-      setToken(null);
+      clearToken();
       await onSubmit({ ...prompt, references: draft.references });
     },
-    [draft.references, onSubmit],
+    [clearToken, draft.references, onSubmit],
   );
 
   const controls = getModelSelectionControls(modelSelection);
 
-  const getSkillBadge = (skill: ProviderSkill) => {
-    if (skill.kind === "command") {
-      return { icon: Package, label: skillsT("badgeCommand") };
-    }
-    switch (skill.scope) {
-      case "project":
-        return { icon: FolderGit2, label: skillsT("scopeProject") };
-      case "system":
-        return { icon: LaptopMinimal, label: skillsT("scopeSystem") };
-      case "plugin":
-        return { icon: Grid2x2, label: skillsT("scopePlugin") };
-      case "admin":
-        return { icon: Settings2, label: skillsT("scopeAdmin") };
-      default:
-        return { icon: UserRound, label: skillsT("scopeUser") };
-    }
-  };
-
   return (
     <div id={promptDomId} className={cn("shrink-0 px-2 pb-2", className)}>
       <div className="@container/chat-composer mx-auto w-full max-w-[700px]">
-        {menu?.kind === "reference" ? (
-          <div className="mb-2 overflow-hidden rounded-lg border border-surface-200 dark:border-surface-700 bg-background text-foreground shadow-lg">
-            <div className="max-h-80 overflow-y-auto p-1">
-              {menu.items.map((item, index) => (
-                <button
-                  aria-label={`Reference ${item.path}`}
-                  className={cn(
-                    "flex h-8 w-full min-w-0 items-center gap-2.5 rounded-md px-2 text-left",
-                    index === menu.highlighted
-                      ? "bg-surface-100 text-foreground dark:bg-surface-900"
-                      : "text-muted-foreground",
-                  )}
-                  key={`${item.kind}:${item.path}`}
-                  onClick={() =>
-                    edit({ reference: item, type: "pick-reference" })
-                  }
-                  onMouseDown={(event) => event.preventDefault()}
-                  onMouseMove={() => edit({ index, type: "highlight" })}
-                  type="button"
-                >
-                  {item.kind === "folder" ? (
-                    <MaterialFolderIcon
-                      className="size-4 shrink-0"
-                      name={item.name}
-                    />
-                  ) : (
-                    <MaterialFileIcon
-                      className="size-4 shrink-0"
-                      path={item.path}
-                    />
-                  )}
-                  <span className="min-w-0 flex-1 truncate text-xs">
-                    <span className="font-medium text-foreground">
-                      {item.name}
-                    </span>
-                    {item.parentPath ? (
-                      <span className="ml-2 truncate text-muted-foreground">
-                        {item.parentPath}
-                      </span>
-                    ) : null}
-                  </span>
-                </button>
-              ))}
-            </div>
-          </div>
-        ) : null}
-        {menu?.kind === "command" ? (
-          <div className="mb-2 overflow-hidden rounded-lg border border-surface-200 dark:border-surface-700 bg-background text-foreground shadow-lg">
-            <div className="max-h-80 overflow-y-auto p-1">
-              {menu.items.map((command, index) => {
-                const badge =
-                  command.source === "builtin"
-                    ? skillsT("badgeBuiltinCommand")
-                    : skillsT("badgeCommand");
-                return (
-                  <button
-                    aria-label={`Command ${command.name}`}
-                    className={cn(
-                      "flex h-8 w-full min-w-0 items-center gap-2.5 rounded-md px-2 text-left",
-                      index === menu.highlighted
-                        ? "bg-surface-100 text-foreground dark:bg-surface-900"
-                        : "text-muted-foreground",
-                    )}
-                    key={command.name}
-                    onClick={() => edit({ command, type: "pick-command" })}
-                    onMouseDown={(event) => event.preventDefault()}
-                    onMouseMove={() => edit({ index, type: "highlight" })}
-                    title={command.description || undefined}
-                    type="button"
-                  >
-                    <SquareSlash
-                      aria-label={badge}
-                      className="size-3.5 shrink-0 text-muted-foreground"
-                    >
-                      <title>{badge}</title>
-                    </SquareSlash>
-                    <span className="min-w-0 flex-1 truncate text-xs">
-                      <span className="font-semibold text-foreground">
-                        /{command.name}
-                      </span>
-                      {command.argumentHint ? (
-                        <span className="ml-1.5 text-muted-foreground/70">
-                          {command.argumentHint}
-                        </span>
-                      ) : null}
-                      {command.description ? (
-                        <span className="ml-2 text-muted-foreground">
-                          {command.description}
-                        </span>
-                      ) : null}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        ) : null}
-        {menu?.kind === "skill" ? (
-          <div className="mb-2 overflow-hidden rounded-lg border border-surface-200 dark:border-surface-700 bg-background text-foreground shadow-lg">
-            <div className="max-h-80 overflow-y-auto p-1">
-              {menu.items.map((skill, index) => {
-                const badge = getSkillBadge(skill);
-                const BadgeIcon = badge.icon;
-                const description = skill.shortDescription || skill.description;
-                return (
-                  <button
-                    aria-label={`Skill ${skill.name}`}
-                    className={cn(
-                      "flex h-8 w-full min-w-0 items-center gap-2.5 rounded-md px-2 text-left",
-                      index === menu.highlighted
-                        ? "bg-surface-100 text-foreground dark:bg-surface-900"
-                        : "text-muted-foreground",
-                    )}
-                    key={`${skill.source}:${skill.path || skill.name}`}
-                    onClick={() => edit({ skill, type: "pick-skill" })}
-                    onMouseDown={(event) => event.preventDefault()}
-                    onMouseMove={() => edit({ index, type: "highlight" })}
-                    title={skill.path || undefined}
-                    type="button"
-                  >
-                    <BadgeIcon
-                      aria-label={badge.label}
-                      className="size-3.5 shrink-0 text-muted-foreground"
-                    >
-                      <title>{badge.label}</title>
-                    </BadgeIcon>
-                    <span className="min-w-0 flex-1 truncate text-xs">
-                      <span className="font-semibold text-foreground">
-                        {getSkillLabel(skill)}
-                      </span>
-                      {description ? (
-                        <span className="ml-2 text-muted-foreground">
-                          {description}
-                        </span>
-                      ) : null}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+        {menu ? (
+          <ComposerMentionMenu className="mb-2" menu={menu} onEdit={edit} />
         ) : null}
         <div className="relative z-10">
           <Sparkles
@@ -717,7 +299,7 @@ export const ChatComposer = ({
                 </p>
               )}
               <PromptInput
-                attachmentState={sends ? attachmentState : NO_ATTACHMENTS}
+                attachmentState={attachmentState}
                 clearOnSubmit="immediate"
                 id={promptInputDomId}
                 className={cn(
@@ -735,14 +317,12 @@ export const ChatComposer = ({
               >
                 <PromptInputBody>
                   <PromptAttachments />
-                  {sends ? (
-                    <ComposerActionMenu
-                      onInsert={insertPromptText}
-                      textareaRef={textareaRef}
-                    >
-                      {actionMenuItems}
-                    </ComposerActionMenu>
-                  ) : null}
+                  <ComposerActionMenu
+                    onInsert={insertPromptText}
+                    textareaRef={textareaRef}
+                  >
+                    {actionMenuItems}
+                  </ComposerActionMenu>
                   <div className="relative min-w-0 flex-1">
                     {view.hasMentions ? (
                       <ComposerMentionOverlay segments={view.segments} />
@@ -758,46 +338,37 @@ export const ChatComposer = ({
                       onClick={handleCaretMove}
                       onKeyDown={handlePromptKeyDown}
                       onSelect={handleCaretMove}
-                      placeholder={promptPlaceholder ?? chatT("askAnything")}
+                      placeholder={chatT("askAnything")}
                       ref={textareaRef}
                       rows={1}
-                      submitOnEnter={sends}
                       value={value.text}
                     />
                   </div>
-                  {sends ? (
-                    <div className="flex shrink-0 items-center gap-1 pr-2">
-                      <TodoListPopover
-                        isOpen={isTodoPanelOpen}
-                        onOpenChange={setIsTodoPanelOpen}
-                        panelId={todoPanelId}
-                        summary={todoSummary}
-                      />
-                      <ChatComposerSubmitButton
-                        isActive={isActive}
-                        isProcessing={isProcessing}
-                        isProviderInstalled={
-                          !!selectedModelOption?.installed &&
-                          !selectedModelOption.unavailable
-                        }
-                        onStop={onStop}
-                        promptText={value.text}
-                        selectedModel={modelSelection.selectedModel}
-                        selectedReferenceCount={draft.references.length}
-                        status={status}
-                      />
-                    </div>
-                  ) : null}
+                  <div className="flex shrink-0 items-center gap-1 pr-2">
+                    <TodoListPopover
+                      isOpen={isTodoPanelOpen}
+                      onOpenChange={setIsTodoPanelOpen}
+                      panelId={todoPanelId}
+                      summary={todoSummary}
+                    />
+                    <ChatComposerSubmitButton
+                      isActive={isActive}
+                      isProcessing={isProcessing}
+                      isProviderInstalled={
+                        !!selectedModelOption?.installed &&
+                        !selectedModelOption.unavailable
+                      }
+                      onStop={onStop}
+                      promptText={value.text}
+                      selectedModel={modelSelection.selectedModel}
+                      selectedReferenceCount={draft.references.length}
+                      status={status}
+                    />
+                  </div>
                 </PromptInputBody>
               </PromptInput>
-              {fields}
 
-              <div
-                className={cn(
-                  "flex items-center px-2 py-1.5",
-                  fields && "flex-wrap gap-y-1",
-                )}
-              >
+              <div className="flex items-center px-2 py-1.5">
                 <Select
                   onOpenChange={(open) => {
                     if (!open || !getDesktopApi()?.externalOrigin) return;

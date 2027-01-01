@@ -5,6 +5,7 @@ const scheduleFromRow = (row) => {
   return {
     id: row.id,
     projectId: row.project_id,
+    title: row.title ?? "",
     prompt: row.prompt,
     references,
     skills,

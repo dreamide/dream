@@ -247,6 +247,7 @@ export const schedules = sqliteTable(
     projectId: text("project_id")
       .notNull()
       .references(() => projects.id, { onDelete: "cascade" }),
+    title: text("title").notNull().default(""),
     prompt: text("prompt").notNull(),
     mentions: text("mentions").notNull().default("{}"),
     kind: text("kind").notNull(),

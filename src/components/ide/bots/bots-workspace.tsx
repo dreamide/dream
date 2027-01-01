@@ -1,6 +1,7 @@
 import { Clock, File } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { isAnyModalOpen } from "@/lib/modal-visibility";
 import type { ProjectConfig } from "@/types/ide";
 import { ChatPanel } from "../chat-panel";
 import { useChatTurnOutcomes } from "../chat-turn-outcome";
@@ -125,7 +126,8 @@ const BotsWorkspaceComponent = ({
   useEffect(() => {
     if (!active || !(expanded || viewerOpen)) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (event.key !== "Escape" || event.defaultPrevented || isAnyModalOpen())
+        return;
       if (expanded) showChat();
       else if (!takesKeys(event.target)) closePanel();
     };
@@ -191,7 +193,6 @@ const BotsWorkspaceComponent = ({
               inert={panel !== "schedules"}
             >
               <SchedulesPanel
-                active={active && schedulesOpen}
                 expanded={expanded}
                 history={history}
                 onClose={closePanel}

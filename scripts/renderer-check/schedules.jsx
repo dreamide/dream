@@ -56,6 +56,7 @@ export async function checkSchedules({ check, render, theme, waitFor }) {
     },
     spec: "0 8 * * 1-5",
     timezone,
+    title: "Morning digest",
     updatedAt: "2026-06-01T08:00:00.000Z",
   };
   const once = {
@@ -66,6 +67,7 @@ export async function checkSchedules({ check, render, theme, waitFor }) {
     prompt: "Check the launch",
     skipped: null,
     spec: "2026-06-02T08:00:00.000Z",
+    title: "",
   };
   const weekly = {
     ...digest,
@@ -73,9 +75,12 @@ export async function checkSchedules({ check, render, theme, waitFor }) {
     prompt: "Plan the week",
     skipped: null,
     spec: "0 8 * * 1,3",
+    title: "Weekly plan",
   };
   const started = (day, schedule = digest, fields = {}) => ({
-    ...createChatConfig(project, { title: schedule.prompt.split("\n")[0] }),
+    ...createChatConfig(project, {
+      title: schedule.title || schedule.prompt.split("\n")[0],
+    }),
     createdAt: `2026-06-0${day}T08:00:00.000Z`,
     id: `${schedule.id}-${day}`,
     messageCount: 2,
@@ -83,7 +88,7 @@ export async function checkSchedules({ check, render, theme, waitFor }) {
       dueAt: `2026-06-0${day}T08:00:00.000Z`,
       id: schedule.id,
       late: false,
-      name: schedule.prompt.split("\n")[0],
+      name: schedule.title || schedule.prompt.split("\n")[0],
       runId: `run-${day}`,
       skipped: null,
       startedAt: `2026-06-0${day}T08:00:00.000Z`,
@@ -165,9 +170,10 @@ export async function checkSchedules({ check, render, theme, waitFor }) {
     await waitFor(() => named(label), `Missing “${label}”`);
     named(label).click();
   };
+  const dialog = () => document.querySelector('[role="dialog"]');
   const field = (label) =>
-    root().querySelector(`input[aria-label="${label}"]:not([inert] *)`);
-  const prompt = () => panel()?.querySelector('textarea[name="message"]');
+    dialog()?.querySelector(`input[aria-label="${label}"]:not([inert] *)`);
+  const prompt = () => dialog()?.querySelector('textarea[name="message"]');
   const composer = () =>
     root().querySelector('textarea[name="message"]:not([inert] *)');
   const type = (element, value) => {
@@ -187,7 +193,7 @@ export async function checkSchedules({ check, render, theme, waitFor }) {
   };
   try {
     connectionSupervisor.set("ready");
-    rememberHostCapabilities(["schedules"]);
+    rememberHostCapabilities(["schedules", "schedule-titles"]);
     useIdeStore.setState({
       activeProjectId: project.id,
       chats,
@@ -247,7 +253,8 @@ export async function checkSchedules({ check, render, theme, waitFor }) {
     );
     const schedules = panel().innerText;
     check(
-      schedules.includes("Sum up the news.") &&
+      schedules.includes("Morning digest") &&
+        schedules.includes("Check the launch") &&
         schedules.includes(text.done) &&
         schedules.includes("still waiting for you"),
       `A schedule should say what it does and what it passed over: ${schedules}`,
@@ -256,7 +263,7 @@ export async function checkSchedules({ check, render, theme, waitFor }) {
       schedules.includes("Jun 6") &&
         !schedules.includes("Jun 1,") &&
         sidebar().innerText.includes("How is June?") &&
-        !sidebar().innerText.includes("Sum up"),
+        !sidebar().innerText.includes("Morning digest"),
       `Schedules' chats belong under them, the latest first: ${schedules}`,
     );
     await press(messages.aiElements.showMore);
@@ -271,7 +278,7 @@ export async function checkSchedules({ check, render, theme, waitFor }) {
     await waitFor(() => field(text.time), "The form should ask for a time");
     check(prompt().value === "", "The form should start with a blank prompt");
     await press(messages.common.cancel);
-    await waitFor(() => !field(text.time), "Cancel should close the form");
+    await waitFor(() => !dialog(), "Cancel should close the dialog");
     check(
       composer().value === "Chat draft",
       "Cancel should leave the prompt in the composer",
@@ -279,6 +286,11 @@ export async function checkSchedules({ check, render, theme, waitFor }) {
     await press(text.new);
     await waitFor(() => field(text.time), "The form should open again");
     type(prompt(), "Write the weekly report");
+    await waitFor(
+      () => named(text.create).disabled,
+      "Without a title there is nothing to create",
+    );
+    type(field(messages.common.title), "Weekly report");
     type(field(text.time), "");
     await waitFor(
       () => named(text.create).disabled,
@@ -288,7 +300,7 @@ export async function checkSchedules({ check, render, theme, waitFor }) {
     await waitFor(
       () =>
         !named(text.create).disabled &&
-        root().innerText.includes(text.next.replace("{time}", "")),
+        dialog()?.innerText.includes(text.next.replace("{time}", "")),
       "The form should show the next time",
     );
     const enter = new KeyboardEvent("keydown", {
@@ -303,12 +315,13 @@ export async function checkSchedules({ check, render, theme, waitFor }) {
     );
     await press(text.create);
     await waitFor(
-      () => !field(text.time) && composer()?.value === "Chat draft",
+      () => !dialog() && composer()?.value === "Chat draft",
       "Creating should leave the chat draft in place",
     );
     const [created] = called("create");
     check(
-      created.prompt === "Write the weekly report" &&
+      created.title === "Weekly report" &&
+        created.prompt === "Write the weekly report" &&
         created.kind === "cron" &&
         created.spec === "30 7 * * *" &&
         created.timezone === timezone &&
@@ -317,27 +330,31 @@ export async function checkSchedules({ check, render, theme, waitFor }) {
       `The schedule should be what the form said: ${JSON.stringify(created)}`,
     );
     await waitFor(
-      () => panel().innerText.includes("Write the weekly report"),
+      () => panel().innerText.includes("Weekly report"),
       "The new schedule should be listed",
     );
 
     // Its menu.
-    await menu("Sum up the news.");
+    await menu("Morning digest");
     await press(text.runNow);
     await waitFor(() => called("start")[0] === "digest", "It should start now");
-    await menu("Sum up the news.");
+    await menu("Morning digest");
     await press(text.pause);
     await waitFor(
       () => panel().innerText.includes(text.paused),
       "A paused schedule should say so",
     );
-    await menu("Sum up the news.");
+    await menu("Morning digest");
     await press(messages.common.edit);
     await waitFor(
-      () => prompt()?.value === digest.prompt && field(text.time),
+      () =>
+        field(messages.common.title)?.value === digest.title &&
+        prompt()?.value === digest.prompt &&
+        field(text.time),
       "Edit should open the form filled in",
     );
     check(field(text.time).value === "08:00", "The form should have its time");
+    type(field(messages.common.title), "Weekly digest");
     type(prompt(), "Sum up the week.");
     await waitFor(
       () => prompt().value === "Sum up the week.",
@@ -345,24 +362,26 @@ export async function checkSchedules({ check, render, theme, waitFor }) {
     );
     await press(messages.common.save);
     await waitFor(
-      () => panel().innerText.includes("Sum up the week."),
+      () => !dialog() && panel().innerText.includes("Weekly digest"),
       "Saving should change the schedule",
     );
     check(
       called("update")[0].id === "digest" &&
+        called("update")[0].title === "Weekly digest" &&
         called("update")[0].spec === "0 8 * * 1-5",
       "An edit should keep the times it left alone",
     );
 
-    await menu("Plan the week");
+    await menu("Weekly plan");
     await press(messages.common.edit);
     await waitFor(() => named("Mon"), "Days should be offered");
     check(
-      [...root().querySelectorAll('[aria-pressed="true"]')]
+      [...dialog().querySelectorAll('[aria-pressed="true"]')]
         .map((item) => item.innerText.trim())
         .filter(Boolean)
-        .join() === "Mon,Wed" && document.activeElement === prompt(),
-      "Its days should be chosen, and its prompt ready to type in",
+        .join() === "Mon,Wed" &&
+        document.activeElement === field(messages.common.title),
+      "Its days should be chosen, and its title ready to type in",
     );
     named("Fri").click();
     await waitFor(
@@ -371,7 +390,7 @@ export async function checkSchedules({ check, render, theme, waitFor }) {
     );
     await press(messages.common.save);
     await waitFor(
-      () => panel().innerText.includes("Mon, Wed, Fri 8:00"),
+      () => !dialog() && panel().innerText.includes("Mon, Wed, Fri 8:00"),
       "Its days should change",
     );
 
@@ -390,7 +409,7 @@ export async function checkSchedules({ check, render, theme, waitFor }) {
     );
 
     // Deleted, a schedule leaves its chats with the others.
-    await menu("Sum up the week.");
+    await menu("Weekly digest");
     await press(messages.common.delete);
     await waitFor(
       () => document.querySelector('[role="alertdialog"]'),
@@ -401,8 +420,8 @@ export async function checkSchedules({ check, render, theme, waitFor }) {
       .click();
     await waitFor(
       () =>
-        !panel().innerText.includes("Sum up the week.") &&
-        sidebar().innerText.includes("Sum up the news."),
+        !panel().innerText.includes("Weekly digest") &&
+        sidebar().innerText.includes("Morning digest"),
       "A deleted schedule's chats should stay, among the others",
     );
   } finally {

@@ -16,6 +16,9 @@ export const SCHEDULE_KINDS = Object.freeze(
 /** The least time between two chats of a schedule, in minutes. */
 export const SCHEDULE_MIN_INTERVAL_MINUTES = 5;
 
+/** The longest a schedule's title may be, in characters. */
+export const SCHEDULE_TITLE_MAX_LENGTH = 200;
+
 /** The longest a schedule's prompt may be, in characters. */
 export const SCHEDULE_PROMPT_MAX_LENGTH = 20_000;
 
@@ -27,10 +30,15 @@ const SCHEDULE_NAME_LENGTH = 80;
  */
 
 /**
- * What a schedule is called: the first line of its prompt.
- * @param {string} prompt
+ * What a schedule is called: its title when given, else the first line of
+ * its prompt.
+ * @param {string | { prompt: string, title?: string | null }} schedule
  */
-export const scheduleName = (prompt) => {
+export const scheduleName = (schedule) => {
+  const title =
+    typeof schedule === "string" ? "" : (schedule.title ?? "").trim();
+  if (title) return title;
+  const prompt = typeof schedule === "string" ? schedule : schedule.prompt;
   const line = prompt.trim().split("\n")[0].trim();
   return line.length > SCHEDULE_NAME_LENGTH
     ? `${line.slice(0, SCHEDULE_NAME_LENGTH - 1).trimEnd()}…`
