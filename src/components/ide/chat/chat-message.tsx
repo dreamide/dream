@@ -25,6 +25,7 @@ import {
   getContextCompactionState,
 } from "./context-compaction";
 import type { ContinueChatPopoverContext } from "./continue-chat-popover";
+import { FileCards } from "./file-cards";
 import { HtmlRenderFrame } from "./html-render-frame";
 import { UserMessageContent } from "./message-content";
 import { MessageHoverFooter } from "./message-footer";
@@ -257,6 +258,7 @@ export const ChatMessage = memo(
                       onToolApproval={addToolApprovalResponse}
                       part={part as ToolLikePart}
                       projectPath={projectPath}
+                      streaming={isActivelyStreaming}
                     />,
                   );
                 } else if (isChipToolPart(part)) {
@@ -302,6 +304,12 @@ export const ChatMessage = memo(
               flushChipGroup();
               return elements;
             })()}
+            <FileCards
+              chatId={continueChat.chat.id}
+              isRunning={isActivelyStreaming}
+              message={message}
+              projectPath={projectPath}
+            />
           </MessageContent>
           <MessageHoverFooter
             checkpoint={{

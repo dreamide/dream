@@ -1,23 +1,5 @@
-// The desktop's launch and quit, in order. main.js calls each step at its
-// point in Electron's lifecycle; windows, menus and shortcuts stay there.
-//
-//   prepare        at import, before any writer starts: the workspace
-//                  database (moved out of the state database once, or left
-//                  sharing its writer), the workspace lock (a second desktop
-//                  on it ends its launch), the save queue, the host mode and
-//                  the home host.
-//   start          once Electron is ready: the ports, then the renderer
-//                  server's start() (renderer-server.js: the host and the
-//                  renderer together), then remote access once the host
-//                  listens.
-//   readInstallId  after start: this install's id, saved when new.
-//   quit           on before-quit: the Host, the renderer
-//                  server, the save queue's flush, the database, the
-//                  workspace lock. The first failure ends it.
-//
-// Electron's parts and every factory with an effect are passed in, so the
-// order runs under test without Electron (desktop-launch.test.js).
-
+// One desktop holds the profile lock and renderer for its lifetime. Each
+// attachment has its own workspace writer and (for External) layout lock.
 import { StateLockedError } from "@dream/host/storage";
 import { resolveDesktopHostMode } from "./desktop-host-mode.js";
 import { desktopProfile } from "./desktop-profile.js";
@@ -66,8 +48,7 @@ const parsePort = (value) => {
  *   },
  * }} deps
  *   `version`: the version of the Host this desktop ships (@dream/host):
- *   its home Host reports it, and a leftover desktop-owned Host of another
- *   version is replaced.
+ *   the desktop reuses independent Hosts until the user restarts them.
  *   `env`: DREAM_HOST_MODE, ELECTRON_API_PORT, ELECTRON_INTERNAL_PORT,
  *   ELECTRON_RENDERER_URL and VITE_READY_TIMEOUT_MS are read from it.
  */
@@ -85,39 +66,24 @@ export function createDesktopLaunch({
   hosts,
   renderer,
 }) {
-  /** @type {null | { workspaceDatabasePath: string, releaseWorkspaceLock: () => void, saveQueue: any, host: HomeHost }} */
   let prepared = null;
+  let profile = null;
+  let releaseProfile = null;
+  let stateDatabasePath;
   let rendererServer = null;
 
-  const requirePrepared = () => {
-    if (!prepared) throw new Error("The desktop launch was not prepared.");
-    return prepared;
-  };
-
-  /**
-   * The workspace database, its lock, its save queue and the home host.
-   * Synchronous, before either writer starts. A
-   * workspace another desktop holds shows a dialog and exits with 1 (and
-   * answers null should `exit` return).
-   */
-  const prepare = (connectExternal) => {
-    // The desktop's workspace and its local host's catalog are separate
-    // files, each with its own writer (workspace-database.js): the
-    // desktop's save queue writes the workspace, the host its catalog. An
-    // existing workspace moves out of the state database once, from a
-    // backed-up copy.
+  const openProfile = () => {
+    if (profile) return profile;
     persistence.configureHostDataDirectory(paths.dataDirectory);
-    const stateDatabasePath = persistence.resolveStateDatabasePath();
-    const profile = (persistence.desktopProfile ?? desktopProfile)(
+    stateDatabasePath = persistence.resolveStateDatabasePath();
+    profile = (persistence.desktopProfile ?? desktopProfile)(
       resolveWorkspaceDatabasePath(stateDatabasePath),
     );
     const workspaceDatabasePath = profile.localPath;
-    let releaseWorkspaceLock;
     try {
-      releaseWorkspaceLock = persistence.acquireStateLock(
-        workspaceDatabasePath,
-        { kind: "desktop" },
-      );
+      releaseProfile = persistence.acquireStateLock(workspaceDatabasePath, {
+        kind: "desktop",
+      });
     } catch (error) {
       if (!(error instanceof StateLockedError)) throw error;
       // Opened twice, often because the first is still starting: that one
@@ -133,66 +99,49 @@ export function createDesktopLaunch({
       exit(1);
       return null;
     }
-    let choice;
-    try {
-      choice = profile.read();
-    } catch (error) {
-      releaseWorkspaceLock();
-      throw error;
-    }
+    return profile;
+  };
+
+  const prepare = (connectExternal, choice = openProfile()?.read()) => {
+    if (!choice) return null;
+    if (prepared) throw new Error("Close the previous workspace first.");
     if (choice.kind === "external") {
-      return connectExternal(profile)
-        .then(async (external) => {
-          if (!external) {
-            releaseWorkspaceLock();
-            return null;
-          }
-          let unlock;
-          try {
-            const target = profile.workspacePath(external.identity);
-            unlock = persistence.acquireStateLock(target, {
-              kind: "desktop",
-            });
-            (persistence.isolateWorkspace ?? isolateWorkspace)({
-              profile,
-              identity: external.identity,
-            });
-            const saveQueue = persistence.createWorkspaceSaveQueue({
+      return connectExternal(profile).then(async (external) => {
+        if (!external) return null;
+        let unlock;
+        try {
+          const target = profile.workspacePath(external.identity);
+          unlock = persistence.acquireStateLock(target, { kind: "desktop" });
+          (persistence.isolateWorkspace ?? isolateWorkspace)({
+            profile,
+            identity: external.identity,
+          });
+          prepared = {
+            host: external.host,
+            profile,
+            saveQueue: persistence.createWorkspaceSaveQueue({
               databasePath: target,
               withCatalog: false,
-            });
-            prepared = {
-              host: external.host,
-              profile,
-              saveQueue,
-              workspaceDatabasePath: target,
-              releaseWorkspaceLock: () => {
-                unlock();
-                releaseWorkspaceLock();
-              },
-            };
-            return {
-              ...prepared,
-              hostMode: () => external.host.mode,
-              externalOrigin: choice.origin,
-            };
-          } catch (error) {
-            unlock?.();
-            await external.host.close();
-            throw error;
-          }
-        })
-        .catch((error) => {
-          releaseWorkspaceLock();
+            }),
+            workspaceDatabasePath: target,
+            releaseWorkspaceLock: unlock,
+            externalOrigin: choice.origin,
+          };
+          return prepared;
+        } catch (error) {
+          unlock?.();
+          await external.host.close();
           throw error;
-        });
+        }
+      });
     }
+    const workspaceDatabasePath = profile.localPath;
     try {
       persistence.importLegacyStateDatabase(stateDatabasePath);
       persistence.prepareWorkspaceDatabase({ stateDatabasePath });
       (persistence.isolateWorkspace ?? isolateWorkspace)({ profile });
     } catch (error) {
-      releaseWorkspaceLock();
+      if (!rendererServer) releaseProfile();
       throw error;
     }
     // The workspace's reads and writes stay off the main thread. The queue
@@ -242,7 +191,6 @@ export function createDesktopLaunch({
     prepared = {
       profile,
       host,
-      releaseWorkspaceLock,
       saveQueue,
       workspaceDatabasePath,
     };
@@ -257,7 +205,6 @@ export function createDesktopLaunch({
   };
 
   const createStartupRendererServer = async (onRendererOutput) => {
-    const { host } = requirePrepared();
     const rendererUrlFromEnv = env.ELECTRON_RENDERER_URL?.trim();
     const configuredApiServerPort = parsePort(env.ELECTRON_API_PORT);
     const configuredInternalRendererPort = parsePort(
@@ -301,7 +248,7 @@ export function createDesktopLaunch({
       rendererProbeIntervalMs: 300,
       rendererStartupTimeoutMs: Number(env.VITE_READY_TIMEOUT_MS ?? 45000),
       rendererUrlFromEnv,
-      startApi: ({ apiToken, port }) => host.listen({ apiToken, port }),
+      startApi: (options) => prepared?.host.listen(options),
       onRendererOutput,
     });
   };
@@ -314,28 +261,28 @@ export function createDesktopLaunch({
    * @param {{ onRendererOutput?: (text: string) => void }} [options]
    */
   const start = async ({ onRendererOutput } = {}) => {
-    const { host } = requirePrepared();
+    const host = prepared?.host;
     rendererServer = await createStartupRendererServer(onRendererOutput);
-    // The host starts beside the renderer; in production the window loads
-    // while it does (renderer-server.js says what the window waits on).
+    // The desktop opens the renderer alone. An already prepared workspace
+    // can also start its listener alongside the renderer.
     await rendererServer.start();
     const hostListening = rendererServer.whenHostListening();
     // Check an explicitly configured direct listener without delaying the window.
-    hostListening.then(
-      () =>
-        host
-          .startRemoteAccess()
-          .catch((error) =>
-            console.warn("Remote access did not start:", error),
-          ),
-      () => {},
-    );
+    if (host)
+      hostListening.then(
+        () =>
+          host
+            .startRemoteAccess()
+            .catch((error) =>
+              console.warn("Remote access did not start:", error),
+            ),
+        () => {},
+      );
     return { hostListening, rendererServer };
   };
 
   /** This install's id, created and saved the first time; null if unread. */
   const readInstallId = () => {
-    const { profile } = requirePrepared();
     try {
       return (
         profile.readInstallation?.() ??
@@ -351,25 +298,27 @@ export function createDesktopLaunch({
     }
   };
 
-  /**
-   * The teardown, in order: the Host, the renderer
-   * server, every queued workspace write, the database, then the workspace
-   * lock. A step that fails rejects and skips the rest.
-   */
-  const quit = async (next) => {
-    const { host, releaseWorkspaceLock, saveQueue } = requirePrepared();
-    await host.close();
-    await rendererServer?.stop();
-    await saveQueue.flushAndClose();
+  const disconnect = async ({ quitting = false } = {}) => {
+    await prepared?.host.close();
+    if (quitting) await rendererServer?.stop();
+    await prepared?.saveQueue.flushAndClose();
     persistence.closeWorkspaceDatabase();
+    prepared?.releaseWorkspaceLock?.();
+    prepared = null;
+  };
+
+  const quit = async (next) => {
+    await disconnect({ quitting: true });
     try {
-      if (next) prepared.profile.save(next);
+      if (next) profile.save(next);
     } finally {
-      releaseWorkspaceLock();
+      releaseProfile();
     }
   };
 
   return {
+    openProfile,
+    disconnect,
     prepare,
     start,
     readInstallId,

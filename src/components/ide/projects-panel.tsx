@@ -1,14 +1,6 @@
-import {
-  Archive,
-  FolderTree,
-  FolderX,
-  Pin,
-  PinOff,
-  SquareSplitHorizontal,
-} from "lucide-react";
-import { useLocale, useTranslations } from "next-intl";
-import { type ReactNode, useCallback, useMemo, useState } from "react";
-import { useShallow } from "zustand/react/shallow";
+import { FolderTree, FolderX } from "lucide-react";
+import { useTranslations } from "next-intl";
+import { useCallback, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { SearchInput } from "@/components/ui/search-input";
@@ -18,19 +10,11 @@ import type {
   ProjectConfig,
   ProjectGitWorktreeInfo,
 } from "@/types/ide";
-import { formatLastActiveTime } from "./activity-time";
-import {
-  isChatRunning,
-  isChatWaitingOnUser,
-  selectChatActivity,
-} from "./chat-activity";
 import { ChatHistoryList } from "./chat-history-list";
-import { ChatStatusIndicator } from "./chat-status-indicator";
-import { useChatTurnOutcomes } from "./chat-turn-outcome";
 import { RemoveWorktreeDialog } from "./git-actions/remove-worktree-dialog";
 import { byPinnedThenRecent, normalizeProjectPathKey } from "./ide-state";
 import { useIdeStore } from "./ide-store";
-import { isOrdinaryProject } from "./project-kind";
+import { ProjectChatRow } from "./project-chat-row";
 import { projectResourceKey, useProjectResource } from "./project-resources";
 
 type WorktreeRepoPaths = { mainWorktreePath: string; repoRoot: string };
@@ -84,27 +68,13 @@ export const ProjectSidebar = ({
   /** Whether the sidebar is on screen; its worktrees are read only then. */
   visible?: boolean;
 }) => {
-  const locale = useLocale();
   const projectsT = useTranslations("projects");
   const panelsT = useTranslations("panels");
   const worktreeT = useTranslations("worktrees");
-  const relativeTimeFormatter = useMemo(
-    () =>
-      new Intl.RelativeTimeFormat(locale, { numeric: "auto", style: "narrow" }),
-    [locale],
-  );
   const allChats = useIdeStore((s) => s.chats);
   const projectUi = useIdeStore(
     (s) => s.projects.find((item) => item.id === project.id)?.ui ?? project.ui,
   );
-  const setActiveChatId = useIdeStore((s) => s.setActiveChatId);
-  const openSplitChat = useIdeStore((s) => s.openSplitChat);
-  const splitChatsAvailable = isOrdinaryProject(project);
-  const activity = useIdeStore(useShallow(selectChatActivity));
-  const unreadChatIds = useChatTurnOutcomes((s) => s.unread);
-  const titleGeneratingChatIds = useIdeStore((s) => s.titleGeneratingChatIds);
-  const deleteChat = useIdeStore((s) => s.deleteChat);
-  const toggleChatPinned = useIdeStore((s) => s.toggleChatPinned);
   const addProject = useIdeStore((s) => s.addProject);
   const attachWorktreeProject = useIdeStore((s) => s.attachWorktreeProject);
   const {
@@ -128,11 +98,6 @@ export const ProjectSidebar = ({
 
   const activeChatId = projectUi.activeChatId;
 
-  const handleChatSelect = useCallback(
-    (chat: ChatConfig) => setActiveChatId(project.id, chat.id),
-    [project.id, setActiveChatId],
-  );
-
   const handleWorktreeSelect = useCallback(
     (worktree: ProjectGitWorktreeInfo) => {
       // Open it as a worktree project, so it gets the worktree footer and the
@@ -149,147 +114,6 @@ export const ProjectSidebar = ({
     [addProject, attachWorktreeProject, onChatSelect, repoPaths],
   );
 
-  const renderChatRow = (
-    chat: ChatConfig,
-    {
-      disclosure,
-      reserveDisclosureSpace,
-    }: { disclosure: ReactNode; reserveDisclosureSpace: boolean },
-  ) => {
-    const isActiveChat = chat.id === activeChatId;
-    const isOpenChat = projectUi.openChatIds.includes(chat.id);
-    // Running or waiting, here or on the host, whether or not
-    // this window follows the turn (chat-activity.ts).
-    const isRunning = isChatRunning(activity, chat.id);
-    const isAwaiting = isChatWaitingOnUser(activity, chat.id);
-    const isCompleted =
-      Boolean(unreadChatIds[chat.id]) && chat.id !== activeChatId;
-    const canOpenSplitChat = splitChatsAvailable && !isOpenChat;
-    const lastActiveAt = chat.updatedAt || chat.createdAt;
-
-    return (
-      <div
-        className={cn(
-          "group relative min-w-0 rounded-md border border-transparent",
-          isActiveChat || isOpenChat || isRunning
-            ? "bg-muted"
-            : "hover:bg-surface-50 dark:hover:bg-surface-900",
-        )}
-      >
-        {disclosure && (
-          <div className="-translate-y-1/2 absolute start-1 top-1/2 z-10 flex">
-            {disclosure}
-          </div>
-        )}
-        <button
-          className={cn(
-            "w-full rounded-[inherit] pe-3 py-2 text-left",
-            reserveDisclosureSpace ? "ps-9" : "ps-3",
-          )}
-          onClick={(event) => {
-            // As links do: Cmd or Ctrl opens it beside what is shown.
-            if (splitChatsAvailable && (event.metaKey || event.ctrlKey)) {
-              openSplitChat(project.id, chat.id);
-            } else {
-              handleChatSelect(chat);
-            }
-            onChatSelect?.();
-            if (event.detail > 0) {
-              event.currentTarget.blur();
-            }
-          }}
-          type="button"
-        >
-          <div
-            className={cn(
-              "flex min-w-0 items-center gap-2 pr-16",
-              canOpenSplitChat && "group-hover:pr-24 group-focus-within:pr-24",
-            )}
-          >
-            {chat.pinned ? (
-              <Pin
-                aria-label={projectsT("pinnedChat")}
-                className="size-3.5 shrink-0 text-muted-foreground"
-              />
-            ) : null}
-            <ChatStatusIndicator
-              awaiting={isAwaiting}
-              completed={isCompleted}
-              running={isRunning}
-              titleGenerating={Boolean(titleGeneratingChatIds[chat.id])}
-            />
-            <p className="min-w-0 flex-1 truncate text-sm leading-5">
-              {chat.title}
-            </p>
-          </div>
-          <span className="-translate-y-1/2 absolute top-1/2 right-3 text-right text-muted-foreground text-xs group-hover:opacity-0 group-focus-within:opacity-0">
-            {formatLastActiveTime(lastActiveAt, relativeTimeFormatter)}
-          </span>
-        </button>
-        <div className="-translate-y-1/2 absolute top-1/2 right-2 flex gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
-          {canOpenSplitChat ? (
-            <Button
-              aria-label={projectsT("openNamedSplitChat", { name: chat.title })}
-              className="size-7 rounded-md p-0 text-muted-foreground hover:bg-muted hover:text-foreground"
-              onClick={(event) => {
-                event.stopPropagation();
-                openSplitChat(project.id, chat.id);
-                onChatSelect?.();
-              }}
-              size="icon-sm"
-              title={projectsT("openSplitChat")}
-              type="button"
-              variant="ghost"
-            >
-              <SquareSplitHorizontal className="size-3.5" />
-            </Button>
-          ) : null}
-          <Button
-            aria-label={projectsT(
-              chat.pinned ? "unpinNamedChat" : "pinNamedChat",
-              { name: chat.title },
-            )}
-            aria-pressed={chat.pinned}
-            className="size-7 rounded-md p-0 text-muted-foreground hover:bg-muted hover:text-foreground"
-            onClick={(event) => {
-              event.stopPropagation();
-              if (event.detail > 0) {
-                event.currentTarget.blur();
-              }
-              toggleChatPinned(chat.id);
-            }}
-            size="icon-sm"
-            title={projectsT(chat.pinned ? "unpinChat" : "pinChat")}
-            type="button"
-            variant="ghost"
-          >
-            {chat.pinned ? (
-              <PinOff className="size-3.5" />
-            ) : (
-              <Pin className="size-3.5" />
-            )}
-          </Button>
-          <Button
-            aria-label={projectsT("archiveNamedChat", {
-              name: chat.title,
-            })}
-            className="size-7 rounded-md p-0 text-muted-foreground hover:bg-muted hover:text-foreground"
-            onClick={(event) => {
-              event.stopPropagation();
-              deleteChat(chat.id);
-            }}
-            size="icon-sm"
-            title={projectsT("archiveChat")}
-            type="button"
-            variant="ghost"
-          >
-            <Archive className="size-3.5" />
-          </Button>
-        </div>
-      </div>
-    );
-  };
-
   const history = (
     <ChatHistoryList
       chats={activeProjectChats}
@@ -300,7 +124,14 @@ export const ProjectSidebar = ({
           ? null
           : projectsT(search ? "noMatchingChats" : "noChatsForProject")
       }
-      renderChat={(chat, options) => renderChatRow(chat, options)}
+      renderChat={(chat, options) => (
+        <ProjectChatRow
+          {...options}
+          chat={chat}
+          onSelect={onChatSelect}
+          project={project}
+        />
+      )}
     />
   );
   if (inline)

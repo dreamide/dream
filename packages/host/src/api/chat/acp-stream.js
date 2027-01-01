@@ -11,18 +11,12 @@ import {
 import { streamAgentTurn } from "./agent-turn.js";
 import { commandSessionError, formatAgentCommand } from "./command-dispatch.js";
 import { toFiniteNumber } from "./finite-number.js";
+import { getFirstString } from "./first-string.js";
 import { toAcpMcpServers } from "./mcp-servers.js";
 import { boundForContextWindow, buildTurnPrompt } from "./turn-prompt.js";
 
 const isRecord = (value) =>
   value !== null && typeof value === "object" && !Array.isArray(value);
-
-const getFirstString = (...values) => {
-  for (const value of values) {
-    if (typeof value === "string" && value.trim()) return value;
-  }
-  return null;
-};
 
 export const getDreamToolName = (toolCall) => {
   const kind = String(toolCall?.kind ?? "").toLowerCase();

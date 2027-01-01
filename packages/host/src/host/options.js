@@ -144,7 +144,7 @@ export const HOST_OPTIONS = Object.freeze([
     default: 3600,
     defaultText: "3600",
     description:
-      "Seconds with nothing going on (no client, terminal, turn or remote access) before the host exits; 0 never exits.",
+      "Seconds with nothing going on (no client, terminal, turn, schedule or remote access) before the host exits; 0 never exits.",
   },
   {
     name: "remotePort",
@@ -183,7 +183,7 @@ export const HOST_OPTIONS = Object.freeze([
     default: "user",
     defaultText: "user",
     description:
-      "Who manages the host: user for an external service or CLI, desktop for the bundled Host Manager.",
+      "Who manages the host: user for an external service or CLI, desktop for the bundled Host.",
   },
   {
     name: "diagnostics",

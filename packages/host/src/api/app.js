@@ -45,6 +45,7 @@ import { registerMcpServerRoutes } from "./mcp-server-routes.js";
 import { registerProjectGitRoutes } from "./project-git-routes.js";
 import { registerProviderRoutes } from "./provider-routes.js";
 import { registerRemoteAccessRoutes } from "./remote-access-routes.js";
+import { registerScheduleRoutes } from "./schedule-routes.js";
 import { closableOnRevoke } from "./shared/closable-on-revoke.js";
 import {
   allowOrigin,
@@ -96,6 +97,7 @@ export function registerHostRoutes(
     terminals,
     remoteAccess,
     onShutdownRequest,
+    schedules,
   },
   { mode, publicOrigins },
 ) {
@@ -128,6 +130,7 @@ export function registerHostRoutes(
   registerToolApprovalRoutes(app);
   registerProviderRoutes(app);
   if (hostSettings) registerHostSettingsRoutes(app, hostSettings);
+  if (schedules) registerScheduleRoutes(app, { catalog, schedules });
   registerChatRoutes(app, { catalog, hostSettings, turns, scheduler });
   registerProjectGitRoutes(app);
   registerCodePullRequestRoutes(app);

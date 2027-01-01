@@ -9,7 +9,8 @@ supplied by the shell still take precedence.
 
 **Settings → Advanced → Host** manages that Local database. Restart the
 development host there to pick up host code changes after any active work
-finishes. Restarting the IDE reuses a running detached host.
+finishes. A header notice links to those controls when the code changes.
+Expand the process details for workload counts and the recent log. Restarting the IDE reuses a running detached host.
 
 Each app's host runs in its own process, beside its state database: with
 `DREAM_DB_PATH=dev.db`, its run record and log are under `dev.db.host/run/p5/`
@@ -74,8 +75,8 @@ worktree diffs, cancellation and retry, tool approvals, copying all four
 write previews, Chat file opens and delayed diffs while switching Projects,
 stale skill previews, sending from a remounted stash composer during skill
 catalog replacement, browser picker cancellation, shell
-discovery, workspace and history panel resizing, and retrying a conflicted
-pull in both themes. Git and skill responses, browser captures and clipboard
+discovery, workspace and history panel resizing, a bot's files and schedules,
+and retrying a conflicted pull in both themes. Git and skill responses, browser captures and clipboard
 writes stay in memory. The check needs no running server or open workspace.
 
 ## Visual fixtures

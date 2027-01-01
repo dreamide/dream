@@ -82,12 +82,9 @@ export function createDeviceCredentials({ file, safeStorage }) {
       }
       const id = randomUUID();
       for (const [key, prior] of Object.entries(records)) {
-        if (
-          prior.origin === record.origin &&
-          prior.hostId === record.hostId &&
-          prior.fingerprint === record.fingerprint
-        )
-          delete records[key];
+        // A replacement is paired only after the user confirms the new
+        // signed identity. Keep one unambiguous grant per HTTPS origin.
+        if (prior.origin === record.origin) delete records[key];
       }
       records[id] = record;
       write(records);

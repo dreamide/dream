@@ -72,6 +72,7 @@ import type {
   RemoteDeviceSession,
   RemotePairing,
 } from "./remote-access.js";
+import type { ScheduleStartResponse, SchedulesResponse } from "./schedules.js";
 import type {
   ClaudeSkillLinkStatus,
   CreateSkillResponse,
@@ -136,6 +137,13 @@ export interface RouteResponses<Message = unknown, ParsedDiff = unknown> {
   chatQueue: ChatQueueResponse;
   htmlDocument: { html: string };
   controlChatQueue: ChatQueueResponse;
+  schedules: SchedulesResponse;
+  createSchedule: SchedulesResponse;
+  updateSchedule: SchedulesResponse;
+  pauseSchedule: SchedulesResponse;
+  deleteSchedule: SchedulesResponse;
+  startSchedule: ScheduleStartResponse;
+  chatSeen: { ok: true };
   catalog: CatalogResponse;
   catalogChanges: CatalogChangesResponse;
   catalogTranscript: Message[];

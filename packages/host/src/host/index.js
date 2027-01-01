@@ -52,6 +52,7 @@ import {
   sweepManagedFolders,
 } from "./managed-folders.js";
 import { createRemoteAccess } from "./remote-access/remote-access.js";
+import { createSchedules } from "./schedules.js";
 import { createHostStateBus } from "./state-bus.js";
 
 /**
@@ -78,6 +79,7 @@ import { createHostStateBus } from "./state-bus.js";
  *   stateDatabasePath?: string,
  *   diagnosticsEnabled?: boolean,
  *   trackActivity?: boolean,
+ *   buildId?: string | null,
  *   version?: string | null,
  *   getStateWriter?: () => object,
  *   kind?: string,
@@ -113,6 +115,7 @@ export function createHost({
   stateDatabasePath,
   diagnosticsEnabled = false,
   trackActivity = false,
+  buildId = null,
   version = null,
   getStateWriter,
   kind = "host",
@@ -231,6 +234,8 @@ export function createHost({
   });
   scheduler.setDelegation(delegation);
 
+  const schedules = createSchedules({ catalog, runConfig, scheduler });
+
   // The Hub API's service: what any app asks of this Host.
   const hub = createHub({
     catalog,
@@ -271,6 +276,15 @@ export function createHost({
   const getHostInfo = () => ({
     ...getHostDescriptor(),
     arch: process.arch,
+    buildId,
+    workload: {
+      clients: hostSocket.getClientCount(),
+      terminals: processSessions.activeCount(),
+      turns: turns.runningChatIds().length,
+      schedules: schedules.upcomingCount(),
+    },
+    remote: remoteAccess.status().phase,
+    remoteOrigin: remoteAccess.status().address,
     pid: process.pid,
     platform: process.platform,
   });
@@ -312,6 +326,7 @@ export function createHost({
     hostSettings,
     hostSocket: { socket: hostSocket, tickets: socketTickets },
     hub,
+    schedules,
     scheduler,
     terminals: {
       detectShells: detectAvailableTerminalShells,
@@ -330,8 +345,8 @@ export function createHost({
 
     /**
      * Whether anything is going on: a client on the host socket, a live
-     * terminal, a running turn, or (with `trackActivity`) a request still
-     * being answered.
+     * terminal, a running turn, a schedule with a time to come, or (with
+     * `trackActivity`) a request still being answered.
      */
     isBusy: () =>
       // Remote access on: paired devices may arrive at any time.
@@ -339,6 +354,7 @@ export function createHost({
       hostSocket.getClientCount() > 0 ||
       processSessions.hasActiveSessions() ||
       turns.runningChatIds().length > 0 ||
+      schedules.hasUpcoming() ||
       requestsInFlight > 0,
 
     /**
@@ -371,6 +387,9 @@ export function createHost({
         publicOrigins: () => remoteServer?.origins ?? [],
         port,
       });
+      await schedules.start().catch((error) => {
+        console.warn("Unable to start the schedules.", error);
+      });
       return server.port;
     },
 
@@ -389,6 +408,7 @@ export function createHost({
     async close() {
       stopApprovalEvents();
       stopSkillWatchers();
+      await schedules.close();
       await scheduler.close();
       // Codex and Antigravity turns run through one shared server per host.
       await stopCodexAppServer().catch((error) =>

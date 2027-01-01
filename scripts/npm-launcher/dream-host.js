@@ -32,6 +32,7 @@ import {
 } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 
 export const RELEASES_URL =
   "https://github.com/umami-software/dream/releases/download";
@@ -92,8 +93,6 @@ const tarProgram = (platform) =>
   platform === "win32"
     ? path.join(process.env.SystemRoot || "C:\\Windows", "System32", "tar.exe")
     : "tar";
-
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const download = async (fetchImpl, url) => {
   let response;

@@ -104,6 +104,7 @@ export async function openExternal({
   requestCode,
   recover,
   deviceName,
+  signal,
 }) {
   let choice = profile.read();
   let needsCode = !choice.credentialId;
@@ -128,7 +129,7 @@ export async function openExternal({
           code,
           deviceName,
           expectedIdentity: choice.identity,
-          signal: new AbortController().signal,
+          signal: signal ?? new AbortController().signal,
         });
         choice = {
           kind: "external",
@@ -145,7 +146,14 @@ export async function openExternal({
         pairingNotice = "";
       }
       host = externalHost({ routes, choice });
-      await host.verify();
+      const cancel = () => void host.close();
+      signal?.throwIfAborted();
+      signal?.addEventListener("abort", cancel, { once: true });
+      try {
+        await host.verify();
+      } finally {
+        signal?.removeEventListener("abort", cancel);
+      }
       return { host, identity: choice.identity };
     } catch (error) {
       await host?.close();

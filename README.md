@@ -51,8 +51,8 @@ Context Protocol (MCP) servers in **Settings**.
 
 Dream starts a local Host automatically. It stores your projects and chat
 history and runs agents, terminals, and Git. Active work continues
-after you close the desktop. Manage the Host in **Settings → Advanced → Host**
-or with [Dream Host Manager](docs/host-service.md#dream-host-manager).
+after you close the desktop. Manage the Host in [Settings → Advanced → Host](docs/host-service.md#local-host-controls)
+or on the connection screen if Dream cannot reach a Host.
 
 To continue the same chat or follow a running agent from another computer,
 [pair the second desktop with the same Host](docs/desktop-connections.md)
@@ -83,7 +83,6 @@ Relaunching the desktop reuses a running Host.
 | Command | Purpose |
 | --- | --- |
 | `pnpm check` | Check for scratch files, lint, typecheck, and run the test suite. |
-| `pnpm host:manager` | Open Dream Host Manager independently of the IDE. |
 | `pnpm host help` | Show the standalone Host commands and options. |
 | `pnpm vite:build` | Build the renderer into `dist/`. |
 | `pnpm start` | Run Electron with the previously built renderer. |

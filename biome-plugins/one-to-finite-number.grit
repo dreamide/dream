@@ -4,9 +4,5 @@ or {
   `const toFiniteNumber = $_`,
   `function toFiniteNumber($args) { $body }`
 } as $definition where {
-  $filename <: not or {
-    r".*packages/host/src/api/chat/finite-number\.js",
-    r".*packages/host/src/api/providers/usage-policy\.js"
-  },
   register_diagnostic(span=$definition, message="Import toFiniteNumber instead of defining another copy: from packages/host/src/api/chat/finite-number.js when only a finite number counts, or from packages/host/src/api/providers/usage-policy.js when numeric strings should be converted.", severity="error")
 }

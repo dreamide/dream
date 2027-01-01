@@ -232,6 +232,28 @@ defaults for new chats and its unused draft. An existing conversation and
 its branches keep their original prompt. Removing the last chat keeps the
 Project. Deleting the bot removes its chats and folder.
 
+The view is a chat with no other panels
+(`src/components/ide/bots/bots-workspace.tsx`). A finished reply ends with a
+**file card** for each file it made or changed (`chat/file-cards.tsx`): those
+its writes name, and those its checkpoint found when a command or another
+agent ran. A card, or a file the chat links, opens in the **file viewer**
+beside the chat (`bots/file-viewer.tsx`), which only reads. A workspace with a
+viewer of its own sets `ChatFileViewer`; elsewhere files open in the Files
+panel and replies have no cards.
+
+A **Schedule** is a prompt, a model, permissions and a time, kept by the Host
+for a bot (`packages/host/src/host/schedules.js`). At that time the Host starts
+a new chat of the bot and sends the prompt there as written, with nobody
+watching. It passes over a time only while its last chat is still running or
+waiting on an approval, and says so (`skipped`). A time missed while the Host
+was not running starts one chat when it is back. The chat keeps which schedule
+started it, when and why late (`Chat.schedule`, the Host's alone), and is an
+ordinary chat otherwise: deleting the schedule leaves it, and nothing removes
+or archives it but the user. When its times are is one set of rules, for the
+Host and the form (`packages/protocol/src/schedule-times.js`). The sidebar lists
+each schedule with its chats (`bots/bot-history.tsx`), and one form in the
+composer's place makes and edits them (`bots/schedule-form.tsx`).
+
 Bots and collections are the **named Projects** (`isNamedProject`): the user
 names and keeps them, and their view's sidebar lists them open or closed.
 `src/components/ide/named-projects.ts` saves, shows and deletes both.
@@ -430,7 +452,8 @@ banner. Two sources report turns: this window's session while it follows one
 events. The Host can report the ending to windows that never followed the
 turn. A turn both sources report is one turn. It ends when the last source
 does, using the Host's settled ending when present. Notifications watch
-the turn status.
+the turn status. A chat a Schedule started also has an unread mark of the
+Host's own (`schedule.unread`), for turns that end with no window open.
 Chat activity, not this, answers whether a chat runs or waits now.
 
 ## Live transcript
@@ -564,7 +587,7 @@ tests check imports in both directions.
 
 The process that owns one catalog, database, worktree set and execution
 environment (`packages/host/src/host/index.js`). Many desktops and apps
-can use one Host concurrently. A desktop uses one Host until restart.
+can use one Host concurrently. A desktop uses one Host at a time.
 Projects, chats, terminals and Git commands execute against that selection.
 The [desktop guide](docs/desktop-connections.md) covers continuity.
 
@@ -588,12 +611,13 @@ a directly reachable HTTPS Host and skips all Local startup and fallback.
 
 ## Desktop startup
 
-`electron/desktop-launch.js` locks the profile, reads `electron/desktop-profile.js`
-preferences and opens one workspace. **Settings → Advanced → Host** requests
-a restart through Electron after editor confirmation and a successful
-flush. The profile stores one selection and the installation ID separately
-from layouts. `electron/external-host.js` coordinates verification, pairing,
-encrypted device credentials and recovery before opening an External layout.
+`electron/desktop-launch.js` holds the profile lock and renderer across
+workspace changes. `electron/desktop-session.js` selects one Host, using
+`electron/external-host.js` to verify External before opening its layout.
+The main window can present Host settings without a workspace. A switch
+confirms drafts, closes the previous writer, rotates the API token and
+reloads the renderer. `electron/desktop-profile.js` stores one selection,
+the installation ID and theme preferences separately from layouts.
 
 ## Host options
 
@@ -602,10 +626,10 @@ defaults and help. The operator chooses the data directory, database,
 run home, idle timeout and direct access at startup. See
 [Host options](docs/host-service.md#options).
 
-## Dream Host Manager
+## Local Host controls
 
-The separate local lifecycle window (`packages/host-manager`) controls
-automatic startup, logs, start, stop and restart. Its main process verifies
+The React Host settings use `packages/host-manager/src/control.js` for
+automatic startup, logs, start, stop and restart. Electron main verifies
 the database owner and identity. It can manage an older desktop-owned
 writer without attaching the IDE to it. User-owned services must be stopped
 where they were started. The startup preference is stored beside the database.

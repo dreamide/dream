@@ -55,6 +55,12 @@ import type { PullRequestContext } from "./pull-requests/api";
 
 export type ProjectGitStatusDetail = "full" | "summary";
 
+export interface DirectoryFiles {
+  /** A deletion can be confirmed before the first directory read finishes. */
+  listed?: ReadonlySet<string>;
+  removed?: ReadonlySet<string>;
+}
+
 const hostOptions = (_key: ResourceKey) => ({});
 
 const specs = {
@@ -165,6 +171,21 @@ const specs = {
       return { count: files.length, files };
     },
   } satisfies ResourceSpec<ProjectFilesResponse>,
+  // A complete directory, shared by references to files in it. Recursive
+  // projectFiles listings can be truncated or skip ignored files.
+  directoryFiles: {
+    group: "files",
+    load: async (key): Promise<DirectoryFiles> => {
+      const { entries } = await apiClient.projectDirectory(
+        {
+          directory: String(key.params?.directory ?? "."),
+          projectPath: key.projectPath,
+        },
+        hostOptions(key),
+      );
+      return { listed: new Set(entries.map((entry) => entry.path)) };
+    },
+  } satisfies ResourceSpec<DirectoryFiles>,
   collectionHistory: {
     group: "files",
     load: (key) =>

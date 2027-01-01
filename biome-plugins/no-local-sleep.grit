@@ -1,0 +1,8 @@
+language js
+
+or {
+  `const sleep = $_`,
+  `function sleep($args) { $body }`
+} as $definition where {
+  register_diagnostic(span=$definition, message="Import setTimeout as sleep from node:timers/promises.", severity="error")
+}
