@@ -92,7 +92,7 @@ export function HostSwitcher() {
           }}
         >
           <Settings />
-          {t("manageHosts")}
+          {t("connections")}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

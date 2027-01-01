@@ -121,7 +121,7 @@ export function LocalHostControls({ desktop }: { desktop: DesktopApi }) {
 
   return (
     <div className="space-y-3">
-      <SettingsGroup>
+      <SettingsGroup label={t("localHost")}>
         <div className="@container space-y-4 p-4">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center justify-between gap-3">

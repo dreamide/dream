@@ -51,7 +51,7 @@ Context Protocol (MCP) servers in **Settings**.
 
 Dream starts a local Host automatically. It stores your projects and chat
 history and runs agents, terminals, and Git. Active work continues
-after you close the desktop. Manage the Host in [Settings → Host](docs/host-service.md#local-host-controls)
+after you close the desktop. Manage the Host in [Settings → Connections](docs/host-service.md#local-host-controls)
 or on the connection screen if Dream cannot reach a Host.
 
 To continue the same chat or follow a running agent from another computer,
@@ -77,7 +77,7 @@ pnpm dev
 ```
 
 `pnpm dev` starts Electron and Vite. After changing Host code, let active
-work finish and restart the Host in **Settings → Host**.
+work finish and restart the Host in **Settings → Connections**.
 Relaunching the desktop reuses a running Host.
 
 | Command | Purpose |

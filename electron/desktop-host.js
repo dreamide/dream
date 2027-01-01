@@ -389,7 +389,7 @@ export function createHomeHostAttachment({
   return createHostAttachment({
     getRunDirectory: () => current?.runDirectory ?? null,
     rediscover,
-    shutdownMessage: "Start the local host in Settings → Host.",
+    shutdownMessage: "Start the local host in Settings → Connections.",
     start,
     async stop() {
       if (independent || !current?.owned) return;
@@ -398,7 +398,7 @@ export function createHomeHostAttachment({
     },
     stateDatabasePath,
     unavailableMessage:
-      "The local host is offline. Start it in Settings → Host.",
+      "The local host is offline. Start it in Settings → Connections.",
   });
 }
 

@@ -15,10 +15,12 @@ Dream opens the last successfully selected Host on launch. Only one Host
 is active at a time. The desktop restores each Host’s own layout. Two
 addresses verified as the same Host share that layout.
 
-Choose **Manage Hosts** in the menu to open **Settings → Host**. The
-**External** tab lists saved addresses. Edit a name without switching.
+Choose **Connections** in the title bar menu or open **Settings → Connections**.
+The **Local** card manages this computer’s Host. Under **External**, turn
+on a saved connection to switch to it. Turning it off returns to Local.
+Use the **…** menu beside a connection to edit its name without switching.
 Changing the address connects to the new destination and requires pairing.
-To forget a Host, first switch away, then select the trash icon. This
+To forget a Host, first switch away, then choose **… → Forget Host**. This
 removes its saved connection and local pairing. It leaves the layout,
 Host history and running jobs intact. To revoke the device on the Host,
 use the revoke command below.
@@ -79,7 +81,7 @@ same running Host.
    dream-host pair --home "$RUN_HOME" --name MacBook
    ```
 
-6. On the MacBook, select **External** as above. Enter the single-use code
+6. On the MacBook, select **Add Host** as above. Enter the single-use code
    in Dream. The desktop verifies the Host and stores an
    encrypted device credential. For later launches, keep the Studio awake
    and online. An offline or refused Host offers recovery without switching
@@ -95,7 +97,7 @@ same running Host.
 Use `dream-host devices --home "$RUN_HOME"` and
 `dream-host revoke <sessionId> --home "$RUN_HOME"` on the Studio to end a
 device's access. If the desktop is open, follow the connection button in
-the disconnected chat to **Settings → Host**. Enter a fresh
+the disconnected chat to **Settings → Connections**. Enter a fresh
 code after selecting **Reconnect** next to its address.
 You can stay in External mode throughout.
 

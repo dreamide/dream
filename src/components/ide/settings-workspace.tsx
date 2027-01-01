@@ -5,9 +5,9 @@ import {
   MessageSquareText,
   Monitor,
   Moon,
+  Network,
   Package,
   RotateCcw,
-  Server,
   Settings,
   Sun,
   Trash2,
@@ -62,7 +62,7 @@ import {
   SettingsSectionHeader,
   SettingsSwitchRow,
 } from "./settings";
-import { HostSettings } from "./settings/host-settings";
+import { ConnectionSettings } from "./settings/connection-settings";
 import { KeyboardShortcutsSection } from "./settings/keyboard-shortcuts-section";
 import { McpServersSection } from "./settings/mcp-servers-section";
 import {
@@ -226,7 +226,7 @@ export const SettingsWorkspace = () => {
     { id: "skills", icon: Package, label: skillsT("title") },
     { id: "mcp", icon: McpIcon, label: settingsT("mcpServers") },
     { id: "chats", icon: Archive, label: settingsT("archivedChats") },
-    { id: "advanced", icon: Server, label: settingsT("host") },
+    { id: "advanced", icon: Network, label: settingsT("connections") },
   ] as const;
 
   return (
@@ -511,7 +511,7 @@ export const SettingsWorkspace = () => {
               ) : null}
 
               {settingsSection === "advanced" && platform.kind === "desktop" ? (
-                <HostSettings />
+                <ConnectionSettings />
               ) : null}
 
               {settingsSection === "chats" && !away ? (

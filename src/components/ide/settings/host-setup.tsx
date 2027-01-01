@@ -3,7 +3,7 @@ import { useTranslations } from "next-intl";
 import { useTheme } from "next-themes";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { WindowControls } from "../header/window-controls";
-import { HostSettings } from "./host-settings";
+import { ConnectionSettings } from "./connection-settings";
 
 export function HostSetup() {
   const { theme, setTheme } = useTheme();
@@ -39,7 +39,7 @@ export function HostSetup() {
               </ToggleGroupItem>
             </ToggleGroup>
           </div>
-          <HostSettings />
+          <ConnectionSettings />
         </div>
       </main>
     </div>

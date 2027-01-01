@@ -381,7 +381,7 @@ network, platform, provider or a person looking at the running app.
 - Exercise the branch deletion failure after a real worktree removal in a
   disposable checkout. The shared dialog displayed only Close in the fixture
   for that state. (was UI-09, shared-ui.md)
-- Check Settings → Host, restart confirmation, code entry and
+- Check Settings → Connections, restart confirmation, code entry and
   recovery on all platforms and in both themes. (SH-03, SH-05)
 - The "Waiting for you" approval indicator. (was DH-06, detached-host.md)
 - Settings > Providers in light and dark: logos and marks, OpenCode tabs after

@@ -73,7 +73,7 @@ The table is generated from the host's own option list
 
 ## Local Host controls
 
-Open **Settings → Host** or use the connection screen when a
+Open **Settings → Connections** or use the connection screen when a
 Host cannot be reached. In either mode you can manage this computer’s Host,
 see its status and check its workload. The desktop checks
 the running bundled Host against its protocol, version and code. A header
@@ -139,7 +139,7 @@ dream-host devices
 dream-host revoke <sessionId>
 ```
 
-On the other desktop, choose **Settings → Host → External**.
+On the other desktop, choose **Settings → Connections → Add Host**.
 Enter the printed HTTPS origin and choose **Continue**. If prompted, enter
 the single-use code and select **Connect**. A device
 with operating access can run commands as the Host user. Pair only trusted

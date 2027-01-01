@@ -28,7 +28,7 @@ export function resolveDesktopHostMode({ envMode, workspaceSeparate }) {
   }
   if (requested === "remote") {
     throw new Error(
-      "DREAM_HOST_MODE=remote was removed: the desktop no longer always runs a host. Choose External in Settings → Host or turn off automatic startup there.",
+      "DREAM_HOST_MODE=remote was removed. The desktop no longer always runs a host. Choose an external connection in Settings → Connections or turn off automatic startup there.",
     );
   }
   if (requested && !ENV_MODES.has(requested)) {

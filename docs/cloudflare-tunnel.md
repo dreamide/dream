@@ -22,7 +22,7 @@ runs the connector. Dream never needs its tunnel token.
    service. The Host checks that its public descriptor reports its own ID.
    The desktop verifies the signed identity during connection. Run
    `dream-host pair` with the same `--home`. On the other desktop, choose
-   **Settings → Host → External**, enter the HTTPS origin and
+   **Settings → Connections → Add Host**, enter the HTTPS origin and
    choose **Continue**. When prompted, enter the code and select **Connect**.
 
 If the check fails, compare the hostname, proxy target, port and Host ID.
