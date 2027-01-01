@@ -87,7 +87,6 @@ export function ConnectionSettings({
         >
           <ChevronLeft /> {t("connections")}
         </Button>
-        <SettingsSectionHeader title={t("hostControls")} />
         {target === "remoteControls" && origin && !setup ? (
           <RemoteHostControls
             name={current ? hostLabel(current) : origin}

@@ -1,13 +1,6 @@
-import {
-  ChevronRight,
-  FileText,
-  Info,
-  Play,
-  RotateCw,
-  Square,
-} from "lucide-react";
+import { FileText, Info, Play, RotateCw, Square } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -24,6 +17,9 @@ import { SettingsGroup } from "./settings-shared";
 
 type RemoteStatus = ApiResponseOf<"hostStatus">;
 type Action = "restart" | "stop";
+
+/** Shared by both rows of facts so their columns line up. */
+const FACT_GRID = "grid grid-cols-2 gap-x-4 gap-y-5 p-5 @xl:grid-cols-4";
 
 function useHostStatus<T>(read: (() => Promise<T>) | null) {
   const [status, setStatus] = useState<T>();
@@ -87,7 +83,7 @@ export function LocalHostControls({ desktop }: { desktop: DesktopApi }) {
   if (desktop.hostMode === "in-process")
     return <p>{t("hostManagedElsewhere")}</p>;
   return (
-    <>
+    <div className="space-y-5">
       {status ? (
         <HostControls
           name={t("thisComputer")}
@@ -100,10 +96,13 @@ export function LocalHostControls({ desktop }: { desktop: DesktopApi }) {
           }}
         />
       ) : (
-        !error && <Spinner />
+        <>
+          <HostHeader name={t("thisComputer")} />
+          {!error && <Spinner />}
+        </>
       )}
       {error && <FieldError>{error}</FieldError>}
-    </>
+    </div>
   );
 }
 
@@ -163,8 +162,9 @@ export function RemoteHostControls({
     }
   }
 
+  let notice: ReactNode = null;
   if (pending)
-    return (
+    notice = (
       <div role="status" className="flex items-center gap-2 text-sm">
         {pending.action === "restart" ? (
           <>
@@ -176,19 +176,23 @@ export function RemoteHostControls({
         )}
       </div>
     );
-  if (!ready)
-    return (
-      <p role="status">{connection("disconnectedFrom", { host: name })}</p>
+  else if (!ready)
+    notice = (
+      <p role="status" className="text-sm">
+        {connection("disconnectedFrom", { host: name })}
+      </p>
     );
-  if (!supported)
-    return (
+  else if (!supported)
+    notice = (
       <p className="text-muted-foreground text-sm">
         {t("hostControlsUnavailable")}
       </p>
     );
+  else if (!status && !error) notice = <Spinner />;
+
   return (
-    <>
-      {status && !error ? (
+    <div className="space-y-5">
+      {status && !notice && !error ? (
         <HostControls
           name={name}
           origin={origin}
@@ -197,10 +201,41 @@ export function RemoteHostControls({
           onAction={run}
         />
       ) : (
-        !error && <Spinner />
+        <HostHeader name={name} detail={origin} />
       )}
-      {(failure || error) && <FieldError>{failure || error}</FieldError>}
-    </>
+      {notice ??
+        ((failure || error) && <FieldError>{failure || error}</FieldError>)}
+    </div>
+  );
+}
+
+function HostHeader({
+  name,
+  detail,
+  badges,
+  children,
+}: {
+  name: string;
+  detail?: string;
+  badges?: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="min-w-0 flex-1 basis-60 space-y-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className="font-medium text-base wrap-anywhere">{name}</h3>
+          {badges}
+        </div>
+        {/* A Host saved without a name is already titled by its address. */}
+        {detail && detail !== name && (
+          <p className="select-text text-muted-foreground text-sm wrap-anywhere">
+            {detail}
+          </p>
+        )}
+      </div>
+      {children && <div className="flex flex-wrap gap-2">{children}</div>}
+    </div>
   );
 }
 
@@ -253,197 +288,176 @@ function HostControls({
       [t("hostSchedules"), workload.schedules],
     ] as const);
 
-  function idleLabel(seconds?: number) {
-    if (seconds === undefined) return null;
+  function idleLabel(seconds: number) {
     if (seconds === 0) return t("hostIdleDisabled");
-    const duration =
-      seconds % 3600 === 0
-        ? format.number(seconds / 3600, { style: "unit", unit: "hour" })
-        : seconds % 60 === 0
-          ? format.number(seconds / 60, { style: "unit", unit: "minute" })
-          : format.number(seconds, { style: "unit", unit: "second" });
-    return t("hostIdle", { duration });
+    return seconds % 3600 === 0
+      ? format.number(seconds / 3600, { style: "unit", unit: "hour" })
+      : seconds % 60 === 0
+        ? format.number(seconds / 60, { style: "unit", unit: "minute" })
+        : format.number(seconds, { style: "unit", unit: "second" });
   }
 
-  const details = status.running
-    ? [
-        status.version && `v${status.version}`,
-        status.protocol != null &&
-          t("hostProtocol", { version: status.protocol }),
-        status.startedAt &&
-          t("hostStarted", {
-            time: format.dateTime(new Date(status.startedAt), {
-              dateStyle: "short",
-              timeStyle: "short",
-            }),
-          }),
-        "remote" in status &&
-          status.remote &&
-          t("hostRemote", { state: status.remote }),
-        idleLabel(status.idleTimeout),
-      ].filter((detail): detail is string => Boolean(detail))
-    : [];
+  const startedAt =
+    status.running && status.startedAt ? new Date(status.startedAt) : null;
+  const details: { label: string; value: ReactNode; note?: string }[] = [];
+  if (startedAt)
+    details.push({
+      label: t("hostStarted"),
+      value: format.relativeTime(startedAt, new Date()),
+      note: format.dateTime(startedAt, {
+        dateStyle: "short",
+        timeStyle: "short",
+      }),
+    });
+  if (status.running && status.idleTimeout !== undefined)
+    details.push({
+      label: t("hostIdle"),
+      value: idleLabel(status.idleTimeout),
+    });
+  if ("remote" in status && status.remote)
+    details.push({
+      label: t("hostRemote"),
+      value: t("hostRemoteState", { state: status.remote }),
+    });
+  if (status.running && status.protocol != null)
+    details.push({ label: t("hostProtocol"), value: status.protocol });
 
   return (
-    <div className="space-y-3">
-      <SettingsGroup
-        label={
+    <>
+      <HostHeader
+        name={name}
+        detail={
           remote
-            ? [t("externalHost"), remote.manager && t("hostManager")]
+            ? [origin !== name && origin, remote.manager && t("hostManager")]
                 .filter(Boolean)
                 .join(" · ")
-            : t("localHost")
+            : undefined
+        }
+        badges={
+          <>
+            {status.running && status.version && (
+              <Badge variant="outline" className="select-text tabular-nums">
+                v{status.version}
+              </Badge>
+            )}
+            <Badge
+              role="status"
+              variant="secondary"
+              className={cn(
+                "gap-1.5",
+                status.running &&
+                  "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400",
+              )}
+            >
+              {busy ? (
+                <Spinner />
+              ) : (
+                <span
+                  aria-hidden
+                  className="size-1.5 rounded-full bg-current"
+                />
+              )}
+              {status.running
+                ? t("hostRunning")
+                : problem
+                  ? common("unknown")
+                  : t("hostStopped")}
+            </Badge>
+          </>
         }
       >
-        <div className="@container space-y-4 p-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="min-w-0 flex-1 basis-52 space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <h4 className="font-medium text-sm wrap-anywhere">{name}</h4>
-                <Badge
-                  role="status"
-                  variant="secondary"
-                  className={cn(
-                    "gap-1.5",
-                    status.running &&
-                      "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400",
-                  )}
-                >
-                  {busy ? (
-                    <Spinner />
-                  ) : (
-                    <span
-                      aria-hidden
-                      className="size-1.5 rounded-full bg-current"
-                    />
-                  )}
-                  {status.running
-                    ? t("hostRunning")
-                    : problem
-                      ? common("unknown")
-                      : t("hostStopped")}
-                </Badge>
-              </div>
-              {origin && (
-                <p className="select-text text-muted-foreground text-xs wrap-anywhere">
-                  {origin}
-                </p>
-              )}
-              {status.running && status.startedAt && (
-                <p className="text-muted-foreground text-xs">
-                  {t("hostStarted", {
-                    time: format.relativeTime(
-                      new Date(status.startedAt),
-                      new Date(),
-                    ),
-                  })}
-                </p>
-              )}
-            </div>
-            {!status.running ? (
+        {onLogs && (
+          <Button disabled={busy} onClick={onLogs} size="sm" variant="ghost">
+            <FileText /> {t("showHostLog")}
+          </Button>
+        )}
+        {!status.running ? (
+          <Button
+            disabled={busy || Boolean(problem)}
+            onClick={onStart}
+            size="sm"
+          >
+            <Play /> {t("startHost")}
+          </Button>
+        ) : (
+          canControl &&
+          instance !== null && (
+            <>
               <Button
-                disabled={busy || Boolean(problem)}
-                onClick={onStart}
+                disabled={busy}
+                onClick={() => setConfirming({ action: "restart", instance })}
                 size="sm"
+                variant="outline"
               >
-                <Play /> {t("startHost")}
+                <RotateCw /> {t("restartHost")}
               </Button>
-            ) : (
-              canControl &&
-              instance !== null && (
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    disabled={busy}
-                    onClick={() =>
-                      setConfirming({ action: "restart", instance })
-                    }
-                    size="sm"
-                    variant="outline"
-                  >
-                    <RotateCw /> {t("restartHost")}
-                  </Button>
-                  <Button
-                    disabled={busy}
-                    onClick={() => setConfirming({ action: "stop", instance })}
-                    size="sm"
-                    variant="outline"
-                    className="text-destructive hover:text-destructive"
-                  >
-                    <Square /> {t("stopHost")}
-                  </Button>
-                </div>
-              )
-            )}
-          </div>
+              <Button
+                disabled={busy}
+                onClick={() => setConfirming({ action: "stop", instance })}
+                size="sm"
+                variant="destructive"
+              >
+                <Square /> {t("stopHost")}
+              </Button>
+            </>
+          )
+        )}
+      </HostHeader>
+      {managedElsewhere && (
+        <p className="text-muted-foreground text-sm">
+          {t("hostManagedElsewhere")}
+        </p>
+      )}
+      {"stale" in status && stale && (
+        <Alert
+          role="status"
+          className="border-warning-border/50 bg-warning-surface/40 px-3 py-2.5 text-warning-foreground"
+        >
+          <Info aria-hidden />
+          <AlertTitle>{t("hostRestartNeeded")}</AlertTitle>
+          <AlertDescription className="text-warning-foreground/80 text-xs">
+            {stale === "code"
+              ? t("hostCodeChanged")
+              : stale === "version"
+                ? `v${status.version} → v${status.bundledVersion}`
+                : stale === "protocol"
+                  ? `${t("hostProtocol")} ${status.protocol ?? "?"}`
+                  : t("hostBuildUnknown")}
+          </AlertDescription>
+        </Alert>
+      )}
+      {problem && (
+        <p className="text-destructive text-sm wrap-anywhere">{problem}</p>
+      )}
+      {(stats || details.length > 0) && (
+        <SettingsGroup>
           {stats && (
-            <dl className="grid grid-cols-2 gap-y-3 rounded-lg bg-surface-50 py-3 @lg:grid-cols-4 dark:bg-surface-900">
+            <dl className={FACT_GRID}>
               {stats.map(([label, count]) => (
-                <div
-                  key={label}
-                  className="flex flex-col justify-between gap-0.5 border-surface-200 px-4 wrap-anywhere even:border-s @lg:not-first:border-s dark:border-surface-800"
-                >
+                <div key={label} className="space-y-1 wrap-anywhere">
                   <dt className="text-muted-foreground text-xs">{label}</dt>
-                  <dd className="font-medium text-lg tabular-nums">
+                  <dd className="font-medium text-2xl tabular-nums">
                     {format.number(count)}
                   </dd>
                 </div>
               ))}
             </dl>
           )}
-          {managedElsewhere && (
-            <p className="text-muted-foreground text-sm">
-              {t("hostManagedElsewhere")}
-            </p>
-          )}
-          {"stale" in status && stale && (
-            <Alert
-              role="status"
-              className="border-warning-border/50 bg-warning-surface/40 px-3 py-2.5 text-warning-foreground"
-            >
-              <Info aria-hidden />
-              <AlertTitle>{t("hostRestartNeeded")}</AlertTitle>
-              <AlertDescription className="text-warning-foreground/80 text-xs">
-                {stale === "code"
-                  ? t("hostCodeChanged")
-                  : stale === "version"
-                    ? `v${status.version} → v${status.bundledVersion}`
-                    : stale === "protocol"
-                      ? t("hostProtocol", { version: status.protocol ?? "?" })
-                      : t("hostBuildUnknown")}
-              </AlertDescription>
-            </Alert>
-          )}
-          {problem && (
-            <p className="text-destructive text-sm wrap-anywhere">{problem}</p>
-          )}
-        </div>
-
-        {(details.length > 0 || onLogs) && (
-          <details className="group px-4 py-3 text-sm">
-            <summary className="flex cursor-pointer list-none items-center gap-2 font-medium">
-              <ChevronRight className="size-4 transition-transform group-open:rotate-90" />
-              {t("hostDetails")}
-            </summary>
-            <ul className="mt-3 space-y-1 text-muted-foreground text-xs">
-              {details.map((detail) => (
-                <li key={detail}>{detail}</li>
+          {details.length > 0 && (
+            <dl className={FACT_GRID}>
+              {details.map(({ label, value, note }) => (
+                <div key={label} className="space-y-1 wrap-anywhere">
+                  <dt className="text-muted-foreground text-xs">{label}</dt>
+                  <dd className="font-medium text-sm">{value}</dd>
+                  {note && (
+                    <dd className="text-muted-foreground text-xs">{note}</dd>
+                  )}
+                </div>
               ))}
-            </ul>
-            {onLogs && (
-              <Button
-                variant="outline"
-                size="sm"
-                className="mt-3"
-                disabled={busy}
-                onClick={onLogs}
-              >
-                <FileText />
-                {t("showHostLog")}
-              </Button>
-            )}
-          </details>
-        )}
-      </SettingsGroup>
+            </dl>
+          )}
+        </SettingsGroup>
+      )}
       {confirming && (
         <ConfirmationDialog
           open
@@ -486,6 +500,6 @@ function HostControls({
           variant="destructive"
         />
       )}
-    </div>
+    </>
   );
 }
