@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
-import { isImageFile, readImageRequest } from "./image-requests.js";
+import { isImageFile } from "./image-files.js";
+import { readImageRequest } from "./image-requests.js";
 
 test("reads a request and drops what it cannot use", () => {
   expect(

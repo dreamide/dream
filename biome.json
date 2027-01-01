@@ -53,6 +53,10 @@
       "plugins": ["./biome-plugins/no-local-sleep.grit"]
     },
     {
+      "includes": ["**", "!packages/protocol/src/image-files.js"],
+      "plugins": ["./biome-plugins/one-image-file-check.grit"]
+    },
+    {
       "includes": [
         "electron/**/*.js",
         "packages/**/*.js",
