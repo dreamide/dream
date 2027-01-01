@@ -35,6 +35,8 @@ export const HOST_PROTOCOL_VERSION = 5;
  * `delete-collection-image`: the Host can delete one image in a collection.
  * `image-edits`: the Host reads the image a message edits
  * (@dream/protocol/image-edits.js) and keeps what each image was made from.
+ * `schedules`: the Host keeps a Bot's schedules, starts their chats at their
+ * times, and remembers which of those chats nobody has opened yet.
  */
 export const HOST_CAPABILITIES = Object.freeze([
   "host-socket",
@@ -52,6 +54,7 @@ export const HOST_CAPABILITIES = Object.freeze([
   "image-collections",
   "delete-collection-image",
   "image-edits",
+  "schedules",
 ]);
 
 /** The host protocol versions this app can talk to, as a client. */

@@ -17,7 +17,6 @@ import { useProjectActivity } from "../header/use-project-activity";
 import { useIdeStore } from "../ide-store";
 import { showNamedProject } from "../named-projects";
 import { isBotProject } from "../project-kind";
-import { ProjectSidebar } from "../projects-panel";
 import { SIDEBAR_COLUMN_CLASS_NAME } from "../workspace/constants";
 import {
   WorkspaceNavButton,
@@ -25,6 +24,7 @@ import {
 } from "../workspace/nav-button";
 import { WorkspaceActions } from "../workspace/workspace-actions";
 import { BotDialog } from "./bot-dialog";
+import { BotHistory } from "./bot-history";
 import { BotIcon } from "./bot-icon";
 
 export function BotsSidebar({ project }: { project: ProjectConfig }) {
@@ -126,7 +126,7 @@ export function BotsSidebar({ project }: { project: ProjectConfig }) {
                     </DropdownMenu>
                   )}
                 </div>
-                {selected && <ProjectSidebar project={project} inline />}
+                {selected && <BotHistory project={project} />}
               </section>
             );
           })}

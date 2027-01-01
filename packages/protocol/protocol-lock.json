@@ -19,7 +19,8 @@
     "chat-prompts",
     "image-collections",
     "delete-collection-image",
-    "image-edits"
+    "image-edits",
+    "schedules"
   ],
   "routes": {
     "POST /api/host/shutdown": {
@@ -83,6 +84,27 @@
       "remote": "operate"
     },
     "POST /api/tool-approval-response": {
+      "remote": "operate"
+    },
+    "POST /api/schedules": {
+      "remote": "view"
+    },
+    "POST /api/schedules/create": {
+      "remote": "operate"
+    },
+    "POST /api/schedules/update": {
+      "remote": "operate"
+    },
+    "POST /api/schedules/pause": {
+      "remote": "operate"
+    },
+    "POST /api/schedules/delete": {
+      "remote": "operate"
+    },
+    "POST /api/schedules/start": {
+      "remote": "operate"
+    },
+    "POST /api/chat/seen": {
       "remote": "operate"
     },
     "POST /api/host-settings/get": {
@@ -4749,6 +4771,328 @@
         "sessionId"
       ]
     },
+    "schemas/schedules.js#chatSeenRequestSchema": {
+      "type": "object",
+      "properties": {
+        "chatId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "chatId"
+      ]
+    },
+    "schemas/schedules.js#scheduleCreateRequestSchema": {
+      "type": "object",
+      "properties": {
+        "prompt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20000
+        },
+        "references": {
+          "default": [],
+          "maxItems": 200,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "file",
+                  "folder"
+                ]
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "parentPath": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "kind",
+              "path"
+            ]
+          }
+        },
+        "skills": {
+          "default": [],
+          "maxItems": 200,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "cron",
+            "once"
+          ]
+        },
+        "spec": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "timezone": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "provider": {
+          "type": "string",
+          "enum": [
+            "openai",
+            "anthropic",
+            "opencode",
+            "grok",
+            "antigravity"
+          ]
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "modelSpeed": {
+          "default": "standard",
+          "type": "string",
+          "enum": [
+            "standard",
+            "fast"
+          ]
+        },
+        "reasoningEffort": {
+          "default": null,
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "permissionMode": {
+          "type": "string",
+          "enum": [
+            "ask",
+            "auto-accept-edits",
+            "full-access"
+          ]
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "prompt",
+        "kind",
+        "spec",
+        "timezone",
+        "provider",
+        "model",
+        "permissionMode",
+        "projectId"
+      ]
+    },
+    "schemas/schedules.js#scheduleListRequestSchema": {
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "projectId"
+      ]
+    },
+    "schemas/schedules.js#schedulePauseRequestSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "paused": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "paused"
+      ]
+    },
+    "schemas/schedules.js#scheduleRequestSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    "schemas/schedules.js#scheduleUpdateRequestSchema": {
+      "type": "object",
+      "properties": {
+        "prompt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20000
+        },
+        "references": {
+          "default": [],
+          "maxItems": 200,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "file",
+                  "folder"
+                ]
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "parentPath": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "kind",
+              "path"
+            ]
+          }
+        },
+        "skills": {
+          "default": [],
+          "maxItems": 200,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "cron",
+            "once"
+          ]
+        },
+        "spec": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "timezone": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "provider": {
+          "type": "string",
+          "enum": [
+            "openai",
+            "anthropic",
+            "opencode",
+            "grok",
+            "antigravity"
+          ]
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "modelSpeed": {
+          "default": "standard",
+          "type": "string",
+          "enum": [
+            "standard",
+            "fast"
+          ]
+        },
+        "reasoningEffort": {
+          "default": null,
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "permissionMode": {
+          "type": "string",
+          "enum": [
+            "ask",
+            "auto-accept-edits",
+            "full-access"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "prompt",
+        "kind",
+        "spec",
+        "timezone",
+        "provider",
+        "model",
+        "permissionMode",
+        "id"
+      ]
+    },
     "schemas/skills.js#claudeSkillLinksRequestSchema": {
       "type": "object",
       "properties": {}
@@ -4980,7 +5324,8 @@
     "transcript",
     "turn",
     "approval",
-    "hostSettings"
+    "hostSettings",
+    "schedules"
   ],
   "socket": {
     "terminal": {
@@ -5027,7 +5372,8 @@
     "types/catalog-events.ts#CatalogTurnEvent": "export interface CatalogTurnEvent { kind: \"turn\"; chatId: string; running: boolean; ending?: AgentTurnEnding; origin: null; }",
     "types/catalog-events.ts#CatalogApprovalEvent": "export interface CatalogApprovalEvent { kind: \"approval\"; chatId: string; awaiting: boolean; origin: null; }",
     "types/catalog-events.ts#CatalogHostSettingsEvent": "export interface CatalogHostSettingsEvent { kind: \"hostSettings\"; origin: CatalogEventOrigin; }",
-    "types/catalog-events.ts#CatalogEvent": "export type CatalogEvent = CatalogChangesEvent | CatalogQueueEvent | CatalogTranscriptEvent | CatalogTurnEvent | CatalogApprovalEvent | CatalogHostSettingsEvent;",
+    "types/catalog-events.ts#CatalogSchedulesEvent": "export interface CatalogSchedulesEvent { kind: \"schedules\"; projectId: string; origin: CatalogEventOrigin; }",
+    "types/catalog-events.ts#CatalogEvent": "export type CatalogEvent = CatalogChangesEvent | CatalogQueueEvent | CatalogTranscriptEvent | CatalogTurnEvent | CatalogApprovalEvent | CatalogHostSettingsEvent | CatalogSchedulesEvent;",
     "types/catalog-events.ts#CatalogEventKind": "export type CatalogEventKind = CatalogEvent[\"kind\"];",
     "types/catalog.ts#CatalogResponse": "export interface CatalogResponse { projects: Record<string, unknown>[]; chats: Record<string, unknown>[]; host?: HostDescriptor; runningChatIds?: string[]; awaitingApprovalChatIds?: string[]; }",
     "types/catalog.ts#CatalogChangesResponse": "export interface CatalogChangesResponse { projectIds: string[]; chatIds: string[]; removedProjectIds: string[]; removedChatIds: string[]; conflicts: { id: string; existingId: string; path: string; }[]; appDataRefused?: string[]; frozenPromptIds?: string[]; invalidKinds?: string[]; }",
@@ -5140,7 +5486,13 @@
     "types/remote-access.ts#RemoteDeviceSession": "export interface RemoteDeviceSession { id: string; deviceName: string; clientKind: \"web\" | \"native\"; scopes: string[]; grantedBy: string; createdAt: string; lastUsedAt: string; expiresAt: string; revokedAt: string | null; }",
     "types/remote-access.ts#AppTokenReach": "export type AppTokenReach = { mode: \"all\"; } | { mode: \"own\"; } | { mode: \"projects\"; projectIds: string[]; };",
     "types/remote-access.ts#AppTokenRecord": "export interface AppTokenRecord { id: string; name: string; scopes: string[]; reach: AppTokenReach; ceiling: \"ask\" | \"auto-accept-edits\" | \"full-access\"; origins: string[]; grantedBy: string; createdAt: string; lastUsedAt: string | null; expiresAt: string | null; revokedAt: string | null; }",
-    "types/routes.ts#RouteResponses": "export interface RouteResponses<Message = unknown, ParsedDiff = unknown> { projectDirectory: ProjectDirectoryResponse; projectFiles: ProjectFilesResponse; readProjectFile: ProjectFileReadResponse; writeProjectFile: ProjectFileWriteResponse; collectionHistory: CollectionHistoryResponse; deleteCollectionImage: { ok: true; }; searchProjectFiles: ProjectSearchResponse; projectIcon: ProjectIconResponse; gitStatus: ProjectGitStatusResponse; gitBranches: ProjectGitBranchesResponse; gitCheckout: ProjectGitCheckoutResponse; gitBranchDeletePreview: ProjectGitBranchDeletePreview; gitBranchDelete: ProjectGitBranchDeleteResponse; gitDiff: ProjectGitDiffResponse<ParsedDiff>; gitRevertFile: ProjectGitRevertFileResponse; gitRevertAll: ProjectGitRevertAllResponse; gitCommit: ProjectGitCommitResponse; gitCommitMessage: ProjectGitCommitMessageResponse; gitPush: ProjectGitPushResponse; gitPushPreview: ProjectGitPushPreviewResponse; gitFetch: { remote: string; }; gitPull: ProjectGitPullResponse; gitRemoteUrl: { url: string; }; gitLog: ProjectGitLogResponse; gitCreatePullRequest: ProjectGitCreatePrResponse; gitPullRequestDetails: ProjectGitPullRequestDetailsResponse; gitWorktrees: ProjectGitWorktreesResponse; gitWorktreeCreate: ProjectGitCreateWorktreeResponse; gitWorktreeCompare: ProjectGitWorktreeCompareResponse; gitWorktreeCompareDiff: ProjectGitDiffResponse<ParsedDiff>; gitWorktreeMerge: ProjectGitWorktreeMergeResponse; gitWorktreeCleanup: ProjectGitWorktreeCleanupResponse; checkpointChanges: CheckpointChangesResponse; checkpointDiff: CheckpointDiffResponse<ParsedDiff>; checkpointRestore: CheckpointRestoreResponse; providerModels: ProviderModelsResponse; providerUsageLimits: UsageLimitsResponse; cliUpdates: CliUpdatesResponse; cliUpgrade: CliUpgradeResponse; skills: ProviderSkillsResponse; commands: ProviderCommandsResponse; readSkill: SkillFileContents; createSkill: CreateSkillResponse; setSkillEnabled: { ok: true; }; claudeSkillLinks: ClaudeSkillLinkStatus; setClaudeSkillLinks: ClaudeSkillLinkStatus; stopChatTurn: { stopped: boolean; }; toolApprovalResponse: ToolApprovalResolution; submitChat: { id: string; duplicate: boolean; }; chatQueue: ChatQueueResponse; htmlDocument: { html: string; }; controlChatQueue: ChatQueueResponse; catalog: CatalogResponse; catalogChanges: CatalogChangesResponse; catalogTranscript: Message[]; catalogTranscriptPage: TranscriptPage<Message>; catalogSearch: CatalogSearchResponse; saveCatalogTranscript: { saved: boolean; }; callBrowserTool: unknown; hostDirectories: HostDirectoriesResponse; hostSettings: HostSettingsResponse; updateHostSettings: HostSettingsResponse; importHostSettings: { imported: boolean; }; hubCreateProject: HubProjectCreateResponse; hubCreateWorktree: HubWorktreeCreateResponse; createChatFolder: ChatFolderResponse; createKindFolder: ChatFolderResponse; convertChatFolder: ChatFolderConvertResponse; remoteAccess: RemoteAccessStatus; remoteAccessCheck: RemoteAccessStatus; remotePairingCreate: RemotePairing; remoteSessions: { sessions: RemoteDeviceSession[]; }; remoteSessionRevoke: { session: RemoteDeviceSession; }; appTokens: { tokens: AppTokenRecord[]; }; appTokenCreate: { appToken: AppTokenRecord; token: string; }; appTokenRevoke: { appToken: AppTokenRecord; }; hostSocketTicket: { ticket: string; }; terminalShells: TerminalShellOption[]; terminalStart: TerminalStartResponse; terminalStop: boolean; terminalStopAll: boolean; terminalDiagnostics: TerminalOutputDiagnostics[]; mcpImportCandidates: McpImportCandidatesResponse; codePullRequests: unknown; }",
+    "types/routes.ts#RouteResponses": "export interface RouteResponses<Message = unknown, ParsedDiff = unknown> { projectDirectory: ProjectDirectoryResponse; projectFiles: ProjectFilesResponse; readProjectFile: ProjectFileReadResponse; writeProjectFile: ProjectFileWriteResponse; collectionHistory: CollectionHistoryResponse; deleteCollectionImage: { ok: true; }; searchProjectFiles: ProjectSearchResponse; projectIcon: ProjectIconResponse; gitStatus: ProjectGitStatusResponse; gitBranches: ProjectGitBranchesResponse; gitCheckout: ProjectGitCheckoutResponse; gitBranchDeletePreview: ProjectGitBranchDeletePreview; gitBranchDelete: ProjectGitBranchDeleteResponse; gitDiff: ProjectGitDiffResponse<ParsedDiff>; gitRevertFile: ProjectGitRevertFileResponse; gitRevertAll: ProjectGitRevertAllResponse; gitCommit: ProjectGitCommitResponse; gitCommitMessage: ProjectGitCommitMessageResponse; gitPush: ProjectGitPushResponse; gitPushPreview: ProjectGitPushPreviewResponse; gitFetch: { remote: string; }; gitPull: ProjectGitPullResponse; gitRemoteUrl: { url: string; }; gitLog: ProjectGitLogResponse; gitCreatePullRequest: ProjectGitCreatePrResponse; gitPullRequestDetails: ProjectGitPullRequestDetailsResponse; gitWorktrees: ProjectGitWorktreesResponse; gitWorktreeCreate: ProjectGitCreateWorktreeResponse; gitWorktreeCompare: ProjectGitWorktreeCompareResponse; gitWorktreeCompareDiff: ProjectGitDiffResponse<ParsedDiff>; gitWorktreeMerge: ProjectGitWorktreeMergeResponse; gitWorktreeCleanup: ProjectGitWorktreeCleanupResponse; checkpointChanges: CheckpointChangesResponse; checkpointDiff: CheckpointDiffResponse<ParsedDiff>; checkpointRestore: CheckpointRestoreResponse; providerModels: ProviderModelsResponse; providerUsageLimits: UsageLimitsResponse; cliUpdates: CliUpdatesResponse; cliUpgrade: CliUpgradeResponse; skills: ProviderSkillsResponse; commands: ProviderCommandsResponse; readSkill: SkillFileContents; createSkill: CreateSkillResponse; setSkillEnabled: { ok: true; }; claudeSkillLinks: ClaudeSkillLinkStatus; setClaudeSkillLinks: ClaudeSkillLinkStatus; stopChatTurn: { stopped: boolean; }; toolApprovalResponse: ToolApprovalResolution; submitChat: { id: string; duplicate: boolean; }; chatQueue: ChatQueueResponse; htmlDocument: { html: string; }; controlChatQueue: ChatQueueResponse; schedules: SchedulesResponse; createSchedule: SchedulesResponse; updateSchedule: SchedulesResponse; pauseSchedule: SchedulesResponse; deleteSchedule: SchedulesResponse; startSchedule: ScheduleStartResponse; chatSeen: { ok: true; }; catalog: CatalogResponse; catalogChanges: CatalogChangesResponse; catalogTranscript: Message[]; catalogTranscriptPage: TranscriptPage<Message>; catalogSearch: CatalogSearchResponse; saveCatalogTranscript: { saved: boolean; }; callBrowserTool: unknown; hostDirectories: HostDirectoriesResponse; hostSettings: HostSettingsResponse; updateHostSettings: HostSettingsResponse; importHostSettings: { imported: boolean; }; hubCreateProject: HubProjectCreateResponse; hubCreateWorktree: HubWorktreeCreateResponse; createChatFolder: ChatFolderResponse; createKindFolder: ChatFolderResponse; convertChatFolder: ChatFolderConvertResponse; remoteAccess: RemoteAccessStatus; remoteAccessCheck: RemoteAccessStatus; remotePairingCreate: RemotePairing; remoteSessions: { sessions: RemoteDeviceSession[]; }; remoteSessionRevoke: { session: RemoteDeviceSession; }; appTokens: { tokens: AppTokenRecord[]; }; appTokenCreate: { appToken: AppTokenRecord; token: string; }; appTokenRevoke: { appToken: AppTokenRecord; }; hostSocketTicket: { ticket: string; }; terminalShells: TerminalShellOption[]; terminalStart: TerminalStartResponse; terminalStop: boolean; terminalStopAll: boolean; terminalDiagnostics: TerminalOutputDiagnostics[]; mcpImportCandidates: McpImportCandidatesResponse; codePullRequests: unknown; }",
+    "types/schedules.ts#ScheduleReference": "export interface ScheduleReference { kind: \"file\" | \"folder\"; name?: string; parentPath?: string; path: string; }",
+    "types/schedules.ts#ScheduleSkip": "export interface ScheduleSkip { count: number; lastAt: string; chatId: string; chatStartedAt: string; reason: \"running\" | \"waiting\"; }",
+    "types/schedules.ts#Schedule": "export interface Schedule { id: string; projectId: string; prompt: string; references: ScheduleReference[]; skills: string[]; kind: \"cron\" | \"once\"; spec: string; timezone: string; provider: AiProvider; model: string; modelSpeed: ModelSpeed; reasoningEffort: ReasoningEffort | null; permissionMode: ChatPermissionMode; enabled: boolean; nextAt: string | null; skipped: ScheduleSkip | null; createdAt: string; updatedAt: string; }",
+    "types/schedules.ts#ChatSchedule": "export interface ChatSchedule { id: string; name: string; runId: string; dueAt: string | null; startedAt: string; late: boolean; skipped: ScheduleSkip | null; unread: boolean; }",
+    "types/schedules.ts#SchedulesResponse": "export interface SchedulesResponse { schedules: Schedule[]; }",
+    "types/schedules.ts#ScheduleStartResponse": "export interface ScheduleStartResponse { chatId: string; }",
     "types/skills.ts#SkillFileContents": "export interface SkillFileContents { attributes: Record<string, unknown>; body: string; path: string; text: string; }",
     "types/skills.ts#CreateSkillResponse": "export interface CreateSkillResponse { paths: string[]; }",
     "types/skills.ts#ClaudeSkillLinkStatus": "export interface ClaudeSkillLinkStatus { agentsDirectory: string; alreadyAvailable: string[]; claudeDirectory: string; conflicts: { name: string; path: string; }[]; enabled: boolean; errors: string[]; linked: string[]; pending: string[]; }",

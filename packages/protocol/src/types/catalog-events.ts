@@ -64,12 +64,20 @@ export interface CatalogHostSettingsEvent {
   origin: CatalogEventOrigin;
 }
 
+/** A Project's schedules changed: re-read them. */
+export interface CatalogSchedulesEvent {
+  kind: "schedules";
+  projectId: string;
+  origin: CatalogEventOrigin;
+}
+
 export type CatalogEvent =
   | CatalogChangesEvent
   | CatalogQueueEvent
   | CatalogTranscriptEvent
   | CatalogTurnEvent
   | CatalogApprovalEvent
-  | CatalogHostSettingsEvent;
+  | CatalogHostSettingsEvent
+  | CatalogSchedulesEvent;
 
 export type CatalogEventKind = CatalogEvent["kind"];

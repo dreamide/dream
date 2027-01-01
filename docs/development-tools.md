@@ -74,8 +74,8 @@ worktree diffs, cancellation and retry, tool approvals, copying all four
 write previews, Chat file opens and delayed diffs while switching Projects,
 stale skill previews, sending from a remounted stash composer during skill
 catalog replacement, browser picker cancellation, shell
-discovery, workspace and history panel resizing, and retrying a conflicted
-pull in both themes. Git and skill responses, browser captures and clipboard
+discovery, workspace and history panel resizing, a bot's files and schedules,
+and retrying a conflicted pull in both themes. Git and skill responses, browser captures and clipboard
 writes stay in memory. The check needs no running server or open workspace.
 
 ## Visual fixtures

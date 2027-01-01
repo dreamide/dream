@@ -241,6 +241,19 @@ beside the chat (`bots/file-viewer.tsx`), which only reads. A workspace with a
 viewer of its own sets `ChatFileViewer`; elsewhere files open in the Files
 panel and replies have no cards.
 
+A **Schedule** is a prompt, a model, permissions and a time, kept by the Host
+for a bot (`packages/host/src/host/schedules.js`). At that time the Host starts
+a new chat of the bot and sends the prompt there as written, with nobody
+watching. It passes over a time only while its last chat is still running or
+waiting on an approval, and says so (`skipped`). A time missed while the Host
+was not running starts one chat when it is back. The chat keeps which schedule
+started it, when and why late (`Chat.schedule`, the Host's alone), and is an
+ordinary chat otherwise: deleting the schedule leaves it, and nothing removes
+or archives it but the user. When its times are is one set of rules, for the
+Host and the form (`packages/protocol/src/schedule-times.js`). The sidebar lists
+each schedule with its chats (`bots/bot-history.tsx`), and one form in the
+composer's place makes and edits them (`bots/schedule-form.tsx`).
+
 Bots and collections are the **named Projects** (`isNamedProject`): the user
 names and keeps them, and their view's sidebar lists them open or closed.
 `src/components/ide/named-projects.ts` saves, shows and deletes both.
@@ -439,7 +452,8 @@ banner. Two sources report turns: this window's session while it follows one
 events. The Host can report the ending to windows that never followed the
 turn. A turn both sources report is one turn. It ends when the last source
 does, using the Host's settled ending when present. Notifications watch
-the turn status.
+the turn status. A chat a Schedule started also has an unread mark of the
+Host's own (`schedule.unread`), for turns that end with no window open.
 Chat activity, not this, answers whether a chat runs or waits now.
 
 ## Live transcript

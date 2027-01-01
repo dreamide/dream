@@ -37,7 +37,10 @@ function buildChatHistory(
     return (
       node.children.length > 0 ||
       (matches &&
-        (chat.messageCount > 0 || chat.pinned || !!chat.delegatedByChatId))
+        (chat.messageCount > 0 ||
+          chat.pinned ||
+          !!chat.delegatedByChatId ||
+          !!chat.schedule))
     );
   };
   return roots.filter((node) => include(node, false));

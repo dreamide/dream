@@ -61,7 +61,7 @@ The table is generated from the host's own option list
 | `--data-dir` | `DREAM_HOST_DATA_DIR` | `<home>/data` | The host's data: its identity, settings and, by default, its database. The desktop's data directory makes it the desktop's host. |
 | `--database` | `DREAM_HOST_DATABASE`, `DREAM_DB_PATH` | `<data dir>/dream.db` | The state database: projects, chats and transcripts. One host runs per database. |
 | `--port` | `DREAM_HOST_PORT` | a free port | The loopback port of the host's local API, for this machine's clients. |
-| `--idle-timeout` | `DREAM_HOST_IDLE_TIMEOUT` | `3600` | Seconds with nothing going on (no client, terminal, turn or remote access) before the host exits; 0 never exits. |
+| `--idle-timeout` | `DREAM_HOST_IDLE_TIMEOUT` | `3600` | Seconds with nothing going on (no client, terminal, turn, schedule or remote access) before the host exits; 0 never exits. |
 | `--remote-port` | `DREAM_HOST_REMOTE_PORT` | off | Serve devices and apps on this loopback port behind your reverse proxy. Requires --remote-origin. |
 | `--remote-origin` | `DREAM_HOST_REMOTE_ORIGINS` | none | The public origin(s) the reverse proxy serves the remote port at. Repeat the flag, or separate them with commas. |
 | `--trust-forwarded-host` | `DREAM_HOST_TRUST_FORWARDED_HOST` | `false` | Let the reverse proxy name the host in X-Forwarded-Host. |
@@ -79,7 +79,8 @@ offers the same controls without the IDE: launch the executable with
 `--host-manager` or use `pnpm host:manager`. The manager opens independently of the IDE. Closing its window puts it
 in the tray where available. Quitting either app leaves the detached host
 running. An idle host shuts down after an hour by default. Running agents,
-terminals, connected clients and enabled remote access keep it alive.
+terminals, connected clients, enabled remote access and a bot's active
+schedules keep it alive.
 
 The IDE attaches to the running Host that owns its database. For manual
 startup, turn off **Start automatically**. External mode

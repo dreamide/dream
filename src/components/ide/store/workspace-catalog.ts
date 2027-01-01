@@ -43,6 +43,7 @@ export const restore = (
       activeChat &&
       !activeChat.branchedFrom &&
       !activeChat.delegatedByChatId &&
+      !activeChat.schedule &&
       activeChat.deletedAt === null &&
       activeChat.messageCount === 0
     ) {

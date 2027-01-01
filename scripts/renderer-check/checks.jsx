@@ -32,6 +32,7 @@ import messages from "@/i18n/messages/en.json";
 import { apiClient } from "@/lib/api-client";
 import { checkBots } from "./bots";
 import { checkImagine } from "./imagine";
+import { checkSchedules } from "./schedules";
 
 const root = createRoot(document.getElementById("root"));
 const render = (child) =>
@@ -1597,6 +1598,7 @@ window.checkRenderer = async () => {
       await checkUsage();
       checkProvidersSetting();
       await checkBots({ check, render, theme, waitFor });
+      await checkSchedules({ check, render, theme, waitFor });
       await checkImagine({ check, render, theme, waitFor });
     } finally {
       render(null);

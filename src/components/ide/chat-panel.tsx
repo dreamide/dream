@@ -29,6 +29,11 @@ import { getUsageReasoningTokens } from "@/lib/ai-usage";
 import { connectionSupervisor } from "@/lib/connections/runtime";
 import { getModelContextWindow } from "@/lib/models";
 import type { ChatConfig, ProjectConfig } from "@/types/ide";
+import { ScheduleButton } from "./bots/schedule-button";
+import { ScheduleForm } from "./bots/schedule-form";
+import { ScheduleNote } from "./bots/schedule-note";
+import { useScheduleChatSeen } from "./bots/schedule-seen";
+import { useSchedulesStore } from "./bots/schedules-store";
 import {
   CHAT_CONTENT_BOTTOM_PADDING_PX,
   ChatMessage,
@@ -545,6 +550,9 @@ export const ChatPanel = ({
     [closeEditDialog, editTarget, editValue, updateChat],
   );
 
+  useScheduleChatSeen(chat, isActive && isProjectActive);
+  const scheduleForm = useSchedulesStore((s) => s.forms[chat.id]);
+
   const showChatHeader = messages.length > 0 || canCloseChat;
   // The reusable draft ID tracks only one chat; any empty chat is a draft.
   // Keep saved chats' actions available while their transcript is loading.
@@ -596,6 +604,7 @@ export const ChatPanel = ({
             }
             style={{ paddingBottom: CHAT_CONTENT_BOTTOM_PADDING_PX }}
           >
+            {chat.schedule ? <ScheduleNote schedule={chat.schedule} /> : null}
             {!messagesLoaded ? (
               <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
                 {transcriptLoadFailed ? (
@@ -738,7 +747,16 @@ export const ChatPanel = ({
           />
         ) : null}
 
-        {readOnly ? null : (
+        {readOnly ? null : scheduleForm ? (
+          <ScheduleForm
+            chat={chat}
+            isActive={isProjectActive && !hostAway}
+            key={scheduleForm.scheduleId}
+            modelSelection={modelSelection}
+            project={project}
+            scheduleId={scheduleForm.scheduleId}
+          />
+        ) : (
           <ChatComposer
             attachmentState={attachmentState}
             chatProvider={chat.provider}
@@ -806,6 +824,14 @@ export const ChatPanel = ({
             permissionMode={chat.permissionMode}
             projectPath={project.path}
             sparklesPalette={chat.sparklesPalette}
+            sendActions={
+              isBotProject(project) ? (
+                <ScheduleButton
+                  chatId={chat.id}
+                  hasAttachments={attachmentState[0].length > 0}
+                />
+              ) : null
+            }
             status={status}
             todoSummary={todoSummary}
             actionMenuItems={
