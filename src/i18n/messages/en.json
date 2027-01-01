@@ -535,7 +535,6 @@
     "hostConnect": "Connect",
     "hostPairGuide": "How do I get a code?",
     "application": "Application",
-    "models": "Models",
     "connections": "Connections",
     "externalConnectionHint": "Show this connection in the title bar’s Host menu.",
     "noExternalConnections": "No external connections yet.",

@@ -1,7 +1,6 @@
 import {
   Archive,
   Bot,
-  Cpu,
   Keyboard,
   MessageSquareText,
   Monitor,
@@ -68,7 +67,6 @@ import { ConnectionSettings } from "./settings/connection-settings";
 import { HostPreferences } from "./settings/host-preferences";
 import { KeyboardShortcutsSection } from "./settings/keyboard-shortcuts-section";
 import { McpServersSection } from "./settings/mcp-servers-section";
-import { ModelPreferences } from "./settings/model-preferences";
 import { ProviderPreferences } from "./settings/provider-preferences";
 import { SettingsVersionButton } from "./settings/settings-version-button";
 import { SkillsSettingsSection } from "./skills/skills-settings-section";
@@ -226,11 +224,6 @@ export const SettingsWorkspace = () => {
   const hostSections = [
     { id: "host", icon: SlidersHorizontal, label: commonT("general") },
     { id: "providers", icon: Bot, label: commonT("providers") },
-    {
-      id: "models",
-      icon: Cpu,
-      label: settingsT("models"),
-    },
     { id: "skills", icon: Package, label: skillsT("title") },
     { id: "mcp", icon: McpIcon, label: settingsT("mcpServers") },
     { id: "chats", icon: Archive, label: settingsT("archivedChats") },
@@ -515,10 +508,6 @@ export const SettingsWorkspace = () => {
               ) : null}
 
               {settingsSection === "host" && !away ? <HostPreferences /> : null}
-
-              {settingsSection === "models" && !away ? (
-                <ModelPreferences />
-              ) : null}
 
               {settingsSection === "mcp" && !away ? (
                 <McpServersSection />
