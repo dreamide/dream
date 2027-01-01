@@ -368,7 +368,16 @@ export type LocalHostStatus = {
     }
 );
 
+export type SavedHost = { origin: string; name: string };
+export type HostDestination = SavedHost & {
+  editing?: string;
+  adding?: boolean;
+};
+
 export type HostConnectionResult = {
+  hosts?: SavedHost[];
+  retry?: HostDestination;
+  cancellable?: boolean;
   confirmStop?: boolean;
   workload?: HostWorkload;
   message?: string;
@@ -393,10 +402,15 @@ export interface DesktopApi {
   /** Reloads the workspace in this window. Keeps the existing IPC name. */
   restartWithHost: (
     choice:
-      | { kind: "startup" | "cancel" | "local" }
+      | { kind: "startup" | "cancel" | "local" | "list" }
+      | { kind: "forget"; origin: string }
+      | ({ kind: "rename" } & SavedHost)
       | {
           kind: "external";
           origin: string;
+          name?: string;
+          editing?: string;
+          adding?: boolean;
           code?: string;
           replace?: string;
           allowStop?: boolean;

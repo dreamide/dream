@@ -8,7 +8,6 @@ import {
   AccordionTrigger,
 } from "@/components/ui/accordion";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -64,8 +63,17 @@ function PairingHelp() {
   );
 }
 
+export function isHostRename(address: string, editing?: string) {
+  return Boolean(
+    editing && URL.canParse(address) && new URL(address).href === `${editing}/`,
+  );
+}
+
 export function ExternalHostSetup({
   origin,
+  name,
+  editing,
+  onNameChange,
   currentOrigin,
   result,
   pending,
@@ -74,6 +82,9 @@ export function ExternalHostSetup({
   onConnect,
 }: {
   origin: string;
+  name: string;
+  editing?: string;
+  onNameChange: (name: string) => void;
   currentOrigin: string;
   result: HostConnectionResult;
   pending: ReactNode;
@@ -96,6 +107,7 @@ export function ExternalHostSetup({
       : needsCode || replacement
         ? "pair"
         : "address";
+  const rename = step === "address" && isHostRename(address, editing);
   const reconnect =
     step === "address" && currentOrigin && address === currentOrigin;
   const total = replacement ? 3 : 2;
@@ -121,35 +133,35 @@ export function ExternalHostSetup({
   }
 
   return (
-    <Card className="mx-auto max-w-xl dark:bg-surface-950">
-      <CardContent className="space-y-5">
-        <Progress
-          value={position}
-          max={total}
-          className="items-center gap-2.5 *:data-[slot=progress-track]:h-1"
-        >
-          <ProgressLabel className="font-medium text-base">
-            {t("connectHost")}
-          </ProgressLabel>
-          <span className="ml-auto text-muted-foreground text-xs tabular-nums">
-            {position} / {total}
-          </span>
-        </Progress>
-        <form
-          className="space-y-5"
-          noValidate
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (busy || !ready) return;
-            if (step === "verify" && replacement) {
-              setVerified(replacement.fingerprint);
-              return;
-            }
-            void onConnect(step === "pair" ? code : undefined);
-            setCode("");
-          }}
-        >
-          {step === "address" ? (
+    <div className="min-w-0 space-y-5">
+      <Progress
+        value={position}
+        max={total}
+        className="items-center gap-2.5 *:data-[slot=progress-track]:h-1"
+      >
+        <ProgressLabel className="font-medium text-base">
+          {editing ? t("editHost") : t("connectHost")}
+        </ProgressLabel>
+        <span className="ml-auto text-muted-foreground text-xs tabular-nums">
+          {position} / {total}
+        </span>
+      </Progress>
+      <form
+        className="space-y-5"
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (busy || !ready) return;
+          if (step === "verify" && replacement) {
+            setVerified(replacement.fingerprint);
+            return;
+          }
+          void onConnect(step === "pair" ? code : undefined);
+          setCode("");
+        }}
+      >
+        {step === "address" ? (
+          <>
             <Field className="gap-2">
               <FieldLabel htmlFor={fieldId}>{t("hostAddress")}</FieldLabel>
               <Input
@@ -161,84 +173,99 @@ export function ExternalHostSetup({
                 onChange={(event) => onAddressChange(event.target.value)}
               />
             </Field>
-          ) : step === "verify" && replacement ? (
-            <div className="space-y-3">
-              <p className="font-medium wrap-anywhere">{address}</p>
-              <code className="block rounded-md bg-muted p-3 text-xs select-text wrap-anywhere">
-                {replacement.hostId} · {replacement.fingerprint}
-              </code>
-              <FieldLabel className="items-start gap-2 leading-5">
-                <Checkbox
-                  id={fieldId}
-                  checked={trusted}
-                  onCheckedChange={setTrusted}
-                  className="mt-0.5"
-                />
-                {t("hostTrust")}
-              </FieldLabel>
-            </div>
-          ) : (
-            <div className="flex flex-col items-center gap-4 text-center">
-              <div className="space-y-1">
-                <FieldLabel htmlFor={fieldId} className="mx-auto">
-                  {t("hostPairCode")}
-                </FieldLabel>
-                <p className="text-muted-foreground text-xs wrap-anywhere">
-                  {address}
-                </p>
-              </div>
-              <InputOTP
-                id={fieldId}
-                length={PAIRING_CODE_LENGTH}
-                validationType="alphanumeric"
-                normalizeValue={normalizeCode}
+            <Field className="gap-2">
+              <FieldLabel htmlFor={id}>{common("name")}</FieldLabel>
+              <Input
+                id={id}
                 disabled={busy}
-                value={code}
-                onValueChange={setCode}
-              >
-                <PairingCodeGroup />
-                <InputOTPSeparator />
-                <PairingCodeGroup />
-              </InputOTP>
-            </div>
-          )}
-          {pending || (
-            <div className="flex flex-wrap items-center justify-center gap-2">
-              {step !== "address" && (
-                <Button type="button" variant="ghost" onClick={back}>
-                  <ArrowLeft />
-                  {common("back")}
-                </Button>
-              )}
-              {step === "address" && onCancel && (
-                <Button type="button" variant="ghost" onClick={onCancel}>
-                  {common("cancel")}
-                </Button>
-              )}
-              <Button
-                type="submit"
-                disabled={!ready}
-                className={
-                  step === "address" && !onCancel ? "w-full" : "min-w-28"
+                value={name}
+                maxLength={80}
+                placeholder={
+                  address.replace(/^https:\/\//i, "") || "dream.example.com"
                 }
-              >
-                {reconnect
+                onChange={(event) => onNameChange(event.target.value)}
+              />
+            </Field>
+          </>
+        ) : step === "verify" && replacement ? (
+          <div className="space-y-3">
+            <p className="font-medium wrap-anywhere">{address}</p>
+            <code className="block rounded-md bg-muted p-3 text-xs select-text wrap-anywhere">
+              {replacement.hostId} · {replacement.fingerprint}
+            </code>
+            <FieldLabel className="items-start gap-2 leading-5">
+              <Checkbox
+                id={fieldId}
+                checked={trusted}
+                onCheckedChange={setTrusted}
+                className="mt-0.5"
+              />
+              {t("hostTrust")}
+            </FieldLabel>
+          </div>
+        ) : (
+          <div className="flex flex-col items-center gap-4 text-center">
+            <div className="space-y-1">
+              <FieldLabel htmlFor={fieldId} className="mx-auto">
+                {t("hostPairCode")}
+              </FieldLabel>
+              <p className="text-muted-foreground text-xs wrap-anywhere">
+                {address}
+              </p>
+            </div>
+            <InputOTP
+              id={fieldId}
+              length={PAIRING_CODE_LENGTH}
+              validationType="alphanumeric"
+              normalizeValue={normalizeCode}
+              disabled={busy}
+              value={code}
+              onValueChange={setCode}
+            >
+              <PairingCodeGroup />
+              <InputOTPSeparator />
+              <PairingCodeGroup />
+            </InputOTP>
+          </div>
+        )}
+        {pending || (
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            {step !== "address" && (
+              <Button type="button" variant="ghost" onClick={back}>
+                <ArrowLeft />
+                {common("back")}
+              </Button>
+            )}
+            {step === "address" && onCancel && (
+              <Button type="button" variant="ghost" onClick={onCancel}>
+                {common("cancel")}
+              </Button>
+            )}
+            <Button
+              type="submit"
+              disabled={!ready}
+              className={
+                step === "address" && !onCancel ? "w-full" : "min-w-28"
+              }
+            >
+              {rename
+                ? common("save")
+                : reconnect
                   ? connection("reconnect")
                   : step === "pair"
                     ? t("hostConnect")
                     : t("hostContinue")}
-                {!reconnect && step !== "pair" && <ArrowRight />}
-              </Button>
-            </div>
-          )}
-          {!busy && !code && (
-            <FieldError className="text-center wrap-anywhere">
-              {result.message}
-            </FieldError>
-          )}
-        </form>
-        {step === "pair" && <PairingHelp />}
-      </CardContent>
-    </Card>
+              {!rename && !reconnect && step !== "pair" && <ArrowRight />}
+            </Button>
+          </div>
+        )}
+        {!busy && !code && (
+          <FieldError className="text-center wrap-anywhere">
+            {result.message}
+          </FieldError>
+        )}
+      </form>
+      {step === "pair" && <PairingHelp />}
+    </div>
   );
 }

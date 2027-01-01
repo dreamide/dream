@@ -101,6 +101,17 @@ export function createDeviceCredentials({ file, safeStorage }) {
         );
       return record;
     },
+    removeOrigin(origin) {
+      const records = readable();
+      if (!records) return;
+      let changed = false;
+      for (const [id, record] of Object.entries(records)) {
+        if (record.origin !== origin) continue;
+        delete records[id];
+        changed = true;
+      }
+      if (changed) write(records);
+    },
     remove(id) {
       const records = read();
       delete records[id];

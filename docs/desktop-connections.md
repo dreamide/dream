@@ -1,17 +1,27 @@
-# One Host per desktop
+# Switching Hosts
 
 Dream starts in **Local** mode. It uses the Host on this computer, starting
-one when necessary unless automatic startup is off. In **Settings → Host**,
-choose **External**, enter an HTTPS origin such as
+one when necessary unless automatic startup is off. Open the monitor menu
+in the title bar and choose **Add Host**. Enter an optional name and an
+HTTPS origin such as
 `https://dream.example.com`, and select **Continue**. If Dream asks for a
 one-time code, enter it and select **Connect**. Open **How do I get a code?**
 for the pairing commands. Dream checks the connection before
 asking you to finish or save editor work. Cancelling keeps the current
 workspace. Switching reloads the workspace in the same window.
 
-When connected, the **External** tab shows the current address. Choose
-**Change host** to enter another address. To return to this computer,
-choose **Local** and then **Use this computer**.
+Use the title bar menu to switch to **Local** or any saved External Host.
+Dream opens the last successfully selected Host on launch. Only one Host
+is active at a time. The desktop restores each Host’s own layout. Two
+addresses verified as the same Host share that layout.
+
+Choose **Manage Hosts** in the menu to open **Settings → Host**. The
+**External** tab lists saved addresses. Edit a name without switching.
+Changing the address connects to the new destination and requires pairing.
+To forget a Host, first switch away, then select the trash icon. This
+removes its saved connection and local pairing. It leaves the layout,
+Host history and running jobs intact. To revoke the device on the Host,
+use the revoke command below.
 
 If startup fails, the connection screen offers the same Host controls and a
 theme selector. You can correct the address, pair or switch to Local.
@@ -86,7 +96,7 @@ Use `dream-host devices --home "$RUN_HOME"` and
 `dream-host revoke <sessionId> --home "$RUN_HOME"` on the Studio to end a
 device's access. If the desktop is open, follow the connection button in
 the disconnected chat to **Settings → Host**. Enter a fresh
-code there, selecting **Reconnect** first if the code field is hidden.
+code after selecting **Reconnect** next to its address.
 You can stay in External mode throughout.
 
 The default pairing grants `view` and `operate`. To let a trusted desktop

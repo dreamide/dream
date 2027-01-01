@@ -1,6 +1,7 @@
 import { NextIntlClientProvider } from "next-intl";
 import { useEffect, useState } from "react";
 import { loadLocaleFonts, loadWebFonts } from "@/app/fonts";
+import { HostPickerProvider } from "@/components/ide/connection/host-picker";
 import { IdeShell } from "@/components/ide/ide-shell";
 import { HostSetup } from "@/components/ide/settings/host-setup";
 import { ThemeProvider } from "@/components/theme-provider";
@@ -84,7 +85,9 @@ export const App = () => {
         enableSystem
         storageKey="dream-theme"
       >
-        {setup ? <HostSetup /> : <IdeShell />}
+        <HostPickerProvider>
+          {setup ? <HostSetup /> : <IdeShell />}
+        </HostPickerProvider>
       </ThemeProvider>
     </NextIntlClientProvider>
   );

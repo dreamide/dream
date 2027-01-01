@@ -6,7 +6,13 @@ excluded or left pending in its task and was still open when this list was
 written. The originals are in git history:
 `git log --diff-filter=D -- docs/architecture/tasks/`.
 
-## Single-Host release checks
+## Desktop Host release checks
+
+- On installed builds with two independent External Hosts, verify the title
+  bar selector, renaming, address changes and forgetting a pairing during
+  recovery. Check that the last selection and both layouts survive relaunch.
+  Switching still reloads the renderer in the same window. Keep background
+  monitoring and simultaneous workspaces outside the saved Hosts feature.
 
 - Verify the in-app connection screen on installed builds with an unreachable
   External Host and an incompatible Local Host. Check theme, pairing, changed

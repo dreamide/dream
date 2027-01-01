@@ -40,6 +40,7 @@ export function createHttpsRoutes({
 
   return {
     matching: (origin) => credentials.matching(origin),
+    forgetOrigin: (origin) => credentials.removeOrigin(origin),
     /**
      * Pairs with a short code created on the host (Settings > Sharing &
      * access, or `dream-host pair`): the host proves who it is on this

@@ -28,7 +28,11 @@ export function createDesktopSession({
     const candidate = replacement;
     if (candidate?.origin !== target.origin || !request.replace)
       replacement = null;
-    let selected = paired.get(target.origin) ?? target;
+    const moving = request.editing && request.editing !== target.origin;
+    const staged = paired.get(target.origin);
+    // A replacement approved for a move belongs only to that same move.
+    const from = moving ? request.editing : undefined;
+    let selected = staged && staged.from === from ? staged.choice : target;
     let code = typeof request.code === "string" ? request.code.trim() : "";
     if (request.replace) {
       if (
@@ -51,10 +55,11 @@ export function createDesktopSession({
         read: () => selected,
         save: (next) => {
           selected = next;
-          paired.set(next.origin, next);
+          paired.set(next.origin, { from, choice: next });
         },
       },
-      routes: request.replace ? { ...routes, matching: undefined } : routes,
+      routes:
+        request.replace || moving ? { ...routes, matching: undefined } : routes,
       signal,
       deviceName: os.hostname(),
       requestCode: async (_origin, notice) => {
@@ -88,6 +93,19 @@ export function createDesktopSession({
     try {
       let target = nextChoice(profile.read(), request);
       if (target.kind === "external") {
+        const hosts = profile.hosts();
+        const saved = hosts.find((entry) => entry.origin === target.origin);
+        if (request.editing && request.editing !== target.origin) {
+          const prior = hosts.find((entry) => entry.origin === request.editing);
+          if (!prior || saved)
+            throw new Error("Choose an unused Host address.");
+          // A new address needs its own grant, even for the same Host.
+          target = { ...target, identity: prior.identity };
+        } else if (saved && request.adding) {
+          throw new Error("This Host is already saved.");
+        } else if (saved) {
+          target = saved;
+        }
         const verified = await verifyExternal(target, request, signal);
         external = verified.external;
         target = verified.selected;
@@ -95,7 +113,10 @@ export function createDesktopSession({
       signal.throwIfAborted();
       if (previous?.host.mode === "in-process" && request.allowStop !== true) {
         await external?.host.close();
-        return { confirmStop: true, workload: await inProcessWorkload() };
+        external = null;
+        const workload = await inProcessWorkload();
+        signal.throwIfAborted();
+        return { confirmStop: true, workload };
       }
       if (previous && !(await confirmDrafts())) {
         await external?.host.close();
@@ -112,12 +133,25 @@ export function createDesktopSession({
         reload();
         await launch.disconnect();
       }
-      const connection = external;
-      external = null;
-      const prepared = await launch.prepare(async () => connection, target);
+      const prepared = await launch.prepare(async () => {
+        const connection = external;
+        external = null;
+        return connection;
+      }, target);
       await launch.rendererServer().attach(prepared.host);
       if (closing) throw new Error("Dream is closing.");
-      profile.save(target);
+      profile.save(target, request);
+      if (
+        request.editing &&
+        request.editing !== target.origin &&
+        target.kind === "external"
+      ) {
+        try {
+          forgetPairing(request.editing);
+        } catch (error) {
+          console.warn("Could not remove the previous Host pairing", error);
+        }
+      }
       paired.delete(target.origin);
       onAttach(prepared);
       active = prepared;
@@ -135,12 +169,43 @@ export function createDesktopSession({
             needsCode: Boolean(error.needsCode),
             replacement: error.replacement,
           };
-      if (!active && !signal.aborted) setup = result;
+      if (!active && !signal.aborted) {
+        if (
+          choice.kind === "external" &&
+          !profile.hosts().some((host) => host.origin === choice.origin)
+        ) {
+          result.retry = {
+            origin: choice.origin,
+            name: request.name ?? "",
+            editing: request.editing,
+          };
+        }
+        setup = result;
+      }
       return result;
     }
   }
 
+  function forgetPairing(origin) {
+    routes.forgetOrigin(origin);
+    paired.delete(origin);
+    for (const [address, staged] of paired) {
+      if (staged.from === origin) paired.delete(address);
+    }
+    if (replacement?.origin === origin) replacement = null;
+  }
+
+  // Send only display data over IPC. Select pins and grants from the profile
+  // again at connection time, even when the renderer knows the address.
+  function list() {
+    return {
+      hosts: profile.hosts().map(({ name, origin }) => ({ name, origin })),
+      cancellable: Boolean(controller),
+    };
+  }
+
   function select(request) {
+    if (request.kind === "list") return list();
     if (request.kind === "startup") {
       return pending ?? (active ? { connected: true } : setup);
     }
@@ -150,6 +215,26 @@ export function createDesktopSession({
     }
     if (pending || closing)
       throw new Error("A connection is already in progress.");
+    if (request.kind === "rename") {
+      profile.rename(request.origin, request.name);
+      return list();
+    }
+    if (request.kind === "forget") {
+      if (active?.externalOrigin === request.origin)
+        throw new Error("Switch Hosts before forgetting the active Host.");
+      if (!profile.hosts().some((host) => host.origin === request.origin))
+        throw new Error("This Host is no longer saved.");
+      forgetPairing(request.origin);
+      profile.forget(request.origin);
+      if (
+        choice.origin === request.origin ||
+        setup.retry?.editing === request.origin
+      ) {
+        choice = profile.read();
+        setup = {};
+      }
+      return list();
+    }
     controller = new AbortController();
     pending = connect(request, controller.signal).finally(() => {
       pending = null;

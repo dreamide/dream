@@ -1,4 +1,4 @@
-// One preference per desktop profile. No session token or list of old origins.
+// The profile stores credential references. Only the encrypted store has tokens.
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { httpsOrigin } from "@dream/host";
@@ -46,24 +46,85 @@ export function desktopProfile(localPath) {
       credentialId: value.credentialId,
     };
   };
+  // Older profiles stored the selected External directly at the top level.
+  const catalog = (data = read()) => {
+    const entries = data.hosts ?? (data.kind === "external" ? [data] : []);
+    return entries.map((entry) => ({
+      ...choice(entry),
+      name:
+        typeof entry.name === "string" ? entry.name.trim().slice(0, 80) : "",
+    }));
+  };
+  const persist = ({ installId, theme }, selected, hosts) => {
+    write({
+      installId,
+      theme,
+      kind: selected.kind,
+      origin:
+        selected.kind === "external" ? httpsOrigin(selected.origin) : undefined,
+      hosts,
+    });
+  };
+  const saved = (hosts, origin) => {
+    const host = hosts.find((entry) => entry.origin === origin);
+    if (!host) throw new Error("This Host is no longer saved.");
+    return host;
+  };
   return {
     localPath,
     credentialsFile: `${localPath}.device-credentials`,
-    read: () => choice(read()),
+    read() {
+      const data = read();
+      return data.kind === "external"
+        ? saved(catalog(data), httpsOrigin(data.origin))
+        : choice(data);
+    },
+    hosts: catalog,
     theme: () => read().theme,
     saveTheme(theme) {
       write({ ...read(), theme });
     },
-    save(value) {
-      const { installId, theme } = read();
-      write({ installId, theme, ...choice(value) });
+    save(value, { name, editing } = {}) {
+      const data = read();
+      const hosts = catalog(data);
+      const selected = choice(value);
+      if (selected.kind === "external") {
+        const prior = hosts.find(
+          (host) => host.origin === (editing ?? selected.origin),
+        );
+        const entry = {
+          ...selected,
+          name: name?.trim().slice(0, 80) ?? prior?.name ?? "",
+        };
+        if (prior) hosts[hosts.indexOf(prior)] = entry;
+        else hosts.push(entry);
+      }
+      persist(data, selected, hosts);
+    },
+    rename(origin, name) {
+      const data = read();
+      const hosts = catalog(data);
+      saved(hosts, origin).name = name.trim().slice(0, 80);
+      persist(data, data, hosts);
+    },
+    forget(origin) {
+      const data = read();
+      const hosts = catalog(data);
+      const entry = saved(hosts, origin);
+      persist(
+        data,
+        data.kind === "external" && httpsOrigin(data.origin) === origin
+          ? { kind: "local" }
+          : data,
+        hosts.filter((host) => host !== entry),
+      );
     },
     readInstallation: () => read().installId,
     installId(legacy) {
       const current = read();
       if (current.installId) return current.installId;
       const installId = legacy ?? randomUUID();
-      write({ ...choice(current), theme: current.theme, installId });
+      write({ ...current, installId });
       return installId;
     },
     workspacePath(identity) {
