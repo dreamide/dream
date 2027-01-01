@@ -35,8 +35,7 @@ import { useHostAway } from "./connection/host-away-notice";
 import { getFirstActiveDiffChatId } from "./diff-feedback";
 import { AppShellPlaceholder } from "./ide-helpers";
 import { useIdeStore } from "./ide-store";
-import { RightPanelExpandButton } from "./right-panel-expand-button";
-import { RightPanelHeaderIconButton } from "./right-panel-header-icon-button";
+import { RightPanelHeader } from "./right-panel-header";
 
 const EMPTY_TODO_SUMMARY: ChatTodoSummary = {
   completedCount: 0,
@@ -359,17 +358,13 @@ const StashPanelImpl = ({
 
   return (
     <div className="flex h-full flex-col overflow-hidden">
-      <div className="flex min-h-[50px] items-center gap-2 border-b border-surface-200 bg-surface-50 px-3 py-2 text-sm font-medium dark:border-surface-800 dark:bg-surface-900">
-        <RightPanelHeaderIconButton icon={Inbox} onClose={onClosePanel} />
-        <span>{commonT("stash")}</span>
-        <div className="flex-1" />
-        {onToggleExpanded ? (
-          <RightPanelExpandButton
-            expanded={expanded}
-            onToggle={onToggleExpanded}
-          />
-        ) : null}
-      </div>
+      <RightPanelHeader
+        expanded={expanded}
+        icon={Inbox}
+        onClose={onClosePanel}
+        onToggleExpanded={onToggleExpanded}
+        title={commonT("stash")}
+      />
 
       <div className="min-h-0 flex-1 overflow-y-auto" data-right-panel-body>
         {stashItems.length === 0 ? (

@@ -224,8 +224,9 @@
   "schedules": {
     "title": "排程",
     "new": "新增排程",
-    "schedule": "排程傳送",
-    "attachments": "移除附件後才能排程此提示詞",
+    "edit": "編輯排程",
+    "empty": "尚無排程。",
+    "prompt": "希望這個機器人做什麼？",
     "actions": "{name} 的動作",
     "unread": "未讀",
     "repeats": "重複",

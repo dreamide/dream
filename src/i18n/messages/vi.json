@@ -224,8 +224,9 @@
   "schedules": {
     "title": "Lịch",
     "new": "Lịch mới",
-    "schedule": "Đặt lịch",
-    "attachments": "Gỡ tệp đính kèm để đặt lịch cho prompt này",
+    "edit": "Chỉnh sửa lịch",
+    "empty": "Chưa có lịch nào.",
+    "prompt": "Bot này cần làm gì?",
     "actions": "Thao tác cho {name}",
     "unread": "Chưa đọc",
     "repeats": "Lặp lại",

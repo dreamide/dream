@@ -224,8 +224,9 @@
   "schedules": {
     "title": "Schedules",
     "new": "New schedule",
-    "schedule": "Schedule",
-    "attachments": "Remove attachments to schedule this prompt",
+    "edit": "Edit schedule",
+    "empty": "No schedules yet.",
+    "prompt": "What should this bot do?",
     "actions": "Actions for {name}",
     "unread": "Unread",
     "repeats": "Repeats",

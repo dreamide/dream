@@ -418,6 +418,7 @@ export const IdeShell = () => {
       <ChatRuntimeHost />
       <GlobalShortcuts />
       <IdeHeader
+        bot={namedSidebar === "bots" ? renderedProject : null}
         currentView={currentView}
         onEmptyViewChange={setEmptyView}
         sidebarWidthPx={

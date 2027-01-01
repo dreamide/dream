@@ -14,6 +14,7 @@ export const useWorkspaceChat = (
   project: ProjectConfig,
   active: boolean,
   rootRef: RefObject<HTMLElement | null>,
+  showChat?: () => void,
 ) => {
   const ui = useIdeStore(
     (s) => s.projects.find((item) => item.id === project.id)?.ui ?? project.ui,
@@ -26,6 +27,7 @@ export const useWorkspaceChat = (
   }, [active, activeChatId, addChat, project.id]);
 
   const focusComposer = useCallback(() => {
+    showChat?.();
     // After the draft has rendered, so the caret lands behind it.
     requestAnimationFrame(() => {
       const textarea = rootRef.current?.querySelector<HTMLTextAreaElement>(
@@ -34,7 +36,7 @@ export const useWorkspaceChat = (
       textarea?.focus();
       textarea?.setSelectionRange(textarea.value.length, textarea.value.length);
     });
-  }, [rootRef]);
+  }, [rootRef, showChat]);
 
   /** Mentions a file in the chat's message. */
   const mentionInChat = useCallback(
@@ -49,7 +51,14 @@ export const useWorkspaceChat = (
     [activeChatId, focusComposer],
   );
 
-  useShortcut("newChat", () => addChat(project.id), active);
+  useShortcut(
+    "newChat",
+    () => {
+      showChat?.();
+      addChat(project.id);
+    },
+    active,
+  );
   useShortcut("focusChatInput", focusComposer, active);
 
   return { focusComposer, mentionInChat, ui };

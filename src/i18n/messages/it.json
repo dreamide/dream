@@ -224,8 +224,9 @@
   "schedules": {
     "title": "Pianificazioni",
     "new": "Nuova pianificazione",
-    "schedule": "Pianifica",
-    "attachments": "Rimuovi gli allegati per pianificare questo prompt",
+    "edit": "Modifica pianificazione",
+    "empty": "Nessuna pianificazione.",
+    "prompt": "Cosa deve fare questo bot?",
     "actions": "Azioni per {name}",
     "unread": "Non letto",
     "repeats": "Ripetizione",

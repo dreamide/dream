@@ -224,8 +224,9 @@
   "schedules": {
     "title": "예약",
     "new": "새 예약",
-    "schedule": "예약",
-    "attachments": "이 프롬프트를 예약하려면 첨부 파일을 제거하세요",
+    "edit": "예약 편집",
+    "empty": "아직 예약이 없습니다.",
+    "prompt": "이 봇이 무엇을 해야 하나요?",
     "actions": "{name} 작업",
     "unread": "읽지 않음",
     "repeats": "반복",

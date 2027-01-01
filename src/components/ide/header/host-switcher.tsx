@@ -40,7 +40,7 @@ export function HostSwitcher() {
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="end"
-        className="w-64 [-webkit-app-region:no-drag]"
+        className="w-max max-w-64 [-webkit-app-region:no-drag]"
       >
         <DropdownMenuItem
           onClick={() => {
@@ -49,7 +49,7 @@ export function HostSwitcher() {
         >
           <Monitor />
           {t("localHost")}
-          {!origin && <Check className="ml-auto" />}
+          <Check className={origin ? "invisible ml-auto" : "ml-auto"} />
         </DropdownMenuItem>
         {visible.map((entry) => (
           <DropdownMenuItem
@@ -68,7 +68,9 @@ export function HostSwitcher() {
                 </div>
               )}
             </div>
-            {entry.origin === origin && <Check />}
+            <Check
+              className={entry.origin === origin ? undefined : "invisible"}
+            />
           </DropdownMenuItem>
         ))}
       </DropdownMenuContent>

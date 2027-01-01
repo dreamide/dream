@@ -224,8 +224,9 @@
   "schedules": {
     "title": "定时",
     "new": "新建定时",
-    "schedule": "定时发送",
-    "attachments": "移除附件后才能定时发送此提示词",
+    "edit": "编辑定时",
+    "empty": "暂无定时任务。",
+    "prompt": "希望这个机器人做什么？",
     "actions": "{name} 的操作",
     "unread": "未读",
     "repeats": "重复",

@@ -224,8 +224,9 @@
   "schedules": {
     "title": "Agendamentos",
     "new": "Novo agendamento",
-    "schedule": "Agendar",
-    "attachments": "Remova os anexos para agendar este prompt",
+    "edit": "Editar agendamento",
+    "empty": "Ainda não há agendamentos.",
+    "prompt": "O que este bot deve fazer?",
     "actions": "Ações para {name}",
     "unread": "Não lido",
     "repeats": "Repetição",

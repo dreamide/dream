@@ -287,8 +287,7 @@ export interface ChatComposerProps {
   modelId: string;
   /** The model, effort and speed the pickers show, and what they offer. */
   modelSelection: ChatModelSelection;
-  /** Controls before the send button. */
-  sendActions?: ReactNode;
+  promptPlaceholder?: string;
   /** A row between the text and the pickers, in a form built on the box. */
   fields?: ReactNode;
   /**
@@ -343,7 +342,7 @@ export const ChatComposer = ({
   isWorking = isProcessing,
   modelId,
   modelSelection,
-  sendActions,
+  promptPlaceholder,
   fields,
   sends = true,
   footerActions,
@@ -759,7 +758,7 @@ export const ChatComposer = ({
                       onClick={handleCaretMove}
                       onKeyDown={handlePromptKeyDown}
                       onSelect={handleCaretMove}
-                      placeholder={chatT("askAnything")}
+                      placeholder={promptPlaceholder ?? chatT("askAnything")}
                       ref={textareaRef}
                       rows={1}
                       submitOnEnter={sends}
@@ -774,7 +773,6 @@ export const ChatComposer = ({
                         panelId={todoPanelId}
                         summary={todoSummary}
                       />
-                      {sendActions}
                       <ChatComposerSubmitButton
                         isActive={isActive}
                         isProcessing={isProcessing}

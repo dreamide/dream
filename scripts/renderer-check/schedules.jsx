@@ -15,7 +15,7 @@ import { createChatConfig, createProjectConfig } from "@/lib/ide-defaults";
 const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const text = messages.schedules;
 
-/** Schedules a bot's prompt from its composer, and lists what it started. */
+/** Schedules a bot's prompt in the right panel and lists what it started. */
 export async function checkSchedules({ check, render, theme, waitFor }) {
   const original = useIdeStore.getState();
   const originalApi = { ...apiClient };
@@ -153,8 +153,8 @@ export async function checkSchedules({ check, render, theme, waitFor }) {
 
   const root = () => document.querySelector("#root");
   const sidebar = () => root().querySelector("aside");
-  const section = (label) =>
-    sidebar().querySelector(`section[aria-label="${label}"]`);
+  const panel = () =>
+    root().querySelector(`section[aria-label="${text.title}"]:not([inert] *)`);
   const named = (label) =>
     [...document.querySelectorAll('button, [role="menuitem"]')].find(
       (item) =>
@@ -167,7 +167,8 @@ export async function checkSchedules({ check, render, theme, waitFor }) {
   };
   const field = (label) =>
     root().querySelector(`input[aria-label="${label}"]:not([inert] *)`);
-  const prompt = () =>
+  const prompt = () => panel()?.querySelector('textarea[name="message"]');
+  const composer = () =>
     root().querySelector('textarea[name="message"]:not([inert] *)');
   const type = (element, value) => {
     Object.getOwnPropertyDescriptor(
@@ -238,12 +239,13 @@ export async function checkSchedules({ check, render, theme, waitFor }) {
       </div>,
     );
 
-    // The sidebar: schedules with their chats, then the user's own.
+    // The right panel has scheduled chats, the left sidebar the user's own.
+    await press(text.title);
     await waitFor(
-      () => section(text.title)?.innerText.includes("Weekdays"),
-      `The bot's schedules should be listed: ${sidebar().innerText}`,
+      () => panel()?.innerText.includes("Weekdays"),
+      `The bot's schedules should be listed: ${panel()?.innerText}`,
     );
-    const schedules = section(text.title).innerText;
+    const schedules = panel().innerText;
     check(
       schedules.includes("Sum up the news.") &&
         schedules.includes(text.done) &&
@@ -253,32 +255,30 @@ export async function checkSchedules({ check, render, theme, waitFor }) {
     check(
       schedules.includes("Jun 6") &&
         !schedules.includes("Jun 1,") &&
-        section(messages.common.chats).innerText.includes("How is June?") &&
-        !section(messages.common.chats).innerText.includes("Sum up"),
+        sidebar().innerText.includes("How is June?") &&
+        !sidebar().innerText.includes("Sum up"),
       `Schedules' chats belong under them, the latest first: ${schedules}`,
     );
     await press(messages.aiElements.showMore);
     await waitFor(
-      () => section(text.title).innerText.includes("Jun 1,"),
+      () => panel().innerText.includes("Jun 1,"),
       "Older chats should be a click away",
     );
 
-    // A new schedule, from what is typed in the composer.
-    type(prompt(), "Write the weekly report");
-    await press(text.schedule);
+    // A new schedule has a separate prompt.
+    type(composer(), "Chat draft");
+    await press(text.new);
     await waitFor(() => field(text.time), "The form should ask for a time");
-    check(
-      prompt().value === "Write the weekly report",
-      "The form should start from the prompt already typed",
-    );
+    check(prompt().value === "", "The form should start with a blank prompt");
     await press(messages.common.cancel);
     await waitFor(() => !field(text.time), "Cancel should close the form");
     check(
-      prompt().value === "Write the weekly report",
+      composer().value === "Chat draft",
       "Cancel should leave the prompt in the composer",
     );
-    await press(text.schedule);
+    await press(text.new);
     await waitFor(() => field(text.time), "The form should open again");
+    type(prompt(), "Write the weekly report");
     type(field(text.time), "");
     await waitFor(
       () => named(text.create).disabled,
@@ -303,8 +303,8 @@ export async function checkSchedules({ check, render, theme, waitFor }) {
     );
     await press(text.create);
     await waitFor(
-      () => !field(text.time) && prompt()?.value === "",
-      "Creating should give back an empty composer",
+      () => !field(text.time) && composer()?.value === "Chat draft",
+      "Creating should leave the chat draft in place",
     );
     const [created] = called("create");
     check(
@@ -317,7 +317,7 @@ export async function checkSchedules({ check, render, theme, waitFor }) {
       `The schedule should be what the form said: ${JSON.stringify(created)}`,
     );
     await waitFor(
-      () => section(text.title).innerText.includes("Write the weekly report"),
+      () => panel().innerText.includes("Write the weekly report"),
       "The new schedule should be listed",
     );
 
@@ -328,7 +328,7 @@ export async function checkSchedules({ check, render, theme, waitFor }) {
     await menu("Sum up the news.");
     await press(text.pause);
     await waitFor(
-      () => section(text.title).innerText.includes(text.paused),
+      () => panel().innerText.includes(text.paused),
       "A paused schedule should say so",
     );
     await menu("Sum up the news.");
@@ -345,7 +345,7 @@ export async function checkSchedules({ check, render, theme, waitFor }) {
     );
     await press(messages.common.save);
     await waitFor(
-      () => section(text.title).innerText.includes("Sum up the week."),
+      () => panel().innerText.includes("Sum up the week."),
       "Saving should change the schedule",
     );
     check(
@@ -371,13 +371,13 @@ export async function checkSchedules({ check, render, theme, waitFor }) {
     );
     await press(messages.common.save);
     await waitFor(
-      () => section(text.title).innerText.includes("Mon, Wed, Fri 8:00"),
+      () => panel().innerText.includes("Mon, Wed, Fri 8:00"),
       "Its days should change",
     );
 
     // A chat it started late says so, and the Host hears it was seen.
     check(called("seen").length === 0, "Nothing was opened yet");
-    [...section(text.title).querySelectorAll("button")]
+    [...panel().querySelectorAll("button")]
       .find((item) => item.innerText.includes("Jun 6"))
       .click();
     await waitFor(
@@ -401,15 +401,15 @@ export async function checkSchedules({ check, render, theme, waitFor }) {
       .click();
     await waitFor(
       () =>
-        !section(text.title).innerText.includes("Sum up the week.") &&
-        section(messages.common.chats).innerText.includes("Sum up the news."),
+        !panel().innerText.includes("Sum up the week.") &&
+        sidebar().innerText.includes("Sum up the news."),
       "A deleted schedule's chats should stay, among the others",
     );
   } finally {
     render(null);
     stopRuntime();
     forgetHostCapabilities();
-    useSchedulesStore.setState({ byProject: {}, forms: {} });
+    useSchedulesStore.setState({ byProject: {} });
     window.fetch = originalFetch;
     Object.assign(apiClient, originalApi);
     connectionSupervisor.set(home.status, home.error);

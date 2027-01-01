@@ -224,8 +224,9 @@
   "schedules": {
     "title": "Zeitpläne",
     "new": "Neuer Zeitplan",
-    "schedule": "Planen",
-    "attachments": "Entferne die Anhänge, um diesen Prompt zu planen",
+    "edit": "Zeitplan bearbeiten",
+    "empty": "Noch keine Zeitpläne.",
+    "prompt": "Was soll dieser Bot tun?",
     "actions": "Aktionen für {name}",
     "unread": "Ungelesen",
     "repeats": "Wiederholung",

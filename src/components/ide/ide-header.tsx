@@ -1,4 +1,6 @@
 import { cn } from "@/lib/utils";
+import type { ProjectConfig } from "@/types/ide";
+import { BotIcon } from "./bots/bot-icon";
 import { HistoryNavButtons } from "./header/history-nav-buttons";
 import { HostSwitcher } from "./header/host-switcher";
 import { HostUpdateButton } from "./header/host-update-button";
@@ -13,10 +15,12 @@ import {
 } from "./workspace/constants";
 
 export const IdeHeader = ({
+  bot,
   currentView,
   onEmptyViewChange,
   sidebarWidthPx,
 }: ViewSwitcherProps & {
+  bot: ProjectConfig | null;
   /**
    * The width of the active sidebar on screen, if it is: the header continues
    * its column behind the arrows and view switcher.
@@ -72,6 +76,15 @@ export const IdeHeader = ({
           />
         </div>
 
+        {bot && currentView === "bots" && (
+          <div
+            className="flex min-w-0 items-center gap-2 text-sm font-medium"
+            title={bot.name}
+          >
+            <BotIcon bot={bot} />
+            <span className="truncate">{bot.name}</span>
+          </div>
+        )}
         <ProjectTabs hidden={currentView !== "code"} />
 
         <HostSwitcher />

@@ -3,7 +3,6 @@ import {
   ExternalLink,
   FileQuestion,
   MessageSquarePlus,
-  X,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { lazy, Suspense, useMemo } from "react";
@@ -24,6 +23,7 @@ import { isImageFile } from "../file-editor-session";
 import { MaterialFileIcon } from "../material-file-icon";
 import { ProjectImage } from "../project-image";
 import { projectResourceKey, useProjectResource } from "../project-resources";
+import { RightPanelHeader } from "../right-panel-header";
 import { useFileDeleted } from "../use-file-deleted";
 import { ChatFileProject } from "../use-open-project-file";
 
@@ -105,15 +105,19 @@ const FileText = ({
 /** One of a bot's files, to read beside the chat. */
 export const FileViewer = ({
   active,
+  expanded,
   file,
   onClose,
   onOpenFile,
+  onToggleExpanded,
   onUse,
   project,
 }: {
   active: boolean;
+  expanded: boolean;
   file: string;
   onClose: () => void;
+  onToggleExpanded: () => void;
   /** Follows a link to another of the bot's files. */
   onOpenFile: (file: string) => void;
   /** Mentions the file in the chat's message. */
@@ -164,15 +168,16 @@ export const FileViewer = ({
   ];
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <header className="flex h-11 shrink-0 items-center gap-1 ps-4 pe-2">
-        <MaterialFileIcon className="me-1 size-4 shrink-0" path={file} />
-        <h2
-          className="min-w-0 flex-1 truncate font-medium text-sm"
-          title={file}
-        >
-          {name}
-        </h2>
+    <div className="flex h-full flex-col overflow-hidden">
+      <RightPanelHeader
+        expanded={expanded}
+        icon={({ className }) => (
+          <MaterialFileIcon className={className} path={file} />
+        )}
+        onClose={onClose}
+        onToggleExpanded={onToggleExpanded}
+        title={name}
+      >
         {deleted
           ? null
           : actions.map(({ Icon, label, run }) => (
@@ -188,18 +193,8 @@ export const FileViewer = ({
                 <Icon />
               </Button>
             ))}
-        <Button
-          aria-label={common("closePanel")}
-          className="text-muted-foreground hover:text-foreground"
-          onClick={onClose}
-          size="icon-sm"
-          title={common("closePanel")}
-          variant="ghost"
-        >
-          <X />
-        </Button>
-      </header>
-      <div className="min-h-0 flex-1 border-border border-t">
+      </RightPanelHeader>
+      <div className="min-h-0 flex-1 overflow-hidden" data-right-panel-body>
         {deleted ? (
           <Notice message={t("fileDeleted")} />
         ) : isImageFile(file) ? (

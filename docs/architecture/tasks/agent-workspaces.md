@@ -278,9 +278,9 @@ Decisions, all the user's:
 
 - Each time starts a **new chat**. Chats are disposable, and one long chat is
   hard to search.
-- The user makes a schedule in a form, from the composer's clock button or the
-  sidebar's **+**. No agent makes one, and no message is read as a request for
-  one.
+- The clock on the right rail opens the bot's schedules and their chats.
+  **New schedule** and **Edit** use a separate draft in that panel. The
+  current chat and its draft stay in place. Only the user makes schedules.
 - Nothing is deleted, archived or hidden automatically. A one-off schedule
   stays, marked Done, and deleting a schedule leaves its chats.
 - A time is passed over only while the schedule's last chat is still going or

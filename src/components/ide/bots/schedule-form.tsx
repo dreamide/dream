@@ -18,16 +18,18 @@ import {
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { apiClient, getApiErrorMessage } from "@/lib/api-client";
 import { DEFAULT_SPARKLES_PALETTE } from "@/lib/sparkles-palettes";
-import type { ChatConfig, ProjectConfig } from "@/types/ide";
+import type { ProjectConfig } from "@/types/ide";
 import { ChatComposer } from "../chat/chat-composer";
-import { chatDrafts, useChatDraft } from "../chat/chat-drafts";
 import {
-  type ChatModelSelection,
+  type ChatModelChoice,
   resolveChatModelSelection,
 } from "../chat/chat-model-selection";
+import { useChatModelOptions } from "../chat/chat-panel-hooks";
 import type { ComposerDraft } from "../chat/composer-draft";
 import { serializeForProvider } from "../chat/provider-skills";
 import type { ChatTodoSummary } from "../chat/todo-list";
+import { useHostAway } from "../connection/host-away-notice";
+import { useIdeStore } from "../ide-store";
 import {
   formatWhen,
   localTimezone,
@@ -39,11 +41,7 @@ import {
   WEEKDAYS,
   weekdayName,
 } from "./schedule-timing";
-import {
-  changeSchedules,
-  closeScheduleForm,
-  useSchedulesStore,
-} from "./schedules-store";
+import { changeSchedules } from "./schedules-store";
 
 const NO_TODOS: ChatTodoSummary = {
   completedCount: 0,
@@ -138,6 +136,7 @@ function TimingFields({
       {draft.repeats === "weekly" ? (
         <ToggleGroup
           aria-label={t("days")}
+          className="w-full flex-wrap gap-0.5"
           disabled={disabled}
           multiple
           onValueChange={(days) => {
@@ -148,7 +147,11 @@ function TimingFields({
           value={draft.days.map(String)}
         >
           {WEEKDAYS.map((day) => (
-            <ToggleGroupItem key={day} value={String(day)}>
+            <ToggleGroupItem
+              className="flex-1 px-1"
+              key={day}
+              value={String(day)}
+            >
               {weekdayName(day, locale)}
             </ToggleGroupItem>
           ))}
@@ -176,66 +179,41 @@ function TimingFields({
   );
 }
 
-/**
- * The composer's place taken by a form: the same prompt, model and
- * permissions, with when to start a chat with them. A new schedule's prompt
- * is the chat's own draft, so Cancel gives it back to the composer.
- */
+/** A schedule has its own draft, independent of the chat beside it. */
 export function ScheduleForm({
-  chat,
-  isActive,
-  modelSelection,
+  active,
+  onClose,
   project,
-  scheduleId,
+  schedule,
 }: {
-  chat: ChatConfig;
-  isActive: boolean;
-  /** What the chat's own composer shows: a new schedule starts from it. */
-  modelSelection: ChatModelSelection;
+  active: boolean;
+  onClose: () => void;
   project: ProjectConfig;
-  scheduleId: string | null;
+  schedule: Schedule | null;
 }) {
   const locale = useLocale();
   const common = useTranslations("common");
   const t = useTranslations("schedules");
-  const [schedule] = useState<Schedule | undefined>(() =>
-    useSchedulesStore
-      .getState()
-      .byProject[project.id]?.find(({ id }) => id === scheduleId),
+  const hostAway = useHostAway(project);
+  const isActive = active && !hostAway;
+  const options = useChatModelOptions(isActive, project);
+  const defaultPermissionMode = useIdeStore(
+    (s) => s.settings.defaultPermissionMode,
   );
-  const chatDraft = useChatDraft(chat.id);
-  const [edited, setEdited] = useState<ComposerDraft>(() => ({
+  const [draft, setDraft] = useState<ComposerDraft>(() => ({
     references: (schedule?.references ?? []) as ComposerDraft["references"],
     text: schedule?.prompt ?? "",
   }));
-  const { draft, setDraft } = schedule
-    ? { draft: edited, setDraft: setEdited }
-    : chatDraft;
-  const [timing, setTiming] = useState(() => timingDraftOf(schedule ?? null));
-  const [choice, setChoice] = useState(() =>
-    schedule
-      ? {
-          model: schedule.model,
-          modelSpeed: schedule.modelSpeed,
-          provider: schedule.provider,
-          reasoningEffort: schedule.reasoningEffort,
-        }
-      : {
-          model: modelSelection.selectedModel,
-          modelSpeed: modelSelection.selectedModelSpeed,
-          provider: modelSelection.selectedProvider,
-          reasoningEffort: modelSelection.selectedReasoningEffort,
-        },
-  );
+  const [timing, setTiming] = useState(() => timingDraftOf(schedule));
+  const [choice, setChoice] = useState<ChatModelChoice>(schedule ?? project);
   const [permissionMode, setPermissionMode] = useState(
-    (schedule ?? chat).permissionMode,
+    schedule?.permissionMode ??
+      project.defaultPermissionMode ??
+      defaultPermissionMode,
   );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const selection = resolveChatModelSelection(
-    choice,
-    modelSelection.allModelOptions,
-  );
+  const selection = resolveChatModelSelection(choice, options);
   const option = selection.selectedModelOption;
   const canSave =
     isActive &&
@@ -243,7 +221,7 @@ export function ScheduleForm({
     draft.text.trim() !== "" &&
     problemOf(timing) === null &&
     Boolean(option?.installed && !option.unavailable);
-  const inputId = `schedule-prompt-${chat.id}`;
+  const inputId = `schedule-prompt-${project.id}`;
   useEffect(() => {
     const input = document.querySelector<HTMLTextAreaElement>(
       `#${CSS.escape(inputId)} textarea`,
@@ -278,14 +256,13 @@ export function ScheduleForm({
           : apiClient.createSchedule({ ...fields, projectId: project.id }),
       );
       if (!schedule) {
-        chatDrafts.sent(chat.id, draft);
         const next = nextScheduleTime(fields, new Date());
         if (next)
           toast.success(
             t("next", { time: formatWhen(next.toISOString(), locale) }),
           );
       }
-      closeScheduleForm(chat.id);
+      onClose();
     } catch (reason) {
       setError(getApiErrorMessage(reason, t("failed")));
       setSaving(false);
@@ -295,6 +272,7 @@ export function ScheduleForm({
   return (
     <ChatComposer
       chatProvider={choice.provider}
+      className="p-3"
       contextUsedTokens={0}
       contextWindow={0}
       draft={draft}
@@ -316,7 +294,7 @@ export function ScheduleForm({
         <>
           <Button
             disabled={saving}
-            onClick={() => closeScheduleForm(chat.id)}
+            onClick={onClose}
             size="sm"
             type="button"
             variant="ghost"
@@ -350,8 +328,9 @@ export function ScheduleForm({
       onSubmit={save}
       permissionMode={permissionMode}
       projectPath={project.path}
-      promptDomId={`schedule-form-${chat.id}`}
+      promptDomId={`schedule-form-${project.id}`}
       promptInputDomId={inputId}
+      promptPlaceholder={t("prompt")}
       sends={false}
       sparklesPalette={DEFAULT_SPARKLES_PALETTE}
       status="ready"

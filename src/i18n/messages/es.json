@@ -224,8 +224,9 @@
   "schedules": {
     "title": "Programaciones",
     "new": "Nueva programación",
-    "schedule": "Programar",
-    "attachments": "Quita los archivos adjuntos para programar este prompt",
+    "edit": "Editar programación",
+    "empty": "Aún no hay programaciones.",
+    "prompt": "¿Qué debe hacer este bot?",
     "actions": "Acciones para {name}",
     "unread": "No leído",
     "repeats": "Repetición",

@@ -29,11 +29,8 @@ import { getUsageReasoningTokens } from "@/lib/ai-usage";
 import { connectionSupervisor } from "@/lib/connections/runtime";
 import { getModelContextWindow } from "@/lib/models";
 import type { ChatConfig, ProjectConfig } from "@/types/ide";
-import { ScheduleButton } from "./bots/schedule-button";
-import { ScheduleForm } from "./bots/schedule-form";
 import { ScheduleNote } from "./bots/schedule-note";
 import { useScheduleChatSeen } from "./bots/schedule-seen";
-import { useSchedulesStore } from "./bots/schedules-store";
 import {
   CHAT_CONTENT_BOTTOM_PADDING_PX,
   ChatMessage,
@@ -552,7 +549,6 @@ export const ChatPanel = ({
   );
 
   useScheduleChatSeen(chat, isActive && isProjectActive);
-  const scheduleForm = useSchedulesStore((s) => s.forms[chat.id]);
 
   const showChatHeader = messages.length > 0 || canCloseChat;
   // The reusable draft ID tracks only one chat; any empty chat is a draft.
@@ -752,16 +748,7 @@ export const ChatPanel = ({
           />
         ) : null}
 
-        {readOnly ? null : scheduleForm ? (
-          <ScheduleForm
-            chat={chat}
-            isActive={isProjectActive && !hostAway}
-            key={scheduleForm.scheduleId}
-            modelSelection={modelSelection}
-            project={project}
-            scheduleId={scheduleForm.scheduleId}
-          />
-        ) : (
+        {readOnly ? null : (
           <ChatComposer
             attachmentState={attachmentState}
             chatProvider={chat.provider}
@@ -829,14 +816,6 @@ export const ChatPanel = ({
             permissionMode={chat.permissionMode}
             projectPath={project.path}
             sparklesPalette={chat.sparklesPalette}
-            sendActions={
-              isBotProject(project) ? (
-                <ScheduleButton
-                  chatId={chat.id}
-                  hasAttachments={attachmentState[0].length > 0}
-                />
-              ) : null
-            }
             status={status}
             todoSummary={todoSummary}
             actionMenuItems={

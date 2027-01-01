@@ -232,7 +232,7 @@ defaults for new chats and its unused draft. An existing conversation and
 its branches keep their original prompt. Removing the last chat keeps the
 Project. Deleting the bot removes its chats and folder.
 
-The view is a chat with no other panels
+The view is a chat with a shared right panel for files and schedules
 (`src/components/ide/bots/bots-workspace.tsx`). A finished reply ends with a
 **file card** for each file it made or changed (`chat/file-cards.tsx`): those
 its writes name, and those its checkpoint found when a command or another
@@ -250,9 +250,10 @@ was not running starts one chat when it is back. The chat keeps which schedule
 started it, when and why late (`Chat.schedule`, the Host's alone), and is an
 ordinary chat otherwise: deleting the schedule leaves it, and nothing removes
 or archives it but the user. When its times are is one set of rules, for the
-Host and the form (`packages/protocol/src/schedule-times.js`). The sidebar lists
-each schedule with its chats (`bots/bot-history.tsx`), and one form in the
-composer's place makes and edits them (`bots/schedule-form.tsx`).
+Host and the form (`packages/protocol/src/schedule-times.js`). The right rail
+opens the bot's schedules and their chats (`bots/schedules-panel.tsx`). The
+form there has its own draft (`bots/schedule-form.tsx`). The left sidebar
+lists the bot's other chats (`bots/bot-history.tsx`).
 
 Bots and collections are the **named Projects** (`isNamedProject`): the user
 names and keeps them, and their view's sidebar lists them open or closed.

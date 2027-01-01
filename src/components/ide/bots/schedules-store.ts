@@ -1,6 +1,5 @@
 /**
- * The bots' schedules as this window last read them, and which chats show
- * the schedule form in place of their composer. The Host keeps the
+ * The bots' schedules as this window last read them. The Host keeps the
  * schedules and starts their chats (packages/host/src/host/schedules.js);
  * every change there answers the bot's whole list.
  */
@@ -17,16 +16,13 @@ type Schedules = SchedulesResponse["schedules"];
 interface SchedulesState {
   /** By Project; absent until first read. */
   byProject: Record<string, Schedules>;
-  /** By chat: the schedule its form edits, or null for a new one. */
-  forms: Record<string, { scheduleId: string | null }>;
 }
 
 export const useSchedulesStore = create<SchedulesState>(() => ({
   byProject: {},
-  forms: {},
 }));
 
-export const hostKeepsSchedules = () => hostHasCapability("schedules");
+const hostKeepsSchedules = () => hostHasCapability("schedules");
 
 const setList = (projectId: string, schedules: Schedules) =>
   useSchedulesStore.setState(({ byProject }) => ({
@@ -78,12 +74,12 @@ export const loadProjectSchedules = load;
 /** A change to `projectId`'s schedules, and its list afterwards. */
 export const changeSchedules = ask;
 
-/** `projectId`'s schedules, kept current; null until they are read. */
-export const useProjectSchedules = (projectId: string) => {
+/** Keep the active bot's schedules current while either sidebar uses them. */
+export const useSchedulesAvailable = (projectId: string, active: boolean) => {
   // Replaced whenever the Host's catalog, and what the Host can do, is read.
   const catalog = useIdeStore((s) => s.homeCatalog);
   useEffect(() => {
-    if (!catalog.loaded) return;
+    if (!active || !catalog.loaded) return;
     void load(projectId);
     const events = getCatalogEventsClient();
     const stopEvents = events.onEvent((event) => {
@@ -95,20 +91,6 @@ export const useProjectSchedules = (projectId: string) => {
       stopEvents();
       stopResets();
     };
-  }, [catalog, projectId]);
-  return useSchedulesStore((s) => s.byProject[projectId] ?? null);
+  }, [active, catalog, projectId]);
+  return hostKeepsSchedules();
 };
-
-/** Shows the form in `chatId`, for a new schedule unless one is named. */
-export const openScheduleForm = (
-  chatId: string,
-  scheduleId: string | null = null,
-) =>
-  useSchedulesStore.setState(({ forms }) => ({
-    forms: { ...forms, [chatId]: { scheduleId } },
-  }));
-
-export const closeScheduleForm = (chatId: string) =>
-  useSchedulesStore.setState(({ forms: { [chatId]: _closed, ...forms } }) => ({
-    forms,
-  }));
