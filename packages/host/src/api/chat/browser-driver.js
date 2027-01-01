@@ -1,5 +1,6 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import {
   buildEvaluateScript,
   buildFileInputLookupExpression,
@@ -50,8 +51,6 @@ const withErrors = (handler) => async (args, extra) => {
     return errorResult(toErrorMessage(error));
   }
 };
-
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const describeLoadFailure = (failure) =>
   failure

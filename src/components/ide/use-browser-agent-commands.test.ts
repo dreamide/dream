@@ -206,13 +206,16 @@ test("a command without a tab id means the agent's most recent tab", () => {
   );
 });
 
-test("a collection of images has no browser for its agent", () => {
+test.each([
+  "dream.bot",
+  "dream.image",
+] as const)("a %s Project has no browser for its agent", (kind) => {
   const store = resetStore();
   store.setState({
     projects: [
       {
         ...agentProject,
-        standalone: { createdAt: "2026-01-01T00:00:00Z", kind: "dream.image" },
+        standalone: { createdAt: "2026-01-01T00:00:00Z", kind },
       },
     ],
   });

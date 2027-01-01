@@ -1,4 +1,5 @@
 import { mkdtempSync, rmSync } from "node:fs";
+import { createServer } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -57,6 +58,76 @@ describe("headless dream-host remote CLI", () => {
       (await run(["status"], { values: { json: true } })).written[0],
     ).toMatchObject({ mode: "off", enabled: false });
     expect((await run(["check"])).code).toBe(1);
+  });
+  it("checks a failed public address again before pairing", async () => {
+    const tmpDir = mkdtempSync(path.join(os.tmpdir(), "dream-pair-cli-"));
+    cleanups.push(() => rmSync(tmpDir, { recursive: true, force: true }));
+
+    // The public origin: down when the host starts, then up, as a tunnel is.
+    let hostId = null;
+    const tunnel = createServer((_request, response) => {
+      response.writeHead(hostId ? 200 : 502, {
+        "content-type": "application/json",
+      });
+      response.end(JSON.stringify({ hostId }));
+    });
+    await new Promise((resolve) => tunnel.listen(0, "127.0.0.1", resolve));
+    cleanups.push(() => new Promise((resolve) => tunnel.close(resolve)));
+    const origin = `http://127.0.0.1:${tunnel.address().port}`;
+
+    const host = createHost({
+      dataDirectory: tmpDir,
+      remoteOverride: {
+        origins: [origin],
+        port: 0,
+        sources: { remotePort: "--remote-port" },
+        trustForwardedHost: false,
+      },
+      version: "0.0.0-test",
+    });
+    cleanups.push(() => host.close());
+    const port = await host.listen({ apiToken: "local-secret", port: 0 });
+    expect((await host.startRemoteAccess()).phase).toBe("notReady");
+
+    const pair = async () => {
+      const lines = [];
+      const code = await runRemoteCommand({
+        name: "pair",
+        args: [],
+        values: {},
+        record: { port, token: "local-secret" },
+        print: (line) => lines.push(line),
+        write: () => {},
+      });
+      expect(code).toBe(0);
+      expect(lines[0]).toMatch(/^Pairing code: /);
+      return lines.join("\n");
+    };
+
+    const failed = await pair();
+    expect(failed).toContain(`${origin} answered 502`);
+    expect(failed).not.toContain("--remote-origin");
+
+    hostId = host.getHostDescriptor().hostId;
+    expect(await pair()).toContain(`this host's address, ${origin},`);
+  });
+  it("names the remote flags when pairing with remote access off", async () => {
+    const tmpDir = mkdtempSync(path.join(os.tmpdir(), "dream-pair-cli-"));
+    cleanups.push(() => rmSync(tmpDir, { recursive: true, force: true }));
+    const host = createHost({ dataDirectory: tmpDir, version: "0.0.0-test" });
+    cleanups.push(() => host.close());
+    const port = await host.listen({ apiToken: "local-secret", port: 0 });
+    const lines = [];
+    await runRemoteCommand({
+      name: "pair",
+      args: [],
+      values: {},
+      record: { port, token: "local-secret" },
+      print: (line) => lines.push(line),
+      write: () => {},
+    });
+    expect(lines.join("\n")).toContain("Remote access is off");
+    expect(lines.join("\n")).toContain("--remote-port and --remote-origin");
   });
   it("does not strand a daemon when an older environment only sets the port", async () => {
     const home = mkdtempSync(path.join(os.tmpdir(), "dream-upgrade-"));

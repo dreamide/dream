@@ -49,6 +49,10 @@
   },
   "overrides": [
     {
+      "includes": ["electron/**", "packages/host/**", "scripts/**"],
+      "plugins": ["./biome-plugins/no-local-sleep.grit"]
+    },
+    {
       "includes": [
         "electron/**/*.js",
         "packages/**/*.js",
@@ -67,6 +71,13 @@
           }
         }
       }
+    },
+    {
+      "includes": [
+        "packages/host/src/**",
+        "!packages/host/src/api/chat/first-string.js"
+      ],
+      "plugins": ["./biome-plugins/one-get-first-string.grit"]
     }
   ]
 }

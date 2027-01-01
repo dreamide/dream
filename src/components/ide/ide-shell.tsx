@@ -43,7 +43,7 @@ import {
 import { OpenProjectDialog } from "./open-project/open-project-dialog";
 import {
   type EmptyView,
-  isCollectionProject,
+  isNamedProject,
   isStandaloneChatProject,
   shellViewOf,
   shownStandaloneChatProject,
@@ -372,7 +372,7 @@ export const IdeShell = () => {
   // now; the others when they are shown (ProjectResourcesShown). A
   // standalone chat's files are read again too: whether its folder has any
   // decides whether its Files are offered. So are a collection's, which its
-  // gallery shows.
+  // gallery shows, and a bot's, which its chats show.
   useEffect(
     () =>
       watchWindowReturn(() => {
@@ -383,10 +383,7 @@ export const IdeShell = () => {
         } = useIdeStore.getState();
         for (const project of projects) {
           bumpProjectGitRefreshKey(project.id);
-          if (
-            isStandaloneChatProject(project) ||
-            isCollectionProject(project)
-          ) {
+          if (isStandaloneChatProject(project) || isNamedProject(project)) {
             bumpProjectFilesRefreshKey(project.id);
           }
         }

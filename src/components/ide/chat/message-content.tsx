@@ -232,7 +232,7 @@ const ReferenceBadge = ({
 };
 
 /**
- * A link in a user message. With no Files panel to open it in, a mentioned
+ * A link in a user message. With nowhere to open it, a mentioned
  * file is a badge, since its link would be plain text.
  */
 const UserMessageLink = ({

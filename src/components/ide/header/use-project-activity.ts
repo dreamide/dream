@@ -29,7 +29,11 @@ export const useProjectActivity = (): ProjectActivity => {
     () =>
       new Set(
         chats
-          .filter((chat) => chat.deletedAt === null && unreadChatIds[chat.id])
+          .filter(
+            (chat) =>
+              chat.deletedAt === null &&
+              (unreadChatIds[chat.id] || chat.schedule?.unread),
+          )
           .map((chat) => chat.projectId),
       ),
     [chats, unreadChatIds],

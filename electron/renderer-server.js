@@ -2,10 +2,9 @@ import { spawn as spawnProcess } from "node:child_process";
 import http from "node:http";
 import path from "node:path";
 import { pipeline } from "node:stream";
+import { setTimeout as sleep } from "node:timers/promises";
 import { createApiSessionToken, stopChildProcess } from "@dream/host";
 import sirv from "sirv";
-
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function getNodeExecutable() {
   const candidates = [
@@ -121,7 +120,7 @@ export function createRendererServerManager({
   startApi,
   onRendererOutput,
 }) {
-  const apiSessionToken = createApiSessionToken();
+  let apiSessionToken = createApiSessionToken();
 
   let rendererUrl = developmentRendererUrl;
   let viteDevProcess = null;
@@ -305,6 +304,15 @@ export function createRendererServerManager({
   return {
     getApiServerPort: () => apiServerPort,
     getApiSessionToken: () => apiSessionToken,
+    // A request left over from the previous page cannot reach the next Host.
+    async attach(host) {
+      apiSessionToken = createApiSessionToken();
+      hostListening = host.listen({
+        port: apiServerPort,
+        apiToken: apiSessionToken,
+      });
+      await hostListening;
+    },
     getInternalRendererPort: () => internalRendererPort,
     getUrl: () => rendererUrl,
     start,

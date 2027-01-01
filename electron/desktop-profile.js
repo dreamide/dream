@@ -50,16 +50,20 @@ export function desktopProfile(localPath) {
     localPath,
     credentialsFile: `${localPath}.device-credentials`,
     read: () => choice(read()),
+    theme: () => read().theme,
+    saveTheme(theme) {
+      write({ ...read(), theme });
+    },
     save(value) {
-      const { installId } = read();
-      write({ installId, ...choice(value) });
+      const { installId, theme } = read();
+      write({ installId, theme, ...choice(value) });
     },
     readInstallation: () => read().installId,
     installId(legacy) {
       const current = read();
       if (current.installId) return current.installId;
       const installId = legacy ?? randomUUID();
-      write({ ...choice(current), installId });
+      write({ ...choice(current), theme: current.theme, installId });
       return installId;
     },
     workspacePath(identity) {

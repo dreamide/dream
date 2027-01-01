@@ -16,7 +16,10 @@ import {
   type ToolLikePart,
 } from "../../assistant-message-tools";
 import { MaterialFileIcon } from "../../material-file-icon";
-import { useOpenProjectFile } from "../../use-open-project-file";
+import {
+  useOpenFileLabel,
+  useOpenProjectFile,
+} from "../../use-open-project-file";
 import {
   CHIP_DETAIL_HEADER_CLASSES,
   CHIP_ERROR_SUBTEXT_CLASSES,
@@ -73,8 +76,12 @@ export const ReadFileChip = ({
         : `Lines ${displayStart}-${displayEnd}`
       : null;
   // The agent's path as it gave it (often absolute); opening resolves it.
-  const { canOpen: canOpenFile, open: handleOpenFile } =
-    useOpenProjectFile(filePath);
+  const {
+    canOpen: canOpenFile,
+    open: handleOpenFile,
+    project,
+  } = useOpenProjectFile(filePath);
+  const openLabel = useOpenFileLabel(project, filename);
 
   return (
     <div className={expanded ? "w-full" : undefined}>
@@ -143,12 +150,12 @@ export const ReadFileChip = ({
                 </CodeBlockTitle>
                 <CodeBlockActions>
                   <Button
-                    aria-label={`Open ${filename} in Files`}
+                    aria-label={openLabel.named}
                     className="shrink-0"
                     disabled={!canOpenFile}
                     onClick={handleOpenFile}
                     size="icon-xs"
-                    title={assistantT("openInFiles")}
+                    title={openLabel.title}
                     type="button"
                     variant="ghost"
                   >

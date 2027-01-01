@@ -1,34 +1,20 @@
-import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { trackedSourceFiles } from "./tracked-source-files.mjs";
 
 // Lint suppressions may only shrink. scripts/suppression-baseline.json holds
 // how many each file has; a file that gains one fails, and a file that loses
 // one must lower its number (`node scripts/check-suppressions.mjs --write`,
 // which refuses to raise anything).
-const SELF = "scripts/check-suppressions.mjs";
-const BASELINE = "scripts/suppression-baseline.json";
-const DIRECTIVE = new RegExp(`${"biome"}-ignore(?:-all|-start)? lint/`, "g");
+const BASELINE = new URL("./suppression-baseline.json", import.meta.url);
+const DIRECTIVE =
+  /\bbiome-ignore(?:-all|-start)?[ \t]+(?:[^:\r\n]*?[ \t]+)?lint(?=[/:\s])/g;
 const HINT =
   "Fix the code the lint is pointing at. For a read that must run again when something changes, restructure the effect so every value it reads is listed.";
 
-const root = fileURLToPath(new URL("../", import.meta.url));
-const baseline = JSON.parse(readFileSync(new URL(BASELINE, `file://${root}`)));
-
+const baseline = JSON.parse(readFileSync(BASELINE, "utf8"));
 const counts = {};
-const tracked = execFileSync(
-  "git",
-  ["ls-files", "-z", "--", "src", "electron", "scripts", "packages"],
-  { cwd: root, encoding: "utf8" },
-)
-  .split("\0")
-  .filter(
-    (name) => name && name !== SELF && /\.(?:[cm]?[jt]sx?|mts|css)$/.test(name),
-  );
-for (const name of tracked) {
-  const found = readFileSync(new URL(name, `file://${root}`), "utf8").match(
-    DIRECTIVE,
-  );
+for (const { name, text } of trackedSourceFiles()) {
+  const found = text.match(DIRECTIVE);
   if (found) counts[name] = found.length;
 }
 
@@ -50,13 +36,10 @@ if (grew.length) {
   process.exitCode = 1;
 } else if (process.argv.includes("--write")) {
   const sorted = Object.fromEntries(
-    Object.entries(counts).sort(([a], [b]) => a.localeCompare(b)),
+    Object.entries(counts).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
   );
-  writeFileSync(
-    new URL(BASELINE, `file://${root}`),
-    `${JSON.stringify(sorted, null, 2)}\n`,
-  );
-  console.log(`Wrote ${BASELINE}.`);
+  writeFileSync(BASELINE, `${JSON.stringify(sorted, null, 2)}\n`);
+  console.log(`Wrote scripts/suppression-baseline.json.`);
 } else if (shrank.length) {
   console.error(
     `Suppressions were removed, so lower their baseline:\n${shrank.join("\n")}\nRun: node scripts/check-suppressions.mjs --write`,

@@ -106,13 +106,33 @@ const describeAccess = (status) => {
   return lines;
 };
 
+/** Where to enter a pairing code, or why this host has no address for it. */
+const describePairingAddress = ({ phase, address, problem }) => {
+  if (phase === "ready")
+    return [
+      `Enter it with this host's address, ${address}, on the other computer.`,
+    ];
+  if (phase === "off")
+    return [
+      "Remote access is off, so another computer cannot reach this host. Start the Host with --remote-port and --remote-origin.",
+    ];
+  return [
+    `This host could not confirm its public address: ${problem?.message ?? "the check did not finish."}`,
+    "If the other computer already reaches this host there, the code still works.",
+  ];
+};
+
 async function runPair({ values, call, print, show }) {
   const scopes = scopesOf(values.scopes, "view,operate");
   if (!scopes) {
     print("--scopes takes view, operate and manage, comma separated.");
     return 2;
   }
-  const access = await call(HOST_ROUTES.remoteAccess);
+  // The host checks its address when it starts, often before its tunnel is up,
+  // so an old failure is checked again before it is reported.
+  let access = await call(HOST_ROUTES.remoteAccess);
+  if (access.enabled && !access.ready)
+    access = await call(HOST_ROUTES.remoteAccessCheck);
   const { name: appName, ...appGrant } = grantFlags(values);
   const pairing = await call(HOST_ROUTES.remotePairingCreate, {
     ...(values.name && !values.app ? { deviceName: values.name } : {}),
@@ -123,14 +143,11 @@ async function runPair({ values, call, print, show }) {
   });
   // Only a verified public address is offered as where to pair.
   const address = access.phase === "ready" ? access.address : null;
-  const lines = [`Pairing code: ${pairing.code}`];
-  lines.push(
-    address
-      ? `Enter it with this host's address, ${address}, on the other computer.`
-      : "Remote access is not ready, so the other computer cannot reach this host yet. Start the Host with --remote-port and --remote-origin.",
+  show({ ...pairing, address }, [
+    `Pairing code: ${pairing.code}`,
+    ...describePairingAddress(access),
     `Grants ${scopes.join(", ")}; expires at ${pairing.expiresAt}; works once.`,
-  );
-  show({ ...pairing, address }, lines);
+  ]);
   return 0;
 }
 

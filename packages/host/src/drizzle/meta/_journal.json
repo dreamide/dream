@@ -169,6 +169,13 @@
       "when": 1798507321072,
       "tag": "0023_html_documents",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "6",
+      "when": 1798753082576,
+      "tag": "0024_schedules",
+      "breakpoints": true
     }
   ]
 }

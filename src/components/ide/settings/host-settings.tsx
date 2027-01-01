@@ -1,20 +1,19 @@
 import { Radio } from "@base-ui/react/radio";
 import { CircleCheck, Globe, Monitor } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { RadioGroup } from "@/components/ui/radio-group";
 import { Spinner } from "@/components/ui/spinner";
+import { dismissBootScreen } from "@/lib/boot-screen";
+import { useConnectionState } from "@/lib/connections/use-connection-state";
 import { desktopErrorMessage, getDesktopApi } from "@/lib/electron";
-import { cn } from "@/lib/utils";
-import type { DesktopApi, LocalHostAction, LocalHostStatus } from "@/types/ide";
+
+import type { HostConnectionResult } from "@/types/ide";
 import { ConfirmationDialog } from "../confirmation-dialog";
-import {
-  SettingsControlRow,
-  SettingsGroup,
-  SettingsSwitchRow,
-} from "./settings-shared";
+import { LocalHostControls } from "./local-host-controls";
 
 const HOST_MODES = ["local", "external"] as const;
 type HostMode = (typeof HOST_MODES)[number];
@@ -26,173 +25,6 @@ const HostError = ({ message }: { message: string }) =>
     </p>
   ) : null;
 
-/** The Host this desktop runs: its state, lifecycle and automatic startup. */
-function LocalHostControls({ desktop }: { desktop: DesktopApi }) {
-  const t = useTranslations("settings");
-  const common = useTranslations("common");
-  const [status, setStatus] = useState<LocalHostStatus | null>(null);
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [confirming, setConfirming] = useState<"stop" | "restart" | null>(null);
-  // Only the latest request may update the status.
-  const latest = useRef(0);
-
-  const update = useCallback(async (request: Promise<LocalHostStatus>) => {
-    latest.current += 1;
-    const id = latest.current;
-    try {
-      const next = await request;
-      if (id !== latest.current) return;
-      setStatus(next);
-      setError("");
-    } catch (error) {
-      if (id === latest.current) setError(desktopErrorMessage(error));
-    }
-  }, []);
-
-  useEffect(() => {
-    if (busy) return;
-    const refresh = () => void update(desktop.getLocalHostStatus());
-    refresh();
-    window.addEventListener("focus", refresh);
-    return () => window.removeEventListener("focus", refresh);
-  }, [busy, desktop, update]);
-
-  const run = async (action: LocalHostAction, value?: boolean) => {
-    setBusy(true);
-    try {
-      const next = await desktop.controlLocalHost(action, value);
-      latest.current += 1;
-      setStatus(next);
-      setError("");
-    } catch (error) {
-      latest.current += 1;
-      setError(desktopErrorMessage(error));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  if (!status) {
-    return error ? (
-      <HostError message={error} />
-    ) : (
-      <Spinner className="size-5 text-muted-foreground" />
-    );
-  }
-
-  const details = status.running
-    ? [status.version && `v${status.version}`, `PID ${status.pid}`]
-        .filter(Boolean)
-        .join(" · ")
-    : null;
-
-  return (
-    <div className="space-y-3">
-      <SettingsGroup>
-        <SettingsControlRow
-          controlClassName="flex-wrap gap-2 @2xl:w-auto"
-          label={t("hostOnThisComputer")}
-          description={
-            <>
-              <span className="flex items-center gap-2">
-                {busy ? (
-                  <Spinner className="size-3" />
-                ) : (
-                  <span
-                    aria-hidden
-                    className={cn(
-                      "size-2 rounded-full",
-                      status.running ? "bg-emerald-500" : "bg-surface-500",
-                    )}
-                  />
-                )}
-                <span role="status">
-                  {status.running ? t("hostRunning") : t("hostStopped")}
-                </span>
-                {details ? <span className="text-xs">{details}</span> : null}
-              </span>
-              {status.running && status.external ? (
-                <p>{t("hostManagedElsewhere")}</p>
-              ) : null}
-              {status.running && status.problem ? (
-                <p>{status.problem}</p>
-              ) : null}
-            </>
-          }
-        >
-          {!status.running ? (
-            <Button
-              disabled={busy}
-              onClick={() => void run("start")}
-              type="button"
-            >
-              {t("startHost")}
-            </Button>
-          ) : status.external ? null : (
-            <>
-              <Button
-                disabled={busy}
-                onClick={() => void run("logs")}
-                type="button"
-                variant="ghost"
-              >
-                {t("showHostLog")}
-              </Button>
-              <Button
-                disabled={busy}
-                onClick={() => setConfirming("restart")}
-                type="button"
-                variant="outline"
-              >
-                {t("restartHost")}
-              </Button>
-              <Button
-                disabled={busy}
-                onClick={() => setConfirming("stop")}
-                type="button"
-                variant="outline"
-              >
-                {t("stopHost")}
-              </Button>
-            </>
-          )}
-        </SettingsControlRow>
-        <SettingsSwitchRow
-          checked={status.automatic}
-          description={t("startHostAutomaticallyDescription")}
-          label={t("startHostAutomatically")}
-          onCheckedChange={(checked) => {
-            if (!busy) void run("automatic", checked);
-          }}
-        />
-      </SettingsGroup>
-      <HostError message={error} />
-      {confirming ? (
-        <ConfirmationDialog
-          cancelLabel={common("cancel")}
-          confirmLabel={
-            confirming === "stop" ? t("stopHost") : t("restartHost")
-          }
-          description={t("interruptHostDescription")}
-          onConfirm={() => {
-            setConfirming(null);
-            void run(confirming);
-          }}
-          onOpenChange={(open) => {
-            if (!open) setConfirming(null);
-          }}
-          open
-          title={
-            confirming === "stop" ? t("stopHostTitle") : t("restartHostTitle")
-          }
-          variant="destructive"
-        />
-      ) : null}
-    </div>
-  );
-}
-
 export function HostSettings() {
   const desktop = getDesktopApi();
   const t = useTranslations("settings");
@@ -203,6 +35,66 @@ export function HostSettings() {
   const [origin, setOrigin] = useState(currentOrigin);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const setup = desktop?.hostMode === "setup";
+  const [code, setCode] = useState("");
+  const home = useConnectionState();
+  const [result, setResult] = useState<HostConnectionResult>(() =>
+    currentOrigin && home.status === "unauthorized"
+      ? { needsCode: true, message: home.error ?? "" }
+      : {},
+  );
+  const submitting = useRef(false);
+  useEffect(
+    () => () => {
+      if (!submitting.current) return;
+      submitting.current = false;
+      void desktop?.restartWithHost({ kind: "cancel" }).catch(() => {});
+    },
+    [desktop],
+  );
+  const [trusted, setTrusted] = useState(false);
+  const form = useRef<HTMLFormElement>(null);
+  const allowStop = useRef(false);
+  const common = useTranslations("common");
+  const connection = useTranslations("hostConnection");
+  const reset = () => {
+    setError("");
+    setCode("");
+    setTrusted(false);
+    setResult({});
+  };
+  useEffect(() => {
+    if (!setup || !desktop) return;
+    let live = true;
+    // Fast successful launches stay on the splash. Slow or failed launches
+    // expose recovery and window controls without waiting for a timeout.
+    const timer = window.setTimeout(dismissBootScreen, 1200);
+    setBusy(true);
+    void desktop
+      .restartWithHost({ kind: "startup" })
+      .then((next) => {
+        if (!live) return;
+        if (next.connected) window.location.reload();
+        else {
+          setResult(next);
+          dismissBootScreen();
+        }
+      })
+      .catch((cause) => {
+        if (live) {
+          setError(desktopErrorMessage(cause));
+          dismissBootScreen();
+        }
+      })
+      .finally(() => {
+        window.clearTimeout(timer);
+        if (live) setBusy(false);
+      });
+    return () => {
+      window.clearTimeout(timer);
+      live = false;
+    };
+  }, [desktop, setup]);
   if (!desktop) return null;
 
   const address = origin.trim();
@@ -224,7 +116,7 @@ export function HostSettings() {
           value={mode}
           onValueChange={(value) => {
             setMode(value as HostMode);
-            setError("");
+            reset();
           }}
         >
           {HOST_MODES.map((option) => {
@@ -265,63 +157,180 @@ export function HostSettings() {
         </RadioGroup>
       </div>
 
-      {mode === "local" && !switching ? (
-        <LocalHostControls desktop={desktop} />
-      ) : (
+      {setup || changed || mode === "external" ? (
         <form
+          ref={form}
           noValidate
           className="space-y-4"
           onSubmit={async (event) => {
             event.preventDefault();
-            if (!changed) return;
+            if (busy || submitting.current) return;
+            submitting.current = true;
             setError("");
             setBusy(true);
             try {
-              await desktop.restartWithHost(
+              const confirmed = allowStop.current;
+              allowStop.current = false;
+              const next = await desktop.restartWithHost(
                 mode === "external"
-                  ? { kind: "external", origin: address }
+                  ? {
+                      kind: "external",
+                      allowStop: confirmed,
+                      origin: address,
+                      code,
+                      replace: trusted
+                        ? result.replacement?.fingerprint
+                        : undefined,
+                    }
                   : { kind: "local" },
               );
-            } catch (error) {
-              setError(desktopErrorMessage(error));
+              if (!submitting.current || next.cancelled) return;
+              setCode("");
+              setTrusted(false);
+              if (setup && next.connected) window.location.reload();
+              else setResult(next);
+            } catch (cause) {
+              if (submitting.current) setError(desktopErrorMessage(cause));
             } finally {
-              setBusy(false);
+              if (submitting.current) setBusy(false);
+              submitting.current = false;
             }
           }}
         >
-          {mode === "external" ? (
-            <div className="space-y-2">
-              <label
-                className="font-medium text-sm"
-                htmlFor={`${idPrefix}-address`}
-              >
-                {t("hostAddress")}
-              </label>
-              <Input
-                disabled={busy}
-                id={`${idPrefix}-address`}
-                onChange={(event) => setOrigin(event.target.value)}
-                placeholder="https://dream.example.com"
-                type="url"
-                value={origin}
-              />
-            </div>
-          ) : null}
-          <HostError message={error} />
-          {changed ? (
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="text-muted-foreground text-sm">
-                {t("switchHostNotice")}
-              </p>
-              <Button
-                disabled={busy || (mode === "external" && !address)}
-                type="submit"
-              >
-                {t("restartHostChoice")}
-              </Button>
-            </div>
-          ) : null}
+          {mode === "external" && (
+            <>
+              <div className="space-y-2">
+                <label
+                  className="font-medium text-sm"
+                  htmlFor={`${idPrefix}-address`}
+                >
+                  {t("hostAddress")}
+                </label>
+                <Input
+                  disabled={busy}
+                  id={`${idPrefix}-address`}
+                  onChange={(event) => {
+                    reset();
+                    setOrigin(event.target.value);
+                  }}
+                  placeholder="https://dream.example.com"
+                  type="url"
+                  value={origin}
+                />
+              </div>
+              {result.replacement && (
+                <div className="space-y-2 rounded-lg border p-3 text-sm">
+                  <code className="block select-text wrap-anywhere">
+                    {result.replacement.hostId} ·{" "}
+                    {result.replacement.fingerprint}
+                  </code>
+                  <label
+                    htmlFor={`${idPrefix}-trust`}
+                    className="flex items-start gap-2"
+                  >
+                    <Checkbox
+                      id={`${idPrefix}-trust`}
+                      checked={trusted}
+                      disabled={busy}
+                      onCheckedChange={setTrusted}
+                    />
+                    {t("hostTrust")}
+                  </label>
+                </div>
+              )}
+              {(result.needsCode || result.replacement) && (
+                <div className="space-y-2 text-sm">
+                  <label className="font-medium" htmlFor={`${idPrefix}-code`}>
+                    {t("hostPairCode")}
+                  </label>
+                  <p className="text-muted-foreground">{t("hostPairHelp")}</p>
+                  <div className="space-y-1 rounded-md bg-muted p-3 font-mono text-xs select-text">
+                    <p>dream-host pair</p>
+                    <p>dream-host pair --scopes view,operate,manage</p>
+                  </div>
+                  <Input
+                    id={`${idPrefix}-code`}
+                    autoComplete="off"
+                    disabled={busy}
+                    type="password"
+                    value={code}
+                    onChange={(event) => setCode(event.target.value)}
+                  />
+                </div>
+              )}
+            </>
+          )}
+          <HostError message={error || result.message || ""} />
+          <div className="flex flex-wrap items-center justify-end gap-3">
+            {busy && (
+              <>
+                <Spinner className="size-4" />
+                <span role="status" className="text-sm text-muted-foreground">
+                  {connection("connectingTo", {
+                    host: mode === "local" ? t("localHost") : address,
+                  })}
+                </span>
+                {mode === "external" && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={() =>
+                      void desktop
+                        .restartWithHost({ kind: "cancel" })
+                        .catch((cause) => setError(desktopErrorMessage(cause)))
+                    }
+                  >
+                    {common("cancel")}
+                  </Button>
+                )}
+              </>
+            )}
+            <Button
+              type="submit"
+              variant="accent"
+              disabled={
+                busy ||
+                (mode === "external" &&
+                  (!address ||
+                    (Boolean(result.replacement) && !trusted) ||
+                    (Boolean(result.needsCode || result.replacement) &&
+                      !code.trim())))
+              }
+            >
+              {mode === "local" && switching
+                ? t("useComputer")
+                : changed || result.needsCode || result.replacement
+                  ? t("connectHost")
+                  : connection("reconnect")}
+            </Button>
+          </div>
         </form>
+      ) : null}
+      {result.confirmStop && (
+        <ConfirmationDialog
+          open
+          title={t("stopHostTitle")}
+          description={[
+            result.workload && t("hostWorkload", result.workload),
+            t("interruptHostDescription"),
+          ]
+            .filter(Boolean)
+            .join(". ")}
+          cancelLabel={common("cancel")}
+          confirmLabel={t("connectHost")}
+          variant="destructive"
+          onOpenChange={(open) => {
+            if (!open) setResult({});
+          }}
+          onConfirm={() => {
+            allowStop.current = true;
+            setResult({});
+            form.current?.requestSubmit();
+          }}
+        />
+      )}
+      {desktop.hostMode !== "in-process" && (
+        <LocalHostControls desktop={desktop} />
       )}
     </div>
   );

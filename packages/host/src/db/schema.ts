@@ -236,6 +236,44 @@ export const chatRuns = sqliteTable(
   ],
 );
 
+// A prompt the Host sends in a new chat of its Project at set times
+// (host/schedule-store.js). `next_at` is null while it is paused and once a
+// one-off time has passed; `skipped` holds the times passed over since its
+// last chat.
+export const schedules = sqliteTable(
+  "schedules",
+  {
+    id: text("id").primaryKey(),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    prompt: text("prompt").notNull(),
+    mentions: text("mentions").notNull().default("{}"),
+    kind: text("kind").notNull(),
+    spec: text("spec").notNull(),
+    timezone: text("timezone").notNull(),
+    provider: text("provider").notNull(),
+    model: text("model").notNull(),
+    modelSpeed: text("model_speed").notNull(),
+    reasoningEffort: text("reasoning_effort"),
+    permissionMode: text("permission_mode").notNull(),
+    enabled: integer("enabled").notNull().default(1),
+    nextAt: text("next_at"),
+    skipped: text("skipped"),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (table) => [
+    check("schedules_mentions_json", sql`json_valid(${table.mentions})`),
+    check(
+      "schedules_skipped_json",
+      sql`${table.skipped} IS NULL OR json_valid(${table.skipped})`,
+    ),
+    index("idx_schedules_project").on(table.projectId),
+    index("idx_schedules_next").on(table.nextAt),
+  ],
+);
+
 // The latest attempt's transcript rows. Retrying preserves the original
 // request for deduplication while replacing the result association.
 export const runAttempts = sqliteTable("run_attempts", {
