@@ -180,6 +180,7 @@ export function createCatalogIndex() {
         for (const id of strings(event.removedChatIds)) addChat(id);
         return facts;
       }
+      if (typeof event.projectId === "string") addProject(event.projectId);
       if (typeof event.chatId === "string") addChat(event.chatId);
       for (const id of strings(event.chatIds)) addChat(id);
       return facts;
@@ -299,6 +300,8 @@ export function filterCatalogEvent(event, facts, view) {
     };
   }
   if (typeof event.chatId === "string" && !seesChat(event.chatId)) return null;
+  if (typeof event.projectId === "string" && !seesProject(event.projectId))
+    return null;
   return event;
 }
 

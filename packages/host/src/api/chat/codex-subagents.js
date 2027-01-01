@@ -1,10 +1,10 @@
 import {
-  getFirstString,
   getNonEmptyString,
   getString,
   isRecord,
   parseJsonObject,
 } from "./codex-values.js";
+import { getFirstString } from "./first-string.js";
 
 const normalizeCollabAgentToolName = (tool) =>
   String(tool ?? "")

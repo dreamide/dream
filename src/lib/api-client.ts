@@ -108,6 +108,14 @@ import type {
   remoteSessionRevokeRequestSchema,
 } from "@dream/protocol/schemas/remote-access.js";
 import type {
+  chatSeenRequestSchema,
+  scheduleCreateRequestSchema,
+  scheduleListRequestSchema,
+  schedulePauseRequestSchema,
+  scheduleRequestSchema,
+  scheduleUpdateRequestSchema,
+} from "@dream/protocol/schemas/schedules.js";
+import type {
   claudeSkillLinksRequestSchema,
   createSkillRequestSchema,
   readSkillRequestSchema,
@@ -422,6 +430,33 @@ export const API_ROUTES = {
     Responses["hostDirectories"]
   >("hostDirectories"),
 
+  schedules: route<
+    Input<typeof scheduleListRequestSchema>,
+    Responses["schedules"]
+  >("schedules"),
+  createSchedule: route<
+    Input<typeof scheduleCreateRequestSchema>,
+    Responses["createSchedule"]
+  >("createSchedule"),
+  updateSchedule: route<
+    Input<typeof scheduleUpdateRequestSchema>,
+    Responses["updateSchedule"]
+  >("updateSchedule"),
+  pauseSchedule: route<
+    Input<typeof schedulePauseRequestSchema>,
+    Responses["pauseSchedule"]
+  >("pauseSchedule"),
+  deleteSchedule: route<
+    Input<typeof scheduleRequestSchema>,
+    Responses["deleteSchedule"]
+  >("deleteSchedule"),
+  startSchedule: route<
+    Input<typeof scheduleRequestSchema>,
+    Responses["startSchedule"]
+  >("startSchedule"),
+  chatSeen: route<Input<typeof chatSeenRequestSchema>, Responses["chatSeen"]>(
+    "chatSeen",
+  ),
   // A host's own settings: run defaults and MCP servers every client shares.
   hostSettings: route<Record<string, never>, Responses["hostSettings"]>(
     "hostSettings",

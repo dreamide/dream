@@ -19,6 +19,7 @@
 import { spawn } from "node:child_process";
 import { closeSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { runServiceCommand } from "@dream/linux-service";
@@ -29,6 +30,7 @@ import {
   API_SESSION_TOKEN_HEADER,
   createApiSessionToken,
 } from "../api/shared/session-token.js";
+import { hostBuildId } from "./build-id.js";
 import { createDaemonEnvironment } from "./daemon-environment.js";
 import { createIdleMonitor } from "./idle-monitor.js";
 import {
@@ -59,8 +61,6 @@ const STOP_TIMEOUT_MS = 10_000;
 const POLL_MS = 100;
 
 export const EXIT_NOT_RUNNING = 3;
-
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // The runtime has the Host version built in (scripts/build-runtime.mjs);
 // otherwise it is this package's.
@@ -298,6 +298,10 @@ async function serve({ runDirectory, values, log, resolved }) {
   ensurePrivateDirectory(options.dataDir);
 
   const version = readAppVersion();
+  const buildId =
+    options.owner === "desktop" && typeof __DREAM_HOST_VERSION__ !== "string"
+      ? await hostBuildId().catch(() => null)
+      : null;
   const { createHost } = await import("./index.js");
   const host = createHost({
     // What runs it, named in its state lock: a desktop's own host says so,
@@ -312,6 +316,7 @@ async function serve({ runDirectory, values, log, resolved }) {
     stateDatabasePath: options.database,
     remoteOverride: remoteOverride(resolved),
     trackActivity: true,
+    buildId,
     version,
   });
   const token = createApiSessionToken();
@@ -339,6 +344,8 @@ async function serve({ runDirectory, values, log, resolved }) {
 
   const { fingerprint, hostId } = host.getHostDescriptor();
   writeHostRecord(runDirectory, {
+    buildId,
+    idleTimeout: options.idleTimeout,
     fingerprint,
     hostId,
     hostProtocolVersion: HOST_PROTOCOL_VERSION,

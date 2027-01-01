@@ -13,6 +13,7 @@ export const CATALOG_EVENT_KINDS = Object.freeze(
     "turn",
     "approval",
     "hostSettings",
+    "schedules",
   ]),
 );
 

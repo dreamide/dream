@@ -4,9 +4,7 @@ import {
   spawnGrokAcp,
 } from "../providers/grok-acp.js";
 import { streamAcpResponse } from "./acp-stream.js";
-
-const toFiniteNumber = (value) =>
-  typeof value === "number" && Number.isFinite(value) ? value : undefined;
+import { toFiniteNumber } from "./finite-number.js";
 
 /** The numbers the turn writer formats, read off a prompt result's meta. */
 export const getGrokUsage = (promptResult) => {

@@ -58,6 +58,9 @@ import {
  * @property {ChatBranchPoint | null} branchedFrom
  * @property {string} [delegatedByChatId] The Chat that launched this
  *   delegated task, as reported by its Host.
+ * @property {import("./types/schedules.js").ChatSchedule} [schedule] The
+ *   schedule that started it. The Host's alone: a client's write never
+ *   carries it.
  * @property {string} id
  * @property {number} messageCount
  * @property {ChatPermissionMode} permissionMode
@@ -80,10 +83,6 @@ import {
  *   own key, which the Host stores and returns as it is.
  */
 
-/**
- * @param {unknown} value
- * @returns {value is UnknownRecord}
- */
 /**
  * @param {unknown} value
  * @returns {UnknownRecord}
@@ -348,6 +347,7 @@ export const chatFromRow = (row) => {
     ...(typeof row.parent_chat_id === "string"
       ? { delegatedByChatId: row.parent_chat_id }
       : {}),
+    ...(isRecord(metadata.schedule) ? { schedule: metadata.schedule } : {}),
     createdAt: row.created_at,
     deletedAt: row.deleted_at,
     id: row.id,

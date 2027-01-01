@@ -37,6 +37,13 @@ import {
   recordRunMessage,
 } from "./run-store.js";
 import {
+  readDueSchedules,
+  readSchedule,
+  readScheduleSummary,
+  readSchedules,
+  readUnsentScheduleChats,
+} from "./schedule-store.js";
+import {
   readTranscriptPage,
   readTranscriptPageJson,
 } from "./transcript-page.js";
@@ -1000,6 +1007,11 @@ export const catalogReads = {
     return row ? catalogProject(row) : null;
   },
   "host-settings": (database) => readHostSettings(database),
+  schedule: readSchedule,
+  schedules: readSchedules,
+  "due-schedules": readDueSchedules,
+  "schedule-summary": readScheduleSummary,
+  "unsent-schedule-chats": readUnsentScheduleChats,
   "run-reply": (database, { runId }) => readRunReply(database, runId),
   run: (database, { runId }) => readRun(database, runId),
   // The messages a user sent in a chat, but for `except`.

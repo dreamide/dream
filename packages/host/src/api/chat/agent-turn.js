@@ -37,14 +37,12 @@ import { createUIMessageStream, createUIMessageStreamResponse } from "ai";
 import { withTemporaryChatAttachments } from "../../host/chat-attachments.js";
 import { waitForToolApproval } from "../tool-approvals.js";
 import { formatStreamError } from "./errors.js";
+import { toFiniteNumber } from "./finite-number.js";
 import { createTurnLifetime } from "./turn-lifetime.js";
 import { followTurnMessage } from "./turn-message.js";
 import { createDeltaJoiner, createTurnStopBoundary } from "./turn-output.js";
 
 export const DEFAULT_MAX_TEXT_CHARS = 250_000;
-
-const toFiniteNumber = (value) =>
-  typeof value === "number" && Number.isFinite(value) ? value : undefined;
 
 /**
  * Usage in the shape the client reads. Adapters report the four numbers

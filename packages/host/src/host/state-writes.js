@@ -24,6 +24,7 @@ import { discardPendingHtml, writeHtmlDocument } from "./html-documents.js";
 import { startHubRun, writeChatHousekeeping } from "./hub-store.js";
 import { saveProviderSession } from "./provider-session-store.js";
 import { writeRunQueue } from "./run-store.js";
+import { writeSchedules } from "./schedule-writes.js";
 
 const saveStartIndex = (payload) =>
   Number.isInteger(payload?.fromIndex) && payload.fromIndex > 0
@@ -113,7 +114,9 @@ export const stateWrites = {
   "run-queue": { run: writeRunQueue },
   /** A Hub run, with the Project and chat it creates (hub-store.js). */
   "hub-run": { run: startHubRun },
-  /** A chat's generated title, or its last turn's end (hub-store.js). */
+  /** A schedule, or a chat one of them starts (schedule-writes.js). */
+  schedules: { run: writeSchedules },
+  /** A chat's title, its last turn's end, or being seen (hub-store.js). */
   "chat-housekeeping": { run: writeChatHousekeeping },
   /** Host settings and MCP server definitions (host-settings-store.js). */
   "host-settings": { run: writeHostSettings },

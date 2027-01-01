@@ -49,6 +49,14 @@
   },
   "overrides": [
     {
+      "includes": ["electron/**", "packages/host/**", "scripts/**"],
+      "plugins": ["./biome-plugins/no-local-sleep.grit"]
+    },
+    {
+      "includes": ["**", "!packages/protocol/src/image-files.js"],
+      "plugins": ["./biome-plugins/one-image-file-check.grit"]
+    },
+    {
       "includes": [
         "electron/**/*.js",
         "packages/**/*.js",
@@ -67,7 +75,25 @@
           }
         }
       }
+    },
+    {
+      "includes": [
+        "packages/host/src/**",
+        "!packages/host/src/api/chat/first-string.js"
+      ],
+      "plugins": ["./biome-plugins/one-get-first-string.grit"]
+    },
+    {
+      "includes": [
+        "packages/host/src/**",
+        "!packages/host/src/api/chat/finite-number.js",
+        "!packages/host/src/api/providers/usage-policy.js"
+      ],
+      "plugins": ["./biome-plugins/one-to-finite-number.grit"]
+    },
+    {
+      "includes": ["**", "!packages/protocol/src/is-record.js"],
+      "plugins": ["./biome-plugins/one-is-record.grit"]
     }
-  ],
-  "plugins": ["./biome-plugins/one-is-record.grit"]
+  ]
 }

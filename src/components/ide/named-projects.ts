@@ -80,6 +80,7 @@ function updatedDrafts(before: ProjectConfig, next: ProjectConfig) {
         !chat.deletedAt &&
         !chat.branchedFrom &&
         !chat.delegatedByChatId &&
+        !chat.schedule &&
         !chatQueues.views.getState().get(chat.id)?.queue?.runs.length &&
         !current.messagesByChatId[chat.id]?.length &&
         !current.sendingChatIds[chat.id] &&

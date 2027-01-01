@@ -1,5 +1,6 @@
 // @ts-check
 import { normalizeChatPermissionMode } from "@dream/protocol/chat-permissions.js";
+import { isRecord } from "@dream/protocol/is-record.js";
 import { normalizeMcpServerList } from "@dream/protocol/mcp-servers.js";
 import {
   ALL_PROVIDERS,
@@ -113,12 +114,6 @@ export const createEmptyPersistedState = () => ({
 
 // ── Small readers over unknown input ──────────────────────────────────
 
-import { isRecord } from "@dream/protocol/is-record.js";
-
-/**
- * @param {unknown} value
- * @returns {value is UnknownRecord}
- */
 export { isRecord };
 
 /**

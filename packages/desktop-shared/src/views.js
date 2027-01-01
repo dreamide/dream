@@ -10,7 +10,7 @@ import {
 export { BOT_KIND, IMAGE_KIND };
 
 // `panels` is whether a view has the workspace's side panels: Files, Git,
-// terminals, browser and stash.
+// terminals, browser and stash. A view without them shows files its own way.
 export const CODE_VIEW = /** @type {const} */ ({
   id: "code",
   kind: FOLDER_KIND,
@@ -33,7 +33,7 @@ export const DESKTOP_VIEWS = /** @type {const} */ ([
     kind: BOT_KIND,
     sidebar: "bots",
     git: false,
-    panels: true,
+    panels: false,
     split: false,
   },
   {
