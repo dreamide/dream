@@ -1,4 +1,5 @@
 import { createChatConfig } from "@dream/protocol/catalog-entries.js";
+import type { CatalogResponse } from "@dream/protocol/types/catalog.js";
 import { expect, test, vi } from "vitest";
 import { createStore } from "zustand/vanilla";
 import { createProjectConfig, DEFAULT_SETTINGS } from "@/lib/ide-defaults";
@@ -12,6 +13,7 @@ import {
   PROJECT_KEYED_RUNTIME_STATE,
   TERMINAL_SESSION_KEYED_STATE,
 } from "./project-runtime-state";
+import { testHost } from "./test-host-descriptor";
 
 /** Every map the store registers per project, chat, terminal or tab. */
 const registeredMaps = Object.fromEntries(
@@ -181,4 +183,76 @@ test("a project its host removed has its terminals stopped and leaves no runtime
   expect(state.projectGitRefreshKeys).toEqual({});
   expect(state.projectTerminalSessionIds).toEqual({});
   expect(state.terminalStatus).toEqual({});
+});
+
+test("reloadCatalog awaits active open chat transcripts without blocking on background chats", async () => {
+  const open = project("/work/open");
+  const background = project("/work/background");
+  const activeChat = chat(open, "Active");
+  const backgroundChat = chat(background, "Background");
+  let resolveActive!: () => void;
+  const activeGate = new Promise<void>((resolve) => {
+    resolveActive = resolve;
+  });
+  const applyCatalogTranscript = vi.fn((chatId: string) =>
+    chatId === activeChat.id ? activeGate : new Promise<void>(() => {}),
+  );
+  const store = createStore<IdeState>(
+    () =>
+      ({
+        ...registeredMaps,
+        activeProjectId: open.id,
+        applyCatalogTranscript,
+        chats: [activeChat, backgroundChat],
+        closedProjects: [],
+        draftChatIdByProject: {},
+        messagesByChatId: { [activeChat.id]: [], [backgroundChat.id]: [] },
+        projects: [
+          {
+            ...open,
+            ui: {
+              ...open.ui,
+              activeChatId: activeChat.id,
+              openChatIds: [activeChat.id],
+            },
+          },
+          {
+            ...background,
+            ui: {
+              ...background.ui,
+              activeChatId: backgroundChat.id,
+              openChatIds: [backgroundChat.id],
+            },
+          },
+        ],
+        settings: DEFAULT_SETTINGS,
+        stateHydrated: true,
+        streamingChatIds: {},
+      }) as unknown as IdeState,
+  );
+  const catalog = createCatalogActions(store.setState, store.getState, {
+    loadCatalog: async () =>
+      ({
+        chats: [activeChat, backgroundChat],
+        host: testHost,
+        projects: [open, background],
+        runningChatIds: [],
+      }) as unknown as CatalogResponse,
+    persist: () => {},
+    terminals: { dropProject: async () => {} },
+  });
+
+  let reloaded = false;
+  const reloading = catalog.reloadCatalog().then(() => {
+    reloaded = true;
+  });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  expect(applyCatalogTranscript).toHaveBeenCalledWith(activeChat.id);
+  expect(applyCatalogTranscript).toHaveBeenCalledWith(backgroundChat.id);
+  expect(reloaded).toBe(false);
+
+  resolveActive();
+  await reloading;
+  expect(reloaded).toBe(true);
 });

@@ -1,34 +1,20 @@
-import { CircleArrowUp, SlidersHorizontal } from "lucide-react";
+import { CircleArrowUp } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useEffect, useMemo, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { StatusDot } from "@/components/ui/status-dot";
 import { isCliUpdateAvailable } from "@/lib/cli-version";
-import { getDesktopApi } from "@/lib/electron";
-import {
-  getDefaultGitGenerationModelSelection,
-  getDefaultModelSelection,
-  isProviderEnabled,
-} from "@/lib/ide-defaults";
+import { isProviderEnabled } from "@/lib/ide-defaults";
 import { cn } from "@/lib/utils";
 import type { AiProvider } from "@/types/ide";
-import { PermissionSelector } from "../chat/permission-selector";
 import { useIdeStore } from "../ide-store";
 import { ALL_PROVIDERS } from "../ide-types";
 import { PROVIDER_PRESENTATION } from "../provider-presentation";
-import {
-  ModelSelectionControl,
-  SettingsControlRow,
-  SettingsGroup,
-  SettingsSectionHeader,
-  SettingsSwitchRow,
-} from "../settings";
-import { hostModelGroups } from "../store/host-preferences";
-import { isCatalogLoaded } from "../store/host-reach";
+import { SettingsSectionHeader } from "../settings";
 import { ProviderSettingsCard } from "./provider-settings-card";
-import { TerminalShellSelect } from "./terminal-shell-select";
+import { useProviderModelGroups } from "./use-provider-model-groups";
 
 const providerButtonClass = (selected: boolean) =>
   cn(
@@ -38,114 +24,6 @@ const providerButtonClass = (selected: boolean) =>
       : "text-muted-foreground hover:bg-muted hover:text-foreground",
   );
 
-function useProviderPreferences() {
-  const local = !getDesktopApi()?.externalOrigin;
-  const settings = useIdeStore((s) => s.settings);
-  const providerModels = useIdeStore((s) => s.providerModels);
-  const loaded = useIdeStore((s) => isCatalogLoaded(s));
-  const refresh = useIdeStore((s) => s.refreshProviderModels);
-  const setSettings = useIdeStore((s) => s.setSettings);
-  useEffect(() => {
-    if (loaded) void refresh({});
-  }, [loaded, refresh]);
-  const groups = useMemo(
-    () => hostModelGroups(settings, providerModels, !local),
-    [local, providerModels, settings],
-  );
-  return { groups, providerModels, settings, setSettings };
-}
-
-function ModelPreferences({
-  groups,
-  settings,
-  setSettings,
-}: ReturnType<typeof useProviderPreferences>) {
-  const settingsT = useTranslations("settings");
-  const selectedDefaultModel = getDefaultModelSelection(settings).model;
-  const selectedGitGenerationModel =
-    getDefaultGitGenerationModelSelection(settings).model;
-
-  return (
-    <SettingsGroup label={settingsT("models")}>
-      <SettingsControlRow
-        controlClassName="@2xl:w-3/5"
-        description={settingsT("defaultModelForNewChatsDescription")}
-        label={settingsT("defaultModelForNewChats")}
-      >
-        <ModelSelectionControl
-          groups={groups}
-          id="default-model"
-          onChange={(next) =>
-            setSettings((previous) => ({
-              ...previous,
-              defaultModel: next.model,
-              defaultModelSpeed: next.modelSpeed,
-              defaultReasoningEffort: next.reasoningEffort,
-            }))
-          }
-          value={{
-            model: selectedDefaultModel,
-            modelSpeed: settings.defaultModelSpeed,
-            reasoningEffort: settings.defaultReasoningEffort,
-          }}
-        />
-      </SettingsControlRow>
-
-      <SettingsControlRow
-        controlClassName="w-auto @2xl:w-auto"
-        description={settingsT("defaultPermissionModeDescription")}
-        label={settingsT("defaultPermissionMode")}
-      >
-        <PermissionSelector
-          fieldId="default-permission-mode"
-          value={settings.defaultPermissionMode}
-          onChange={(defaultPermissionMode) =>
-            setSettings((previous) => ({
-              ...previous,
-              defaultPermissionMode,
-            }))
-          }
-        />
-      </SettingsControlRow>
-
-      <SettingsControlRow
-        controlClassName="@2xl:w-3/5"
-        description={settingsT("defaultModelForCommitsDescription")}
-        label={settingsT("defaultModelForCommits")}
-      >
-        <ModelSelectionControl
-          groups={groups}
-          id="default-git-generation-model"
-          onChange={(next) =>
-            setSettings((previous) => ({
-              ...previous,
-              defaultGitGenerationModel: next.model,
-              defaultGitGenerationModelSpeed: next.modelSpeed,
-              defaultGitGenerationReasoningEffort: next.reasoningEffort,
-            }))
-          }
-          value={{
-            model: selectedGitGenerationModel,
-            modelSpeed: settings.defaultGitGenerationModelSpeed,
-            reasoningEffort: settings.defaultGitGenerationReasoningEffort,
-          }}
-        />
-      </SettingsControlRow>
-      <SettingsSwitchRow
-        checked={settings.changeCheckpoints}
-        description={settingsT("changeCheckpointsDescription")}
-        label={settingsT("changeCheckpoints")}
-        onCheckedChange={(checked) =>
-          setSettings((previous) => ({
-            ...previous,
-            changeCheckpoints: checked,
-          }))
-        }
-      />
-    </SettingsGroup>
-  );
-}
-
 export function ProviderPreferences() {
   const commonT = useTranslations("common");
   const settingsT = useTranslations("settings");
@@ -153,9 +31,9 @@ export function ProviderPreferences() {
   const latestVersions = useIdeStore((s) => s.cliLatestVersions);
   const upgrading = useIdeStore((s) => s.cliUpgrades);
   const upgradeCli = useIdeStore((s) => s.upgradeCli);
-  const preferences = useProviderPreferences();
-  const { groups, providerModels, settings, setSettings } = preferences;
-  const [provider, setProvider] = useState<AiProvider | "defaults">(
+  const { groups, providerModels, settings, setSettings } =
+    useProviderModelGroups();
+  const [provider, setProvider] = useState<AiProvider>(
     () =>
       groups.find((group) => group.installed)?.provider ??
       ALL_PROVIDERS.find(
@@ -246,15 +124,6 @@ export function ProviderPreferences() {
           aria-label={commonT("providers")}
           className="flex shrink-0 gap-1 overflow-auto border-surface-200 border-b p-2 @md:w-48 @md:flex-col @md:border-r @md:border-b-0 @2xl:w-64 dark:border-surface-800"
         >
-          <button
-            aria-current={provider === "defaults" ? "page" : undefined}
-            className={providerButtonClass(provider === "defaults")}
-            onClick={() => setProvider("defaults")}
-            type="button"
-          >
-            <SlidersHorizontal className="size-4 shrink-0" />
-            {settingsT("defaults")}
-          </button>
           {ALL_PROVIDERS.map((id) => {
             const { cardMark, Icon, label } = PROVIDER_PRESENTATION[id];
             const count = groups.find((group) => group.provider === id)?.models
@@ -308,39 +177,25 @@ export function ProviderPreferences() {
             );
           })}
         </nav>
-        {provider === "defaults" ? (
-          <div className="@container min-h-0 min-w-0 flex-1 space-y-5 overflow-y-auto p-3">
-            <ModelPreferences {...preferences} />
-            <SettingsGroup label={commonT("terminal")}>
-              <SettingsControlRow
-                description={settingsT("terminalDescription")}
-                label={settingsT("shellPath")}
-              >
-                <TerminalShellSelect />
-              </SettingsControlRow>
-            </SettingsGroup>
-          </div>
-        ) : (
-          <ProviderSettingsCard
-            key={provider}
-            provider={provider}
-            updateVersion={
-              updates.includes(provider) ? latestVersions[provider] : null
-            }
-            onUpgrade={() => void handleUpgrade(provider)}
-            selectedModels={
-              groups.find((group) => group.provider === provider)?.models ?? []
-            }
-            setSettings={setSettings}
-            modelGroup={providerModelGroups[provider]}
-            onModelGroupChange={(group) =>
-              setProviderModelGroups((previous) => ({
-                ...previous,
-                [provider]: group,
-              }))
-            }
-          />
-        )}
+        <ProviderSettingsCard
+          key={provider}
+          provider={provider}
+          updateVersion={
+            updates.includes(provider) ? latestVersions[provider] : null
+          }
+          onUpgrade={() => void handleUpgrade(provider)}
+          selectedModels={
+            groups.find((group) => group.provider === provider)?.models ?? []
+          }
+          setSettings={setSettings}
+          modelGroup={providerModelGroups[provider]}
+          onModelGroupChange={(group) =>
+            setProviderModelGroups((previous) => ({
+              ...previous,
+              [provider]: group,
+            }))
+          }
+        />
       </div>
     </div>
   );

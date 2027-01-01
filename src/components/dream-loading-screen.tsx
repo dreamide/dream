@@ -1,8 +1,12 @@
 import { useTranslations } from "next-intl";
+import type { ReactNode } from "react";
 import dreamSvg from "@/assets/dream.svg";
 import Sparkles from "@/components/ui/sparkles";
+import { cn } from "@/lib/utils";
 
 type AppLoadingScreenProps = {
+  action?: ReactNode;
+  className?: string;
   clockSync?: boolean;
   density?: number;
   height?: number;
@@ -11,10 +15,13 @@ type AppLoadingScreenProps = {
   shape?: "mixed" | "star" | "dot" | "glow" | "diamond" | "plus";
   sizeMul?: number;
   speed?: number;
+  status?: string;
   syncKey?: string;
 };
 
 export const AppLoadingScreen = ({
+  action,
+  className,
   clockSync = true,
   density = 50,
   height = 256,
@@ -23,16 +30,24 @@ export const AppLoadingScreen = ({
   shape = "mixed",
   sizeMul = 0.8,
   speed = 0.6,
+  status,
   syncKey = "dream-loading-sparkles",
 }: AppLoadingScreenProps) => {
   const t = useTranslations("app");
 
   return (
     <div
-      aria-label={t("loadingDream")}
-      className="fixed inset-0 z-50 grid place-items-center bg-background"
+      aria-label={status ?? t("loadingDream")}
+      className={cn(
+        "fixed inset-0 z-50 flex flex-col items-center justify-center bg-background",
+        className,
+      )}
       role="status"
     >
+      <div
+        aria-hidden
+        className="fixed inset-x-0 top-0 h-12 [-webkit-app-region:drag]"
+      />
       <div className="relative">
         <Sparkles
           clockSync={clockSync}
@@ -50,6 +65,16 @@ export const AppLoadingScreen = ({
           </div>
         </Sparkles>
       </div>
+      {(status || action) && (
+        <div className="mt-2 flex flex-col items-center gap-3 px-6 text-center">
+          {status && (
+            <p className="max-w-md wrap-anywhere text-muted-foreground text-sm">
+              {status}
+            </p>
+          )}
+          {action}
+        </div>
+      )}
     </div>
   );
 };

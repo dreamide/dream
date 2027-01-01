@@ -252,14 +252,32 @@ export const createCatalogActions = (
     });
     // Resets can miss transcript events, including edits at the same count.
     // Update unloaded counts in one pass; only read cached transcripts.
+    const after = get();
+    const activeProject = after.projects.find(
+      (project) => project.id === after.activeProjectId,
+    );
+    const visibleChatIds = new Set(
+      activeProject
+        ? [
+            ...activeProject.ui.openChatIds,
+            ...(activeProject.ui.activeChatId
+              ? [activeProject.ui.activeChatId]
+              : []),
+          ]
+        : [],
+    );
+    const activeTranscripts: Promise<void>[] = [];
     const counts = new Map<string, number>();
     for (const chat of catalog.chats.filter(isRecordWithId)) {
       if (typeof chat.messageCount === "number")
         counts.set(chat.id, chat.messageCount);
-      if (Object.hasOwn(state.messagesByChatId, chat.id))
-        void get().applyCatalogTranscript(chat.id);
+      if (Object.hasOwn(state.messagesByChatId, chat.id)) {
+        const refreshTranscript = get().applyCatalogTranscript(chat.id);
+        if (visibleChatIds.has(chat.id)) {
+          activeTranscripts.push(refreshTranscript);
+        }
+      }
     }
-    const after = get();
     let changed = false;
     const chats = after.chats.map((chat) => {
       const messageCount = counts.get(chat.id);
@@ -273,6 +291,7 @@ export const createCatalogActions = (
       return { ...chat, messageCount };
     });
     if (changed) set({ chats });
+    return activeTranscripts;
   };
 
   /**
@@ -353,7 +372,13 @@ export const createCatalogActions = (
    */
   const reloadCatalog = async () => {
     if (!get().stateHydrated) return;
-    await read((catalog) => applyReloadedCatalog(catalog));
+    let activeTranscripts: Promise<void>[] = [];
+    await read((catalog) => {
+      activeTranscripts = applyReloadedCatalog(catalog);
+    });
+    if (activeTranscripts.length > 0) {
+      await Promise.allSettled(activeTranscripts);
+    }
   };
 
   const suspend = () => {

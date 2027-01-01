@@ -9,11 +9,16 @@ import {
   useRef,
   useState,
 } from "react";
+import { AppLoadingScreen } from "@/components/dream-loading-screen";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { FieldError } from "@/components/ui/field";
 import { Spinner } from "@/components/ui/spinner";
-import { resumeAttachment, suspendAttachment } from "@/lib/api-session";
+import {
+  resumeAttachment,
+  suspendAttachment,
+  workspaceSignal,
+} from "@/lib/api-session";
 import { dismissBootScreen } from "@/lib/boot-screen";
 import { connectionRecovery } from "@/lib/connections/runtime";
 import { desktopErrorMessage, getDesktopApi } from "@/lib/electron";
@@ -30,9 +35,15 @@ import {
   ExternalHostSetup,
   isHostRename,
 } from "../settings/external-host-setup";
+import {
+  afterPaint,
+  waitForLocaleApplied,
+  waitForWorkspaceReady,
+} from "../workspace-readiness";
 
 type HostPicker = {
   hosts: SavedHost[];
+  hostsReady: boolean;
   setupOrigin?: string | null;
   starting: boolean;
   cancellable: boolean;
@@ -48,6 +59,19 @@ const Context = createContext<HostPicker | null>(null);
 export const useHostPicker = () => useContext(Context);
 export const hostLabel = (host: HostDestination) =>
   host.name || new URL(host.origin).host;
+
+const switchHostLabel = (
+  destination: HostDestination | null,
+  localLabel: string,
+) => {
+  if (!destination) return localLabel;
+  if (destination.name) return destination.name;
+  try {
+    return new URL(destination.origin).host;
+  } catch {
+    return destination.origin || localLabel;
+  }
+};
 
 export function HostPickerProvider({ children }: { children: ReactNode }) {
   const desktop = getDesktopApi();
@@ -70,6 +94,7 @@ function DesktopPicker({
   const common = useTranslations("common");
   const connection = useTranslations("hostConnection");
   const [hosts, setHosts] = useState<SavedHost[]>([]);
+  const [hostsReady, setHostsReady] = useState(false);
   const [setupOrigin, setSetupOrigin] = useState(desktop.externalOrigin);
   const [error, setError] = useState("");
   const [starting, setStarting] = useState(desktop.hostMode === "setup");
@@ -78,9 +103,13 @@ function DesktopPicker({
   const [removing, setRemoving] = useState<SavedHost>();
   // undefined closes the dialog, null is Local.
   const [target, setTarget] = useState<HostDestination | null>();
+  // Tracks the destination while switching or waiting for the next view to reveal.
+  const [switchingTo, setSwitchingTo] = useState<HostDestination | null>();
+  const [handingOff, setHandingOff] = useState(false);
   const [result, setResult] = useState<HostConnectionResult>({});
   const [busy, setBusy] = useState(false);
   const submitting = useRef(false);
+  const resumeGeneration = useRef(0);
 
   useEffect(() => {
     let live = true;
@@ -95,6 +124,7 @@ function DesktopPicker({
         if (!live) return;
         const entries = list.hosts ?? [];
         setHosts(entries);
+        setHostsReady(true);
         if (!setup) return;
         setCancellable(Boolean(list.cancellable));
         const next = await desktop.restartWithHost({ kind: "startup" });
@@ -114,10 +144,14 @@ function DesktopPicker({
         if (live) setError(desktopErrorMessage(cause));
       } finally {
         window.clearTimeout(timer);
+        if (live) setHostsReady(true);
         if (live && setup && !switched) {
           setStarting(false);
           dismissBootScreen();
-          void desktop.restartWithHost({ kind: "ready" }).catch(() => {});
+          void afterPaint().then(() => {
+            if (live)
+              void desktop.restartWithHost({ kind: "ready" }).catch(() => {});
+          });
         }
       }
     }
@@ -130,30 +164,51 @@ function DesktopPicker({
 
   useEffect(() => {
     function suspend() {
+      resumeGeneration.current += 1;
+      setHandingOff(true);
       document.body.inert = true;
       connectionRecovery.pause();
       suspendAttachment();
     }
     async function resume() {
+      const generation = ++resumeGeneration.current;
       try {
         const next = await desktop.restartWithHost({ kind: "resume" });
+        if (resumeGeneration.current !== generation) return;
         if (!next.apiSessionToken) throw new Error("Workspace unavailable.");
         resumeAttachment(next.apiSessionToken);
+        const signal = workspaceSignal();
         if (next.application) resumeApplication(next.application);
         if (next.themePreferences) {
           setTheme(next.themePreferences.theme);
-          void useUiStore.getState().hydrateUi(next.themePreferences);
+          await useUiStore.getState().hydrateUi(next.themePreferences);
         }
         setHosts(next.hosts ?? []);
+        setHostsReady(true);
         setTarget(undefined);
         setResult({});
         setBusy(false);
+        await Promise.all([
+          waitForLocaleApplied(next.application?.settings?.locale),
+          connectionRecovery.reactivate(),
+        ]);
+        if (resumeGeneration.current !== generation || signal.aborted) return;
+        await waitForWorkspaceReady({ refreshHostSettings: true });
+        if (resumeGeneration.current !== generation || signal.aborted) return;
         document.body.inert = false;
-        void connectionRecovery.reactivate();
+        setHandingOff(false);
+        setSwitchingTo(undefined);
+        await afterPaint();
+        if (resumeGeneration.current !== generation || signal.aborted) return;
         await desktop.restartWithHost({ kind: "ready" });
       } catch (cause) {
+        if (resumeGeneration.current !== generation) return;
         document.body.inert = false;
+        setHandingOff(false);
+        setSwitchingTo(undefined);
         setError(desktopErrorMessage(cause));
+        await afterPaint();
+        void desktop.restartWithHost({ kind: "ready" }).catch(() => {});
       }
     }
     window.addEventListener(HOST_VIEW_EVENTS.suspend, suspend);
@@ -176,21 +231,21 @@ function DesktopPicker({
   ) {
     if (submitting.current) return;
     submitting.current = true;
-    // A quick menu switch shouldn't flash a modal over the workspace.
-    const progress =
-      target === undefined
-        ? window.setTimeout(() => setTarget(destination), 250)
+    const renameOrigin =
+      destination?.editing &&
+      isHostRename(destination.origin, destination.editing)
+        ? destination.editing
         : undefined;
+    if (!renameOrigin) setSwitchingTo(destination);
     setBusy(true);
     setError("");
     try {
       const next = await desktop.restartWithHost(
         destination
-          ? destination.editing &&
-            isHostRename(destination.origin, destination.editing)
+          ? renameOrigin
             ? {
                 kind: "rename",
-                origin: destination.editing,
+                origin: renameOrigin,
                 name: destination.name,
               }
             : {
@@ -204,17 +259,22 @@ function DesktopPicker({
           : { kind: "local" },
       );
       if (next.hosts) setHosts(next.hosts);
-      if (next.switched || next.cancelled || next.hosts || next.connected)
+      if (next.switched) {
+        setHandingOff(true);
         dismiss();
-      else {
+      } else if (next.cancelled || next.hosts || next.connected) {
+        setSwitchingTo(undefined);
+        dismiss();
+      } else {
+        setSwitchingTo(undefined);
         setTarget(destination);
         setResult(next);
       }
     } catch (cause) {
+      setSwitchingTo(undefined);
       setTarget(destination);
       setResult({ message: desktopErrorMessage(cause) });
     } finally {
-      window.clearTimeout(progress);
       submitting.current = false;
       setBusy(false);
     }
@@ -259,6 +319,22 @@ function DesktopPicker({
     }
   }
 
+  const inSetupForm = Boolean(
+    target &&
+      (target.adding ||
+        target.editing ||
+        result.needsCode ||
+        result.replacement),
+  );
+  const showHandoffScreen =
+    handingOff || (busy && !inSetupForm && switchingTo !== undefined);
+  const handoffStatus =
+    switchingTo !== undefined
+      ? connection("connectingTo", {
+          host: switchHostLabel(switchingTo, t("localHost")),
+        })
+      : undefined;
+
   const pending = busy && (
     <div className="flex flex-wrap items-center justify-center gap-3 text-muted-foreground text-sm">
       <Spinner className="size-4" />
@@ -279,6 +355,7 @@ function DesktopPicker({
     <Context.Provider
       value={{
         hosts,
+        hostsReady,
         setupOrigin,
         error,
         starting,
@@ -298,6 +375,19 @@ function DesktopPicker({
       }}
     >
       {children}
+      {showHandoffScreen && (
+        <AppLoadingScreen
+          action={
+            !handingOff && switchingTo ? (
+              <Button variant="ghost" onClick={cancel}>
+                {common("cancel")}
+              </Button>
+            ) : undefined
+          }
+          className="z-[70]"
+          status={handoffStatus}
+        />
+      )}
       {removing && (
         <ConfirmationDialog
           open
@@ -312,7 +402,8 @@ function DesktopPicker({
           onConfirm={() => void forget(removing)}
         />
       )}
-      {target !== undefined &&
+      {!showHandoffScreen &&
+        target !== undefined &&
         (result.confirmStop && !busy ? (
           <ConfirmationDialog
             open
@@ -342,11 +433,7 @@ function DesktopPicker({
               <DialogTitle className={target ? "sr-only" : undefined}>
                 {t("connectHost")}
               </DialogTitle>
-              {target &&
-              (target.adding ||
-                target.editing ||
-                result.needsCode ||
-                result.replacement) ? (
+              {target && inSetupForm ? (
                 <ExternalHostSetup
                   key={result.replacement?.fingerprint}
                   origin={target.origin}

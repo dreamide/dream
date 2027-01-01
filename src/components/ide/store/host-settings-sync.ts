@@ -176,6 +176,11 @@ export const mutateHostMcpServers = async (
   }
 };
 
+interface HostSettingsSyncHandle {
+  ready: Promise<void>;
+  refresh: () => Promise<void>;
+}
+
 interface SyncDependencies {
   clearLegacyServers?: () => Promise<unknown>;
   api?: HostSettingsApi;
@@ -187,6 +192,8 @@ interface SyncDependencies {
   offerOwn?: boolean;
   /** How long a change waits for the next before it is written. */
   delayMs?: number;
+  /** Receives readiness and refresh controls once sync begins. */
+  onHandle?: (handle: HostSettingsSyncHandle) => void;
 }
 
 /**
@@ -203,6 +210,7 @@ export const startHostSettingsSync = (
     offerOwn = getClientPlatform().kind === "desktop" &&
       !getClientPlatform().desktop?.externalOrigin,
     delayMs = 300,
+    onHandle,
   }: SyncDependencies = {},
 ): (() => void) => {
   if (!capabilities?.includes(HOST_SETTINGS_CAPABILITY)) return () => {};
@@ -350,7 +358,7 @@ export const startHostSettingsSync = (
   });
   const removeResets = events.onReset(() => void pull());
 
-  void (async () => {
+  const ready = (async () => {
     // The desktop's own settings are offered once; the host takes them only
     // when it has none.
     if (offerOwn) {
@@ -369,6 +377,7 @@ export const startHostSettingsSync = (
     }
     await pull();
   })();
+  onHandle?.({ ready, refresh: pull });
 
   return () => {
     stopped = true;
@@ -382,10 +391,23 @@ export const startHostSettingsSync = (
 
 let homeStore: SettingsStore | null = null;
 let stopHome: (() => void) | null = null;
+let homeHandle: HostSettingsSyncHandle | null = null;
 
 /** The store Dream's Settings live in, set once by the IDE store. */
 export const configureHomeHostSettings = (store: SettingsStore) => {
   homeStore = store;
+};
+
+/** Resolves once the initial Host settings pull settles, if active. */
+export const waitForHomeHostSettings = async () => {
+  await homeHandle?.ready;
+};
+
+/** Pulls fresh Host settings from the selected Host (e.g. after resume). */
+export const refreshHomeHostSettings = async () => {
+  if (!homeHandle) return;
+  await homeHandle.ready;
+  await homeHandle.refresh();
 };
 
 /**
@@ -408,6 +430,9 @@ export const homeHostAccepted = (
         getClientPlatform().workspace.saveChanges({
           config: { "settings.mcpServers": [] },
         }),
+      onHandle: (handle) => {
+        homeHandle = handle;
+      },
     },
   );
 };

@@ -446,6 +446,32 @@ export const createProjectResourceCache = <Kind extends string>({
       }
     },
 
+    /**
+     * Resolves once every currently active in-flight resource read settles
+     * (including follow-up reads started while waiting).
+     */
+    waitForActive: async ({
+      excludeKinds,
+    }: {
+      excludeKinds?: readonly Kind[];
+    } = {}) => {
+      const excluded = excludeKinds ? new Set<string>(excludeKinds) : null;
+      while (true) {
+        const pending: Promise<unknown>[] = [];
+        for (const entry of entries.values()) {
+          if (
+            entry.activeCount > 0 &&
+            entry.pending !== null &&
+            !excluded?.has(entry.key.kind)
+          ) {
+            pending.push(entry.pending.promise);
+          }
+        }
+        if (pending.length === 0) return;
+        await Promise.allSettled(pending);
+      }
+    },
+
     /** Drops everything (tests, sign-out). */
     clear: () => {
       entries.clear();

@@ -74,15 +74,20 @@ function AlertDialogOverlay({
 function AlertDialogContent({
   className,
   onBackdropClick,
+  overlayClassName,
   size = "default",
   ...props
 }: AlertDialogPrimitive.Popup.Props & {
   onBackdropClick?: () => void;
+  overlayClassName?: string;
   size?: "default" | "sm";
 }) {
   return (
     <AlertDialogPortal>
-      <AlertDialogOverlay onClick={onBackdropClick} />
+      <AlertDialogOverlay
+        className={overlayClassName}
+        onClick={onBackdropClick}
+      />
       <AlertDialogPrimitive.Popup
         data-slot="alert-dialog-content"
         data-size={size}

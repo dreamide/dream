@@ -115,7 +115,7 @@ export function DraftGuard({
         if (!open && !busy) request.cancel();
       }}
     >
-      <AlertDialogContent>
+      <AlertDialogContent className="z-[80]" overlayClassName="z-[80]">
         <AlertDialogHeader>
           <AlertDialogTitle>{t("unsavedChanges")}</AlertDialogTitle>
           <AlertDialogDescription>

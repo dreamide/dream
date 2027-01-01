@@ -24,6 +24,7 @@ import { ChatRuntimeHost } from "./chat/chat-runtime-host";
 import { ChatSearchDialog } from "./chat-search-dialog";
 import { chatTurnOutcomes } from "./chat-turn-outcome";
 import { ChatsSidebar } from "./chats/chats-sidebar";
+import { useHostPicker } from "./connection/host-picker";
 import { DraftGuard } from "./draft-guard";
 import { EmptyNamedWorkspace } from "./empty-named-workspace";
 import { EmptyProjectWorkspace } from "./empty-project-workspace";
@@ -62,6 +63,7 @@ import {
 } from "./workspace/constants";
 import { UsageDialog } from "./workspace/usage-button";
 import { WorkspaceActions } from "./workspace/workspace-actions";
+import { afterPaint, waitForWorkspaceReady } from "./workspace-readiness";
 
 const SettingsWorkspace = lazy(() =>
   import("./settings-workspace").then((module) => ({
@@ -98,6 +100,7 @@ export const IdeShell = () => {
   const setAppReady = useIdeStore((s) => s.setAppReady);
   const homeCatalog = useIdeStore((s) => s.homeCatalog);
   const stateHydrated = useIdeStore((s) => s.stateHydrated);
+  const hostsReady = useHostPicker()?.hostsReady ?? true;
   // The desktop stays up in the tray while remote access is enabled.
   useTrayLabels();
   const projects = useIdeStore((s) => s.projects);
@@ -286,8 +289,15 @@ export const IdeShell = () => {
   }, []);
 
   useEffect(() => {
-    if (stateHydrated) setAppReady(true);
-  }, [stateHydrated, setAppReady]);
+    if (!stateHydrated || !hostsReady || appReady) return;
+    let cancelled = false;
+    void waitForWorkspaceReady().then(() => {
+      if (!cancelled) setAppReady(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [appReady, hostsReady, setAppReady, stateHydrated]);
 
   useEffect(() => {
     if (homeCatalog.loaded) void refreshProviderModels();
@@ -295,10 +305,17 @@ export const IdeShell = () => {
 
   useEffect(() => {
     if (!appReady) return;
+    let cancelled = false;
     dismissBootScreen();
-    void getDesktopApi()
-      ?.restartWithHost({ kind: "ready" })
-      .catch(() => {});
+    void afterPaint().then(() => {
+      if (cancelled) return;
+      void getDesktopApi()
+        ?.restartWithHost({ kind: "ready" })
+        .catch(() => {});
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [appReady]);
 
   // Desktop-owned terminals stop on unload; a detached host's outlive the page.

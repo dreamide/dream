@@ -288,3 +288,36 @@ test("a failed load frees its place for the next one", async () => {
   assert.equal(await good, "good");
   assert.deepEqual(started, ["bad", "good"]);
 });
+
+test("waitForActive waits for active loads, skips excluded kinds and inactive entries", async () => {
+  const { cache, hold, key, release } = setup();
+  hold();
+
+  const statusSub = cache.subscribe(
+    key("status", { detail: "full" }),
+    () => {},
+    true,
+  );
+  const contextSub = cache.subscribe(key("context"), () => {}, true);
+  const filesSub = cache.subscribe(key("files", { max: 2 }), () => {}, false);
+  // Start an inactive read directly.
+  void cache.read(key("files", { max: 2 })).catch(() => undefined);
+
+  let settled = false;
+  const waiting = cache
+    .waitForActive({ excludeKinds: ["context"] })
+    .then(() => {
+      settled = true;
+    });
+
+  await settle();
+  assert.equal(settled, false);
+
+  release();
+  await waiting;
+  assert.equal(settled, true);
+
+  statusSub.unsubscribe();
+  contextSub.unsubscribe();
+  filesSub.unsubscribe();
+});

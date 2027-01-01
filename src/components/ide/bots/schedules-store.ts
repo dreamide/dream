@@ -48,19 +48,32 @@ const ask = async (
   setList(projectId, schedules);
 };
 
-const load = async (projectId: string) => {
-  if (hostKeepsSchedules()) {
-    try {
-      await ask(projectId, () => apiClient.schedules({ projectId }));
-      return;
-    } catch (error) {
-      console.warn("Unable to read a bot's schedules.", error);
+const inFlight = new Map<string, Promise<void>>();
+
+const load = (projectId: string): Promise<void> => {
+  const existing = inFlight.get(projectId);
+  if (existing) return existing;
+  const promise = (async () => {
+    if (hostKeepsSchedules()) {
+      try {
+        await ask(projectId, () => apiClient.schedules({ projectId }));
+        return;
+      } catch (error) {
+        console.warn("Unable to read a bot's schedules.", error);
+      }
     }
-  }
-  // With no list to go by, every chat is an ordinary one.
-  if (!useSchedulesStore.getState().byProject[projectId])
-    setList(projectId, []);
+    // With no list to go by, every chat is an ordinary one.
+    if (!useSchedulesStore.getState().byProject[projectId])
+      setList(projectId, []);
+  })().finally(() => {
+    if (inFlight.get(projectId) === promise) inFlight.delete(projectId);
+  });
+  inFlight.set(projectId, promise);
+  return promise;
 };
+
+/** Reads `projectId`'s schedules, sharing any in-flight read for that bot. */
+export const loadProjectSchedules = load;
 
 /** A change to `projectId`'s schedules, and its list afterwards. */
 export const changeSchedules = ask;

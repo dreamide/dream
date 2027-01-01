@@ -33,6 +33,8 @@ export {
 export type SettingsSection =
   | "appearance"
   | "providers"
+  | "host"
+  | "models"
   | "shortcuts"
   | "mcp"
   | "prompts"
