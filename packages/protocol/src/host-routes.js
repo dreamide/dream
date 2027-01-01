@@ -55,6 +55,12 @@ export const HOST_ROUTES = Object.freeze(
     },
     /** Process id and platform: the descriptor is the remote's view of a host. */
     hostInfo: { method: "GET", path: "/api/host-info", remote: "local" },
+    hostStatus: { method: "POST", path: "/api/host/status", remote: "view" },
+    controlHost: {
+      method: "POST",
+      path: "/api/host/control",
+      remote: "manage",
+    },
 
     // Agent CLIs on this host, with run-scoped or launch credentials
     orchestrationMcp: {

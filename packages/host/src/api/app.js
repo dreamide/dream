@@ -32,6 +32,7 @@ import { registerChatRoutes } from "./chat-routes.js";
 import { registerCheckpointRoutes } from "./checkpoint-routes.js";
 import { registerCodePullRequestRoutes } from "./code-pull-request-routes.js";
 import { registerCommandsRoutes } from "./commands-routes.js";
+import { registerHostControlRoutes } from "./host-control-routes.js";
 import { registerHostDirectoryRoutes } from "./host-directory-routes.js";
 import { registerHostInfoRoute } from "./host-info-routes.js";
 import { registerHostSettingsRoutes } from "./host-settings-routes.js";
@@ -93,6 +94,7 @@ export function registerHostRoutes(
     getHostDescriptor,
     signHostProof,
     getHostInfo,
+    hostControl,
     hostSocket,
     terminals,
     remoteAccess,
@@ -119,6 +121,7 @@ export function registerHostRoutes(
     registerBrowserMcpRoutes(app);
     registerBrowserToolCallRoutes(app);
   }
+  registerHostControlRoutes(app, { getHostInfo, hostControl });
   registerHostDirectoryRoutes(app);
   registerChatFolderRoutes(app, {
     // Turns starting count as well as running ones.

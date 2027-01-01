@@ -11,19 +11,21 @@ asking you to finish or save editor work. Cancelling keeps the current
 workspace. Dream keeps the current view on screen until the next one is ready.
 
 Use the title bar menu to switch to **Local** or an enabled External Host.
-The menu appears only when at least one External Host is enabled.
+The menu appears when an External Host is enabled or in use.
 Dream opens the last successfully selected Host on launch. Only one Host
 is active at a time. The desktop restores each Host’s own layout. Two
 addresses verified as the same Host share that layout.
 
-Manage saved Hosts in **Settings → Connections**.
-The **Local** card manages this computer’s Host. Under **External**, the
-switch beside each connection controls whether it appears in the title bar
-menu. You can enable several connections. Hiding one keeps its pairing and
-leaves the current workspace open.
-Choose **… → Edit** beside a connection to change its name without switching.
+In **Settings → Connections**, **Connected** marks the active Host.
+Choose **… → Switch** to use another Host. Choose **Host controls** beside
+**This computer** or the active External Host to see its workload and
+available actions.
+**Start local host automatically** applies when Dream opens in Local mode.
+
+Use the switch beside a saved Host to enable or disable it in the title bar menu.
+Choose **… → Edit** to change the name without switching.
 Changing the address connects to the new destination and requires pairing.
-To delete a saved connection, first switch away, then choose **… → Delete**. This
+To remove a saved connection, first switch away, then choose **… → Delete**. This
 removes its saved connection and local pairing. It leaves the layout,
 Host history and running jobs intact. To revoke the device on the Host,
 use the revoke command below.
@@ -58,8 +60,8 @@ separate histories. To follow the same turn, use the same running Host.
    path and data directory. Check **Local** for a known Project and chat.
 2. Finish active turns, save drafts and stop terminal jobs before changing
    ownership. [Disable legacy sharing](relay.md) while the old Host is
-   running, if applicable. In [Local Host controls](host-service.md#local-host-controls),
-   clear **Start automatically** and stop the bundled Host, or stop a
+   running, if applicable. In **Connections**, turn off **Start local host automatically**.
+   Open [Host controls](host-service.md#local-host-controls) to stop the bundled Host, or stop a
    separately managed Host through its service. Quit the desktop. Back up
    the stopped data, Host identity and MCP secrets together as described
    under [recovery](#upgrade-and-recovery).

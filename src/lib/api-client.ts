@@ -57,6 +57,7 @@ import type {
 } from "@dream/protocol/schemas/checkpoints.js";
 import type { codePullRequestRequestSchema } from "@dream/protocol/schemas/code-pull-request.js";
 import type { commandsRequestSchema } from "@dream/protocol/schemas/commands.js";
+import type { hostControlRequestSchema } from "@dream/protocol/schemas/host-control.js";
 import type { hostDirectoriesRequestSchema } from "@dream/protocol/schemas/host-directories.js";
 import type { hostSettingsWriteSchema } from "@dream/protocol/schemas/host-settings.js";
 import type { hostSocketTicketRequestSchema } from "@dream/protocol/schemas/host-socket.js";
@@ -173,6 +174,13 @@ const route = <Request, Response>(
  * gives its method and path.
  */
 export const API_ROUTES = {
+  hostStatus: route<Record<string, never>, Responses["hostStatus"]>(
+    "hostStatus",
+  ),
+  controlHost: route<
+    Input<typeof hostControlRequestSchema>,
+    Responses["controlHost"]
+  >("controlHost"),
   // Project files
   projectDirectory: route<
     Input<typeof projectDirectoryRequestSchema>,

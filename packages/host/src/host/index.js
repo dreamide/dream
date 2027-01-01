@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   HOST_CAPABILITIES,
   HOST_PROTOCOL_VERSION,
@@ -84,6 +85,7 @@ import { createHostStateBus } from "./state-bus.js";
  *   getStateWriter?: () => object,
  *   kind?: string,
  *   onShutdownRequest?: (reason: string) => void,
+ *   lifecycle?: { idleTimeout: number, request?: (action: "stop" | "restart") => boolean },
  *   lockDetails?: Record<string, unknown>,
  *   remoteOverride?: Parameters<typeof createRemoteAccess>[0]["override"],
  * }} options
@@ -120,6 +122,7 @@ export function createHost({
   getStateWriter,
   kind = "host",
   onShutdownRequest,
+  lifecycle,
   lockDetails = {},
   remoteOverride = null,
 }) {
@@ -273,6 +276,8 @@ export function createHost({
     version,
   });
 
+  const instanceId = randomUUID();
+  const startedAt = new Date().toISOString();
   const getHostInfo = () => ({
     ...getHostDescriptor(),
     arch: process.arch,
@@ -323,6 +328,7 @@ export function createHost({
     delegation,
     getHostDescriptor,
     getHostInfo,
+    hostControl: { instanceId, startedAt, lifecycle },
     hostSettings,
     hostSocket: { socket: hostSocket, tickets: socketTickets },
     hub,

@@ -218,6 +218,7 @@ export async function ensureDaemon({
         detached: true,
         env: {
           ...createDaemonEnvironment(env),
+          DREAM_HOST_LAUNCHER: "detached",
           // Run by Electron's binary (the desktop's own host), the host
           // must run as Node too.
           ...(process.versions.electron ? { ELECTRON_RUN_AS_NODE: "1" } : {}),
@@ -293,6 +294,8 @@ async function serve({ runDirectory, values, log, resolved }) {
   // the host starts (terminals, agents, an Electron app typed into a
   // terminal) must run as itself.
   delete process.env.ELECTRON_RUN_AS_NODE;
+  const launcher = process.env.DREAM_HOST_LAUNCHER;
+  delete process.env.DREAM_HOST_LAUNCHER;
 
   const { options } = resolved;
   ensurePrivateDirectory(options.dataDir);
@@ -303,6 +306,9 @@ async function serve({ runDirectory, values, log, resolved }) {
       ? await hostBuildId().catch(() => null)
       : null;
   const { createHost } = await import("./index.js");
+  const lifecycle = { idleTimeout: options.idleTimeout };
+  let stopping = false;
+  let monitor;
   const host = createHost({
     // What runs it, named in its state lock: a desktop's own host says so,
     // so a second host can tell the user which app has the data, and the
@@ -312,6 +318,7 @@ async function serve({ runDirectory, values, log, resolved }) {
     diagnosticsEnabled: options.diagnostics,
     // `dream-host stop`: a clean shutdown over the local API.
     onShutdownRequest: (reason) => void shutdown(reason),
+    lifecycle,
     dataDirectory: options.dataDir,
     stateDatabasePath: options.database,
     remoteOverride: remoteOverride(resolved),
@@ -381,27 +388,59 @@ async function serve({ runDirectory, values, log, resolved }) {
     }
   }
 
-  let stopping = false;
-  const shutdown = async (reason) => {
+  async function shutdown(reason) {
     if (stopping) return;
     stopping = true;
     log(`Shutting down (${reason}).`);
-    monitor.stop();
+    monitor?.stop();
     // Unlist first, so no launcher reuses a daemon that is going away.
     removeHostRecord(runDirectory, process.pid);
+    let exitCode = 0;
     try {
       await host.close();
+      if (reason === "restart") {
+        if (launcher === "systemd") {
+          // The generated unit restarts only on non-zero exit.
+          exitCode = 75;
+        } else {
+          // Reuse the launcher's flags and environment, never arguments
+          // from the device. Release the database and ports before launch.
+          await ensureDaemon({
+            // Even an initially auto-assigned listener must stay at the
+            // address the reverse proxy is forwarding to.
+            flags: passHostFlags(
+              options.remotePort === 0 && remote
+                ? { ...values, "remote-port": remote.port }
+                : values,
+            ),
+            home: options.home,
+            runDirectory,
+          });
+        }
+      }
+    } catch (error) {
+      log(`Host ${reason} failed: ${error.message}`);
+      exitCode = 1;
     } finally {
-      process.exit(0);
+      process.exit(exitCode);
     }
-  };
+  }
 
-  const monitor = createIdleMonitor({
+  monitor = createIdleMonitor({
     isBusy: host.isBusy,
     onIdle: () => void shutdown("idle"),
     timeoutMs: options.idleTimeout * 1000,
   });
   monitor.start();
+  if (launcher === "detached" || launcher === "systemd") {
+    lifecycle.request = (action) => {
+      if (stopping || !lifecycle.request) return false;
+      delete lifecycle.request;
+      // Acknowledge the request before closing the listener.
+      setTimeout(() => void shutdown(action), 0);
+      return true;
+    };
+  }
   if (monitor.enabled) {
     log(`Idle shutdown after ${options.idleTimeout}s.`);
   }

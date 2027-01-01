@@ -10,7 +10,8 @@ supplied by the shell still take precedence.
 **Settings → Connections** manages that Local database. Restart the
 development host there to pick up host code changes after any active work
 finishes. A header notice links to those controls when the code changes.
-The Host card shows workload counts and start time. Restarting the IDE reuses a running detached host.
+Open **Host controls** beside **This computer** for workload counts and start time.
+Restarting the IDE reuses a running detached host.
 
 Each app's host runs in its own process, beside its state database: with
 `DREAM_DB_PATH=dev.db`, its run record and log are under `dev.db.host/run/p5/`

@@ -31,6 +31,7 @@ After=network-online.target
 
 [Service]
 Type=exec
+Environment=DREAM_HOST_LAUNCHER=systemd
 ${settings}
 Restart=on-failure
 RestartSec=3

@@ -24,7 +24,7 @@ import { ChatRuntimeHost } from "./chat/chat-runtime-host";
 import { ChatSearchDialog } from "./chat-search-dialog";
 import { chatTurnOutcomes } from "./chat-turn-outcome";
 import { ChatsSidebar } from "./chats/chats-sidebar";
-import { useHostPicker } from "./connection/host-picker";
+import { useHostPicker } from "./connection/host-picker-context";
 import { DraftGuard } from "./draft-guard";
 import { EmptyNamedWorkspace } from "./empty-named-workspace";
 import { EmptyProjectWorkspace } from "./empty-project-workspace";

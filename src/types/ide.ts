@@ -333,13 +333,8 @@ export type LocalHostAction =
   | "start"
   | "stop";
 
-/** The Host on this computer (packages/host-manager/src/control.js). */
-export type HostWorkload = {
-  clients: number;
-  terminals: number;
-  turns: number;
-  schedules: number;
-};
+export type HostWorkload =
+  import("@dream/protocol/types/routes.js").HostWorkload;
 
 export type LocalHostStatus = {
   /** Whether it starts with Dream. */

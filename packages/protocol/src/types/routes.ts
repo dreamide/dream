@@ -84,7 +84,25 @@ import type {
   TerminalStartResponse,
 } from "./terminals.js";
 
+export type HostWorkload = {
+  clients: number;
+  terminals: number;
+  turns: number;
+  schedules: number;
+};
+
 export interface RouteResponses<Message = unknown, ParsedDiff = unknown> {
+  hostStatus: {
+    instanceId: string;
+    startedAt: string;
+    idleTimeout?: number;
+    protocol: number;
+    version: string | null;
+    workload: HostWorkload;
+    manager: boolean;
+    controllable: boolean;
+  };
+  controlHost: { accepted: true };
   projectDirectory: ProjectDirectoryResponse;
   projectFiles: ProjectFilesResponse;
   readProjectFile: ProjectFileReadResponse;

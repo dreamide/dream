@@ -50,7 +50,7 @@ import type { AccentColor, BaseColor } from "@/types/ide";
 import packageJson from "../../../package.json";
 import { ConfirmationDialog } from "./confirmation-dialog";
 import { HostAwayNotice, useHostAway } from "./connection/host-away-notice";
-import { hostLabel, useHostPicker } from "./connection/host-picker";
+import { hostLabel, useHostPicker } from "./connection/host-picker-context";
 import { HeaderUpdateButton } from "./header/update-button";
 import { useIdeStore } from "./ide-store";
 import { playNotificationSound } from "./notification-sound";
@@ -105,6 +105,11 @@ export const SettingsWorkspace = () => {
     uiT(`colors.${color === "black-white" ? "blackWhite" : color}`);
   const settings = useIdeStore((s) => s.settings);
   const settingsSection = useIdeStore((s) => s.settingsSection);
+  const connections =
+    settingsSection === "advanced" ||
+    settingsSection === "localControls" ||
+    settingsSection === "remoteControls";
+  const activeSection = connections ? "advanced" : settingsSection;
   const picker = useHostPicker();
   const origin = platform.desktop?.externalOrigin;
   const host = picker?.hosts.find((entry) => entry.origin === origin);
@@ -271,10 +276,10 @@ export const SettingsWorkspace = () => {
                 id === "advanced" && platform.kind !== "desktop" ? null : (
                   <button
                     key={id}
-                    aria-current={settingsSection === id ? "page" : undefined}
+                    aria-current={activeSection === id ? "page" : undefined}
                     className={cn(
                       "flex shrink-0 items-center gap-2 rounded-md px-3 py-2 text-left font-medium text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring max-md:whitespace-nowrap",
-                      settingsSection === id
+                      activeSection === id
                         ? "bg-surface-200/70 text-foreground dark:bg-surface-800"
                         : "text-muted-foreground hover:bg-muted hover:text-foreground",
                     )}
@@ -521,8 +526,11 @@ export const SettingsWorkspace = () => {
                 <SkillsSettingsSection />
               ) : null}
 
-              {settingsSection === "advanced" && platform.kind === "desktop" ? (
-                <ConnectionSettings />
+              {connections && platform.kind === "desktop" ? (
+                <ConnectionSettings
+                  section={settingsSection}
+                  onNavigate={setSettingsSection}
+                />
               ) : null}
 
               {settingsSection === "chats" && !away ? (

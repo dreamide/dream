@@ -73,7 +73,7 @@ The table is generated from the host's own option list
 
 ## Local Host controls
 
-Open **Settings → Connections** or use the connection screen when a
+Open **Settings → Connections → This computer → Host controls** or use the connection screen when a
 Host cannot be reached. In either mode you can manage this computer’s Host,
 see its status and check its workload. The desktop checks
 the running bundled Host against its protocol, version and code. A header
@@ -86,10 +86,27 @@ after an hour by default. Running agents, terminals, connected clients,
 enabled remote access and a bot's active schedules keep it alive.
 
 The IDE attaches to the running Host that owns its database. For manual
-startup, turn off **Start automatically**. External mode
+startup, turn off **Start local host automatically** in Connections. External mode
 skips Local startup automatically. Stop and restart interrupt agents and
 terminals. For a separately managed Host, use the CLI or service that
 started it to stop or restart it.
+
+## Remote Host controls
+
+Open **Host controls** beside the connected External Host. A paired device
+with view access can inspect workload and uptime. With **manage** access,
+it can also restart or stop a detached Host started by Dream or
+`dream-host ensure`, or a Host run by the current Dream Linux service.
+App tokens cannot perform these actions. Foreground hosts and other service
+managers retain control of their own processes.
+
+Restart and stop disconnect all clients and interrupt running turns and
+terminals. Dream tries to reconnect after restart. After stop, start the
+Host again on its machine. A stopped Host cannot receive a start request.
+Older Hosts need an update for these controls. An existing Dream systemd
+unit needs `Environment=DREAM_HOST_LAUNCHER=systemd` under `[Service]` and
+the generated `Restart=on-failure` policy. Apply the change at the next
+service restart.
 
 ## Run the local host yourself
 

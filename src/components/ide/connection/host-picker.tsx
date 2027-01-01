@@ -1,14 +1,7 @@
 import { HOST_VIEW_EVENTS } from "@dream/desktop-shared/desktop-channels.js";
 import { useTranslations } from "next-intl";
 import { useTheme } from "next-themes";
-import {
-  createContext,
-  type ReactNode,
-  useContext,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { AppLoadingScreen } from "@/components/dream-loading-screen";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -40,25 +33,7 @@ import {
   waitForLocaleApplied,
   waitForWorkspaceReady,
 } from "../workspace-readiness";
-
-type HostPicker = {
-  hosts: SavedHost[];
-  hostsReady: boolean;
-  setupOrigin?: string | null;
-  starting: boolean;
-  cancellable: boolean;
-  retry?: HostDestination;
-  error?: string;
-  edit: (host?: SavedHost) => void;
-  connect: (host?: HostDestination) => void;
-  setEnabled: (host: SavedHost, enabled: boolean) => void;
-  forget: (host: SavedHost) => void;
-};
-
-const Context = createContext<HostPicker | null>(null);
-export const useHostPicker = () => useContext(Context);
-export const hostLabel = (host: HostDestination) =>
-  host.name || new URL(host.origin).host;
+import { HostPickerContext } from "./host-picker-context";
 
 const switchHostLabel = (
   destination: HostDestination | null,
@@ -352,7 +327,7 @@ function DesktopPicker({
   );
 
   return (
-    <Context.Provider
+    <HostPickerContext.Provider
       value={{
         hosts,
         hostsReady,
@@ -391,10 +366,12 @@ function DesktopPicker({
       {removing && (
         <ConfirmationDialog
           open
-          title={t("forgetHost")}
-          description={t("forgetHostDescription", { host: removing.origin })}
+          title={t("deleteConnection")}
+          description={t("deleteConnectionDescription", {
+            host: removing.origin,
+          })}
           cancelLabel={common("cancel")}
-          confirmLabel={common("remove")}
+          confirmLabel={common("delete")}
           variant="destructive"
           onOpenChange={(open) => {
             if (!open) setRemoving(undefined);
@@ -469,6 +446,6 @@ function DesktopPicker({
             </DialogContent>
           </Dialog>
         ))}
-    </Context.Provider>
+    </HostPickerContext.Provider>
   );
 }

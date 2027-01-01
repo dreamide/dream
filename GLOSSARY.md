@@ -642,6 +642,15 @@ the database owner and identity. It can manage an older desktop-owned
 writer without attaching the IDE to it. User-owned services must be stopped
 where they were started. The startup preference is stored beside the database.
 
+## Remote Host controls
+
+The connected Host reports its workload and launcher capabilities through
+`packages/host/src/api/host-control-routes.js`. A paired manager can ask
+the launcher to restart or stop the confirmed instance. The detached
+launcher and Dream's systemd unit handle restart in
+`packages/host/src/host/daemon.js`. Both control views share
+`src/components/ide/settings/host-controls.tsx`.
+
 ## Connection runtime
 
 `src/lib/connections/runtime.ts` owns the renderer’s connection supervisor

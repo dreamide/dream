@@ -34,7 +34,7 @@ export function HostUpdateButton() {
       className="[-webkit-app-region:no-drag]"
       onClick={() => {
         const state = useIdeStore.getState();
-        state.setSettingsSection("advanced");
+        state.setSettingsSection("localControls");
         state.setSettingsOpen(true);
       }}
     >
