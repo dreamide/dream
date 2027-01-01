@@ -1,3 +1,4 @@
+import { isRecord } from "@dream/protocol/is-record.js";
 import type {
   ChatQueueResponse,
   ChatRunSummary,
@@ -64,9 +65,6 @@ const TODO_DESCRIPTION_KEYS = [
 ] as const;
 const TODO_STATUS_KEYS = ["status", "state"] as const;
 const TASK_RESULT_TEXT_KEYS = ["message", "result", "summary", "text"] as const;
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 const getStringValue = (
   record: Record<string, unknown>,

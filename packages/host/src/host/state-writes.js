@@ -8,6 +8,8 @@
 // (`runStateWrite`), so the store functions it calls never open one. A
 // write the queue may merge with the same write queued just before it says
 // how (`coalesce`); every other write is a delta and runs as sent.
+
+import { isRecord } from "@dream/protocol/is-record.js";
 import { getPersistedStateDatabase } from "../persisted-state.js";
 import { runStateWrite as runWrite } from "../storage/state-writes.js";
 import { writeAppToken } from "./auth/app-token-store.js";
@@ -23,9 +25,6 @@ import { startHubRun, writeChatHousekeeping } from "./hub-store.js";
 import { saveProviderSession } from "./provider-session-store.js";
 import { writeRunQueue } from "./run-store.js";
 import { writeSchedules } from "./schedule-writes.js";
-
-const isRecord = (value) =>
-  value !== null && typeof value === "object" && !Array.isArray(value);
 
 const saveStartIndex = (payload) =>
   Number.isInteger(payload?.fromIndex) && payload.fromIndex > 0

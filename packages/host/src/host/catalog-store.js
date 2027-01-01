@@ -15,6 +15,7 @@ import {
   projectFromRow,
   projectToCatalogRow,
 } from "@dream/protocol/catalog-entries.js";
+import { isRecord } from "@dream/protocol/is-record.js";
 import {
   CHAT_KIND,
   FOLDER_KIND,
@@ -46,9 +47,6 @@ import {
   readTranscriptPage,
   readTranscriptPageJson,
 } from "./transcript-page.js";
-
-const isRecord = (value) =>
-  value !== null && typeof value === "object" && !Array.isArray(value);
 
 const toJson = (value) => JSON.stringify(value === undefined ? null : value);
 

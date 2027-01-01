@@ -40,9 +40,9 @@
  * @property {unknown} [output]
  */
 
-/** @param {unknown} value @returns {value is Record<string, unknown>} */
-export const isRecord = (value) =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
+import { isRecord } from "./is-record.js";
+
+export { isRecord };
 
 /** @param {unknown} value @returns {value is string} */
 const isString = (value) => typeof value === "string";

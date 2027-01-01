@@ -1,3 +1,4 @@
+import { isRecord } from "@dream/protocol/is-record.js";
 import type { UIMessage } from "ai";
 import type { ChatConfig } from "@/types/ide";
 import { getToolKind, isToolLikePart } from "../assistant-message-tools";
@@ -8,9 +9,6 @@ const COMPLETED_ASK_USER_QUESTION_STATES = new Set([
   "output-denied",
   "output-error",
 ]);
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 const hasAskUserQuestionPrompt = (input: unknown) =>
   isRecord(input) &&

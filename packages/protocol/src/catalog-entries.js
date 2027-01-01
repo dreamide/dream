@@ -8,6 +8,7 @@
 // No Node built-ins, no DOM: a Host and every client run it unchanged.
 
 import { normalizeChatPermissionMode } from "./chat-permissions.js";
+import { isRecord } from "./is-record.js";
 import {
   DEFAULT_SPARKLES_PALETTE,
   normalizeSparklesPaletteName,
@@ -81,13 +82,6 @@ import {
  * @property {UnknownRecord} [app] App data: JSON each client keeps under its
  *   own key, which the Host stores and returns as it is.
  */
-
-/**
- * @param {unknown} value
- * @returns {value is UnknownRecord}
- */
-const isRecord = (value) =>
-  value !== null && typeof value === "object" && !Array.isArray(value);
 
 /**
  * @param {unknown} value

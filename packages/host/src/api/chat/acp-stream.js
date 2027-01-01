@@ -3,6 +3,7 @@
 // policy behind the `adapter` seam. ACP session updates, permission requests,
 // and custom requests become calls on the agent turn.
 import path from "node:path";
+import { isRecord } from "@dream/protocol/is-record.js";
 import { getModelContextWindow } from "@dream/protocol/model-options.js";
 import {
   getOrchestrationToolName,
@@ -14,9 +15,6 @@ import { toFiniteNumber } from "./finite-number.js";
 import { getFirstString } from "./first-string.js";
 import { toAcpMcpServers } from "./mcp-servers.js";
 import { boundForContextWindow, buildTurnPrompt } from "./turn-prompt.js";
-
-const isRecord = (value) =>
-  value !== null && typeof value === "object" && !Array.isArray(value);
 
 export const getDreamToolName = (toolCall) => {
   const kind = String(toolCall?.kind ?? "").toLowerCase();
