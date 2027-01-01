@@ -8,19 +8,22 @@ HTTPS origin such as
 one-time code, enter it and select **Connect**. Open **How do I get a code?**
 for the pairing commands. Dream checks the connection before
 asking you to finish or save editor work. Cancelling keeps the current
-workspace. Switching reloads the workspace in the same window.
+workspace. Dream keeps the current view on screen until the next one is ready.
 
-Use the title bar menu to switch to **Local** or any saved External Host.
+Use the title bar menu to switch to **Local** or an enabled External Host.
+The menu appears only when at least one External Host is enabled.
 Dream opens the last successfully selected Host on launch. Only one Host
 is active at a time. The desktop restores each Host’s own layout. Two
 addresses verified as the same Host share that layout.
 
 Manage saved Hosts in **Settings → Connections**.
-The **Local** card manages this computer’s Host. Under **External**, turn
-on a saved connection to switch to it. Turning it off returns to Local.
-Use the **…** menu beside a connection to edit its name without switching.
+The **Local** card manages this computer’s Host. Under **External**, the
+switch beside each connection controls whether it appears in the title bar
+menu. You can enable several connections. Hiding one keeps its pairing and
+leaves the current workspace open.
+Choose **… → Edit** beside a connection to change its name without switching.
 Changing the address connects to the new destination and requires pairing.
-To forget a Host, first switch away, then choose **… → Forget Host**. This
+To delete a saved connection, first switch away, then choose **… → Delete**. This
 removes its saved connection and local pairing. It leaves the layout,
 Host history and running jobs intact. To revoke the device on the Host,
 use the revoke command below.

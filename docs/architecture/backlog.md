@@ -11,8 +11,9 @@ written. The originals are in git history:
 - On installed builds with two independent External Hosts, verify the title
   bar selector, renaming, address changes and forgetting a pairing during
   recovery. Check that the last selection and both layouts survive relaunch.
-  Switching still reloads the renderer in the same window. Keep background
-  monitoring and simultaneous workspaces outside the saved Hosts feature.
+  Check that a round trip reuses each view and that hiding a connection
+  changes only the selector. Keep background monitoring and simultaneous
+  workspaces outside the saved Hosts feature.
 
 - Verify the in-app connection screen on installed builds with an unreachable
   External Host and an incompatible Local Host. Check theme, pairing, changed

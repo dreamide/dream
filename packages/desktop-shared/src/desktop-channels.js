@@ -167,6 +167,13 @@ export const DESKTOP_SYNC_CHANNELS = {
   initialThemePreferences: "theme:get-initial-preferences",
 };
 
+// Lifecycle signals carry no data. Only the current main frame can request
+// the new edge credential when its workspace resumes.
+export const HOST_VIEW_EVENTS = {
+  suspend: "dream:workspace-suspend",
+  resume: "dream:workspace-resume",
+};
+
 /**
  * The channel `method` travels on.
  * @param {DesktopMethod} method

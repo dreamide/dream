@@ -1,4 +1,4 @@
-import { BrowserWindow, Menu } from "electron";
+import { BaseWindow, Menu } from "electron";
 
 export function toggleWebContentsDevToolsDetached(webContents) {
   if (!webContents || webContents.isDestroyed()) {
@@ -14,7 +14,7 @@ export function toggleWebContentsDevToolsDetached(webContents) {
 }
 
 function toggleFocusedDevToolsDetached(browserWindow) {
-  const targetWindow = browserWindow ?? BrowserWindow.getFocusedWindow();
+  const targetWindow = browserWindow ?? BaseWindow.getFocusedWindow();
   if (!targetWindow || targetWindow.isDestroyed()) {
     return;
   }

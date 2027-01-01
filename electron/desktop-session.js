@@ -11,7 +11,6 @@ export function createDesktopSession({
   inProcessWorkload,
   onDetach,
   onAttach,
-  reload,
 }) {
   let active = null;
   let pending = null;
@@ -123,14 +122,12 @@ export function createDesktopSession({
         return { cancelled: true };
       }
       signal.throwIfAborted();
-      // Verification and draft approval can be cancelled. From here on the
-      // old page must be gone before any slow teardown or new Host startup.
+      // Retire the previous view's access before closing its writer and edge.
       controller = null;
       choice = target;
       active = null;
       if (previous) {
-        onDetach();
-        reload();
+        onDetach(previous);
         await launch.disconnect();
       }
       const prepared = await launch.prepare(async () => {
@@ -199,7 +196,11 @@ export function createDesktopSession({
   // again at connection time, even when the renderer knows the address.
   function list() {
     return {
-      hosts: profile.hosts().map(({ name, origin }) => ({ name, origin })),
+      hosts: profile.hosts().map(({ name, origin, enabled }) => ({
+        name,
+        origin,
+        enabled,
+      })),
       cancellable: Boolean(controller),
     };
   }
@@ -215,6 +216,10 @@ export function createDesktopSession({
     }
     if (pending || closing)
       throw new Error("A connection is already in progress.");
+    if (request.kind === "visibility") {
+      profile.setEnabled(request.origin, request.enabled);
+      return list();
+    }
     if (request.kind === "rename") {
       profile.rename(request.origin, request.name);
       return list();

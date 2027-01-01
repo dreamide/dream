@@ -1,3 +1,4 @@
+import { HOST_VIEW_EVENTS } from "@dream/desktop-shared/desktop-channels.js";
 import { useTranslations } from "next-intl";
 import {
   createContext,
@@ -11,7 +12,9 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { FieldError } from "@/components/ui/field";
 import { Spinner } from "@/components/ui/spinner";
+import { resumeAttachment, suspendAttachment } from "@/lib/api-session";
 import { dismissBootScreen } from "@/lib/boot-screen";
+import { connectionRecovery } from "@/lib/connections/runtime";
 import { desktopErrorMessage, getDesktopApi } from "@/lib/electron";
 import type {
   DesktopApi,
@@ -27,18 +30,20 @@ import {
 
 type HostPicker = {
   hosts: SavedHost[];
+  setupOrigin?: string | null;
   starting: boolean;
   cancellable: boolean;
   retry?: HostDestination;
   error?: string;
   edit: (host?: SavedHost) => void;
   connect: (host?: HostDestination) => void;
+  setEnabled: (host: SavedHost, enabled: boolean) => void;
   forget: (host: SavedHost) => void;
 };
 
 const Context = createContext<HostPicker | null>(null);
 export const useHostPicker = () => useContext(Context);
-export const hostLabel = (host: SavedHost) =>
+export const hostLabel = (host: HostDestination) =>
   host.name || new URL(host.origin).host;
 
 export function HostPickerProvider({ children }: { children: ReactNode }) {
@@ -61,6 +66,7 @@ function DesktopPicker({
   const common = useTranslations("common");
   const connection = useTranslations("hostConnection");
   const [hosts, setHosts] = useState<SavedHost[]>([]);
+  const [setupOrigin, setSetupOrigin] = useState(desktop.externalOrigin);
   const [error, setError] = useState("");
   const [starting, setStarting] = useState(desktop.hostMode === "setup");
   const [cancellable, setCancellable] = useState(false);
@@ -79,6 +85,7 @@ function DesktopPicker({
       ? window.setTimeout(dismissBootScreen, 1200)
       : undefined;
     async function initialize() {
+      let switched = false;
       try {
         const list = await desktop.restartWithHost({ kind: "list" });
         if (!live) return;
@@ -88,10 +95,8 @@ function DesktopPicker({
         setCancellable(Boolean(list.cancellable));
         const next = await desktop.restartWithHost({ kind: "startup" });
         if (!live) return;
-        if (next.connected) {
-          window.location.reload();
-          return;
-        }
+        switched = Boolean(next.switched || next.connected);
+        if (switched) return;
         setRetry(next.retry);
         setError(next.message ?? "");
         const failed =
@@ -105,9 +110,10 @@ function DesktopPicker({
         if (live) setError(desktopErrorMessage(cause));
       } finally {
         window.clearTimeout(timer);
-        if (live && setup) {
+        if (live && setup && !switched) {
           setStarting(false);
           dismissBootScreen();
+          void desktop.restartWithHost({ kind: "ready" }).catch(() => {});
         }
       }
     }
@@ -115,6 +121,37 @@ function DesktopPicker({
     return () => {
       live = false;
       window.clearTimeout(timer);
+    };
+  }, [desktop]);
+
+  useEffect(() => {
+    function suspend() {
+      document.body.inert = true;
+      connectionRecovery.pause();
+      suspendAttachment();
+    }
+    async function resume() {
+      try {
+        const next = await desktop.restartWithHost({ kind: "resume" });
+        if (!next.apiSessionToken) throw new Error("Workspace unavailable.");
+        resumeAttachment(next.apiSessionToken);
+        setHosts(next.hosts ?? []);
+        setTarget(undefined);
+        setResult({});
+        setBusy(false);
+        document.body.inert = false;
+        void connectionRecovery.reactivate();
+        await desktop.restartWithHost({ kind: "ready" });
+      } catch (cause) {
+        document.body.inert = false;
+        setError(desktopErrorMessage(cause));
+      }
+    }
+    window.addEventListener(HOST_VIEW_EVENTS.suspend, suspend);
+    window.addEventListener(HOST_VIEW_EVENTS.resume, resume);
+    return () => {
+      window.removeEventListener(HOST_VIEW_EVENTS.suspend, suspend);
+      window.removeEventListener(HOST_VIEW_EVENTS.resume, resume);
     };
   }, [desktop]);
 
@@ -130,7 +167,11 @@ function DesktopPicker({
   ) {
     if (submitting.current) return;
     submitting.current = true;
-    setTarget(destination);
+    // A quick menu switch shouldn't flash a modal over the workspace.
+    const progress =
+      target === undefined
+        ? window.setTimeout(() => setTarget(destination), 250)
+        : undefined;
     setBusy(true);
     setError("");
     try {
@@ -154,13 +195,17 @@ function DesktopPicker({
           : { kind: "local" },
       );
       if (next.hosts) setHosts(next.hosts);
-      if (next.connected && desktop.hostMode === "setup")
-        window.location.reload();
-      if (next.cancelled || next.hosts || next.connected) dismiss();
-      else setResult(next);
+      if (next.switched || next.cancelled || next.hosts || next.connected)
+        dismiss();
+      else {
+        setTarget(destination);
+        setResult(next);
+      }
     } catch (cause) {
+      setTarget(destination);
       setResult({ message: desktopErrorMessage(cause) });
     } finally {
+      window.clearTimeout(progress);
       submitting.current = false;
       setBusy(false);
     }
@@ -174,6 +219,20 @@ function DesktopPicker({
         .catch((cause) => setResult({ message: desktopErrorMessage(cause) }));
   }
 
+  async function setEnabled(host: SavedHost, enabled: boolean) {
+    setError("");
+    try {
+      const next = await desktop.restartWithHost({
+        kind: "visibility",
+        origin: host.origin,
+        enabled,
+      });
+      if (next.hosts) setHosts(next.hosts);
+    } catch (cause) {
+      setError(desktopErrorMessage(cause));
+    }
+  }
+
   async function forget(host: SavedHost) {
     setError("");
     try {
@@ -182,7 +241,10 @@ function DesktopPicker({
         origin: host.origin,
       });
       if (next.hosts) setHosts(next.hosts);
-      if (desktop.hostMode === "setup" && next.hosts) window.location.reload();
+      if (desktop.hostMode === "setup") {
+        setSetupOrigin(next.origin);
+        if (retry?.editing === host.origin) setRetry(undefined);
+      }
     } catch (cause) {
       setError(desktopErrorMessage(cause));
     }
@@ -208,6 +270,7 @@ function DesktopPicker({
     <Context.Provider
       value={{
         hosts,
+        setupOrigin,
         error,
         starting,
         cancellable,
@@ -221,6 +284,7 @@ function DesktopPicker({
           );
         },
         connect: (host) => void submit(host ?? null),
+        setEnabled,
         forget: setRemoving,
       }}
     >
@@ -280,7 +344,7 @@ function DesktopPicker({
                   name={target.name}
                   editing={target.editing}
                   onNameChange={(name) => setTarget({ ...target, name })}
-                  currentOrigin={desktop.externalOrigin ?? ""}
+                  currentOrigin={setupOrigin ?? ""}
                   result={result}
                   pending={pending}
                   onCancel={cancel}

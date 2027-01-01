@@ -368,14 +368,17 @@ export type LocalHostStatus = {
     }
 );
 
-export type SavedHost = { origin: string; name: string };
-export type HostDestination = SavedHost & {
+export type SavedHost = { origin: string; name: string; enabled: boolean };
+export type HostDestination = Pick<SavedHost, "origin" | "name"> & {
   editing?: string;
   adding?: boolean;
 };
 
 export type HostConnectionResult = {
   hosts?: SavedHost[];
+  origin?: string | null;
+  apiSessionToken?: string;
+  switched?: boolean;
   retry?: HostDestination;
   cancellable?: boolean;
   confirmStop?: boolean;
@@ -399,12 +402,13 @@ export interface DesktopApi {
     action: LocalHostAction,
     value?: boolean | number,
   ) => Promise<LocalHostStatus>;
-  /** Reloads the workspace in this window. Keeps the existing IPC name. */
+  /** Manage saved Hosts or select a workspace in this window. */
   restartWithHost: (
     choice:
-      | { kind: "startup" | "cancel" | "local" | "list" }
+      | { kind: "startup" | "cancel" | "local" | "list" | "ready" | "resume" }
       | { kind: "forget"; origin: string }
-      | ({ kind: "rename" } & SavedHost)
+      | { kind: "visibility"; origin: string; enabled: boolean }
+      | { kind: "rename"; origin: string; name: string }
       | {
           kind: "external";
           origin: string;

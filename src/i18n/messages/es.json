@@ -535,7 +535,7 @@
     "hostConnect": "Conectar",
     "hostPairGuide": "¿Cómo consigo un código?",
     "connections": "Conexiones",
-    "externalConnectionHint": "Solo puede haber una conexión activa. Desactívala para volver a Local.",
+    "externalConnectionHint": "Mostrar esta conexión en el menú de hosts de la barra de título.",
     "noExternalConnections": "Aún no hay conexiones externas.",
     "addHost": "Añadir host",
     "editHost": "Editar host",

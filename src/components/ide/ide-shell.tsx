@@ -296,6 +296,9 @@ export const IdeShell = () => {
   useEffect(() => {
     if (!appReady) return;
     dismissBootScreen();
+    void getDesktopApi()
+      ?.restartWithHost({ kind: "ready" })
+      .catch(() => {});
   }, [appReady]);
 
   // Desktop-owned terminals stop on unload; a detached host's outlive the page.

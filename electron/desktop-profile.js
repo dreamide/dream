@@ -51,6 +51,7 @@ export function desktopProfile(localPath) {
     const entries = data.hosts ?? (data.kind === "external" ? [data] : []);
     return entries.map((entry) => ({
       ...choice(entry),
+      enabled: entry.enabled !== false,
       name:
         typeof entry.name === "string" ? entry.name.trim().slice(0, 80) : "",
     }));
@@ -94,12 +95,21 @@ export function desktopProfile(localPath) {
         );
         const entry = {
           ...selected,
+          enabled: prior?.enabled ?? true,
           name: name?.trim().slice(0, 80) ?? prior?.name ?? "",
         };
         if (prior) hosts[hosts.indexOf(prior)] = entry;
         else hosts.push(entry);
       }
       persist(data, selected, hosts);
+    },
+    setEnabled(origin, enabled) {
+      if (typeof enabled !== "boolean")
+        throw new Error("Invalid Host visibility.");
+      const data = read();
+      const hosts = catalog(data);
+      saved(hosts, origin).enabled = enabled;
+      persist(data, data, hosts);
     },
     rename(origin, name) {
       const data = read();

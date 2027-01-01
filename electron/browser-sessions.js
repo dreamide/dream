@@ -38,7 +38,11 @@ export function createBrowserSessionManager({ getMainWindow, sendToRenderer }) {
     }
 
     const guest = webContents.fromId(webContentsId);
-    if (!guest || guest.isDestroyed()) {
+    if (
+      !guest ||
+      guest.isDestroyed() ||
+      guest.hostWebContents !== getMainWindow()?.webContents
+    ) {
       sendBrowserActionError(
         payload,
         "BROWSER_ACTION_FAILED",
@@ -131,7 +135,11 @@ export function createBrowserSessionManager({ getMainWindow, sendToRenderer }) {
     }
 
     const guest = webContents.fromId(webContentsId);
-    if (!guest || guest.isDestroyed()) {
+    if (
+      !guest ||
+      guest.isDestroyed() ||
+      guest.hostWebContents !== getMainWindow()?.webContents
+    ) {
       return null;
     }
 

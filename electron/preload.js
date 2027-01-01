@@ -5,6 +5,7 @@
 import {
   createDesktopMethods,
   DESKTOP_SYNC_CHANNELS,
+  HOST_VIEW_EVENTS,
 } from "@dream/desktop-shared/desktop-channels.js";
 import {
   applyAccentColor,
@@ -16,6 +17,10 @@ import {
 import { contextBridge, ipcRenderer } from "electron";
 
 if (!process.isMainFrame) throw new Error("Dream requires the main frame.");
+
+for (const name of Object.values(HOST_VIEW_EVENTS)) {
+  ipcRenderer.on(name, () => window.dispatchEvent(new Event(name)));
+}
 
 const apiSessionToken = ipcRenderer.sendSync(
   DESKTOP_SYNC_CHANNELS.apiSessionToken,

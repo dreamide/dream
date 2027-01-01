@@ -615,9 +615,11 @@ a directly reachable HTTPS Host and skips all Local startup and fallback.
 workspace changes. `electron/desktop-session.js` selects one Host, using
 `electron/external-host.js` to verify External before opening its layout.
 The main window can present Host settings without a workspace. A switch
-confirms drafts, closes the previous writer, rotates the API token and
-reloads the renderer. `electron/desktop-profile.js` stores named External
-Hosts by HTTPS origin, the last selection, the installation ID and theme
+confirms drafts, closes the previous writer and rotates the API token.
+`electron/workspace-window.js` swaps isolated views and keeps up to two
+inactive detached workspaces for reuse. `electron/desktop-profile.js` stores
+named External Hosts by HTTPS origin, their visibility in the selector,
+the last selection, the installation ID and theme
 preferences separately from layouts. The title bar and Host settings share
 the picker in `src/components/ide/connection/host-picker.tsx`. Only the
 selected Host supplies the workspace. Its verified identity owns the layout.

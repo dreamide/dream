@@ -17,6 +17,8 @@ export function HostSwitcher() {
   const origin = getDesktopApi()?.externalOrigin;
   const ready = useIdeStore((s) => s.appReady);
   if (!picker || !ready) return null;
+  const visible = picker.hosts.filter((entry) => entry.enabled !== false);
+  if (visible.length === 0) return null;
   const host = picker.hosts.find((entry) => entry.origin === origin);
   const label = host ? hostLabel(host) : origin || t("localHost");
   return (
@@ -33,9 +35,7 @@ export function HostSwitcher() {
         }
       >
         {origin ? <Globe /> : <Monitor />}
-        {(origin || picker.hosts.length > 0) && (
-          <span className="min-w-0 truncate">{label}</span>
-        )}
+        <span className="min-w-0 truncate">{label}</span>
         <ChevronDown className="size-3 text-muted-foreground" />
       </DropdownMenuTrigger>
       <DropdownMenuContent
@@ -51,7 +51,7 @@ export function HostSwitcher() {
           {t("localHost")}
           {!origin && <Check className="ml-auto" />}
         </DropdownMenuItem>
-        {picker.hosts.map((entry) => (
+        {visible.map((entry) => (
           <DropdownMenuItem
             key={entry.origin}
             title={entry.origin}

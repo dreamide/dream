@@ -535,7 +535,7 @@
     "hostConnect": "連線",
     "hostPairGuide": "如何取得配對碼？",
     "connections": "連線",
-    "externalConnectionHint": "一次只能啟用一個連線。關閉目前的連線即可切回本機。",
+    "externalConnectionHint": "在標題列的主機選單中顯示此連線。",
     "noExternalConnections": "尚無外部連線。",
     "addHost": "新增主機",
     "editHost": "編輯主機",

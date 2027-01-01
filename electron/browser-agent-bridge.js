@@ -35,7 +35,10 @@ const pushBounded = (list, entry, limit) => {
   return [];
 };
 
-export function createBrowserAgentBridge({ sendToRenderer }) {
+export function createBrowserAgentBridge({
+  sendToRenderer,
+  trusted = () => true,
+}) {
   /** @type {Map<string, Map<string, {webContentsId:number, attachedAt:number}>>} */
   const guestsByProject = new Map();
   /**
@@ -275,67 +278,64 @@ export function createBrowserAgentBridge({ sendToRenderer }) {
   // Renderer -> main: guest registry
   // -------------------------------------------------------------------------
 
-  ipcMain.on(
-    desktopChannel("reportBrowserGuestAttached"),
-    (_event, payload) => {
-      const projectId =
-        typeof payload?.projectId === "string" ? payload.projectId : "";
-      const tabId = typeof payload?.tabId === "string" ? payload.tabId : "";
-      const webContentsId = Number(payload?.webContentsId);
-      if (!projectId || !tabId || !Number.isInteger(webContentsId)) {
-        return;
-      }
-      if (!liveGuest(webContentsId)) {
-        return;
-      }
+  ipcMain.on(desktopChannel("reportBrowserGuestAttached"), (event, payload) => {
+    if (!trusted(event)) return;
+    const projectId =
+      typeof payload?.projectId === "string" ? payload.projectId : "";
+    const tabId = typeof payload?.tabId === "string" ? payload.tabId : "";
+    const webContentsId = Number(payload?.webContentsId);
+    if (!projectId || !tabId || !Number.isInteger(webContentsId)) {
+      return;
+    }
+    if (liveGuest(webContentsId)?.hostWebContents !== event.sender) {
+      return;
+    }
 
-      const guests = getProjectGuests(projectId);
-      const existing = guests.get(tabId);
-      if (existing && existing.webContentsId !== webContentsId) {
-        cleanupGuest(existing.webContentsId);
-      }
-      guests.set(tabId, { attachedAt: Date.now(), webContentsId });
-      hookGuest(webContentsId);
-      syncProjectBackgroundThrottling(projectId);
-      notifyGuestWaiters();
-    },
-  );
+    const guests = getProjectGuests(projectId);
+    const existing = guests.get(tabId);
+    if (existing && existing.webContentsId !== webContentsId) {
+      cleanupGuest(existing.webContentsId);
+    }
+    guests.set(tabId, { attachedAt: Date.now(), webContentsId });
+    hookGuest(webContentsId);
+    syncProjectBackgroundThrottling(projectId);
+    notifyGuestWaiters();
+  });
 
-  ipcMain.on(
-    desktopChannel("reportBrowserGuestDetached"),
-    (_event, payload) => {
-      const projectId =
-        typeof payload?.projectId === "string" ? payload.projectId : "";
-      const tabId = typeof payload?.tabId === "string" ? payload.tabId : "";
-      const guests = guestsByProject.get(projectId);
-      const entry = guests?.get(tabId);
-      if (!entry) {
-        return;
+  ipcMain.on(desktopChannel("reportBrowserGuestDetached"), (event, payload) => {
+    if (!trusted(event)) return;
+    const projectId =
+      typeof payload?.projectId === "string" ? payload.projectId : "";
+    const tabId = typeof payload?.tabId === "string" ? payload.tabId : "";
+    const guests = guestsByProject.get(projectId);
+    const entry = guests?.get(tabId);
+    if (!entry) {
+      return;
+    }
+    guests.delete(tabId);
+    if (guests.size === 0) {
+      guestsByProject.delete(projectId);
+    }
+    const stillReferenced = [...guestsByProject.values()].some((map) =>
+      [...map.values()].some(
+        (item) => item.webContentsId === entry.webContentsId,
+      ),
+    );
+    if (!stillReferenced) {
+      const meta = guestMeta.get(entry.webContentsId);
+      if (meta) {
+        meta.cleanup();
+        guestMeta.delete(entry.webContentsId);
       }
-      guests.delete(tabId);
-      if (guests.size === 0) {
-        guestsByProject.delete(projectId);
-      }
-      const stillReferenced = [...guestsByProject.values()].some((map) =>
-        [...map.values()].some(
-          (item) => item.webContentsId === entry.webContentsId,
-        ),
-      );
-      if (!stillReferenced) {
-        const meta = guestMeta.get(entry.webContentsId);
-        if (meta) {
-          meta.cleanup();
-          guestMeta.delete(entry.webContentsId);
-        }
-      }
-    },
-  );
+    }
+  });
 
   // -------------------------------------------------------------------------
   // Main -> renderer: commands
   // -------------------------------------------------------------------------
 
-  ipcMain.on(desktopChannel("sendBrowserCommandResult"), (_event, payload) => {
+  ipcMain.on(desktopChannel("sendBrowserCommandResult"), (event, payload) => {
+    if (!trusted(event)) return;
     const id = typeof payload?.id === "string" ? payload.id : "";
     const pending = pendingCommands.get(id);
     if (!pending) {

@@ -22,11 +22,11 @@ import { localHostControl } from "@dream/local-host-manager/control.js";
 import { HOST_ROUTES } from "@dream/protocol/host-routes.js";
 import {
   app,
-  BrowserWindow,
   ClipboardItem,
   clipboard,
   dialog,
   autoUpdater as electronAutoUpdater,
+  session as electronSession,
   ipcMain,
   Menu,
   Notification,
@@ -79,6 +79,7 @@ import {
   readOrCreatePersistedInstallId,
   themePreferenceConfigValue,
 } from "./workspace-state.js";
+import { WorkspaceWindow } from "./workspace-window.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -229,9 +230,10 @@ async function boot() {
     greeted = true;
     attachHelloView(mainWindow, app.getVersion(), id);
   }
-  // Bind workspace IPC only when the next document reads its preload token.
-  // Late saves from an unloading document cannot enter the next layout.
+  // Revoke IPC before releasing the writer. Only the view chosen for the
+  // next verified layout can use its writer or obtain its new edge token.
   let page = null;
+  let switching = false;
   const session = createDesktopSession({
     launch,
     profile,
@@ -252,7 +254,9 @@ async function boot() {
       });
       return info.workload;
     },
-    onDetach() {
+    onDetach(previous) {
+      switching = true;
+      getAliveMainWindow()?.suspend(previous);
       page = null;
       setBrowserBridge(null);
       browserAgentBridge.reset();
@@ -263,7 +267,6 @@ async function boot() {
       greet();
       themes.reset();
     },
-    reload: () => getAliveMainWindow()?.webContents.reload(),
   });
   const currentHostMode = () => session.active?.host.mode ?? "setup";
   const themes = createThemeStore({
@@ -292,7 +295,7 @@ async function boot() {
       return;
     }
 
-    mainWindow.webContents.send(channel, payload);
+    mainWindow.webContents?.send(channel, payload);
   }
 
   const browserSessionManager = createBrowserSessionManager({
@@ -302,7 +305,15 @@ async function boot() {
 
   // Lets agent tools (packages/host/src/api/chat/browser-tools.js) drive the renderer's
   // browser tabs. The API layer reads it through the browser-bridge holder.
-  const browserAgentBridge = createBrowserAgentBridge({ sendToRenderer });
+  const browserAgentBridge = createBrowserAgentBridge({
+    sendToRenderer,
+    trusted: (event) =>
+      Boolean(
+        page &&
+          !page.externalOrigin &&
+          event.sender === mainWindow?.webContents,
+      ),
+  });
   const rendererUnloadGuard = createRendererUnloadGuard({
     processes: {
       stopAllProcesses: async () =>
@@ -348,7 +359,7 @@ async function boot() {
 
   async function reloadMainWindow(browserWindow, options) {
     // The macOS menu also receives reload commands from the Usage window.
-    if (browserWindow && browserWindow !== mainWindow) return;
+    if (switching || (browserWindow && browserWindow !== mainWindow)) return;
     if (!(await confirmEditorDrafts())) return;
     const targetWindow =
       browserWindow && !browserWindow.isDestroyed()
@@ -387,7 +398,7 @@ async function boot() {
     return targetOrigin === rendererOrigin;
   }
 
-  async function configureRendererProxy(webContents) {
+  async function configureRendererProxy() {
     try {
       const proxyConfig = isDevelopment
         ? { mode: "direct" }
@@ -396,54 +407,109 @@ async function boot() {
             proxyBypassRules: "localhost,127.0.0.1,::1,<local>",
           };
 
-      await webContents.session.setProxy(proxyConfig);
-
-      await webContents.session.forceReloadProxyConfig();
+      await electronSession.defaultSession.setProxy(proxyConfig);
+      await electronSession.defaultSession.forceReloadProxyConfig();
     } catch (error) {
       console.error("Failed to configure renderer proxy settings:", error);
     }
   }
 
   async function createMainWindow() {
-    mainWindow = new BrowserWindow({
-      backgroundColor: themes.windowBackground(nativeTheme.shouldUseDarkColors),
-      height: 1080,
-      minHeight: 720,
-      minWidth: 1180,
-      icon:
-        process.platform === "darwin" || !existsSync(appIconPath)
-          ? undefined
-          : appIconPath,
-      show: false,
-      title: APP_NAME,
-      titleBarStyle: process.platform === "darwin" ? "hiddenInset" : "hidden",
-      ...(process.platform !== "darwin" && { frame: false }),
-      trafficLightPosition:
-        process.platform === "darwin" ? { x: 14, y: 14 } : undefined,
-      webPreferences: {
-        additionalArguments: ["--dream-isolated-html"],
-        contextIsolation: true,
-        nodeIntegration: false,
-        nodeIntegrationInSubFrames: false,
-        preload: path.join(__dirname, "preload.js"),
-        sandbox: false,
-        spellcheck: false,
-        webviewTag: true,
+    await configureRendererProxy();
+    mainWindow = new WorkspaceWindow(
+      {
+        backgroundColor: themes.windowBackground(
+          nativeTheme.shouldUseDarkColors,
+        ),
+        height: 1080,
+        minHeight: 720,
+        minWidth: 1180,
+        icon:
+          process.platform === "darwin" || !existsSync(appIconPath)
+            ? undefined
+            : appIconPath,
+        show: false,
+        title: APP_NAME,
+        titleBarStyle: process.platform === "darwin" ? "hiddenInset" : "hidden",
+        ...(process.platform !== "darwin" && { frame: false }),
+        trafficLightPosition:
+          process.platform === "darwin" ? { x: 14, y: 14 } : undefined,
+        webPreferences: {
+          additionalArguments: ["--dream-isolated-html"],
+          contextIsolation: true,
+          nodeIntegration: false,
+          nodeIntegrationInSubFrames: false,
+          preload: path.join(__dirname, "preload.js"),
+          sandbox: false,
+          spellcheck: false,
+          webviewTag: true,
+        },
+        width: 1920,
       },
-      width: 1920,
-    });
-
-    secureInlineFrames(mainWindow.webContents);
-
-    mainWindow.webContents.on(
-      "will-attach-webview",
-      (event, _prefs, params) => {
-        if (!page || (page.externalOrigin && isClientLocalUrl(params.src)))
-          event.preventDefault();
-      },
+      configureWorkspace,
     );
-    mainWindow.webContents.on("did-attach-webview", (_event, guest) => {
-      if (page && !page.externalOrigin) return;
+    lifecycle.watchWindow(mainWindow);
+    mainWindow.on("closed", () => {
+      browserAgentBridge.reset();
+      mainWindow = null;
+    });
+    greet();
+    activateWorkspace();
+  }
+
+  function activateWorkspace() {
+    switching = false;
+    page = session.active;
+    getAliveMainWindow()?.activate(page, launch.rendererServer().getUrl());
+  }
+
+  async function selectHost(request) {
+    const win = getAliveMainWindow();
+    if (request.kind === "ready") {
+      win?.reveal();
+      return {};
+    }
+    if (request.kind === "resume") {
+      if (!page || page !== session.active)
+        throw new Error("No active workspace.");
+      return {
+        ...session.select({ kind: "list" }),
+        apiSessionToken: launch.rendererServer().getApiSessionToken(),
+      };
+    }
+    const sender = win?.webContents;
+    const result = await session.select(request);
+    if (!win || win.isDestroyed() || win.webContents !== sender) return result;
+    if (request.kind === "forget") {
+      win.forget(request.origin);
+      return { ...result, origin: session.origin ?? null };
+    }
+    if (
+      result.connected &&
+      request.editing &&
+      request.editing !== request.origin
+    )
+      win.forget(request.editing);
+    if (switching || (result.connected && page !== session.active)) {
+      activateWorkspace();
+      return { switched: true };
+    }
+    return result;
+  }
+
+  function configureWorkspace(contents) {
+    secureInlineFrames(contents);
+    const current = () => !switching && mainWindow?.webContents === contents;
+    contents.on("will-attach-webview", (event, _prefs, params) => {
+      if (
+        !current() ||
+        !page ||
+        (page.externalOrigin && isClientLocalUrl(params.src))
+      )
+        event.preventDefault();
+    });
+    contents.on("did-attach-webview", (_event, guest) => {
+      if (current() && page && !page.externalOrigin) return;
       const block = (event, url) => {
         if (isClientLocalUrl(url)) event.preventDefault();
       };
@@ -456,46 +522,48 @@ async function boot() {
         action: isClientLocalUrl(url) ? "deny" : "allow",
       }));
     });
-    mainWindow.once("ready-to-show", () => {
-      mainWindow.show();
+    contents.setWindowOpenHandler(({ url, frameName, referrer }) => {
+      if (!current()) return { action: "deny" };
+      if (
+        url === "about:blank" &&
+        frameName === "dream-usage" &&
+        isRendererNavigation(referrer.url)
+      ) {
+        return {
+          action: "allow",
+          overrideBrowserWindowOptions: {
+            backgroundColor: themes.windowBackground(
+              nativeTheme.shouldUseDarkColors,
+            ),
+            frame: false,
+            icon:
+              process.platform === "darwin" || !existsSync(appIconPath)
+                ? undefined
+                : appIconPath,
+            minHeight: 200,
+            minWidth: 340,
+            useContentSize: true,
+            webPreferences: { nodeIntegration: false, webviewTag: false },
+          },
+        };
+      }
+      if (
+        isHttpUrl(url) &&
+        !((!page || page.externalOrigin) && isClientLocalUrl(url))
+      ) {
+        shell.openExternal(url);
+      }
+      return { action: "deny" };
     });
-
-    mainWindow.webContents.setWindowOpenHandler(
-      ({ url, frameName, referrer }) => {
-        if (
-          url === "about:blank" &&
-          frameName === "dream-usage" &&
-          isRendererNavigation(referrer.url)
-        ) {
-          return {
-            action: "allow",
-            overrideBrowserWindowOptions: {
-              backgroundColor: themes.windowBackground(
-                nativeTheme.shouldUseDarkColors,
-              ),
-              frame: false,
-              icon:
-                process.platform === "darwin" || !existsSync(appIconPath)
-                  ? undefined
-                  : appIconPath,
-              minHeight: 200,
-              minWidth: 340,
-              useContentSize: true,
-              webPreferences: { nodeIntegration: false, webviewTag: false },
-            },
-          };
-        }
-        if (
-          isHttpUrl(url) &&
-          !((!page || page.externalOrigin) && isClientLocalUrl(url))
-        ) {
-          shell.openExternal(url);
-        }
-        return { action: "deny" };
-      },
-    );
     // Usage is rendered by the opener. It never loads a page of its own.
-    mainWindow.webContents.on("did-create-window", (child) => {
+    contents.on("did-create-window", (child) => {
+      const close = () => child.close();
+      contents.once("destroyed", close);
+      contents.once("workspace-suspended", close);
+      child.once("closed", () => {
+        contents.off("destroyed", close);
+        contents.off("workspace-suspended", close);
+      });
       if (process.platform !== "darwin") child.removeMenu();
       child.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
       child.webContents.on("will-frame-navigate", (event) =>
@@ -503,14 +571,15 @@ async function boot() {
       );
     });
 
-    mainWindow.webContents.on("will-navigate", (event, url) => {
+    contents.on("will-navigate", (event, url) => {
+      if (!current()) return event.preventDefault();
       if (isRendererNavigation(url)) {
         event.preventDefault();
         void confirmEditorDrafts()
           .then(async (approved) => {
             if (!approved) return;
             await rendererUnloadGuard.stopProcesses();
-            await getAliveMainWindow()?.loadURL(url);
+            if (current()) await contents.loadURL(url);
           })
           .catch((error) =>
             console.error("Unable to navigate renderer", error),
@@ -528,10 +597,15 @@ async function boot() {
       }
     });
 
-    mainWindow.webContents.on(
+    contents.on(
       "did-start-navigation",
       (_event, url, isInPlace, isMainFrame) => {
-        if (!isMainFrame || isInPlace || !isRendererNavigation(url)) {
+        if (
+          !current() ||
+          !isMainFrame ||
+          isInPlace ||
+          !isRendererNavigation(url)
+        ) {
           return;
         }
 
@@ -541,24 +615,16 @@ async function boot() {
       },
     );
 
-    mainWindow.webContents.on("render-process-gone", () => {
-      void rendererUnloadGuard.stopProcesses();
+    contents.on("render-process-gone", () => {
+      if (current()) void rendererUnloadGuard.stopProcesses();
     });
 
-    lifecycle.watchWindow(mainWindow);
-
-    mainWindow.on("closed", () => {
-      browserAgentBridge.reset();
-      mainWindow = null;
-    });
-
-    await configureRendererProxy(mainWindow.webContents);
-
-    greet();
-
-    mainWindow.loadURL(launch.rendererServer().getUrl()).catch((error) => {
-      console.error("Failed to load renderer:", error);
-    });
+    if (devLogger) {
+      contents.on("console-message", (details) => {
+        if (details.frame === contents.mainFrame)
+          devLogger.log(`renderer:${details.level}`, details.message);
+      });
+    }
   }
 
   ipcMain.on(DESKTOP_SYNC_CHANNELS.apiSessionToken, (event) => {
@@ -572,12 +638,14 @@ async function boot() {
     }
 
     if (
+      switching ||
       event.sender !== mainWindow?.webContents ||
       event.senderFrame !== event.sender.mainFrame
     ) {
       event.returnValue = "";
       return;
     }
+    // Startup may have completed while the initial view was loading.
     page = session.active;
     event.returnValue = apiSessionToken;
   });
@@ -677,7 +745,7 @@ async function boot() {
         showLog: (file) => shell.showItemInFolder(file),
       },
     ),
-    restartWithHost: session.select,
+    restartWithHost: selectHost,
 
     sendToRenderer,
 
@@ -694,6 +762,7 @@ async function boot() {
     ipcMain,
     desktop.handlers,
     (event) =>
+      !switching &&
       event.sender === getAliveMainWindow()?.webContents &&
       event.senderFrame &&
       event.senderFrame === event.sender.mainFrame &&
@@ -752,12 +821,6 @@ async function boot() {
 
   await createMainWindow();
   starting = false;
-  if (devLogger) {
-    mainWindow.webContents.on("console-message", (details) => {
-      if (details.frame === mainWindow.webContents.mainFrame)
-        devLogger.log(`renderer:${details.level}`, details.message);
-    });
-  }
 
   updateManager = initializeAutoUpdater({
     app,
@@ -776,7 +839,7 @@ async function boot() {
 
   app.on("activate", () => {
     if (trayMode.inTray()) trayMode.showWindow();
-    else if (BrowserWindow.getAllWindows().length === 0) {
+    else if (!mainWindow) {
       void createMainWindow();
     }
   });

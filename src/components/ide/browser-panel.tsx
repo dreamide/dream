@@ -1,3 +1,4 @@
+import { HOST_VIEW_EVENTS } from "@dream/desktop-shared/desktop-channels.js";
 import {
   ArrowLeft,
   ArrowRight,
@@ -228,11 +229,13 @@ const BrowserWebview = memo(
 
       webview.addEventListener("did-attach", report);
       webview.addEventListener("dom-ready", report);
+      window.addEventListener(HOST_VIEW_EVENTS.resume, report);
       report();
 
       return () => {
         webview.removeEventListener("did-attach", report);
         webview.removeEventListener("dom-ready", report);
+        window.removeEventListener(HOST_VIEW_EVENTS.resume, report);
         desktopApi.reportBrowserGuestDetached?.({ projectId, tabId });
       };
     }, [projectId, tab.id]);

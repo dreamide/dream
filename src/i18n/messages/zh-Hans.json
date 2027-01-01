@@ -535,7 +535,7 @@
     "hostConnect": "连接",
     "hostPairGuide": "如何获取配对码？",
     "connections": "连接",
-    "externalConnectionHint": "一次只能启用一个连接。关闭当前连接即可切回本地。",
+    "externalConnectionHint": "在标题栏的主机菜单中显示此连接。",
     "noExternalConnections": "暂无外部连接。",
     "addHost": "添加主机",
     "editHost": "编辑主机",

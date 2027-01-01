@@ -25,8 +25,8 @@ export function ConnectionSettings() {
   const home = useConnectionState();
   if (!desktop || !picker) return null;
 
-  const origin = desktop.externalOrigin;
   const setup = desktop.hostMode === "setup";
+  const origin = setup ? picker.setupOrigin : desktop.externalOrigin;
   const { hosts, retry } = picker;
 
   if (picker.starting) {
@@ -92,13 +92,15 @@ export function ConnectionSettings() {
                     {host.origin}
                   </div>
                 </div>
-                {selected && home.status !== "ready" && (
+                {(setup || (selected && home.status !== "ready")) && (
                   <Button
                     size="sm"
                     variant="outline"
                     onClick={() => picker.connect(host)}
                   >
-                    {connection("reconnect")}
+                    {setup && host.origin !== origin
+                      ? t("hostConnect")
+                      : connection("reconnect")}
                   </Button>
                 )}
                 <DropdownMenu>
@@ -115,26 +117,27 @@ export function ConnectionSettings() {
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="w-auto">
                     <DropdownMenuItem onClick={() => picker.edit(host)}>
-                      <Pencil /> {t("editHost")}
+                      <Pencil /> {common("edit")}
                     </DropdownMenuItem>
                     {!selected && (
                       <DropdownMenuItem
                         variant="destructive"
                         onClick={() => picker.forget(host)}
                       >
-                        <Trash2 /> {t("forgetHost")}
+                        <Trash2 /> {common("delete")}
                       </DropdownMenuItem>
                     )}
                   </DropdownMenuContent>
                 </DropdownMenu>
                 <Switch
-                  checked={selected}
+                  checked={host.enabled !== false}
                   aria-label={
                     host.name ? `${label} · ${host.origin}` : host.origin
                   }
                   aria-description={t("externalConnectionHint")}
+                  title={t("externalConnectionHint")}
                   onCheckedChange={(enabled) =>
-                    picker.connect(enabled ? host : undefined)
+                    picker.setEnabled(host, enabled)
                   }
                 />
               </div>

@@ -30,12 +30,13 @@ export const createConnectionRecovery = (supervisor: ConnectionSupervisor) => {
   let socket: RecoverySocket | undefined;
   let attempt: symbol | undefined;
   let stale = false;
+  let paused = false;
   let workspace: RecoveryWorkspace | null = null;
   let stopLifecycle: (() => void) | undefined;
 
   const canConnect = () => {
     const { status } = supervisor.get();
-    return status !== "unauthorized" && status !== "incompatible";
+    return !paused && status !== "unauthorized" && status !== "incompatible";
   };
   const suspend = () => {
     stale = true;
@@ -98,6 +99,15 @@ export const createConnectionRecovery = (supervisor: ConnectionSupervisor) => {
 
   return {
     canConnect,
+    pause() {
+      paused = true;
+      suspend();
+    },
+    reactivate() {
+      paused = false;
+      supervisor.clear();
+      return recover(false);
+    },
     /** Whether a workspace is bound to handle automatic catalog recovery. */
     hasWorkspace: () => workspace !== null,
     /** Records that the Host's catalog was just loaded outside recovery. */

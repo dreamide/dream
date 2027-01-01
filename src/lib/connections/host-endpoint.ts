@@ -1,4 +1,8 @@
-import { API_SESSION_TOKEN_HEADER } from "../api-session";
+import {
+  API_SESSION_TOKEN_HEADER,
+  getApiSessionToken,
+  workspaceSignal,
+} from "../api-session";
 import { CLIENT_ID, CLIENT_ID_HEADER } from "../client-id";
 import { getClientPlatform } from "./platform";
 import { connectionSupervisor } from "./runtime";
@@ -15,7 +19,7 @@ export const resolveHostEndpoint = (): HostEndpoint => {
   const platform = getClientPlatform();
   const headers: Record<string, string> = { [CLIENT_ID_HEADER]: CLIENT_ID };
   if (platform.kind === "desktop") {
-    const token = platform.desktop?.apiSessionToken;
+    const token = getApiSessionToken();
     if (token) headers[API_SESSION_TOKEN_HEADER] = token;
   }
   return {
@@ -93,10 +97,16 @@ export const fetchFromHost = async (
   fetchImpl: typeof fetch = (...args) => fetch(...args),
 ): Promise<Response> => {
   let response: Response;
+  const workspace = workspaceSignal();
+  workspace.throwIfAborted();
+  const signal = init.signal
+    ? AbortSignal.any([workspace, init.signal])
+    : workspace;
   try {
-    response = await fetchImpl(input, { ...init, redirect: "error" });
+    response = await fetchImpl(input, { ...init, signal, redirect: "error" });
+    workspace.throwIfAborted();
   } catch (error) {
-    if (!init.signal?.aborted && !isAbort(error))
+    if (!signal.aborted && !isAbort(error))
       connectionSupervisor.report(
         "unreachable",
         error instanceof Error ? error.message : String(error),
