@@ -40,6 +40,7 @@ import getPort from "get-port";
 import { configureApplicationMenu } from "./app-menu.js";
 import { APP_USER_DATA_DIR_NAME, resolveDesktopAppPaths } from "./app-paths.js";
 import { captureAppScreenshot } from "./app-screenshot.js";
+import { createApplicationPreferences } from "./application-preferences.js";
 import { createBrowserAgentBridge } from "./browser-agent-bridge.js";
 import { createBrowserSessionManager } from "./browser-sessions.js";
 import { createDeviceCredentials } from "./connections/device-credentials.js";
@@ -77,7 +78,6 @@ import {
   installIdConfigValue,
   loadPersistedThemePreference,
   readOrCreatePersistedInstallId,
-  themePreferenceConfigValue,
 } from "./workspace-state.js";
 import { WorkspaceWindow } from "./workspace-window.js";
 
@@ -220,6 +220,7 @@ async function boot() {
   });
   const profile = launch.openProfile();
   if (!profile) return;
+  const application = createApplicationPreferences(profile);
   let mainWindow = null;
   let updateManager = null;
   let greeted = false;
@@ -265,25 +266,14 @@ async function boot() {
       if (!prepared.externalOrigin) setBrowserBridge(browserAgentBridge);
       launch.readInstallId();
       greet();
-      themes.reset();
     },
   });
   const currentHostMode = () => session.active?.host.mode ?? "setup";
   const themes = createThemeStore({
     load: () =>
-      session.active
-        ? (loadPersistedThemePreference({
-            databasePath: session.active.workspaceDatabasePath,
-          }) ?? profile.theme())
-        : profile.theme(),
-    save: (preferences) => {
-      profile.saveTheme(preferences);
-      page?.saveQueue
-        .write("config", themePreferenceConfigValue(preferences))
-        .catch((error) =>
-          console.error("Failed to save theme preference:", error),
-        );
-    },
+      profile.theme() ??
+      loadPersistedThemePreference({ databasePath: profile.localPath }),
+    save: profile.saveTheme,
   });
 
   function getAliveMainWindow() {
@@ -474,6 +464,8 @@ async function boot() {
         throw new Error("No active workspace.");
       return {
         ...session.select({ kind: "list" }),
+        application: application.current(),
+        themePreferences: themes.get(),
         apiSessionToken: launch.rendererServer().getApiSessionToken(),
       };
     }
@@ -714,7 +706,7 @@ async function boot() {
   // channel (@dream/desktop-shared/desktop-channels.js).
   const workspace = () => {
     if (!page) throw new Error("No Host workspace is open.");
-    return page.saveQueue;
+    return page;
   };
   const desktop = createDesktopHandlers({
     browserSessions: browserSessionManager,
@@ -750,9 +742,14 @@ async function boot() {
     sendToRenderer,
 
     state: {
-      loadWorkspace: () => workspace().read("workspace"),
+      loadWorkspace: async () => {
+        const current = workspace();
+        const raw = await current.saveQueue.read("workspace");
+        if (current !== page) throw new Error("Workspace changed during load.");
+        return application.load(current.workspaceKey ?? "local", raw);
+      },
       saveWorkspaceChanges: (changes) =>
-        workspace().write("workspace-changes", changes),
+        application.write(workspace().saveQueue, changes),
     },
     systemPrefersDark: () => nativeTheme.shouldUseDarkColors,
     themes,

@@ -16,7 +16,11 @@ import {
 import { connectionSupervisor } from "@/lib/connections/runtime";
 import type { WorkspaceStorage } from "@/lib/connections/workspace-storage";
 import { SHOWN_PROJECT_KINDS } from "@/lib/host-socket";
-import type { PersistedIdeState, PersistedWorkspace } from "@/types/ide";
+import type {
+  ApplicationPreferences,
+  PersistedIdeState,
+  PersistedWorkspace,
+} from "@/types/ide";
 import type { IdeState } from "./ide-store-types";
 import {
   copyWorkspaceRecord,
@@ -206,6 +210,7 @@ export interface WorkspacePersistence {
   flushPending(): Promise<void>;
   flushForClose(): Promise<boolean>;
   getLoadedWorkspace(): PersistedWorkspace;
+  resumeApplication(preferences: ApplicationPreferences): void;
   dispose(): void;
 }
 
@@ -392,6 +397,17 @@ export function createWorkspacePersistence(
     },
 
     getLoadedWorkspace: () => loadedWorkspace,
+
+    // A resumed view may have missed edits in another workspace. Adopt
+    // the profile's baseline too, so an immediate undo still gets saved.
+    resumeApplication({ settings, chatSort, savedPrompts }) {
+      if (!savedWorkspace) return;
+      for (const [key, value] of Object.entries(settings)) {
+        savedWorkspace.config.set(`settings.${key}`, JSON.stringify(value));
+      }
+      savedWorkspace.config.set("chatSort", JSON.stringify(chatSort));
+      savedWorkspace.savedPrompts = JSON.stringify(savedPrompts);
+    },
 
     dispose() {
       if (retry) timers.clearTimeout(retry);

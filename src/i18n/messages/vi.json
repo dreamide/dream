@@ -534,6 +534,8 @@
     "hostContinue": "Tiếp tục",
     "hostConnect": "Kết nối",
     "hostPairGuide": "Làm cách nào để lấy mã?",
+    "application": "Ứng dụng",
+    "defaults": "Mặc định",
     "connections": "Kết nối",
     "externalConnectionHint": "Hiển thị kết nối này trong menu máy chủ trên thanh tiêu đề.",
     "noExternalConnections": "Chưa có kết nối bên ngoài.",
@@ -801,8 +803,7 @@
     "create": "Tạo",
     "addPrompt": "Thêm prompt",
     "runPromptHint": "{key}+nhấp để chạy ngay",
-    "moveUp": "Chuyển lên",
-    "moveDown": "Chuyển xuống",
+    "reorder": "Kéo để sắp xếp lại",
     "deleteConfirm": "Xác nhận xóa",
     "emptyShort": "Chưa có prompt nào",
     "managePrompts": "Quản lý prompt"

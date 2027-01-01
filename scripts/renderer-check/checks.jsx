@@ -712,23 +712,39 @@ async function checkInspector() {
   }
 }
 
+const providerNav = () =>
+  document.querySelector(`nav[aria-label="${messages.common.providers}"]`);
+
+const chooseProviderPage = (name) =>
+  flushSync(() =>
+    Array.from(providerNav().querySelectorAll("button"))
+      .find((button) => button.textContent.startsWith(name))
+      .click(),
+  );
+
 async function checkShellSetting() {
   const { homeCatalog, settings, settingsSection, setSettings } =
     useIdeStore.getState();
+  const { refreshProviderModels } = useIdeStore.getState();
+  const home = connectionSupervisor.get();
   const { detectShells } = terminalClient;
   const custom = '"/opt/My Tools/bash" --noprofile';
   const detected = { id: "bash", label: "bash", shellPath: "/bin/bash" };
   const trigger = () =>
     document.querySelector(`[aria-label="${messages.settings.shellPath}"]`);
   try {
-    const mount = () =>
+    connectionSupervisor.set("ready");
+    const mount = () => {
       render(
         <Dialog open>
           <SettingsWorkspace />
         </Dialog>,
       );
+      chooseProviderPage(messages.settings.defaults);
+    };
     useIdeStore.setState({
-      settingsSection: "appearance",
+      settingsSection: "providers",
+      refreshProviderModels: async () => {},
       homeCatalog: { loaded: true, error: null },
       settings: { ...settings, shellPath: custom },
       setSettings: (update) =>
@@ -802,8 +818,10 @@ async function checkShellSetting() {
   } finally {
     render(null);
     terminalClient.detectShells = detectShells;
+    connectionSupervisor.set(home.status, home.error);
     useIdeStore.setState({
       homeCatalog,
+      refreshProviderModels,
       settings,
       settingsSection,
       setSettings,
@@ -957,16 +975,6 @@ function checkProvidersSetting() {
         <SettingsWorkspace />
       </Dialog>,
     );
-    const firstGroup = document.querySelector("section");
-    check(
-      firstGroup?.querySelector("h3")?.textContent ===
-        messages.settings.models &&
-        firstGroup.querySelector("#default-model") &&
-        firstGroup.querySelector("#default-permission-mode") &&
-        firstGroup.querySelector("#default-git-generation-model") &&
-        firstGroup.innerText.includes(messages.settings.changeCheckpoints),
-      "Models should be the first group in General",
-    );
     const providers = Array.from(document.querySelectorAll("nav button")).find(
       (button) => button.innerText.trim() === messages.common.providers,
     );
@@ -977,19 +985,23 @@ function checkProvidersSetting() {
         !document.getElementById("default-model"),
       "Providers should show provider setup without model defaults",
     );
-    const nav = document.querySelector(
-      `nav[aria-label="${messages.common.providers}"]`,
-    );
+    const nav = providerNav();
     check(
-      nav?.querySelectorAll("button").length === ALL_PROVIDERS.length,
+      nav?.querySelectorAll("button").length === ALL_PROVIDERS.length + 1,
       "Every provider should be in the navigation, including uninstalled providers",
     );
-    const choose = (name) =>
-      flushSync(() =>
-        Array.from(nav.querySelectorAll("button"))
-          .find((button) => button.textContent.startsWith(name))
-          .click(),
-      );
+    chooseProviderPage(messages.settings.defaults);
+    const firstGroup = nav.nextElementSibling.querySelector("section");
+    check(
+      firstGroup?.querySelector("h3")?.textContent ===
+        messages.settings.models &&
+        firstGroup.querySelector("#default-model") &&
+        firstGroup.querySelector("#default-permission-mode") &&
+        firstGroup.querySelector("#default-git-generation-model") &&
+        firstGroup.innerText.includes(messages.settings.changeCheckpoints),
+      "Models should be the first group in Defaults",
+    );
+    chooseProviderPage("OpenAI");
     const switches = () =>
       Array.from(document.querySelectorAll('section label [role="switch"]'));
     const modelOrder = () =>
@@ -1012,13 +1024,13 @@ function checkProvidersSetting() {
       modelOrder() === "Third:true,First:false,Second:false",
       "Turning a model off should restore its position in the available list",
     );
-    choose("OpenCode");
+    chooseProviderPage("OpenCode");
     check(
       modelOrder() ===
         "OpenCode Go / B:true,Google / C:true,OpenCode Go / A:false",
       "OpenCode selections from all tabs should appear above the active tab's choices",
     );
-    choose("OpenAI");
+    chooseProviderPage("OpenAI");
     check(
       modelOrder() === "Third:true,First:false,Second:false",
       "Changing providers should preserve model selections",

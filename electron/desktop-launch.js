@@ -2,7 +2,7 @@
 // attachment has its own workspace writer and (for External) layout lock.
 import { StateLockedError } from "@dream/host/storage";
 import { resolveDesktopHostMode } from "./desktop-host-mode.js";
-import { desktopProfile } from "./desktop-profile.js";
+import { desktopProfile, workspaceKey } from "./desktop-profile.js";
 import {
   isolateWorkspace,
   resolveWorkspaceDatabasePath,
@@ -126,6 +126,7 @@ export function createDesktopLaunch({
             workspaceDatabasePath: target,
             releaseWorkspaceLock: unlock,
             externalOrigin: choice.origin,
+            workspaceKey: workspaceKey(external.identity),
           };
           return prepared;
         } catch (error) {

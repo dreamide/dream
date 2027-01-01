@@ -1,4 +1,4 @@
-import { CircleArrowUp } from "lucide-react";
+import { CircleArrowUp, SlidersHorizontal } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -28,6 +28,15 @@ import {
 import { hostModelGroups } from "../store/host-preferences";
 import { isCatalogLoaded } from "../store/host-reach";
 import { ProviderSettingsCard } from "./provider-settings-card";
+import { TerminalShellSelect } from "./terminal-shell-select";
+
+const providerButtonClass = (selected: boolean) =>
+  cn(
+    "flex shrink-0 items-center gap-2.5 whitespace-nowrap rounded-md px-3 py-2.5 text-left font-medium text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
+    selected
+      ? "bg-surface-100 text-foreground dark:bg-surface-800"
+      : "text-muted-foreground hover:bg-muted hover:text-foreground",
+  );
 
 function useProviderPreferences() {
   const local = !getDesktopApi()?.externalOrigin;
@@ -46,9 +55,12 @@ function useProviderPreferences() {
   return { groups, providerModels, settings, setSettings };
 }
 
-export function ModelPreferences() {
+function ModelPreferences({
+  groups,
+  settings,
+  setSettings,
+}: ReturnType<typeof useProviderPreferences>) {
   const settingsT = useTranslations("settings");
-  const { groups, settings, setSettings } = useProviderPreferences();
   const selectedDefaultModel = getDefaultModelSelection(settings).model;
   const selectedGitGenerationModel =
     getDefaultGitGenerationModelSelection(settings).model;
@@ -141,9 +153,9 @@ export function ProviderPreferences() {
   const latestVersions = useIdeStore((s) => s.cliLatestVersions);
   const upgrading = useIdeStore((s) => s.cliUpgrades);
   const upgradeCli = useIdeStore((s) => s.upgradeCli);
-  const { groups, providerModels, settings, setSettings } =
-    useProviderPreferences();
-  const [provider, setProvider] = useState<AiProvider>(
+  const preferences = useProviderPreferences();
+  const { groups, providerModels, settings, setSettings } = preferences;
+  const [provider, setProvider] = useState<AiProvider | "defaults">(
     () =>
       groups.find((group) => group.installed)?.provider ??
       ALL_PROVIDERS.find(
@@ -234,6 +246,15 @@ export function ProviderPreferences() {
           aria-label={commonT("providers")}
           className="flex shrink-0 gap-1 overflow-auto border-surface-200 border-b p-2 @md:w-48 @md:flex-col @md:border-r @md:border-b-0 @2xl:w-64 dark:border-surface-800"
         >
+          <button
+            aria-current={provider === "defaults" ? "page" : undefined}
+            className={providerButtonClass(provider === "defaults")}
+            onClick={() => setProvider("defaults")}
+            type="button"
+          >
+            <SlidersHorizontal className="size-4 shrink-0" />
+            {settingsT("defaults")}
+          </button>
           {ALL_PROVIDERS.map((id) => {
             const { cardMark, Icon, label } = PROVIDER_PRESENTATION[id];
             const count = groups.find((group) => group.provider === id)?.models
@@ -245,10 +266,7 @@ export function ProviderPreferences() {
               <button
                 aria-current={id === provider ? "page" : undefined}
                 className={cn(
-                  "flex shrink-0 items-center gap-2.5 whitespace-nowrap rounded-md px-3 py-2.5 text-left font-medium text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
-                  id === provider
-                    ? "bg-surface-100 text-foreground dark:bg-surface-800"
-                    : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                  providerButtonClass(id === provider),
                   !isProviderEnabled(id, settings) && "opacity-60",
                 )}
                 key={id}
@@ -290,25 +308,39 @@ export function ProviderPreferences() {
             );
           })}
         </nav>
-        <ProviderSettingsCard
-          key={provider}
-          provider={provider}
-          updateVersion={
-            updates.includes(provider) ? latestVersions[provider] : null
-          }
-          onUpgrade={() => void handleUpgrade(provider)}
-          selectedModels={
-            groups.find((group) => group.provider === provider)?.models ?? []
-          }
-          setSettings={setSettings}
-          modelGroup={providerModelGroups[provider]}
-          onModelGroupChange={(group) =>
-            setProviderModelGroups((previous) => ({
-              ...previous,
-              [provider]: group,
-            }))
-          }
-        />
+        {provider === "defaults" ? (
+          <div className="@container min-h-0 min-w-0 flex-1 space-y-5 overflow-y-auto p-3">
+            <ModelPreferences {...preferences} />
+            <SettingsGroup label={commonT("terminal")}>
+              <SettingsControlRow
+                description={settingsT("terminalDescription")}
+                label={settingsT("shellPath")}
+              >
+                <TerminalShellSelect />
+              </SettingsControlRow>
+            </SettingsGroup>
+          </div>
+        ) : (
+          <ProviderSettingsCard
+            key={provider}
+            provider={provider}
+            updateVersion={
+              updates.includes(provider) ? latestVersions[provider] : null
+            }
+            onUpgrade={() => void handleUpgrade(provider)}
+            selectedModels={
+              groups.find((group) => group.provider === provider)?.models ?? []
+            }
+            setSettings={setSettings}
+            modelGroup={providerModelGroups[provider]}
+            onModelGroupChange={(group) =>
+              setProviderModelGroups((previous) => ({
+                ...previous,
+                [provider]: group,
+              }))
+            }
+          />
+        )}
       </div>
     </div>
   );

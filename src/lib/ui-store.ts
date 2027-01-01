@@ -24,7 +24,10 @@ interface UiState {
   baseColor: BaseColor;
   setAccentColor: (color: AccentColor) => void;
   setBaseColor: (color: BaseColor) => void;
-  hydrateUi: () => Promise<void>;
+  hydrateUi: (preferences?: {
+    accentColor: AccentColor;
+    baseColor: BaseColor;
+  }) => Promise<void>;
 }
 
 function applyBaseColor(color: BaseColor) {
@@ -95,9 +98,10 @@ export const useUiStore = create<UiState>((set, _get) => ({
     void getDesktopApi()?.setBaseColor(color);
   },
 
-  hydrateUi: async () => {
+  hydrateUi: async (preferences) => {
     const hydrateRevision = uiPreferenceRevision;
-    const initialPreferences = getDesktopApi()?.initialThemePreferences;
+    const initialPreferences =
+      preferences ?? getDesktopApi()?.initialThemePreferences;
     if (initialPreferences) {
       const baseColor = isBaseColor(initialPreferences.baseColor)
         ? initialPreferences.baseColor

@@ -1,6 +1,7 @@
 import { plainPersistedFieldsOf } from "@dream/desktop-shared/persisted-state-codec.js";
 import { create } from "zustand";
 import { apiClient } from "@/lib/api-client";
+import { workspaceSignal } from "@/lib/api-session";
 import { createChatQueues } from "@/lib/chat-queue";
 import {
   connectionRecovery,
@@ -8,6 +9,7 @@ import {
 } from "@/lib/connections/runtime";
 import { DEFAULT_SETTINGS } from "@/lib/ide-defaults";
 import { projectScope } from "@/lib/project-resource-cache";
+import type { ApplicationPreferences } from "@/types/ide";
 import { chatDrafts } from "./chat/chat-drafts";
 import { createFileEditorSessions } from "./file-editor-session";
 import { getChatsForProject } from "./ide-state";
@@ -403,7 +405,7 @@ useIdeStore.subscribe((state, previous) => {
 
 const saveSlices = (dirty: ReadonlySet<SaveSlice>) => {
   const state = useIdeStore.getState();
-  if (!state.stateHydrated) return;
+  if (!state.stateHydrated || workspaceSignal().aborted) return;
   const { projects, chats, closedProjects, persistenceBlocked } = state;
   const catalogChanged = dirty.has("projects") || dirty.has("chats");
   const encoded = encodeIdeWorkspace(state, catalogChanged);
@@ -422,6 +424,14 @@ const saveScheduler = createSaveScheduler({
   timers: browserSaveTimers(),
 });
 useIdeStore.subscribe(saveScheduler.observe);
+
+export function resumeApplication(preferences: ApplicationPreferences) {
+  workspacePersistence.resumeApplication(preferences);
+  useIdeStore.setState((state) => ({
+    ...preferences,
+    settings: { ...state.settings, ...preferences.settings },
+  }));
+}
 
 // Edits made during an IPC write may still be in the debounce timer.
 export async function flushWorkspaceForClose() {

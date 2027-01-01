@@ -43,13 +43,13 @@ import {
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { APP_LOCALES, type AppLocale, LOCALE_LABELS } from "@/i18n/config";
 import { getClientPlatform } from "@/lib/connections/platform";
-import { getDesktopApi } from "@/lib/electron";
 import { ACCENT_COLORS, BASE_COLORS, useUiStore } from "@/lib/ui-store";
 import { cn } from "@/lib/utils";
 import type { AccentColor, BaseColor } from "@/types/ide";
 import packageJson from "../../../package.json";
 import { ConfirmationDialog } from "./confirmation-dialog";
 import { HostAwayNotice, useHostAway } from "./connection/host-away-notice";
+import { hostLabel, useHostPicker } from "./connection/host-picker";
 import { HeaderUpdateButton } from "./header/update-button";
 import { useIdeStore } from "./ide-store";
 import { playNotificationSound } from "./notification-sound";
@@ -65,12 +65,8 @@ import {
 import { ConnectionSettings } from "./settings/connection-settings";
 import { KeyboardShortcutsSection } from "./settings/keyboard-shortcuts-section";
 import { McpServersSection } from "./settings/mcp-servers-section";
-import {
-  ModelPreferences,
-  ProviderPreferences,
-} from "./settings/provider-preferences";
+import { ProviderPreferences } from "./settings/provider-preferences";
 import { SettingsVersionButton } from "./settings/settings-version-button";
-import { TerminalShellSelect } from "./settings/terminal-shell-select";
 import { SkillsSettingsSection } from "./skills/skills-settings-section";
 
 import { standaloneProjectsEmptiedBy } from "./store/workspace-document";
@@ -107,11 +103,10 @@ export const SettingsWorkspace = () => {
     uiT(`colors.${color === "black-white" ? "blackWhite" : color}`);
   const settings = useIdeStore((s) => s.settings);
   const settingsSection = useIdeStore((s) => s.settingsSection);
-  const showAway =
-    away &&
-    settingsSection !== "shortcuts" &&
-    settingsSection !== "advanced" &&
-    settingsSection !== "prompts";
+  const picker = useHostPicker();
+  const origin = platform.desktop?.externalOrigin;
+  const host = picker?.hosts.find((entry) => entry.origin === origin);
+  const hostName = host ? hostLabel(host) : origin || settingsT("localHost");
   const chats = useIdeStore((s) => s.chats);
   const projects = useIdeStore((s) => s.projects);
   const closedProjects = useIdeStore((s) => s.closedProjects);
@@ -218,16 +213,24 @@ export const SettingsWorkspace = () => {
     archiveInactiveChats(new Set(projectsById.keys()));
   };
 
-  const sections = [
+  const applicationSections = [
     { id: "appearance", icon: Settings, label: commonT("general") },
-    { id: "providers", icon: Bot, label: commonT("providers") },
     { id: "shortcuts", icon: Keyboard, label: shortcutsT("title") },
     { id: "prompts", icon: MessageSquareText, label: promptsT("title") },
+    { id: "advanced", icon: Network, label: settingsT("connections") },
+  ] as const;
+  const hostSections = [
+    { id: "providers", icon: Bot, label: commonT("providers") },
     { id: "skills", icon: Package, label: skillsT("title") },
     { id: "mcp", icon: McpIcon, label: settingsT("mcpServers") },
     { id: "chats", icon: Archive, label: settingsT("archivedChats") },
-    { id: "advanced", icon: Network, label: settingsT("connections") },
   ] as const;
+  const showAway =
+    away && hostSections.some(({ id }) => id === settingsSection);
+  const groups = [
+    { title: settingsT("application"), sections: applicationSections },
+    { title: `${settingsT("host")} · ${hostName}`, sections: hostSections },
+  ];
 
   return (
     <DialogContent className="flex h-[min(86dvh,48rem)] flex-col gap-0 overflow-hidden bg-surface-50 p-0 text-foreground sm:max-w-[min(92vw,1200px)] dark:bg-surface-900">
@@ -249,25 +252,39 @@ export const SettingsWorkspace = () => {
           aria-label={commonT("settings")}
           className="flex shrink-0 items-center gap-1 overflow-auto p-2 md:w-56 md:flex-col md:items-stretch md:p-3"
         >
-          {sections.map(({ id, icon: Icon, label }) =>
-            id === "advanced" && platform.kind !== "desktop" ? null : (
-              <button
-                key={id}
-                aria-current={settingsSection === id ? "page" : undefined}
-                className={cn(
-                  "flex shrink-0 items-center gap-2 rounded-md px-3 py-2 text-left font-medium text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring max-md:whitespace-nowrap",
-                  settingsSection === id
-                    ? "bg-surface-200/70 text-foreground dark:bg-surface-800"
-                    : "text-muted-foreground hover:bg-muted hover:text-foreground",
-                )}
-                onClick={() => setSettingsSection(id)}
-                type="button"
+          {groups.map(({ title, sections }) => (
+            <section
+              key={sections[0].id}
+              aria-label={title}
+              className="flex shrink-0 items-center gap-1 md:flex-col md:items-stretch md:not-first:mt-4"
+            >
+              <h3
+                title={title}
+                className="truncate px-3 py-1.5 font-medium text-muted-foreground text-xs"
               >
-                <Icon className="size-4 shrink-0" />
-                {label}
-              </button>
-            ),
-          )}
+                {title}
+              </h3>
+              {sections.map(({ id, icon: Icon, label }) =>
+                id === "advanced" && platform.kind !== "desktop" ? null : (
+                  <button
+                    key={id}
+                    aria-current={settingsSection === id ? "page" : undefined}
+                    className={cn(
+                      "flex shrink-0 items-center gap-2 rounded-md px-3 py-2 text-left font-medium text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring max-md:whitespace-nowrap",
+                      settingsSection === id
+                        ? "bg-surface-200/70 text-foreground dark:bg-surface-800"
+                        : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                    )}
+                    onClick={() => setSettingsSection(id)}
+                    type="button"
+                  >
+                    <Icon className="size-4 shrink-0" />
+                    {label}
+                  </button>
+                ),
+              )}
+            </section>
+          ))}
 
           <div
             className={cn(
@@ -302,8 +319,6 @@ export const SettingsWorkspace = () => {
               {showAway ? <HostAwayNotice away={away} /> : null}
               {settingsSection === "appearance" ? (
                 <div className="space-y-8">
-                  {!away ? <ModelPreferences /> : null}
-
                   <SettingsGroup label={commonT("general")}>
                     <SettingsControlRow
                       description={localeT("description")}
@@ -331,13 +346,6 @@ export const SettingsWorkspace = () => {
                           ))}
                         </SelectContent>
                       </Select>
-                    </SettingsControlRow>
-
-                    <SettingsControlRow
-                      description={<p>{settingsT("terminalDescription")}</p>}
-                      label={commonT("terminal")}
-                    >
-                      <TerminalShellSelect />
                     </SettingsControlRow>
                   </SettingsGroup>
 
@@ -473,19 +481,17 @@ export const SettingsWorkspace = () => {
                         }))
                       }
                     />
-                    {!getDesktopApi()?.externalOrigin && (
-                      <SettingsSwitchRow
-                        checked={settings.followAgentBrowser}
-                        description={settingsT("followAgentBrowserDescription")}
-                        label={settingsT("followAgentBrowser")}
-                        onCheckedChange={(checked) =>
-                          setSettings((previous) => ({
-                            ...previous,
-                            followAgentBrowser: checked,
-                          }))
-                        }
-                      />
-                    )}
+                    <SettingsSwitchRow
+                      checked={settings.followAgentBrowser}
+                      description={settingsT("followAgentBrowserDescription")}
+                      label={settingsT("followAgentBrowser")}
+                      onCheckedChange={(checked) =>
+                        setSettings((previous) => ({
+                          ...previous,
+                          followAgentBrowser: checked,
+                        }))
+                      }
+                    />
                   </SettingsGroup>
                 </div>
               ) : null}

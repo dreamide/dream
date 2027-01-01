@@ -1,4 +1,4 @@
-// The desktop's workspace database: its config and settings, saved prompts,
+// The desktop's workspace database: its config and settings, legacy prompts,
 // and which projects are open where (`config`, `saved_prompts`,
 // `workspace_projects`). It is stored through the Host's storage engine
 // (@dream/host/storage) and migrated with the Host's migration set, which
@@ -486,8 +486,8 @@ function importLegacyState(database, legacyState) {
 }
 
 /**
- * Writes one config value, as is (JSON), outside any other change: the
- * theme preference, the install id. The `config` write (workspaceWriteSet).
+ * Writes one config value, as is (JSON), outside any other change.
+ * The `config` write (workspaceWriteSet).
  */
 export function writeConfigValue(database, { key, value } = {}) {
   if (typeof key !== "string" || !key.trim()) {
@@ -552,19 +552,29 @@ export const installIdConfigValue = (installId) => ({
   value: installId,
 });
 
-/** The saved theme preferences, or null; read as `readConfigValues` reads. */
+// Upgrade an External-first desktop without starting Local or opening its
+// workspace for writes.
+export function readLocalPreferences(databasePath) {
+  if (!existsSync(databasePath)) return null;
+  const database = openStateReader(databasePath);
+  try {
+    if (!tableExists(database, "config")) return null;
+    return {
+      ...stateFromConfig(readConfig(database)),
+      savedPrompts: loadSavedPromptsFromRelationalDatabase(database),
+    };
+  } finally {
+    database.close();
+  }
+}
+
+/** Legacy theme preferences for desktops without a profile theme. */
 export function loadPersistedThemePreference({ databasePath } = {}) {
   const preferences = readConfigValues([THEME_PREFERENCES_CONFIG_KEY], {
     databasePath,
   })[THEME_PREFERENCES_CONFIG_KEY];
   return isRecord(preferences) ? preferences : null;
 }
-
-/** The config write that saves theme preferences, or null for a non-record. */
-export const themePreferenceConfigValue = (preferences) =>
-  isRecord(preferences)
-    ? { key: THEME_PREFERENCES_CONFIG_KEY, value: preferences }
-    : null;
 
 /**
  * The desktop's write set: its workspace's changes and config values, and
@@ -575,7 +585,7 @@ export const workspaceWriteSet = Object.freeze({
   writes: {
     /** What changed in a client's workspace (saveWorkspaceChanges). */
     "workspace-changes": { run: saveWorkspaceChanges },
-    /** One config value, `{ key, value }`: the theme, the install id. */
+    /** One config value, `{ key, value }`, such as the install id. */
     config: { run: writeConfigValue },
   },
   reads: {

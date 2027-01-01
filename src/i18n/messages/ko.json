@@ -534,6 +534,8 @@
     "hostContinue": "계속",
     "hostConnect": "연결",
     "hostPairGuide": "코드는 어떻게 받나요?",
+    "application": "애플리케이션",
+    "defaults": "기본값",
     "connections": "연결",
     "externalConnectionHint": "제목 표시줄의 호스트 메뉴에 이 연결을 표시합니다.",
     "noExternalConnections": "아직 외부 연결이 없습니다.",
@@ -801,8 +803,7 @@
     "create": "만들기",
     "addPrompt": "프롬프트 추가",
     "runPromptHint": "{key}+클릭하면 바로 실행",
-    "moveUp": "위로 이동",
-    "moveDown": "아래로 이동",
+    "reorder": "드래그하여 순서 변경",
     "deleteConfirm": "삭제 확인",
     "emptyShort": "아직 프롬프트가 없습니다",
     "managePrompts": "프롬프트 관리"

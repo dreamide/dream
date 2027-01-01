@@ -56,10 +56,11 @@ export function desktopProfile(localPath) {
         typeof entry.name === "string" ? entry.name.trim().slice(0, 80) : "",
     }));
   };
-  const persist = ({ installId, theme }, selected, hosts) => {
+  const persist = ({ installId, theme, application }, selected, hosts) => {
     write({
       installId,
       theme,
+      application,
       kind: selected.kind,
       origin:
         selected.kind === "external" ? httpsOrigin(selected.origin) : undefined,
@@ -81,6 +82,10 @@ export function desktopProfile(localPath) {
         : choice(data);
     },
     hosts: catalog,
+    application: () => read().application,
+    saveApplication(application) {
+      write({ ...read(), application });
+    },
     theme: () => read().theme,
     saveTheme(theme) {
       write({ ...read(), theme });

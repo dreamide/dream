@@ -1,3 +1,5 @@
+import type { applicationPreferences } from "@dream/desktop-shared/application-preferences.js";
+import type { ThemePreferences } from "@dream/desktop-shared/theme-preferences.js";
 import type {
   PersistedWorkspace,
   WorkspaceChanges,
@@ -374,7 +376,11 @@ export type HostDestination = Pick<SavedHost, "origin" | "name"> & {
   adding?: boolean;
 };
 
+export type ApplicationPreferences = ReturnType<typeof applicationPreferences>;
+
 export type HostConnectionResult = {
+  application?: ApplicationPreferences;
+  themePreferences?: ThemePreferences;
   hosts?: SavedHost[];
   origin?: string | null;
   apiSessionToken?: string;

@@ -1,9 +1,7 @@
 // @ts-check
-// The saved theme preferences, as the main process keeps them: read from
-// the database once, then held here. This process is the only one that
-// changes them, and a change is written by the save worker, so the main
-// thread never waits on SQLite for them again. The rules (what is valid,
-// the defaults, the window's background) are @dream/desktop-shared/theme-preferences.js.
+// The main process keeps one theme for the desktop across Host switches.
+// Validation, defaults and the window background are defined in
+// @dream/desktop-shared/theme-preferences.js.
 import {
   DEFAULT_THEME_PREFERENCES,
   isAccentColor,
@@ -31,7 +29,7 @@ export const createThemeStore = ({ load, save }) => {
       preferences = normalizeThemePreferences(load());
       return preferences;
     } catch {
-      // Not cached: the next read tries the database again.
+      // Leave the cache empty so the next read retries.
       return { ...DEFAULT_THEME_PREFERENCES };
     }
   };

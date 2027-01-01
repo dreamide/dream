@@ -619,8 +619,11 @@ confirms drafts, closes the previous writer and rotates the API token.
 `electron/workspace-window.js` swaps isolated views and keeps up to two
 inactive detached workspaces for reuse. `electron/desktop-profile.js` stores
 named External Hosts by HTTPS origin, their visibility in the selector,
-the last selection, the installation ID and theme
-preferences separately from layouts. The title bar and Host settings share
+the last selection, the installation ID, theme and Application preferences
+separately from layouts. `electron/application-preferences.js` merges the
+shared settings, chat order and saved prompts into the active workspace
+on load and routes their edits back to the profile. A resumed view receives
+the latest preferences with its new API token. The title bar and Host settings share
 the picker in `src/components/ide/connection/host-picker.tsx`. Only the
 selected Host supplies the workspace. Its verified identity owns the layout.
 
@@ -650,8 +653,9 @@ The only credential passed to the renderer is for its own desktop edge.
 ## Workspace database
 
 The desktop's own SQLite file (`<name>.workspace.db`,
-`electron/workspace-database.js`): its config and settings, saved prompts
-and workspace rows. It sits beside the host's state database, which holds
+`electron/workspace-database.js`) stores config and workspace rows for one
+Host. Legacy saved prompts are imported into the desktop profile once per
+workspace. The Local workspace sits beside the host's state database, which holds
 the catalog. Each file has one writer: the desktop's save queue for the
 workspace, the host's for the catalog. Every write to either file is a named
 **state write**, the Host's in its **write set**
@@ -954,8 +958,9 @@ resource.
 Everything that survives a restart: projects, closed projects, chats and
 their metadata, browser tabs, saved prompts, settings and the active
 selections. `PersistedIdeState`. Transcripts (message bodies) are persisted
-separately, per chat, and are not part of it. Stored in SQLite by the main
-process; the renderer holds it in the IDE store.
+separately, per chat, and are not part of it. The renderer holds this state
+in the IDE store. Application preferences live in the desktop profile,
+workspace and catalog data in SQLite.
 
 The store saves it through its **save scheduler**
 (`store/save-scheduler.ts`): a change marks its slice dirty (config, saved
@@ -963,9 +968,9 @@ prompts, projects, chats), and a save shortly after sends only what changed
 since the last one (`store/workspace-save.ts`): the config keys, saved
 prompts and workspace rows that differ, to the main process, and, when
 projects or chats changed, the catalog changes to the selected Host. The main
-process's save worker writes them and also answers the workspace load, in
-order after the writes queued before it, so the main thread never touches
-SQLite for the workspace. A change set is the only way the workspace is
+process separates Application preferences from workspace changes. Its save
+worker writes the workspace changes and answers the workspace load after
+the writes queued before it. A change set is the only way the workspace is
 written; the import of a pre-relational database writes one too. Which
 rows a state has, and their order, is the codec's `workspaceRowsOf`; which
 of them to send (whole, moved, removed) is `workspace-save.ts` alone. The desktop profile keeps the installation ID

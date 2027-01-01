@@ -32,11 +32,23 @@ If startup fails, the connection screen offers the same Host controls and a
 theme selector. You can correct the address, pair or switch to Local.
 External never starts Local automatically.
 
-The Host owns Projects, checkouts, chats, running agents, terminals, CLI
-credentials, skills and MCP servers. Each desktop remembers its own tabs,
-panels, splits and saved prompts. Two copies of the same repository on
-different Hosts have separate histories. To follow the same turn, use the
-same running Host.
+## Settings
+
+**Application** applies across all Hosts on this desktop. It includes
+appearance, language, chat display and sorting, notifications, keyboard
+shortcuts, saved prompts and connections. On upgrade, Dream uses your Local
+preferences when available and adds each workspace's existing prompts the
+first time you open it.
+
+**Host** shows the name of the Host selected in the title bar. This is
+where you manage providers, skills, MCP servers and archived chats.
+Open **Providers → Defaults** to choose models, permissions, checkpoints
+and the terminal shell for that Host.
+
+The Host owns Projects, checkouts, chats, running agents, terminals and CLI
+credentials. Each desktop remembers its own tabs, panels and splits for
+each Host. Two copies of the same repository on different Hosts have
+separate histories. To follow the same turn, use the same running Host.
 
 ## Share a Mac Studio's existing history with a MacBook
 

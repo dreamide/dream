@@ -1,5 +1,6 @@
 import { HOST_VIEW_EVENTS } from "@dream/desktop-shared/desktop-channels.js";
 import { useTranslations } from "next-intl";
+import { useTheme } from "next-themes";
 import {
   createContext,
   type ReactNode,
@@ -16,6 +17,7 @@ import { resumeAttachment, suspendAttachment } from "@/lib/api-session";
 import { dismissBootScreen } from "@/lib/boot-screen";
 import { connectionRecovery } from "@/lib/connections/runtime";
 import { desktopErrorMessage, getDesktopApi } from "@/lib/electron";
+import { useUiStore } from "@/lib/ui-store";
 import type {
   DesktopApi,
   HostConnectionResult,
@@ -23,6 +25,7 @@ import type {
   SavedHost,
 } from "@/types/ide";
 import { ConfirmationDialog } from "../confirmation-dialog";
+import { resumeApplication } from "../ide-store";
 import {
   ExternalHostSetup,
   isHostRename,
@@ -63,6 +66,7 @@ function DesktopPicker({
   children: ReactNode;
 }) {
   const t = useTranslations("settings");
+  const { setTheme } = useTheme();
   const common = useTranslations("common");
   const connection = useTranslations("hostConnection");
   const [hosts, setHosts] = useState<SavedHost[]>([]);
@@ -135,6 +139,11 @@ function DesktopPicker({
         const next = await desktop.restartWithHost({ kind: "resume" });
         if (!next.apiSessionToken) throw new Error("Workspace unavailable.");
         resumeAttachment(next.apiSessionToken);
+        if (next.application) resumeApplication(next.application);
+        if (next.themePreferences) {
+          setTheme(next.themePreferences.theme);
+          void useUiStore.getState().hydrateUi(next.themePreferences);
+        }
         setHosts(next.hosts ?? []);
         setTarget(undefined);
         setResult({});
@@ -153,7 +162,7 @@ function DesktopPicker({
       window.removeEventListener(HOST_VIEW_EVENTS.suspend, suspend);
       window.removeEventListener(HOST_VIEW_EVENTS.resume, resume);
     };
-  }, [desktop]);
+  }, [desktop, setTheme]);
 
   function dismiss() {
     setTarget(undefined);

@@ -534,6 +534,8 @@
     "hostContinue": "Continue",
     "hostConnect": "Connect",
     "hostPairGuide": "How do I get a code?",
+    "application": "Application",
+    "defaults": "Defaults",
     "connections": "Connections",
     "externalConnectionHint": "Show this connection in the title bar’s Host menu.",
     "noExternalConnections": "No external connections yet.",
@@ -801,8 +803,7 @@
     "create": "Create",
     "addPrompt": "Add prompt",
     "runPromptHint": "{key}+click to run it now",
-    "moveUp": "Move up",
-    "moveDown": "Move down",
+    "reorder": "Drag to reorder",
     "deleteConfirm": "Confirm delete",
     "emptyShort": "No prompts yet",
     "managePrompts": "Manage prompts"

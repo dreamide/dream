@@ -534,6 +534,8 @@
     "hostContinue": "繼續",
     "hostConnect": "連線",
     "hostPairGuide": "如何取得配對碼？",
+    "application": "應用程式",
+    "defaults": "預設值",
     "connections": "連線",
     "externalConnectionHint": "在標題列的主機選單中顯示此連線。",
     "noExternalConnections": "尚無外部連線。",
@@ -801,8 +803,7 @@
     "create": "建立",
     "addPrompt": "新增提示詞",
     "runPromptHint": "{key}+點擊立即執行",
-    "moveUp": "上移",
-    "moveDown": "下移",
+    "reorder": "拖曳以重新排序",
     "deleteConfirm": "確認刪除",
     "emptyShort": "還沒有提示詞",
     "managePrompts": "管理提示詞"

@@ -534,6 +534,8 @@
     "hostContinue": "Weiter",
     "hostConnect": "Verbinden",
     "hostPairGuide": "Wie erhalte ich einen Code?",
+    "application": "Anwendung",
+    "defaults": "Standardwerte",
     "connections": "Verbindungen",
     "externalConnectionHint": "Im Host-Menü der Titelleiste anzeigen.",
     "noExternalConnections": "Noch keine externen Verbindungen.",
@@ -801,8 +803,7 @@
     "create": "Erstellen",
     "addPrompt": "Prompt hinzufügen",
     "runPromptHint": "{key}+Klick zum sofortigen Ausführen",
-    "moveUp": "Nach oben",
-    "moveDown": "Nach unten",
+    "reorder": "Zum Sortieren ziehen",
     "deleteConfirm": "Löschen bestätigen",
     "emptyShort": "Noch keine Prompts",
     "managePrompts": "Prompts verwalten"

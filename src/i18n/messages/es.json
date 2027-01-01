@@ -534,6 +534,8 @@
     "hostContinue": "Continuar",
     "hostConnect": "Conectar",
     "hostPairGuide": "¿Cómo consigo un código?",
+    "application": "Aplicación",
+    "defaults": "Valores predeterminados",
     "connections": "Conexiones",
     "externalConnectionHint": "Mostrar esta conexión en el menú de hosts de la barra de título.",
     "noExternalConnections": "Aún no hay conexiones externas.",
@@ -801,8 +803,7 @@
     "create": "Crear",
     "addPrompt": "Añadir prompt",
     "runPromptHint": "{key}+clic para ejecutarlo ahora",
-    "moveUp": "Subir",
-    "moveDown": "Bajar",
+    "reorder": "Arrastrar para reordenar",
     "deleteConfirm": "Confirmar eliminación",
     "emptyShort": "Aún no hay prompts",
     "managePrompts": "Administrar prompts"

@@ -534,6 +534,8 @@
     "hostContinue": "继续",
     "hostConnect": "连接",
     "hostPairGuide": "如何获取配对码？",
+    "application": "应用",
+    "defaults": "默认设置",
     "connections": "连接",
     "externalConnectionHint": "在标题栏的主机菜单中显示此连接。",
     "noExternalConnections": "暂无外部连接。",
@@ -801,8 +803,7 @@
     "create": "创建",
     "addPrompt": "添加提示词",
     "runPromptHint": "{key}+点击立即运行",
-    "moveUp": "上移",
-    "moveDown": "下移",
+    "reorder": "拖动以重新排序",
     "deleteConfirm": "确认删除",
     "emptyShort": "还没有提示词",
     "managePrompts": "管理提示词"

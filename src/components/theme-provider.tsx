@@ -10,6 +10,7 @@ import {
   useTheme,
 } from "next-themes";
 import { useEffect, useRef, useState } from "react";
+import { workspaceSignal } from "@/lib/api-session";
 import { getDesktopApi, hasDesktopApi } from "@/lib/electron";
 
 const systemPrefersDark = () =>
@@ -64,7 +65,9 @@ const ElectronThemeBridge = ({
     }
 
     const desktopApi = getDesktopApi();
-    if (!desktopApi) {
+    // next-themes also observes changes from the active view. A suspended
+    // view must not echo those changes back through its retired bridge.
+    if (!desktopApi || workspaceSignal().aborted) {
       return;
     }
 
