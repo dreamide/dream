@@ -288,7 +288,6 @@
     "version": "バージョン {number}",
     "original": "オリジナル",
     "fromVersion": "バージョン {number} から",
-    "compare": "長押しで前のバージョンを表示",
     "confirmDeleteVersions": "「{name}」の {count} 個のバージョンがすべて完全に削除されます。",
     "showFolder": "フォルダーで表示",
     "emptyTitle": "何を作成しますか？",
@@ -1251,6 +1250,7 @@
     "failed": "スクリーンショットを撮れませんでした"
   },
   "imageViewer": {
+    "compare": "バージョンを比較",
     "previous": "前の画像",
     "next": "次の画像",
     "zoom": "拡大",

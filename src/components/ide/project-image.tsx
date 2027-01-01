@@ -19,12 +19,14 @@ export const ProjectImage = ({
   alt,
   className,
   filePath,
+  onLoad,
   preview = false,
   projectPath,
 }: {
   alt: string;
   className?: string;
   filePath: string;
+  onLoad?: (image: HTMLImageElement) => void;
   /** Clicking it shows it full size, as an image in a message does. */
   preview?: boolean;
   projectPath: string;
@@ -78,6 +80,7 @@ export const ProjectImage = ({
         className={cn("object-contain", preview ? "size-full" : className)}
         decoding="async"
         draggable={false}
+        onLoad={(event) => onLoad?.(event.currentTarget)}
         onError={() => setLoaded({ key, url: null })}
         src={url}
       />

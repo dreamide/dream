@@ -388,10 +388,6 @@ export async function checkImagine({ check, render, theme, waitFor }) {
         viewer().innerText.includes("from version 1"),
       `A version should say how it was made: ${viewer().innerText}`,
     );
-    check(
-      button(messages.imagine.compare),
-      "An edited version should compare with its source",
-    );
     // Clicked, the image shows at its own size; Escape goes back from that.
     await waitFor(
       () => viewed()?.alt === "fox-3.png" && viewed().clientWidth > 0,
@@ -413,10 +409,57 @@ export async function checkImagine({ check, render, theme, waitFor }) {
       () => viewer() && viewed().clientWidth === fitted,
       "Escape should fit the image again before it closes the viewer",
     );
+    // Comparing lays the source over the image, up to a divider.
+    button(messages.imageViewer.compare).click();
+    const divider = () =>
+      [...viewer().querySelectorAll('input[type="range"]')].find(
+        (input) => getComputedStyle(input).visibility === "visible",
+      );
+    const source = () => viewer().querySelector('img[alt="fox-2.png"]');
+    await waitFor(
+      () => divider() && source(),
+      "An edited version should compare with its source",
+    );
+    const over = divider().getBoundingClientRect();
+    const under = viewer()
+      .querySelector('img[alt="fox-3.png"]')
+      .getBoundingClientRect();
+    check(
+      ["left", "top", "width", "height"].every(
+        (side) => Math.abs(over[side] - under[side]) < 1,
+      ),
+      `The compared images should line up: ${JSON.stringify([over, under])}`,
+    );
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    ).set.call(divider(), "25");
+    divider().dispatchEvent(new Event("input", { bubbles: true }));
+    await waitFor(
+      () => source().parentElement.style.clipPath.includes("75%"),
+      "Moving the divider should uncover the image",
+    );
+    divider().focus();
+    press("ArrowRight");
+    check(
+      versions()[0].ariaCurrent === "true" && divider(),
+      "The arrows should move the divider, not change the image",
+    );
+    press("Escape");
+    await waitFor(
+      () => viewer() && !divider(),
+      "Escape should stop comparing before it closes the viewer",
+    );
+    // Also from the image itself, which is hidden by the step.
+    zoom().focus();
     press("ArrowDown");
     await waitFor(
       () => versions()[1].ariaCurrent === "true",
       "The down arrow should show the version before",
+    );
+    await waitFor(
+      () => document.activeElement === viewer(),
+      "Hiding the focused image should keep the focus in the viewer",
     );
     // A typed change keeps the arrows, and is not lost to one Escape.
     type(editBox(), "add a scarf");

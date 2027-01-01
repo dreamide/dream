@@ -288,7 +288,6 @@
     "version": "Version {number}",
     "original": "Original",
     "fromVersion": "aus Version {number}",
-    "compare": "Gedrückt halten, um die vorherige Version zu sehen",
     "confirmDeleteVersions": "Alle {count} Versionen von „{name}“ werden endgültig gelöscht.",
     "showFolder": "Im Ordner anzeigen",
     "emptyTitle": "Was möchtest du erstellen?",
@@ -1251,6 +1250,7 @@
     "failed": "Screenshot konnte nicht erstellt werden"
   },
   "imageViewer": {
+    "compare": "Versionen vergleichen",
     "previous": "Vorheriges Bild",
     "next": "Nächstes Bild",
     "zoom": "Zoom",

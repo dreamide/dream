@@ -30,7 +30,7 @@ const ImageTile = memo(function ImageTile({
     <div className="group relative aspect-square">
       <button
         aria-label={file}
-        className="size-full overflow-hidden rounded-lg border border-border bg-muted/40 outline-none transition-colors hover:border-foreground/30 focus-visible:ring-[3px] focus-visible:ring-surface-400 dark:focus-visible:ring-surface-500"
+        className="size-full overflow-hidden rounded-lg border border-border bg-muted/40 outline-none transition-colors hover:border-foreground/30 focus-visible:border-foreground/30"
         onClick={() => onSelect(file)}
         title={file}
         type="button"

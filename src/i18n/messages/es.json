@@ -288,7 +288,6 @@
     "version": "Versión {number}",
     "original": "Original",
     "fromVersion": "a partir de la versión {number}",
-    "compare": "Mantén pulsado para ver la versión anterior",
     "confirmDeleteVersions": "Las {count} versiones de «{name}» se eliminarán permanentemente.",
     "showFolder": "Mostrar en la carpeta",
     "emptyTitle": "¿Qué quieres crear?",
@@ -1251,6 +1250,7 @@
     "failed": "No se pudo hacer la captura"
   },
   "imageViewer": {
+    "compare": "Comparar versiones",
     "previous": "Imagen anterior",
     "next": "Imagen siguiente",
     "zoom": "Ampliar",

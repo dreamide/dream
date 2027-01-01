@@ -288,7 +288,6 @@
     "version": "版本 {number}",
     "original": "原图",
     "fromVersion": "基于版本 {number}",
-    "compare": "按住查看上一版本",
     "confirmDeleteVersions": "“{name}”的全部 {count} 个版本将被永久删除。",
     "showFolder": "在文件夹中显示",
     "emptyTitle": "你想创建什么？",
@@ -1251,6 +1250,7 @@
     "failed": "无法截图"
   },
   "imageViewer": {
+    "compare": "比较版本",
     "previous": "上一张图片",
     "next": "下一张图片",
     "zoom": "缩放",

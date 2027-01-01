@@ -115,7 +115,7 @@ export const ImageCall = ({
         ) : showImage ? (
           <button
             aria-label={file}
-            className="max-w-full rounded-lg outline-none focus-visible:ring-[3px] focus-visible:ring-surface-400 dark:focus-visible:ring-surface-500"
+            className="max-w-full rounded-lg outline-none focus-visible:ring-1 focus-visible:ring-foreground/30"
             onClick={() => showImage(file)}
             title={file}
             type="button"

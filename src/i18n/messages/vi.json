@@ -288,7 +288,6 @@
     "version": "Phiên bản {number}",
     "original": "Bản gốc",
     "fromVersion": "từ phiên bản {number}",
-    "compare": "Giữ để xem phiên bản trước",
     "confirmDeleteVersions": "Tất cả {count} phiên bản của “{name}” sẽ bị xóa vĩnh viễn.",
     "showFolder": "Hiện trong thư mục",
     "emptyTitle": "Bạn muốn tạo gì?",
@@ -1251,6 +1250,7 @@
     "failed": "Không chụp được màn hình"
   },
   "imageViewer": {
+    "compare": "So sánh các phiên bản",
     "previous": "Ảnh trước",
     "next": "Ảnh tiếp theo",
     "zoom": "Phóng to",

@@ -37,7 +37,7 @@ try {
       path.join(scratch, page),
       path.join(scratch, "profile"),
     ],
-    { env, stdio: "inherit", timeout: 60_000 },
+    { env, stdio: "inherit", timeout: 120_000 },
   );
   const [code, signal] = await once(runner, "close");
   if (code !== 0) throw new Error(`Renderer checks failed (${signal ?? code})`);

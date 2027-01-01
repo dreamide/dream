@@ -1,4 +1,4 @@
-import { MessageSquarePlus, SquareSplitHorizontal, Trash2 } from "lucide-react";
+import { MessageSquarePlus, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import {
   type ReactNode,
@@ -55,16 +55,17 @@ export const ImageView = ({
   const selectedRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const [draftKey, setDraftKey] = useState(0);
-  const [comparing, setComparing] = useState(false);
   const { versions } = stack;
   const index = versions.findIndex((version) => version.file === file);
   const { madeFrom = null, prompt = null } = versions[index] ?? {};
   const source = madeFrom === null ? null : versions[madeFrom - 1].file;
 
+  const versionLabel = (position: number) =>
+    position === 0 ? t("original") : t("version", { number: position + 1 });
+
   // biome-ignore lint/correctness/useExhaustiveDependencies: scrolls when another image is shown
   useEffect(() => {
     selectedRef.current?.scrollIntoView({ block: "nearest" });
-    setComparing(false);
   }, [file]);
 
   // A change described for one image is not meant for the next one shown.
@@ -79,29 +80,6 @@ export const ImageView = ({
     <ImageViewer
       actions={
         <>
-          {source ? (
-            <Button
-              aria-label={t("compare")}
-              aria-pressed={comparing}
-              className="text-muted-foreground hover:text-foreground"
-              onBlur={() => setComparing(false)}
-              onKeyDown={(event) => {
-                if (event.key !== " " && event.key !== "Enter") return;
-                event.preventDefault();
-                setComparing(true);
-              }}
-              onKeyUp={() => setComparing(false)}
-              onPointerCancel={() => setComparing(false)}
-              onPointerDown={() => setComparing(true)}
-              onPointerLeave={() => setComparing(false)}
-              onPointerUp={() => setComparing(false)}
-              size="icon-sm"
-              title={t("compare")}
-              variant="ghost"
-            >
-              <SquareSplitHorizontal />
-            </Button>
-          ) : null}
           <CopyProjectImageButton
             className="text-muted-foreground hover:text-foreground"
             file={file}
@@ -140,12 +118,7 @@ export const ImageView = ({
           >
             {versions
               .map((version, position) => {
-                const label = [
-                  position === 0
-                    ? t("original")
-                    : t("version", { number: position + 1 }),
-                  version.prompt,
-                ]
+                const label = [versionLabel(position), version.prompt]
                   .filter(Boolean)
                   .join(": ");
                 const current = version.file === file;
@@ -154,9 +127,9 @@ export const ImageView = ({
                     aria-current={current ? "true" : undefined}
                     aria-label={label}
                     className={cn(
-                      "relative size-14 shrink-0 overflow-hidden rounded-md border outline-none focus-visible:ring-[3px] focus-visible:ring-surface-400 dark:focus-visible:ring-surface-500",
+                      "relative size-14 shrink-0 overflow-hidden rounded-md border outline-none focus-visible:border-foreground/50",
                       current
-                        ? "border-foreground"
+                        ? "border-surface-400 dark:border-surface-500"
                         : "border-border opacity-70 hover:opacity-100",
                     )}
                     key={version.file}
@@ -181,7 +154,15 @@ export const ImageView = ({
           </fieldset>
         ) : null
       }
-      comparing={comparing ? source : null}
+      comparison={
+        source && madeFrom !== null
+          ? {
+              file: source,
+              label: versionLabel(madeFrom - 1),
+              shownLabel: versionLabel(index),
+            }
+          : null
+      }
       file={file}
       inputRef={inputRef}
       newer={versions[index + 1]?.file ?? null}
