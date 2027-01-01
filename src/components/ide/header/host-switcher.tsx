@@ -1,18 +1,10 @@
-import {
-  Check,
-  ChevronDown,
-  Globe,
-  Monitor,
-  Plus,
-  Settings,
-} from "lucide-react";
+import { Check, ChevronDown, Globe, Monitor } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { getDesktopApi } from "@/lib/electron";
@@ -79,21 +71,6 @@ export function HostSwitcher() {
             {entry.origin === origin && <Check />}
           </DropdownMenuItem>
         ))}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={() => picker.edit()}>
-          <Plus />
-          {t("addHost")}
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          onClick={() => {
-            const state = useIdeStore.getState();
-            state.setSettingsSection("advanced");
-            state.setSettingsOpen(true);
-          }}
-        >
-          <Settings />
-          {t("connections")}
-        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );

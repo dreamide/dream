@@ -1,8 +1,8 @@
 # Switching Hosts
 
 Dream starts in **Local** mode. It uses the Host on this computer, starting
-one when necessary unless automatic startup is off. Open the monitor menu
-in the title bar and choose **Add Host**. Enter an optional name and an
+one when necessary unless automatic startup is off. Open
+**Settings → Connections → Add Host**. Enter an optional name and an
 HTTPS origin such as
 `https://dream.example.com`, and select **Continue**. If Dream asks for a
 one-time code, enter it and select **Connect**. Open **How do I get a code?**
@@ -15,7 +15,7 @@ Dream opens the last successfully selected Host on launch. Only one Host
 is active at a time. The desktop restores each Host’s own layout. Two
 addresses verified as the same Host share that layout.
 
-Choose **Connections** in the title bar menu or open **Settings → Connections**.
+Manage saved Hosts in **Settings → Connections**.
 The **Local** card manages this computer’s Host. Under **External**, turn
 on a saved connection to switch to it. Turning it off returns to Local.
 Use the **…** menu beside a connection to edit its name without switching.
