@@ -225,12 +225,14 @@ export async function checkImagine({ check, render, theme, waitFor }) {
     );
     press("Escape");
     await waitFor(() => !viewer(), "Escape should close the viewer");
-    const tileAction = (label, file) => button(`${label}: ${file}`);
-    check(
-      tileAction(messages.common.delete, "fox-2.png"),
-      "An image in the gallery should offer to delete it",
+    document
+      .querySelector('#root .aspect-square button[aria-label="fox-2.png"]')
+      .click();
+    await waitFor(
+      () => viewer()?.contains(button(messages.common.delete)),
+      "Opening a gallery image should offer to delete it",
     );
-    tileAction(messages.imagine.useInChat, "fox-2.png").click();
+    button(messages.imagine.useInChat).click();
     await waitFor(
       () =>
         composer().value.includes("fox-2.png") &&
@@ -477,7 +479,10 @@ export async function checkImagine({ check, render, theme, waitFor }) {
     type(editBox(), "");
     versions()[2].click();
     await waitFor(
-      () => versions()[2].ariaCurrent === "true" && editBox(),
+      () =>
+        versions()[2].ariaCurrent === "true" &&
+        viewed()?.alt === "fox-2.png" &&
+        editBox(),
       "An older version can be continued from",
     );
 

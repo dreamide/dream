@@ -1,8 +1,9 @@
 import { isImageFile } from "@dream/protocol/image-files.js";
-import { PanelRight, Settings } from "lucide-react";
+import { Image, Settings } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { memo, useCallback, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { isAnyModalOpen } from "@/lib/modal-visibility";
 import type { ProjectConfig } from "@/types/ide";
 import { useChatModelOptions } from "../chat/chat-panel-hooks";
 import { ChatPanel } from "../chat-panel";
@@ -11,15 +12,15 @@ import { areProjectsEqualExceptLastUsedAt } from "../ide-state";
 import { useIdeStore } from "../ide-store";
 import { projectResourceKey, useProjectResource } from "../project-resources";
 import { PROVIDER_PRESENTATION } from "../provider-presentation";
+import { useShortcut } from "../shortcuts/shortcuts";
 import { hostHasCapability } from "../store/host-capabilities";
 import {
-  BROWSER_PANEL_MIN_WIDTH_PX,
   CHAT_PANEL_MIN_WIDTH_PX,
-  PANEL_RESIZE_HANDLE_SIZE_PX,
-  RESERVED_SLIDING_PANEL_TRANSITION,
+  WORKSPACE_SIDE_NAV_WIDTH_PX,
 } from "../workspace";
 import { WorkspaceNavButton } from "../workspace/nav-button";
-import { WorkspaceSlidingPanel } from "../workspace/sliding-panel";
+import { WorkspaceRightPanel } from "../workspace/right-panel";
+import { RightRail } from "../workspace/right-rail";
 import { useWorkspaceChat } from "../workspace/use-workspace-chat";
 import { useWorkspaceWidth } from "../workspace/use-workspace-width";
 import { ChatImages } from "./chat-image";
@@ -142,21 +143,48 @@ const ImagineWorkspaceComponent = ({
   project: ProjectConfig;
 }) => {
   const rootRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLElement>(null);
   const width = useWorkspaceWidth(active, rootRef);
-  const common = useTranslations("common");
   const t = useTranslations("imagine");
+  const [galleryOpen, setGalleryOpen] = useState(true);
+  const [expanded, setExpanded] = useState(false);
+  const showChat = useCallback(() => setExpanded(false), []);
   const { focusComposer, mentionInChat, ui } = useWorkspaceChat(
     project,
     active,
     rootRef,
+    showChat,
   );
   const { activeChatId } = ui;
   const chat = useIdeStore((s) =>
     s.chats.find((item) => item.id === activeChatId),
   );
   const setPanelSizes = useIdeStore((s) => s.setProjectPanelSizes);
-  const [galleryOpen, setGalleryOpen] = useState(true);
   const [selected, setSelected] = useState<string | null>(null);
+  const closeGallery = () => {
+    if (panelRef.current?.contains(document.activeElement)) focusComposer();
+    setExpanded(false);
+    setGalleryOpen(false);
+  };
+  const toggleGallery = () => {
+    if (galleryOpen) closeGallery();
+    else setGalleryOpen(true);
+  };
+  useShortcut("toggleSidePanel", toggleGallery, active);
+  useEffect(() => {
+    if (!active || !expanded || selected !== null) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.key === "Escape" &&
+        !event.defaultPrevented &&
+        !isAnyModalOpen()
+      )
+        showChat();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [active, expanded, selected, showChat]);
+
   const stacks = useCollectionImages(
     project,
     active && (galleryOpen || selected !== null),
@@ -201,9 +229,10 @@ const ImagineWorkspaceComponent = ({
   });
 
   return (
-    <div className="flex h-full overflow-hidden" ref={rootRef}>
+    <div className="relative flex h-full overflow-hidden" ref={rootRef}>
       <div
         className="flex min-w-0 flex-1 flex-col"
+        inert={expanded}
         style={{ minWidth: CHAT_PANEL_MIN_WIDTH_PX }}
       >
         <SetupNotice active={active} project={project} />
@@ -220,24 +249,8 @@ const ImagineWorkspaceComponent = ({
           </div>
         ) : null}
       </div>
-      <aside aria-label={t("images")} className="relative min-w-12 shrink-0">
-        <WorkspaceNavButton
-          aria-expanded={galleryOpen}
-          aria-label={t("images")}
-          className="absolute end-2 top-1.5 z-20 aria-expanded:bg-transparent aria-expanded:text-muted-foreground aria-expanded:hover:bg-muted aria-expanded:hover:text-foreground"
-          onClick={() => setGalleryOpen((open) => !open)}
-          title={common(galleryOpen ? "collapse" : "expand")}
-          type="button"
-        >
-          <PanelRight className="size-4" />
-        </WorkspaceNavButton>
-        <WorkspaceSlidingPanel
-          contentMinWidth={BROWSER_PANEL_MIN_WIDTH_PX}
-          maxWidth={Math.max(
-            BROWSER_PANEL_MIN_WIDTH_PX,
-            width - CHAT_PANEL_MIN_WIDTH_PX - PANEL_RESIZE_HANDLE_SIZE_PX,
-          )}
-          minWidth={BROWSER_PANEL_MIN_WIDTH_PX}
+      <aside aria-label={t("images")} className="shrink-0" ref={panelRef}>
+        <WorkspaceRightPanel
           onResizeEnd={(rightPanelWidth) =>
             setPanelSizes(project.id, (sizes) => ({
               ...sizes,
@@ -245,21 +258,31 @@ const ImagineWorkspaceComponent = ({
             }))
           }
           open={galleryOpen}
-          panelClassName="border-border border-s"
-          reserveSpace
-          side="right"
-          transition={RESERVED_SLIDING_PANEL_TRANSITION}
+          panelExpanded={expanded}
+          rightRailWidth={WORKSPACE_SIDE_NAV_WIDTH_PX}
           width={ui.panelSizes.rightPanelWidth}
+          workspaceWidth={width}
         >
           <Gallery
-            onDelete={requestDelete}
+            expanded={expanded}
+            onClose={closeGallery}
             onSelect={setSelected}
-            onUse={use}
+            onToggleExpanded={() => setExpanded((value) => !value)}
             projectPath={project.path}
             stacks={stacks}
           />
-        </WorkspaceSlidingPanel>
+        </WorkspaceRightPanel>
       </aside>
+      <RightRail>
+        <WorkspaceNavButton
+          active={galleryOpen}
+          aria-expanded={galleryOpen}
+          onClick={toggleGallery}
+          title={t("images")}
+        >
+          <Image className="size-4" />
+        </WorkspaceNavButton>
+      </RightRail>
       {active && selected && shown ? (
         <ImageView
           chatId={chat?.id ?? null}
