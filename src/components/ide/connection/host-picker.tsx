@@ -311,7 +311,7 @@ function DesktopPicker({
       : undefined;
 
   const pending = busy && (
-    <div className="flex flex-wrap items-center justify-center gap-3 text-muted-foreground text-sm">
+    <div className="flex flex-wrap items-center justify-end gap-3 text-muted-foreground text-sm">
       <Spinner className="size-4" />
       <span role="status" className="wrap-anywhere">
         {connection("connectingTo", {

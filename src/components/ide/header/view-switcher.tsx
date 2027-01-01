@@ -1,11 +1,5 @@
 import { DESKTOP_VIEWS } from "@dream/desktop-shared/views.js";
-import {
-  Bot,
-  Code2,
-  type LucideIcon,
-  MessageSquare,
-  WandSparkles,
-} from "lucide-react";
+import { Bot, Code2, type LucideIcon, MessageSquare } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useMemo } from "react";
 import { SegmentIndicator } from "@/components/ui/segmented-toggle";
@@ -14,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { openBotsView } from "../bots/bot-actions";
 import { useIdeStore } from "../ide-store";
 import { openImagineView } from "../imagine/collection-actions";
+import { ImagineIcon } from "../imagine/imagine-icon";
 import { type EmptyView, type ShellView, shellViewOf } from "../project-kind";
 import { useOpenChatsView } from "../standalone-chats";
 import { type ActivitySummary, summarizeActivity } from "./project-tab-status";
@@ -64,7 +59,7 @@ export const ViewSwitcher = ({
     const entries = {
       chats: { icon: MessageSquare, label: commonT("chat") },
       bots: { icon: Bot, label: t("bots") },
-      imagine: { icon: WandSparkles, label: imagineT("title") },
+      imagine: { icon: ImagineIcon, label: imagineT("title") },
       code: { icon: Code2, label: t("workspaceCode") },
     };
     return DESKTOP_VIEWS.map(({ id, sidebar }) => ({

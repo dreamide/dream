@@ -276,7 +276,7 @@
     "confirmDeleteImage": "„{name}“ wird endgültig gelöscht.",
     "deleteUnsupported": "Aktualisiere den Host, um einzelne Bilder zu löschen.",
     "noImages": "Bilder aus den Chats dieser Sammlung erscheinen hier.",
-    "backToGallery": "Zurück zur Galerie",
+    "goToChat": "Zum Chat",
     "useInChat": "Im Chat verwenden",
     "editPlaceholder": "Was möchtest du ändern?",
     "sendEdit": "Änderung senden",
@@ -1251,6 +1251,9 @@
     "failed": "Screenshot konnte nicht erstellt werden"
   },
   "imageViewer": {
+    "previous": "Vorheriges Bild",
+    "next": "Nächstes Bild",
+    "zoom": "Zoom",
     "copyImage": "Bild kopieren",
     "copied": "Bild kopiert",
     "copyFailed": "Bild konnte nicht kopiert werden"

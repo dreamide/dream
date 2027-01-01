@@ -276,7 +276,7 @@
     "confirmDeleteImage": "‘{name}’ 파일이 영구적으로 삭제됩니다.",
     "deleteUnsupported": "이미지를 개별적으로 삭제하려면 호스트를 업데이트하세요.",
     "noImages": "이 컬렉션의 채팅에서 만든 이미지가 여기에 표시됩니다.",
-    "backToGallery": "갤러리로 돌아가기",
+    "goToChat": "채팅으로 이동",
     "useInChat": "채팅에서 사용",
     "editPlaceholder": "무엇을 바꾸고 싶으세요?",
     "sendEdit": "변경 요청 보내기",
@@ -1251,6 +1251,9 @@
     "failed": "스크린샷을 캡처하지 못했습니다"
   },
   "imageViewer": {
+    "previous": "이전 이미지",
+    "next": "다음 이미지",
+    "zoom": "확대",
     "copyImage": "이미지 복사",
     "copied": "이미지를 복사했습니다",
     "copyFailed": "이미지를 복사하지 못했습니다"

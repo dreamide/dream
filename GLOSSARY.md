@@ -270,11 +270,16 @@ A named Project of kind `dream.image` in the **Imagine view**: a folder of
 images, `~/.dream/images/<name>…`, that its chats share. The view shows a chat
 beside the folder's images, newest first
 (`src/components/ide/imagine/imagine-workspace.tsx`), and has no other
-panels. Using an image in a chat mentions its file in the message. Deleting
+panels. Using an image in a chat mentions its file in the message. An image
+opens in one click, from the chat or the gallery, in the **image viewer**
+(`src/components/ide/image-viewer.tsx`), which covers the window below the
+title bar. Other chats open the images they created in it too, without what
+edits them (`src/components/ide/chat/chat-image-viewer.tsx`). Deleting
 the collection removes its chats and folder.
 
 An **image edit** is a message that changes one image, asked for under the
-image (`imagine/image-editor.tsx`) and sent to the chat beside it. It names the
+image in the viewer (`imagine/image-editor.tsx`) and sent to the collection's
+open chat. It names the
 image in `metadata.imageEdit` (`packages/protocol/src/image-edits.js`). The
 new image is a **version**: it and those it was made from are one **image
 stack**, a single tile in the gallery (`imagine/image-stacks.ts`). The Host

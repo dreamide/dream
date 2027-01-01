@@ -1,54 +1,31 @@
-import {
-  Ellipsis,
-  Layers,
-  MessageSquarePlus,
-  Pencil,
-  Trash2,
-} from "lucide-react";
+import { Layers, MessageSquarePlus, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { memo, useCallback, useState } from "react";
-import { toast } from "sonner";
+import { memo } from "react";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-} from "@/components/ui/dropdown-menu";
 import { Spinner } from "@/components/ui/spinner";
-import { getApiErrorMessage } from "@/lib/api-client";
-import type { ProjectConfig } from "@/types/ide";
-import { ConfirmationDialog } from "../confirmation-dialog";
+import { CopyProjectImageButton } from "../copy-project-image-button";
 import { ProjectImage } from "../project-image";
-import { hostHasCapability } from "../store/host-capabilities";
-import { deleteCollectionImage } from "./collection-actions";
 import type { ImageStack } from "./image-stacks";
-import { ImageView } from "./image-view";
 
-type ImageMenuTarget = { anchor: HTMLButtonElement; file: string };
-
-/** No stack holds an image that is still to be listed. */
-const stackWith = (stacks: readonly ImageStack[] | null, file: string | null) =>
-  stacks?.find(({ versions }) =>
-    versions.some((version) => version.file === file),
-  );
+const TILE_ACTION_CLASS_NAME =
+  "bg-background text-muted-foreground hover:text-foreground dark:bg-background";
 
 const ImageTile = memo(function ImageTile({
-  file,
-  menuOpen,
-  onOpenMenu,
+  onDelete,
   onSelect,
+  onUse,
   projectPath,
-  versionCount,
+  stack,
 }: {
-  file: string;
-  menuOpen: boolean;
-  onOpenMenu: (target: ImageMenuTarget) => void;
+  onDelete: (files: string[]) => void;
   onSelect: (file: string) => void;
+  onUse: (file: string) => void;
   projectPath: string;
-  versionCount: number;
+  stack: ImageStack;
 }) {
   const t = useTranslations("imagine");
   const common = useTranslations("common");
+  const { latest: file, versions } = stack;
   return (
     <div className="group relative aspect-square">
       <button
@@ -65,146 +42,65 @@ const ImageTile = memo(function ImageTile({
           projectPath={projectPath}
         />
       </button>
-      {versionCount > 1 ? (
+      {versions.length > 1 ? (
         <span
           className="pointer-events-none absolute start-1.5 bottom-1.5 flex items-center gap-1 rounded-md border border-border bg-background px-1.5 py-0.5 text-xs"
           title={t("versions")}
         >
           <Layers className="size-3" />
-          {versionCount}
+          {versions.length}
         </span>
       ) : null}
-      <Button
-        aria-expanded={menuOpen}
-        aria-haspopup="menu"
-        aria-label={`${common("more")}: ${file}`}
-        className="absolute end-1.5 top-1.5 bg-background text-muted-foreground opacity-0 group-hover:opacity-100 hover:text-foreground focus-visible:opacity-100 aria-expanded:opacity-100 pointer-coarse:opacity-100 dark:bg-background"
-        onClick={(event) => onOpenMenu({ anchor: event.currentTarget, file })}
-        size="icon-xs"
-        title={common("more")}
-        variant="outline"
-      >
-        <Ellipsis className="size-4" />
-      </Button>
+      <div className="absolute end-1.5 top-1.5 flex gap-1 opacity-0 focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100">
+        <Button
+          aria-label={`${t("useInChat")}: ${file}`}
+          className={TILE_ACTION_CLASS_NAME}
+          onClick={() => onUse(file)}
+          size="icon-xs"
+          title={t("useInChat")}
+          variant="outline"
+        >
+          <MessageSquarePlus />
+        </Button>
+        <CopyProjectImageButton
+          className={TILE_ACTION_CLASS_NAME}
+          file={file}
+          projectPath={projectPath}
+          size="icon-xs"
+          variant="outline"
+        />
+        <Button
+          aria-label={`${common("delete")}: ${file}`}
+          className={TILE_ACTION_CLASS_NAME}
+          onClick={() => onDelete(versions.map((version) => version.file))}
+          size="icon-xs"
+          title={common("delete")}
+          variant="outline"
+        >
+          <Trash2 />
+        </Button>
+      </div>
     </div>
   );
 });
 
-/** The images in a collection's folder, beside its chats; or one of them. */
+/** The images in a collection's folder, beside its chats. */
 export const Gallery = ({
-  active,
-  chatId,
-  stacks,
+  onDelete,
   onSelect,
   onUse,
-  project,
-  selected,
+  projectPath,
+  stacks,
 }: {
-  active: boolean;
-  /** The chat that makes the edits; null while there is none. */
-  chatId: string | null;
-  /** Newest first; null until they are known. */
-  stacks: readonly ImageStack[] | null;
-  onSelect: (file: string | null) => void;
+  onDelete: (files: string[]) => void;
+  onSelect: (file: string) => void;
   /** Mentions an image in the chat's message. */
   onUse: (file: string) => void;
-  project: ProjectConfig;
-  selected: string | null;
+  projectPath: string;
+  /** Newest first; null until they are known. */
+  stacks: readonly ImageStack[] | null;
 }) => {
   const t = useTranslations("imagine");
-  const common = useTranslations("common");
-  const projectPath = project.path;
-  const [menu, setMenu] = useState<ImageMenuTarget | null>(null);
-  const [deleting, setDeleting] = useState<string[] | null>(null);
-  const [editFocus, setEditFocus] = useState(0);
-  const [pending, setPending] = useState(false);
-
-  const shown = selected ? stackWith(stacks, selected) : undefined;
-  const close = useCallback(() => {
-    setEditFocus(0);
-    onSelect(null);
-  }, [onSelect]);
-  const step = useCallback(
-    (by: 1 | -1) => {
-      const next =
-        stacks && shown ? stacks[stacks.indexOf(shown) + by] : undefined;
-      if (next) onSelect(next.latest);
-    },
-    [onSelect, shown, stacks],
-  );
-
-  const requestDelete = (files: string[]) => {
-    if (!hostHasCapability("delete-collection-image")) {
-      toast.error(t("deleteUnsupported"));
-      return;
-    }
-    setDeleting(files);
-  };
-
-  const remove = async (files: string[]) => {
-    setPending(true);
-    try {
-      for (const file of files) await deleteCollectionImage(project, file);
-      if (selected && files.includes(selected)) {
-        const left = shown?.versions.filter(
-          ({ file }) => !files.includes(file),
-        );
-        onSelect(left?.at(-1)?.file ?? null);
-      }
-    } catch (error) {
-      toast.error(getApiErrorMessage(error, t("failed")));
-    } finally {
-      setPending(false);
-      setDeleting(null);
-    }
-  };
-
-  const deleteDialog =
-    deleting && active ? (
-      <ConfirmationDialog
-        cancelLabel={common("cancel")}
-        confirmLabel={common("delete")}
-        description={
-          deleting.length > 1
-            ? t("confirmDeleteVersions", {
-                count: deleting.length,
-                name: deleting[0],
-              })
-            : t("confirmDeleteImage", { name: deleting[0] })
-        }
-        disabled={pending}
-        dismissOnBackdropClick
-        onConfirm={() => void remove(deleting)}
-        onOpenChange={(open) => {
-          if (!open && !pending) setDeleting(null);
-        }}
-        open
-        title={t("deleteImage")}
-        variant="destructive"
-      />
-    ) : null;
-
-  if (selected && shown) {
-    return (
-      <>
-        <ImageView
-          active={active && !deleting}
-          file={selected}
-          chatId={chatId}
-          editFocus={editFocus}
-          onClose={close}
-          onDelete={(file) => requestDelete([file])}
-          onSelect={onSelect}
-          onStep={step}
-          projectId={project.id}
-          stack={shown}
-          projectPath={projectPath}
-        />
-        {deleteDialog}
-      </>
-    );
-  }
-  const menuStack = menu ? stackWith(stacks, menu.file) : undefined;
   return (
     <div className="flex h-full min-h-0 flex-col">
       <header className="flex h-11 shrink-0 items-center ps-4 pe-12">
@@ -226,68 +122,19 @@ export const Gallery = ({
       ) : (
         <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-1 pb-4">
           <div className="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-3">
-            {stacks.map(({ latest: file, versions }) => (
+            {stacks.map((stack) => (
               <ImageTile
-                file={file}
-                key={versions[0].file}
-                menuOpen={menu?.file === file}
-                onOpenMenu={setMenu}
-                onSelect={(next) => {
-                  setEditFocus(0);
-                  onSelect(next);
-                }}
+                key={stack.versions[0].file}
+                onDelete={onDelete}
+                onSelect={onSelect}
+                onUse={onUse}
                 projectPath={projectPath}
-                versionCount={versions.length}
+                stack={stack}
               />
             ))}
           </div>
         </div>
       )}
-      {menu && active && menuStack ? (
-        <DropdownMenu
-          open
-          onOpenChange={(open) => {
-            if (!open) setMenu(null);
-          }}
-        >
-          <DropdownMenuContent
-            align="end"
-            anchor={menu.anchor}
-            className="w-max"
-            finalFocus={false}
-          >
-            <DropdownMenuItem
-              onClick={() => {
-                setMenu(null);
-                setEditFocus((count) => count + 1);
-                onSelect(menu.file);
-              }}
-            >
-              <Pencil />
-              {common("edit")}
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              onClick={() => {
-                setMenu(null);
-                onUse(menu.file);
-              }}
-            >
-              <MessageSquarePlus />
-              {t("useInChat")}
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              onClick={() => {
-                setMenu(null);
-                requestDelete(menuStack.versions.map(({ file }) => file));
-              }}
-            >
-              <Trash2 />
-              {common("delete")}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      ) : null}
-      {deleteDialog}
     </div>
   );
 };

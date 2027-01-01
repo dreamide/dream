@@ -328,15 +328,8 @@ export const KeyboardShortcutsSection = () => {
   const hasCustomizations = Object.keys(overrides).length > 0;
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-4">
       <SettingsSectionHeader title={t("title")} description={t("description")}>
-        <SearchInput
-          className="w-32 @2xl:w-64 @lg:w-40 min-w-0"
-          clearLabel={t("clearSearch")}
-          onValueChange={setQuery}
-          placeholder={t("searchPlaceholder")}
-          value={query}
-        />
         <Button
           disabled={!hasCustomizations}
           onClick={() => {
@@ -352,48 +345,58 @@ export const KeyboardShortcutsSection = () => {
         </Button>
       </SettingsSectionHeader>
 
-      {groups.map((group) => (
-        <SettingsGroup
-          key={group.category}
-          label={t(`categories.${group.category}`)}
-        >
-          {group.actions.map((action) => (
-            <ShortcutRow
-              actionId={action.id}
-              editing={editingId === action.id}
-              key={action.id}
-              onEdit={() => setEditingId(action.id)}
-              onStopEditing={() => setEditingId(null)}
-            />
-          ))}
-        </SettingsGroup>
-      ))}
+      <SearchInput
+        className="w-64 max-w-full"
+        clearLabel={t("clearSearch")}
+        onValueChange={setQuery}
+        placeholder={t("searchPlaceholder")}
+        value={query}
+      />
 
-      {visibleBuiltIns.length > 0 ? (
-        <SettingsGroup label={t("builtIn")}>
-          {visibleBuiltIns.map((builtIn) => (
-            <div className={ROW_CLASS_NAME} key={builtIn.id}>
-              <span className="text-muted-foreground text-sm">
-                {t(`reserved.${builtIn.id}`)}
-              </span>
-              <div className="flex items-center gap-3 px-2">
-                {builtIn.chords.map((chord) => (
-                  <ShortcutKeys
-                    chord={chord}
-                    key={formatChord(chord, platform)}
-                  />
-                ))}
+      <div className="space-y-8">
+        {groups.map((group) => (
+          <SettingsGroup
+            key={group.category}
+            label={t(`categories.${group.category}`)}
+          >
+            {group.actions.map((action) => (
+              <ShortcutRow
+                actionId={action.id}
+                editing={editingId === action.id}
+                key={action.id}
+                onEdit={() => setEditingId(action.id)}
+                onStopEditing={() => setEditingId(null)}
+              />
+            ))}
+          </SettingsGroup>
+        ))}
+
+        {visibleBuiltIns.length > 0 ? (
+          <SettingsGroup label={t("builtIn")}>
+            {visibleBuiltIns.map((builtIn) => (
+              <div className={ROW_CLASS_NAME} key={builtIn.id}>
+                <span className="text-muted-foreground text-sm">
+                  {t(`reserved.${builtIn.id}`)}
+                </span>
+                <div className="flex items-center gap-3 px-2">
+                  {builtIn.chords.map((chord) => (
+                    <ShortcutKeys
+                      chord={chord}
+                      key={formatChord(chord, platform)}
+                    />
+                  ))}
+                </div>
               </div>
-            </div>
-          ))}
-        </SettingsGroup>
-      ) : null}
+            ))}
+          </SettingsGroup>
+        ) : null}
 
-      {groups.length === 0 && visibleBuiltIns.length === 0 ? (
-        <p className="py-8 text-center text-muted-foreground text-sm">
-          {t("noResults")}
-        </p>
-      ) : null}
+        {groups.length === 0 && visibleBuiltIns.length === 0 ? (
+          <p className="py-8 text-center text-muted-foreground text-sm">
+            {t("noResults")}
+          </p>
+        ) : null}
+      </div>
     </div>
   );
 };

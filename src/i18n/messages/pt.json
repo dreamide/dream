@@ -276,7 +276,7 @@
     "confirmDeleteImage": "O arquivo “{name}” será excluído permanentemente.",
     "deleteUnsupported": "Atualize o Host para excluir imagens individualmente.",
     "noImages": "As imagens dos chats desta coleção aparecem aqui.",
-    "backToGallery": "Voltar à galeria",
+    "goToChat": "Ir para o chat",
     "useInChat": "Usar no chat",
     "editPlaceholder": "O que você quer mudar?",
     "sendEdit": "Enviar alteração",
@@ -1251,6 +1251,9 @@
     "failed": "Não foi possível capturar a tela"
   },
   "imageViewer": {
+    "previous": "Imagem anterior",
+    "next": "Próxima imagem",
+    "zoom": "Ampliar",
     "copyImage": "Copiar imagem",
     "copied": "Imagem copiada",
     "copyFailed": "Não foi possível copiar a imagem"

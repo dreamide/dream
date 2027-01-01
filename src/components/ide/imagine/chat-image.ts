@@ -2,9 +2,10 @@ import { createContext, useContext } from "react";
 import { type DirectoryFiles, projectResources } from "../project-resources";
 import { fileDirectoryKey, useFileDeleted } from "../use-file-deleted";
 
-/** Set by a workspace that opens a chat's images beside it. */
+/** Set by what opens a chat's images: its workspace, or the chat itself. */
 export const ChatImages = createContext<{
-  projectPath: string;
+  /** Null where nothing looks for deleted images. */
+  projectPath: string | null;
   show: (file: string) => void;
 } | null>(null);
 

@@ -2,6 +2,7 @@ import {
   getChatSession,
   startChatRuntime,
 } from "@/components/ide/chat/chat-runtime";
+import { ChatPanel } from "@/components/ide/chat-panel";
 import { useIdeStore } from "@/components/ide/ide-store";
 import { ImagineSidebar } from "@/components/ide/imagine/imagine-sidebar";
 import { ImagineWorkspace } from "@/components/ide/imagine/imagine-workspace";
@@ -92,16 +93,30 @@ export async function checkImagine({ check, render, theme, waitFor }) {
     return new Response("{}", { status: 404 });
   };
   const button = (label) =>
-    [...document.querySelectorAll("#root button")].find(
+    [
+      ...document.querySelectorAll(
+        '#root button, [data-slot="image-viewer"] button',
+      ),
+    ].find(
       (item) =>
         !item.closest("[inert]") &&
         (item.innerText.trim() === label || item.ariaLabel === label),
     );
   const text = () => document.querySelector("#root").innerText;
+  const viewer = () => document.querySelector('[data-slot="image-viewer"]');
+  const viewed = () => viewer()?.querySelector('img:not([alt=""])');
+  const press = (key, target = document.activeElement) =>
+    target.dispatchEvent(
+      new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key }),
+    );
   const stopRuntime = startChatRuntime();
   try {
     connectionSupervisor.set("ready");
-    rememberHostCapabilities(["image-collections", "image-edits"]);
+    rememberHostCapabilities([
+      "delete-collection-image",
+      "image-collections",
+      "image-edits",
+    ]);
     useIdeStore.setState({
       activeProjectId: project.id,
       chats: [chat],
@@ -175,28 +190,47 @@ export async function checkImagine({ check, render, theme, waitFor }) {
 
     chatImages()[1].closest("button").click();
     await waitFor(
-      () => button(messages.imagine.backToGallery),
-      "An image in the chat should open beside it",
+      () => viewed()?.alt === "fox-2.png",
+      "One click on an image in the chat should open it in the viewer",
     );
-    check(composer(), "The chat should stay while an image is shown");
-    button(messages.imagine.backToGallery).click();
-    const openMenu = async (file) => {
-      await waitFor(
-        () => button(`${messages.common.more}: ${file}`),
-        `${file} should be in the gallery`,
-      );
-      button(`${messages.common.more}: ${file}`).click();
-    };
-    const menuItem = (label) =>
-      [...document.querySelectorAll('[role="menuitem"]')].find(
-        (item) => item.innerText.trim() === label,
-      );
-    await openMenu("fox-2.png");
+    check(
+      viewer().contains(document.activeElement) && composer(),
+      "The viewer should take the focus and leave the chat as it was",
+    );
+    // The newest image is first: there is only a next one.
+    check(
+      button(messages.imageViewer.next) &&
+        !button(messages.imageViewer.previous),
+      "The viewer should show which way there are more images",
+    );
+    press("ArrowRight");
     await waitFor(
-      () => menuItem(messages.imagine.useInChat),
-      "An image's menu should offer it to the chat",
+      () => viewed()?.alt === "fox.png",
+      "An arrow key should show the next image",
     );
-    menuItem(messages.imagine.useInChat).click();
+    button(messages.imageViewer.previous).click();
+    await waitFor(
+      () => viewed()?.alt === "fox-2.png",
+      "The arrow button should show the image before",
+    );
+    await waitFor(
+      () => viewer().contains(document.activeElement),
+      "Stepping to the first image should keep the focus in the viewer",
+    );
+    const editBox = () => document.querySelector('textarea[name="image-edit"]');
+    press("m");
+    check(
+      document.activeElement === editBox(),
+      "Typing should go to the edit box",
+    );
+    press("Escape");
+    await waitFor(() => !viewer(), "Escape should close the viewer");
+    const tileAction = (label, file) => button(`${label}: ${file}`);
+    check(
+      tileAction(messages.common.delete, "fox-2.png"),
+      "An image in the gallery should offer to delete it",
+    );
+    tileAction(messages.imagine.useInChat, "fox-2.png").click();
     await waitFor(
       () =>
         composer().value.includes("fox-2.png") &&
@@ -250,23 +284,16 @@ export async function checkImagine({ check, render, theme, waitFor }) {
     );
     mention().click();
     await waitFor(
-      () => button(messages.imagine.backToGallery),
-      "An image badge should open its image beside the chat",
+      () => viewed()?.alt === "fox-2.png",
+      "An image badge should open its image",
     );
 
     // Editing: the change is described under the image, not in the chat.
-    button(messages.imagine.backToGallery).click();
-    await openMenu("fox-2.png");
-    await waitFor(
-      () => menuItem(messages.common.edit),
-      "An image's menu should offer to edit it",
-    );
-    menuItem(messages.common.edit).click();
-    const editBox = () => document.querySelector('textarea[name="image-edit"]');
-    await waitFor(
-      () => editBox() && document.activeElement === editBox(),
-      "Editing should show the image with the caret in its box",
-    );
+    const menuItem = (label) =>
+      [...document.querySelectorAll('[role="menuitem"]')].find(
+        (item) => item.innerText.trim() === label,
+      );
+    await waitFor(editBox, "The viewer should take a change to the image");
     // The chat's + menu: files, and saved prompts put in this box.
     editBox()
       .form.querySelector(`button[title="${messages.chat.attachFile}"]`)
@@ -350,51 +377,83 @@ export async function checkImagine({ check, render, theme, waitFor }) {
       .click();
     const versions = () =>
       document.querySelectorAll(
-        `#root fieldset[aria-label="${messages.imagine.versions}"] button`,
+        `[data-slot="image-viewer"] fieldset[aria-label="${messages.imagine.versions}"] button`,
       );
     await waitFor(
-      () => versions().length === 3 && versions()[2].ariaCurrent === "true",
+      () => versions().length === 3 && versions()[0].ariaCurrent === "true",
       "The latest version should show with those before it",
     );
     check(
-      text().includes("make it night") && text().includes("from version 1"),
-      `A version should say how it was made: ${text()}`,
+      viewer().innerText.includes("make it night") &&
+        viewer().innerText.includes("from version 1"),
+      `A version should say how it was made: ${viewer().innerText}`,
     );
     check(
       button(messages.imagine.compare),
       "An edited version should compare with its source",
     );
-    // Clicked, the image shows full size; Escape closes only that.
-    const lightbox = () =>
-      document.querySelector('[role="dialog"][data-open] img');
-    const shown = () => document.querySelector('#root img[alt="fox-3.png"]');
+    // Clicked, the image shows at its own size; Escape goes back from that.
     await waitFor(
-      () => shown()?.closest("button"),
-      "The shown image should load as a button",
+      () => viewed()?.alt === "fox-3.png" && viewed().clientWidth > 0,
+      "The shown image should load",
     );
-    shown().closest("button").click();
-    await waitFor(
-      () =>
-        lightbox()?.alt === "fox-3.png" &&
-        document.activeElement.closest('[role="dialog"]'),
-      "Clicking the image should show it full size",
-    );
-    document.activeElement.dispatchEvent(
-      new KeyboardEvent("keydown", {
-        bubbles: true,
-        cancelable: true,
-        key: "Escape",
-      }),
-    );
-    await waitFor(() => !lightbox(), "Escape should close the full size image");
+    const fitted = viewed().clientWidth;
     check(
-      versions().length === 3,
-      "The image should stay open beside the chat",
+      fitted < 1024 && viewed().clientHeight === fitted,
+      `The image should fit the viewer: ${fitted}`,
     );
-    versions()[0].click();
+    const zoom = () => viewed().closest("button");
+    zoom().click();
     await waitFor(
-      () => versions()[0].ariaCurrent === "true" && editBox(),
+      () => zoom().ariaPressed === "true" && viewed().clientWidth === 1024,
+      "Clicking the image should show it at its own size",
+    );
+    press("Escape");
+    await waitFor(
+      () => viewer() && viewed().clientWidth === fitted,
+      "Escape should fit the image again before it closes the viewer",
+    );
+    press("ArrowDown");
+    await waitFor(
+      () => versions()[1].ariaCurrent === "true",
+      "The down arrow should show the version before",
+    );
+    // A typed change keeps the arrows, and is not lost to one Escape.
+    type(editBox(), "add a scarf");
+    editBox().focus();
+    press("ArrowDown");
+    press("Escape");
+    await waitFor(
+      () => viewer() === document.activeElement,
+      "Escape should leave a typed change first",
+    );
+    check(
+      versions()[1].ariaCurrent === "true" && editBox().value === "add a scarf",
+      "A typed change should stay with its image",
+    );
+    type(editBox(), "");
+    versions()[2].click();
+    await waitFor(
+      () => versions()[2].ariaCurrent === "true" && editBox(),
       "An older version can be continued from",
+    );
+
+    // Deleting asks first, over the viewer.
+    const confirmation = () =>
+      document.querySelector('[role="alertdialog"][data-open]');
+    button(messages.common.delete).click();
+    await waitFor(
+      () => confirmation()?.contains(document.activeElement),
+      "Deleting the shown image should ask first",
+    );
+    press("Escape");
+    await waitFor(
+      () => !confirmation(),
+      "Escape should close the question about deleting",
+    );
+    check(
+      viewed()?.alt === "fox-2.png",
+      "The image should stay open when it is not deleted",
     );
 
     // An edit seen being made shows its image once it is there.
@@ -403,7 +462,7 @@ export async function checkImagine({ check, render, theme, waitFor }) {
     setRunning(true);
     getChatSession(chat.id).chat.messages = [edit];
     await waitFor(
-      () => text().includes(messages.imagine.editing),
+      () => viewer().innerText.includes(messages.imagine.editing),
       "A running edit should show under its image",
     );
     files.unshift("fox-5.png");
@@ -419,12 +478,12 @@ export async function checkImagine({ check, render, theme, waitFor }) {
     ];
     useIdeStore.getState().bumpProjectFilesRefreshKey(project.id);
     await waitFor(
-      () => versions().length === 4 && versions()[3].ariaCurrent === "true",
+      () => versions().length === 4 && versions()[0].ariaCurrent === "true",
       "The new version should replace the image it was made from",
     );
     setRunning(false);
     await waitFor(
-      () => !text().includes(messages.imagine.editing),
+      () => !viewer().innerText.includes(messages.imagine.editing),
       "A finished edit should stop showing as running",
     );
 
@@ -436,6 +495,43 @@ export async function checkImagine({ check, render, theme, waitFor }) {
     check(
       panels.length === 0,
       `A collection should offer no panels: ${[...panels].map((icon) => icon.getAttribute("class"))}`,
+    );
+
+    // A chat outside a collection has the viewer, without what edits.
+    render(null);
+    const plain = {
+      ...createProjectConfig(`/code/${theme}`, settings),
+      ui: project.ui,
+    };
+    const plainChat = { ...chat, projectId: plain.id };
+    useIdeStore.setState({
+      activeProjectId: plain.id,
+      chats: [plainChat],
+      messagesByChatId: {
+        [chat.id]: created("two", "A fox", ["fox.png", "sketch.png"]),
+      },
+      projects: [plain],
+    });
+    getChatSession(chat.id).chat.messages =
+      useIdeStore.getState().messagesByChatId[chat.id];
+    render(<ChatPanel chat={plainChat} isActive project={plain} />);
+    await waitFor(
+      () => chatImages().length === 2 && chatImages()[0].closest("button"),
+      "An image in any chat should open",
+    );
+    chatImages()[0].closest("button").click();
+    await waitFor(
+      () => viewed()?.alt === "fox.png",
+      "One click should open an image of any chat",
+    );
+    press("ArrowRight");
+    await waitFor(
+      () => viewed()?.alt === "sketch.png",
+      "The arrows should go through the chat's images",
+    );
+    check(
+      !editBox() && !button(messages.common.delete),
+      "Images outside a collection should only be looked at",
     );
   } finally {
     render(null);

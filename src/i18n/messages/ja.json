@@ -276,7 +276,7 @@
     "confirmDeleteImage": "「{name}」は完全に削除されます。",
     "deleteUnsupported": "画像を個別に削除するには、ホストを更新してください。",
     "noImages": "このコレクションのチャットで作成した画像がここに表示されます。",
-    "backToGallery": "ギャラリーに戻る",
+    "goToChat": "チャットに移動",
     "useInChat": "チャットで使用",
     "editPlaceholder": "何を変更しますか？",
     "sendEdit": "変更を送信",
@@ -1251,6 +1251,9 @@
     "failed": "スクリーンショットを撮れませんでした"
   },
   "imageViewer": {
+    "previous": "前の画像",
+    "next": "次の画像",
+    "zoom": "拡大",
     "copyImage": "画像をコピー",
     "copied": "画像をコピーしました",
     "copyFailed": "画像をコピーできませんでした"

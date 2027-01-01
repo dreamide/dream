@@ -49,6 +49,7 @@ import {
   useChatDraft,
 } from "./chat/chat-drafts";
 import { ChatErrorBanner } from "./chat/chat-error-banner";
+import { ChatImageViewer } from "./chat/chat-image-viewer";
 import { resolveChatModelSelection } from "./chat/chat-model-selection";
 import { ChatPanelHeader } from "./chat/chat-panel-header";
 import {
@@ -559,7 +560,11 @@ export const ChatPanel = ({
   const canShowChatMenu = messages.length > 0 || chat.messageCount > 0;
 
   return (
-    <>
+    <ChatImageViewer
+      active={isProjectActive}
+      messages={messages}
+      projectPath={project.path}
+    >
       <div
         id={panelDomId}
         className="flex h-full min-h-0 flex-col"
@@ -854,6 +859,6 @@ export const ChatPanel = ({
           open={true}
         />
       ) : null}
-    </>
+    </ChatImageViewer>
   );
 };

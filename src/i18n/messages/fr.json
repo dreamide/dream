@@ -276,7 +276,7 @@
     "confirmDeleteImage": "« {name} » sera définitivement supprimé.",
     "deleteUnsupported": "Mettez à jour l’hôte pour supprimer des images individuellement.",
     "noImages": "Les images des chats de cette collection apparaissent ici.",
-    "backToGallery": "Retour à la galerie",
+    "goToChat": "Aller au chat",
     "useInChat": "Utiliser dans le chat",
     "editPlaceholder": "Que voulez-vous modifier ?",
     "sendEdit": "Envoyer la modification",
@@ -1251,6 +1251,9 @@
     "failed": "Impossible de faire la capture d'écran"
   },
   "imageViewer": {
+    "previous": "Image précédente",
+    "next": "Image suivante",
+    "zoom": "Zoom",
     "copyImage": "Copier l'image",
     "copied": "Image copiée",
     "copyFailed": "Impossible de copier l'image"

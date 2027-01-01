@@ -276,7 +276,7 @@
     "confirmDeleteImage": "將永久刪除「{name}」。",
     "deleteUnsupported": "請更新主機以單獨刪除圖片。",
     "noImages": "此收藏集的對話所建立的影像會顯示在這裡。",
-    "backToGallery": "返回圖庫",
+    "goToChat": "前往聊天",
     "useInChat": "在對話中使用",
     "editPlaceholder": "你想變更什麼？",
     "sendEdit": "傳送變更",
@@ -1251,6 +1251,9 @@
     "failed": "無法截圖"
   },
   "imageViewer": {
+    "previous": "上一張圖片",
+    "next": "下一張圖片",
+    "zoom": "縮放",
     "copyImage": "複製圖片",
     "copied": "圖片已複製",
     "copyFailed": "無法複製圖片"

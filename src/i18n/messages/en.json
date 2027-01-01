@@ -276,7 +276,7 @@
     "confirmDeleteImage": "“{name}” will be permanently deleted.",
     "deleteUnsupported": "Update the Host to delete individual images.",
     "noImages": "Images from this collection’s chats appear here.",
-    "backToGallery": "Back to gallery",
+    "goToChat": "Go to chat",
     "useInChat": "Use in chat",
     "editPlaceholder": "What do you want to change?",
     "sendEdit": "Send change",
@@ -1251,6 +1251,9 @@
     "failed": "Couldn't capture screenshot"
   },
   "imageViewer": {
+    "previous": "Previous image",
+    "next": "Next image",
+    "zoom": "Zoom",
     "copyImage": "Copy image",
     "copied": "Image copied",
     "copyFailed": "Couldn't copy image"

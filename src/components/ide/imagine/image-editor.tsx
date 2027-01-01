@@ -8,6 +8,7 @@ import {
   PromptInputSubmit,
   PromptInputTextarea,
 } from "@/components/ai-elements/prompt-input";
+import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { isRunInTranscript, visibleQueueRuns } from "@/lib/chat-queue";
 import { cn } from "@/lib/utils";
@@ -83,12 +84,15 @@ export const ImageEditor = ({
   chatId,
   file,
   inputRef,
+  onOpenChat,
   projectId,
   state: { edit, queued, running, waiting },
 }: {
   chatId: string;
   file: string;
   inputRef: RefObject<HTMLTextAreaElement | null>;
+  /** Goes to the chat, for what only it can answer. */
+  onOpenChat: () => void;
   projectId: string;
   state: ImageEditState;
 }) => {
@@ -160,13 +164,15 @@ export const ImageEditor = ({
   return (
     <div className="flex shrink-0 flex-col gap-2 px-4 pt-3 pb-2">
       {progress ? (
-        <p
-          className="flex items-center gap-2 text-muted-foreground text-xs"
-          role="status"
-        >
+        <div className="flex items-center gap-2 text-muted-foreground text-xs">
           <Spinner className="size-3.5" />
-          {progress}
-        </p>
+          <p role="status">{progress}</p>
+          {waiting ? (
+            <Button onClick={onOpenChat} size="xs" variant="outline">
+              {t("goToChat")}
+            </Button>
+          ) : null}
+        </div>
       ) : problem ? (
         <p
           className="line-clamp-3 break-words text-muted-foreground text-xs"

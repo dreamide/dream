@@ -740,10 +740,9 @@ async function checkShellSetting() {
           <SettingsWorkspace />
         </Dialog>,
       );
-      chooseProviderPage(messages.settings.defaults);
     };
     useIdeStore.setState({
-      settingsSection: "providers",
+      settingsSection: "host",
       refreshProviderModels: async () => {},
       homeCatalog: { loaded: true, error: null },
       settings: { ...settings, shellPath: custom },
@@ -975,6 +974,14 @@ function checkProvidersSetting() {
         <SettingsWorkspace />
       </Dialog>,
     );
+    flushSync(() => useIdeStore.setState({ settingsSection: "host" }));
+    check(
+      document.querySelector("#default-model") &&
+        document.querySelector("#default-permission-mode") &&
+        document.querySelector("#default-git-generation-model") &&
+        document.body.innerText.includes(messages.settings.changeCheckpoints),
+      "The Host's general page should hold the defaults for new chats",
+    );
     const providers = Array.from(document.querySelectorAll("nav button")).find(
       (button) => button.innerText.trim() === messages.common.providers,
     );
@@ -987,19 +994,8 @@ function checkProvidersSetting() {
     );
     const nav = providerNav();
     check(
-      nav?.querySelectorAll("button").length === ALL_PROVIDERS.length + 1,
+      nav?.querySelectorAll("button").length === ALL_PROVIDERS.length,
       "Every provider should be in the navigation, including uninstalled providers",
-    );
-    chooseProviderPage(messages.settings.defaults);
-    const firstGroup = nav.nextElementSibling.querySelector("section");
-    check(
-      firstGroup?.querySelector("h3")?.textContent ===
-        messages.settings.models &&
-        firstGroup.querySelector("#default-model") &&
-        firstGroup.querySelector("#default-permission-mode") &&
-        firstGroup.querySelector("#default-git-generation-model") &&
-        firstGroup.innerText.includes(messages.settings.changeCheckpoints),
-      "Models should be the first group in Defaults",
     );
     chooseProviderPage("OpenAI");
     const switches = () =>

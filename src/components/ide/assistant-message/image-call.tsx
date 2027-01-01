@@ -1,13 +1,9 @@
-import { getProjectRelativeFilePath } from "@dream/protocol/change-path.js";
 import { isImageFile } from "@dream/protocol/image-files.js";
 import { ExternalLink, ImageIcon, ImageOff } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
-import {
-  describeImage,
-  getToolCallSource,
-  type ToolLikePart,
-} from "../assistant-message-tools";
+import type { ToolLikePart } from "../assistant-message-tools";
+import { describeProjectImage } from "../chat/chat-image-files";
 import { useOpenLocalPath } from "../connection/use-open-local-path";
 import { useChatImage } from "../imagine/chat-image";
 import { ProjectImage } from "../project-image";
@@ -20,17 +16,6 @@ import {
   getToolChipState,
   type ToolApprovalHandler,
 } from "./shared";
-
-/** Where in the Project the image is, or null when it is outside. */
-const fileInProject = (
-  { file, path }: { file: string | null; path: string | null },
-  projectPath: string,
-) => {
-  if (file) return file;
-  if (!path) return null;
-  const relative = getProjectRelativeFilePath(path, projectPath);
-  return relative && relative !== path.replace(/\\/g, "/") ? relative : null;
-};
 
 /**
  * An image the agent created, shown in the message. An agent leaves one it
@@ -54,8 +39,7 @@ export const ImageCall = ({
   const openLocalPath = useOpenLocalPath();
   const { hasError, isApprovalRequested, isRunning, state } =
     getToolChipState(part);
-  const image = describeImage(getToolCallSource(part));
-  const file = fileInProject(image, projectPath);
+  const { file, image } = describeProjectImage(part, projectPath);
   const { deleted, showImage } = useChatImage(
     isRunning || isApprovalRequested || hasError ? null : file,
     streaming,

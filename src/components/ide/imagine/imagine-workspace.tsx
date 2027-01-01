@@ -1,7 +1,7 @@
 import { isImageFile } from "@dream/protocol/image-files.js";
 import { PanelRight, Settings } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { memo, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { ProjectConfig } from "@/types/ide";
 import { useChatModelOptions } from "../chat/chat-panel-hooks";
@@ -26,9 +26,15 @@ import { ChatImages } from "./chat-image";
 import { hostKeepsCollections } from "./collection-actions";
 import { Gallery } from "./gallery";
 import { imageProviders } from "./image-providers";
-import { stackImages } from "./image-stacks";
+import { type ImageStack, stackImages } from "./image-stacks";
+import { ImageView } from "./image-view";
+import { useDeleteImages } from "./use-delete-images";
 
 const COLLECTION_FILE_LIMIT = 5000;
+const NO_STACKS: readonly ImageStack[] = [];
+
+const holds = ({ versions }: ImageStack, file: string) =>
+  versions.some((version) => version.file === file);
 
 /** The collection's images with their versions, or null until they are known. */
 const useCollectionImages = (
@@ -126,7 +132,8 @@ const SetupNotice = ({
   );
 };
 
-/** A collection: a chat, beside the images in the folder its chats share. */
+/** A collection: a chat, beside the images in the folder its chats share. Any
+ * of them opens over both. */
 const ImagineWorkspaceComponent = ({
   active,
   project,
@@ -138,25 +145,60 @@ const ImagineWorkspaceComponent = ({
   const width = useWorkspaceWidth(active, rootRef);
   const common = useTranslations("common");
   const t = useTranslations("imagine");
-  const { mentionInChat, ui } = useWorkspaceChat(project, active, rootRef);
+  const { focusComposer, mentionInChat, ui } = useWorkspaceChat(
+    project,
+    active,
+    rootRef,
+  );
   const { activeChatId } = ui;
   const chat = useIdeStore((s) =>
     s.chats.find((item) => item.id === activeChatId),
   );
   const setPanelSizes = useIdeStore((s) => s.setProjectPanelSizes);
   const [galleryOpen, setGalleryOpen] = useState(true);
-  const stacks = useCollectionImages(project, active && galleryOpen);
   const [selected, setSelected] = useState<string | null>(null);
+  const stacks = useCollectionImages(
+    project,
+    active && (galleryOpen || selected !== null),
+  );
   const chatImages = useMemo(
     () => ({
       projectPath: project.path,
-      show(file: string) {
-        setSelected(file);
-        setGalleryOpen(true);
-      },
+      show: setSelected,
     }),
     [project.path],
   );
+
+  const position =
+    stacks && selected
+      ? stacks.findIndex((stack) => holds(stack, selected))
+      : -1;
+  // The folder may not list an image yet that the chat already shows.
+  const shown: ImageStack | null =
+    stacks?.[position] ??
+    (selected
+      ? {
+          latest: selected,
+          versions: [{ file: selected, madeFrom: null, prompt: null }],
+        }
+      : null);
+  const beside = position < 0 ? NO_STACKS : (stacks ?? NO_STACKS);
+  const next = beside[position + 1]?.latest ?? null;
+  const previous = beside[position - 1]?.latest ?? null;
+
+  const close = useCallback(() => setSelected(null), []);
+  const use = useCallback(
+    (file: string) => {
+      setSelected(null);
+      mentionInChat(file);
+    },
+    [mentionInChat],
+  );
+  const { deleteDialog, requestDelete } = useDeleteImages(project, (files) => {
+    if (!selected || !files.includes(selected)) return;
+    const left = shown?.versions.findLast(({ file }) => !files.includes(file));
+    setSelected(left?.file ?? next ?? previous);
+  });
 
   return (
     <div className="flex h-full overflow-hidden" ref={rootRef}>
@@ -210,16 +252,36 @@ const ImagineWorkspaceComponent = ({
           width={ui.panelSizes.rightPanelWidth}
         >
           <Gallery
-            active={active && galleryOpen}
-            chatId={chat?.id ?? null}
+            onDelete={requestDelete}
             onSelect={setSelected}
-            onUse={mentionInChat}
-            project={project}
-            selected={selected}
+            onUse={use}
+            projectPath={project.path}
             stacks={stacks}
           />
         </WorkspaceSlidingPanel>
       </aside>
+      {active && selected && shown ? (
+        <ImageView
+          chatId={chat?.id ?? null}
+          dialog={deleteDialog}
+          file={selected}
+          next={next}
+          onClose={close}
+          onDelete={(file) => requestDelete([file])}
+          onOpenChat={() => {
+            close();
+            focusComposer();
+          }}
+          onSelect={setSelected}
+          onUse={use}
+          previous={previous}
+          projectId={project.id}
+          projectPath={project.path}
+          stack={shown}
+        />
+      ) : active ? (
+        deleteDialog
+      ) : null}
     </div>
   );
 };

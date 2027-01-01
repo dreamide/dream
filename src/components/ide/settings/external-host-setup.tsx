@@ -229,7 +229,7 @@ export function ExternalHostSetup({
           </div>
         )}
         {pending || (
-          <div className="flex flex-wrap items-center justify-center gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2">
             {step !== "address" && (
               <Button type="button" variant="ghost" onClick={back}>
                 <ArrowLeft />
