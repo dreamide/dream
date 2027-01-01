@@ -20,12 +20,12 @@ import { cn } from "@/lib/utils";
 import { startActivityNotifications } from "./activity-notifications";
 import { AppScreenshotToast } from "./app-screenshot-toast";
 import { BotsSidebar } from "./bots/bots-sidebar";
-import { EmptyBotsWorkspace } from "./bots/empty-bots-workspace";
 import { ChatRuntimeHost } from "./chat/chat-runtime-host";
 import { ChatSearchDialog } from "./chat-search-dialog";
 import { chatTurnOutcomes } from "./chat-turn-outcome";
 import { ChatsSidebar } from "./chats/chats-sidebar";
 import { DraftGuard } from "./draft-guard";
+import { EmptyNamedWorkspace } from "./empty-named-workspace";
 import { EmptyProjectWorkspace } from "./empty-project-workspace";
 import { IdeHeader } from "./ide-header";
 import {
@@ -42,7 +42,8 @@ import {
 } from "./mounted-projects";
 import { OpenProjectDialog } from "./open-project/open-project-dialog";
 import {
-  isCollectionProject,
+  type EmptyView,
+  isNamedProject,
   isStandaloneChatProject,
   shellViewOf,
   shownStandaloneChatProject,
@@ -102,13 +103,13 @@ export const IdeShell = () => {
   const projects = useIdeStore((s) => s.projects);
   const closedProjects = useIdeStore((s) => s.closedProjects);
   const activeProjectId = useIdeStore((s) => s.activeProjectId);
-  // Only an empty workspace needs an explicit view. Once a project opens,
-  // clearing the selection again should show Code's new-project page.
-  const [emptyView, setEmptyView] = useState<"code" | "bots">("code");
-  if (activeProjectId && emptyView !== "code") setEmptyView("code");
+  const [emptyView, setEmptyView] = useState<EmptyView>("code");
   const currentView = activeProjectId
     ? shellViewOf(projects.find((project) => project.id === activeProjectId))
     : emptyView;
+  // Deleting the last collection clears the selection but stays in Imagine.
+  const fallback = currentView === "imagine" ? "imagine" : "code";
+  if (activeProjectId && emptyView !== fallback) setEmptyView(fallback);
   const deferredActiveProjectId = useDeferredValue(activeProjectId);
   const agentBrowserProjectIds = useIdeStore(
     useShallow((s) =>
@@ -371,7 +372,7 @@ export const IdeShell = () => {
   // now; the others when they are shown (ProjectResourcesShown). A
   // standalone chat's files are read again too: whether its folder has any
   // decides whether its Files are offered. So are a collection's, which its
-  // gallery shows.
+  // gallery shows, and a bot's, which its chats show.
   useEffect(
     () =>
       watchWindowReturn(() => {
@@ -382,10 +383,7 @@ export const IdeShell = () => {
         } = useIdeStore.getState();
         for (const project of projects) {
           bumpProjectGitRefreshKey(project.id);
-          if (
-            isStandaloneChatProject(project) ||
-            isCollectionProject(project)
-          ) {
+          if (isStandaloneChatProject(project) || isNamedProject(project)) {
             bumpProjectFilesRefreshKey(project.id);
           }
         }
@@ -479,10 +477,10 @@ export const IdeShell = () => {
             })}
             {!renderedActiveProjectId ? (
               <div className="absolute inset-0 z-20 bg-surface-50 p-3 dark:bg-surface-900">
-                {emptyView === "bots" ? (
-                  <EmptyBotsWorkspace />
-                ) : (
+                {emptyView === "code" ? (
                   <EmptyProjectWorkspace />
+                ) : (
+                  <EmptyNamedWorkspace key={emptyView} view={emptyView} />
                 )}
                 <WorkspaceActions className="absolute bottom-2 left-2" />
               </div>

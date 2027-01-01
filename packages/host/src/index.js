@@ -35,6 +35,7 @@ export { registerEndpointProxyRoutes } from "./api/host-proxy-routes.js";
 export { HOST_SOCKET_PATH } from "./api/host-socket-routes.js";
 export { registerRoute } from "./api/shared/register-route.js";
 export { API_SESSION_TOKEN_HEADER } from "./api/shared/session-token.js";
+export { hostBuildId } from "./host/build-id.js";
 export {
   ensureDaemon,
   probeDaemon,

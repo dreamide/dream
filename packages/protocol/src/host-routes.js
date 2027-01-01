@@ -136,6 +136,37 @@ export const HOST_ROUTES = Object.freeze(
       remote: "operate",
     },
 
+    // Schedules: prompts the Host sends in new chats at set times
+    schedules: { method: "POST", path: "/api/schedules", remote: "view" },
+    createSchedule: {
+      method: "POST",
+      path: "/api/schedules/create",
+      remote: "operate",
+    },
+    updateSchedule: {
+      method: "POST",
+      path: "/api/schedules/update",
+      remote: "operate",
+    },
+    pauseSchedule: {
+      method: "POST",
+      path: "/api/schedules/pause",
+      remote: "operate",
+    },
+    deleteSchedule: {
+      method: "POST",
+      path: "/api/schedules/delete",
+      remote: "operate",
+    },
+    /** Starts one of its chats now, besides those at its times. */
+    startSchedule: {
+      method: "POST",
+      path: "/api/schedules/start",
+      remote: "operate",
+    },
+    /** The user opened a chat a schedule started: its unread mark goes. */
+    chatSeen: { method: "POST", path: "/api/chat/seen", remote: "operate" },
+
     // Host settings: the run defaults and MCP servers every client shares.
     // Secret values are answered only to a caller that may manage the host.
     hostSettings: {

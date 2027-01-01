@@ -90,11 +90,13 @@ export const SettingsControlRow = ({
 
 export const SettingsSwitchRow = ({
   checked,
+  disabled,
   description,
   label,
   onCheckedChange,
 }: {
   checked: boolean;
+  disabled?: boolean;
   description: string;
   label: string;
   onCheckedChange: (checked: boolean) => void;
@@ -104,6 +106,10 @@ export const SettingsSwitchRow = ({
     description={description}
     label={label}
   >
-    <Switch checked={checked} onCheckedChange={onCheckedChange} />
+    <Switch
+      disabled={disabled}
+      checked={checked}
+      onCheckedChange={onCheckedChange}
+    />
   </SettingsControlRow>
 );

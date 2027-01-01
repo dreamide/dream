@@ -123,7 +123,7 @@ afterEach(async () => {
   resetSharedBrowserTurnsForTests();
 });
 
-const setup = async () => {
+const setup = async (project = {}) => {
   directory = await mkdtemp(path.join(tmpdir(), "dream-turns-"));
   configureHostDataDirectory(directory);
   const events = [];
@@ -142,7 +142,7 @@ const setup = async () => {
   });
   await catalog.applyChanges({
     chats: [{ id: "c1", projectId: "p1", title: "Chat" }],
-    projects: [{ id: "p1", path: directory }],
+    projects: [{ ...project, id: "p1", path: directory }],
   });
   turns = createTurnRegistry();
   const app = new Hono();
@@ -316,6 +316,19 @@ test("an in-process turn gets the server object and no endpoint", async () => {
   assert.ok(gate.options.browserMcpServer);
   assert.deepEqual(gate.options.mcpServers, []);
   assert.equal(resolveSharedBrowserProject(), null);
+  gate.release();
+  await response.text();
+});
+
+test("a bot's turn gets no browser, since its view shows none", async () => {
+  gate.browserTools = "in-process";
+  setBrowserBridge({ sendCommand: async () => ({ tabs: [] }) });
+  const { startTurn } = await setup({
+    standalone: { createdAt: "2026-01-01T00:00:00Z", kind: "dream.bot" },
+  });
+  const response = await startTurn(undefined, { projectId: "p1" });
+  await waitFor(() => gate.release !== null);
+  assert.equal(gate.options.browserMcpServer, null);
   gate.release();
   await response.text();
 });

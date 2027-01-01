@@ -30,7 +30,7 @@ async function check() {
   await win.loadFile(page);
   await win.webContents.executeJavaScript("window.checkRenderer()");
   console.log(
-    "Worktree diffs, approvals, write previews, skill selection, element inspection, shell and provider settings, panel sizing, image collections and pull retries passed in both themes.",
+    "Worktree diffs, approvals, write previews, skill selection, element inspection, shell and provider settings, panel sizing, bot files, schedules, image collections and pull retries passed in both themes.",
   );
 }
 check()

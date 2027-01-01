@@ -1,20 +1,16 @@
 import { isImageFile } from "@dream/protocol/image-files.js";
 import { PanelRight, Settings } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { ProjectConfig } from "@/types/ide";
-import { ShowImage } from "../assistant-message/image-call";
-import { chatDrafts } from "../chat/chat-drafts";
 import { useChatModelOptions } from "../chat/chat-panel-hooks";
-import { mentionFile } from "../chat/composer-draft";
 import { ChatPanel } from "../chat-panel";
 import { useHostAway } from "../connection/host-away-notice";
 import { areProjectsEqualExceptLastUsedAt } from "../ide-state";
 import { useIdeStore } from "../ide-store";
 import { projectResourceKey, useProjectResource } from "../project-resources";
 import { PROVIDER_PRESENTATION } from "../provider-presentation";
-import { useShortcut } from "../shortcuts/shortcuts";
 import { hostHasCapability } from "../store/host-capabilities";
 import {
   BROWSER_PANEL_MIN_WIDTH_PX,
@@ -24,7 +20,9 @@ import {
 } from "../workspace";
 import { WorkspaceNavButton } from "../workspace/nav-button";
 import { WorkspaceSlidingPanel } from "../workspace/sliding-panel";
+import { useWorkspaceChat } from "../workspace/use-workspace-chat";
 import { useWorkspaceWidth } from "../workspace/use-workspace-width";
+import { ChatImages } from "./chat-image";
 import { hostKeepsCollections } from "./collection-actions";
 import { Gallery } from "./gallery";
 import { imageProviders } from "./image-providers";
@@ -140,51 +138,25 @@ const ImagineWorkspaceComponent = ({
   const width = useWorkspaceWidth(active, rootRef);
   const common = useTranslations("common");
   const t = useTranslations("imagine");
-  const ui = useIdeStore(
-    (s) => s.projects.find((item) => item.id === project.id)?.ui ?? project.ui,
-  );
+  const { mentionInChat, ui } = useWorkspaceChat(project, active, rootRef);
   const { activeChatId } = ui;
   const chat = useIdeStore((s) =>
     s.chats.find((item) => item.id === activeChatId),
   );
-  const addChat = useIdeStore((s) => s.addChat);
   const setPanelSizes = useIdeStore((s) => s.setProjectPanelSizes);
   const [galleryOpen, setGalleryOpen] = useState(true);
   const stacks = useCollectionImages(project, active && galleryOpen);
   const [selected, setSelected] = useState<string | null>(null);
-  const showImage = useCallback((file: string) => {
-    setSelected(file);
-    setGalleryOpen(true);
-  }, []);
-
-  useEffect(() => {
-    if (active && !activeChatId) addChat(project.id);
-  }, [active, activeChatId, addChat, project.id]);
-
-  const focusComposer = useCallback(() => {
-    // After the draft has rendered, so the caret lands behind it.
-    requestAnimationFrame(() => {
-      const textarea = rootRef.current?.querySelector<HTMLTextAreaElement>(
-        'textarea[name="message"]:not(:disabled)',
-      );
-      textarea?.focus();
-      textarea?.setSelectionRange(textarea.value.length, textarea.value.length);
-    });
-  }, []);
-  const handleUse = useCallback(
-    (file: string) => {
-      if (!activeChatId) return;
-      chatDrafts.set(
-        activeChatId,
-        mentionFile(chatDrafts.get(activeChatId), file),
-      );
-      focusComposer();
-    },
-    [activeChatId, focusComposer],
+  const chatImages = useMemo(
+    () => ({
+      projectPath: project.path,
+      show(file: string) {
+        setSelected(file);
+        setGalleryOpen(true);
+      },
+    }),
+    [project.path],
   );
-
-  useShortcut("newChat", () => addChat(project.id), active);
-  useShortcut("focusChatInput", focusComposer, active);
 
   return (
     <div className="flex h-full overflow-hidden" ref={rootRef}>
@@ -195,14 +167,14 @@ const ImagineWorkspaceComponent = ({
         <SetupNotice active={active} project={project} />
         {chat ? (
           <div className="min-h-0 flex-1">
-            <ShowImage.Provider value={showImage}>
+            <ChatImages.Provider value={chatImages}>
               <ChatPanel
                 chat={chat}
                 isActive={active}
                 key={chat.id}
                 project={project}
               />
-            </ShowImage.Provider>
+            </ChatImages.Provider>
           </div>
         ) : null}
       </div>
@@ -241,7 +213,7 @@ const ImagineWorkspaceComponent = ({
             active={active && galleryOpen}
             chatId={chat?.id ?? null}
             onSelect={setSelected}
-            onUse={handleUse}
+            onUse={mentionInChat}
             project={project}
             selected={selected}
             stacks={stacks}

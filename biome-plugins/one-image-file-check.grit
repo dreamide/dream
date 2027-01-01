@@ -1,6 +1,5 @@
 language js
 
 `const IMAGE_FILE_PATTERN = $_` as $definition where {
-  $filename <: not r".*packages/protocol/src/image-files\.js",
   register_diagnostic(span=$definition, message="Import isImageFile from @dream/protocol/image-files.js instead of defining IMAGE_FILE_PATTERN again.", severity="error")
 }

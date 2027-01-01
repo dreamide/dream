@@ -195,9 +195,17 @@ export function createVerifiedHttps({
               "The HTTPS host's identity proof is invalid.",
             );
           if (identity && !matchesPinnedIdentity(identity, host))
-            throw refused(
-              "identity",
-              "This HTTPS route reaches a different host than the saved connection. No device credential was sent.",
+            throw Object.assign(
+              refused(
+                "identity",
+                "This HTTPS route reaches a different host than the saved connection. No device credential was sent.",
+              ),
+              {
+                replacement: {
+                  hostId: host.hostId,
+                  fingerprint: host.fingerprint,
+                },
+              },
             );
           const problem = hostProtocolProblem(host.hostProtocolVersion);
           if (problem) throw refused("protocol", problem);

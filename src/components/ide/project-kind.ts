@@ -101,6 +101,7 @@ export const shownStandaloneChatProject = <
 
 /** The views the header switches between, one per kind of Project. */
 export type ShellView = (typeof DESKTOP_VIEWS)[number]["id"];
+export type EmptyView = Exclude<ShellView, "chats">;
 
 /** The view for a Project's kind, defaulting to Code. */
 export const shellViewOf = (

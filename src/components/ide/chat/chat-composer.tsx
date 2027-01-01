@@ -287,6 +287,15 @@ export interface ChatComposerProps {
   modelId: string;
   /** The model, effort and speed the pickers show, and what they offer. */
   modelSelection: ChatModelSelection;
+  /** Controls before the send button. */
+  sendActions?: ReactNode;
+  /** A row between the text and the pickers, in a form built on the box. */
+  fields?: ReactNode;
+  /**
+   * False in a form: it offers no attachments, Enter starts a new line, and
+   * a button of its own in `footerActions` submits it.
+   */
+  sends?: boolean;
   /** Extra controls beside the stash delete button. */
   footerActions?: ReactNode;
   onDelete?: () => void;
@@ -318,6 +327,7 @@ export interface ChatComposerProps {
 }
 
 const noop = () => {};
+const NO_ATTACHMENTS: PromptAttachmentState = [[], noop];
 
 export const ChatComposer = ({
   attachmentState,
@@ -333,6 +343,9 @@ export const ChatComposer = ({
   isWorking = isProcessing,
   modelId,
   modelSelection,
+  sendActions,
+  fields,
+  sends = true,
   footerActions,
   onDelete,
   onModelChange,
@@ -705,7 +718,7 @@ export const ChatComposer = ({
                 </p>
               )}
               <PromptInput
-                attachmentState={attachmentState}
+                attachmentState={sends ? attachmentState : NO_ATTACHMENTS}
                 clearOnSubmit="immediate"
                 id={promptInputDomId}
                 className={cn(
@@ -723,12 +736,14 @@ export const ChatComposer = ({
               >
                 <PromptInputBody>
                   <PromptAttachments />
-                  <ComposerActionMenu
-                    onInsert={insertPromptText}
-                    textareaRef={textareaRef}
-                  >
-                    {actionMenuItems}
-                  </ComposerActionMenu>
+                  {sends ? (
+                    <ComposerActionMenu
+                      onInsert={insertPromptText}
+                      textareaRef={textareaRef}
+                    >
+                      {actionMenuItems}
+                    </ComposerActionMenu>
+                  ) : null}
                   <div className="relative min-w-0 flex-1">
                     {view.hasMentions ? (
                       <ComposerMentionOverlay segments={view.segments} />
@@ -747,34 +762,44 @@ export const ChatComposer = ({
                       placeholder={chatT("askAnything")}
                       ref={textareaRef}
                       rows={1}
+                      submitOnEnter={sends}
                       value={value.text}
                     />
                   </div>
-                  <div className="flex shrink-0 items-center gap-1 pr-2">
-                    <TodoListPopover
-                      isOpen={isTodoPanelOpen}
-                      onOpenChange={setIsTodoPanelOpen}
-                      panelId={todoPanelId}
-                      summary={todoSummary}
-                    />
-                    <ChatComposerSubmitButton
-                      isActive={isActive}
-                      isProcessing={isProcessing}
-                      isProviderInstalled={
-                        !!selectedModelOption?.installed &&
-                        !selectedModelOption.unavailable
-                      }
-                      onStop={onStop}
-                      promptText={value.text}
-                      selectedModel={modelSelection.selectedModel}
-                      selectedReferenceCount={draft.references.length}
-                      status={status}
-                    />
-                  </div>
+                  {sends ? (
+                    <div className="flex shrink-0 items-center gap-1 pr-2">
+                      <TodoListPopover
+                        isOpen={isTodoPanelOpen}
+                        onOpenChange={setIsTodoPanelOpen}
+                        panelId={todoPanelId}
+                        summary={todoSummary}
+                      />
+                      {sendActions}
+                      <ChatComposerSubmitButton
+                        isActive={isActive}
+                        isProcessing={isProcessing}
+                        isProviderInstalled={
+                          !!selectedModelOption?.installed &&
+                          !selectedModelOption.unavailable
+                        }
+                        onStop={onStop}
+                        promptText={value.text}
+                        selectedModel={modelSelection.selectedModel}
+                        selectedReferenceCount={draft.references.length}
+                        status={status}
+                      />
+                    </div>
+                  ) : null}
                 </PromptInputBody>
               </PromptInput>
+              {fields}
 
-              <div className="flex items-center px-2 py-1.5">
+              <div
+                className={cn(
+                  "flex items-center px-2 py-1.5",
+                  fields && "flex-wrap gap-y-1",
+                )}
+              >
                 <Select
                   onOpenChange={(open) => {
                     if (!open || !getDesktopApi()?.externalOrigin) return;

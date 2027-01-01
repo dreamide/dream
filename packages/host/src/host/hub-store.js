@@ -64,11 +64,14 @@ export function startHubRun(
 /**
  * The chat work the Host finishes itself: a generated title, written only
  * while the chat still has none (`title`), and the time its last turn
- * ended (`touch`). Answers the chat as the catalog lists it once changed,
- * or null when nothing changed (a removed chat, a title someone wrote).
+ * ended (`touch`), which marks a chat a schedule started as unread until
+ * the user opens it (`seen`). Answers the chat as the catalog lists it once
+ * changed, or null when nothing changed (a removed chat, a title someone
+ * wrote).
  * @param {import("node:sqlite").DatabaseSync} database
  * @param {{ type: "title", chatId: string, title: string }
- *   | { type: "touch", chatId: string, at?: string }} operation
+ *   | { type: "touch", chatId: string, at?: string }
+ *   | { type: "seen", chatId: string }} operation
  */
 export function writeChatHousekeeping(database, operation) {
   const { chatId } = operation;
@@ -84,9 +87,19 @@ export function writeChatHousekeeping(database, operation) {
   } else if (operation.type === "touch") {
     changes = database
       .prepare(
-        "UPDATE chats SET updated_at = ? WHERE id = ? AND deleted_at IS NULL",
+        `UPDATE chats SET updated_at = ?,
+          metadata = json_replace(metadata, '$.schedule.unread', json('true'))
+        WHERE id = ? AND deleted_at IS NULL`,
       )
       .run(operation.at ?? new Date().toISOString(), chatId).changes;
+  } else if (operation.type === "seen") {
+    changes = database
+      .prepare(
+        `UPDATE chats
+        SET metadata = json_replace(metadata, '$.schedule.unread', json('false'))
+        WHERE id = ? AND json_extract(metadata, '$.schedule.unread') = 1`,
+      )
+      .run(chatId).changes;
   } else {
     throw new Error("Unknown chat housekeeping.");
   }
