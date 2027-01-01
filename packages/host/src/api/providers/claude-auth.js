@@ -17,6 +17,7 @@ import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
+import { toFiniteNumber } from "./usage-policy.js";
 
 const CLAUDE_OAUTH_TOKEN_URL = "https://console.anthropic.com/v1/oauth/token";
 const CLAUDE_OAUTH_CLIENT_ID = "9d1c250a-e61b-44d9-88ed-5944d1962f5e";
@@ -24,11 +25,6 @@ const CLAUDE_OAUTH_CLIENT_ID = "9d1c250a-e61b-44d9-88ed-5944d1962f5e";
 const CLAUDE_KEYCHAIN_SERVICES = ["Claude Code-credentials", "Claude Code"];
 /** How long the token refresh may take, as long as a usage request. */
 const CLAUDE_TOKEN_REQUEST_TIMEOUT_MS = 15_000;
-
-const toFiniteNumber = (value) => {
-  const number = Number(value);
-  return Number.isFinite(number) ? number : null;
-};
 
 /** The credentials in `raw`, or null without both tokens; throws on bad JSON. */
 const parseClaudeCredentials = (raw, storage) => {

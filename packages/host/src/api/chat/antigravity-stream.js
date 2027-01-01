@@ -17,6 +17,7 @@ import {
   readAntigravityQuestionResponse,
 } from "./antigravity-questions.js";
 import { getMessageFileParts } from "./attachment-content.js";
+import { toFiniteNumber } from "./finite-number.js";
 import { getFirstString } from "./first-string.js";
 import { getLatestUserMessage } from "./turn-prompt.js";
 
@@ -48,9 +49,6 @@ const IMAGE_DATA_URL_PATTERN = /^data:(image\/[a-z0-9.+-]+);base64,(.+)$/i;
 
 const isRecord = (value) =>
   value !== null && typeof value === "object" && !Array.isArray(value);
-
-const toFiniteNumber = (value) =>
-  typeof value === "number" && Number.isFinite(value) ? value : undefined;
 
 export const resolveAntigravityContextWindow = (model) => {
   if (typeof model === "string") {

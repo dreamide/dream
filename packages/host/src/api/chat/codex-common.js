@@ -1,10 +1,9 @@
+import { toFiniteNumber } from "./finite-number.js";
+
 // Codex policy: how Dream's permission modes and settings map onto the
 // Codex app-server's sandbox, approval and effort vocabulary, and how its
 // token counts are read. Nothing here writes to the chat stream; that is
 // the agent-turn writer's job.
-
-const toFiniteNumber = (value) =>
-  typeof value === "number" && Number.isFinite(value) ? value : undefined;
 
 export const getCodexTokenCountInfo = (event) => {
   if (!event || typeof event !== "object") {

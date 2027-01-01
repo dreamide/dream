@@ -82,6 +82,14 @@
         "!packages/host/src/api/chat/first-string.js"
       ],
       "plugins": ["./biome-plugins/one-get-first-string.grit"]
+    },
+    {
+      "includes": [
+        "packages/host/src/**",
+        "!packages/host/src/api/chat/finite-number.js",
+        "!packages/host/src/api/providers/usage-policy.js"
+      ],
+      "plugins": ["./biome-plugins/one-to-finite-number.grit"]
     }
   ]
 }
