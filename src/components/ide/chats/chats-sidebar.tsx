@@ -28,6 +28,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { listRowVariants } from "@/components/ui/list-row";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { SearchInput } from "@/components/ui/search-input";
 import { cn } from "@/lib/utils";
@@ -108,9 +109,7 @@ const ChatsSidebarRow = memo(
     <div
       className={cn(
         "group relative min-w-0 rounded-md",
-        selected
-          ? "bg-surface-200 dark:bg-surface-800"
-          : "hover:bg-surface-200/60 dark:hover:bg-surface-800/60",
+        listRowVariants({ selected }),
       )}
     >
       {disclosure ? (

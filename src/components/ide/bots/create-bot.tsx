@@ -9,13 +9,13 @@ import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { ListRow } from "@/components/ui/list-row";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { apiClient, getApiErrorMessage } from "@/lib/api-client";
 import { getDesktopApi } from "@/lib/electron";
 import { getDefaultModelSelection } from "@/lib/ide-defaults";
-import { cn } from "@/lib/utils";
 import type { ProjectConfig } from "@/types/ide";
 import {
   type ChatModelChoice,
@@ -76,27 +76,22 @@ function TemplateButton({
   title: string;
 }) {
   return (
-    <Button
+    <ListRow
       aria-pressed={selected}
-      className={cn(
-        "h-auto w-full items-start justify-start gap-3 whitespace-normal px-3 py-2.5 text-start text-foreground",
-        selected &&
-          "bg-surface-200 hover:bg-surface-200 dark:bg-surface-800 dark:hover:bg-surface-800",
-      )}
+      className="items-start whitespace-normal px-3 py-2.5 font-medium"
       onClick={onClick}
-      type="button"
-      variant="ghost"
+      selected={selected}
     >
       {icon}
       <span className="min-w-0">
-        <span className="block text-sm">{title}</span>
+        <span className="block">{title}</span>
         {children ? (
           <span className="block font-normal text-muted-foreground text-xs leading-5">
             {children}
           </span>
         ) : null}
       </span>
-    </Button>
+    </ListRow>
   );
 }
 

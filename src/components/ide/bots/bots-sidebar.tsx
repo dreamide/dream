@@ -1,9 +1,8 @@
 import { Inbox } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
-import { Button } from "@/components/ui/button";
+import { ListRow } from "@/components/ui/list-row";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { cn } from "@/lib/utils";
 import type { ProjectConfig } from "@/types/ide";
 import { ChatStatusIndicator } from "../chat-status-indicator";
 import { useProjectActivity } from "../header/use-project-activity";
@@ -15,17 +14,6 @@ import { showBotResults, showCreateBot, useBotsView } from "./bots-view";
 import { nextRunOf } from "./schedule-timing";
 import { useSchedulesStore } from "./schedules-store";
 import { useUnreadResults } from "./use-unread-results";
-
-const SELECTED_CLASS_NAME =
-  "bg-surface-200 hover:bg-surface-200 dark:bg-surface-800 dark:hover:bg-surface-800";
-
-const rowClassName = (selected: boolean) =>
-  cn(
-    "h-auto w-full justify-start gap-3 px-2 py-2 text-start font-normal text-foreground",
-    selected
-      ? SELECTED_CLASS_NAME
-      : "hover:bg-surface-200/60 dark:hover:bg-surface-800/60",
-  );
 
 /** Every bot with when it works next, and the way to all their results. */
 export function BotsSidebar({
@@ -68,33 +56,24 @@ export function BotsSidebar({
   return (
     <aside className={SIDEBAR_COLUMN_CLASS_NAME}>
       <div className="shrink-0 p-2 pb-0.5">
-        <Button
+        <ListRow
           aria-current={selected === "create" ? "page" : undefined}
-          className={cn(
-            "w-full justify-start gap-3 px-2",
-            selected === "create"
-              ? SELECTED_CLASS_NAME
-              : "text-muted-foreground",
-          )}
           onClick={showCreateBot}
-          variant="ghost"
+          selected={selected === "create"}
         >
-          <BotPlus className="ml-2.5" />
+          <BotPlus className="text-muted-foreground" />
           {t("new")}
-        </Button>
+        </ListRow>
       </div>
       <ScrollArea className="min-h-0 flex-1">
         <nav aria-label={workspaceT("bots")} className="space-y-0.5 px-2">
-          <Button
+          <ListRow
             aria-current={selected === "all" ? "page" : undefined}
-            className={rowClassName(selected === "all")}
             onClick={() => showBotResults(null)}
-            variant="ghost"
+            selected={selected === "all"}
           >
-            <Inbox className="ml-2.5 text-muted-foreground" />
-            <span className="min-w-0 flex-1 truncate text-sm">
-              {t("allResults")}
-            </span>
+            <Inbox className="text-muted-foreground" />
+            <span className="min-w-0 flex-1 truncate">{t("allResults")}</span>
             {unread ? (
               <span
                 className="text-muted-foreground text-xs tabular-nums"
@@ -103,20 +82,19 @@ export function BotsSidebar({
                 {unread}
               </span>
             ) : null}
-          </Button>
+          </ListRow>
           <div className="mx-2 my-2! border-t" />
           {bots.map((bot) => (
-            <Button
+            <ListRow
               aria-current={selected === bot.id ? "page" : undefined}
-              className={rowClassName(selected === bot.id)}
               key={bot.id}
               onClick={() => showBotResults(bot.id)}
               onDoubleClick={() => setEditing(bot.id)}
-              variant="ghost"
+              selected={selected === bot.id}
             >
               <BotAvatar bot={bot} className="size-9" />
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm">{bot.name}</span>
+                <span className="block truncate">{bot.name}</span>
                 <span className="block truncate text-muted-foreground text-xs empty:hidden">
                   {whenOf(bot.id)}
                 </span>
@@ -127,7 +105,7 @@ export function BotsSidebar({
                 running={activity.running.has(bot.id)}
                 titleGenerating={false}
               />
-            </Button>
+            </ListRow>
           ))}
         </nav>
       </ScrollArea>
