@@ -179,6 +179,7 @@
   },
   "bots": {
     "description": "Bots erledigen eine Aufgabe nach Zeitplan oder wenn du sie fragst. Ihre Ergebnisse erscheinen hier.",
+    "new": "Neuer Bot",
     "create": "Bot erstellen",
     "edit": "Bot bearbeiten",
     "delete": "Bot löschen",
@@ -193,7 +194,7 @@
     "createTitle": "Was soll dein Bot tun?",
     "templatesLabel": "Fertige Bots",
     "blank": "Etwas anderes",
-    "job": "Seine Aufgabe",
+    "job": "Prompt",
     "onSchedule": "Nach Zeitplan",
     "whenAsked": "Wenn du fragst",
     "fillIn": "Ersetze zuerst {text} durch deine eigenen Worte.",

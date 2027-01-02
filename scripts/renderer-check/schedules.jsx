@@ -485,8 +485,33 @@ export async function checkSchedules({ check, render, theme, waitFor }) {
       bot(bots.allResults).ariaCurrent === "page" && composer(),
       "A result should open as a chat to reply to, under the list it is from",
     );
-    await press(bots.allResults);
-    await waitFor(() => result("Shorten"), "Back should return to the results");
+    const sameRow = (left, right) => {
+      const a = left.getBoundingClientRect();
+      const b = right.getBoundingClientRect();
+      const center = (rect) => rect.top + rect.height / 2;
+      return (
+        a.width > 0 &&
+        b.width > 0 &&
+        a.right <= b.left &&
+        Math.abs(center(a) - center(b)) <= 4
+      );
+    };
+    const pageButton = (label) =>
+      [...page().querySelectorAll("button")].find(
+        (item) => !item.closest("[inert]") && item.innerText.trim() === label,
+      );
+    const chatTitle = () =>
+      [
+        ...page().querySelectorAll('[data-chat-header-drag-handle="true"]'),
+      ].find((item) => !item.closest("[inert]"));
+    await waitFor(
+      () => pageButton(bots.allResults) && chatTitle(),
+      "Back button and chat title should appear",
+    );
+    check(
+      sameRow(pageButton(bots.allResults), chatTitle()),
+      "The back button should share the chat title row without overlapping",
+    );
 
     // From one unread result to the next, whichever bot it is from.
     useIdeStore.setState((state) => ({
@@ -499,11 +524,30 @@ export async function checkSchedules({ check, render, theme, waitFor }) {
       ),
     }));
     await waitFor(
+      () => pageButton(bots.nextUnread),
+      "Next unread should appear beside the chat title",
+    );
+    check(
+      sameRow(pageButton(bots.allResults), chatTitle()) &&
+        sameRow(chatTitle(), pageButton(bots.nextUnread)),
+      "Back, chat title, and next unread should share one row without overlapping",
+    );
+    pageButton(bots.allResults).click();
+    await waitFor(() => result("Shorten"), "Back should return to the results");
+    await waitFor(
       () => bot(bots.allResults).innerText.includes("2"),
       "Unread results should be counted",
     );
     result("Shorten").click();
-    await press(bots.nextUnread);
+    await waitFor(
+      () => pageButton(bots.allResults) && pageButton(bots.nextUnread),
+      "Back and next unread should appear",
+    );
+    check(
+      sameRow(pageButton(bots.allResults), pageButton(bots.nextUnread)),
+      "Back and next unread should share one row without overlapping",
+    );
+    pageButton(bots.nextUnread).click();
     await waitFor(
       () => called("seen").join() === "digest-6,digest-5",
       `The latest unread result should open: ${called("seen")}`,
@@ -529,7 +573,7 @@ export async function checkSchedules({ check, render, theme, waitFor }) {
     );
 
     // A bot from a ready-made job: what to follow is the user's to say.
-    await press(bots.create);
+    await press(bots.new);
     const job = () => page().querySelector("textarea");
     await waitFor(
       () => job()?.value === bots.templates.briefing.job,
@@ -581,7 +625,7 @@ export async function checkSchedules({ check, render, theme, waitFor }) {
     );
 
     // One that works only when asked keeps the job as its chats' prompt.
-    await press(bots.create);
+    await press(bots.new);
     await waitFor(() => job(), "The page should open again");
     [...page().querySelectorAll("button[aria-pressed]")]
       .find((item) => item.innerText.includes(bots.templates.editor.about))

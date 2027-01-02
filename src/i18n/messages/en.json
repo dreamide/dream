@@ -179,6 +179,7 @@
   },
   "bots": {
     "description": "Bots do a job on a schedule or when you ask. Their results arrive here.",
+    "new": "New bot",
     "create": "Create bot",
     "edit": "Edit bot",
     "delete": "Delete bot",
@@ -193,7 +194,7 @@
     "createTitle": "What should your bot do?",
     "templatesLabel": "Ready-made bots",
     "blank": "Something else",
-    "job": "Its job",
+    "job": "Prompt",
     "onSchedule": "On a schedule",
     "whenAsked": "When you ask",
     "fillIn": "Replace {text} with your own words first.",

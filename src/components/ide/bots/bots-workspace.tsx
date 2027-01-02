@@ -46,8 +46,28 @@ const useNoTerminals = (projectId: string) => {
   }, [closeTerminal, projectId, sessionIds]);
 };
 
-/** Above a bot's chat: back to the results, and on to the next unread one. */
-function ResultBar({
+/** Returns from a bot's chat to the results list it came from. */
+function BackToResults({ project }: { project: ProjectConfig }) {
+  const t = useTranslations("bots");
+  // Opened from every bot's results, they are what it goes back to.
+  const all = useBotsView(({ botId }) => botId === null);
+  const label = all ? t("allResults") : project.name;
+  return (
+    <Button
+      className="max-w-full min-w-0 text-muted-foreground"
+      onClick={() => showBotResults(all ? null : project.id)}
+      size="sm"
+      title={label}
+      variant="ghost"
+    >
+      <ArrowLeft />
+      <span className="truncate">{label}</span>
+    </Button>
+  );
+}
+
+/** Advances from a bot's chat to the next unread result in the same list. */
+function NextUnreadResult({
   activeChatId,
   project,
 }: {
@@ -57,35 +77,23 @@ function ResultBar({
   const t = useTranslations("bots");
   const revealChat = useIdeStore((s) => s.revealChat);
   const bots = useBots();
-  // Opened from every bot's results, they are what it goes back to.
+  // Opened from every bot's results, advance through every bot's unread ones.
   const all = useBotsView(({ botId }) => botId === null);
   const next = useUnreadResults(
     all ? bots.map(({ id }) => id) : [project.id],
   ).find(({ id }) => id !== activeChatId);
+  if (!next) return null;
   return (
-    <div className="flex shrink-0 items-center justify-between gap-2 px-2 py-1">
-      <Button
-        className="min-w-0 text-muted-foreground"
-        onClick={() => showBotResults(all ? null : project.id)}
-        size="sm"
-        variant="ghost"
-      >
-        <ArrowLeft />
-        <span className="truncate">{all ? t("allResults") : project.name}</span>
-      </Button>
-      {next ? (
-        <Button
-          className="text-muted-foreground"
-          onClick={() => void revealChat(next.id, "open")}
-          size="sm"
-          title={next.title}
-          variant="ghost"
-        >
-          {t("nextUnread")}
-          <ArrowRight />
-        </Button>
-      ) : null}
-    </div>
+    <Button
+      className="max-w-full min-w-0 text-muted-foreground"
+      onClick={() => void revealChat(next.id, "open")}
+      size="sm"
+      title={next.title}
+      variant="ghost"
+    >
+      <span className="truncate">{t("nextUnread")}</span>
+      <ArrowRight />
+    </Button>
   );
 }
 
@@ -165,9 +173,6 @@ const BotsWorkspaceComponent = ({
         className="flex min-w-0 flex-1 flex-col"
         style={{ minWidth: CHAT_PANEL_MIN_WIDTH_PX }}
       >
-        {active ? (
-          <ResultBar activeChatId={activeChatId} project={project} />
-        ) : null}
         <ChatImages.Provider value={chatImages}>
           <ChatFileViewer.Provider value={openFile}>
             {chats.map((chat) => {
@@ -181,6 +186,19 @@ const BotsWorkspaceComponent = ({
                 >
                   <ChatPanel
                     chat={chat}
+                    headerLeading={
+                      active && shown ? (
+                        <BackToResults project={project} />
+                      ) : undefined
+                    }
+                    headerTrailing={
+                      active && shown ? (
+                        <NextUnreadResult
+                          activeChatId={activeChatId}
+                          project={project}
+                        />
+                      ) : undefined
+                    }
                     isActive={active && shown}
                     project={project}
                   />

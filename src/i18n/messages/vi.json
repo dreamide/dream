@@ -179,6 +179,7 @@
   },
   "bots": {
     "description": "Bot làm việc theo lịch hoặc khi bạn yêu cầu. Kết quả sẽ đến đây.",
+    "new": "Bot mới",
     "create": "Tạo bot",
     "edit": "Chỉnh sửa bot",
     "delete": "Xóa bot",
@@ -193,7 +194,7 @@
     "createTitle": "Bot của bạn nên làm gì?",
     "templatesLabel": "Bot có sẵn",
     "blank": "Việc khác",
-    "job": "Công việc",
+    "job": "Lời nhắc",
     "onSchedule": "Theo lịch",
     "whenAsked": "Khi bạn yêu cầu",
     "fillIn": "Trước tiên hãy thay {text} bằng nội dung của bạn.",

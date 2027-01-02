@@ -179,6 +179,7 @@
   },
   "bots": {
     "description": "机器人会定时工作，或在你提出要求时工作。结果会出现在这里。",
+    "new": "新建机器人",
     "create": "创建机器人",
     "edit": "编辑机器人",
     "delete": "删除机器人",
@@ -193,7 +194,7 @@
     "createTitle": "你的机器人要做什么？",
     "templatesLabel": "现成的机器人",
     "blank": "其他",
-    "job": "它的工作",
+    "job": "提示词",
     "onSchedule": "定时",
     "whenAsked": "按需",
     "fillIn": "请先将{text}替换为你自己的内容。",

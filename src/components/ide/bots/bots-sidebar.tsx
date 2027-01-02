@@ -1,4 +1,4 @@
-import { Inbox, Plus } from "lucide-react";
+import { Inbox } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -10,7 +10,7 @@ import { useProjectActivity } from "../header/use-project-activity";
 import { SIDEBAR_COLUMN_CLASS_NAME } from "../workspace/constants";
 import { WorkspaceActions } from "../workspace/workspace-actions";
 import { BotDialog } from "./bot-dialog";
-import { BotIcon } from "./bot-icon";
+import { BotAvatar, BotPlus } from "./bot-icon";
 import { showBotResults, showCreateBot, useBotsView } from "./bots-view";
 import { nextRunOf } from "./schedule-timing";
 import { useSchedulesStore } from "./schedules-store";
@@ -76,8 +76,8 @@ export function BotsSidebar({
           onClick={showCreateBot}
           variant="ghost"
         >
-          <Plus />
-          {t("create")}
+          <BotPlus className="ml-2.5" />
+          {t("new")}
         </Button>
       </div>
       <ScrollArea className="min-h-0 flex-1">
@@ -88,7 +88,7 @@ export function BotsSidebar({
             onClick={() => showBotResults(null)}
             variant="ghost"
           >
-            <Inbox className="text-muted-foreground" />
+            <Inbox className="ml-2.5 text-muted-foreground" />
             <span className="min-w-0 flex-1 truncate text-sm">
               {t("allResults")}
             </span>
@@ -111,7 +111,7 @@ export function BotsSidebar({
               onDoubleClick={() => setEditing(bot.id)}
               variant="ghost"
             >
-              <BotIcon bot={bot} />
+              <BotAvatar bot={bot} className="size-9" />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm">{bot.name}</span>
                 <span className="block truncate text-muted-foreground text-xs empty:hidden">

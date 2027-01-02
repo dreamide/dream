@@ -179,6 +179,7 @@
   },
   "bots": {
     "description": "Los bots hacen un trabajo según una programación o cuando se lo pides. Sus resultados llegan aquí.",
+    "new": "Nuevo bot",
     "create": "Crear bot",
     "edit": "Editar bot",
     "delete": "Eliminar bot",
@@ -193,7 +194,7 @@
     "createTitle": "¿Qué debe hacer tu bot?",
     "templatesLabel": "Bots preparados",
     "blank": "Otra cosa",
-    "job": "Su trabajo",
+    "job": "Prompt",
     "onSchedule": "Con programación",
     "whenAsked": "Cuando lo pidas",
     "fillIn": "Primero sustituye {text} por tus propias palabras.",

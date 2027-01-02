@@ -210,13 +210,13 @@ function BotHeader({ bot, shown }: { bot: ProjectConfig; shown: boolean }) {
   useShortcut("newChat", newChat, shown);
   return (
     <header className="mb-8 flex items-center gap-4">
-      <BotAvatar bot={bot} />
       <div className="flex min-w-0 flex-1">
         <h1
-          className="select-none truncate font-semibold text-xl"
+          className="flex min-w-0 select-none items-center gap-4 font-semibold text-xl"
           onDoubleClick={() => setDialog("edit")}
         >
-          {bot.name}
+          <BotAvatar bot={bot} />
+          <span className="truncate">{bot.name}</span>
         </h1>
       </div>
       <Button onClick={newChat} size="sm" variant="outline">

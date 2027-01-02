@@ -179,6 +179,7 @@
   },
   "bots": {
     "description": "Os bots fazem um trabalho conforme um agendamento ou quando você pede. Os resultados chegam aqui.",
+    "new": "Novo bot",
     "create": "Criar bot",
     "edit": "Editar bot",
     "delete": "Excluir bot",
@@ -193,7 +194,7 @@
     "createTitle": "O que seu bot deve fazer?",
     "templatesLabel": "Bots prontos",
     "blank": "Outra coisa",
-    "job": "O trabalho dele",
+    "job": "Prompt",
     "onSchedule": "Com agendamento",
     "whenAsked": "Quando você pedir",
     "fillIn": "Primeiro substitua {text} pelas suas próprias palavras.",

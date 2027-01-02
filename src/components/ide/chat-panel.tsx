@@ -4,6 +4,7 @@ import {
   type CSSProperties,
   type FormEvent,
   type KeyboardEventHandler,
+  type ReactNode,
   type PointerEvent as ReactPointerEvent,
   startTransition,
   useCallback,
@@ -114,6 +115,8 @@ const CHAT_CONVERSATION_BOTTOM_FADE_STYLE: CSSProperties = {
 
 export const ChatPanel = ({
   canCloseChat = false,
+  headerLeading,
+  headerTrailing,
   isActive,
   isProjectActive = isActive,
   readOnly = false,
@@ -125,6 +128,8 @@ export const ChatPanel = ({
   chat,
 }: {
   canCloseChat?: boolean;
+  headerLeading?: ReactNode;
+  headerTrailing?: ReactNode;
   isActive: boolean;
   isProjectActive?: boolean;
   readOnly?: boolean;
@@ -483,6 +488,8 @@ export const ChatPanel = ({
   // The reusable draft ID tracks only one chat; any empty chat is a draft.
   // Keep saved chats' actions available while their transcript is loading.
   const canShowChatMenu = messages.length > 0 || chat.messageCount > 0;
+  const hasHeader =
+    showChatHeader || Boolean(headerLeading) || Boolean(headerTrailing);
 
   return (
     <ChatImageViewer
@@ -497,15 +504,16 @@ export const ChatPanel = ({
         onPointerDownCapture={handleActivateChat}
         style={CHAT_PANEL_BACKGROUND_STYLE}
       >
-        {showChatHeader ? (
+        {hasHeader ? (
           <ChatPanelHeader
             canCloseChat={canCloseChat}
-            canShowChatMenu={canShowChatMenu}
+            canShowChatMenu={showChatHeader && canShowChatMenu}
             chatPrompt={chat.chatPrompt}
             chatMenuOpen={chatMenuOpen}
             continueInTerminalDisabled={isProcessing}
-            isTitleGenerating={isTitleGenerating}
+            isTitleGenerating={showChatHeader && isTitleGenerating}
             isPinned={chat.pinned}
+            leading={headerLeading}
             onTogglePinned={() => toggleChatPinned(chat.id)}
             onCloseChat={onCloseChat}
             onCloseOtherChats={onCloseOtherChats}
@@ -516,7 +524,8 @@ export const ChatPanel = ({
               canContinueInTerminal ? handleContinueInTerminal : undefined
             }
             onHeaderPointerDown={onHeaderPointerDown}
-            title={chat.title}
+            title={showChatHeader ? chat.title : ""}
+            trailing={headerTrailing}
           />
         ) : null}
 

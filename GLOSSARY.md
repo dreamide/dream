@@ -245,7 +245,7 @@ their chats under the day each came (`bots/bot-results.tsx`, in the order
 No Project is selected then. The sidebar lists every bot with when it works
 next. Opening a result selects its bot and shows the chat over the results,
 with the way back and on to the next unread one (`bots/bots-workspace.tsx`).
-**Create bot** is a page of ready-made jobs (`bots/create-bot.tsx`): a job goes
+**New bot** is a page of ready-made jobs (`bots/create-bot.tsx`): a job goes
 to the bot's first schedule, or, for a bot that works only when asked, becomes
 its Chat prompt. A finished reply ends with a
 **file card** for each file it made or changed (`chat/file-cards.tsx`): those

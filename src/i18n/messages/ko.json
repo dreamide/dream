@@ -179,6 +179,7 @@
   },
   "bots": {
     "description": "봇은 일정에 따라 또는 요청할 때 작업합니다. 결과는 여기에 도착합니다.",
+    "new": "새 봇",
     "create": "봇 만들기",
     "edit": "봇 편집",
     "delete": "봇 삭제",
@@ -193,7 +194,7 @@
     "createTitle": "봇이 무엇을 하면 좋을까요?",
     "templatesLabel": "준비된 봇",
     "blank": "다른 작업",
-    "job": "할 일",
+    "job": "프롬프트",
     "onSchedule": "일정에 따라",
     "whenAsked": "요청할 때",
     "fillIn": "먼저 {text}을(를) 원하는 내용으로 바꾸세요.",

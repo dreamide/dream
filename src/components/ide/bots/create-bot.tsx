@@ -302,6 +302,7 @@ export function CreateBot() {
                     onValueChange={([value]) => {
                       if (value) change({ scheduled: value === "schedule" });
                     }}
+                    size="sm"
                     value={[scheduled ? "schedule" : "ask"]}
                   >
                     <ToggleGroupItem value="schedule">
