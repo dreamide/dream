@@ -16,6 +16,7 @@ import {
   narrowReasoningEffort,
   resolveModelOptionCapabilities,
 } from "@/lib/models";
+import { cn } from "@/lib/utils";
 import type { AiProvider, ModelSpeed, ReasoningEffort } from "@/types/ide";
 import { MODEL_SPEED_OPTIONS, REASONING_EFFORT_OPTIONS } from "../ide-types";
 import { PROVIDER_PRESENTATION } from "../provider-presentation";
@@ -43,6 +44,7 @@ export const ModelSelectionControl = ({
   disabled = false,
   groups,
   id,
+  modelClassName,
   onChange,
   showSpeed = true,
   value,
@@ -50,6 +52,8 @@ export const ModelSelectionControl = ({
   disabled?: boolean;
   groups: ModelSelectionGroup[];
   id: string;
+  /** Sizes the model select, which otherwise takes the room left over. */
+  modelClassName?: string;
   onChange: (next: ModelSelectionValue) => void;
   /** False for a choice that keeps no speed. */
   showSpeed?: boolean;
@@ -109,7 +113,7 @@ export const ModelSelectionControl = ({
         value={value.model}
       >
         <SelectTrigger
-          className="w-full min-w-0 sm:flex-1"
+          className={cn("w-full min-w-0 sm:flex-1", modelClassName)}
           disabled={disabled || groups.length === 0}
           id={id}
         >

@@ -31,7 +31,7 @@ export function ChatPreferences() {
       <HostSettingsGroup label={settingsT("defaults")}>
         <HostReadOnlyNotice className="px-4 py-3" />
         <SettingsControlRow
-          controlClassName="@2xl:w-3/5"
+          controlClassName="@2xl:w-auto"
           description={settingsT("defaultModelForNewChatsDescription")}
           label={settingsT("defaultModelForNewChats")}
         >
@@ -39,6 +39,7 @@ export function ChatPreferences() {
             disabled={readOnly}
             groups={groups}
             id="default-model"
+            modelClassName="@2xl:w-56 @2xl:flex-none"
             onChange={(next) =>
               setSettings((previous) => ({
                 ...previous,
@@ -74,7 +75,7 @@ export function ChatPreferences() {
         </SettingsControlRow>
 
         <SettingsControlRow
-          controlClassName="@2xl:w-3/5"
+          controlClassName="@2xl:w-auto"
           description={settingsT("defaultModelForCommitsDescription")}
           label={settingsT("defaultModelForCommits")}
         >
@@ -82,6 +83,7 @@ export function ChatPreferences() {
             disabled={readOnly}
             groups={groups}
             id="default-git-generation-model"
+            modelClassName="@2xl:w-56 @2xl:flex-none"
             onChange={(next) =>
               setSettings((previous) => ({
                 ...previous,
