@@ -11,11 +11,10 @@ import {
 
 const SCOPE = { projectPath: "/work/app" };
 
-const setup = ({ minAgeMs }: { minAgeMs?: number } = {}) => {
+const setup = () => {
   const versions = { files: 0, git: 0 };
   const loads: string[] = [];
   const gates: Array<() => void> = [];
-  let time = 0;
   let hold = false;
   const answer = <T>(label: string, value: T) => {
     loads.push(label);
@@ -36,7 +35,6 @@ const setup = ({ minAgeMs }: { minAgeMs?: number } = {}) => {
   const context: ResourceSpec<number> = {
     group: "git",
     load: () => answer("context", versions.git),
-    minAgeMs,
   };
   const files: ResourceSpec<string[]> = {
     group: "files",
@@ -50,7 +48,6 @@ const setup = ({ minAgeMs }: { minAgeMs?: number } = {}) => {
   };
   const cache = createProjectResourceCache({
     getVersion: (_scope, group) => versions[group],
-    now: () => time,
     specs: { context, files, status },
   });
   const key = (
@@ -70,9 +67,6 @@ const setup = ({ minAgeMs }: { minAgeMs?: number } = {}) => {
     loads,
     release: () => {
       for (const gate of gates.splice(0)) gate();
-    },
-    tick: (ms: number) => {
-      time += ms;
     },
   };
 };
@@ -156,26 +150,6 @@ test("a bump of one group leaves the other fresh", async () => {
 
   assert.equal(cache.snapshot(files).fresh, true);
   assert.deepEqual(loads, ["files:2"]);
-  sub.unsubscribe();
-});
-
-test("an answer younger than its minimum age outlives a bump", async () => {
-  const { bump, cache, key, loads, tick } = setup({ minAgeMs: 15_000 });
-  const context = key("context");
-  const sub = cache.subscribe(context, () => {}, true);
-  await settle();
-
-  bump("git");
-  await settle();
-  assert.deepEqual(loads, ["context"]);
-
-  tick(15_000);
-  bump("git");
-  await settle();
-  assert.deepEqual(loads, ["context", "context"]);
-
-  await cache.read(context, { force: true });
-  assert.equal(loads.length, 3);
   sub.unsubscribe();
 });
 
@@ -289,7 +263,7 @@ test("a failed load frees its place for the next one", async () => {
   assert.deepEqual(started, ["bad", "good"]);
 });
 
-test("waitForActive waits for active loads, skips excluded kinds and inactive entries", async () => {
+test("waitForActive waits for active loads and skips inactive entries", async () => {
   const { cache, hold, key, release } = setup();
   hold();
 
@@ -304,11 +278,9 @@ test("waitForActive waits for active loads, skips excluded kinds and inactive en
   void cache.read(key("files", { max: 2 })).catch(() => undefined);
 
   let settled = false;
-  const waiting = cache
-    .waitForActive({ excludeKinds: ["context"] })
-    .then(() => {
-      settled = true;
-    });
+  const waiting = cache.waitForActive().then(() => {
+    settled = true;
+  });
 
   await settle();
   assert.equal(settled, false);

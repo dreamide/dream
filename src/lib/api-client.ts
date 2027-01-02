@@ -55,7 +55,6 @@ import type {
   checkpointDiffRequestSchema,
   checkpointRestoreRequestSchema,
 } from "@dream/protocol/schemas/checkpoints.js";
-import type { codePullRequestRequestSchema } from "@dream/protocol/schemas/code-pull-request.js";
 import type { commandsRequestSchema } from "@dream/protocol/schemas/commands.js";
 import type { hostControlRequestSchema } from "@dream/protocol/schemas/host-control.js";
 import type { hostDirectoriesRequestSchema } from "@dream/protocol/schemas/host-directories.js";
@@ -75,12 +74,10 @@ import type {
   projectGitCheckoutRequestSchema,
   projectGitCommitMessageRequestSchema,
   projectGitCommitRequestSchema,
-  projectGitCreatePullRequestSchema,
   projectGitCreateWorktreeRequestSchema,
   projectGitDiffRequestSchema,
   projectGitFetchRequestSchema,
   projectGitLogRequestSchema,
-  projectGitPullRequestDetailsRequestSchema,
   projectGitPullRequestSchema,
   projectGitPushPreviewRequestSchema,
   projectGitPushRequestSchema,
@@ -279,14 +276,6 @@ export const API_ROUTES = {
   gitLog: route<Input<typeof projectGitLogRequestSchema>, Responses["gitLog"]>(
     "gitLog",
   ),
-  gitCreatePullRequest: route<
-    Input<typeof projectGitCreatePullRequestSchema>,
-    Responses["gitCreatePullRequest"]
-  >("gitCreatePullRequest"),
-  gitPullRequestDetails: route<
-    Input<typeof projectGitPullRequestDetailsRequestSchema>,
-    Responses["gitPullRequestDetails"]
-  >("gitPullRequestDetails"),
 
   // Worktrees
   gitWorktrees: route<
@@ -565,14 +554,6 @@ export const API_ROUTES = {
     Input<typeof mcpImportCandidatesRequestSchema>,
     Responses["mcpImportCandidates"]
   >("mcpImportCandidates"),
-  /**
-   * One route for every GitHub pull request action; the response depends on
-   * the action, so the caller names it (`pull-requests/api.ts`).
-   */
-  codePullRequests: route<
-    Input<typeof codePullRequestRequestSchema>,
-    Responses["codePullRequests"]
-  >("codePullRequests"),
 } as const;
 
 export type ApiRouteName = keyof typeof API_ROUTES;

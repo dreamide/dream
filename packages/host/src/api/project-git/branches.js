@@ -13,32 +13,6 @@ import {
   listProjectGitBranches,
   runGitCommand,
 } from "./core.js";
-import { gitHubPullRequests, pullRequestSummary } from "./pull-requests.js";
-
-/**
- * The pull request that belongs to `branch` (the same rule as the PR panel,
- * project-git/pull-requests.js), or `null` when there is none or GitHub
- * cannot say (not logged in, no GitHub remote, ...).
- */
-export const readBranchPullRequest = async (cwd, branch) => {
-  try {
-    const pr = await gitHubPullRequests.branchPullRequest(cwd, branch);
-    if (!pr) {
-      return null;
-    }
-    const { state } = pullRequestSummary(pr);
-    return {
-      isDraft: pr.draft === true,
-      mergedAt: typeof pr.merged_at === "string" ? pr.merged_at : null,
-      number: pr.number,
-      state:
-        state === "merged" ? "merged" : state === "closed" ? "closed" : "open",
-      url: typeof pr.html_url === "string" ? pr.html_url : "",
-    };
-  } catch {
-    return null;
-  }
-};
 
 const countCommits = (cwd, branch, excludedRefs) =>
   gitRepositories.count(cwd, [
@@ -159,10 +133,6 @@ export const previewProjectGitBranchDelete = async (
       .baseOf(repoRoot)
       .then((base) => readBranchMergeState(repoRoot, branchName, base)),
   ]);
-  const pullRequest =
-    mergeState.remoteName && mergeState.unmergedCount !== 0
-      ? await readBranchPullRequest(repoRoot, branchName)
-      : null;
   const removingItsCheckout =
     Boolean(removingWorktreePath) &&
     entry.checkedOutAt !== null &&
@@ -178,7 +148,6 @@ export const previewProjectGitBranchDelete = async (
     checkedOutAt: removingItsCheckout ? null : entry.checkedOutAt,
     head,
     localOnlyCount: mergeState.localOnlyCount,
-    pullRequest,
     unmergedCount: mergeState.unmergedCount,
   };
 };

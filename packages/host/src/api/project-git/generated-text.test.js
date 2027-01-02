@@ -1,6 +1,6 @@
 // Generated git text over fake ports: what each prompt carries, how a
-// model's answer is cleaned up, what is written without one, and how commit
-// messages are remembered and shared.
+// model's answer is cleaned up, and how commit messages are remembered and
+// shared.
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import { createGeneratedGitText } from "./generated-text.js";
@@ -29,23 +29,17 @@ const deferred = () => {
 };
 
 /**
- * Ports a test scripts: the status's changes, the diff, the pull request's
- * source, and the model's answers (a function of each request, or a value).
- * Every request is recorded.
+ * Ports a test scripts: the status's changes, the diff, and the model's
+ * answers (a function of each request, or a value). Every request is
+ * recorded.
  */
 const createPorts = ({
   answer = "Fix the thing",
   changes = [change("src/a.js")],
   diff = "diff --git a/src/a.js b/src/a.js\n+fixed",
-  source = {
-    baseBranch: "main",
-    commitSubjects: ["Add login", "Fix logout"],
-    diffStat: " src/a.js | 2 +-",
-    headBranch: "feature/login-page",
-  },
   ...rest
 } = {}) => {
-  const calls = { diff: [], generate: [], source: [], status: 0, warn: [] };
+  const calls = { diff: [], generate: [], status: 0, warn: [] };
   const text = createGeneratedGitText({
     generateText: async (request) => {
       calls.generate.push(request);
@@ -54,11 +48,6 @@ const createPorts = ({
     readDiff: async (projectPath, selected, options) => {
       calls.diff.push({ options, projectPath, selected });
       return typeof diff === "function" ? diff() : diff;
-    },
-    readPullRequestSource: async (projectPath, requested) => {
-      calls.source.push({ projectPath, requested });
-      if (source instanceof Error) throw source;
-      return source;
     },
     readStatus: async () => {
       calls.status += 1;
@@ -304,292 +293,6 @@ test("the oldest remembered commit message is dropped past the limit", async () 
   // "a" was written first, so it went; a hit does not keep it longer.
   await text.commitMessage(PROJECT, { model: "a" });
   assert.equal(calls.generate.length, 4);
-});
-
-test("pull request details ask for a title and a description from one context", async () => {
-  const { calls, text } = createPorts({
-    answer: (request) =>
-      request.system.includes("title")
-        ? "Add login page"
-        : "## Summary\n- Login",
-  });
-
-  const details = await text.pullRequestDetails(PROJECT, {
-    ...SETTINGS,
-    baseBranch: "release",
-    customInstructions: " Keep it short ",
-  });
-
-  assert.deepEqual(details, {
-    baseBranch: "main",
-    commitMessage: null,
-    description: "## Summary\n- Login",
-    headBranch: "feature/login-page",
-    title: "Add login page",
-  });
-  assert.deepEqual(calls.source, [
-    { projectPath: PROJECT, requested: "release" },
-  ]);
-  assert.equal(calls.generate.length, 2);
-  const [title, body] = calls.generate;
-  assert.equal(title.prompt, body.prompt);
-  assert.equal(
-    title.prompt,
-    [
-      "Branch: feature/login-page",
-      "Commits:",
-      "- Add login",
-      "- Fix logout",
-      "User instructions: Keep it short",
-      "\nDiff stat:\n```text",
-      " src/a.js | 2 +-",
-      "```",
-    ].join("\n"),
-  );
-  assert.match(title.system, /^Generate one concise pull request title/);
-  assert.match(body.system, /^Write a pull request description/);
-  for (const request of [title, body]) {
-    assert.equal(request.model, "gpt-5");
-    assert.equal(request.provider, "anthropic");
-    assert.equal(request.modelSpeed, "fast");
-    assert.equal(request.reasoningEffort, "low");
-    assert.equal(request.projectPath, PROJECT);
-  }
-});
-
-test("a pull request prompt carries at most 12 commits and no empty sections", async () => {
-  const subjects = Array.from({ length: 15 }, (_, index) => `Commit ${index}`);
-  const { calls, text } = createPorts({
-    source: {
-      baseBranch: "main",
-      commitSubjects: subjects,
-      diffStat: "",
-      headBranch: "",
-    },
-  });
-
-  await text.pullRequestDetails(PROJECT, SETTINGS);
-
-  const { prompt } = calls.generate[0];
-  assert.match(prompt, /^Branch: current branch\nCommits:\n/);
-  assert.match(prompt, /- Commit 11$/);
-  assert.doesNotMatch(prompt, /Commit 12|Diff stat|User instructions/);
-
-  const bare = createPorts({
-    source: {
-      baseBranch: "main",
-      commitSubjects: [],
-      diffStat: "",
-      headBranch: "topic",
-    },
-  });
-  await bare.text.pullRequestDetails(PROJECT, SETTINGS);
-  assert.equal(bare.calls.generate[0].prompt, "Branch: topic");
-});
-
-test("a pull request title and description are cleaned of labels, headings and quotes", async () => {
-  const { text } = createPorts({
-    answer: (request) =>
-      request.system.includes("title")
-        ? '\n Pull request title: ## "Add login page"\nmore'
-        : "  Pull request description: ## Summary\n- Login  ",
-  });
-
-  const details = await text.pullRequestDetails(PROJECT, SETTINGS);
-  assert.equal(details.title, "Add login page");
-  assert.equal(details.description, "## Summary\n- Login");
-});
-
-test("a description that is only a code fence is no description", async () => {
-  const { text } = createPorts({
-    answer: (request) =>
-      request.system.includes("title") ? "Add login" : "```markdown",
-  });
-
-  const details = await text.pullRequestDetails(PROJECT, SETTINGS);
-  assert.equal(details.title, "Add login");
-  assert.match(details.description, /^## Summary\n- Add login/);
-});
-
-test("without a model, pull request details are written from the commits", async () => {
-  const { calls, text } = createPorts();
-
-  const details = await text.pullRequestDetails(PROJECT, { model: "  " });
-
-  assert.equal(calls.generate.length, 0);
-  assert.equal(details.title, "Add login");
-  assert.equal(
-    details.description,
-    [
-      "## Summary",
-      "- Add login",
-      "- Fix logout",
-      "\n## Changes",
-      "```text",
-      " src/a.js | 2 +-",
-      "```",
-      "\n## Testing",
-      "- Not run",
-    ].join("\n"),
-  );
-});
-
-test("with no commits the fallback names the branch, and testing can be left out", async () => {
-  const { text } = createPorts({
-    source: {
-      baseBranch: "main",
-      commitSubjects: [],
-      diffStat: "",
-      headBranch: "refs/heads/feature/login-page_v2",
-    },
-  });
-
-  const details = await text.pullRequestDetails(PROJECT, {
-    customInstructions: "Skip tests please",
-  });
-  assert.equal(details.title, "Feature Login Page V2");
-  assert.equal(
-    details.description,
-    "## Summary\n- Prepare feature login page v2",
-  );
-
-  const many = createPorts({
-    source: {
-      baseBranch: "main",
-      commitSubjects: Array.from({ length: 10 }, (_, index) => `C${index}`),
-      diffStat: "",
-      headBranch: "",
-    },
-  });
-  const manyDetails = await many.text.pullRequestDetails(PROJECT, {
-    customInstructions: "no tests",
-  });
-  assert.equal(
-    manyDetails.description,
-    ["## Summary", ...Array.from({ length: 8 }, (_, i) => `- C${i}`)].join(
-      "\n",
-    ),
-  );
-
-  const unnamed = createPorts({
-    source: {
-      baseBranch: "main",
-      commitSubjects: [],
-      diffStat: "",
-      headBranch: "",
-    },
-  });
-  assert.equal(
-    (await unnamed.text.pullRequestDetails(PROJECT)).title,
-    "Changes",
-  );
-});
-
-test("a failed or empty model answer falls back to the written details", async () => {
-  const failure = new Error("model down");
-  const failing = createPorts({
-    answer: (request) => {
-      if (request.system.includes("title")) throw failure;
-      return "## Summary\n- From the model";
-    },
-  });
-  const failed = await failing.text.pullRequestDetails(PROJECT, SETTINGS);
-  // Either request failing loses both answers.
-  assert.equal(failed.title, "Add login");
-  assert.match(failed.description, /^## Summary\n- Add login\n- Fix logout/);
-  assert.equal(failing.calls.warn.length, 1);
-  assert.equal(failing.calls.warn[0].error, failure);
-
-  const empty = createPorts({
-    answer: (request) =>
-      request.system.includes("title")
-        ? "  \n"
-        : "## Summary\n- From the model",
-  });
-  const partial = await empty.text.pullRequestDetails(PROJECT, SETTINGS);
-  assert.equal(partial.title, "Add login");
-  assert.equal(partial.description, "## Summary\n- From the model");
-});
-
-test("commit, push and create writes the commit message first and lists it as the newest commit", async () => {
-  const { calls, text } = createPorts({
-    answer: (request) =>
-      request.system.includes("commit subjects")
-        ? "Fix logout"
-        : request.system.includes("title")
-          ? "Title"
-          : "Body",
-    source: {
-      baseBranch: "main",
-      commitSubjects: ["Add login", "Fix logout"],
-      diffStat: "",
-      headBranch: "feature",
-    },
-  });
-
-  const details = await text.pullRequestDetails(PROJECT, {
-    ...SETTINGS,
-    nextStep: "commit-push-create",
-  });
-
-  assert.equal(details.commitMessage, "Fix logout");
-  assert.equal(calls.generate.length, 3);
-  assert.match(
-    calls.generate[1].prompt,
-    /^Branch: feature\nCommits:\n- Fix logout\n- Add login$/,
-  );
-  assert.equal(calls.generate[0].model, "gpt-5");
-
-  // The message already generated for these changes is reused.
-  await text.pullRequestDetails(PROJECT, {
-    ...SETTINGS,
-    nextStep: "commit-push-create",
-  });
-  assert.equal(
-    calls.generate.filter((request) =>
-      request.system.includes("commit subjects"),
-    ).length,
-    1,
-  );
-
-  // Another next step writes no commit message.
-  const created = await text.pullRequestDetails(PROJECT, {
-    ...SETTINGS,
-    nextStep: "push-create",
-  });
-  assert.equal(created.commitMessage, null);
-});
-
-test("a commit message that fails leaves the pull request details without one", async () => {
-  const { calls, text } = createPorts({
-    answer: (request) => {
-      if (request.system.includes("commit subjects")) {
-        throw new Error("model down");
-      }
-      return request.system.includes("title") ? "Title" : "Body";
-    },
-  });
-
-  const details = await text.pullRequestDetails(PROJECT, {
-    ...SETTINGS,
-    nextStep: "commit-push-create",
-  });
-  assert.equal(details.commitMessage, null);
-  assert.equal(details.title, "Title");
-  assert.equal(calls.warn.length, 1);
-});
-
-test("a pull request source that cannot be read reaches the caller", async () => {
-  const { calls, text } = createPorts({
-    source: new Error(
-      "Unable to determine the base branch for this pull request.",
-    ),
-  });
-
-  await assert.rejects(text.pullRequestDetails(PROJECT, SETTINGS), {
-    message: "Unable to determine the base branch for this pull request.",
-  });
-  assert.equal(calls.generate.length, 0);
 });
 
 test("same-count edits cannot reuse a pending or completed subject", async () => {

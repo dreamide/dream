@@ -1,7 +1,7 @@
-// Writing to a project's git: commit, push, pull, fetch, revert, checkout,
-// deleting a branch, and creating a pull request. Every surface that writes (the Git panel's
-// footer and commit box, the Changes tab, the branch switcher, the PR and
-// worktree dialogs) goes through here, so the rules that go with a write
+// Writing to a project's git: commit, push, pull, fetch, revert, checkout
+// and deleting a branch. Every surface that writes (the Git panel's footer
+// and commit box, the Changes tab, the branch switcher, the worktree
+// dialogs) goes through here, so the rules that go with a write
 // hold for all of them:
 //
 //   it runs on the project's own host;
@@ -12,11 +12,7 @@
 //   it answers an outcome and never throws: how a failure shows (a toast,
 //   a line under the message) is the surface's.
 
-import {
-  type ApiRequestOf,
-  type ApiResponseOf,
-  apiClient,
-} from "@/lib/api-client";
+import { type ApiResponseOf, apiClient } from "@/lib/api-client";
 import type {
   ProjectConfig,
   ProjectGitPullStrategy,
@@ -74,10 +70,6 @@ export interface GitWriteActions {
     branchName: string,
     options?: { confirmedHead?: string | null },
   ) => Promise<GitWriteOutcome<ApiResponseOf<"gitBranchDelete">>>;
-  createProjectPullRequest: (
-    projectId: string,
-    request: Omit<ApiRequestOf<"gitCreatePullRequest">, "projectPath">,
-  ) => Promise<GitWriteOutcome<ApiResponseOf<"gitCreatePullRequest">>>;
 }
 
 export const createGitWriteActions = (
@@ -190,11 +182,6 @@ export const createGitWriteActions = (
           confirmedHead,
           projectPath: project.path,
         }),
-      ),
-
-    createProjectPullRequest: (projectId, request) =>
-      run(projectId, "pull-request", (project) =>
-        api.gitCreatePullRequest({ ...request, projectPath: project.path }),
       ),
   };
 };

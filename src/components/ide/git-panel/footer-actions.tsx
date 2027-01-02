@@ -6,12 +6,11 @@ import {
   FolderX,
   GitCommitHorizontal,
   GitMerge,
-  GitPullRequest,
   History,
   UploadCloud,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { lazy, memo, Suspense, useCallback, useMemo, useState } from "react";
+import { lazy, memo, Suspense, useCallback, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -24,20 +23,16 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { useProjectGitStatus } from "@/hooks/use-project-git-status";
 import { apiClient, getApiErrorMessage } from "@/lib/api-client";
-import { getDefaultGitGenerationModelSelection } from "@/lib/ide-defaults";
 import type { ProjectConfig, ProjectWorktreeInfo } from "@/types/ide";
 import {
   type BranchActions,
-  type BranchPullRequest,
   getBranchActions,
 } from "../git-actions/branch-actions";
-import { CreatePrDialog } from "../git-actions/create-pr-dialog";
 import { PullDialog } from "../git-actions/pull-dialog";
 import { PushDialog } from "../git-actions/push-dialog";
 import { GitMenuDeltaSummary } from "../git-actions/summary";
 import type { WorktreeDialogAction } from "../git-actions/worktree-action-dialog";
 import { useIdeStore } from "../ide-store";
-import { usePullRequestContext } from "../pull-requests/api";
 import { SourceControlIcon } from "../source-control-icon";
 import { useShowGitPanel } from "./show-git-panel";
 import { useGitSync } from "./use-git-sync";
@@ -108,8 +103,8 @@ const SyncMenuItems = ({
 };
 
 /**
- * The chat footer's git menu (commit, push, sync, pull requests, finish a
- * worktree), with pending line and commit counts beside its items.
+ * The chat footer's git menu (commit, push, sync, finish a worktree), with
+ * pending line and commit counts beside its items.
  */
 const GitFooterActionsImpl = ({
   active,
@@ -131,24 +126,14 @@ const GitFooterActionsImpl = ({
     active,
     detail: "full",
   });
-  const { data: pullRequestContext, lookupFailed } = usePullRequestContext(
-    projectPath,
-    active && Boolean(status?.isRepo),
-  );
   const gitRefreshKey = useIdeStore(
     (s) => s.projectGitRefreshKeys[projectId] ?? 0,
   );
   // The git write running for this project, from any surface.
   const gitWrite = useIdeStore((s) => s.gitWriteByProject[projectId] ?? null);
   const openExternalUrl = useIdeStore((s) => s.openExternalUrl);
-  const settings = useIdeStore((s) => s.settings);
-  const modelSelection = useMemo(
-    () => getDefaultGitGenerationModelSelection(settings),
-    [settings],
-  );
   const showGitPanel = useShowGitPanel(projectId);
   const [openingRepository, setOpeningRepository] = useState(false);
-  const [createPrOpen, setCreatePrOpen] = useState(false);
   const [pushOpen, setPushOpen] = useState(false);
   const [worktreeDialogOpen, setWorktreeDialogOpen] = useState(false);
   const [worktreeDialogMounted, setWorktreeDialogMounted] = useState(false);
@@ -156,11 +141,6 @@ const GitFooterActionsImpl = ({
   const [worktreeAction, setWorktreeAction] =
     useState<WorktreeDialogAction>("merge");
 
-  const pullRequest: BranchPullRequest = pullRequestContext
-    ? pullRequestContext.current
-    : lookupFailed
-      ? "unavailable"
-      : "loading";
   const gitBusy = gitWrite !== null;
   const syncing = gitWrite === "fetch" || gitWrite === "pull" ? gitWrite : null;
 
@@ -188,21 +168,11 @@ const GitFooterActionsImpl = ({
     setWorktreeDialogOpen(true);
   }, []);
 
-  const handlePrCompleted = useCallback(
-    (url: string | null, shouldOpen: boolean) => {
-      if (url && shouldOpen) {
-        openExternalUrl(url);
-      }
-    },
-    [openExternalUrl],
-  );
-
   if (!status?.isRepo) {
     return null;
   }
 
   const actions = getBranchActions({
-    pullRequest,
     status,
     worktree: worktreeProject?.worktree ?? null,
     writeRunning: gitBusy,
@@ -231,24 +201,6 @@ const GitFooterActionsImpl = ({
         syncing={syncing}
         handleSync={handleSync}
       />
-      <DropdownMenuSeparator />
-      {actions.viewPullRequest ? (
-        <DropdownMenuItem onClick={() => showGitPanel("pull-request")}>
-          <GitPullRequest className="size-4" />
-          {gitT("viewPullRequest", {
-            number: actions.viewPullRequest.number,
-          })}
-        </DropdownMenuItem>
-      ) : null}
-      {actions.createPullRequest?.offered ? (
-        <DropdownMenuItem
-          disabled={!actions.createPullRequest.enabled}
-          onClick={() => setCreatePrOpen(true)}
-        >
-          <GitPullRequest className="size-4" />
-          {gitT("createPullRequest")}
-        </DropdownMenuItem>
-      ) : null}
       {actions.worktree ? (
         <>
           <DropdownMenuSeparator />
@@ -324,23 +276,6 @@ const GitFooterActionsImpl = ({
           open
           projectId={projectId}
           projectPath={projectPath}
-          refreshToken={gitRefreshKey}
-          status={status}
-        />
-      ) : null}
-      {createPrOpen && actions.createPullRequest ? (
-        <CreatePrDialog
-          action={actions.createPullRequest}
-          branch={status.branch}
-          onCompleted={handlePrCompleted}
-          onOpenChange={setCreatePrOpen}
-          open
-          model={modelSelection.model}
-          modelSpeed={modelSelection.modelSpeed}
-          projectId={projectId}
-          projectPath={projectPath}
-          provider={modelSelection.provider}
-          reasoningEffort={modelSelection.reasoningEffort}
           refreshToken={gitRefreshKey}
           status={status}
         />

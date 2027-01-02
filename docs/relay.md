@@ -25,7 +25,7 @@ delete their registrations, revoke their credentials or clear browser data.
    `sudo systemctl disable --now dream-relay.service`. Retire its proxy,
    DNS route and startup configuration as appropriate. Archive any required
    data privately before removing legacy configuration or browser storage.
-5. Install a protocol 5 Host and follow the [single-Host migration](desktop-connections.md).
+5. Install a protocol 6 Host and follow the [single-Host migration](desktop-connections.md).
    Use a direct HTTPS origin and new device code. Verify each client before
    deleting backups. The replacement Host stays local unless the operator
    explicitly configures its remote listener.

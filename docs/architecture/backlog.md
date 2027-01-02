@@ -207,19 +207,10 @@ From AW-02, [agent-workspaces.md](tasks/agent-workspaces.md#files-in-a-bots-chat
 
 - A branch's base is not fully consolidated: the status's `baseBranch` and the
   branch list's base block still come from `defaultBranch`, not `baseOf`;
-  current-branch reads and `getGitDiffBaseRef` were left where they are; and
-  GitHub's own default branch is never asked, so a repository whose base only
-  GitHub knows offers no pull request. (was ARC17-03, review-20261117.md)
-- The pull request description sanitizer strips only a lone opening fence, so a
-  description the model wraps in a ```` ```markdown ```` fence keeps it.
-  (was ARC17-10, review-20261117.md)
-- Committing with no message from the host ("commit, push and create" with
-  generation off) generates on `openai` with no model. (was ARC17-10,
+  current-branch reads and `getGitDiffBaseRef` were left where they are.
+  (was ARC17-03, review-20261117.md)
+- A commit request that names no message generates one on `openai` with no model. (was ARC17-10,
   review-20261117.md)
-- The pull request panel reads comments and files in GitHub's raw shape
-  (`html_url`, `user.login`), and `createProjectPullRequest` runs `gh pr create`
-  from `actions.js` rather than through the pull requests module.
-  (was GHPR-01, github-pull-requests.md)
 - The worktree dialog's per-file compare diffs (`CompareFileRow`) load inside
   the dialog rather than as Project resources. (was FWT-01, worktree-finish.md)
 
@@ -367,14 +358,14 @@ network, platform, provider or a person looking at the running app.
 - A live turn on each provider being saved while it runs, and a long
   transcript's turn timed in the app. (was PERF11-01 and PERF11-05,
   review-20261111-performance.md)
-- Real CLIs for the one-shot runs (titles, commit messages, pull request text),
+- Real CLIs for the one-shot runs (titles, commit messages),
   and a real `opencode` server. (was ARC14-04, review-20261114.md; OCS-01,
   opencode-server.md)
 
 ### In-app UI checks
 
-- Check file tree selection, image switching, unsaved tab closure and PR
-  drafts in light and dark themes after the panel split. `pnpm check:renderer`
+- Check file tree selection, image switching, unsaved tab closure
+  in light and dark themes after the panel split. `pnpm check:renderer`
   covers clipboard payloads for all four write previews in both themes.
   (was RP-02 and RP-08, refactoring-patterns.md)
 
@@ -408,13 +399,12 @@ network, platform, provider or a person looking at the running app.
   chats-view.md)
 - Git panel flows: expand-all and revert in the Changes tab, refresh while a
   diff shows, commit and commit-and-push, the worktree commit dialog, a failing
-  PR generation, push/pull/fetch from the footer (commit buttons disabled
-  meanwhile), branch switching, creating a PR, the PR panel on open, merged and
-  failing-checks branches, the branch actions menu, Git history paging, and
+  message generation, push/pull/fetch from the footer (commit buttons disabled
+  meanwhile), branch switching, the branch actions menu, Git history paging, and
   both worktree finish dialogs (merge conflict, dirty worktree, unmerged branch,
   retry). (was CDR-01, changes-diffs-as-resources.md; CDG-01,
   commit-draft-and-generated-git-text.md; PGW-01, project-git-writes.md;
-  GHPR-01, github-pull-requests.md; PRR-01 and GLP-01, review-20261018.md;
+  GLP-01, review-20261018.md;
   ARC14-03, review-20261114.md; FWT-01, worktree-finish.md)
 - Files: opening from a Claude Code read chip, a draft surviving a view switch,
   closing a dirty tab, reopening a file changed on disk, expanding and

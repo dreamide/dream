@@ -10,7 +10,6 @@ import {
   listProjectGitChanges,
   readGitRangeFiles,
   resolveGitBranchUpstream,
-  runGhCommand,
   runGitCommand,
 } from "./core.js";
 import { canonicalProjectRoot, normalizePath } from "./files.js";
@@ -615,85 +614,5 @@ export const getProjectGitPushPreview = async (
     totalCommits: totalCommits ?? 0,
     truncated: commits.length < (totalCommits ?? 0),
     upstreamBranch: metadata.upstreamBranch,
-  };
-};
-
-const parsePullRequestUrl = (output) => {
-  const match = output.match(/https?:\/\/\S+/);
-  return match?.[0] ?? null;
-};
-
-export const createProjectPullRequest = async (
-  projectPath,
-  {
-    baseBranch: requestedBaseBranch = "",
-    commitMessage = "",
-    customInstructions = "",
-    description = "",
-    draft = true,
-    includeUnstaged = true,
-    nextStep = "create",
-    title = "",
-  } = {},
-) => {
-  const repoInfo = await ensureProjectGitRepository(projectPath);
-  let commit = null;
-  let push = null;
-
-  if (nextStep === "commit-push-create") {
-    commit = await commitProjectGitChanges(projectPath, {
-      customInstructions,
-      includeUnstaged,
-      message: commitMessage,
-    });
-  }
-
-  if (nextStep === "push-create" || nextStep === "commit-push-create") {
-    push = await pushProjectGitChanges(projectPath, { nextStep: "push" });
-  }
-
-  const generatedDetails = await generatedGitText.pullRequestDetails(
-    projectPath,
-    {
-      baseBranch: requestedBaseBranch,
-      customInstructions,
-      includeUnstaged,
-      nextStep: "create",
-    },
-  );
-  const pullRequestTitle =
-    normalizeGitActionText(title) || generatedDetails.title;
-  const pullRequestBody =
-    normalizeGitActionText(description) || generatedDetails.description;
-
-  const args = [
-    "pr",
-    "create",
-    "--base",
-    generatedDetails.baseBranch,
-    "--head",
-    generatedDetails.headBranch,
-    "--title",
-    pullRequestTitle,
-    "--body",
-    pullRequestBody,
-  ];
-
-  if (draft) {
-    args.push("--draft");
-  }
-
-  const createResult = await runGhCommand(repoInfo.repoRoot, args);
-  const output = `${createResult.stdout}\n${createResult.stderr}`.trim();
-
-  return {
-    baseBranch: generatedDetails.baseBranch,
-    commit,
-    draft,
-    headBranch: generatedDetails.headBranch,
-    push,
-    status: await listProjectGitChanges(projectPath),
-    title: pullRequestTitle,
-    url: parsePullRequestUrl(output),
   };
 };

@@ -1,6 +1,6 @@
 // A branch's base (repository-context.js `baseOf`) in real temporary
 // repositories, and the callers that read it: the push preview, the worktree
-// compare, branch deletion's merge check and pull request details.
+// compare and branch deletion's merge check.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -9,7 +9,6 @@ import path from "node:path";
 import { afterEach, test, vi } from "vitest";
 
 const { getProjectGitPushPreview } = await import("./actions.js");
-const { generatedGitText } = await import("./generated-text.js");
 const { previewProjectGitBranchDelete } = await import("./branches.js");
 const { gitRepositories } = await import("./core.js");
 const { compareProjectGitWorktree } = await import("./worktree-lifecycle.js");
@@ -158,13 +157,6 @@ test("a diverged base compares with the remote and merges into the local branch"
   );
   assert.equal(preview.aheadCount, 2);
 
-  // So does the pull request into it, which GitHub compares with its main.
-  const details = await generatedGitText.pullRequestDetails(repo);
-  assert.equal(details.baseBranch, "main");
-  assert.equal(details.headBranch, "feature");
-  assert.equal(details.title, "Feature");
-  assert.match(details.description, /- Local base/);
-
   // The deliberate difference: a worktree is merged into the local base
   // branch, so it is ahead and behind that, not the remote one.
   git(repo, "checkout", "-q", "main");
@@ -218,10 +210,6 @@ test("with no base found, each caller says so in its own words", async () => {
   commitFile(repo, "feature.txt", "Feature");
 
   assert.equal(await gitRepositories.baseOf(repo), null);
-
-  await assert.rejects(generatedGitText.pullRequestDetails(repo), {
-    message: "Unable to determine the base branch for this pull request.",
-  });
 
   const preview = await previewProjectGitBranchDelete(repo, {
     branchName: "feature",

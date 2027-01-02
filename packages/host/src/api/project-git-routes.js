@@ -16,12 +16,10 @@ import {
   projectGitCheckoutRequestSchema,
   projectGitCommitMessageRequestSchema,
   projectGitCommitRequestSchema,
-  projectGitCreatePullRequestSchema,
   projectGitCreateWorktreeRequestSchema,
   projectGitDiffRequestSchema,
   projectGitFetchRequestSchema,
   projectGitLogRequestSchema,
-  projectGitPullRequestDetailsRequestSchema,
   projectGitPullRequestSchema,
   projectGitPushPreviewRequestSchema,
   projectGitPushRequestSchema,
@@ -41,7 +39,6 @@ import { verifyCollectionFolder } from "../host/managed-folders.js";
 import { forgetImage, readImageHistory } from "./chat/image-history.js";
 import {
   commitProjectGitChanges,
-  createProjectPullRequest,
   fetchProjectGitChanges,
   getProjectGitLog,
   getProjectGitPushPreview,
@@ -341,24 +338,6 @@ export const registerProjectGitRoutes = (app) => {
     ({ limit, projectPath, skip }) =>
       getProjectGitLog(projectPath, { limit, skip }),
     { errorMessage: "Unable to read Git history." },
-  );
-
-  registerProjectRoute(
-    app,
-    HOST_ROUTES.gitCreatePullRequest,
-    projectGitCreatePullRequestSchema,
-    ({ projectPath, ...options }) =>
-      createProjectPullRequest(projectPath, options),
-    { errorMessage: "Unable to create a pull request." },
-  );
-
-  registerProjectRoute(
-    app,
-    HOST_ROUTES.gitPullRequestDetails,
-    projectGitPullRequestDetailsRequestSchema,
-    ({ projectPath, ...options }) =>
-      generatedGitText.pullRequestDetails(projectPath, options),
-    { errorMessage: "Unable to generate pull request details." },
   );
 
   registerProjectRoute(

@@ -45,7 +45,7 @@ apply to each candidate.
 - SDP-07 binds recovery in the renderer entry point. The package boundary
   suite guards against the store importing the chat runtime transitively.
 - SDP-09 now separates the file tree, image preview and close dialog from
-  the explorer, and PR files, discussion and reads from the panel view.
+  the explorer.
 
 The full check and renderer production build passed. Manual verification remains in the architecture backlog.
 
@@ -179,7 +179,7 @@ Scope:
   `packages/host/src/api/checkpoints/service.js`,
   `packages/host/src/api/providers/`, `packages/host/src/api/chat/`,
   `packages/host/src/host/hub.js`, `packages/host/src/api/hub/operations.js`.
-- Split `project-git/core.js` by knowledge: git/gh command execution, shared
+- Split `project-git/core.js` by knowledge: git command execution, shared
   porcelain/name-status/numstat parsing (reused by `checkpoints/service.js`),
   and branch operations (unified with `branches.js` so `readBranchDeleteBlock`
   and `BLOCKED_DELETE_MESSAGES` live together).
@@ -231,9 +231,8 @@ is a 23-symbol pass-through re-export barrel duplicating `getProjectName`;
 `packages/protocol/src/tool-call.js` (1,045 lines, 25 exports) forces callers
 to switch on `ToolKind` across 13 separate `describe*` functions; and
 `packages/protocol/src/schemas/` scatters 7–17 line single-schema files while
-hiding project-file schemas inside `schemas/project-git.js`, prompt formatting
-inside `schemas/chat.js`, and 16 PR actions on a flat 14-field bag in
-`schemas/code-pull-request.js`.
+hiding project-file schemas inside `schemas/project-git.js`, and prompt
+formatting inside `schemas/chat.js`.
 
 Scope:
 
@@ -254,8 +253,8 @@ Scope:
   single-schema files into cohesive domain schema modules aligned with
   `HOST_ROUTES` and `types/`.
 - Excluded: wire-breaking changes refused by `protocol-lock.mjs` (any schema
-  narrowing such as discriminating `code-pull-request` must preserve wire
-  compatibility or bump protocol version deliberately).
+  narrowing must preserve wire compatibility or bump protocol version
+  deliberately).
 
 Completion criteria:
 
@@ -267,10 +266,6 @@ Completion criteria:
 - `pnpm check` (including `protocol-lock.test.js`) passes.
 
 Validation: `pnpm check`.
-
-Remaining/deferred: migrating `schemas/code-pull-request.js` to a strict
-discriminated union if it changes `protocol-lock.json` requires a coordinated
-protocol capability/version decision.
 
 Recovery: `docs/architecture/tasks/software-design-philosophy.md`, `SDP-04`,
 proposed.
@@ -508,8 +503,8 @@ proposed.
 Status: proposed
 
 Problem and trigger: Six UI panels span 856–1,329 lines and mix imperative
-engines, parsers, RPC calls, and presentation (`pull-requests/panel.tsx`,
-`file-explorer-panel.tsx`, `browser-panel.tsx`, `streaming-message.tsx`,
+engines, parsers, RPC calls, and presentation
+(`file-explorer-panel.tsx`, `browser-panel.tsx`, `streaming-message.tsx`,
 `chat-composer.tsx`, `settings-workspace.tsx`, `chat-stack.tsx`).
 `ChatComposerProps` exposes 34 props (with overlapping booleans `isActive`,
 `isProcessing`, `isWorking`) and `WorkspaceSlidingPanelProps` exposes 22 props
@@ -521,7 +516,6 @@ wrappers).
 Scope:
 
 - Owning modules: `src/components/ide/assistant-message/streaming-message.tsx`,
-  `src/components/ide/pull-requests/panel.tsx`,
   `src/components/ide/file-explorer-panel.tsx`,
   `src/components/ide/browser-panel.tsx`,
   `src/components/ide/chat/chat-composer.tsx`,
@@ -536,7 +530,7 @@ Scope:
     UI chrome.
   - `file-explorer-panel.tsx` → language inference / CSS constants / recovery
     dialog extracted from the tree/editor host.
-  - `pull-requests/panel.tsx`, `settings-workspace.tsx`, and `chat-stack.tsx` →
+  - `settings-workspace.tsx` and `chat-stack.tsx` →
     split data/controller logic from sub-views.
 - Group `ChatComposerProps` into cohesive value objects (`draft`, `model`,
   `status`, `slots`) and collapse overlapping booleans.
@@ -576,7 +570,7 @@ almost zero documentation: `electron/updater.js` (monkey-patches private
 `packages/host/src/api/checkpoints/service.js` (3/16 exports documented),
 `packages/host/src/api/project-git/{core,actions}.js` (no headers, key exports
 undocumented), `packages/protocol/src/schemas/*` (boilerplate or zero comments),
-and giant UI panels (`chat-stack.tsx` 0.2%, `pull-requests/panel.tsx` 0.3%,
+and giant UI panels (`chat-stack.tsx` 0.2%,
 `streaming-message.tsx` 1.3%, `browser-panel.tsx` 2.1%).
 
 Scope:

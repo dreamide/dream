@@ -189,7 +189,7 @@ export type RightPanelView =
   | "stash";
 
 /** A tab of the Git right-panel view. */
-export type GitPanelTab = "changes" | "log" | "pull-request";
+export type GitPanelTab = "changes" | "log";
 
 /** The surface to show when no Project is selected. */
 export type AppView = "code" | "imagine" | "bots";

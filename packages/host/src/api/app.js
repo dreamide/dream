@@ -30,7 +30,6 @@ import { ORCHESTRATION_MCP_PATH } from "./chat/delegation.js";
 import { registerChatFolderRoutes } from "./chat-folder-routes.js";
 import { registerChatRoutes } from "./chat-routes.js";
 import { registerCheckpointRoutes } from "./checkpoint-routes.js";
-import { registerCodePullRequestRoutes } from "./code-pull-request-routes.js";
 import { registerCommandsRoutes } from "./commands-routes.js";
 import { registerHostControlRoutes } from "./host-control-routes.js";
 import { registerHostDirectoryRoutes } from "./host-directory-routes.js";
@@ -136,7 +135,6 @@ export function registerHostRoutes(
   if (schedules) registerScheduleRoutes(app, { catalog, schedules });
   registerChatRoutes(app, { catalog, hostSettings, turns, scheduler });
   registerProjectGitRoutes(app);
-  registerCodePullRequestRoutes(app);
   registerCheckpointRoutes(app);
   registerMcpServerRoutes(app);
   registerSkillsRoutes(app);

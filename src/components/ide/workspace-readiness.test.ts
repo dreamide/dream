@@ -113,9 +113,7 @@ describe("waitForWorkspaceReady", () => {
     expect(refreshProviderModels).toHaveBeenCalledTimes(1);
     expect(waitForHostSettings).toHaveBeenCalledTimes(1);
     expect(loadSchedules).toHaveBeenCalledWith(bot.id);
-    expect(waitForResources).toHaveBeenCalledWith({
-      excludeKinds: ["pullRequestContext", "pullRequestRead"],
-    });
+    expect(waitForResources).toHaveBeenCalledTimes(1);
     expect(finished).toBe(false);
 
     transcriptGate.resolve();

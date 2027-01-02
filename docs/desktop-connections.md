@@ -143,7 +143,7 @@ a preview. Git's own use of SSH is unaffected.
 
 ## Upgrade and recovery
 
-This desktop requires **Host protocol 5**. Check `dream-host version` and
+This desktop requires **Host protocol 6**. Check `dream-host version` and
 `dream-host status` on the Host. The desktop never installs or upgrades an
 External service. An older daemon can keep serving its previous clients,
 including a retired relay, until its owner stops it. See [retiring existing

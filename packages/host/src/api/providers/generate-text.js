@@ -1,7 +1,6 @@
 // One-shot text generation through each agent CLI: a single prompt in, the
 // agent's final text out, no tools and no session kept. Used for chat
-// titles, commit messages and pull request text through the provider
-// registry. Every runner takes the same options; a CLI with no system
+// titles and commit messages through the provider registry. Every runner takes the same options; a CLI with no system
 // prompt slot gets `system` inlined ahead of the prompt. Every runner stops
 // after `timeoutMs` (two minutes by default) or when `signal` aborts; the
 // spawned CLIs run through agent-cli-run.js.

@@ -2,7 +2,6 @@ import { useTranslations } from "next-intl";
 import { memo } from "react";
 import { useProjectGitStatus } from "@/hooks/use-project-git-status";
 import { getStatusFileCount } from "../git-actions/utils";
-import { usePullRequestContext } from "../pull-requests/api";
 import { useShortcutTitle } from "../shortcuts/shortcut-keys";
 import { SourceControlIcon } from "../source-control-icon";
 import { WorkspaceNavButton } from "../workspace/nav-button";
@@ -27,8 +26,6 @@ const GitNavButtonImpl = ({
     active: visible,
     detail: "summary",
   });
-  const { data } = usePullRequestContext(projectPath, visible && isRepo);
-  const hasOpenPullRequest = data?.current?.state === "open";
 
   // Not a repository, or not known to be one yet.
   if (!isRepo) {
@@ -38,7 +35,7 @@ const GitNavButtonImpl = ({
   return (
     <WorkspaceNavButton
       aria-label={gitT("title")}
-      accent={getStatusFileCount(status) > 0 || hasOpenPullRequest}
+      accent={getStatusFileCount(status) > 0}
       active={active}
       onClick={onClick}
       title={title}

@@ -22,38 +22,21 @@ import {
 import { hasScope, SCOPES } from "@dream/protocol/scopes.js";
 
 /** @typedef {import("@dream/protocol/scopes.js").Scope} Scope */
-/** @typedef {Scope | ((c: import("hono").Context) => Promise<Scope>)} RoutePolicy */
 
 const keyOf = (route) => `${route.method} ${route.path}`;
-
-/**
- * A row's policy: its scope, or for a route whose body names an action,
- * `view` for the actions that only read and the row's scope otherwise.
- * @param {import("@dream/protocol/host-routes.js").HostRouteSpec} route
- * @returns {RoutePolicy}
- */
-const policyOf = (route) => {
-  const scope = /** @type {Scope} */ (route.remote);
-  if (!route.remoteViewActions) return scope;
-  const viewActions = new Set(route.remoteViewActions);
-  return async (c) => {
-    const body = await c.req.json().catch(() => null);
-    return viewActions.has(body?.action) ? "view" : scope;
-  };
-};
 
 const rows = Object.values(HOST_ROUTES);
 
 /**
  * Each remotely served route that needs a session, by `METHOD path`, and
  * the scope it needs.
- * @type {Readonly<Record<string, RoutePolicy>>}
+ * @type {Readonly<Record<string, Scope>>}
  */
 export const REMOTE_ROUTE_POLICY = Object.freeze(
   Object.fromEntries(
     rows
       .filter((route) => SCOPES.includes(route.remote))
-      .map((route) => [keyOf(route), policyOf(route)]),
+      .map((route) => [keyOf(route), /** @type {Scope} */ (route.remote)]),
   ),
 );
 
@@ -76,9 +59,9 @@ const compile = (pattern) =>
       .join("/")}$`,
   );
 
-const compiled = Object.entries(REMOTE_ROUTE_POLICY).map(([key, policy]) => {
+const compiled = Object.entries(REMOTE_ROUTE_POLICY).map(([key, scope]) => {
   const [method, pattern] = key.split(" ");
-  return { matches: compile(pattern), method, policy };
+  return { matches: compile(pattern), method, scope };
 });
 
 /**
@@ -93,8 +76,7 @@ export const requiredScope = async (c) => {
     (candidate) =>
       candidate.method === method && candidate.matches.test(c.req.path),
   );
-  if (!entry) return null;
-  return typeof entry.policy === "function" ? entry.policy(c) : entry.policy;
+  return entry?.scope ?? null;
 };
 
 const hubRoutes = rows

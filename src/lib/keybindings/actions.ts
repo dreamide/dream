@@ -20,7 +20,7 @@ import type { KeyPlatform } from "./chord";
  *   Ctrl+Shift+G      Source control (VS Code, every platform)
  *   Mod+S             Save
  *
- * The browser, pull request and stash panels have no shared convention, so
+ * The browser, Git and stash panels have no shared convention, so
  * they start unbound and can be given a key in Settings. Find in files is
  * unbound too: its VS Code key, Mod+Shift+F, already searches chats.
  *
@@ -90,7 +90,6 @@ export const SHORTCUT_ACTIONS = [
   { category: "panels", defaults: same("Ctrl+Shift+G"), id: "showChanges" },
   { category: "panels", defaults: same(null), id: "showBrowser" },
   { category: "panels", defaults: same(null), id: "showGit" },
-  { category: "panels", defaults: same(null), id: "showPullRequests" },
   { category: "panels", defaults: same(null), id: "showStash" },
   { category: "panels", defaults: same(null), id: "findInFiles" },
   { category: "editor", defaults: same("Mod+S"), id: "saveFile" },

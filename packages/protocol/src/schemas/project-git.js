@@ -173,35 +173,6 @@ export const projectGitLogRequestSchema = z.object({
   skip: z.number().int().min(0).optional().default(0),
 });
 
-export const projectGitCreatePullRequestSchema = z.object({
-  baseBranch: nullableTrimmedStringSchema,
-  commitMessage: nullableTrimmedStringSchema,
-  customInstructions: nullableTrimmedStringSchema,
-  description: nullableTrimmedStringSchema,
-  draft: z.boolean().default(true),
-  includeUnstaged: z.boolean().default(true),
-  nextStep: z
-    .enum(["create", "push-create", "commit-push-create"])
-    .default("create"),
-  openPrPage: z.boolean().default(false),
-  projectPath: z.string().min(1),
-  title: nullableTrimmedStringSchema,
-});
-
-export const projectGitPullRequestDetailsRequestSchema = z.object({
-  baseBranch: nullableTrimmedStringSchema,
-  customInstructions: nullableTrimmedStringSchema,
-  includeUnstaged: z.boolean().default(true),
-  model: nullableTrimmedStringSchema,
-  modelSpeed: gitGenerationModelSpeedSchema,
-  nextStep: z
-    .enum(["create", "push-create", "commit-push-create"])
-    .default("create"),
-  projectPath: z.string().min(1),
-  provider: gitGenerationProviderSchema,
-  reasoningEffort: gitGenerationReasoningEffortSchema,
-});
-
 export const projectGitBranchDeletePreviewRequestSchema = z.object({
   branchName: z.string().min(1),
   projectPath: z.string().min(1),

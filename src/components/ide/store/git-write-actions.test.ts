@@ -195,7 +195,7 @@ test("every write runs on its project's own host", async () => {
         sent.push({ name });
         return name === "gitCheckout"
           ? { branches: [], currentBranch: "feature" }
-          : { url: "https://example/pr/1" };
+          : { remote: "origin" };
       }),
     }),
   });
@@ -203,31 +203,14 @@ test("every write runs on its project's own host", async () => {
   const checkout = await store
     .getState()
     .checkoutProjectBranch(remote.id, "feature", { create: true });
-  const pullRequest = await store
-    .getState()
-    .createProjectPullRequest(local.id, {
-      baseBranch: "main",
-      commitMessage: null,
-      description: "Body",
-      draft: true,
-      includeUnstaged: true,
-      nextStep: "create",
-      openPrPage: false,
-      title: "Title",
-    });
+  const fetched = await store.getState().fetchProject(local.id);
 
   expect(checkout).toMatchObject({
     ok: true,
     result: { currentBranch: "feature" },
   });
-  expect(pullRequest).toMatchObject({
-    ok: true,
-    result: { url: "https://example/pr/1" },
-  });
-  expect(sent).toEqual([
-    { name: "gitCheckout" },
-    { name: "gitCreatePullRequest" },
-  ]);
+  expect(fetched).toEqual({ ok: true, result: { remote: "origin" } });
+  expect(sent).toEqual([{ name: "gitCheckout" }, { name: "gitFetch" }]);
 });
 
 test("deleting a branch sends the confirmed head and refreshes the project", async () => {

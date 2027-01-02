@@ -1,7 +1,6 @@
 /**
  * Project resources: what a client reads about one project on one host
- * (its git status, branches, worktrees, log, pull request context, file
- * list), held in one cache that owns their keys, sharing and freshness.
+ * (its git status, branches, worktrees, log, file list), held in one cache that owns their keys, sharing and freshness.
  *
  * Freshness comes from outside: `getVersion(scope, group)` is the
  * project's current version of a group of resources (the store's refresh
@@ -50,11 +49,6 @@ export interface ResourceSpec<Data = unknown> {
   serves?(have: ResourceParams, want: ResourceParams): boolean;
   serve?(data: Data, want: ResourceParams): Data;
   /**
-   * An answer younger than this stays fresh when its version moves. For
-   * resources a version bump rarely changes (pull request context).
-   */
-  minAgeMs?: number;
-  /**
    * At most this many loads of this kind run at once; the rest wait their
    * turn, first come first served. For resources a panel may ask for in
    * bulk (a diff per file) that each cost the host a process.
@@ -65,7 +59,7 @@ export interface ResourceSpec<Data = unknown> {
 export interface ResourceSnapshot<Data = unknown> {
   data: Data | undefined;
   error: unknown;
-  /** Fetched at the current version (or young enough, see `minAgeMs`). */
+  /** Fetched at the current version. */
   fresh: boolean;
   loading: boolean;
   /** The version the data or error was read at; null before any read. */
@@ -76,7 +70,6 @@ interface Entry {
   activeCount: number;
   data: unknown;
   error: unknown;
-  fetchedAt: number;
   id: string;
   key: ResourceKey;
   listeners: Set<() => void>;
@@ -101,11 +94,9 @@ const MAX_IDLE_ENTRIES = 128;
 
 export const createProjectResourceCache = <Kind extends string>({
   getVersion,
-  now = Date.now,
   specs,
 }: {
   getVersion: (scope: ProjectScope, group: ResourceGroup) => number;
-  now?: () => number;
   specs: Record<Kind, ResourceSpec>;
 }) => {
   const entries = new Map<string, Entry>();
@@ -186,12 +177,8 @@ export const createProjectResourceCache = <Kind extends string>({
   const currentVersion = (key: ResourceKey) =>
     getVersion(key, specOf(key).group);
 
-  const isFresh = (entry: Entry) => {
-    if (entry.version === null) return false;
-    if (entry.version === currentVersion(entry.key)) return true;
-    const { minAgeMs } = specOf(entry.key);
-    return minAgeMs !== undefined && now() - entry.fetchedAt < minAgeMs;
-  };
+  const isFresh = (entry: Entry) =>
+    entry.version !== null && entry.version === currentVersion(entry.key);
 
   const entryOf = (key: ResourceKey) => {
     const id = entryId(key);
@@ -201,7 +188,6 @@ export const createProjectResourceCache = <Kind extends string>({
         activeCount: 0,
         data: undefined,
         error: undefined,
-        fetchedAt: 0,
         id,
         key: { ...key, projectPath: key.projectPath.trim() },
         listeners: new Set(),
@@ -306,7 +292,6 @@ export const createProjectResourceCache = <Kind extends string>({
         entry.data = data;
         entry.error = undefined;
         entry.version = version;
-        entry.fetchedAt = now();
         publish(entry);
       },
       (error: unknown) => {
@@ -314,7 +299,6 @@ export const createProjectResourceCache = <Kind extends string>({
         entry.pending = null;
         entry.error = error ?? new Error("Request failed.");
         entry.version = version;
-        entry.fetchedAt = now();
         publish(entry);
       },
     );
@@ -352,7 +336,6 @@ export const createProjectResourceCache = <Kind extends string>({
       entry.data = data;
       entry.error = undefined;
       entry.version = currentVersion(key);
-      entry.fetchedAt = now();
       publish(entry);
     },
 
@@ -414,7 +397,6 @@ export const createProjectResourceCache = <Kind extends string>({
       const entry = entries.get(entryId(key));
       if (!entry) return;
       entry.version = entry.version === null ? null : -1;
-      entry.fetchedAt = Number.NEGATIVE_INFINITY;
       if (entry.activeCount > 0) {
         // A read already under way may have started before the change.
         void fetchEntry(entry, entry.pending !== null).catch(() => undefined);
@@ -424,14 +406,12 @@ export const createProjectResourceCache = <Kind extends string>({
       }
     },
 
-    /** Expires all or selected kinds on a project, including in-flight reads. */
-    expireScope: (scope: ProjectScope, kinds?: readonly Kind[]) => {
+    /** Expires everything read about a project, including in-flight reads. */
+    expireScope: (scope: ProjectScope) => {
       const bucket = entriesByScope.get(scopeId(scope));
       if (!bucket) return;
       for (const entry of bucket.values()) {
-        if (!kinds || kinds.includes(entry.key.kind as Kind)) {
-          cache.expire(entry.key);
-        }
+        cache.expire(entry.key);
       }
     },
 
@@ -450,20 +430,11 @@ export const createProjectResourceCache = <Kind extends string>({
      * Resolves once every currently active in-flight resource read settles
      * (including follow-up reads started while waiting).
      */
-    waitForActive: async ({
-      excludeKinds,
-    }: {
-      excludeKinds?: readonly Kind[];
-    } = {}) => {
-      const excluded = excludeKinds ? new Set<string>(excludeKinds) : null;
+    waitForActive: async () => {
       while (true) {
         const pending: Promise<unknown>[] = [];
         for (const entry of entries.values()) {
-          if (
-            entry.activeCount > 0 &&
-            entry.pending !== null &&
-            !excluded?.has(entry.key.kind)
-          ) {
+          if (entry.activeCount > 0 && entry.pending !== null) {
             pending.push(entry.pending.promise);
           }
         }

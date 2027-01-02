@@ -358,7 +358,7 @@ folder, with the selected Chat focused in the same navigation visit.
 Deleting a local branch (`packages/host/src/api/project-git/branches.js`). A branch is
 **merged** when every commit is in the repository's base branch, locally or on
 its remote. A merged branch can simply be deleted; an unmerged one (a
-squash-merged pull request's branch looks like one) only against a **confirmed
+squash-merged branch looks like one) only against a **confirmed
 head**, the commit the **delete preview** showed, so a branch that has moved
 since is kept. The current branch, the base branch and the main checkout's
 branch are never deleted. A branch checked out in a linked worktree goes only
@@ -857,8 +857,8 @@ branch, a branch's base) are read once and remembered for a while.
 **A branch's base** (`baseOf`) is the branch its work goes into, the
 default branch unless the caller names one, and which of its local and
 remote refs exist; none when neither does. Work is compared with the remote
-branch when there is one (what it adds for everyone else: the push preview,
-a pull request); a worktree, merged into the local branch, is compared with
+branch when there is one (what it adds for everyone else: the push
+preview); a worktree, merged into the local branch, is compared with
 that when there is one. One-line ref reads (`ref`, `count`) go through it
 too. **Volatile reads**
 (status, branches, worktrees) are shared between callers that ask at the
@@ -895,8 +895,7 @@ a client that stops acknowledging holds it for a few seconds at a time.
 ## Project resources
 
 What a client reads about one project on one host (git status, branches,
-worktrees, log, a file's diff, pull request context, detail and pages, the file list), held
-in one cache (`src/lib/project-resource-cache.ts`, the kinds in
+worktrees, log, a file's diff, the file list), held in one cache (`src/lib/project-resource-cache.ts`, the kinds in
 `src/components/ide/project-resources.ts`). A resource belongs to a
 **group** (git or files) whose **version** is the store's refresh key; a
 bump makes that project's group stale, and what is being shown is read
@@ -910,27 +909,14 @@ refresh key moving for a project in the background costs nothing until it
 is shown, when what it shows is read once. So a producer bumps every project
 a change may have reached (window return bumps them all) and leaves which
 are read to the resources.
-Pull-request writes make only their own project's pull-request resources stale,
-including every loaded page. Drafts and selection survive the refresh.
 Resource keys use paths within the selected Host. File links and tool
 chips carry their originating Project ID and path through asynchronous
 reads so switching Projects cannot redirect an open or diff.
 
-## GitHub pull requests
-
-What Dream asks GitHub about a project's pull requests, on its host
-(`packages/host/src/api/project-git/pull-requests.js`, behind two ports: the `gh` CLI
-through `runGhCommand`, the one way the main process runs it, and git).
-**A branch's pull request** is the one whose head is that branch on the
-repository it pushes to: an open one first; a closed or merged one only
-while the branch has no newer work. The PR panel and the worktree compare
-both ask `branchPullRequest`. A pull request's **checks** come summed up:
-unavailable, none, failed (with a count), pending or passed.
-
 ## Project git writes
 
-Commit, push, pull, fetch, revert, checkout and creating a pull request,
-for one project (`store/git-write-actions.ts`), whichever surface asks.
+Commit, push, pull, fetch, revert, checkout and deleting a branch, for one
+project (`store/git-write-actions.ts`), whichever surface asks.
 Each runs on the project's host; one runs at a time per project
 (`gitWriteByProject`), and a second is refused; the project's git state is
 read again once when it ends; it answers an outcome and never throws, and
@@ -940,13 +926,12 @@ same on host and client.
 
 **Branch actions** (`src/components/ide/git-actions/branch-actions.ts`)
 decide which of these writes a branch offers at once, each enabled or not,
-from its status, its pull request, whether it is a worktree and whether a
-write runs: commit, push or publish, fetch, pull, view or create a pull
-request, merge or remove a worktree, and whether the footer's git trigger is
-highlighted. Creating a pull request is not offered while the branch's pull
-request is still loading, nor beside an open or merged one, nor when the
-host found no base branch; a failed lookup still offers it. The footer menu,
-the push dialog and the create pull request dialog read it.
+from its status, whether it is a worktree and whether a write runs: commit,
+push or publish, fetch, pull, merge or remove a worktree, and whether the
+footer's git trigger is highlighted. The footer menu and the push dialog
+read it. Dream has no pull request features of its own: a user opens the
+repository's page from the footer menu, or asks an agent to use the
+provider's CLI.
 
 ## Commit draft
 
@@ -960,22 +945,19 @@ may not run (an agent is still writing).
 
 ## Generated git text
 
-Commit messages and pull request details a model writes. The host writes
-them (`packages/host/src/api/project-git/generated-text.js`, `generatedGitText`):
-the prompts, the cleanup of the model's answer, the title and description
-written without a model, and the pull request's git reads, over a
-`generateText` port (the Provider registry). It remembers commit messages
-by the hash of the diff used for generation, the changes named by
+Commit messages a model writes. The host writes them
+(`packages/host/src/api/project-git/generated-text.js`, `generatedGitText`):
+the prompt and the cleanup of the model's answer, over a `generateText` port
+(the Provider registry). It remembers commit messages by the hash of the diff
+used for generation, the changes named by
 `packages/protocol/src/git-changes.js` and the model settings. It keeps the
-last 30 messages and shares requests in progress. Each client warms the same message when a turn ends, and a pull request with
-"commit, push and create" reuses the one the Changes tab generated. Pull
-request details are not remembered on the host.
+last 30 messages and shares requests in progress. Each client warms the same
+message when a turn ends.
 
 The renderer (`src/components/ide/git-generated-text.ts`) caches what it
 was told for one status snapshot at a time. A fresh read consults the Host
 again even if line counts match. The key includes the Project path, the
-changes key, the model settings, and for pull requests the branches,
-next step and git version. A failure reaches the caller and is never
+changes key and the model settings. A failure reaches the caller and is never
 cached on either side.
 
 ## Changes view

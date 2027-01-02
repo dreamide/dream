@@ -364,7 +364,7 @@ These examples have not all been run on every OS; check the host answers with
 
 ## Update
 
-This desktop requires protocol 5. Check `dream-host version` and compare
+This desktop requires protocol 6. Check `dream-host version` and compare
 `dream-host status` on the running service. Save work and finish active
 turns. Stop the old service before changing versions. Install the update,
 then start the Host with the same home, data directory and database.

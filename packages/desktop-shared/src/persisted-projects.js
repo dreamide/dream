@@ -54,9 +54,9 @@ const isRightPanelView = (value) =>
   value === "git";
 
 /**
- * The saved right-panel view, or the default. The pull request and changes
- * views became tabs of the Git view, so a saved "pull-requests" or "changes"
- * opens Git (whose first tab is the changes).
+ * The saved right-panel view, or the default. The changes view became a tab
+ * of the Git view and the pull request view was removed, so a saved
+ * "pull-requests" or "changes" opens Git (whose first tab is the changes).
  *
  * @param {unknown} value
  * @returns {RightPanelView}

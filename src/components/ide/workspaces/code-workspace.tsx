@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useRef, useState } from "react";
-import type { BrowserTabState, GitPanelTab, ProjectConfig } from "@/types/ide";
+import type { BrowserTabState, ProjectConfig } from "@/types/ide";
 import { areProjectsEqualExceptLastUsedAt } from "../ide-state";
 import { useIdeStore } from "../ide-store";
 import type { RightPanelView } from "../ide-types";
@@ -173,24 +173,11 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
     [handleSelectRightPanelView],
   );
 
-  // Changes and the pull request are tabs of the Git panel: show the tab
-  // there, or close the panel when it is what the panel already shows.
-  const handleShowGitPanelTab = useCallback(
-    (gitTab: GitPanelTab) => {
-      showRightPanelView(projectId, "git", { gitTab, toggle: true });
-    },
-    [projectId, showRightPanelView],
-  );
-
-  const handleShowChanges = useCallback(
-    () => handleShowGitPanelTab("changes"),
-    [handleShowGitPanelTab],
-  );
-
-  const handleShowPullRequest = useCallback(
-    () => handleShowGitPanelTab("pull-request"),
-    [handleShowGitPanelTab],
-  );
+  // Changes is a tab of the Git panel: show it there, or close the panel
+  // when it is what the panel already shows.
+  const handleShowChanges = useCallback(() => {
+    showRightPanelView(projectId, "git", { gitTab: "changes", toggle: true });
+  }, [projectId, showRightPanelView]);
 
   // The Git panel on the tab it last showed, or closed when it is shown.
   const handleShowGit = useCallback(
@@ -210,7 +197,6 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
   useShortcut("showChanges", handleShowChanges, active && view.git);
   useShortcut("showBrowser", handleShowBrowser, active);
   useShortcut("showGit", handleShowGit, active && view.git);
-  useShortcut("showPullRequests", handleShowPullRequest, active && view.git);
   useShortcut("showStash", () => handleSelectRightPanelView("stash"), active);
   useShortcut(
     "findInFiles",

@@ -1,8 +1,7 @@
 /**
- * Git text a model writes for the user: commit messages and pull request
- * details. A fresh status read always consults the host, which verifies
+ * Git text a model writes for the user: commit messages. A fresh status read always consults the host, which verifies
  * the diff before reusing a subject. Within one immutable status snapshot
- * the renderer shares answers by selection, settings and destination.
+ * the renderer shares answers by selection and settings.
  *
  * A request already under way is shared, so the commit message warmed when a
  * turn ends is the one the Changes tab then shows. Only answers with text
@@ -17,8 +16,6 @@ import { apiClient } from "@/lib/api-client";
 import type {
   AiProvider,
   ModelSpeed,
-  ProjectGitCreatePrNextStep,
-  ProjectGitPullRequestDetailsResponse,
   ProjectGitStatusEntry,
   ReasoningEffort,
 } from "@/types/ide";
@@ -47,14 +44,6 @@ export interface CommitMessageRequest extends GitGenerationSettings {
   includeUnstaged: boolean;
 
   projectPath: string;
-}
-
-export interface PullRequestDetailsRequest extends CommitMessageRequest {
-  baseBranch: string;
-  branch: string | null;
-  nextStep: ProjectGitCreatePrNextStep;
-  /** The project's git version (refresh key). */
-  version: number;
 }
 
 const snapshots = new WeakMap<readonly ProjectGitStatusEntry[], number>();
@@ -132,22 +121,6 @@ const commitMessageKey = ({
     reasoningEffort,
   })}`;
 
-const pullRequestDetailsKey = (request: PullRequestDetailsRequest) =>
-  `pull-request\0${gitChangesKey(request.changes, {
-    snapshot: snapshotId(request.snapshot),
-    baseBranch: request.baseBranch,
-    branch: request.branch,
-    includeUnstaged: request.includeUnstaged,
-
-    model: request.model,
-    modelSpeed: request.modelSpeed,
-    nextStep: request.nextStep,
-    projectPath: request.projectPath,
-    provider: request.provider,
-    reasoningEffort: request.reasoningEffort,
-    version: request.version,
-  })}`;
-
 /** A commit message already generated for these changes, if any. */
 export const cachedCommitMessage = (request: CommitMessageRequest) =>
   answers.get(commitMessageKey(request)) as string | undefined;
@@ -175,35 +148,6 @@ export const generateCommitMessage = (request: CommitMessageRequest) =>
       return rememberMessage(commitMessage.trim());
     },
     (message) => message.length > 0,
-  );
-
-/** Pull request details already generated for this request, if any. */
-export const cachedPullRequestDetails = (request: PullRequestDetailsRequest) =>
-  answers.get(pullRequestDetailsKey(request)) as
-    | ProjectGitPullRequestDetailsResponse
-    | undefined;
-
-/** Pull request details for this request, generated once. */
-export const generatePullRequestDetails = (
-  request: PullRequestDetailsRequest,
-) =>
-  generate(
-    pullRequestDetailsKey(request),
-    () =>
-      apiClient.gitPullRequestDetails(
-        {
-          baseBranch: request.baseBranch,
-          includeUnstaged: request.includeUnstaged,
-          model: request.model,
-          modelSpeed: request.modelSpeed,
-          nextStep: request.nextStep,
-          projectPath: request.projectPath,
-          provider: request.provider,
-          reasoningEffort: request.reasoningEffort,
-        },
-        {},
-      ),
-    (details) => Boolean(details.title || details.description),
   );
 
 /**

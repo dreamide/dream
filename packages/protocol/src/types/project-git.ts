@@ -1,4 +1,4 @@
-// A Project's git repository: status, branches, history, worktrees, pull requests.
+// A Project's git repository: status, branches, history, worktrees.
 
 export interface ProjectGitRevertFileResponse {
   filePath: string;
@@ -20,7 +20,6 @@ export interface ProjectGitBranchDeletePreview {
   head: string | null;
   /** Commits that are in neither the base branch nor on any remote. */
   localOnlyCount: number | null;
-  pullRequest: ProjectGitPullRequest | null;
   /** Commits not in the base branch; null when there is none to compare. */
   unmergedCount: number | null;
 }
@@ -52,17 +51,6 @@ export interface ProjectGitCommitResponse {
   status: ProjectGitStatusResponse;
 }
 
-export interface ProjectGitCreatePrResponse {
-  baseBranch: string;
-  commit: ProjectGitCommitResponse | null;
-  draft: boolean;
-  headBranch: string;
-  push: ProjectGitPushResponse | null;
-  status: ProjectGitStatusResponse;
-  title: string;
-  url: string | null;
-}
-
 export interface ProjectGitCreateWorktreeResponse {
   baseRef: string | null;
   branch: string;
@@ -87,14 +75,6 @@ export interface ProjectGitDiffResponse<ParsedDiff = unknown> {
 export interface ProjectGitLogResponse {
   commits: ProjectGitLogCommit[];
   hasMore: boolean;
-}
-
-export interface ProjectGitPullRequestDetailsResponse {
-  baseBranch: string;
-  commitMessage: string | null;
-  description: string;
-  headBranch: string;
-  title: string;
 }
 
 export type ProjectGitPullResponse =
@@ -183,15 +163,12 @@ export interface ProjectGitWorktreeCompareResponse {
   commits: ProjectGitPushPreviewCommit[];
   compareRef: string;
   files: ProjectGitStatusEntry[];
-  ghAvailable: boolean;
   mainBranch: string | null;
   mainClean: boolean;
   mainDirtyCount: number;
   mainInProgressOperation: boolean;
   mainWorktreePath: string;
   mergeBase: string | null;
-  /** The branch's pull request, when GitHub knows of one (needs `gh`). */
-  pullRequest: ProjectGitPullRequest | null;
   remoteName: string | null;
   totalCommits: number;
   truncated: boolean;
@@ -228,15 +205,6 @@ export interface ProjectGitWorktreesResponse {
 
 /** Why a listed branch cannot be deleted from where it is listed. */
 export type ProjectGitBranchDeleteBlock = "base" | "current" | "main-checkout";
-
-/** A pull request GitHub has for a branch, as `gh` reports it. */
-export interface ProjectGitPullRequest {
-  isDraft: boolean;
-  mergedAt: string | null;
-  number: number;
-  state: "open" | "closed" | "merged";
-  url: string;
-}
 
 export interface ProjectGitBranchEntry {
   /** The worktree that has the branch checked out, if any. */

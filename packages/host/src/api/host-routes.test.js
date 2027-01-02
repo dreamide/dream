@@ -166,8 +166,7 @@ describe("the remote route policy", () => {
       keysWhere((route) => route.remote === "public"),
     );
     for (const route of rows) {
-      if (route.remoteViewActions || !(keyOf(route) in REMOTE_ROUTE_POLICY))
-        continue;
+      if (!(keyOf(route) in REMOTE_ROUTE_POLICY)) continue;
       expect(REMOTE_ROUTE_POLICY[keyOf(route)]).toBe(route.remote);
     }
   });
@@ -191,15 +190,6 @@ describe("the remote route policy", () => {
       expect(await requiredScope(request(route.method, route.path))).toBeNull();
     }
     expect(await requiredScope(request("POST", "/api/unknown"))).toBeNull();
-  });
-
-  test("asks only view of a pull request action that reads", async () => {
-    const { method, path } = HOST_ROUTES.codePullRequests;
-    const scopeFor = (body) => requiredScope(request(method, path, body));
-    expect(await scopeFor({ action: "list" })).toBe("view");
-    expect(await scopeFor({ action: "mergeInfo" })).toBe("view");
-    expect(await scopeFor({ action: "merge" })).toBe("operate");
-    expect(await scopeFor(null)).toBe("operate");
   });
 
   test("refuses to start a remote listener serving a route it does not list", () => {

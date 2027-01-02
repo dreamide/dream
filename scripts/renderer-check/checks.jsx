@@ -491,11 +491,6 @@ async function checkPull(theme) {
     fileCount: 0,
     changes: [],
   });
-  apiClient.codePullRequests = async () => ({
-    current: null,
-    branch: "main",
-    repository: null,
-  });
   const pulls = [];
   const { gitWriteByProject, pullProject } = useIdeStore.getState();
   const { error, success } = toast;
@@ -1586,7 +1581,6 @@ window.checkRenderer = async () => {
     claudeSkillLinks: apiClient.claudeSkillLinks,
     readSkill: apiClient.readSkill,
     gitStatus: apiClient.gitStatus,
-    codePullRequests: apiClient.codePullRequests,
   };
   const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
   for (const theme of ["light", "dark"]) {

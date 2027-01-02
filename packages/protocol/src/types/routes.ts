@@ -42,11 +42,9 @@ import type {
   ProjectGitCheckoutResponse,
   ProjectGitCommitMessageResponse,
   ProjectGitCommitResponse,
-  ProjectGitCreatePrResponse,
   ProjectGitCreateWorktreeResponse,
   ProjectGitDiffResponse,
   ProjectGitLogResponse,
-  ProjectGitPullRequestDetailsResponse,
   ProjectGitPullResponse,
   ProjectGitPushPreviewResponse,
   ProjectGitPushResponse,
@@ -127,8 +125,6 @@ export interface RouteResponses<Message = unknown, ParsedDiff = unknown> {
   gitPull: ProjectGitPullResponse;
   gitRemoteUrl: { url: string };
   gitLog: ProjectGitLogResponse;
-  gitCreatePullRequest: ProjectGitCreatePrResponse;
-  gitPullRequestDetails: ProjectGitPullRequestDetailsResponse;
   gitWorktrees: ProjectGitWorktreesResponse;
   gitWorktreeCreate: ProjectGitCreateWorktreeResponse;
   gitWorktreeCompare: ProjectGitWorktreeCompareResponse;
@@ -193,5 +189,4 @@ export interface RouteResponses<Message = unknown, ParsedDiff = unknown> {
   terminalStopAll: boolean;
   terminalDiagnostics: TerminalOutputDiagnostics[];
   mcpImportCandidates: McpImportCandidatesResponse;
-  codePullRequests: unknown;
 }

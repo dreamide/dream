@@ -141,18 +141,16 @@ test("a Git tab toggle switches tabs while the Git panel shows, and closes it on
     rightPanelOpen: true,
     rightPanelView: "git",
   });
-  const showTab = (gitTab: "changes" | "pull-request") =>
+  const showTab = (gitTab: "changes" | "log") =>
     store
       .getState()
       .showRightPanelView(project.id, "git", { gitTab, toggle: true });
 
-  showTab("pull-request");
+  showTab("log");
   expect(panel().rightPanelOpen).toBe(true);
-  expect(store.getState().projectGitPanelTabByProject[project.id]).toBe(
-    "pull-request",
-  );
+  expect(store.getState().projectGitPanelTabByProject[project.id]).toBe("log");
 
-  showTab("pull-request");
+  showTab("log");
   expect(panel().rightPanelOpen).toBe(false);
 });
 

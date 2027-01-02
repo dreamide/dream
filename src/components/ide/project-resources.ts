@@ -28,7 +28,7 @@ import {
   useRef,
   useSyncExternalStore,
 } from "react";
-import { type ApiRequestOf, apiClient } from "@/lib/api-client";
+import { apiClient } from "@/lib/api-client";
 import {
   createProjectResourceCache,
   type ProjectScope,
@@ -52,7 +52,6 @@ import type {
 import { normalizeProjectPathKey } from "./ide-state";
 import { useIdeStore } from "./ide-store";
 import { loadCollectionCover } from "./imagine/collection-files";
-import type { PullRequestContext } from "./pull-requests/api";
 import { forgetCommitMessages } from "./recent-commit-messages";
 
 export type ProjectGitStatusDetail = "full" | "summary";
@@ -129,30 +128,6 @@ const specs = {
         hostOptions(key),
       ),
   } satisfies ResourceSpec<ProjectGitLogResponse>,
-  pullRequestContext: {
-    group: "git",
-    // Branches and pushes change it; a write burst does not. A refresh
-    // inside this window keeps the answer unless asked for explicitly.
-    minAgeMs: 15_000,
-    load: async (key) =>
-      (await apiClient.codePullRequests(
-        { action: "context", projectPath: key.projectPath },
-        hostOptions(key),
-      )) as PullRequestContext,
-  } satisfies ResourceSpec<PullRequestContext>,
-  pullRequestRead: {
-    group: "git",
-    load: (key) =>
-      apiClient.codePullRequests(
-        {
-          ...key.params,
-          action: key.params
-            ?.action as ApiRequestOf<"codePullRequests">["action"],
-          projectPath: key.projectPath,
-        },
-        hostOptions(key),
-      ),
-  } satisfies ResourceSpec,
   projectFiles: {
     group: "files",
     // The files under `directory` (the whole project when none), by their

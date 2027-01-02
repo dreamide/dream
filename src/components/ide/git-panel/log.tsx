@@ -149,7 +149,6 @@ export const GitLog = ({
 }) => {
   const gitT = useTranslations("git");
   const panelsT = useTranslations("panels");
-  const pullRequestsT = useTranslations("pullRequests");
   const relativeTimeFormatter = useCommitTimeFormatter();
   const {
     commits,
@@ -243,7 +242,7 @@ export const GitLog = ({
                 variant="ghost"
               >
                 {loadingMore ? <Spinner className="size-3.5" /> : null}
-                {pullRequestsT("loadMore")}
+                {gitT("loadMore")}
               </Button>
             </div>
           ) : null}

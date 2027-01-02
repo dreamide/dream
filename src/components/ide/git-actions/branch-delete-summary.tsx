@@ -30,8 +30,7 @@ export const BranchDeleteSummary = ({
   preview: ProjectGitBranchDeletePreview;
 }) => {
   const branchT = useTranslations("branches");
-  const { baseBranch, localOnlyCount, pullRequest, unmergedCount } = preview;
-  const pullRequestValues = { number: String(pullRequest?.number ?? "") };
+  const { baseBranch, localOnlyCount, unmergedCount } = preview;
 
   return (
     <div className="space-y-1.5">
@@ -48,15 +47,6 @@ export const BranchDeleteSummary = ({
       ) : null}
       {unmergedCount === null ? (
         <InfoLine tone="warning">{branchT("unmergedUnknown")}</InfoLine>
-      ) : null}
-      {pullRequest ? (
-        <InfoLine>
-          {pullRequest.state === "merged"
-            ? branchT("pullRequestMerged", pullRequestValues)
-            : pullRequest.state === "open"
-              ? branchT("pullRequestOpen", pullRequestValues)
-              : branchT("pullRequestClosed", pullRequestValues)}
-        </InfoLine>
       ) : null}
       {localOnlyCount !== null && localOnlyCount > 0 ? (
         <InfoLine tone="warning">

@@ -46,7 +46,6 @@ export type GitWrite =
   | "delete-branch"
   | "fetch"
   | "pull"
-  | "pull-request"
   | "push"
   | "revert";
 

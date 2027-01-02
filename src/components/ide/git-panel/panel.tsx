@@ -1,6 +1,5 @@
 import { useTranslations } from "next-intl";
-import { lazy, Suspense, useCallback, useEffect, useState } from "react";
-import { Spinner } from "@/components/ui/spinner";
+import { useCallback, useEffect, useState } from "react";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
 import type { GitPanelTab, ProjectConfig } from "@/types/ide";
@@ -13,34 +12,16 @@ import { GitChanges } from "./changes";
 import { GitPanelHeaderSlotContext } from "./header-actions";
 import { GitLog } from "./log";
 
-// The pull request view brings Markdown and diff rendering; it loads the
-// first time its tab is shown.
-const PullRequestView = lazy(() =>
-  import("../pull-requests/panel").then((module) => ({
-    default: module.PullRequestView,
-  })),
-);
-
-const GIT_PANEL_TABS: readonly GitPanelTab[] = [
-  "changes",
-  "log",
-  "pull-request",
-];
+const GIT_PANEL_TABS: readonly GitPanelTab[] = ["changes", "log"];
 
 const isGitPanelTab = (value: unknown): value is GitPanelTab =>
   GIT_PANEL_TABS.includes(value as GitPanelTab);
 
-const TabLoadingFallback = () => (
-  <div className="flex h-full items-center justify-center">
-    <Spinner className="size-4 text-muted-foreground" />
-  </div>
-);
-
 /**
  * The Git right-panel view: the working tree's changes with the commit
- * composer, the branch's log and its pull request, as tabs under one header. A tab
- * mounts the first time it is shown and stays mounted, so the log keeps its
- * loaded pages and search.
+ * composer and the branch's log, as tabs under one header. A tab mounts the
+ * first time it is shown and stays mounted, so the log keeps its loaded
+ * pages and search.
  */
 export const GitPanel = ({
   active,
@@ -101,14 +82,7 @@ export const GitPanel = ({
     if (value === "changes") {
       return <GitChanges active={tabActive} projectId={projectId} />;
     }
-    if (value === "log") {
-      return <GitLog active={tabActive} projectPath={project.path} />;
-    }
-    return (
-      <Suspense fallback={<TabLoadingFallback />}>
-        <PullRequestView active={tabActive} project={project} />
-      </Suspense>
-    );
+    return <GitLog active={tabActive} projectPath={project.path} />;
   };
 
   return (
@@ -133,9 +107,6 @@ export const GitPanel = ({
               {commonT("changes")}
             </ToggleGroupItem>
             <ToggleGroupItem value="log">{gitT("log")}</ToggleGroupItem>
-            <ToggleGroupItem value="pull-request">
-              {gitT("pullRequest")}
-            </ToggleGroupItem>
           </ToggleGroup>
           <div className="ml-auto flex shrink-0 items-center gap-1">
             <div className="contents" ref={setHeaderSlot} />

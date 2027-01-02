@@ -24,8 +24,7 @@ worktrees and review their changes in the same window.
    work in an existing project.
 
 If a provider is missing, check that you can run its command in a terminal
-and that it's on your `PATH`. For GitHub pull requests, install and sign in
-to the GitHub CLI (`gh`).
+and that it's on your `PATH`.
 
 ## Workspaces
 
@@ -40,8 +39,8 @@ Use the switcher in the header to move between four views.
   requires a Codex, Grok Build, or Antigravity account with image access.
 - **Code** opens projects in tabs. Split chats side by side, edit files, run
   terminal commands, and preview a site in the built-in browser. In a Git
-  repository, branch a chat into a new worktree, review diffs, commit, push,
-  and open a pull request.
+  repository, branch a chat into a new worktree, review diffs, commit,
+  and push.
 
 Type `$` in the composer to pick a skill, or start a message with `/` to
 browse supported agent commands. Manage skills, saved prompts, and Model

@@ -60,7 +60,6 @@ const previewOf = (
     checkedOutAt: null,
     head: "head-1",
     localOnlyCount: 0,
-    pullRequest: null,
     unmergedCount: 0,
     ...overrides,
   },

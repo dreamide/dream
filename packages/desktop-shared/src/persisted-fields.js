@@ -46,7 +46,7 @@ export const DEFAULT_SETTINGS = {
   autoCompactContext: true,
   defaultGitGenerationModel: "",
   defaultGitGenerationModelSpeed: "standard",
-  // Commit messages and PR text are short; low effort keeps them fast.
+  // Commit messages are short; low effort keeps them fast.
   defaultGitGenerationReasoningEffort: "low",
   defaultModel: "",
   defaultModelSpeed: "standard",

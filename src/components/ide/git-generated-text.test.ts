@@ -6,7 +6,6 @@ import type { ProjectGitStatusEntry } from "@/types/ide";
 
 const api = vi.hoisted(() => ({
   gitCommitMessage: vi.fn(),
-  gitPullRequestDetails: vi.fn(),
 }));
 const resources = vi.hoisted(() => ({
   projectResourceKey: vi.fn((kind, projectPath, options) => ({
@@ -24,17 +23,14 @@ vi.mock("@/lib/api-client", async (importOriginal) => {
 
 const {
   cachedCommitMessage,
-  cachedPullRequestDetails,
   clearGeneratedGitText,
   generateCommitMessage,
-  generatePullRequestDetails,
   warmProjectCommitMessage,
 } = await import("./git-generated-text");
 
 afterEach(() => {
   clearGeneratedGitText();
   api.gitCommitMessage.mockReset();
-  api.gitPullRequestDetails.mockReset();
   resources.readProjectResource.mockReset();
   resources.projectResourceKey.mockClear();
 });
@@ -60,14 +56,6 @@ const commitRequest = (model = "gpt-5-codex") => ({
   projectPath: "/work/app",
   provider: "openai" as const,
   reasoningEffort: null,
-});
-
-const prRequest = () => ({
-  ...commitRequest(),
-  baseBranch: "main",
-  branch: "feature",
-  nextStep: "create" as const,
-  version: 3,
 });
 
 test("one request per set of changes, shared while under way, kept after", async () => {
@@ -105,27 +93,6 @@ test("an empty answer is not kept", async () => {
   expect(cachedCommitMessage(commitRequest())).toBeUndefined();
 });
 
-test("a pull request details failure reaches the caller and is not kept", async () => {
-  api.gitPullRequestDetails.mockRejectedValueOnce(new Error("no base branch"));
-
-  await expect(generatePullRequestDetails(prRequest())).rejects.toThrow(
-    "no base branch",
-  );
-  expect(cachedPullRequestDetails(prRequest())).toBeUndefined();
-
-  api.gitPullRequestDetails.mockResolvedValueOnce({
-    baseBranch: "main",
-    commitMessage: null,
-    description: "Body",
-    headBranch: "feature",
-    title: "Title",
-  });
-  await expect(generatePullRequestDetails(prRequest())).resolves.toMatchObject({
-    title: "Title",
-  });
-  expect(cachedPullRequestDetails(prRequest())?.title).toBe("Title");
-});
-
 test("warming retains its host while its status read is pending", async () => {
   let finishStatus!: (status: unknown) => void;
   resources.readProjectResource.mockImplementation(
@@ -150,21 +117,6 @@ test("warming retains its host while its status read is pending", async () => {
   );
 });
 
-test("pull request details are per git version", async () => {
-  api.gitPullRequestDetails.mockResolvedValue({
-    baseBranch: "main",
-    commitMessage: null,
-    description: "Body",
-    headBranch: "feature",
-    title: "Title",
-  });
-  await generatePullRequestDetails(prRequest());
-
-  expect(
-    cachedPullRequestDetails({ ...prRequest(), version: 4 }),
-  ).toBeUndefined();
-});
-
 test("fresh status reads with identical counts consult the Host again", async () => {
   api.gitCommitMessage
     .mockResolvedValueOnce({ commitMessage: "Enable logs" })
@@ -177,7 +129,4 @@ test("fresh status reads with identical counts consult the Host again", async ()
   expect(await second).toBe("Disable logs");
   expect(cachedCommitMessage(next)).toBe("Disable logs");
   expect(cachedCommitMessage(commitRequest())).toBe("Enable logs");
-  api.gitPullRequestDetails.mockResolvedValueOnce({ title: "Old" });
-  await generatePullRequestDetails(prRequest());
-  expect(cachedPullRequestDetails({ ...prRequest(), ...next })).toBeUndefined();
 });

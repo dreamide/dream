@@ -107,9 +107,6 @@ export const describeProtocol = async () => {
   for (const route of Object.values(HOST_ROUTES)) {
     routes[`${route.method} ${route.path}`] = {
       remote: route.remote,
-      ...(route.remoteViewActions
-        ? { remoteViewActions: [...route.remoteViewActions] }
-        : {}),
       ...(route.hub ? { hub: true } : {}),
     };
   }

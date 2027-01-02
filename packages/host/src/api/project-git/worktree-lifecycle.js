@@ -17,7 +17,7 @@ import {
 } from "../project-resources.js";
 import { RouteError } from "../shared/json-route.js";
 import { readGitPushPreviewCommits } from "./actions.js";
-import { deleteGitBranch, readBranchPullRequest } from "./branches.js";
+import { deleteGitBranch } from "./branches.js";
 import {
   getGitAheadBehindCounts,
   getGitCommandErrorMessage,
@@ -28,7 +28,6 @@ import {
   parseSingleFileDiff,
   parseWorktreePorcelain,
   readGitRangeFiles,
-  runGhCommand,
   runGitCommand,
   validateProjectGitBranchName,
 } from "./core.js";
@@ -408,7 +407,6 @@ export const compareProjectGitWorktree = async (
     mainBranch,
     mainDirtyCount,
     mainInProgressOperation,
-    ghResult,
   ] = await Promise.all([
     readMergeBase(context.worktreeRoot, base.compareRef),
     getGitAheadBehindCounts(context.worktreeRoot, base.compareRef),
@@ -419,16 +417,10 @@ export const compareProjectGitWorktree = async (
     readCurrentBranch(context.mainWorktreePath),
     readTrackedDirtyCount(context.mainWorktreePath),
     hasInProgressOperation(context.mainWorktreePath),
-    runGhCommand(context.mainWorktreePath, ["--version"], {
-      allowFailure: true,
-    }),
   ]);
-  const [files, pullRequest] = await Promise.all([
-    mergeBase ? readGitRangeFiles(context.worktreeRoot, mergeBase) : [],
-    ghResult.ok && base.remoteName
-      ? readBranchPullRequest(context.mainWorktreePath, context.worktreeBranch)
-      : null,
-  ]);
+  const files = mergeBase
+    ? await readGitRangeFiles(context.worktreeRoot, mergeBase)
+    : [];
 
   return {
     aheadCount: counts.aheadCount,
@@ -439,14 +431,12 @@ export const compareProjectGitWorktree = async (
     commits,
     compareRef: base.compareRef,
     files,
-    ghAvailable: ghResult.ok,
     mainBranch,
     mainClean: mainDirtyCount === 0,
     mainDirtyCount,
     mainInProgressOperation,
     mainWorktreePath: context.mainWorktreePath,
     mergeBase,
-    pullRequest,
     remoteName: base.remoteName,
     totalCommits: totalCommits ?? 0,
     truncated: commits.length < (totalCommits ?? 0),

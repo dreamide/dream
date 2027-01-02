@@ -276,16 +276,15 @@ export const createGitRepositoryContext = ({
     /**
      * A branch's base: the branch its work goes into, and the refs it can
      * be read from. `base` is a branch the caller was given (a worktree's
-     * recorded base, the one a pull request was asked to go into);
-     * without one it is the default branch.
+     * recorded base); without one it is the default branch.
      *
      * `localRef` and `remoteRef` are the full refs that exist, null when
      * one does not. One preference holds: `compareRef` is the remote
      * branch when it exists, else the local one, because what work adds
-     * to its base is what it adds to the base everyone else sees (pushing,
-     * a pull request). `mergeRef` is the other way round: a merge into the
-     * base lands on the local branch, so what it would add is read from
-     * there, else from the remote branch a checkout would start it from.
+     * to its base is what it adds to the base everyone else sees (pushing).
+     * `mergeRef` is the other way round: a merge into the base lands on
+     * the local branch, so what it would add is read from there, else from
+     * the remote branch a checkout would start it from.
      *
      * Null when no base is named or neither ref exists: the one "none
      * found". Which refs exist is remembered like any stable fact, where

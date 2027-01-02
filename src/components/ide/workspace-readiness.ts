@@ -4,10 +4,7 @@ import type { ConnectionSupervisor } from "@/lib/connections/supervisor";
 import { loadProjectSchedules } from "./bots/schedules-store";
 import { useIdeStore } from "./ide-store";
 import { isBotProject } from "./project-kind";
-import {
-  type ProjectResourceKind,
-  projectResources,
-} from "./project-resources";
+import { projectResources } from "./project-resources";
 import {
   refreshHomeHostSettings,
   waitForHomeHostSettings,
@@ -19,12 +16,6 @@ import type { IdeState } from "./store/ide-store-types";
  * revealing anyway, so one slow endpoint never stalls the window.
  */
 export const WORKSPACE_READY_TIMEOUT_MS = 5_000;
-
-/** External GitHub CLI reads can take several seconds; do not block reveal on them. */
-const DEFERRED_RESOURCE_KINDS: readonly ProjectResourceKind[] = [
-  "pullRequestContext",
-  "pullRequestRead",
-];
 
 type ReadyStore = {
   getState: () => Pick<
@@ -47,9 +38,7 @@ type ReadyStore = {
 export interface WorkspaceReadinessDeps {
   store?: ReadyStore;
   supervisor?: Pick<ConnectionSupervisor, "get" | "subscribe">;
-  waitForResources?: (options: {
-    excludeKinds?: readonly ProjectResourceKind[];
-  }) => Promise<void>;
+  waitForResources?: () => Promise<void>;
   waitForHostSettings?: () => Promise<void>;
   refreshHostSettings?: () => Promise<void>;
   loadSchedules?: (projectId: string) => Promise<void>;
@@ -194,7 +183,7 @@ export const waitForWorkspaceReady = async (
   {
     store = useIdeStore,
     supervisor = connectionSupervisor,
-    waitForResources = (options) => projectResources.waitForActive(options),
+    waitForResources = () => projectResources.waitForActive(),
     waitForHostSettings = waitForHomeHostSettings,
     refreshHostSettings: pullHostSettings = refreshHomeHostSettings,
     loadSchedules = loadProjectSchedules,
@@ -252,11 +241,7 @@ export const waitForWorkspaceReady = async (
 
   // Let newly mounted or resumed workspace panels subscribe to project resources
   // before waiting for active reads to settle.
-  tasks.push(
-    yieldForEffects().then(() =>
-      waitForResources({ excludeKinds: DEFERRED_RESOURCE_KINDS }),
-    ),
-  );
+  tasks.push(yieldForEffects().then(() => waitForResources()));
 
   await raceTimeout(Promise.allSettled(tasks), remaining());
 };

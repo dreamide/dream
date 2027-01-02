@@ -22,8 +22,6 @@
 //                            and only the remote listener serves it;
 //   local                    never served remotely: only this machine's
 //                            own clients, holding the launch token.
-// `remoteViewActions`, on a route whose body names an `action`: the actions
-// that need only `view` (the others need the route's own scope).
 // `hub`: a route of the Hub API, under `/api/v1`: the HTTP binding of one
 // Operation (hub-operations.js), for any app, where the other rows are
 // Dream's own contract.
@@ -39,7 +37,6 @@
  *   method: HostRouteMethod,
  *   path: string,
  *   remote: Scope | "public" | "local",
- *   remoteViewActions?: readonly string[],
  *   hub?: true,
  * }} HostRouteSpec
  */
@@ -466,11 +463,6 @@ export const HOST_ROUTES = Object.freeze(
       remote: "view",
     },
     gitLog: { method: "POST", path: "/api/project-git-log", remote: "view" },
-    gitPullRequestDetails: {
-      method: "POST",
-      path: "/api/project-git-pull-request-details",
-      remote: "view",
-    },
     gitWorktreeCompare: {
       method: "POST",
       path: "/api/project-git-worktree-compare",
@@ -528,11 +520,6 @@ export const HOST_ROUTES = Object.freeze(
       path: "/api/project-git-pull",
       remote: "operate",
     },
-    gitCreatePullRequest: {
-      method: "POST",
-      path: "/api/project-git-create-pr",
-      remote: "operate",
-    },
     gitWorktreeMerge: {
       method: "POST",
       path: "/api/project-git-worktree-merge",
@@ -552,25 +539,6 @@ export const HOST_ROUTES = Object.freeze(
       method: "POST",
       path: "/api/project-git-revert-all",
       remote: "operate",
-    },
-    /**
-     * One route for every GitHub pull request action; the actions that only
-     * read need `view`.
-     */
-    codePullRequests: {
-      method: "POST",
-      path: "/api/code-pull-requests",
-      remote: "operate",
-      remoteViewActions: [
-        "comments",
-        "context",
-        "detail",
-        "files",
-        "list",
-        "mergeInfo",
-        "reviews",
-        "threads",
-      ],
     },
 
     // Checkpoints

@@ -24,19 +24,12 @@ export { getGitCommandErrorMessage };
 const EMPTY_GIT_TREE_HASH = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 const GIT_EXEC_MAX_BUFFER = 16 * 1024 * 1024;
 
-const runRepositoryCli = async (
-  command,
-  describeFailure,
-  cwd,
-  args,
-  { allowFailure = false, timeoutMs } = {},
-) => {
+const execGitCommand = async (cwd, args, { allowFailure = false } = {}) => {
   try {
-    const result = await execFileAsync(command, args, {
+    const result = await execFileAsync("git", args, {
       cwd,
       encoding: "utf8",
       maxBuffer: GIT_EXEC_MAX_BUFFER,
-      ...(timeoutMs ? { timeout: timeoutMs } : {}),
       windowsHide: true,
     });
     return {
@@ -54,14 +47,9 @@ const runRepositoryCli = async (
       };
     }
 
-    throw new Error(describeFailure(error));
+    throw new Error(getGitCommandErrorMessage(error));
   }
 };
-
-const execGitCommand = (cwd, args, { allowFailure = false } = {}) =>
-  runRepositoryCli("git", getGitCommandErrorMessage, cwd, args, {
-    allowFailure,
-  });
 
 /** The host's Git repositories: remembered facts and shared reads. */
 export const gitRepositories = createGitRepositoryContext({
@@ -74,24 +62,6 @@ export const gitRepositories = createGitRepositoryContext({
  */
 export const runGitCommand = (cwd, args, options) =>
   gitRepositories.run(cwd, args, options);
-
-const getGhCommandErrorMessage = (error) => {
-  if (error?.code === "ENOENT") {
-    return "Install GitHub CLI (gh) to use pull requests.";
-  }
-
-  const stderr = typeof error?.stderr === "string" ? error.stderr.trim() : "";
-  const stdout = typeof error?.stdout === "string" ? error.stdout.trim() : "";
-
-  return stderr || stdout || "GitHub CLI command failed.";
-};
-
-/**
- * The one way the main process runs the GitHub CLI. `timeoutMs` bounds a
- * call that may hang on the network (the API calls behind pull requests).
- */
-export const runGhCommand = (cwd, args, options) =>
-  runRepositoryCli("gh", getGhCommandErrorMessage, cwd, args, options);
 
 const isChangedGitStatusCode = (value) =>
   typeof value === "string" && value !== "" && value !== "." && value !== " ";

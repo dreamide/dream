@@ -34,12 +34,9 @@ import type {
   ProjectGitCheckoutResponse,
   ProjectGitCommitMessageResponse,
   ProjectGitCommitResponse,
-  ProjectGitCreatePrResponse,
   ProjectGitCreateWorktreeResponse,
   ProjectGitLogCommit,
   ProjectGitLogResponse,
-  ProjectGitPullRequest,
-  ProjectGitPullRequestDetailsResponse,
   ProjectGitPullResponse,
   ProjectGitPullStrategy,
   ProjectGitPushPreviewCommit,
@@ -89,12 +86,9 @@ export type {
   ProjectGitCheckoutResponse,
   ProjectGitCommitMessageResponse,
   ProjectGitCommitResponse,
-  ProjectGitCreatePrResponse,
   ProjectGitCreateWorktreeResponse,
   ProjectGitLogCommit,
   ProjectGitLogResponse,
-  ProjectGitPullRequest,
-  ProjectGitPullRequestDetailsResponse,
   ProjectGitPullResponse,
   ProjectGitPullStrategy,
   ProjectGitPushPreviewCommit,
@@ -261,11 +255,6 @@ export type ProjectGitPulledResponse = Extract<
   ProjectGitPullResponse,
   { status?: "pulled" }
 >;
-
-export type ProjectGitCreatePrNextStep =
-  | "create"
-  | "push-create"
-  | "commit-push-create";
 
 export interface StartTerminalPayload {
   /** The terminal session (one project can have several). */
