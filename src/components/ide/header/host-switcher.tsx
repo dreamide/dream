@@ -7,20 +7,16 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { getDesktopApi } from "@/lib/electron";
-import { hostLabel, useHostPicker } from "../connection/host-picker-context";
+import { hostLabel, useNamedHost } from "../connection/host-picker-context";
 import { useIdeStore } from "../ide-store";
 
 export function HostSwitcher() {
   const t = useTranslations("settings");
-  const picker = useHostPicker();
-  const origin = getDesktopApi()?.externalOrigin;
+  const host = useNamedHost();
   const ready = useIdeStore((s) => s.appReady);
-  if (!picker || !ready) return null;
-  const visible = picker.hosts.filter((entry) => entry.enabled !== false);
-  if (visible.length === 0 && !origin) return null;
-  const host = picker.hosts.find((entry) => entry.origin === origin);
-  const label = host ? hostLabel(host) : origin || t("localHost");
+  if (!host || !ready) return null;
+  const { choices, connect, origin } = host;
+  const label = host.name ?? t("localHost");
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -44,19 +40,19 @@ export function HostSwitcher() {
       >
         <DropdownMenuItem
           onClick={() => {
-            if (origin) picker.connect();
+            if (origin) connect();
           }}
         >
           <Monitor />
           {t("localHost")}
           <Check className={origin ? "invisible ml-auto" : "ml-auto"} />
         </DropdownMenuItem>
-        {visible.map((entry) => (
+        {choices.map((entry) => (
           <DropdownMenuItem
             key={entry.origin}
             title={entry.origin}
             onClick={() => {
-              if (entry.origin !== origin) picker.connect(entry);
+              if (entry.origin !== origin) connect(entry);
             }}
           >
             <Globe />

@@ -22,6 +22,7 @@ import { cn } from "@/lib/utils";
 import type { SavedPrompt } from "@/types/ide";
 import { useHostAway } from "../connection/host-away-notice";
 import { useIdeStore } from "../ide-store";
+import { useHostReadOnly } from "../settings/host-scope";
 import {
   SettingsEmptyState,
   SettingsSectionHeader,
@@ -44,6 +45,7 @@ export const SavedPromptsSettingsSection = () => {
   const _settingsT = useTranslations("settings");
   const commonT = useTranslations("common");
   const away = useHostAway({});
+  const readOnly = useHostReadOnly();
   const skillsT = useTranslations("skills");
   const savedPrompts = useIdeStore((state) => state.savedPrompts);
   const activeProject = useIdeStore(
@@ -149,7 +151,7 @@ export const SavedPromptsSettingsSection = () => {
                           className="w-auto min-w-40"
                         >
                           <DropdownMenuItem
-                            disabled={Boolean(away)}
+                            disabled={Boolean(away) || readOnly}
                             onClick={() => setSkillSource(savedPrompt)}
                           >
                             <Package />

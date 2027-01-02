@@ -51,7 +51,7 @@ export const SettingsGroup = ({
   label,
 }: {
   children: ReactNode;
-  label?: string;
+  label?: ReactNode;
 }) => (
   <section>
     {label ? (

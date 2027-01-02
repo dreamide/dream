@@ -5,12 +5,25 @@ import { getCatalogEventsClient } from "@/lib/catalog-events";
 import { CLIENT_ID } from "@/lib/client-id";
 import { getClientPlatform } from "@/lib/connections/platform";
 import type { AppSettings, McpServerConfig } from "@/types/ide";
+import { getHostAccess, setHostAccess } from "./host-access";
 import {
   HOST_SETTINGS_CAPABILITY,
   hostHasCapability,
 } from "./host-capabilities";
 
 export { HOST_SETTINGS_CAPABILITY };
+
+let reportSaveError: ((error: unknown) => void) | null = null;
+/**
+ * Hears of each Host settings save that failed, until the returned stop. A
+ * refusal is not one: it turns the controls read-only, which says why.
+ */
+export const onHostSettingsSaveError = (listener: (error: unknown) => void) => {
+  reportSaveError = listener;
+  return () => {
+    if (reportSaveError === listener) reportSaveError = null;
+  };
+};
 
 let initialized = false;
 export const hostKeepsSettings = () => initialized;
@@ -192,6 +205,8 @@ interface SyncDependencies {
   offerOwn?: boolean;
   /** How long a change waits for the next before it is written. */
   delayMs?: number;
+  /** Hears of a save that failed, whose values are then put back. */
+  onSaveError?: (error: unknown) => void;
   /** Receives readiness and refresh controls once sync begins. */
   onHandle?: (handle: HostSettingsSyncHandle) => void;
 }
@@ -210,6 +225,7 @@ export const startHostSettingsSync = (
     offerOwn = getClientPlatform().kind === "desktop" &&
       !getClientPlatform().desktop?.externalOrigin,
     delayMs = 300,
+    onSaveError = (error) => reportSaveError?.(error),
     onHandle,
   }: SyncDependencies = {},
 ): (() => void) => {
@@ -301,6 +317,12 @@ export const startHostSettingsSync = (
   const push = () => {
     pending = null;
     if (stopped || known === null) return;
+    // Refreshing a provider's models can change the picks with nobody editing.
+    if (getHostAccess() === "view") {
+      readAgain = true;
+      settle();
+      return;
+    }
     const { settings, mcpServers } = changesOf(
       store.getState().settings,
       known,
@@ -332,6 +354,9 @@ export const startHostSettingsSync = (
         },
         (error: unknown) => {
           console.warn("Unable to save the selected Host's settings.", error);
+          if (error instanceof ApiError && error.status === 403)
+            setHostAccess("view");
+          else if (!stopped) onSaveError(error);
           // Read back what the host has, rather than show what it does not.
           readAgain = true;
         },
@@ -344,10 +369,13 @@ export const startHostSettingsSync = (
 
   const removeSubscription = store.subscribe((state) => {
     if (applying || state.settings === seen) return;
+    const before = knownOf(seen);
     seen = state.settings;
     if (known === null) return;
-    const now = knownOf(state.settings);
-    if (JSON.stringify(now) === JSON.stringify(known)) return;
+    const now = JSON.stringify(knownOf(state.settings));
+    // A change to this desktop's own settings is not the Host's, even on a
+    // Host that has none yet, where every value still differs.
+    if (now === JSON.stringify(known) || now === JSON.stringify(before)) return;
     edits++;
     if (pending) clearTimeout(pending);
     pending = setTimeout(push, delayMs);

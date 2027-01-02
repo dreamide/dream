@@ -8,6 +8,7 @@ import {
   useMemo,
   useState,
 } from "react";
+import { toast } from "sonner";
 import { useShallow } from "zustand/react/shallow";
 import { AppLoadingScreen } from "@/components/dream-loading-screen";
 import { Button } from "@/components/ui/button";
@@ -55,6 +56,7 @@ import { flushProjectPanelRefresh } from "./project-panel-refresh";
 import { ProjectWorkspace } from "./project-workspace";
 import { watchRendererUnload } from "./renderer-unload-guard";
 import { GlobalShortcuts } from "./shortcuts/global-shortcuts";
+import { onHostSettingsSaveError } from "./store/host-settings-sync";
 import { useTrayLabels } from "./tray-labels";
 import { useBrowserAgentCommands } from "./use-browser-agent-commands";
 import { watchWindowReturn } from "./window-return";
@@ -231,6 +233,17 @@ export const IdeShell = () => {
   // What each chat's turns come to, counting turns on the host this window
   // does not follow.
   useEffect(() => chatTurnOutcomes.watch(useIdeStore), []);
+  const settingsT = useTranslations("settings");
+  useEffect(
+    () =>
+      onHostSettingsSaveError((error) =>
+        toast.error(settingsT("hostSaveFailed"), {
+          description: error instanceof Error ? error.message : undefined,
+          id: "host-settings-save",
+        }),
+      ),
+    [settingsT],
+  );
 
   // Desktop notifications for chats that finish, fail or wait in the
   // background.

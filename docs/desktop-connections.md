@@ -36,16 +36,26 @@ External never starts Local automatically.
 
 ## Settings
 
-**Application** applies across all Hosts on this desktop. It includes
-appearance, language, chat display and sorting, notifications, keyboard
-shortcuts, saved prompts and connections. On upgrade, Dream uses your Local
-preferences when available and adds each workspace's existing prompts the
-first time you open it.
+Settings is one list. While this computer is the only one you use, nothing
+outside **Connections** mentions a Host. Once an External Host is enabled or
+in use, a label such as **On studio** marks what belongs to the Host selected
+in the title bar. Switch Hosts there to see another's settings.
 
-**Host** shows the name of the Host selected in the title bar. This is
-where you manage providers, skills, MCP servers and archived chats.
-Open **Providers → Defaults** to choose models, permissions, checkpoints
-and the terminal shell for that Host.
+Labelled settings are providers, skills, MCP servers, archived chats, the
+defaults under **Chat** and the terminal shell under **General**. Everything
+else applies across all Hosts on this desktop: appearance, language, chat
+display and sorting, notifications, keyboard shortcuts, saved prompts and
+connections. On upgrade, Dream uses your Local preferences when available and
+adds each workspace's existing prompts the first time you open it.
+
+The Host keeps its defaults, enabled models and MCP servers for every client.
+This desktop keeps the terminal shell and the number of days before chats are
+archived, separately for each Host.
+
+A device paired without `manage` can view a Host's settings but not change
+them, and Dream shows those controls as read-only. To gain access, run
+`dream-host revoke <sessionId>` on the Host, then reconnect with a code
+generated with `--scopes view,operate,manage`.
 
 The Host owns Projects, checkouts, chats, running agents, terminals and CLI
 credentials. Each desktop remembers its own tabs, panels and splits for

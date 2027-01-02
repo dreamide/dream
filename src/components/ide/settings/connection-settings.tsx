@@ -33,7 +33,7 @@ import {
 } from "./host-controls";
 import { SettingsGroup, SettingsSectionHeader } from "./settings-shared";
 
-type Target = "advanced" | "localControls" | "remoteControls";
+type Target = "connections" | "localControls" | "remoteControls";
 
 export function ConnectionSettings({
   section,
@@ -49,7 +49,7 @@ export function ConnectionSettings({
   const common = useTranslations("common");
   const home = useConnectionState();
   // The standalone startup screen has no Settings navigation.
-  const [setupTarget, setSetupTarget] = useState<Target>("advanced");
+  const [setupTarget, setSetupTarget] = useState<Target>("connections");
   const target = section ?? setupTarget;
   const navigate = onNavigate ?? setSetupTarget;
   if (!desktop || !picker) return null;
@@ -75,7 +75,7 @@ export function ConnectionSettings({
     );
   }
 
-  if (target !== "advanced") {
+  if (target !== "connections") {
     const current = hosts.find((host) => host.origin === origin);
     return (
       <div className="space-y-5">
@@ -83,7 +83,7 @@ export function ConnectionSettings({
           variant="ghost"
           size="sm"
           className="-ms-2"
-          onClick={() => navigate("advanced")}
+          onClick={() => navigate("connections")}
         >
           <ChevronLeft /> {t("connections")}
         </Button>

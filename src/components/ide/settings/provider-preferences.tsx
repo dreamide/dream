@@ -13,6 +13,7 @@ import { useIdeStore } from "../ide-store";
 import { ALL_PROVIDERS } from "../ide-types";
 import { PROVIDER_PRESENTATION } from "../provider-presentation";
 import { SettingsSectionHeader } from "../settings";
+import { HostReadOnlyNotice, HostTitle, useHostReadOnly } from "./host-scope";
 import { ProviderSettingsCard } from "./provider-settings-card";
 import { useProviderModelGroups } from "./use-provider-model-groups";
 
@@ -25,6 +26,7 @@ const providerButtonClass = (selected: boolean) =>
   );
 
 export function ProviderPreferences() {
+  const readOnly = useHostReadOnly();
   const commonT = useTranslations("common");
   const settingsT = useTranslations("settings");
   const uiT = useTranslations("ui");
@@ -82,7 +84,7 @@ export function ProviderPreferences() {
   return (
     <div className="flex h-full flex-col gap-3">
       <SettingsSectionHeader
-        title={commonT("providers")}
+        title={<HostTitle>{commonT("providers")}</HostTitle>}
         description={settingsT("hostLogin")}
         detail={
           providerModels.fetchedAt
@@ -94,7 +96,7 @@ export function ProviderPreferences() {
       >
         {updates.length > 0 && (
           <Button
-            disabled={pendingUpdates.length === 0}
+            disabled={readOnly || pendingUpdates.length === 0}
             onClick={() => {
               for (const id of pendingUpdates) void handleUpgrade(id);
             }}
@@ -111,6 +113,7 @@ export function ProviderPreferences() {
           </Button>
         )}
       </SettingsSectionHeader>
+      <HostReadOnlyNotice />
 
       {installedProviderCount === 0 &&
       !ALL_PROVIDERS.some((id) => providerModels[id].loading) ? (

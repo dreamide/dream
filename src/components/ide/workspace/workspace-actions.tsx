@@ -13,7 +13,7 @@ export const WorkspaceActions = ({ className }: { className?: string }) => {
   const settingsTitle = useShortcutTitle("openSettings", t("settings"));
 
   const openSettings = () => {
-    setSettingsSection("appearance");
+    setSettingsSection("general");
     setSettingsOpen(true);
   };
 

@@ -15,6 +15,11 @@ import { useProviderSkills } from "../chat/use-provider-skills";
 import { useOpenLocalPath } from "../connection/use-open-local-path";
 import { PROVIDER_PRESENTATION, ProviderIcon } from "../provider-presentation";
 import {
+  HostReadOnlyNotice,
+  HostTitle,
+  useHostReadOnly,
+} from "../settings/host-scope";
+import {
   SettingsEmptyState,
   SettingsSectionHeader,
 } from "../settings/settings-shared";
@@ -299,6 +304,7 @@ const SkillDetails = ({
  */
 export const SkillsSettingsSection = () => {
   const t = useTranslations("skills");
+  const readOnly = useHostReadOnly();
   const [provider, setProvider] = useState<AiProvider>("anthropic");
   const [pendingToggle, setPendingToggle] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -375,7 +381,10 @@ export const SkillsSettingsSection = () => {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
-      <SettingsSectionHeader title={t("title")} description={t("description")}>
+      <SettingsSectionHeader
+        title={<HostTitle>{t("title")}</HostTitle>}
+        description={t("description")}
+      >
         <Button
           disabled={isLoading}
           onClick={() => {
@@ -394,6 +403,7 @@ export const SkillsSettingsSection = () => {
           {t("refresh")}
         </Button>
         <Button
+          disabled={readOnly}
           onClick={() => setShowCreateDialog(true)}
           size="sm"
           type="button"
@@ -402,6 +412,7 @@ export const SkillsSettingsSection = () => {
           {t("newSkill")}
         </Button>
       </SettingsSectionHeader>
+      <HostReadOnlyNotice />
 
       <div className="flex shrink-0 flex-wrap items-center gap-3">
         <Tabs
@@ -497,7 +508,7 @@ export const SkillsSettingsSection = () => {
                             skill={skill}
                             isSelected={key === selectedSkillKey}
                             onSelect={() => setSelectedKey(key)}
-                            pending={pendingToggle === key}
+                            pending={readOnly || pendingToggle === key}
                             onToggle={canToggle ? handleToggle : undefined}
                           />
                         );

@@ -4,34 +4,39 @@ import {
   getDefaultModelSelection,
 } from "@/lib/ide-defaults";
 import { PermissionSelector } from "../chat/permission-selector";
+import {
+  HostReadOnlyNotice,
+  HostSettingsGroup,
+  useHostReadOnly,
+} from "./host-scope";
 import { ModelSelectionControl } from "./model-selection-control";
 import {
   SettingsControlRow,
   SettingsGroup,
-  SettingsSectionHeader,
   SettingsSwitchRow,
 } from "./settings-shared";
-import { TerminalShellSelect } from "./terminal-shell-select";
 import { useProviderModelGroups } from "./use-provider-model-groups";
 
-export function HostPreferences() {
+/** What new chats start with, which the Host keeps, and how chats look here. */
+export function ChatPreferences() {
+  const readOnly = useHostReadOnly();
   const { groups, settings, setSettings } = useProviderModelGroups();
-  const commonT = useTranslations("common");
   const settingsT = useTranslations("settings");
   const selectedDefaultModel = getDefaultModelSelection(settings).model;
   const selectedGitGenerationModel =
     getDefaultGitGenerationModelSelection(settings).model;
 
   return (
-    <>
-      <SettingsSectionHeader title={commonT("general")} />
-      <SettingsGroup>
+    <div className="space-y-8">
+      <HostSettingsGroup label={settingsT("defaults")}>
+        <HostReadOnlyNotice className="px-4 py-3" />
         <SettingsControlRow
           controlClassName="@2xl:w-3/5"
           description={settingsT("defaultModelForNewChatsDescription")}
           label={settingsT("defaultModelForNewChats")}
         >
           <ModelSelectionControl
+            disabled={readOnly}
             groups={groups}
             id="default-model"
             onChange={(next) =>
@@ -56,6 +61,7 @@ export function HostPreferences() {
           label={settingsT("defaultPermissionMode")}
         >
           <PermissionSelector
+            disabled={readOnly}
             fieldId="default-permission-mode"
             value={settings.defaultPermissionMode}
             onChange={(defaultPermissionMode) =>
@@ -73,6 +79,7 @@ export function HostPreferences() {
           label={settingsT("defaultModelForCommits")}
         >
           <ModelSelectionControl
+            disabled={readOnly}
             groups={groups}
             id="default-git-generation-model"
             onChange={(next) =>
@@ -92,6 +99,7 @@ export function HostPreferences() {
         </SettingsControlRow>
         <SettingsSwitchRow
           checked={settings.changeCheckpoints}
+          disabled={readOnly}
           description={settingsT("changeCheckpointsDescription")}
           label={settingsT("changeCheckpoints")}
           onCheckedChange={(checked) =>
@@ -101,13 +109,54 @@ export function HostPreferences() {
             }))
           }
         />
-        <SettingsControlRow
-          description={settingsT("terminalDescription")}
-          label={settingsT("shellPath")}
-        >
-          <TerminalShellSelect />
-        </SettingsControlRow>
+      </HostSettingsGroup>
+
+      <SettingsGroup label={settingsT("chatMessages")}>
+        <SettingsSwitchRow
+          checked={settings.showReasoningSummaries}
+          description={settingsT("showReasoningSummariesDescription")}
+          label={settingsT("showReasoningSummaries")}
+          onCheckedChange={(checked) =>
+            setSettings((previous) => ({
+              ...previous,
+              showReasoningSummaries: checked,
+            }))
+          }
+        />
+        <SettingsSwitchRow
+          checked={settings.groupToolCalls}
+          description={settingsT("groupToolCallsDescription")}
+          label={settingsT("groupToolCalls")}
+          onCheckedChange={(checked) =>
+            setSettings((previous) => ({
+              ...previous,
+              groupToolCalls: checked,
+            }))
+          }
+        />
+        <SettingsSwitchRow
+          checked={settings.expandToolCalls}
+          description={settingsT("expandToolCallsDescription")}
+          label={settingsT("expandToolCalls")}
+          onCheckedChange={(checked) =>
+            setSettings((previous) => ({
+              ...previous,
+              expandToolCalls: checked,
+            }))
+          }
+        />
+        <SettingsSwitchRow
+          checked={settings.followAgentBrowser}
+          description={settingsT("followAgentBrowserDescription")}
+          label={settingsT("followAgentBrowser")}
+          onCheckedChange={(checked) =>
+            setSettings((previous) => ({
+              ...previous,
+              followAgentBrowser: checked,
+            }))
+          }
+        />
       </SettingsGroup>
-    </>
+    </div>
   );
 }

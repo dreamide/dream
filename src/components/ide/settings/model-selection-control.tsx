@@ -40,12 +40,14 @@ export interface ModelSelectionValue {
  * `value.model` must already be resolved to an enabled model id.
  */
 export const ModelSelectionControl = ({
+  disabled = false,
   groups,
   id,
   onChange,
   showSpeed = true,
   value,
 }: {
+  disabled?: boolean;
   groups: ModelSelectionGroup[];
   id: string;
   onChange: (next: ModelSelectionValue) => void;
@@ -102,12 +104,13 @@ export const ModelSelectionControl = ({
   return (
     <div className="flex w-full flex-col gap-2 sm:flex-row">
       <Select
+        disabled={disabled}
         onValueChange={(model) => handleModelChange(model ?? "")}
         value={value.model}
       >
         <SelectTrigger
           className="w-full min-w-0 sm:flex-1"
-          disabled={groups.length === 0}
+          disabled={disabled || groups.length === 0}
           id={id}
         >
           <SelectValue placeholder={settingsT("enableModelFirst")}>
@@ -138,6 +141,7 @@ export const ModelSelectionControl = ({
 
       {reasoningEffortOptions.length > 0 && selectedReasoningEffort ? (
         <Select
+          disabled={disabled}
           onValueChange={(effort) =>
             onChange({
               ...value,
@@ -167,6 +171,7 @@ export const ModelSelectionControl = ({
 
       {showSpeed && modelSpeedOptions.length > 0 ? (
         <Select
+          disabled={disabled}
           onValueChange={(speed) =>
             onChange({ ...value, modelSpeed: speed as ModelSpeed })
           }

@@ -31,17 +31,17 @@ export {
 };
 
 export type SettingsSection =
-  | "appearance"
+  | "general"
+  | "chat"
   | "providers"
-  | "host"
   | "shortcuts"
   | "mcp"
   | "prompts"
   | "skills"
-  | "advanced"
+  | "connections"
   | "localControls"
   | "remoteControls"
-  | "chats";
+  | "archived";
 export type { RightPanelView };
 /** The Git panel's tab until the project picks another: its changes. */
 export const DEFAULT_GIT_PANEL_TAB: GitPanelTab = "changes";

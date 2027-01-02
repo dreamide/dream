@@ -33,6 +33,7 @@ import { apiClient } from "@/lib/api-client";
 import { checkBots } from "./bots";
 import { checkImagine } from "./imagine";
 import { checkSchedules } from "./schedules";
+import { checkSettingsHost } from "./settings-host";
 
 const root = createRoot(document.getElementById("root"));
 const render = (child) =>
@@ -742,7 +743,7 @@ async function checkShellSetting() {
       );
     };
     useIdeStore.setState({
-      settingsSection: "host",
+      settingsSection: "general",
       refreshProviderModels: async () => {},
       homeCatalog: { loaded: true, error: null },
       settings: { ...settings, shellPath: custom },
@@ -967,20 +968,20 @@ function checkProvidersSetting() {
       },
       setSettings: (change) =>
         useIdeStore.setState((state) => ({ settings: change(state.settings) })),
-      settingsSection: "appearance",
+      settingsSection: "general",
     });
     render(
       <Dialog open>
         <SettingsWorkspace />
       </Dialog>,
     );
-    flushSync(() => useIdeStore.setState({ settingsSection: "host" }));
+    flushSync(() => useIdeStore.setState({ settingsSection: "chat" }));
     check(
       document.querySelector("#default-model") &&
         document.querySelector("#default-permission-mode") &&
         document.querySelector("#default-git-generation-model") &&
         document.body.innerText.includes(messages.settings.changeCheckpoints),
-      "The Host's general page should hold the defaults for new chats",
+      "Chat should hold the defaults for new chats",
     );
     const providers = Array.from(document.querySelectorAll("nav button")).find(
       (button) => button.innerText.trim() === messages.common.providers,
@@ -1605,6 +1606,7 @@ window.checkRenderer = async () => {
       await checkProjectFolder();
       await checkUsage();
       checkProvidersSetting();
+      await checkSettingsHost({ check, render, waitFor });
       await checkBots({ check, render, theme, waitFor });
       await checkSchedules({ check, render, theme, waitFor });
       await checkImagine({ check, render, theme, waitFor });

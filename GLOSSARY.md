@@ -166,6 +166,14 @@ authentication, defaults and MCP definitions. The desktop reconciles them
 with the Host through `src/components/ide/store/host-settings-sync.ts`.
 The `host-setting-overrides` capability identifies explicitly stored keys.
 
+Dream's Settings is one list whoever keeps the setting. `useNamedHost`
+(`src/components/ide/connection/host-picker-context.ts`) decides when the
+title bar and Settings name the Host: once an External Host is enabled or in
+use. `settings/host-scope.tsx` labels what belongs to the Host and makes it
+read-only on a device the Host says may not manage it, or whose save it
+refused (`store/host-access.ts`). Any other failed save is reported. Either
+way the Host's value is put back.
+
 
 ## Hub API
 

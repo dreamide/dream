@@ -63,7 +63,7 @@ export const HostAwayNotice = ({ away }: { away: HostAway }) => {
               className="shrink-0"
               onClick={() => {
                 const store = useIdeStore.getState();
-                store.setSettingsSection("advanced");
+                store.setSettingsSection("connections");
                 store.setSettingsOpen(true);
               }}
               size="sm"

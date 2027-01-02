@@ -14,10 +14,12 @@ import {
   getOpenCodeModelName,
   groupOpenCodeModels,
 } from "@/lib/opencode-model-groups";
+import { cn } from "@/lib/utils";
 import type { AiProvider, AppSettings } from "@/types/ide";
 import { useIdeStore } from "../ide-store";
 import { PROVIDER_PRESENTATION } from "../provider-presentation";
 import { toggleProviderModelInSettings } from "../store/provider-model-state";
+import { useHostReadOnly } from "./host-scope";
 
 const ModelList = ({
   models,
@@ -29,11 +31,12 @@ const ModelList = ({
   selected: boolean;
   onSelectedChange: (modelId: string, selected: boolean) => void;
   showGroup?: boolean;
-}) =>
-  models.map((model) => (
+}) => {
+  const readOnly = useHostReadOnly();
+  return models.map((model) => (
     <Label
       key={model.id}
-      className="cursor-pointer justify-between gap-3 rounded-md px-3 py-2.5 font-normal hover:bg-muted"
+      className="cursor-pointer justify-between gap-3 has-data-disabled:cursor-not-allowed rounded-md px-3 py-2.5 font-normal hover:bg-muted"
     >
       <span className="truncate leading-5" title={model.label}>
         {showGroup ? model.label : getOpenCodeModelName(model)}
@@ -43,10 +46,12 @@ const ModelList = ({
         checked={selected}
         className="cursor-pointer"
         data-model-id={model.id}
+        disabled={readOnly}
         onCheckedChange={(checked) => onSelectedChange(model.id, checked)}
       />
     </Label>
   ));
+};
 
 /** Models in tabs by the provider part of their ids (OpenCode's). */
 const GroupedModelList = ({
@@ -113,6 +118,7 @@ export const ProviderSettingsCard = ({
   updateVersion: string | null | undefined;
   provider: AiProvider;
 }) => {
+  const readOnly = useHostReadOnly();
   const settingsT = useTranslations("settings");
   const uiT = useTranslations("ui");
   const { groupsModels, label, runtimeLabel } = PROVIDER_PRESENTATION[provider];
@@ -197,8 +203,11 @@ export const ProviderSettingsCard = ({
             ) : null}
             {updateVersion ? (
               <Button
-                className="cursor-pointer border-primary-border hover:border-primary hover:bg-primary-surface disabled:opacity-100"
-                disabled={upgrading}
+                className={cn(
+                  "cursor-pointer border-primary-border hover:border-primary hover:bg-primary-surface",
+                  upgrading && "disabled:opacity-100",
+                )}
+                disabled={upgrading || readOnly}
                 onClick={onUpgrade}
                 size={upgrading ? "icon-xs" : "xs"}
                 type="button"
@@ -236,6 +245,7 @@ export const ProviderSettingsCard = ({
           <Switch
             aria-label={uiT("enableProvider", { provider: label })}
             checked={enabled}
+            disabled={readOnly}
             onCheckedChange={setEnabled}
             title={uiT("enableProvider", { provider: label })}
           />
@@ -250,6 +260,7 @@ export const ProviderSettingsCard = ({
             <Button
               variant="outline"
               size="sm"
+              disabled={readOnly}
               onClick={() => setEnabled(true)}
             >
               {uiT("enableProvider", { provider: label })}

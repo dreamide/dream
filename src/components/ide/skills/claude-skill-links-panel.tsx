@@ -2,6 +2,7 @@ import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
+import { useHostReadOnly } from "../settings/host-scope";
 import { SettingsGroup } from "../settings/settings-shared";
 import {
   type ClaudeSkillLinkStatus,
@@ -15,6 +16,7 @@ import {
  */
 export const ClaudeSkillLinksPanel = () => {
   const t = useTranslations("skills");
+  const readOnly = useHostReadOnly();
   const [status, setStatus] = useState<ClaudeSkillLinkStatus | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -92,7 +94,7 @@ export const ClaudeSkillLinksPanel = () => {
         <Switch
           aria-label={t("linksLabel")}
           checked={status?.enabled ?? false}
-          disabled={isSaving || !status}
+          disabled={readOnly || isSaving || !status}
           onCheckedChange={(checked) => void handleChange(checked)}
         />
       </div>

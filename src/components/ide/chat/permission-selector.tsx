@@ -17,10 +17,12 @@ export const PERMISSION_MODE_OPTIONS = [
 ] as const;
 
 export function PermissionSelector({
+  disabled,
   fieldId,
   value,
   onChange,
 }: {
+  disabled?: boolean;
   /** Use a labelled form field in settings and the compact button in chat. */
   fieldId?: string;
   value: ChatPermissionMode;
@@ -34,6 +36,7 @@ export function PermissionSelector({
 
   return (
     <Select
+      disabled={disabled}
       value={value}
       onValueChange={(next) => {
         const option = PERMISSION_MODE_OPTIONS.find(

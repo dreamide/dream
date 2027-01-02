@@ -185,7 +185,7 @@ export const useIdeStore = create<IdeState>((set, get, store) => ({
 
   // ── Settings dialog state ───────────────────────────────────────────
   settingsOpen: false,
-  settingsSection: "appearance",
+  settingsSection: "general",
   modelSearchQuery: "",
   // Seeded from the last session so pickers are complete before the first
   // fetch returns; `refreshProviderModels` still runs on startup.

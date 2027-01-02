@@ -15,6 +15,7 @@ import {
   type McpServerSnapshot,
   mutateHostMcpServers,
 } from "../store/host-settings-sync";
+import { HostReadOnlyNotice, HostTitle, useHostReadOnly } from "./host-scope";
 import { McpImportDialog } from "./mcp-import-panel";
 import { McpServerDialog, type McpServerFormTarget } from "./mcp-server-form";
 import { SettingsEmptyState, SettingsSectionHeader } from "./settings-shared";
@@ -24,6 +25,7 @@ type McpDialog =
   | { kind: "import" };
 
 export function McpServersSection() {
+  const readOnly = useHostReadOnly();
   const settingsT = useTranslations("settings");
   const commonT = useTranslations("common");
   const [loaded, setLoaded] = useState<McpServerSnapshot | null>(null);
@@ -158,14 +160,14 @@ export function McpServersSection() {
   };
 
   return (
-    <fieldset disabled={saving} className="min-w-0 space-y-4">
+    <fieldset disabled={saving || readOnly} className="min-w-0 space-y-4">
       {error && (
         <p role="alert" className="text-sm text-destructive">
           {error}
         </p>
       )}
       <SettingsSectionHeader
-        title={settingsT("mcpServers")}
+        title={<HostTitle>{settingsT("mcpServers")}</HostTitle>}
         description={settingsT("mcpServersDescription")}
       >
         <Button
@@ -186,6 +188,7 @@ export function McpServersSection() {
           {settingsT("mcpAddServer")}
         </Button>
       </SettingsSectionHeader>
+      <HostReadOnlyNotice />
 
       {servers.length === 0 ? (
         <SettingsEmptyState>{settingsT("mcpNoServers")}</SettingsEmptyState>
@@ -199,6 +202,7 @@ export function McpServersSection() {
                     <Switch
                       aria-label={settingsT("mcpEnabled")}
                       checked={server.enabled}
+                      disabled={saving || readOnly}
                       onCheckedChange={(checked) =>
                         updateServers((current) =>
                           current.map((candidate) =>
