@@ -43,7 +43,7 @@ export function SearchInput({
         aria-label={props.placeholder}
         spellCheck={false}
         {...props}
-        className="h-8 w-full min-w-0 rounded-lg border border-surface-200 bg-surface-50 py-1 pr-8 pl-[34px] text-foreground text-sm outline-none placeholder:text-muted-foreground focus-visible:border-input disabled:cursor-not-allowed disabled:opacity-50 dark:border-surface-800 dark:bg-surface-900"
+        className="h-8 w-full min-w-0 rounded-lg border border-surface-200 bg-surface-50 py-1 pr-8 pl-[34px] text-foreground text-xs outline-none placeholder:text-muted-foreground focus-visible:border-input disabled:cursor-not-allowed disabled:opacity-50 dark:border-surface-800 dark:bg-surface-900"
         disabled={disabled}
         onChange={(event) => onValueChange(event.currentTarget.value)}
         onKeyDown={(event) => {
