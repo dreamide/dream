@@ -51,7 +51,7 @@ import type { AccentColor, BaseColor } from "@/types/ide";
 import packageJson from "../../../package.json";
 import { ConfirmationDialog } from "./confirmation-dialog";
 import { HostAwayNotice, useHostAway } from "./connection/host-away-notice";
-import { HeaderUpdateButton } from "./header/update-button";
+import { UpdateButton } from "./header/update-button";
 import { useIdeStore } from "./ide-store";
 import { playNotificationSound } from "./notification-sound";
 import { SavedPromptsSettingsSection } from "./saved-prompts/saved-prompts-settings-section";
@@ -246,7 +246,6 @@ export const SettingsWorkspace = () => {
           <DialogTitle className="mr-auto truncate text-base">
             {commonT("settings")}
           </DialogTitle>
-          <HeaderUpdateButton />
           <DialogClose
             aria-label={commonT("close")}
             render={<Button size="icon-sm" variant="ghost" />}
@@ -337,7 +336,7 @@ export const SettingsWorkspace = () => {
                         label={updatesT("version")}
                       >
                         {platform.kind === "desktop" ? (
-                          <CheckForUpdatesButton />
+                          <UpdateButton fallback={<CheckForUpdatesButton />} />
                         ) : null}
                       </SettingsControlRow>
                     </SettingsGroup>

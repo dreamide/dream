@@ -1,13 +1,19 @@
 import { AlertCircle, DownloadCloud } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { getDesktopApi } from "@/lib/electron";
 import type { UpdateStatusEvent } from "@/types/ide";
 import { UPDATE_BUTTON_VARIANT_BY_STATE } from "./update-button-styles";
 
-export const HeaderUpdateButton = () => {
+export const UpdateButton = ({
+  compact = false,
+  fallback = null,
+}: {
+  compact?: boolean;
+  fallback?: ReactNode;
+}) => {
   const updatesT = useTranslations("updates");
   const [status, setStatus] = useState<UpdateStatusEvent | null>(null);
   const [installing, setInstalling] = useState(false);
@@ -45,7 +51,7 @@ export const HeaderUpdateButton = () => {
     : new Set(["downloaded"]);
 
   if (!status || !visibleStates.has(status.state)) {
-    return null;
+    return fallback;
   }
 
   const handleUpdateClick = async () => {
@@ -112,19 +118,23 @@ export const HeaderUpdateButton = () => {
     <Button
       aria-disabled={busy || unavailable}
       aria-label={label}
-      className="mr-1 h-7 max-w-[180px] gap-1 rounded-md px-2 text-[11px] font-medium [-webkit-app-region:no-drag]"
+      className={
+        compact
+          ? "mr-1 h-7 max-w-[180px] gap-1 rounded-md px-2 text-[11px] font-medium [-webkit-app-region:no-drag]"
+          : "max-w-full"
+      }
       disabled={unavailable}
       onClick={handleUpdateClick}
-      size="xs"
+      size={compact ? "xs" : "sm"}
       title={title}
       type="button"
       variant={UPDATE_BUTTON_VARIANT_BY_STATE[status.state]}
     >
       {busy ? (
-        <Spinner className="size-3 text-current" />
+        <Spinner className={compact ? "size-3 text-current" : "text-current"} />
       ) : (
         <>
-          <Icon className="size-3" />
+          <Icon />
           <span className="truncate">
             {status.state === "downloaded" ? updatesT("update") : label}
           </span>

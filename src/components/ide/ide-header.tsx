@@ -5,7 +5,7 @@ import { HistoryNavButtons } from "./header/history-nav-buttons";
 import { HostSwitcher } from "./header/host-switcher";
 import { HostUpdateButton } from "./header/host-update-button";
 import { ProjectTabs } from "./header/project-tabs";
-import { HeaderUpdateButton } from "./header/update-button";
+import { UpdateButton } from "./header/update-button";
 import { ViewSwitcher, type ViewSwitcherProps } from "./header/view-switcher";
 import { WindowControls } from "./header/window-controls";
 import { useIdeStore } from "./ide-store";
@@ -93,7 +93,7 @@ export const IdeHeader = ({
 
         <HostSwitcher />
         <HostUpdateButton />
-        <HeaderUpdateButton />
+        <UpdateButton compact />
 
         {showWindowControls ? <WindowControls /> : null}
       </div>
