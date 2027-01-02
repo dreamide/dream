@@ -676,6 +676,29 @@ test("removeProjects takes projects and their chats out, reports both, and hands
   );
 });
 
+test("a bot taken away hands over to no other Project: its view lists results", () => {
+  const { doc: seeded } = seededDoc();
+  const [first, second] = ["/bots/first", "/bots/second"].map(
+    (path): ProjectConfig => ({
+      ...createProjectConfig(path, SETTINGS),
+      standalone: { createdAt: "2026-01-01T00:00:00Z", kind: "dream.bot" },
+    }),
+  );
+  const { doc } = workspace.showStandaloneProject(
+    { ...seeded, closedProjects: [first, second] },
+    SETTINGS,
+    second.path,
+    {},
+    "dream.bot",
+  );
+  assert.equal(doc.activeProjectId, second.id);
+
+  const removal = workspace.removeProjects(doc, SETTINGS, [second.id]);
+
+  assertInvariant(removal.doc);
+  assert.equal(removal.doc.activeProjectId, null);
+});
+
 test("removeProjects with no known id changes nothing", () => {
   const { doc } = seededDoc();
   const removal = workspace.removeProjects(doc, SETTINGS, ["nope"]);

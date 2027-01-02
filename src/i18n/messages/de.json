@@ -182,7 +182,7 @@
     "browse": "Durchsuchen"
   },
   "bots": {
-    "description": "Jeder Bot verwendet in allen seinen Chats dasselbe Modell, dieselben Anweisungen und dieselben Dateien.",
+    "description": "Bots erledigen eine Aufgabe nach Zeitplan oder wenn du sie fragst. Ihre Ergebnisse erscheinen hier.",
     "create": "Bot erstellen",
     "edit": "Bot bearbeiten",
     "delete": "Bot löschen",
@@ -194,6 +194,39 @@
     "defaultColor": "Standardfarbe",
     "customColor": "Eigene Farbe",
     "uploadImage": "Bild hochladen",
+    "createTitle": "Was soll dein Bot tun?",
+    "templatesLabel": "Fertige Bots",
+    "blank": "Etwas anderes",
+    "job": "Seine Aufgabe",
+    "onSchedule": "Nach Zeitplan",
+    "whenAsked": "Wenn du fragst",
+    "fillIn": "Ersetze zuerst {text} durch deine eigenen Worte.",
+    "allResults": "Alle Ergebnisse",
+    "noResults": "Noch keine Ergebnisse.",
+    "comingUp": "Demnächst",
+    "nextUnread": "Nächstes ungelesenes",
+    "templates": {
+      "briefing": {
+        "name": "Morgenbriefing",
+        "about": "Ein kurzer Überblick über deine Themen.",
+        "job": "Finde heraus, was es zu diesen Themen Neues gibt: [deine Themen]. Schreibe ein Briefing von weniger als einer Seite mit Links und beginne mit dem Wichtigsten. Speichere es in deinem Ordner. Falls dort frühere Briefings liegen, lies zuerst das neueste und lass weg, was es schon behandelt hat."
+      },
+      "watch": {
+        "name": "Wettbewerber im Blick",
+        "about": "Prüft Websites und sagt dir, was sich geändert hat.",
+        "job": "Prüfe die Preis- und Changelog-Seiten dieser Unternehmen: [Unternehmen oder Websites]. Speichere deine Ergebnisse in deinem Ordner und vergleiche sie mit deiner letzten Prüfung. Nenne mir nur, was sich geändert hat."
+      },
+      "releases": {
+        "name": "Releases im Blick",
+        "about": "Liest Release Notes und meldet wichtige Updates.",
+        "job": "Lies die neuesten Release Notes dieser Projekte: [Projekte, die du nutzt]. Nenne mir inkompatible Änderungen und Sicherheitskorrekturen und was ich tun muss. Notiere die behandelten Versionen in deinem Ordner und berichte beim nächsten Mal nur über neuere."
+      },
+      "editor": {
+        "name": "Lektorat",
+        "about": "Verbessert Texte, die du ihm gibst.",
+        "job": "Überarbeite den Text, den ich dir gebe. Behalte meinen Ton und die Bedeutung bei. Liste danach deine wichtigsten Änderungen auf und erkläre jede in einem Satz."
+      }
+    },
     "glyphs": {
       "bot": "Bot",
       "brain": "Gehirn",

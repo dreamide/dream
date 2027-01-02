@@ -1,10 +1,9 @@
-import { BotsSidebar } from "@/components/ide/bots/bots-sidebar";
 import { startChatRuntime } from "@/components/ide/chat/chat-runtime";
 import { useIdeStore } from "@/components/ide/ide-store";
-import { ProjectWorkspace } from "@/components/ide/project-workspace";
 import messages from "@/i18n/messages/en.json";
 import { connectionSupervisor } from "@/lib/connections/runtime";
 import { createChatConfig, createProjectConfig } from "@/lib/ide-defaults";
+import { BotsView } from "./bots-view";
 
 const FILES = {
   "notes/summary.md":
@@ -170,16 +169,7 @@ export async function checkBots({ check, render, theme, waitFor }) {
       projectTerminalSessionIds: { [project.id]: ["old-shell"] },
       stateHydrated: true,
     });
-    render(
-      <div className="flex h-screen bg-surface-50 text-foreground dark:bg-surface-900">
-        <div className="relative w-64 shrink-0">
-          <BotsSidebar project={project} />
-        </div>
-        <div className="min-w-0 flex-1">
-          <ProjectWorkspace active project={project} />
-        </div>
-      </div>,
-    );
+    render(<BotsView />);
 
     await waitFor(
       () =>
@@ -195,11 +185,13 @@ export async function checkBots({ check, render, theme, waitFor }) {
         checkpointReads === 1,
       "A deleted file should say so, and no file opens by itself",
     );
-    const icons = root().querySelectorAll(
-      ["files", "globe", "square-terminal", "inbox"]
-        .map((icon) => `button svg.lucide-${icon}`)
-        .join(),
-    );
+    const icons = root()
+      .querySelector("[data-bot-chat]")
+      .querySelectorAll(
+        ["files", "globe", "square-terminal", "inbox"]
+          .map((icon) => `button svg.lucide-${icon}`)
+          .join(),
+      );
     check(icons.length === 0, "A bot should offer no workspace panels");
     check(
       closedTerminals.join() === "old-shell",

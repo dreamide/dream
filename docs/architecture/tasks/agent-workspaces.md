@@ -38,6 +38,9 @@ work. A new writing style or faster model only needs another bot.
 
 ## The first experience
 
+The results, sidebar and create page described here were replaced by
+[AW-05](#aw-05-results-first).
+
 Add **Bots** between **Chats** and **Code** in the existing switcher. When
 there are no bots, selecting Bots opens **Create bot** over the current
 view. Cancel leaves the user where they were. Otherwise return to the last
@@ -298,9 +301,8 @@ Decisions, all the user's:
 
 - Each time starts a **new chat**. Chats are disposable, and one long chat is
   hard to search.
-- The clock on the right rail opens the bot's schedules and their chats.
-  **New schedule** and **Edit** use a separate draft in that panel. The
-  current chat and its draft stay in place. Only the user makes schedules.
+- Only the user makes schedules, in a dialog with its own draft. (The panel
+  that listed them was replaced by the bot's page, AW-05.)
 - Nothing is deleted, archived or hidden automatically. A one-off schedule
   stays, marked Done, and deleting a schedule leaves its chats.
 - A time is passed over only while the schedule's last chat is still going or
@@ -326,6 +328,35 @@ and then shut down.
 Remaining, live: using it in the app; a time missed while the Host was down; an
 approval that waits; an older Host and an External Host. Deferred: see
 [Bots in the backlog](../backlog.md#bots).
+
+## AW-05: Results first
+
+Status: implemented in the working tree, 2027-01-01.
+
+Problem: Bots opened on a chat, which made a bot look like a saved prompt.
+Its schedules, the part nothing else in Dream does, were behind a clock icon.
+
+Decisions, the user's after trying a prototype of three layouts:
+
+- Bots opens on every bot's results by day, with the next few scheduled
+  chats above them. The sidebar lists each bot with when it works next.
+- Choosing a bot shows only its results, under its schedules with **Run now**.
+- A result opens as an ordinary chat, with the way back and **Next unread**.
+- **Create bot** is a page that starts from a ready-made job and includes its
+  schedule. A bot can still work only when asked.
+- Scheduling stays in Bots, not in the composer.
+
+The results are the view with no Project selected, as the library is in
+Imagine. The Host is unchanged. Opening one of a bot's chats no longer marks
+the bot's other chats as read, and deleting a bot returns to the results.
+
+Validation: lint, type checking and unit tests pass. `pnpm check:renderer`
+opens results, moves through unread ones, and makes, runs, edits, pauses and
+deletes a schedule and makes two bots in both themes, with the Host's answers
+in memory. Layout reviewed in the real shell with sample data. Remaining,
+live: using it in the app with a real Host.
+
+Deferred: see [Bots in the backlog](../backlog.md#bots).
 
 ## After Imagine
 

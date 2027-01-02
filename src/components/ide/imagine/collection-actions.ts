@@ -12,6 +12,7 @@ import {
   deleteNamedProject,
   namedProjectEditor,
   openNamedProjects,
+  showNamedProject,
 } from "../named-projects";
 import { hostHasCapability } from "../store/host-capabilities";
 import { removeChatImage } from "./chat-image";
@@ -44,7 +45,10 @@ const startingModel = (): Partial<ProjectConfig> => {
 
 export const collectionEditor = (existing?: ProjectConfig) => {
   const save = namedProjectEditor(IMAGE_KIND, collectionsReady, existing);
-  return (name: string) => save({ ...(existing ? {} : startingModel()), name });
+  return async (name: string) => {
+    const id = await save({ ...(existing ? {} : startingModel()), name });
+    if (!existing) showNamedProject(id);
+  };
 };
 
 export const deleteCollection = (id: string) =>

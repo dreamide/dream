@@ -21,14 +21,13 @@ import { useUiStore } from "@/lib/ui-store";
 import { cn } from "@/lib/utils";
 import { startActivityNotifications } from "./activity-notifications";
 import { AppScreenshotToast } from "./app-screenshot-toast";
-import { BotsSidebar } from "./bots/bots-sidebar";
+import { BotsHome } from "./bots/bots-home";
 import { ChatRuntimeHost } from "./chat/chat-runtime-host";
 import { ChatSearchDialog } from "./chat-search-dialog";
 import { chatTurnOutcomes } from "./chat-turn-outcome";
 import { ChatsSidebar } from "./chats/chats-sidebar";
 import { useHostPicker } from "./connection/host-picker-context";
 import { DraftGuard } from "./draft-guard";
-import { EmptyNamedWorkspace } from "./empty-named-workspace";
 import { EmptyProjectWorkspace } from "./empty-project-workspace";
 import { IdeHeader } from "./ide-header";
 import {
@@ -46,6 +45,7 @@ import {
 import { OpenProjectDialog } from "./open-project/open-project-dialog";
 import {
   type EmptyView,
+  isBotProject,
   isNamedProject,
   isStandaloneChatProject,
   shellViewOf,
@@ -113,8 +113,9 @@ export const IdeShell = () => {
   const currentView = activeProjectId
     ? shellViewOf(projects.find((project) => project.id === activeProjectId))
     : emptyView;
-  // An empty selection in Imagine shows the collection library.
-  const fallback = currentView === "imagine" ? "imagine" : "code";
+  // An empty selection in Imagine shows the collection library, in Bots the
+  // bots' results.
+  const fallback = currentView === "chats" ? "code" : currentView;
   useLayoutEffect(() => {
     if (activeProjectId && emptyView !== fallback)
       useIdeStore.setState({ appView: fallback });
@@ -205,8 +206,11 @@ export const IdeShell = () => {
   const renderedProject =
     mountedProjects.find((project) => project.id === renderedActiveProjectId) ??
     null;
-  const bot =
-    viewOf(renderedProject).sidebar === "bots" ? renderedProject : null;
+  const bot = isBotProject(renderedProject) ? renderedProject : null;
+  const botsShown =
+    bot !== null || (!renderedActiveProjectId && emptyView === "bots");
+  const hasBots =
+    projects.some(isBotProject) || closedProjects.some(isBotProject);
   const [chatsCollapsed, setChatsCollapsed] = useState(false);
   const chatsWidth = chatsCollapsed
     ? WORKSPACE_SIDE_NAV_WIDTH_PX
@@ -436,21 +440,18 @@ export const IdeShell = () => {
           useIdeStore.setState({ appView })
         }
         sidebarWidthPx={
-          bot ? SIDEBAR_WIDTH_PX : chatsViewShown ? chatsWidth : null
+          botsShown && hasBots
+            ? SIDEBAR_WIDTH_PX
+            : chatsViewShown
+              ? chatsWidth
+              : null
         }
       />
 
       <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
         {!stateHydrated ? null : (
           <>
-            {bot ? (
-              <div
-                className="absolute inset-y-0 left-0 z-20 bg-surface-50 dark:bg-surface-900"
-                style={{ width: SIDEBAR_WIDTH_PX }}
-              >
-                <BotsSidebar project={bot} />
-              </div>
-            ) : null}
+            {botsShown ? <BotsHome project={bot} /> : null}
             {chatsProject ? (
               // Match the workspace surface so mounted inactive Code views stay
               // covered behind the sidebar.
@@ -510,14 +511,12 @@ export const IdeShell = () => {
                 </div>
               );
             })}
-            {!renderedActiveProjectId ? (
+            {!renderedActiveProjectId && emptyView !== "bots" ? (
               <div className="absolute inset-0 z-20 bg-surface-50 p-3 dark:bg-surface-900">
                 {emptyView === "code" ? (
                   <EmptyProjectWorkspace />
-                ) : emptyView === "imagine" ? (
-                  <CollectionLibrary />
                 ) : (
-                  <EmptyNamedWorkspace key={emptyView} view={emptyView} />
+                  <CollectionLibrary />
                 )}
                 <WorkspaceActions className="absolute bottom-2 left-2" />
               </div>

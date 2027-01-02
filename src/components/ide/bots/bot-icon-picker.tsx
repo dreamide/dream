@@ -16,7 +16,7 @@ import { BOT_GLYPHS, type BotGlyph, BotIcon, botGlyphOf } from "./bot-icon";
 type Icon = ProjectConfig["icon"];
 
 // Mid tones that read on both the light and the dark sidebar.
-const COLORS = {
+export const COLORS = {
   red: "#ef4444",
   orange: "#f97316",
   amber: "#f59e0b",
@@ -30,7 +30,7 @@ const COLOR_NAMES = Object.keys(COLORS) as (keyof typeof COLORS)[];
 const GLYPH_NAMES = Object.keys(BOT_GLYPHS) as BotGlyph[];
 
 /** The default glyph in the default color is saved as no icon at all. */
-const glyphIcon = (glyph: BotGlyph, color: string | undefined): Icon =>
+export const glyphIcon = (glyph: BotGlyph, color: string | undefined): Icon =>
   glyph === "bot" && !color
     ? null
     : {

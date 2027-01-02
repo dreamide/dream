@@ -5,13 +5,13 @@ import { Button } from "@/components/ui/button";
 import { SearchInput } from "@/components/ui/search-input";
 import type { ProjectConfig } from "@/types/ide";
 import { ChatStatusIndicator } from "../chat-status-indicator";
-import { EmptyNamedWorkspace } from "../empty-named-workspace";
 import { useProjectActivity } from "../header/use-project-activity";
 import { useIdeStore } from "../ide-store";
 import { showNamedProject } from "../named-projects";
 import { isCollectionProject } from "../project-kind";
 import { projectResourceKey, useProjectResource } from "../project-resources";
 import { CollectionDialog } from "./collection-dialog";
+import { EmptyLibrary } from "./empty-library";
 
 const visibility = new WeakMap<Element, (near: boolean) => void>();
 let observer: IntersectionObserver | undefined;
@@ -83,7 +83,7 @@ export function CollectionLibrary() {
         ),
     [projects, closed],
   );
-  if (!collections.length) return <EmptyNamedWorkspace view="imagine" />;
+  if (!collections.length) return <EmptyLibrary />;
 
   const search = query.trim().toLocaleLowerCase();
   const matches = collections.filter(({ project }) =>

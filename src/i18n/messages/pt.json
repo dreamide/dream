@@ -182,7 +182,7 @@
     "browse": "Procurar"
   },
   "bots": {
-    "description": "Cada bot tem seu próprio modelo, instruções e arquivos que usa em todos os chats.",
+    "description": "Os bots fazem um trabalho conforme um agendamento ou quando você pede. Os resultados chegam aqui.",
     "create": "Criar bot",
     "edit": "Editar bot",
     "delete": "Excluir bot",
@@ -194,6 +194,39 @@
     "defaultColor": "Cor padrão",
     "customColor": "Cor personalizada",
     "uploadImage": "Enviar imagem",
+    "createTitle": "O que seu bot deve fazer?",
+    "templatesLabel": "Bots prontos",
+    "blank": "Outra coisa",
+    "job": "O trabalho dele",
+    "onSchedule": "Com agendamento",
+    "whenAsked": "Quando você pedir",
+    "fillIn": "Primeiro substitua {text} pelas suas próprias palavras.",
+    "allResults": "Todos os resultados",
+    "noResults": "Ainda não há resultados.",
+    "comingUp": "Em breve",
+    "nextUnread": "Próximo não lido",
+    "templates": {
+      "briefing": {
+        "name": "Resumo da manhã",
+        "about": "Uma leitura curta sobre os temas que você acompanha.",
+        "job": "Procure novidades sobre estes temas: [temas que você acompanha]. Escreva um resumo de menos de uma página, com links, e comece pelo mais importante. Salve-o na sua pasta. Se houver resumos anteriores, leia primeiro o mais recente e deixe de fora o que ele já cobriu."
+      },
+      "watch": {
+        "name": "Monitor de concorrentes",
+        "about": "Verifica sites e diz o que mudou.",
+        "job": "Verifique as páginas de preços e de novidades destas empresas: [empresas ou sites]. Salve o que encontrar na sua pasta e compare com a última verificação. Diga apenas o que mudou."
+      },
+      "releases": {
+        "name": "Monitor de versões",
+        "about": "Lê notas de versão e destaca o que importa.",
+        "job": "Leia as notas de versão mais recentes destes projetos: [projetos que você usa]. Fale das mudanças incompatíveis e das correções de segurança, e do que preciso fazer. Anote na sua pasta as versões verificadas e, na próxima vez, informe apenas as mais novas."
+      },
+      "editor": {
+        "name": "Editor",
+        "about": "Melhora os textos que você envia.",
+        "job": "Edite o texto que eu enviar. Mantenha minha voz e o significado. Depois, liste suas mudanças mais importantes e explique cada uma em uma frase."
+      }
+    },
     "glyphs": {
       "bot": "Bot",
       "brain": "Cérebro",

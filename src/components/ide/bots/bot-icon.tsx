@@ -25,6 +25,7 @@ import {
   Wrench,
   Zap,
 } from "lucide-react";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
 import type { ProjectConfig } from "@/types/ide";
 import { ProjectTabIcon } from "../header/project-tab-icon";
@@ -64,6 +65,26 @@ export const botGlyphOf = (icon: ProjectConfig["icon"]): BotGlyph =>
   icon?.source === "glyph" && Object.hasOwn(BOT_GLYPHS, icon.path)
     ? (icon.path as BotGlyph)
     : "bot";
+
+/** A bot's icon as its picture: an uploaded image fills it. */
+export function BotAvatar({
+  bot,
+}: {
+  bot: Pick<ProjectConfig, "icon" | "name" | "path">;
+}) {
+  return (
+    <Avatar className="size-14">
+      {bot.icon?.source === "custom" ? (
+        <AvatarImage alt="" src={bot.icon.path} />
+      ) : null}
+      <AvatarFallback>
+        {bot.icon?.source === "custom" ? null : (
+          <BotIcon bot={bot} className="size-7" />
+        )}
+      </AvatarFallback>
+    </Avatar>
+  );
+}
 
 export function BotIcon({
   bot,

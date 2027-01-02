@@ -16,8 +16,9 @@ The header control that shows **Chats**, **Bots**, **Imagine** or **Code**
 (`header/view-switcher.tsx`), as icons in the header after the back and
 forward arrows. The view follows the active Project's kind (`shellViewOf`
 in `project-kind.ts`). When no Project is selected, `appView` identifies the
-empty view, including Imagine's collection library. Switching views shows
-the Project used last in that view and closes nothing. Each view carries one status
+empty view: Imagine's collection library and the bots' results are shown that
+way. Switching views shows the Project used last in that view, or in Bots the
+results, and closes nothing. Each view carries one status
 dot for its Projects' chats, most urgent first: waiting on the user, finished
 unseen, still running (`summarizeActivity`). Code and Imagine have separate
 tab strips. Next and previous project cycle the collection tabs in Imagine
@@ -238,8 +239,15 @@ defaults for new chats and its unused draft. An existing conversation and
 its branches keep their original prompt. Removing the last chat keeps the
 Project. Deleting the bot removes its chats and folder.
 
-The view is a chat with a shared right panel for files and schedules
-(`src/components/ide/bots/bots-workspace.tsx`). A finished reply ends with a
+The view opens on the bots' **results** (`src/components/ide/bots/bots-home.tsx`):
+their chats under the day each came (`bots/bot-results.tsx`, in the order
+`bots/bot-timeline.ts` gives), every bot's or one's, as `useBotsView` has it.
+No Project is selected then. The sidebar lists every bot with when it works
+next. Opening a result selects its bot and shows the chat over the results,
+with the way back and on to the next unread one (`bots/bots-workspace.tsx`).
+**Create bot** is a page of ready-made jobs (`bots/create-bot.tsx`): a job goes
+to the bot's first schedule, or, for a bot that works only when asked, becomes
+its Chat prompt. A finished reply ends with a
 **file card** for each file it made or changed (`chat/file-cards.tsx`): those
 its writes name, and those its checkpoint found when a command or another
 agent ran. A card, or a file the chat links, opens in the **file viewer**
@@ -256,11 +264,10 @@ was not running starts one chat when it is back. The chat keeps which schedule
 started it, when and why late (`Chat.schedule`, the Host's alone), and is an
 ordinary chat otherwise: deleting the schedule leaves it, and nothing removes
 or archives it but the user. When its times are is one set of rules, for the
-Host and the form (`packages/protocol/src/schedule-times.js`). The right rail
-opens the bot's schedules and their chats (`bots/schedules-panel.tsx`), and
+Host and the form (`packages/protocol/src/schedule-times.js`). A bot's page
+lists its schedules above its results (`bots/bot-schedules.tsx`), and
 creating or editing one opens a dialog with its own draft
-(`bots/schedule-dialog.tsx`). The left sidebar lists scheduled chats alongside
-the bot's other chats (`bots/bot-history.tsx`).
+(`bots/schedule-dialog.tsx`).
 
 Bots and collections are the **named Projects** (`isNamedProject`): the user
 names and keeps them. Bots are listed in their sidebar, collections in

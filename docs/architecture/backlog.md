@@ -197,8 +197,11 @@ From AW-02, [agent-workspaces.md](tasks/agent-workspaces.md#files-in-a-bots-chat
 - Chats still has the workspace's panels. It could use the cards and viewer.
 - Schedules, from AW-04: read the time from the typed prompt and fill in the
   form with it; a chat with nothing to report that stays quiet; starting Dream
-  at login so times are not missed; giving a chat the last one's result;
-  schedules outside Bots.
+  at login so times are not missed; schedules outside Bots.
+- Results, from AW-05: a headline the run writes, in place of the schedule's
+  name; what is new since the last run, above a result; “do this every time”
+  from a reply. The Host would ask each run for the first two. The ready-made
+  jobs tell a bot to keep its results in its folder and read the last one.
 
 ## Git
 

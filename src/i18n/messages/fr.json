@@ -182,7 +182,7 @@
     "browse": "Parcourir"
   },
   "bots": {
-    "description": "Chaque bot utilise son propre modèle, ses instructions et ses fichiers dans toutes ses discussions.",
+    "description": "Les bots accomplissent une tâche selon une planification ou à votre demande. Leurs résultats arrivent ici.",
     "create": "Créer un bot",
     "edit": "Modifier le bot",
     "delete": "Supprimer le bot",
@@ -194,6 +194,39 @@
     "defaultColor": "Couleur par défaut",
     "customColor": "Couleur personnalisée",
     "uploadImage": "Importer une image",
+    "createTitle": "Que doit faire votre bot ?",
+    "templatesLabel": "Bots prêts à l’emploi",
+    "blank": "Autre chose",
+    "job": "Sa tâche",
+    "onSchedule": "Selon une planification",
+    "whenAsked": "À votre demande",
+    "fillIn": "Remplacez d’abord {text} par vos propres mots.",
+    "allResults": "Tous les résultats",
+    "noResults": "Aucun résultat pour l’instant.",
+    "comingUp": "À venir",
+    "nextUnread": "Non lu suivant",
+    "templates": {
+      "briefing": {
+        "name": "Briefing du matin",
+        "about": "Une courte lecture sur les sujets que vous suivez.",
+        "job": "Cherche les nouveautés sur ces sujets : [sujets que vous suivez]. Rédige un briefing de moins d’une page, avec des liens, en commençant par le plus important. Enregistre-le dans ton dossier. S’il contient déjà des briefings, lis d’abord le plus récent et laisse de côté ce qu’il couvrait déjà."
+      },
+      "watch": {
+        "name": "Veille concurrentielle",
+        "about": "Consulte des sites et vous dit ce qui a changé.",
+        "job": "Consulte les pages de tarifs et de nouveautés de ces entreprises : [entreprises ou sites web]. Enregistre ce que tu trouves dans ton dossier et compare-le à ta dernière vérification. Indique-moi uniquement ce qui a changé."
+      },
+      "releases": {
+        "name": "Veille des versions",
+        "about": "Lit les notes de version et signale l’essentiel.",
+        "job": "Lis les dernières notes de version de ces projets : [projets que vous utilisez]. Signale-moi les changements incompatibles et les correctifs de sécurité, ainsi que ce que je dois faire. Note les versions traitées dans ton dossier et, la prochaine fois, ne parle que des plus récentes."
+      },
+      "editor": {
+        "name": "Relecture",
+        "about": "Améliore les textes que vous lui donnez.",
+        "job": "Révise le texte que je te donne. Garde mon ton et le sens. Énumère ensuite tes changements les plus importants et explique chacun en une phrase."
+      }
+    },
     "glyphs": {
       "bot": "Bot",
       "brain": "Cerveau",

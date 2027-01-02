@@ -1,5 +1,6 @@
 import type { StoreApi } from "zustand";
 import { chatTurnOutcomes } from "../chat-turn-outcome";
+import { viewOf } from "../project-kind";
 import type { HostReach } from "./host-reach";
 import type { IdeState } from "./ide-store-types";
 import { commitWorkspaceRemoval } from "./project-runtime-state";
@@ -84,7 +85,9 @@ export const createChatNavigation = (
       void commitWorkspaceRemoval(store.setState, terminals, removal);
       if (
         intent === "standalone" ||
-        (intent === "search" && target.project.standalone)
+        (intent === "search" && target.project.standalone) ||
+        // One chat shows at a time, so the others are still unseen.
+        !viewOf(target.project).split
       ) {
         chatTurnOutcomes.seen([chatId]);
       } else {

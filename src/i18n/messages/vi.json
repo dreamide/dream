@@ -182,7 +182,7 @@
     "browse": "Duyệt"
   },
   "bots": {
-    "description": "Mỗi bot có mô hình, hướng dẫn và tệp riêng để dùng trong mọi cuộc trò chuyện.",
+    "description": "Bot làm việc theo lịch hoặc khi bạn yêu cầu. Kết quả sẽ đến đây.",
     "create": "Tạo bot",
     "edit": "Chỉnh sửa bot",
     "delete": "Xóa bot",
@@ -194,6 +194,39 @@
     "defaultColor": "Màu mặc định",
     "customColor": "Màu tùy chỉnh",
     "uploadImage": "Tải ảnh lên",
+    "createTitle": "Bot của bạn nên làm gì?",
+    "templatesLabel": "Bot có sẵn",
+    "blank": "Việc khác",
+    "job": "Công việc",
+    "onSchedule": "Theo lịch",
+    "whenAsked": "Khi bạn yêu cầu",
+    "fillIn": "Trước tiên hãy thay {text} bằng nội dung của bạn.",
+    "allResults": "Tất cả kết quả",
+    "noResults": "Chưa có kết quả.",
+    "comingUp": "Sắp tới",
+    "nextUnread": "Kết quả chưa đọc tiếp theo",
+    "templates": {
+      "briefing": {
+        "name": "Bản tin buổi sáng",
+        "about": "Bài đọc ngắn về các chủ đề bạn theo dõi.",
+        "job": "Tìm tin mới về các chủ đề này: [chủ đề bạn theo dõi]. Viết một bản tin dưới một trang, có liên kết, và bắt đầu từ điều quan trọng nhất. Lưu vào thư mục của bạn. Nếu đã có bản tin trước đó, hãy đọc bản mới nhất trước và bỏ qua những gì đã đề cập."
+      },
+      "watch": {
+        "name": "Theo dõi đối thủ",
+        "about": "Kiểm tra trang web và cho bạn biết điều gì đã thay đổi.",
+        "job": "Kiểm tra trang giá và trang nhật ký thay đổi của các công ty này: [công ty hoặc trang web]. Lưu những gì tìm được vào thư mục của bạn và so sánh với lần kiểm tra trước. Chỉ cho tôi biết những gì đã thay đổi."
+      },
+      "releases": {
+        "name": "Theo dõi bản phát hành",
+        "about": "Đọc ghi chú phát hành và nêu bản cập nhật quan trọng.",
+        "job": "Đọc ghi chú phát hành mới nhất của các dự án này: [dự án bạn dùng]. Cho tôi biết các thay đổi không tương thích, bản sửa lỗi bảo mật và việc tôi cần làm. Ghi lại các phiên bản đã xem trong thư mục của bạn, và lần sau chỉ báo cáo các phiên bản mới hơn."
+      },
+      "editor": {
+        "name": "Biên tập viên",
+        "about": "Cải thiện văn bản bạn đưa.",
+        "job": "Biên tập văn bản tôi đưa. Giữ giọng văn và ý nghĩa của tôi. Sau đó liệt kê những thay đổi quan trọng nhất và giải thích mỗi thay đổi bằng một câu."
+      }
+    },
     "glyphs": {
       "bot": "Bot",
       "brain": "Bộ não",

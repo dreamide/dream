@@ -1,11 +1,15 @@
-import { Clock, File } from "lucide-react";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
+import { Button } from "@/components/ui/button";
 import { isAnyModalOpen } from "@/lib/modal-visibility";
 import type { ProjectConfig } from "@/types/ide";
 import { ChatPanel } from "../chat-panel";
-import { useChatTurnOutcomes } from "../chat-turn-outcome";
-import { areProjectsEqualExceptLastUsedAt } from "../ide-state";
+import {
+  areProjectsEqualExceptLastUsedAt,
+  getChatsForProject,
+} from "../ide-state";
 import { useIdeStore } from "../ide-store";
 import { ChatImages } from "../imagine/chat-image";
 import { useShortcut } from "../shortcuts/shortcuts";
@@ -13,19 +17,16 @@ import { ChatFileViewer } from "../use-open-project-file";
 import {
   CHAT_PANEL_MIN_WIDTH_PX,
   EMPTY_TERMINAL_SESSION_IDS,
-  WORKSPACE_SIDE_NAV_WIDTH_PX,
 } from "../workspace";
-import { WorkspaceNavButton } from "../workspace/nav-button";
 import { WorkspaceRightPanel } from "../workspace/right-panel";
-import { RightRail } from "../workspace/right-rail";
 import { takesKeys } from "../workspace/takes-keys";
 import { useMountedProjectChats } from "../workspace/use-mounted-chats";
 import { useWorkspaceChat } from "../workspace/use-workspace-chat";
 import { useWorkspaceWidth } from "../workspace/use-workspace-width";
-import { useBotHistory } from "./bot-history";
+import { useBots } from "./bot-actions";
+import { showBotResults, useBotsView } from "./bots-view";
 import { FileViewer } from "./file-viewer";
-import { SchedulesPanel } from "./schedules-panel";
-import { useSchedulesAvailable } from "./schedules-store";
+import { useUnreadResults } from "./use-unread-results";
 
 /**
  * Stops shells opened for a bot when its view still had a terminal. Nothing
@@ -45,9 +46,50 @@ const useNoTerminals = (projectId: string) => {
   }, [closeTerminal, projectId, sessionIds]);
 };
 
-type BotPanel = "file" | "schedules";
+/** Above a bot's chat: back to the results, and on to the next unread one. */
+function ResultBar({
+  activeChatId,
+  project,
+}: {
+  activeChatId: string | null;
+  project: ProjectConfig;
+}) {
+  const t = useTranslations("bots");
+  const revealChat = useIdeStore((s) => s.revealChat);
+  const bots = useBots();
+  // Opened from every bot's results, they are what it goes back to.
+  const all = useBotsView(({ botId }) => botId === null);
+  const next = useUnreadResults(
+    all ? bots.map(({ id }) => id) : [project.id],
+  ).find(({ id }) => id !== activeChatId);
+  return (
+    <div className="flex shrink-0 items-center justify-between gap-2 px-2 py-1">
+      <Button
+        className="min-w-0 text-muted-foreground"
+        onClick={() => showBotResults(all ? null : project.id)}
+        size="sm"
+        variant="ghost"
+      >
+        <ArrowLeft />
+        <span className="truncate">{all ? t("allResults") : project.name}</span>
+      </Button>
+      {next ? (
+        <Button
+          className="text-muted-foreground"
+          onClick={() => void revealChat(next.id, "open")}
+          size="sm"
+          title={next.title}
+          variant="ghost"
+        >
+          {t("nextUnread")}
+          <ArrowRight />
+        </Button>
+      ) : null}
+    </div>
+  );
+}
 
-/** The bot's chat and the tool selected on its right rail. */
+/** One of a bot's chats, and beside it a file it shows. */
 const BotsWorkspaceComponent = ({
   active,
   project,
@@ -57,8 +99,6 @@ const BotsWorkspaceComponent = ({
 }) => {
   const rootRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLElement>(null);
-  const t = useTranslations("schedules");
-  const hasSchedules = useSchedulesAvailable(project.id, active);
   const width = useWorkspaceWidth(active, rootRef);
   const [expanded, setExpanded] = useState(false);
   const showChat = useCallback(() => setExpanded(false), []);
@@ -70,10 +110,12 @@ const BotsWorkspaceComponent = ({
     showChat,
   );
   const { activeChatId, openChatIds } = ui;
-  const history = useBotHistory(project);
+  const history = useIdeStore(
+    useShallow((s) => getChatsForProject(s.chats, project.id)),
+  );
   const chats = useMountedProjectChats({
     activeChatId,
-    chats: history.chats,
+    chats: history,
     openChatIds,
     projectId: project.id,
   });
@@ -84,35 +126,17 @@ const BotsWorkspaceComponent = ({
   const [viewed, setViewed] = useState<{ file: string; opened: number } | null>(
     null,
   );
-  const [panel, setPanel] = useState<BotPanel>("schedules");
-  const [open, setOpen] = useState(false);
-  const schedulesOpen = open && panel === "schedules" && hasSchedules;
-  const viewerOpen = open && panel === "file";
-  const panelOpen = schedulesOpen || viewerOpen;
-  const unread = useChatTurnOutcomes((s) =>
-    Array.from(history.bySchedule.values()).some((runs) =>
-      runs.some(
-        ({ id, schedule }) =>
-          id !== activeChatId && (schedule?.unread || s.unread[id]),
-      ),
-    ),
-  );
+  const [viewerOpen, setViewerOpen] = useState(false);
   const openFile = useCallback((file: string) => {
     // Opened again, a file is read again: an image can have changed.
     setViewed((current) => ({ file, opened: (current?.opened ?? 0) + 1 }));
-    setPanel("file");
-    setOpen(true);
+    setViewerOpen(true);
   }, []);
   const closePanel = useCallback(() => {
     if (panelRef.current?.contains(document.activeElement)) focusComposer();
     setExpanded(false);
-    setOpen(false);
+    setViewerOpen(false);
   }, [focusComposer]);
-  const togglePanel = (next: BotPanel) => {
-    if (panelOpen && next === panel) return closePanel();
-    setPanel(next);
-    setOpen(true);
-  };
   const chatImages = useMemo(
     () => ({ projectPath: project.path, show: openFile }),
     [openFile, project.path],
@@ -120,11 +144,11 @@ const BotsWorkspaceComponent = ({
 
   useShortcut(
     "toggleSidePanel",
-    () => togglePanel(hasSchedules ? panel : "file"),
-    active && (hasSchedules || viewed !== null),
+    () => (viewerOpen ? closePanel() : setViewerOpen(true)),
+    active && viewed !== null,
   );
   useEffect(() => {
-    if (!active || !(expanded || viewerOpen)) return;
+    if (!active || !viewerOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented || isAnyModalOpen())
         return;
@@ -138,9 +162,12 @@ const BotsWorkspaceComponent = ({
   return (
     <div className="relative flex h-full overflow-hidden" ref={rootRef}>
       <div
-        className="min-w-0 flex-1"
+        className="flex min-w-0 flex-1 flex-col"
         style={{ minWidth: CHAT_PANEL_MIN_WIDTH_PX }}
       >
+        {active ? (
+          <ResultBar activeChatId={activeChatId} project={project} />
+        ) : null}
         <ChatImages.Provider value={chatImages}>
           <ChatFileViewer.Provider value={openFile}>
             {chats.map((chat) => {
@@ -148,7 +175,7 @@ const BotsWorkspaceComponent = ({
               return (
                 <div
                   aria-hidden={!shown}
-                  className={shown ? "h-full" : "hidden"}
+                  className={shown ? "min-h-0 flex-1" : "hidden"}
                   inert={!shown}
                   key={chat.id}
                 >
@@ -163,17 +190,7 @@ const BotsWorkspaceComponent = ({
           </ChatFileViewer.Provider>
         </ChatImages.Provider>
       </div>
-      <aside
-        aria-label={
-          panel === "file"
-            ? viewed?.file
-            : hasSchedules
-              ? t("title")
-              : undefined
-        }
-        className="shrink-0"
-        ref={panelRef}
-      >
+      <aside aria-label={viewed?.file} className="shrink-0" ref={panelRef}>
         <WorkspaceRightPanel
           onResizeEnd={(rightPanelWidth) =>
             setPanelSizes(project.id, (sizes) => ({
@@ -181,28 +198,13 @@ const BotsWorkspaceComponent = ({
               rightPanelWidth,
             }))
           }
-          open={panelOpen}
-          panelExpanded={expanded && panelOpen}
-          rightRailWidth={hasSchedules ? WORKSPACE_SIDE_NAV_WIDTH_PX : 0}
+          open={viewerOpen}
+          panelExpanded={expanded && viewerOpen}
+          rightRailWidth={0}
           width={ui.panelSizes.rightPanelWidth}
           workspaceWidth={width}
         >
-          {hasSchedules && (
-            <div
-              className={panel === "schedules" ? "h-full" : "hidden"}
-              inert={panel !== "schedules"}
-            >
-              <SchedulesPanel
-                expanded={expanded}
-                history={history}
-                onClose={closePanel}
-                onShowChat={showChat}
-                onToggleExpanded={toggleExpanded}
-                project={project}
-              />
-            </div>
-          )}
-          {viewed && panel === "file" ? (
+          {viewed ? (
             <FileViewer
               active={active && viewerOpen}
               expanded={expanded}
@@ -217,29 +219,6 @@ const BotsWorkspaceComponent = ({
           ) : null}
         </WorkspaceRightPanel>
       </aside>
-      {hasSchedules && (
-        <RightRail>
-          <WorkspaceNavButton
-            accent={unread}
-            active={schedulesOpen}
-            aria-expanded={schedulesOpen}
-            onClick={() => togglePanel("schedules")}
-            title={t("title")}
-          >
-            <Clock className="size-4" />
-          </WorkspaceNavButton>
-          {viewed && (
-            <WorkspaceNavButton
-              active={viewerOpen}
-              aria-expanded={viewerOpen}
-              onClick={() => togglePanel("file")}
-              title={viewed.file}
-            >
-              <File className="size-4" />
-            </WorkspaceNavButton>
-          )}
-        </RightRail>
-      )}
     </div>
   );
 };

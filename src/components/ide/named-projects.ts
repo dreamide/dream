@@ -1,4 +1,3 @@
-import { BOT_KIND } from "@dream/desktop-shared/views.js";
 import { ApiError, apiClient } from "@/lib/api-client";
 import {
   createDefaultChatConfig,
@@ -54,12 +53,13 @@ export function showNamedProject(id: string) {
   if (removal.chatId) chatTurnOutcomes.seen([removal.chatId]);
 }
 
-/** Shows the Project of `kind` used last. False when there is none. */
+/** Shows the open Project of `kind` used last. False when there is none. */
 export function openNamedProjects(kind: NamedKind) {
-  const project =
-    shownStandaloneProject(state().projects, state().activeProjectId, kind) ??
-    (kind === BOT_KIND &&
-      shownStandaloneProject(state().closedProjects, null, kind));
+  const project = shownStandaloneProject(
+    state().projects,
+    state().activeProjectId,
+    kind,
+  );
   if (!project) return false;
   showNamedProject(project.id);
   return true;
@@ -107,7 +107,8 @@ function updatedDrafts(before: ProjectConfig, next: ProjectConfig) {
 
 /**
  * Creates a Project of `kind`, or changes `existing`, on the Host. Keeps the
- * same folder, Project and draft ids across retries of one form.
+ * same folder, Project and draft ids across retries of one form. Saving
+ * answers the Project's id.
  */
 export function namedProjectEditor(
   kind: NamedKind,
@@ -165,7 +166,7 @@ export function namedProjectEditor(
       await reloadHostCatalog();
     } else applyHostCatalogChanges(changes);
     uncertain = false;
-    if (!existing) showNamedProject(id);
+    return id;
   };
 }
 
@@ -198,14 +199,6 @@ export async function deleteNamedProject(id: string, ready: () => boolean) {
     await reloadHostCatalog();
     if (named().some((project) => project.id === id)) throw error;
     return null;
-  }
-  if (kind === BOT_KIND && state().activeProjectId === id) {
-    const next = shownStandaloneProject(
-      named().filter((project) => project.id !== id),
-      null,
-      kind,
-    );
-    if (next) showNamedProject(next.id);
   }
   applyHostCatalogChanges(changes);
   return null;

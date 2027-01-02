@@ -475,8 +475,10 @@ export const normalizeChat = (value, projectsById, legacyPermissionMode) => {
  * @returns {string | null}
  */
 export const ensureActiveProject = (projects, activeProjectId, appView) => {
-  // The collection library is a deliberate empty selection, even with tabs open.
-  if (activeProjectId === null && appView === "imagine") return null;
+  // The collection library and the bots' results are shown with nothing
+  // selected, whatever else is open.
+  if (activeProjectId === null && (appView === "imagine" || appView === "bots"))
+    return null;
   if (
     activeProjectId &&
     projects.some((project) => project.id === activeProjectId)

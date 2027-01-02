@@ -182,7 +182,7 @@
     "browse": "Examinar"
   },
   "bots": {
-    "description": "Cada bot tiene su propio modelo, instrucciones y archivos que usa en todos sus chats.",
+    "description": "Los bots hacen un trabajo según una programación o cuando se lo pides. Sus resultados llegan aquí.",
     "create": "Crear bot",
     "edit": "Editar bot",
     "delete": "Eliminar bot",
@@ -194,6 +194,39 @@
     "defaultColor": "Color predeterminado",
     "customColor": "Color personalizado",
     "uploadImage": "Subir imagen",
+    "createTitle": "¿Qué debe hacer tu bot?",
+    "templatesLabel": "Bots preparados",
+    "blank": "Otra cosa",
+    "job": "Su trabajo",
+    "onSchedule": "Con programación",
+    "whenAsked": "Cuando lo pidas",
+    "fillIn": "Primero sustituye {text} por tus propias palabras.",
+    "allResults": "Todos los resultados",
+    "noResults": "Aún no hay resultados.",
+    "comingUp": "Próximamente",
+    "nextUnread": "Siguiente sin leer",
+    "templates": {
+      "briefing": {
+        "name": "Resumen matutino",
+        "about": "Una lectura breve sobre los temas que sigues.",
+        "job": "Busca novedades sobre estos temas: [temas que sigues]. Escribe un resumen de menos de una página, con enlaces, y empieza por lo más importante. Guárdalo en tu carpeta. Si ya hay resúmenes anteriores, lee primero el más reciente y omite lo que ya contaba."
+      },
+      "watch": {
+        "name": "Vigilancia de la competencia",
+        "about": "Revisa sitios web y te dice qué ha cambiado.",
+        "job": "Revisa las páginas de precios y de cambios de estas empresas: [empresas o sitios web]. Guarda lo que encuentres en tu carpeta y compáralo con tu última revisión. Dime solo lo que ha cambiado."
+      },
+      "releases": {
+        "name": "Vigilancia de versiones",
+        "about": "Lee las notas de versión y señala lo importante.",
+        "job": "Lee las últimas notas de versión de estos proyectos: [proyectos que usas]. Cuéntame los cambios incompatibles y las correcciones de seguridad, y qué tengo que hacer. Anota en tu carpeta las versiones revisadas y la próxima vez informa solo de las más nuevas."
+      },
+      "editor": {
+        "name": "Editor",
+        "about": "Mejora los textos que le das.",
+        "job": "Edita el texto que te dé. Mantén mi voz y el significado. Después, enumera tus cambios más importantes y explica cada uno en una frase."
+      }
+    },
     "glyphs": {
       "bot": "Bot",
       "brain": "Cerebro",

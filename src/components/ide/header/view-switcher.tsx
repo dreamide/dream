@@ -5,7 +5,7 @@ import { useMemo } from "react";
 import { SegmentIndicator } from "@/components/ui/segmented-toggle";
 import { StatusDot, type StatusDotColor } from "@/components/ui/status-dot";
 import { cn } from "@/lib/utils";
-import { openBotsView } from "../bots/bot-actions";
+import { openBotsView } from "../bots/bots-view";
 import { useIdeStore } from "../ide-store";
 import { openImagineView } from "../imagine/collection-actions";
 import { ImagineIcon } from "../imagine/imagine-icon";
@@ -93,7 +93,9 @@ export const ViewSwitcher = ({
     } else if (view === "code") {
       onEmptyViewChange("code");
       showCodeView();
-    } else if (!(view === "bots" ? openBotsView() : openImagineView())) {
+    } else if (view === "bots") {
+      openBotsView();
+    } else if (!openImagineView()) {
       useIdeStore.getState().setActiveProjectId(null);
       onEmptyViewChange(view);
     }

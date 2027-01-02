@@ -848,6 +848,10 @@ test("ensureActiveProject keeps a valid selection and falls back to the first pr
   assert.equal(ensureActiveProject(projects, "project-missing"), "project-one");
   assert.equal(ensureActiveProject(projects, null), "project-one");
   assert.equal(ensureActiveProject([], "project-one"), null);
+  // These views have something to show with nothing selected.
+  assert.equal(ensureActiveProject(projects, null, "code"), "project-one");
+  assert.equal(ensureActiveProject(projects, null, "imagine"), null);
+  assert.equal(ensureActiveProject(projects, null, "bots"), null);
 });
 
 test("ensureActiveChatForProject ignores deleted chats and other projects", () => {

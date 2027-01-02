@@ -1,8 +1,7 @@
-import { BotsSidebar } from "@/components/ide/bots/bots-sidebar";
+import { useBotsView } from "@/components/ide/bots/bots-view";
 import { useSchedulesStore } from "@/components/ide/bots/schedules-store";
 import { startChatRuntime } from "@/components/ide/chat/chat-runtime";
 import { useIdeStore } from "@/components/ide/ide-store";
-import { ProjectWorkspace } from "@/components/ide/project-workspace";
 import {
   forgetHostCapabilities,
   rememberHostCapabilities,
@@ -11,11 +10,13 @@ import messages from "@/i18n/messages/en.json";
 import { apiClient } from "@/lib/api-client";
 import { connectionSupervisor } from "@/lib/connections/runtime";
 import { createChatConfig, createProjectConfig } from "@/lib/ide-defaults";
+import { BotsView } from "./bots-view";
 
 const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const text = messages.schedules;
+const bots = messages.bots;
 
-/** Schedules a bot's prompt in the right panel and lists what it started. */
+/** Lists what the bots did by day, opens it, and schedules and makes bots. */
 export async function checkSchedules({ check, render, theme, waitFor }) {
   const original = useIdeStore.getState();
   const originalApi = { ...apiClient };
@@ -26,6 +27,11 @@ export async function checkSchedules({ check, render, theme, waitFor }) {
     model: "second",
     name: "Reporter",
     provider: "openai",
+    standalone: { createdAt: "2026-01-01T00:00:00Z", kind: "dream.bot" },
+  };
+  const editor = {
+    ...createProjectConfig(`/schedules/editor-${theme}`, original.settings),
+    name: "Editor",
     standalone: { createdAt: "2026-01-01T00:00:00Z", kind: "dream.bot" },
   };
   const own = {
@@ -105,6 +111,13 @@ export async function checkSchedules({ check, render, theme, waitFor }) {
       unread: true,
     }),
     started(2, once),
+    {
+      ...createChatConfig(editor, { title: "Shorten my post" }),
+      createdAt: "2026-06-03T12:00:00.000Z",
+      messageCount: 2,
+      updatedAt: "2026-06-03T12:00:00.000Z",
+    },
+    createChatConfig(editor, { title: "Unused draft" }),
   ];
   project.ui = {
     ...project.ui,
@@ -115,10 +128,23 @@ export async function checkSchedules({ check, render, theme, waitFor }) {
   let list = [digest, weekly, once];
   const answer = (name, change) => async (input) => {
     calls.push([name, input]);
+    if (name === "list" && input.projectId !== project.id)
+      return { schedules: [] };
     list = change(input) ?? list;
     return { schedules: list };
   };
   Object.assign(apiClient, {
+    catalogChanges: async (changes) => {
+      calls.push(["commit", changes]);
+      return {
+        chatIds: (changes.chats ?? []).map(({ id }) => id),
+        conflicts: [],
+        projectIds: (changes.projects ?? []).map(({ id }) => id),
+        removedChatIds: [],
+        removedProjectIds: [],
+      };
+    },
+    createKindFolder: async ({ name }) => ({ path: `/schedules/${name}` }),
     chatSeen: async ({ chatId }) => {
       calls.push(["seen", chatId]);
       return { ok: true };
@@ -157,7 +183,20 @@ export async function checkSchedules({ check, render, theme, waitFor }) {
   const stopRuntime = startChatRuntime();
 
   const root = () => document.querySelector("#root");
-  const sidebar = () => root().querySelector("aside");
+  const sidebar = () =>
+    root().querySelector(`nav[aria-label="${messages.workspace.bots}"]`);
+  const bot = (name) =>
+    [...sidebar().querySelectorAll("button")].find((item) =>
+      item.innerText.includes(name),
+    );
+  // What is beside the sidebar: the results, a chat or the page for a bot.
+  const page = () =>
+    root().querySelector("[data-bot-chat]") ??
+    sidebar().closest("aside").parentElement.nextElementSibling;
+  const result = (label) =>
+    [...page().querySelectorAll("section button")].find(
+      (item) => item.querySelector("time") && item.innerText.includes(label),
+    );
   const panel = () =>
     root().querySelector(`section[aria-label="${text.title}"]:not([inert] *)`);
   const named = (label) =>
@@ -193,10 +232,12 @@ export async function checkSchedules({ check, render, theme, waitFor }) {
   };
   try {
     connectionSupervisor.set("ready");
-    rememberHostCapabilities(["schedules", "schedule-titles"]);
+    rememberHostCapabilities(["chat-prompts", "schedules", "schedule-titles"]);
     useIdeStore.setState({
-      activeProjectId: project.id,
+      activeProjectId: null,
+      appView: "bots",
       chats,
+      closedProjects: [editor],
       homeCatalog: { error: null, loaded: true },
       messagesByChatId: Object.fromEntries(
         chats.map(({ id, title }) => [
@@ -234,22 +275,34 @@ export async function checkSchedules({ check, render, theme, waitFor }) {
       },
       stateHydrated: true,
     });
-    render(
-      <div className="flex h-screen bg-surface-50 text-foreground dark:bg-surface-900">
-        <div className="relative w-64 shrink-0">
-          <BotsSidebar project={project} />
-        </div>
-        <div className="min-w-0 flex-1">
-          <ProjectWorkspace active project={project} />
-        </div>
-      </div>,
+    render(<BotsView />);
+
+    // Every bot's results, by day, with what comes next above them.
+    await waitFor(
+      () => bot("Reporter")?.innerText.includes("Next: ") && result("Shorten"),
+      `Bots should be listed with their results: ${root().innerText}`,
+    );
+    const everything = page().innerText;
+    check(
+      everything.includes(bots.comingUp) &&
+        everything.includes("Weekly plan") &&
+        everything.indexOf("June 6") < everything.indexOf("June 5") &&
+        everything.includes("How is June?") &&
+        !everything.includes("Unused draft"),
+      `Results should be under their days, latest first: ${everything}`,
+    );
+    check(
+      bot("Editor").innerText.includes(bots.whenAsked) &&
+        bot(bots.allResults).innerText.includes("1") &&
+        bot(bots.allResults).ariaCurrent === "page",
+      `The sidebar should say when bots work and count what is unread: ${sidebar().innerText}`,
     );
 
-    // The sidebar includes scheduled chats. The panel also groups them by schedule.
-    await press(text.title);
+    // One bot: its own results, under its schedules.
+    bot("Reporter").click();
     await waitFor(
       () => panel()?.innerText.includes("Weekdays"),
-      `The bot's schedules should be listed: ${panel()?.innerText}`,
+      `The bot's schedules should be listed: ${page()?.innerText}`,
     );
     const schedules = panel().innerText;
     check(
@@ -260,20 +313,40 @@ export async function checkSchedules({ check, render, theme, waitFor }) {
       `A schedule should say what it does and what it passed over: ${schedules}`,
     );
     check(
-      schedules.includes("Jun 6") &&
-        !schedules.includes("Jun 1,") &&
-        sidebar().innerText.includes("How is June?") &&
-        sidebar().innerText.includes("Morning digest"),
-      `Scheduled chats should appear in the sidebar and under their schedule, latest first: ${schedules}`,
-    );
-    await press(messages.aiElements.showMore);
-    await waitFor(
-      () => panel().innerText.includes("Jun 1,"),
-      "Older chats should be a click away",
+      result("Morning digest") && !result("Shorten my post"),
+      "A bot should list its own results only",
     );
 
+    // Its name opens the form that edits it, here and in the sidebar.
+    for (const name of [page().querySelector("h1"), bot("Reporter")]) {
+      name.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+      await waitFor(
+        () => dialog()?.innerText.includes(bots.edit),
+        "Double-clicking a bot's name should edit it",
+      );
+      await press(messages.common.cancel);
+      await waitFor(() => !dialog(), "Cancel should close the form");
+    }
+
+    // Archiving is in the row's menu, clear of the row itself.
+    const row = result("Check the launch").parentElement;
+    const actions = row.querySelector('[aria-haspopup="menu"]');
+    check(
+      actions.getBoundingClientRect().left >=
+        result("Check the launch").getBoundingClientRect().right,
+      "A result's menu should not cover the part that opens it",
+    );
+    actions.click();
+    await press(messages.projects.archiveChat);
+    await waitFor(
+      () => !result("Check the launch"),
+      "An archived result should leave the list",
+    );
+    useIdeStore.setState((state) => ({
+      chats: state.chats.map((chat) => ({ ...chat, deletedAt: null })),
+    }));
+
     // A new schedule has a separate prompt.
-    type(composer(), "Chat draft");
     await press(text.new);
     await waitFor(() => field(text.time), "The form should ask for a time");
     check(
@@ -283,10 +356,6 @@ export async function checkSchedules({ check, render, theme, waitFor }) {
     check(prompt().value === "", "The form should start with a blank prompt");
     await press(messages.common.cancel);
     await waitFor(() => !dialog(), "Cancel should close the dialog");
-    check(
-      composer().value === "Chat draft",
-      "Cancel should leave the prompt in the composer",
-    );
     await press(text.new);
     await waitFor(() => field(text.time), "The form should open again");
     type(prompt(), "Write the weekly report");
@@ -318,10 +387,7 @@ export async function checkSchedules({ check, render, theme, waitFor }) {
       "Enter should start a new line in the form",
     );
     await press(text.create);
-    await waitFor(
-      () => !dialog() && composer()?.value === "Chat draft",
-      "Creating should leave the chat draft in place",
-    );
+    await waitFor(() => !dialog(), "Creating should close the form");
     const [created] = called("create");
     check(
       created.title === "Weekly report" &&
@@ -340,8 +406,10 @@ export async function checkSchedules({ check, render, theme, waitFor }) {
     );
 
     // Its menu.
-    await menu("Morning digest");
-    await press(text.runNow);
+    [...panel().querySelectorAll("li")]
+      .find((item) => item.innerText.includes("Morning digest"))
+      .querySelector("button")
+      .click();
     await waitFor(() => called("start")[0] === "digest", "It should start now");
     await menu("Morning digest");
     await press(text.pause);
@@ -401,9 +469,9 @@ export async function checkSchedules({ check, render, theme, waitFor }) {
 
     // A chat it started late says so, and the Host hears it was seen.
     check(called("seen").length === 0, "Nothing was opened yet");
-    [...panel().querySelectorAll("button")]
-      .find((item) => item.innerText.includes("Jun 6"))
-      .click();
+    bot(bots.allResults).click();
+    await waitFor(() => result("Shorten"), "All results should come back");
+    result("Morning digest").click();
     await waitFor(
       () => root().innerText.includes("because Dream wasn’t running"),
       "A late chat should say why",
@@ -413,7 +481,37 @@ export async function checkSchedules({ check, render, theme, waitFor }) {
       "Opening a chat should mark it as read",
     );
 
+    check(
+      bot(bots.allResults).ariaCurrent === "page" && composer(),
+      "A result should open as a chat to reply to, under the list it is from",
+    );
+    await press(bots.allResults);
+    await waitFor(() => result("Shorten"), "Back should return to the results");
+
+    // From one unread result to the next, whichever bot it is from.
+    useIdeStore.setState((state) => ({
+      chats: state.chats.map((chat) =>
+        chat.id === "digest-5" || chat.id === "once-2"
+          ? { ...chat, schedule: { ...chat.schedule, unread: true } }
+          : chat.id === "digest-6"
+            ? { ...chat, schedule: { ...chat.schedule, unread: false } }
+            : chat,
+      ),
+    }));
+    await waitFor(
+      () => bot(bots.allResults).innerText.includes("2"),
+      "Unread results should be counted",
+    );
+    result("Shorten").click();
+    await press(bots.nextUnread);
+    await waitFor(
+      () => called("seen").join() === "digest-6,digest-5",
+      `The latest unread result should open: ${called("seen")}`,
+    );
+
     // Deleted, a schedule leaves its chats with the others.
+    bot("Reporter").click();
+    await waitFor(() => panel(), "The bot's page should open");
     await menu("Weekly digest");
     await press(messages.common.delete);
     await waitFor(
@@ -426,14 +524,87 @@ export async function checkSchedules({ check, render, theme, waitFor }) {
     await waitFor(
       () =>
         !panel().innerText.includes("Weekly digest") &&
-        sidebar().innerText.includes("Morning digest"),
+        result("Morning digest"),
       "A deleted schedule's chats should stay, among the others",
+    );
+
+    // A bot from a ready-made job: what to follow is the user's to say.
+    await press(bots.create);
+    const job = () => page().querySelector("textarea");
+    await waitFor(
+      () => job()?.value === bots.templates.briefing.job,
+      "The page should start from a ready-made job",
+    );
+    const submit = () => page().querySelector('button[type="submit"]');
+    await waitFor(() => !submit().disabled, "The bot should be ready to make");
+    submit().click();
+    await waitFor(
+      () => page().querySelector('[role="alert"]'),
+      "A job with a gap should ask for what is missing",
+    );
+    check(
+      called("commit").length === 0 &&
+        job().value.slice(job().selectionStart, job().selectionEnd) ===
+          "[topics you follow]",
+      "The gap should be selected, and nothing made yet",
+    );
+    type(job(), "Find news about sailing.");
+    await waitFor(
+      () => job().value === "Find news about sailing.",
+      "The job should change",
+    );
+    submit().click();
+    await waitFor(
+      () => called("create").length === 2 && bot("Morning briefing"),
+      `Creating should make the bot and its schedule: ${page().innerText}`,
+    );
+    const [
+      {
+        projects: [made],
+      },
+    ] = called("commit");
+    const briefing = called("create")[1];
+    check(
+      made.standalone.kind === "dream.bot" &&
+        made.defaultChatPrompt === "" &&
+        briefing.projectId === made.id &&
+        briefing.title === "Morning briefing" &&
+        briefing.prompt === "Find news about sailing." &&
+        briefing.spec === "0 8 * * 1-5",
+      `The bot should do the job when the form says: ${JSON.stringify(briefing)}`,
+    );
+    await waitFor(
+      () =>
+        bot("Morning briefing").ariaCurrent === "page" &&
+        page().innerText.includes(bots.noResults),
+      "The new bot's page should open",
+    );
+
+    // One that works only when asked keeps the job as its chats' prompt.
+    await press(bots.create);
+    await waitFor(() => job(), "The page should open again");
+    [...page().querySelectorAll("button[aria-pressed]")]
+      .find((item) => item.innerText.includes(bots.templates.editor.about))
+      .click();
+    await waitFor(
+      () =>
+        job().value === bots.templates.editor.job &&
+        !page().innerText.includes(text.repeats),
+      "A bot that waits for the user should ask for no time",
+    );
+    submit().click();
+    await waitFor(() => called("commit").length === 2, "It should be made");
+    check(
+      called("commit")[1].projects[0].defaultChatPrompt ===
+        bots.templates.editor.job && called("create").length === 2,
+      "It should have its job as a prompt and no schedule",
     );
   } finally {
     render(null);
     stopRuntime();
     forgetHostCapabilities();
     useSchedulesStore.setState({ byProject: {} });
+    useBotsView.setState({ botId: null, creating: false });
     window.fetch = originalFetch;
     Object.assign(apiClient, originalApi);
     connectionSupervisor.set(home.status, home.error);

@@ -30,7 +30,9 @@ type ReadyStore = {
   getState: () => Pick<
     IdeState,
     | "activeProjectId"
+    | "appView"
     | "chats"
+    | "closedProjects"
     | "homeCatalog"
     | "loadRecentMessagesForChat"
     | "messagesByChatId"
@@ -181,7 +183,7 @@ const waitForCatalogSettlement = (
 
 /**
  * Waits until the visible workspace's initial data (Host catalog, active chat
- * transcripts, provider models, Host settings, active Bot schedules, and active
+ * transcripts, provider models, Host settings, the bots' schedules, and active
  * project git/file resources) has settled so the view can be revealed atomically.
  */
 export const waitForWorkspaceReady = async (
@@ -241,8 +243,11 @@ export const waitForWorkspaceReady = async (
     }
   }
 
-  if (activeProject && isBotProject(activeProject)) {
-    tasks.push(loadSchedules(activeProject.id));
+  // The Bots view lists every bot with its next time.
+  if (activeProject ? isBotProject(activeProject) : state.appView === "bots") {
+    for (const project of [...state.projects, ...state.closedProjects]) {
+      if (isBotProject(project)) tasks.push(loadSchedules(project.id));
+    }
   }
 
   // Let newly mounted or resumed workspace panels subscribe to project resources

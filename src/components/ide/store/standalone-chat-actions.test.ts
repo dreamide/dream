@@ -1,13 +1,18 @@
 import assert from "node:assert/strict";
 import type { UIMessage } from "ai";
-import { test } from "vitest";
+import { test, vi } from "vitest";
 import { createStore } from "zustand/vanilla";
 import {
   createFakeApiClient,
   type FakeApiHandlers,
   fakeApiError,
 } from "@/lib/api-client-fake";
-import { createProjectConfig, DEFAULT_SETTINGS } from "@/lib/ide-defaults";
+import {
+  createChatConfig,
+  createProjectConfig,
+  DEFAULT_SETTINGS,
+} from "@/lib/ide-defaults";
+import type { ProjectConfig } from "@/types/ide";
 import { chatTurnOutcomes } from "../chat-turn-outcome";
 import { shownStandaloneChatProject } from "../project-kind";
 import { createCatalogActions } from "./catalog-actions";
@@ -378,6 +383,31 @@ test.each([
   assert.ok(store.getState().chats.find((chat) => chat.id === id)?.deletedAt);
   assert.equal(await store.getState().revealChat(id, "search"), true);
   assert.equal(store.getState().activeProjectId, target.projectId);
+});
+
+test("opening one of a bot's chats leaves its others unread", async () => {
+  const { store } = createTestStore();
+  const bot: ProjectConfig = {
+    ...createProjectConfig("/bots/reporter", DEFAULT_SETTINGS),
+    standalone: { createdAt: "2026-01-01T00:00:00Z", kind: "dream.bot" },
+  };
+  const chats = ["Monday", "Tuesday"].map((title) => ({
+    ...createChatConfig(bot, { title }),
+    messageCount: 2,
+  }));
+  store.setState((state) => ({
+    activeProjectId: null,
+    chats: [...state.chats, ...chats],
+    closedProjects: [bot],
+  }));
+  const seen = vi.spyOn(chatTurnOutcomes, "seen");
+  try {
+    assert.equal(await store.getState().revealChat(chats[1].id, "open"), true);
+    assert.equal(store.getState().activeProjectId, bot.id);
+    assert.deepEqual(seen.mock.calls, [[[chats[1].id]]]);
+  } finally {
+    seen.mockRestore();
+  }
 });
 
 test("an invalid notification cannot supersede a valid sidebar visit", async () => {

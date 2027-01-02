@@ -200,3 +200,14 @@ export const describeTiming = (
     ? text
     : `${text} (${timing.timezone})`;
 };
+
+/** When the first of these schedules starts a chat next, in words. */
+export const nextRunOf = (
+  schedules: readonly Pick<Schedule, "nextAt">[],
+  locale: string,
+) => {
+  const [next] = schedules
+    .flatMap(({ nextAt }) => nextAt ?? [])
+    .sort((a, b) => Date.parse(a) - Date.parse(b));
+  return next ? formatWhen(next, locale) : null;
+};

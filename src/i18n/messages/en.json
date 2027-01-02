@@ -182,7 +182,7 @@
     "browse": "Browse"
   },
   "bots": {
-    "description": "Each bot has its own model, instructions, and files that it uses across chats.",
+    "description": "Bots do a job on a schedule or when you ask. Their results arrive here.",
     "create": "Create bot",
     "edit": "Edit bot",
     "delete": "Delete bot",
@@ -194,6 +194,39 @@
     "defaultColor": "Default color",
     "customColor": "Custom color",
     "uploadImage": "Upload image",
+    "createTitle": "What should your bot do?",
+    "templatesLabel": "Ready-made bots",
+    "blank": "Something else",
+    "job": "Its job",
+    "onSchedule": "On a schedule",
+    "whenAsked": "When you ask",
+    "fillIn": "Replace {text} with your own words first.",
+    "allResults": "All results",
+    "noResults": "No results yet.",
+    "comingUp": "Coming up",
+    "nextUnread": "Next unread",
+    "templates": {
+      "briefing": {
+        "name": "Morning briefing",
+        "about": "A short read on the topics you follow.",
+        "job": "Find what’s new on these topics: [topics you follow]. Write a briefing of less than a page, with links, and start with what matters most. Save it in your folder. If there are earlier briefings there, read the latest one first and leave out what it already covered."
+      },
+      "watch": {
+        "name": "Competitor watch",
+        "about": "Checks websites and tells you what changed.",
+        "job": "Check the pricing and changelog pages of these companies: [companies or websites]. Save what you find in your folder and compare it with your last check. Tell me only what changed."
+      },
+      "releases": {
+        "name": "Release watch",
+        "about": "Reads release notes and flags the updates that matter.",
+        "job": "Read the latest release notes of these projects: [projects you depend on]. Tell me about breaking changes and security fixes, and what I need to do. Note the versions you covered in your folder, and next time report only newer ones."
+      },
+      "editor": {
+        "name": "Editor",
+        "about": "Improves the text you give it.",
+        "job": "Edit the text I give you. Keep my voice and meaning. Then list your most important changes and explain each one in a sentence."
+      }
+    },
     "glyphs": {
       "bot": "Bot",
       "brain": "Brain",

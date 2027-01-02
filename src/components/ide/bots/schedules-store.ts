@@ -22,7 +22,7 @@ export const useSchedulesStore = create<SchedulesState>(() => ({
   byProject: {},
 }));
 
-const hostKeepsSchedules = () => hostHasCapability("schedules");
+export const hostKeepsSchedules = () => hostHasCapability("schedules");
 
 const setList = (projectId: string, schedules: Schedules) =>
   useSchedulesStore.setState(({ byProject }) => ({
@@ -74,23 +74,27 @@ export const loadProjectSchedules = load;
 /** A change to `projectId`'s schedules, and its list afterwards. */
 export const changeSchedules = ask;
 
-/** Keep the active bot's schedules current for the panel and its unread dot. */
-export const useSchedulesAvailable = (projectId: string, active: boolean) => {
+/** Keeps these bots' schedules current while the Bots view is on screen. */
+export const useSchedulesOf = (projectIds: string[]) => {
   // Replaced whenever the Host's catalog, and what the Host can do, is read.
   const catalog = useIdeStore((s) => s.homeCatalog);
+  const key = projectIds.toSorted().join("\n");
   useEffect(() => {
-    if (!active || !catalog.loaded) return;
-    void load(projectId);
+    if (!catalog.loaded || !key) return;
+    const ids = new Set(key.split("\n"));
+    const loadAll = () => {
+      for (const id of ids) void load(id);
+    };
+    loadAll();
     const events = getCatalogEventsClient();
     const stopEvents = events.onEvent((event) => {
-      if (event.kind === "schedules" && event.projectId === projectId)
-        void load(projectId);
+      if (event.kind === "schedules" && ids.has(event.projectId))
+        void load(event.projectId);
     });
-    const stopResets = events.onReset(() => void load(projectId));
+    const stopResets = events.onReset(loadAll);
     return () => {
       stopEvents();
       stopResets();
     };
-  }, [active, catalog, projectId]);
-  return hostKeepsSchedules();
+  }, [catalog, key]);
 };

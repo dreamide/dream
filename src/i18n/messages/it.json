@@ -182,7 +182,7 @@
     "browse": "Sfoglia"
   },
   "bots": {
-    "description": "Ogni bot usa il proprio modello, le proprie istruzioni e i propri file in tutte le chat.",
+    "description": "I bot svolgono un compito secondo una pianificazione o quando lo chiedi. I loro risultati arrivano qui.",
     "create": "Crea bot",
     "edit": "Modifica bot",
     "delete": "Elimina bot",
@@ -194,6 +194,39 @@
     "defaultColor": "Colore predefinito",
     "customColor": "Colore personalizzato",
     "uploadImage": "Carica immagine",
+    "createTitle": "Cosa deve fare il tuo bot?",
+    "templatesLabel": "Bot già pronti",
+    "blank": "Qualcos’altro",
+    "job": "Il suo compito",
+    "onSchedule": "Con pianificazione",
+    "whenAsked": "Quando lo chiedi",
+    "fillIn": "Prima sostituisci {text} con parole tue.",
+    "allResults": "Tutti i risultati",
+    "noResults": "Ancora nessun risultato.",
+    "comingUp": "In arrivo",
+    "nextUnread": "Prossimo non letto",
+    "templates": {
+      "briefing": {
+        "name": "Briefing del mattino",
+        "about": "Una breve lettura sugli argomenti che segui.",
+        "job": "Cerca le novità su questi argomenti: [argomenti che segui]. Scrivi un briefing di meno di una pagina, con i link, e inizia da ciò che conta di più. Salvalo nella tua cartella. Se ci sono briefing precedenti, leggi prima il più recente e tralascia ciò che ha già trattato."
+      },
+      "watch": {
+        "name": "Osservatorio concorrenti",
+        "about": "Controlla i siti web e ti dice cosa è cambiato.",
+        "job": "Controlla le pagine dei prezzi e delle novità di queste aziende: [aziende o siti web]. Salva ciò che trovi nella tua cartella e confrontalo con l’ultimo controllo. Dimmi solo cosa è cambiato."
+      },
+      "releases": {
+        "name": "Osservatorio versioni",
+        "about": "Legge le note di rilascio e segnala ciò che conta.",
+        "job": "Leggi le ultime note di rilascio di questi progetti: [progetti che usi]. Dimmi quali sono le modifiche incompatibili e le correzioni di sicurezza, e cosa devo fare. Annota nella tua cartella le versioni esaminate e la prossima volta riferisci solo quelle più recenti."
+      },
+      "editor": {
+        "name": "Revisore",
+        "about": "Migliora i testi che gli dai.",
+        "job": "Rivedi il testo che ti do. Mantieni la mia voce e il significato. Poi elenca le modifiche più importanti e spiega ciascuna in una frase."
+      }
+    },
     "glyphs": {
       "bot": "Bot",
       "brain": "Cervello",

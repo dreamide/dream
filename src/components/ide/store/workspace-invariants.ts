@@ -14,6 +14,7 @@ import type {
   ProjectUiState,
 } from "@/types/ide";
 import {
+  isBotProject,
   isCollectionProject,
   isNamedProject,
   isOrdinaryProject,
@@ -227,9 +228,11 @@ export const settleRaw = (
   const next = settle(
     pruneOrphans({
       ...doc,
-      // A catalog change or full reload can remove the selected collection.
+      // A catalog change or full reload can remove the selected bot or
+      // collection.
       activeProjectId:
-        isCollectionProject(previous) &&
+        previous &&
+        isNamedProject(previous) &&
         !decoded.projects.some((project) => project.id === previous.id)
           ? nextOpenProject(decoded.projects, previous)
           : doc.activeProjectId,
@@ -318,6 +321,8 @@ export const nextOpenProject = (
 
   closing?: ProjectConfig | null,
 ): string | null => {
+  // The Bots view then lists every bot's results.
+  if (isBotProject(closing)) return null;
   if (closing?.standalone) {
     const next = shownStandaloneProject(
       projects,

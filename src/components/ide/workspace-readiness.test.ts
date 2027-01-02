@@ -64,6 +64,7 @@ describe("waitForWorkspaceReady", () => {
         ({
           activeProjectId: bot.id,
           chats: [activeChat, splitChat, hiddenChat],
+          closedProjects: [],
           homeCatalog: { error: null, loaded: false },
           loadRecentMessagesForChat,
           messagesByChatId: { [splitChat.id]: [] },
@@ -139,6 +140,7 @@ describe("waitForWorkspaceReady", () => {
         ({
           activeProjectId: project.id,
           chats: [],
+          closedProjects: [],
           homeCatalog: { error: null, loaded: true },
           loadRecentMessagesForChat: vi.fn(async () => []),
           messagesByChatId: {},
@@ -167,6 +169,46 @@ describe("waitForWorkspaceReady", () => {
     expect(loadSchedules).not.toHaveBeenCalled();
   });
 
+  test("reads every bot's schedules when the bots' results are shown", async () => {
+    const standalone = {
+      createdAt: "2026-01-01T00:00:00.000Z",
+      kind: "dream.bot",
+    } as const;
+    const open = makeProject("/bots/open", standalone);
+    const closed = makeProject("/bots/closed", standalone);
+    const loadSchedules = vi.fn(async () => {});
+    const store = createStore<IdeState>(
+      () =>
+        ({
+          activeProjectId: null,
+          appView: "bots",
+          chats: [],
+          closedProjects: [closed],
+          homeCatalog: { error: null, loaded: true },
+          loadRecentMessagesForChat: vi.fn(async () => []),
+          messagesByChatId: {},
+          projects: [makeProject("/work/app"), open],
+          refreshProviderModels: vi.fn(async () => {}),
+        }) as unknown as IdeState,
+    );
+    const supervisor = createConnectionSupervisor();
+    supervisor.set("ready");
+
+    await waitForWorkspaceReady(
+      {},
+      {
+        loadSchedules,
+        store,
+        supervisor,
+        waitForHostSettings: async () => {},
+        waitForResources: async () => {},
+        yieldForEffects: () => Promise.resolve(),
+      },
+    );
+
+    expect(loadSchedules.mock.calls).toEqual([[open.id], [closed.id]]);
+  });
+
   test("returns immediately when Host is offline instead of hanging", async () => {
     const refreshProviderModels = vi.fn(async () => {});
     const store = createStore<IdeState>(
@@ -174,6 +216,7 @@ describe("waitForWorkspaceReady", () => {
         ({
           activeProjectId: null,
           chats: [],
+          closedProjects: [],
           homeCatalog: { error: null, loaded: false },
           loadRecentMessagesForChat: vi.fn(async () => []),
           messagesByChatId: {},
@@ -205,6 +248,7 @@ describe("waitForWorkspaceReady", () => {
         ({
           activeProjectId: project.id,
           chats: [],
+          closedProjects: [],
           homeCatalog: { error: null, loaded: true },
           loadRecentMessagesForChat: vi.fn(async () => []),
           messagesByChatId: {},
