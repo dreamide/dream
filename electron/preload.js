@@ -5,6 +5,7 @@
 import {
   createDesktopMethods,
   DESKTOP_SYNC_CHANNELS,
+  desktopChannel,
   HOST_VIEW_EVENTS,
 } from "@dream/desktop-shared/desktop-channels.js";
 import {
@@ -87,6 +88,20 @@ if (typeof document !== "undefined" && document.documentElement) {
   });
 }
 
+// A broken build can leave Vite running before React ever mounts DraftGuard.
+// Only this fresh document is known to have no editor drafts. Once the guard
+// subscribes, never take over again, even if hot updates unmount it.
+const draftChannel = desktopChannel("onConfirmEditorDrafts");
+const allowEarlyReload = (_event, { requestId, developmentReload }) => {
+  if (developmentReload) {
+    ipcRenderer.send(desktopChannel("answerConfirmEditorDrafts"), {
+      requestId,
+      outcome: true,
+    });
+  }
+};
+ipcRenderer.on(draftChannel, allowEarlyReload);
+
 contextBridge.exposeInMainWorld("dream", {
   isElectron: true,
   isolatedHtml: process.argv.includes("--dream-isolated-html"),
@@ -101,6 +116,8 @@ contextBridge.exposeInMainWorld("dream", {
         : ipcRenderer.invoke(channel, payload),
     send: (channel, payload) => ipcRenderer.send(channel, payload),
     subscribe: (channel, listener) => {
+      if (channel === draftChannel)
+        ipcRenderer.removeListener(draftChannel, allowEarlyReload);
       /** @type {(event: unknown, payload: unknown) => void} */
       const subscription = (_event, payload) => {
         listener(payload);

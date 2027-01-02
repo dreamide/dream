@@ -312,8 +312,11 @@ async function boot() {
   });
 
   const confirmDraftsBridge = createDraftConfirmation({
-    send: (requestId) =>
-      sendToRenderer(desktopChannel("onConfirmEditorDrafts"), { requestId }),
+    send: (requestId, developmentReload) =>
+      sendToRenderer(desktopChannel("onConfirmEditorDrafts"), {
+        requestId,
+        developmentReload,
+      }),
     async onTimeout(win, signal, phase) {
       const { response } = await dialog.showMessageBox(win, {
         type: "warning",
@@ -334,7 +337,7 @@ async function boot() {
     },
   });
 
-  async function confirmEditorDrafts() {
+  async function confirmEditorDrafts(options) {
     const win = getAliveMainWindow();
     if (
       !page ||
@@ -344,7 +347,7 @@ async function boot() {
     )
       return true;
     if (trayMode.inTray()) trayMode.showWindow();
-    return confirmDraftsBridge.confirm(win);
+    return confirmDraftsBridge.confirm(win, options);
   }
 
   async function reloadMainWindow(browserWindow, options) {
@@ -567,7 +570,10 @@ async function boot() {
       if (!current()) return event.preventDefault();
       if (isRendererNavigation(url)) {
         event.preventDefault();
-        void confirmEditorDrafts()
+        // Vite uses location.reload() even when the previous build failed.
+        const developmentReload =
+          isDevelopment && !app.isPackaged && url === contents.getURL();
+        void confirmEditorDrafts({ developmentReload })
           .then(async (approved) => {
             if (!approved) return;
             await rendererUnloadGuard.stopProcesses();

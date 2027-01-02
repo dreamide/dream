@@ -11,7 +11,7 @@ export function createDraftConfirmation({ send, onTimeout }) {
     else pending.finish(outcome === true);
   };
 
-  const confirm = (win) => {
+  const confirm = (win, { developmentReload = false } = {}) => {
     if (pending) return Promise.resolve(false);
     return new Promise((resolve) => {
       const id = ++sequence;
@@ -42,6 +42,8 @@ export function createDraftConfirmation({ send, onTimeout }) {
         const delay =
           phase === "save-failed" ? 0 : phase === "saving" ? 10000 : 2000;
         timer = setTimeout(async () => {
+          // A busy editor may have drafts. Skip the automatic reload quietly.
+          if (developmentReload && phase === "checking") return finish(false);
           try {
             const discard = await onTimeout(win, signal, phase);
             if (!signal.aborted) finish(discard === true);
@@ -56,7 +58,7 @@ export function createDraftConfirmation({ send, onTimeout }) {
       webContents.on("did-start-navigation", navigating);
       webContents.once("render-process-gone", gone);
       try {
-        send(id);
+        send(id, developmentReload);
       } catch (error) {
         console.error("Unable to check editor drafts", error);
         finish(false);
