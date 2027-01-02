@@ -12,18 +12,16 @@ reopened with its chats intact).
 
 ## View switcher
 
-The header control that shows the **Chats view**, **Bots view** or **Code view**
+The header control that shows **Chats**, **Bots**, **Imagine** or **Code**
 (`header/view-switcher.tsx`), as icons in the header after the back and
-forward arrows. The view on screen is not saved on its own: it follows the
-active Project's kind (`shellViewOf` in `project-kind.ts`), and with no
-active Project the new-project page belongs to the Code view. Switching
-shows where the user left off in that view (the shown standalone chat, bot, or
-the ordinary Project used last, `lastUsedOrdinaryProject`) and closes
-nothing. Each view carries one status
+forward arrows. The view follows the active Project's kind (`shellViewOf`
+in `project-kind.ts`). When no Project is selected, `appView` identifies the
+empty view, including Imagine's collection library. Switching views shows
+the Project used last in that view and closes nothing. Each view carries one status
 dot for its Projects' chats, most urgent first: waiting on the user, finished
-unseen, still running (`summarizeActivity`). The Code view is the one
-with the tab strip, whose tabs are only ordinary Projects; next and previous
-project cycle those tabs.
+unseen, still running (`summarizeActivity`). Code and Imagine have separate
+tab strips. Next and previous project cycle the collection tabs in Imagine
+and the ordinary Project tabs elsewhere.
 
 A **Project directory** is identified by its normalized path on the selected
 Host. The same path on another Host belongs to a separate catalog and layout.
@@ -241,12 +239,11 @@ beside the chat (`bots/file-viewer.tsx`), which only reads. A workspace with a
 viewer of its own sets `ChatFileViewer`; elsewhere files open in the Files
 panel and replies have no cards.
 
-A **Schedule** is a title, a prompt, a model, permissions and a time, kept by
-the Host for a bot (`packages/host/src/host/schedules.js`). At that time the
-Host starts
-a new chat of the bot and sends the prompt there as written, with nobody
-watching. It passes over a time only while its last chat is still running or
-waiting on an approval, and says so (`skipped`). A time missed while the Host
+A **Schedule** is a title, a prompt, a model and a time, kept by the Host for a
+bot (`packages/host/src/host/schedules.js`). At that time the Host starts a new
+chat of the bot with full access and sends the prompt there as written, with
+nobody watching. It passes over a time only while its last chat is still running
+or waiting on the user, and says so (`skipped`). A time missed while the Host
 was not running starts one chat when it is back. The chat keeps which schedule
 started it, when and why late (`Chat.schedule`, the Host's alone), and is an
 ordinary chat otherwise: deleting the schedule leaves it, and nothing removes
@@ -258,7 +255,8 @@ creating or editing one opens a dialog with its own draft
 lists the bot's other chats (`bots/bot-history.tsx`).
 
 Bots and collections are the **named Projects** (`isNamedProject`): the user
-names and keeps them, and their view's sidebar lists them open or closed.
+names and keeps them. Bots are listed in their sidebar, collections in
+Imagine's library.
 `src/components/ide/named-projects.ts` saves, shows and deletes both.
 
 The **Chat prompt** is user-authored context for ordinary turns, stored
@@ -270,7 +268,12 @@ user chooses to send.
 ## Collection
 
 A named Project of kind `dream.image` in the **Imagine view**: a folder of
-images, `~/.dream/images/<name>…`, that its chats share. The view shows a chat
+images, `~/.dream/images/<name>…`, that its chats share. Each open collection
+has a tab with its edit, folder, delete and close actions. Imagine and Code
+share a chat rail, popout history and resizable split chats
+(`workspace/workspace-chats.tsx`). Closing
+the last tab shows the searchable collection library, which lists open and
+closed collections by recency with image previews. The view shows chats
 beside the folder's images, newest first
 (`src/components/ide/imagine/imagine-workspace.tsx`), and has no other
 panels. Using an image in a chat mentions its file in the message. An image
@@ -282,7 +285,7 @@ the collection removes its chats and folder.
 
 An **image edit** is a message that changes one image, asked for under the
 image in the viewer (`imagine/image-editor.tsx`) and sent to the collection's
-open chat. It names the
+active chat. It names the
 image in `metadata.imageEdit` (`packages/protocol/src/image-edits.js`). The
 new image is a **version**: it and those it was made from are one **image
 stack**, a single tile in the gallery (`imagine/image-stacks.ts`). The Host
@@ -492,10 +495,9 @@ owns the underlying catalog and transcripts.
 `workspace-catalog.ts`, and `workspace-chats.ts`. Their shared rules live in
 `workspace-invariants.ts`. Operations on Projects, chat columns and catalog
 changes end in `settle`. Each open Project has a live chat and its active
-chat is among its open chats. The active Project must be open. Only a
-Project opened as a folder has **split
-chats**, further chats open in columns beside the first; a standalone chat
-shows one at a time. There is no split chat mode. A new or selected
+chat is among its open chats. The active Project must be open. Code and
+Imagine have **split chats**, further chats open in columns beside the
+first. Chats and Bots show one at a time. A new or selected
 chat takes the active column, and the saved `multiChat` key only records that
 more than one chat is open. An operation that can take projects or chats out
 returns a **workspace removal**: the next document and the ids of everything that

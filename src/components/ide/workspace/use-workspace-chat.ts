@@ -3,12 +3,13 @@ import type { ProjectConfig } from "@/types/ide";
 import { chatDrafts } from "../chat/chat-drafts";
 import { mentionFile } from "../chat/composer-draft";
 import { useIdeStore } from "../ide-store";
+import { isStandaloneChatProject } from "../project-kind";
 import { useShortcut } from "../shortcuts/shortcuts";
+import { useStartStandaloneChat } from "../standalone-chats";
 
 /**
- * The one chat a workspace shows beside its own files: there is always one
- * while the workspace is on screen, and its shortcuts and file mentions go to
- * its composer. `rootRef` is the workspace's element.
+ * Shortcuts and file mentions target the selected chat column. A standalone
+ * chat always gets a new folder when starting another conversation.
  */
 export const useWorkspaceChat = (
   project: ProjectConfig,
@@ -21,6 +22,16 @@ export const useWorkspaceChat = (
   );
   const { activeChatId } = ui;
   const addChat = useIdeStore((s) => s.addChat);
+  const startStandaloneChat = useStartStandaloneChat();
+  const standalone = isStandaloneChatProject(project);
+  const newChat = useCallback(() => {
+    if (standalone) {
+      void startStandaloneChat();
+      return;
+    }
+    showChat?.();
+    addChat(project.id);
+  }, [addChat, project.id, showChat, standalone, startStandaloneChat]);
 
   useEffect(() => {
     if (active && !activeChatId) addChat(project.id);
@@ -28,15 +39,21 @@ export const useWorkspaceChat = (
 
   const focusComposer = useCallback(() => {
     showChat?.();
+    if (ui.chatHistoryPanelOpen)
+      useIdeStore.getState().setProjectChatHistoryPanelOpen(project.id, false);
     // After the draft has rendered, so the caret lands behind it.
     requestAnimationFrame(() => {
-      const textarea = rootRef.current?.querySelector<HTMLTextAreaElement>(
+      const root = rootRef.current;
+      const column = activeChatId
+        ? root?.querySelector(`[data-chat-id="${CSS.escape(activeChatId)}"]`)
+        : null;
+      const textarea = (column ?? root)?.querySelector<HTMLTextAreaElement>(
         'textarea[name="message"]:not(:disabled):not([inert] *)',
       );
       textarea?.focus();
       textarea?.setSelectionRange(textarea.value.length, textarea.value.length);
     });
-  }, [rootRef, showChat]);
+  }, [activeChatId, project.id, rootRef, showChat, ui.chatHistoryPanelOpen]);
 
   /** Mentions a file in the chat's message. */
   const mentionInChat = useCallback(
@@ -51,15 +68,8 @@ export const useWorkspaceChat = (
     [activeChatId, focusComposer],
   );
 
-  useShortcut(
-    "newChat",
-    () => {
-      showChat?.();
-      addChat(project.id);
-    },
-    active,
-  );
+  useShortcut("newChat", newChat, active);
   useShortcut("focusChatInput", focusComposer, active);
 
-  return { focusComposer, mentionInChat, ui };
+  return { focusComposer, mentionInChat, newChat, ui };
 };

@@ -1,3 +1,4 @@
+import { BOT_KIND } from "@dream/desktop-shared/views.js";
 import { ApiError, apiClient } from "@/lib/api-client";
 import {
   createDefaultChatConfig,
@@ -57,7 +58,8 @@ export function showNamedProject(id: string) {
 export function openNamedProjects(kind: NamedKind) {
   const project =
     shownStandaloneProject(state().projects, state().activeProjectId, kind) ??
-    shownStandaloneProject(state().closedProjects, null, kind);
+    (kind === BOT_KIND &&
+      shownStandaloneProject(state().closedProjects, null, kind));
   if (!project) return false;
   showNamedProject(project.id);
   return true;
@@ -197,12 +199,14 @@ export async function deleteNamedProject(id: string, ready: () => boolean) {
     if (named().some((project) => project.id === id)) throw error;
     return null;
   }
-  const next = shownStandaloneProject(
-    named().filter((project) => project.id !== id),
-    null,
-    kind,
-  );
-  if (next && state().activeProjectId === id) showNamedProject(next.id);
+  if (kind === BOT_KIND && state().activeProjectId === id) {
+    const next = shownStandaloneProject(
+      named().filter((project) => project.id !== id),
+      null,
+      kind,
+    );
+    if (next) showNamedProject(next.id);
+  }
   applyHostCatalogChanges(changes);
   return null;
 }

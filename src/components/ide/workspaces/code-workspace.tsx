@@ -1,8 +1,5 @@
 import { memo, useCallback, useEffect, useRef, useState } from "react";
-import { useShallow } from "zustand/react/shallow";
 import type { BrowserTabState, GitPanelTab, ProjectConfig } from "@/types/ide";
-import { chatsActivityOf, selectChatActivity } from "../chat-activity";
-import { useChatTurnOutcomes } from "../chat-turn-outcome";
 import { areProjectsEqualExceptLastUsedAt } from "../ide-state";
 import { useIdeStore } from "../ide-store";
 import type { RightPanelView } from "../ide-types";
@@ -14,21 +11,15 @@ import {
 import { projectResourceKey, useProjectResource } from "../project-resources";
 import { RightPanelViews } from "../right-panel-views";
 import { useShortcut } from "../shortcuts/shortcuts";
-import { useStartStandaloneChat } from "../standalone-chats";
 import {
-  CHAT_HISTORY_PANEL_DEFAULT_WIDTH_PX,
-  CHAT_PANEL_MIN_WIDTH_PX,
-  clampChatHistoryPanelWidth,
   EMPTY_TERMINAL_SESSION_IDS,
   WORKSPACE_SIDE_NAV_WIDTH_PX,
 } from "../workspace";
-import { WorkspaceChatStack } from "../workspace/chat-stack";
-import { WorkspaceHistoryPanel } from "../workspace/history-panel";
 import { WorkspaceRightPanel } from "../workspace/right-panel";
 import { WorkspaceRightRail } from "../workspace/right-rail";
-import { WorkspaceSideNav } from "../workspace/side-nav";
-import { useMountedProjectChats } from "../workspace/use-mounted-chats";
+import { useWorkspaceChat } from "../workspace/use-workspace-chat";
 import { useWorkspaceWidth } from "../workspace/use-workspace-width";
+import { WorkspaceChats } from "../workspace/workspace-chats";
 
 export interface CodeWorkspaceProps {
   active: boolean;
@@ -68,40 +59,22 @@ const useChatFolderHasFiles = (project: ProjectConfig, read: boolean) => {
 const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
   const projectId = project.id;
   const standaloneChat = isStandaloneChatProject(project);
-  // Views with a shell sidebar provide their own history.
   const view = viewOf(project);
-  const ownSidebar = !view.sidebar;
 
   // ── Store selectors ─────────────────────────────────────────────────
-  const projectUi = useIdeStore(
-    (s) => s.projects.find((item) => item.id === projectId)?.ui ?? project.ui,
+  const [rightPanelExpandedRequested, setRightPanelExpandedRequested] =
+    useState(false);
+  const horizontalPanelsRef = useRef<HTMLDivElement>(null);
+  const workspaceWidth = useWorkspaceWidth(active, horizontalPanelsRef);
+  const showChat = useCallback(() => setRightPanelExpandedRequested(false), []);
+  const { newChat, ui: projectUi } = useWorkspaceChat(
+    project,
+    active,
+    horizontalPanelsRef,
+    showChat,
   );
   const projectPanelSizes = projectUi.panelSizes;
   const rightVisible = projectUi.rightPanelOpen;
-  const activeChatId = projectUi.activeChatId;
-  const openChatIds = projectUi.openChatIds;
-  const chatColumnWidths = projectUi.chatColumnWidths;
-  // Split chats are a Code view Project's; the Chats view shows one chat at a
-  // time.
-  const splitChatsAvailable = view.split;
-  const chats = useIdeStore(
-    useShallow((s) => s.chats.filter((chat) => chat.projectId === projectId)),
-  );
-  const historyHasUnseenChats = useChatTurnOutcomes((s) =>
-    chats.some((chat) => chat.deletedAt === null && Boolean(s.unread[chat.id])),
-  );
-  // A chat off screen shows its own spinner only in the history; the
-  // history's button says one is going.
-  const historyActivity = useIdeStore((s) =>
-    chatsActivityOf(
-      selectChatActivity(s),
-      chats
-        .filter(
-          (chat) => chat.deletedAt === null && !openChatIds.includes(chat.id),
-        )
-        .map((chat) => chat.id),
-    ),
-  );
   const projectTerminalSessionIds = useIdeStore(
     (s) => s.projectTerminalSessionIds[projectId] ?? EMPTY_TERMINAL_SESSION_IDS,
   );
@@ -111,37 +84,14 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
   const activeBrowserTabId = useIdeStore(
     (s) => s.activeBrowserTabIdByProject[projectId] ?? null,
   );
-  const historyOpen = projectUi.chatHistoryPanelOpen;
   const setProjectPanelSizes = useIdeStore((s) => s.setProjectPanelSizes);
-  const setProjectChatHistoryPanelOpen = useIdeStore(
-    (s) => s.setProjectChatHistoryPanelOpen,
-  );
   // A saved view the Project cannot show is shown as showRightPanelView
   // shows a new request for it.
   const rightPanelView = rightPanelViewFor(project, projectUi.rightPanelView);
   const showRightPanelView = useIdeStore((s) => s.showRightPanelView);
   const closeRightPanel = useIdeStore((s) => s.closeRightPanel);
   const toggleRightPanel = useIdeStore((s) => s.toggleRightPanel);
-  const addChat = useIdeStore((s) => s.addChat);
-  const addSplitChat = useIdeStore((s) => s.addSplitChat);
-  const setActiveChatId = useIdeStore((s) => s.setActiveChatId);
-  const closeChatColumn = useIdeStore((s) => s.closeChatColumn);
-  const closeOtherChatColumns = useIdeStore((s) => s.closeOtherChatColumns);
-  const reorderChatColumns = useIdeStore((s) => s.reorderChatColumns);
-  const setChatColumnWidths = useIdeStore((s) => s.setChatColumnWidths);
   const openProjectTerminal = useIdeStore((s) => s.openProjectTerminal);
-
-  // ── Local workspace state ───────────────────────────────────────────
-  const [historyPanelWidth, setHistoryPanelWidth] = useState(() =>
-    clampChatHistoryPanelWidth(
-      projectPanelSizes.chatHistoryPanelWidth ??
-        CHAT_HISTORY_PANEL_DEFAULT_WIDTH_PX,
-    ),
-  );
-  const [rightPanelExpandedRequested, setRightPanelExpandedRequested] =
-    useState(false);
-  const horizontalPanelsRef = useRef<HTMLDivElement>(null);
-  const workspaceWidth = useWorkspaceWidth(active, horizontalPanelsRef);
 
   const chatFolderHasFiles = useChatFolderHasFiles(
     project,
@@ -149,12 +99,6 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
   );
 
   // ── Derived values ──────────────────────────────────────────────────
-  const mountedChats = useMountedProjectChats({
-    activeChatId,
-    chats,
-    openChatIds,
-    projectId,
-  });
   const hasProjectTerminalSessions = projectTerminalSessionIds.length > 0;
   const terminalPanelVisible =
     rightVisible && rightPanelView === "terminal" && hasProjectTerminalSessions;
@@ -181,79 +125,8 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
   const showRightRail = rightVisible || rightRailHasContent;
   // Files open in a chat only once its folder has one.
   const filesAvailable = !standaloneChat || chatFolderHasFiles;
-  const leftChromeWidth = ownSidebar ? WORKSPACE_SIDE_NAV_WIDTH_PX : 0;
+  const leftChromeWidth = view.sidebar ? 0 : WORKSPACE_SIDE_NAV_WIDTH_PX;
   const rightRailWidth = showRightRail ? WORKSPACE_SIDE_NAV_WIDTH_PX : 0;
-  const savedHistoryPanelWidth = clampChatHistoryPanelWidth(
-    projectPanelSizes.chatHistoryPanelWidth ??
-      CHAT_HISTORY_PANEL_DEFAULT_WIDTH_PX,
-  );
-
-  useEffect(() => {
-    if (!historyOpen) {
-      return;
-    }
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setProjectChatHistoryPanelOpen(projectId, false);
-      }
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [historyOpen, projectId, setProjectChatHistoryPanelOpen]);
-
-  useEffect(() => {
-    setHistoryPanelWidth(savedHistoryPanelWidth);
-  }, [savedHistoryPanelWidth]);
-
-  useEffect(() => {
-    if (!active || activeChatId) {
-      return;
-    }
-
-    addChat(projectId);
-  }, [active, activeChatId, addChat, projectId]);
-
-  // ── Refs ─────────────────────────────────────────────────────────────
-  const historyButtonRef = useRef<HTMLButtonElement | null>(null);
-  const historyPanelRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (!active || !historyOpen) {
-      return;
-    }
-
-    const handlePointerDown = (event: PointerEvent) => {
-      const target = event.target;
-      if (!(target instanceof Node)) {
-        return;
-      }
-
-      if (
-        historyPanelRef.current?.contains(target) ||
-        historyButtonRef.current?.contains(target) ||
-        (target instanceof Element &&
-          target.closest(
-            '[data-slot="dialog-content"], [data-slot="dropdown-menu-content"]',
-          ))
-      ) {
-        return;
-      }
-
-      setProjectChatHistoryPanelOpen(projectId, false);
-    };
-
-    document.addEventListener("pointerdown", handlePointerDown, true);
-    return () =>
-      document.removeEventListener("pointerdown", handlePointerDown, true);
-  }, [active, historyOpen, projectId, setProjectChatHistoryPanelOpen]);
-
-  useEffect(() => {
-    if (!active && historyOpen) {
-      setProjectChatHistoryPanelOpen(projectId, false);
-    }
-  }, [active, historyOpen, projectId, setProjectChatHistoryPanelOpen]);
 
   const handleRightResizeEnd = useCallback(
     (width: number) => {
@@ -268,83 +141,6 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
     },
     [active, projectId, setProjectPanelSizes],
   );
-
-  const handleHistoryResizeEnd = useCallback(
-    (width: number) => {
-      setHistoryPanelWidth(width);
-
-      if (!active) {
-        return;
-      }
-
-      setProjectPanelSizes(projectId, (current) => ({
-        ...current,
-        chatHistoryPanelWidth: width,
-      }));
-    },
-    [active, projectId, setProjectPanelSizes],
-  );
-
-  const closeHistoryPanel = useCallback(() => {
-    setProjectChatHistoryPanelOpen(projectId, false);
-  }, [projectId, setProjectChatHistoryPanelOpen]);
-
-  const startStandaloneChat = useStartStandaloneChat();
-
-  const handleAddChat = useCallback(() => {
-    // Alone, a new standalone chat gets a folder of its own, never this one's.
-    if (standaloneChat) {
-      void startStandaloneChat();
-      return;
-    }
-
-    addChat(projectId);
-  }, [addChat, projectId, standaloneChat, startStandaloneChat]);
-
-  const handleAddSplitChat = useCallback(() => {
-    addSplitChat(projectId);
-  }, [addSplitChat, projectId]);
-
-  const handleActivateChat = useCallback(
-    (chatId: string) => {
-      setActiveChatId(projectId, chatId);
-    },
-    [projectId, setActiveChatId],
-  );
-
-  const handleChatColumnWidthsChange = useCallback(
-    (widths: Record<string, number>) => {
-      setChatColumnWidths(projectId, widths);
-    },
-    [projectId, setChatColumnWidths],
-  );
-
-  const handleChatReorder = useCallback(
-    (fromIndex: number, toIndex: number) => {
-      if (active) {
-        reorderChatColumns(projectId, fromIndex, toIndex);
-      }
-    },
-    [active, projectId, reorderChatColumns],
-  );
-
-  const handleCloseChat = useCallback(
-    (chatId: string) => {
-      closeChatColumn(projectId, chatId);
-    },
-    [closeChatColumn, projectId],
-  );
-
-  const handleCloseOtherChats = useCallback(
-    (chatId: string) => {
-      closeOtherChatColumns(projectId, chatId);
-    },
-    [closeOtherChatColumns, projectId],
-  );
-
-  const handleToggleHistory = useCallback(() => {
-    setProjectChatHistoryPanelOpen(projectId, !historyOpen);
-  }, [historyOpen, projectId, setProjectChatHistoryPanelOpen]);
 
   // What the right panel shows is the store's (showRightPanelView): the
   // rail, the shortcuts and the Git tabs toggle a view that is already
@@ -404,36 +200,6 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
 
   // ── Keyboard shortcuts ───────────────────────────────────────────────
   // Every project's workspace stays mounted; only the visible one answers.
-  const focusChatInput = useCallback(() => {
-    setRightPanelExpandedRequested(false);
-    setProjectChatHistoryPanelOpen(projectId, false);
-    // After the panels above have closed, so the composer is on screen.
-    requestAnimationFrame(() => {
-      const root = horizontalPanelsRef.current;
-      const column = activeChatId
-        ? root?.querySelector(`[data-chat-id="${CSS.escape(activeChatId)}"]`)
-        : null;
-      const textarea = (column ?? root)?.querySelector<HTMLTextAreaElement>(
-        'textarea[name="message"]:not(:disabled)',
-      );
-      if (!textarea) {
-        return;
-      }
-      textarea.focus();
-      const end = textarea.value.length;
-      textarea.setSelectionRange(end, end);
-    });
-  }, [activeChatId, projectId, setProjectChatHistoryPanelOpen]);
-
-  useShortcut("newChat", handleAddChat, active);
-  useShortcut("focusChatInput", focusChatInput, active);
-  // A standalone chat's history is the Chats sidebar, always on screen.
-  useShortcut("toggleChatHistory", handleToggleHistory, active && ownSidebar);
-  useShortcut(
-    "toggleSideBySide",
-    handleAddSplitChat,
-    active && splitChatsAvailable,
-  );
   useShortcut("toggleSidePanel", handleToggleRightPanel, active);
   useShortcut("toggleTerminal", handleOpenTerminal, active);
   useShortcut(
@@ -498,61 +264,17 @@ const CodeWorkspaceComponent = ({ active, project }: CodeWorkspaceProps) => {
       className="relative flex h-full overflow-hidden"
       ref={horizontalPanelsRef}
     >
-      {ownSidebar ? (
-        <>
-          <WorkspaceSideNav
-            historyActivity={historyActivity}
-            historyButtonRef={historyButtonRef}
-            historyHasUnseenChats={historyHasUnseenChats}
-            historyOpen={historyOpen}
-            onAddChat={handleAddChat}
-            onToggleHistory={handleToggleHistory}
-            onAddSplitChat={
-              splitChatsAvailable ? handleAddSplitChat : undefined
-            }
-          />
-
-          <WorkspaceHistoryPanel
-            active={active}
-            historyOpen={historyOpen}
-            historyPanelRef={historyPanelRef}
-            historyPanelWidth={historyPanelWidth}
-            onChatSelect={closeHistoryPanel}
-            onResizeEnd={handleHistoryResizeEnd}
-            project={project}
-          />
-        </>
-      ) : null}
-
-      {/* ─── MIDDLE: Chat ─── */}
-      <div
-        className="min-w-0 flex-1"
-        style={{ minWidth: CHAT_PANEL_MIN_WIDTH_PX }}
-      >
-        <div className="flex h-full w-full flex-col rounded-lg">
-          <WorkspaceChatStack
-            active={active}
-            activeChatId={activeChatId}
-            chatColumnWidths={chatColumnWidths}
-            mountedChats={mountedChats}
-            onActivateChat={handleActivateChat}
-            onChatColumnWidthsChange={handleChatColumnWidthsChange}
-            onCloseChat={handleCloseChat}
-            onCloseOtherChats={handleCloseOtherChats}
-            onChatReorder={handleChatReorder}
-            openChatIds={openChatIds}
-            project={project}
-          />
-        </div>
-      </div>
+      <WorkspaceChats
+        active={active}
+        project={project}
+        ui={projectUi}
+        newChat={newChat}
+        showChat={showChat}
+      />
 
       {/* ─── RIGHT: Browser / Explorer ─── */}
       <WorkspaceRightPanel
-        chatCount={
-          openChatIds.filter((id) =>
-            mountedChats.some((chat) => chat.id === id),
-          ).length
-        }
+        chatCount={projectUi.openChatIds.length}
         leftChromeWidth={leftChromeWidth}
         onResizeEnd={handleRightResizeEnd}
         open={rightVisible}

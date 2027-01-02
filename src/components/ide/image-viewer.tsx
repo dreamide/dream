@@ -3,6 +3,8 @@ import {
   ArrowLeft,
   ChevronLeft,
   ChevronRight,
+  Eye,
+  Info,
   Minus,
   MoveHorizontal,
   Plus,
@@ -20,6 +22,12 @@ import {
 import { Button } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
 import { Dialog, DialogPortal, DialogTitle } from "@/components/ui/dialog";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTitle,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import { ProjectImage } from "./project-image";
 import { useImageZoom } from "./use-image-zoom";
@@ -124,7 +132,7 @@ export const ImageViewer = ({
   onShow,
   previous,
   projectPath,
-  rail,
+  collection,
   stackId = file,
   version,
 }: {
@@ -147,19 +155,25 @@ export const ImageViewer = ({
   onShow: (file: string) => void;
   previous: string | null;
   projectPath: string;
-  /** Workspace actions on the right. */
-  rail?: ReactNode;
+  collection?: {
+    strip: ReactNode;
+    preview: { file: string; url: string | null } | null;
+    clearPreview: () => void;
+    prompt: string | null;
+  };
   /** Versions of one image share a zoom level and position. */
   stackId?: string;
   version?: string;
 }) => {
   const t = useTranslations("imageViewer");
+  const imagine = useTranslations("imagine");
   const common = useTranslations("common");
   const popupRef = useRef<HTMLDivElement>(null);
   const [sizes, setSizes] = useState<
     Record<string, { height: number; width: number }>
   >({});
-  const zoom = useImageZoom(stackId, sizes[file]);
+  const size = sizes[file];
+  const zoom = useImageZoom(stackId, size);
   const zoomLabel = zoom.ready ? `${Math.round(zoom.scale * 100)}%` : "—";
   // For one image only: another starts out whole.
   const [comparedFile, setComparedFile] = useState<string | null>(null);
@@ -194,6 +208,7 @@ export const ImageViewer = ({
       !event.currentTarget.contains(target)
     )
       return;
+    if (key !== "Escape" && collection?.preview) collection.clearPreview();
     // The divider's own keys.
     if (target.matches('input[type="range"]') && key.startsWith("Arrow"))
       return;
@@ -219,6 +234,41 @@ export const ImageViewer = ({
     }
   };
 
+  const zoomControls = (
+    <ButtonGroup aria-label={t("zoom")}>
+      <Button
+        aria-label={t("zoomOut")}
+        disabled={!zoom.canDecrease}
+        onClick={zoom.decrease}
+        size="icon-xs"
+        title={t("zoomOut")}
+        variant="outline"
+      >
+        <Minus />
+      </Button>
+      <Button
+        aria-label={`${zoomLabel} · ${t("actualSize")}`}
+        className="w-12 px-1 tabular-nums"
+        disabled={!zoom.ready}
+        onClick={zoom.actualSize}
+        size="xs"
+        title={`${t("actualSize")} (100%)`}
+        variant="outline"
+      >
+        {zoomLabel}
+      </Button>
+      <Button
+        aria-label={t("zoomIn")}
+        disabled={!zoom.canIncrease}
+        onClick={zoom.increase}
+        size="icon-xs"
+        title={t("zoomIn")}
+        variant="outline"
+      >
+        <Plus />
+      </Button>
+    </ButtonGroup>
+  );
   const step = (
     to: string | null,
     label: string,
@@ -276,161 +326,208 @@ export const ImageViewer = ({
           onKeyDown={onKeyDown}
           ref={popupRef}
         >
-          <header className="flex h-12 shrink-0 items-center gap-2 px-3">
-            <Button
-              aria-label={common("back")}
-              className="rounded-full bg-muted/60 hover:bg-muted"
-              onClick={onClose}
-              size="icon-sm"
-              title={common("back")}
-              variant="outline"
-            >
-              <ArrowLeft />
-            </Button>
-            <DialogTitle
-              className="flex min-w-0 flex-1 items-baseline gap-2 text-sm leading-normal"
-              title={file}
-            >
-              <span className="truncate">{file.split(/[\\/]/).pop()}</span>
-              {version ? (
-                <span className="shrink-0 text-muted-foreground text-xs max-sm:hidden">
-                  · {version}
-                </span>
+          <header
+            className={cn(
+              "shrink-0 items-center gap-2 px-3",
+              collection?.strip
+                ? "grid grid-cols-[minmax(0,1fr)_auto] py-2 md:grid-cols-[minmax(0,1fr)_minmax(0,36%)_minmax(0,1fr)]"
+                : "flex h-12",
+            )}
+          >
+            <div className="flex min-w-0 flex-1 items-center gap-2 md:col-start-1 md:row-start-1">
+              <Button
+                aria-label={common("back")}
+                className="rounded-full bg-muted/60 hover:bg-muted"
+                onClick={onClose}
+                size="icon-sm"
+                title={common("back")}
+                variant="outline"
+              >
+                <ArrowLeft />
+              </Button>
+              <DialogTitle
+                className="flex min-w-0 items-baseline gap-2 text-sm leading-normal"
+                title={file}
+              >
+                <span className="truncate">{file.split(/[\\/]/).pop()}</span>
+                {version ? (
+                  <span className="shrink-0 text-muted-foreground text-xs max-sm:hidden">
+                    · {version}
+                  </span>
+                ) : null}
+              </DialogTitle>
+              {collection && (
+                <Popover>
+                  <PopoverTrigger
+                    render={
+                      <Button
+                        aria-label={imagine("imageInfo")}
+                        title={imagine("imageInfo")}
+                        variant="ghost"
+                        size="icon-sm"
+                      />
+                    }
+                  >
+                    <Info />
+                  </PopoverTrigger>
+                  <PopoverContent
+                    align="start"
+                    className="max-h-[50vh] gap-2 overflow-auto break-words"
+                  >
+                    <PopoverTitle>{file}</PopoverTitle>
+                    {size && (
+                      <span className="text-muted-foreground text-xs">
+                        {size.width} × {size.height}
+                      </span>
+                    )}
+                    {collection.prompt && (
+                      <p className="whitespace-pre-wrap">{collection.prompt}</p>
+                    )}
+                  </PopoverContent>
+                </Popover>
+              )}
+            </div>
+            {collection?.strip && (
+              <div className="col-span-2 row-start-2 flex min-w-0 justify-center md:col-span-1 md:col-start-2 md:row-start-1">
+                {collection.strip}
+              </div>
+            )}
+            <div className="flex items-center justify-end gap-1 md:col-start-3">
+              {comparison ? (
+                <Button
+                  aria-label={t("compare")}
+                  aria-pressed={comparing}
+                  className={cn(
+                    "text-muted-foreground hover:text-foreground",
+                    comparing && "bg-muted text-foreground",
+                  )}
+                  onClick={() => setComparedFile(comparing ? null : file)}
+                  size="sm"
+                  title={t("compare")}
+                  variant="ghost"
+                >
+                  <SquareSplitHorizontal />
+                  <span className="max-[1120px]:hidden">
+                    {t("compareAction")}
+                  </span>
+                </Button>
               ) : null}
-            </DialogTitle>
-            {comparison ? (
-              <Button
-                aria-label={t("compare")}
-                aria-pressed={comparing}
-                className={cn(
-                  "text-muted-foreground hover:text-foreground",
-                  comparing && "bg-muted text-foreground",
-                )}
-                onClick={() => setComparedFile(comparing ? null : file)}
-                size="sm"
-                title={t("compare")}
-                variant="ghost"
-              >
-                <SquareSplitHorizontal />
-                <span className="max-[440px]:hidden">{t("compareAction")}</span>
-              </Button>
-            ) : null}
-            <ButtonGroup aria-label={t("zoom")}>
-              <Button
-                aria-label={t("zoomOut")}
-                disabled={!zoom.canDecrease}
-                onClick={zoom.decrease}
-                size="icon-xs"
-                title={t("zoomOut")}
-                variant="outline"
-              >
-                <Minus />
-              </Button>
-              <Button
-                aria-label={`${zoomLabel} · ${t("actualSize")}`}
-                className="w-12 px-1 tabular-nums"
-                disabled={!zoom.ready}
-                onClick={zoom.actualSize}
-                size="xs"
-                title={`${t("actualSize")} (100%)`}
-                variant="outline"
-              >
-                {zoomLabel}
-              </Button>
-              <Button
-                aria-label={t("zoomIn")}
-                disabled={!zoom.canIncrease}
-                onClick={zoom.increase}
-                size="icon-xs"
-                title={t("zoomIn")}
-                variant="outline"
-              >
-                <Plus />
-              </Button>
-            </ButtonGroup>
-            {actions}
+              {!collection && zoomControls}
+              {actions}
+            </div>
           </header>
           <div className="flex min-h-0 flex-1">
             {aside}
-            <div
-              className={cn(
-                "group/canvas relative min-w-0 flex-1 overflow-hidden",
-                !aside && "ms-3",
-                !rail && "me-3",
-                !children && "mb-3",
-              )}
-            >
+            <div className="flex min-w-0 flex-1 flex-col">
               <div
-                ref={zoom.setViewportElement}
-                className="absolute inset-2 flex items-center justify-center"
+                className={cn(
+                  "group/canvas relative mx-3 min-h-0 flex-1 overflow-hidden",
+                  !children && "mb-3",
+                )}
               >
                 <div
+                  ref={zoom.setViewportElement}
                   className={cn(
-                    "relative size-full shrink-0 overflow-hidden rounded-lg",
-                    zoom.ready && "shadow-md",
+                    "absolute inset-2 flex items-center justify-center",
+                    collection?.preview?.url && "pointer-events-none opacity-0",
                   )}
-                  style={zoom.ready ? zoom.frame : undefined}
                 >
-                  {layers.map((layer) => {
-                    const visible = layer === file;
-                    return (
-                      <button
-                        aria-label={t("zoom")}
-                        aria-pressed={visible && zoom.zoomed}
-                        className={cn(
-                          "absolute inset-0 touch-none overflow-hidden rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-foreground/50 focus-visible:ring-inset",
-                          !visible && "invisible",
-                          zoom.canPan
-                            ? "cursor-grab active:cursor-grabbing"
-                            : zoom.zoomed
-                              ? "cursor-zoom-out"
-                              : "cursor-zoom-in",
-                        )}
-                        key={layer}
-                        onClick={zoom.toggle}
-                        tabIndex={comparing ? -1 : undefined}
-                        type="button"
-                        {...zoom.pan}
-                      >
-                        <ProjectImage
-                          alt={visible ? layer : ""}
-                          className="size-full [&:is(img)]:absolute [&:is(img)]:max-w-none"
-                          style={
-                            visible && zoom.ready ? zoom.image : { width: 0 }
-                          }
-                          filePath={layer}
-                          onLoad={({ naturalHeight, naturalWidth }) =>
-                            setSizes((known) => ({
-                              ...known,
-                              [layer]: {
-                                height: naturalHeight,
-                                width: naturalWidth,
-                              },
-                            }))
-                          }
-                          projectPath={projectPath}
-                        />
-                      </button>
-                    );
-                  })}
-                  {comparison && zoom.ready ? (
-                    <ComparisonSlider
-                      comparison={comparison}
-                      key={`${file}\n${comparison.file}`}
-                      projectPath={projectPath}
-                      image={zoom.image}
-                      zoomed={zoom.zoomed}
-                      visible={comparing}
-                    />
-                  ) : null}
+                  <div
+                    className={cn(
+                      "relative size-full shrink-0 overflow-hidden rounded-lg",
+                      zoom.ready && "shadow-md",
+                    )}
+                    style={zoom.ready ? zoom.frame : undefined}
+                  >
+                    {layers.map((layer) => {
+                      const visible = layer === file;
+                      return (
+                        <button
+                          aria-label={t("zoom")}
+                          aria-pressed={visible && zoom.zoomed}
+                          className={cn(
+                            "absolute inset-0 touch-none overflow-hidden rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-foreground/50 focus-visible:ring-inset",
+                            !visible && "invisible",
+                            zoom.canPan
+                              ? "cursor-grab active:cursor-grabbing"
+                              : zoom.zoomed
+                                ? "cursor-zoom-out"
+                                : "cursor-zoom-in",
+                          )}
+                          key={layer}
+                          onClick={zoom.toggle}
+                          tabIndex={comparing ? -1 : undefined}
+                          type="button"
+                          {...zoom.pan}
+                        >
+                          <ProjectImage
+                            alt={visible ? layer : ""}
+                            className="size-full [&:is(img)]:absolute [&:is(img)]:max-w-none"
+                            style={
+                              visible && zoom.ready ? zoom.image : { width: 0 }
+                            }
+                            filePath={layer}
+                            onLoad={(img) => {
+                              const { naturalHeight, naturalWidth } = img;
+                              setSizes((known) => ({
+                                ...known,
+                                [layer]: {
+                                  height: naturalHeight,
+                                  width: naturalWidth,
+                                },
+                              }));
+                            }}
+                            projectPath={projectPath}
+                          />
+                        </button>
+                      );
+                    })}
+                    {comparison && zoom.ready ? (
+                      <ComparisonSlider
+                        comparison={comparison}
+                        key={`${file}\n${comparison.file}`}
+                        projectPath={projectPath}
+                        image={zoom.image}
+                        zoomed={zoom.zoomed}
+                        visible={comparing}
+                      />
+                    ) : null}
+                  </div>
                 </div>
+                {collection?.preview?.url && (
+                  <div className="pointer-events-none absolute inset-2 flex items-center justify-center">
+                    <img
+                      alt=""
+                      src={collection.preview.url}
+                      onError={collection.clearPreview}
+                      className="max-h-full max-w-full rounded-lg object-contain shadow-xl"
+                    />
+                    <span className="absolute top-2 flex max-w-[80%] items-center gap-1.5 rounded-full bg-background/90 px-3 py-1 text-xs shadow-sm">
+                      <Eye className="size-3.5 shrink-0" />
+                      <span className="truncate">
+                        {collection.preview.file.split(/[\\/]/).pop()}
+                      </span>
+                    </span>
+                  </div>
+                )}
+                {collection && (
+                  <div
+                    className={cn(
+                      "absolute right-3 bottom-3 z-10 rounded-md bg-background shadow-sm transition-opacity focus-within:opacity-100 group-hover/canvas:opacity-100",
+                      zoom.fitting && "[@media(hover:hover)]:opacity-0",
+                      collection.preview?.url &&
+                        "pointer-events-none opacity-0!",
+                    )}
+                  >
+                    {zoomControls}
+                  </div>
+                )}
+                {step(previous, t("previous"), "left-3", <ChevronLeft />)}
+                {step(next, t("next"), "right-3", <ChevronRight />)}
               </div>
-              {step(previous, t("previous"), "left-3", <ChevronLeft />)}
-              {step(next, t("next"), "right-3", <ChevronRight />)}
+              {children}
             </div>
-            {rail}
           </div>
-          {children}
         </DialogPrimitive.Popup>
       </DialogPortal>
     </Dialog>

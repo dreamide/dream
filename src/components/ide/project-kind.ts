@@ -34,7 +34,7 @@ export const isCollectionProject = <T extends WithStandalone>(
 /** The kinds the user names and keeps, unlike a standalone chat's Project. */
 export const NAMED_KINDS = [BOT_KIND, IMAGE_KIND] as const;
 
-/** A bot or a collection: listed in its view's sidebar, open or closed. */
+/** A bot or collection with its own managed folder. */
 export const isNamedProject = (
   project: WithStandalone | null | undefined,
 ): boolean => isBotProject(project) || isCollectionProject(project);
@@ -102,6 +102,7 @@ export const shownStandaloneChatProject = <
 /** The views the header switches between, one per kind of Project. */
 export type ShellView = (typeof DESKTOP_VIEWS)[number]["id"];
 export type EmptyView = Exclude<ShellView, "chats">;
+export type TabView = Extract<ShellView, "code" | "imagine">;
 
 /** The view for a Project's kind, defaulting to Code. */
 export const shellViewOf = (

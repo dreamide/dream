@@ -49,7 +49,7 @@ const saveFields = (database, id, fields, { enabled, nextAt, now }) =>
       fields.model,
       fields.modelSpeed,
       fields.reasoningEffort,
-      fields.permissionMode,
+      "full-access",
       Number(enabled),
       nextAt,
       now,

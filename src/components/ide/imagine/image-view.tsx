@@ -1,13 +1,15 @@
-import { Ellipsis, MessageSquarePlus, Trash2 } from "lucide-react";
+import { Ellipsis, History, MessageSquareShare, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import {
   type ReactNode,
   type RefObject,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
+import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -15,17 +17,24 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
+import type { ChatConfig, ProjectConfig } from "@/types/ide";
 import { CopyProjectImageButton } from "../copy-project-image-button";
 import { ImageViewer } from "../image-viewer";
 import { ProjectImage } from "../project-image";
-import { WorkspaceNavButton } from "../workspace/nav-button";
-import { RightRail } from "../workspace/right-rail";
+import {
+  CollectionFilmstrip,
+  type FilmstripPreview,
+} from "./collection-filmstrip";
 import { ImageEditor, useImageEditState } from "./image-editor";
 import type { ImageStack } from "./image-stacks";
 
+function showSelectedVersion(node: HTMLButtonElement | null) {
+  node?.scrollIntoView({ block: "nearest" });
+}
+
 /** A collection's image in the viewer, with its versions and a box to ask for the next one. */
 export const ImageView = ({
-  chatId,
+  chat,
   dialog,
   file,
   next,
@@ -35,12 +44,12 @@ export const ImageView = ({
   onSelect,
   onUse,
   previous,
-  projectId,
-  projectPath,
+  project,
   stack,
+  stacks,
 }: {
   /** The chat that makes the edits; null while there is none. */
-  chatId: string | null;
+  chat: ChatConfig | null;
   /** A dialog over the viewer. */
   dialog: ReactNode;
   file: string;
@@ -53,13 +62,15 @@ export const ImageView = ({
   /** Mentions the image in the chat's message. */
   onUse: (file: string) => void;
   previous: string | null;
-  projectId: string;
-  projectPath: string;
+  project: ProjectConfig;
   stack: ImageStack;
+  stacks: readonly ImageStack[];
 }) => {
   const t = useTranslations("imagine");
+  const projectPath = project.path;
   const common = useTranslations("common");
-  const selectedRef = useRef<HTMLButtonElement>(null);
+  const [history, setHistory] = useState(false);
+  const [preview, setPreview] = useState<FilmstripPreview | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const [draftKey, setDraftKey] = useState(0);
   const { versions } = stack;
@@ -70,43 +81,83 @@ export const ImageView = ({
   const versionLabel = (position: number) =>
     position === 0 ? t("original") : t("version", { number: position + 1 });
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: scrolls when another image is shown
-  useEffect(() => {
-    selectedRef.current?.scrollIntoView({ block: "nearest" });
-  }, [file]);
-
   // A change described for one image is not meant for the next one shown.
   const lastFile = useRef(file);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!versions.some((version) => version.file === lastFile.current))
       setDraftKey((key) => key + 1);
     lastFile.current = file;
+    setPreview(null);
   }, [file, versions]);
 
   return (
     <ImageViewer
-      rail={
-        <RightRail>
-          <WorkspaceNavButton
+      collection={{
+        prompt,
+        preview:
+          preview && stacks.some((item) => item.latest === preview.file)
+            ? preview
+            : null,
+        clearPreview: () => setPreview(null),
+        strip: stacks.length > 1 && (
+          <CollectionFilmstrip
+            stacks={stacks}
+            stack={stack}
+            onSelect={onSelect}
+            projectPath={projectPath}
+            onPreview={setPreview}
+          />
+        ),
+      }}
+      actions={
+        <>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={t("useInChat")}
             onClick={() => onUse(file)}
             title={t("useInChat")}
           >
-            <MessageSquarePlus />
-          </WorkspaceNavButton>
+            <MessageSquareShare />
+          </Button>
           <CopyProjectImageButton
-            className="text-muted-foreground hover:bg-transparent hover:text-foreground dark:hover:bg-transparent"
             file={file}
             projectPath={projectPath}
             size="icon-sm"
             variant="ghost"
           />
+          {versions.length > 1 && (
+            <Button
+              aria-expanded={history}
+              aria-label={t("history")}
+              aria-description={String(versions.length)}
+              title={t("history")}
+              onClick={() => setHistory(!history)}
+              variant="ghost"
+              size="sm"
+              className="tabular-nums"
+            >
+              <History />
+              <span className="max-[1120px]:hidden">{t("history")}</span>
+              <span className="rounded-full bg-foreground/10 px-1.5 text-[10px] leading-4">
+                {versions.length}
+              </span>
+            </Button>
+          )}
           <DropdownMenu>
             <DropdownMenuTrigger
-              render={<WorkspaceNavButton title={common("more")} />}
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  title={common("more")}
+                  aria-label={common("more")}
+                />
+              }
             >
               <Ellipsis />
             </DropdownMenuTrigger>
-            <DropdownMenuContent side="left" className="w-max">
+            <DropdownMenuContent align="end" className="w-max">
               <DropdownMenuItem
                 onClick={() => onDelete(file)}
                 variant="destructive"
@@ -117,44 +168,59 @@ export const ImageView = ({
             </DropdownMenuContent>
           </DropdownMenu>
           {dialog}
-        </RightRail>
+        </>
       }
       aside={
-        versions.length > 1 ? (
+        history && versions.length > 1 ? (
           <fieldset
             aria-label={t("versions")}
-            className="flex w-18 min-w-0 shrink-0 flex-col items-center gap-3 overflow-y-auto py-2"
+            className="flex w-60 min-w-0 shrink-0 flex-col gap-1 overflow-y-auto p-2 max-sm:w-20"
           >
             {versions
               .map((version, position) => {
-                const label = [versionLabel(position), version.prompt]
-                  .filter(Boolean)
-                  .join(": ");
                 const current = version.file === file;
+                const label = versionLabel(position);
+                const from = version.madeFrom;
+                const origin =
+                  from !== null && from !== position
+                    ? t("fromVersion", { number: from })
+                    : null;
                 return (
                   <button
-                    aria-current={current ? "true" : undefined}
-                    aria-label={label}
+                    aria-current={current || undefined}
                     className={cn(
-                      "relative size-14 shrink-0 overflow-hidden rounded-md border focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-primary",
+                      "flex shrink-0 items-center gap-2 rounded-xl p-2 text-left text-xs outline-none focus-visible:ring-2 focus-visible:ring-primary",
                       current
-                        ? "border-primary"
-                        : "border-border opacity-70 hover:opacity-100",
+                        ? "bg-background/80 shadow-sm"
+                        : "hover:bg-background/45",
                     )}
                     key={version.file}
                     onClick={() => onSelect(version.file)}
-                    ref={current ? selectedRef : undefined}
-                    title={label}
+                    ref={current ? showSelectedVersion : undefined}
+                    title={[label, origin, version.prompt]
+                      .filter(Boolean)
+                      .join(" · ")}
                     type="button"
                   >
                     <ProjectImage
                       alt=""
-                      className="size-full"
+                      className="size-12 shrink-0 rounded-md object-cover"
                       filePath={version.file}
                       projectPath={projectPath}
                     />
-                    <span className="absolute end-0.5 bottom-0.5 rounded bg-background px-1 text-[10px] text-foreground leading-4">
-                      {position + 1}
+                    <span className="min-w-0 max-sm:sr-only">
+                      <span className="font-medium">{label}</span>
+                      {origin && (
+                        <span className="text-muted-foreground">
+                          {" "}
+                          · {origin}
+                        </span>
+                      )}
+                      {version.prompt && (
+                        <span className="mt-1 line-clamp-2 break-words text-muted-foreground">
+                          {version.prompt}
+                        </span>
+                      )}
                     </span>
                   </button>
                 );
@@ -184,58 +250,42 @@ export const ImageView = ({
       previous={previous}
       projectPath={projectPath}
     >
-      <div className="mx-auto flex w-full max-w-[700px] shrink-0 flex-col pb-2">
-        {prompt ? (
-          <p
-            className="line-clamp-2 shrink-0 break-words px-4 pt-2 text-center text-sm"
-            title={prompt}
-          >
-            {prompt}
-            {madeFrom !== null && madeFrom !== index ? (
-              <span className="text-muted-foreground">
-                {" · "}
-                {t("fromVersion", { number: madeFrom })}
-              </span>
-            ) : null}
-          </p>
-        ) : null}
-        {chatId ? (
-          <EditBox
-            chatId={chatId}
-            file={file}
-            inputRef={inputRef}
-            key={draftKey}
-            onOpenChat={onOpenChat}
-            onSelect={onSelect}
-            projectId={projectId}
-            versions={versions}
-          />
-        ) : null}
-      </div>
+      {chat ? (
+        <EditBox
+          chat={chat}
+          file={file}
+          inputRef={inputRef}
+          key={`${chat.id}:${draftKey}`}
+          onOpenChat={onOpenChat}
+          onSelect={onSelect}
+          project={project}
+          versions={versions}
+        />
+      ) : null}
     </ImageViewer>
   );
 };
 
 /** The edit box, which shows a new version once it is made. */
 const EditBox = ({
-  chatId,
+  chat,
   file,
   inputRef,
   onOpenChat,
   onSelect,
-  projectId,
+  project,
   versions,
 }: {
-  chatId: string;
+  chat: ChatConfig;
   file: string;
   inputRef: RefObject<HTMLTextAreaElement | null>;
   onOpenChat: () => void;
   onSelect: (file: string) => void;
-  projectId: string;
+  project: ProjectConfig;
   versions: ImageStack["versions"];
 }) => {
   const files = useMemo(() => versions.map((item) => item.file), [versions]);
-  const state = useImageEditState({ active: true, chatId, files });
+  const state = useImageEditState({ active: true, chatId: chat.id, files });
   const { edit, running } = state;
   // Only an edit seen being made: one made earlier was already looked at.
   const watched = useRef<string | null>(null);
@@ -251,11 +301,11 @@ const EditBox = ({
 
   return (
     <ImageEditor
-      chatId={chatId}
+      chat={chat}
       file={file}
       inputRef={inputRef}
       onOpenChat={onOpenChat}
-      projectId={projectId}
+      project={project}
       state={state}
     />
   );

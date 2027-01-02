@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import {
   type KeyboardEventHandler,
   type ReactNode,
+  type RefObject,
   useCallback,
   useEffect,
   useId,
@@ -83,6 +84,7 @@ import { UsageLimitsPopover } from "./usage-limits-popover";
 export type { ChatPanelModelOption } from "./chat-model-selection";
 
 const ChatComposerSubmitButton = ({
+  editInput,
   isActive,
   isProcessing,
   isProviderInstalled,
@@ -92,6 +94,7 @@ const ChatComposerSubmitButton = ({
   selectedReferenceCount,
   status,
 }: {
+  editInput?: ChatComposerProps["editInput"];
   isActive: boolean;
   isProcessing: boolean;
   isProviderInstalled: boolean;
@@ -104,14 +107,18 @@ const ChatComposerSubmitButton = ({
   const attachments = usePromptInputAttachments();
   const hasPromptContent =
     promptText.trim() !== "" ||
-    selectedReferenceCount > 0 ||
-    attachments.files.length > 0;
+    (!editInput &&
+      (selectedReferenceCount > 0 || attachments.files.length > 0));
+  const label =
+    hasPromptContent || !isProcessing ? editInput?.submitLabel : undefined;
 
   return (
     <PromptInputSubmit
+      {...(label ? { "aria-label": label, title: label } : {})}
       className={COMPOSER_SUBMIT_CLASS_NAME}
       disabled={
         !isActive ||
+        editInput?.sending ||
         (!isProcessing &&
           (!isProviderInstalled || selectedModel === "" || !hasPromptContent))
       }
@@ -122,6 +129,13 @@ const ChatComposerSubmitButton = ({
 };
 
 export interface ChatComposerProps {
+  /** An edit requires instructions and keeps its attachments until accepted. */
+  editInput?: {
+    ref: RefObject<HTMLTextAreaElement | null>;
+    placeholder: string;
+    submitLabel: string;
+    sending: boolean;
+  };
   attachmentState?: PromptAttachmentState;
   /** The chat's saved provider; wins a tie between same-id models. */
   chatProvider: AiProvider;
@@ -174,6 +188,7 @@ export interface ChatComposerProps {
 const noop = () => {};
 
 export const ChatComposer = ({
+  editInput,
   attachmentState,
   chatProvider,
   className,
@@ -211,7 +226,8 @@ export const ChatComposer = ({
   const chatT = useTranslations("chat");
   const modelT = useTranslations("models");
   const settingsT = useTranslations("settings");
-  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const internalRef = useRef<HTMLTextAreaElement | null>(null);
+  const textareaRef = editInput?.ref ?? internalRef;
   const insertPromptText = useCallback(
     (text: string) => {
       onDraftChange({ ...value, text: appendDraftText(value.text, text) });
@@ -300,7 +316,7 @@ export const ChatComposer = ({
               )}
               <PromptInput
                 attachmentState={attachmentState}
-                clearOnSubmit="immediate"
+                clearOnSubmit={editInput ? "after-success" : "immediate"}
                 id={promptInputDomId}
                 className={cn(
                   "relative z-10 -mx-px -mt-px w-[calc(100%+2px)]",
@@ -338,7 +354,15 @@ export const ChatComposer = ({
                       onClick={handleCaretMove}
                       onKeyDown={handlePromptKeyDown}
                       onSelect={handleCaretMove}
-                      placeholder={chatT("askAnything")}
+                      {...(editInput
+                        ? {
+                            name: "image-edit",
+                            "aria-label": editInput.placeholder,
+                          }
+                        : {})}
+                      placeholder={
+                        editInput?.placeholder ?? chatT("askAnything")
+                      }
                       ref={textareaRef}
                       rows={1}
                       value={value.text}
@@ -352,6 +376,7 @@ export const ChatComposer = ({
                       summary={todoSummary}
                     />
                     <ChatComposerSubmitButton
+                      editInput={editInput}
                       isActive={isActive}
                       isProcessing={isProcessing}
                       isProviderInstalled={

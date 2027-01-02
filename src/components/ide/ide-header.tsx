@@ -9,6 +9,7 @@ import { HeaderUpdateButton } from "./header/update-button";
 import { ViewSwitcher, type ViewSwitcherProps } from "./header/view-switcher";
 import { WindowControls } from "./header/window-controls";
 import { useIdeStore } from "./ide-store";
+import { CollectionTabs } from "./imagine/collection-tabs";
 import {
   SIDEBAR_COLUMN_CLASS_NAME,
   SIDEBAR_WIDTH_PX,
@@ -43,8 +44,6 @@ export const IdeHeader = ({
           className={cn(
             SIDEBAR_COLUMN_CLASS_NAME,
             "absolute inset-y-0 left-0 motion-safe:transition-[width,opacity] motion-safe:duration-200 motion-safe:ease-in-out",
-            currentView === "imagine" &&
-              "[body:has([data-slot=image-viewer])_&]:border-transparent",
             sidebarWidthPx < SIDEBAR_WIDTH_PX && "opacity-0",
           )}
           style={{ width: sidebarWidthPx }}
@@ -87,7 +86,10 @@ export const IdeHeader = ({
             <span className="truncate">{bot.name}</span>
           </div>
         )}
-        <ProjectTabs hidden={currentView !== "code"} />
+        <div className="min-w-0 flex-1 [-webkit-app-region:drag]">
+          <ProjectTabs hidden={currentView !== "code"} />
+          {appReady && currentView === "imagine" && <CollectionTabs />}
+        </div>
 
         <HostSwitcher />
         <HostUpdateButton />

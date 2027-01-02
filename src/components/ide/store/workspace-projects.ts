@@ -2,6 +2,7 @@ import {
   chatsByProjectOf,
   projectDirectoryKey,
 } from "@dream/desktop-shared/persisted-state-codec.js";
+import { IMAGE_KIND } from "@dream/desktop-shared/views.js";
 import { createProjectConfig } from "@/lib/ide-defaults";
 import type {
   AppSettings,
@@ -9,9 +10,11 @@ import type {
   ProjectWorktreeInfo,
 } from "@/types/ide";
 import {
-  isOrdinaryProject,
+  isCollectionProject,
   isStandaloneChatProject,
   lastUsedOrdinaryProject,
+  shellViewOf,
+  type TabView,
 } from "../project-kind";
 import {
   allProjectsOf,
@@ -64,13 +67,11 @@ export const openProject = (
   path: string,
   options: OpenProjectOptions = {},
 ): { doc: WorkspaceDocument; chatId: string | null; projectId: string } => {
-  // A known standalone project, however it is opened, closes the other open
-  // ones of its kind, except those in `keepOpen`: the Chats view stands for
-  // tab each stand for one.
+  // Only Chats and Bots replace the previously shown project.
   const known = allProjectsOf(doc).find(
     (project) => directoryOf(project) === projectDirectoryKey(path),
   );
-  if (known?.standalone) {
+  if (known?.standalone && !isCollectionProject(known)) {
     const kind = known.standalone.kind;
     for (const project of doc.projects) {
       if (
@@ -211,11 +212,8 @@ type OpenStandaloneOptions = Pick<OpenProjectOptions, "create" | "keepOpen">;
 type StandaloneKind = NonNullable<ProjectConfig["standalone"]>["kind"];
 
 /**
- * Shows the standalone project at `path`, opening it (or
- * creating it with `create`), and closes every other open standalone
- * project of its kind except those in `keepOpen`: the Chats view stands for
- * the one shown, and busy standalone chats keep working unshown until a
- * later switch finds them idle.
+ * Collections stay open as tabs. Chats and Bots replace the previous
+ * selection except for busy projects, which keep working in the background.
  */
 export const openStandaloneProject = (
   doc: WorkspaceDocument,
@@ -224,6 +222,7 @@ export const openStandaloneProject = (
   options: OpenStandaloneOptions = {},
   kind: StandaloneKind = "chat",
 ) => {
+  if (kind === IMAGE_KIND) return openProject(doc, settings, path, options);
   const directory = projectDirectoryKey(path);
   const closedProjectIds = doc.projects
     .filter(
@@ -330,20 +329,18 @@ export const setProjects = (
   projects: ProjectConfig[],
 ): WorkspaceDocument => settle({ ...doc, projects }, settings);
 
-/**
- * Reorders the ordinary (Code view) project tabs
- * without disturbing standalone projects.
- */
-export const reorderOrdinaryProjects = (
+/** Reorder a view's tabs without disturbing the other views' slots. */
+export const reorderProjectTabs = (
   doc: WorkspaceDocument,
   settings: AppSettings,
   fromIndex: number,
   toIndex: number,
+  view: TabView = "code",
 ): WorkspaceDocument => {
   const indices: number[] = [];
   for (let index = 0; index < doc.projects.length; index++) {
     const project = doc.projects[index];
-    if (isOrdinaryProject(project)) {
+    if (project && shellViewOf(project) === view) {
       indices.push(index);
     }
   }
@@ -396,15 +393,18 @@ export const activateProject = (
 };
 
 /**
- * Cycles through the open ordinary Projects (Code view tabs).
- * From the new-project page or Chats view, Next lands on the first tab
+ * Cycles through one view's tabs.
+ * From the library or new-project page, Next lands on the first tab
  * and Previous on the last.
  */
-export const cycleOrdinaryProject = (
+export const cycleProjectTab = (
   doc: WorkspaceDocument,
   step: 1 | -1,
+  view: TabView = "code",
 ): WorkspaceDocument => {
-  const projects = doc.projects.filter((project) => isOrdinaryProject(project));
+  const projects = doc.projects.filter(
+    (project) => shellViewOf(project) === view,
+  );
   if (projects.length === 0) return doc;
   const index = projects.findIndex(
     (project) => project.id === doc.activeProjectId,

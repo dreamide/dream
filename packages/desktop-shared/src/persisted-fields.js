@@ -35,7 +35,7 @@ export const decodeProvider = (value) =>
 
 // ── Defaults ──────────────────────────────────────────────────────────
 
-export const APP_VIEWS = /** @type {const} */ (["code"]);
+export const APP_VIEWS = /** @type {const} */ (["code", "imagine", "bots"]);
 
 /** @type {AppView} */
 export const DEFAULT_APP_VIEW = "code";

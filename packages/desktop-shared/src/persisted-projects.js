@@ -471,9 +471,12 @@ export const normalizeChat = (value, projectsById, legacyPermissionMode) => {
 /**
  * @param {ProjectConfig[]} projects
  * @param {string | null} activeProjectId
+ * @param {unknown} [appView]
  * @returns {string | null}
  */
-export const ensureActiveProject = (projects, activeProjectId) => {
+export const ensureActiveProject = (projects, activeProjectId, appView) => {
+  // The collection library is a deliberate empty selection, even with tabs open.
+  if (activeProjectId === null && appView === "imagine") return null;
   if (
     activeProjectId &&
     projects.some((project) => project.id === activeProjectId)

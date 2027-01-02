@@ -6,7 +6,6 @@ import { Button } from "@/components/ui/button";
 import { isAnyModalOpen } from "@/lib/modal-visibility";
 import type { ProjectConfig } from "@/types/ide";
 import { useChatModelOptions } from "../chat/chat-panel-hooks";
-import { ChatPanel } from "../chat-panel";
 import { useHostAway } from "../connection/host-away-notice";
 import { areProjectsEqualExceptLastUsedAt } from "../ide-state";
 import { useIdeStore } from "../ide-store";
@@ -14,24 +13,22 @@ import { projectResourceKey, useProjectResource } from "../project-resources";
 import { PROVIDER_PRESENTATION } from "../provider-presentation";
 import { useShortcut } from "../shortcuts/shortcuts";
 import { hostHasCapability } from "../store/host-capabilities";
-import {
-  CHAT_PANEL_MIN_WIDTH_PX,
-  WORKSPACE_SIDE_NAV_WIDTH_PX,
-} from "../workspace";
+import { WORKSPACE_SIDE_NAV_WIDTH_PX } from "../workspace";
 import { WorkspaceNavButton } from "../workspace/nav-button";
 import { WorkspaceRightPanel } from "../workspace/right-panel";
 import { RightRail } from "../workspace/right-rail";
 import { useWorkspaceChat } from "../workspace/use-workspace-chat";
 import { useWorkspaceWidth } from "../workspace/use-workspace-width";
+import { WorkspaceChats } from "../workspace/workspace-chats";
 import { ChatImages } from "./chat-image";
 import { hostKeepsCollections } from "./collection-actions";
+import { COLLECTION_FILE_LIMIT } from "./collection-files";
 import { Gallery } from "./gallery";
 import { imageProviders } from "./image-providers";
 import { type ImageStack, stackImages } from "./image-stacks";
 import { ImageView } from "./image-view";
 import { useDeleteImages } from "./use-delete-images";
 
-const COLLECTION_FILE_LIMIT = 5000;
 const NO_STACKS: readonly ImageStack[] = [];
 
 const holds = ({ versions }: ImageStack, file: string) =>
@@ -133,8 +130,7 @@ const SetupNotice = ({
   );
 };
 
-/** A collection: a chat, beside the images in the folder its chats share. Any
- * of them opens over both. */
+/** Collection chats share a gallery. The viewer edits in the active chat. */
 const ImagineWorkspaceComponent = ({
   active,
   project,
@@ -149,7 +145,7 @@ const ImagineWorkspaceComponent = ({
   const [galleryOpen, setGalleryOpen] = useState(true);
   const [expanded, setExpanded] = useState(false);
   const showChat = useCallback(() => setExpanded(false), []);
-  const { focusComposer, mentionInChat, ui } = useWorkspaceChat(
+  const { focusComposer, mentionInChat, newChat, ui } = useWorkspaceChat(
     project,
     active,
     rootRef,
@@ -230,27 +226,24 @@ const ImagineWorkspaceComponent = ({
 
   return (
     <div className="relative flex h-full overflow-hidden" ref={rootRef}>
-      <div
-        className="flex min-w-0 flex-1 flex-col"
-        inert={expanded}
-        style={{ minWidth: CHAT_PANEL_MIN_WIDTH_PX }}
-      >
-        <SetupNotice active={active} project={project} />
-        {chat ? (
-          <div className="min-h-0 flex-1">
-            <ChatImages.Provider value={chatImages}>
-              <ChatPanel
-                chat={chat}
-                isActive={active}
-                key={chat.id}
-                project={project}
-              />
-            </ChatImages.Provider>
-          </div>
-        ) : null}
+      <div className="contents" inert={expanded}>
+        <ChatImages.Provider value={chatImages}>
+          <WorkspaceChats
+            active={active}
+            project={project}
+            ui={ui}
+            newChat={newChat}
+            showChat={showChat}
+          >
+            <SetupNotice active={active} project={project} />
+          </WorkspaceChats>
+        </ChatImages.Provider>
       </div>
       <aside aria-label={t("images")} className="shrink-0" ref={panelRef}>
         <WorkspaceRightPanel
+          chatCount={ui.openChatIds.length}
+          fitChatColumns
+          leftChromeWidth={WORKSPACE_SIDE_NAV_WIDTH_PX}
           onResizeEnd={(rightPanelWidth) =>
             setPanelSizes(project.id, (sizes) => ({
               ...sizes,
@@ -285,7 +278,7 @@ const ImagineWorkspaceComponent = ({
       </RightRail>
       {active && selected && shown ? (
         <ImageView
-          chatId={chat?.id ?? null}
+          chat={chat ?? null}
           dialog={deleteDialog}
           file={selected}
           next={next}
@@ -298,9 +291,9 @@ const ImagineWorkspaceComponent = ({
           onSelect={setSelected}
           onUse={use}
           previous={previous}
-          projectId={project.id}
-          projectPath={project.path}
+          project={project}
           stack={shown}
+          stacks={beside}
         />
       ) : active ? (
         deleteDialog

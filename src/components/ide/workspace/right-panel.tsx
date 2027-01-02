@@ -35,6 +35,8 @@ const EXPANDED_BODY_CLASSES = [
 interface WorkspaceRightPanelProps {
   children: ReactNode;
   chatCount?: number;
+  /** Leave room for all columns before the chat stack needs to scroll. */
+  fitChatColumns?: boolean;
   leftChromeWidth?: number;
   onResizeEnd: (width: number) => void;
   open: boolean;
@@ -48,6 +50,7 @@ interface WorkspaceRightPanelProps {
 export function WorkspaceRightPanel({
   children,
   chatCount = 1,
+  fitChatColumns = false,
   leftChromeWidth = 0,
   onResizeEnd,
   open,
@@ -65,11 +68,11 @@ export function WorkspaceRightPanel({
   // Expanding covers the chats and left rail, leaving the right rail usable.
   const available = workspaceWidth - rightRailWidth;
   const shared = available - leftChromeWidth - PANEL_RESIZE_HANDLE_SIZE_PX;
+  const chatWidth =
+    CHAT_PANEL_MIN_WIDTH_PX * (fitChatColumns ? Math.max(1, chatCount) : 1);
   const maxWidth = Math.max(
     BROWSER_PANEL_MIN_WIDTH_PX,
-    panelExpanded
-      ? available
-      : shared - PANEL_EDGE_PADDING_PX - CHAT_PANEL_MIN_WIDTH_PX,
+    panelExpanded ? available : shared - PANEL_EDGE_PADDING_PX - chatWidth,
   );
   const equalize = () => {
     if (!open || panelExpanded || !workspaceWidth) return;

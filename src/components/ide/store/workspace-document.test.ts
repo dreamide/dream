@@ -1349,13 +1349,10 @@ test("only a Project opened as a folder has split chats", () => {
 test("tabs reorder and cycle within the open projects", () => {
   const { doc, project } = seededDoc();
   const next = workspace.openProject(doc, SETTINGS, "/another");
-  const moved = workspace.reorderOrdinaryProjects(next.doc, SETTINGS, 1, 0);
+  const moved = workspace.reorderProjectTabs(next.doc, SETTINGS, 1, 0);
   assert.deepEqual(
     moved.projects.map((p) => p.id),
     [next.projectId, project.id],
   );
-  assert.equal(
-    workspace.cycleOrdinaryProject(moved, 1).activeProjectId,
-    project.id,
-  );
+  assert.equal(workspace.cycleProjectTab(moved, 1).activeProjectId, project.id);
 });

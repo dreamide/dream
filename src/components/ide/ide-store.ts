@@ -315,6 +315,7 @@ export const useIdeStore = create<IdeState>((set, get, store) => ({
       const restored = workspace.restore(
         {
           activeProjectId: loaded.activeProjectId,
+          appView: loaded.appView,
           chats: loaded.chats,
           closedProjects: loaded.closedProjects,
           messagesByChatId: loaded.messagesByChatId,

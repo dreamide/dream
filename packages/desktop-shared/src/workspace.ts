@@ -191,8 +191,8 @@ export type RightPanelView =
 /** A tab of the Git right-panel view. */
 export type GitPanelTab = "changes" | "log" | "pull-request";
 
-/** Top-level surface shown by the shell; not owned by any project. */
-export type AppView = "code";
+/** The surface to show when no Project is selected. */
+export type AppView = "code" | "imagine" | "bots";
 
 export interface ProjectUiState {
   activeChatId: string | null;

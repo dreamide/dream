@@ -295,6 +295,7 @@ export const decodePersistedState = (raw) => {
     activeProjectId: ensureActiveProject(
       projectsWithUi,
       asNullableString(raw.activeProjectId),
+      raw.appView,
     ),
     savedPrompts: normalizeSavedPrompts(raw.savedPrompts),
     activeBrowserTabIdByProject: normalizeActiveBrowserTabIds(
@@ -393,6 +394,7 @@ export const encodePersistedState = (state) => {
     activeProjectId: ensureActiveProject(
       persistedProjects,
       state.activeProjectId,
+      state.appView,
     ),
     savedPrompts: normalizeSavedPrompts(state.savedPrompts),
     activeBrowserTabIdByProject: normalizeActiveBrowserTabIds(

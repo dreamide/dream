@@ -4,7 +4,6 @@ import {
 } from "@/components/ide/chat/chat-runtime";
 import { ChatPanel } from "@/components/ide/chat-panel";
 import { useIdeStore } from "@/components/ide/ide-store";
-import { ImagineSidebar } from "@/components/ide/imagine/imagine-sidebar";
 import { ImagineWorkspace } from "@/components/ide/imagine/imagine-workspace";
 import {
   forgetHostCapabilities,
@@ -61,7 +60,7 @@ export async function checkImagine({ check, render, theme, waitFor }) {
     model: "gpt-test",
     provider: "openai",
   };
-  project.ui = { ...project.ui, activeChatId: chat.id };
+  project.ui = { ...project.ui, activeChatId: chat.id, openChatIds: [chat.id] };
   const submitted = [];
   const files = ["fox.png", "fox-2.png", "sketch.png"];
   const history = [];
@@ -145,9 +144,6 @@ export async function checkImagine({ check, render, theme, waitFor }) {
     const mount = () =>
       render(
         <div className="flex h-screen bg-surface-50 text-foreground dark:bg-surface-900">
-          <div className="relative w-64 shrink-0">
-            <ImagineSidebar project={project} />
-          </div>
           <div className="min-w-0 flex-1">
             <ImagineWorkspace active project={project} />
           </div>
@@ -377,6 +373,8 @@ export async function checkImagine({ check, render, theme, waitFor }) {
     document
       .querySelector('#root .aspect-square button[aria-label="fox-3.png"]')
       .click();
+    await waitFor(() => button(messages.imagine.history), "Open image history");
+    button(messages.imagine.history).click();
     const versions = () =>
       document.querySelectorAll(
         `[data-slot="image-viewer"] fieldset[aria-label="${messages.imagine.versions}"] button`,

@@ -27,12 +27,12 @@
  * send through.
  */
 
-import type { ImageEdit } from "@dream/protocol/image-edits.js";
 import type { FileUIPart } from "ai";
 import { projectScope } from "@/lib/project-resource-cache";
 import { chatTurnOutcomes } from "../chat-turn-outcome";
 import { isHostAway } from "../connection/host-away";
 import { useIdeStore } from "../ide-store";
+import { imageEditMessage } from "../imagine/image-edit-message";
 import { setChatSubmitter } from "../store/chat-submitter";
 import { chatDrafts } from "./chat-drafts";
 import {
@@ -49,7 +49,7 @@ import { serializeForProvider } from "./provider-skills";
 export interface ChatSubmission extends ComposerDraft {
   files?: FileUIPart[];
   /** The collection image this message changes. */
-  imageEdit?: ImageEdit;
+  editFile?: string;
 }
 
 /** Who sends: only the composer's message is the chat's draft. */
@@ -201,7 +201,9 @@ export const sendChatMessage: SendChatMessage = async (
       submission,
       selectedProvider,
       scope,
-      origin === "composer" ? "draft" : "serialized",
+      origin === "composer" || (origin === "image-edit" && draft)
+        ? "draft"
+        : "serialized",
     );
     const current = skillTarget(chatId);
     if (
@@ -215,8 +217,9 @@ export const sendChatMessage: SendChatMessage = async (
     // returns its promise, so the composer lets go of it in the same step.
     const started = startChatTurn(chatId, {
       files: submission.files ?? [],
-      imageEdit: submission.imageEdit,
-      ...serialized,
+      ...(submission.editFile
+        ? imageEditMessage(submission.editFile, serialized)
+        : serialized),
     });
     if (submittedDraft) retired = chatDrafts.sent(chatId, submittedDraft);
     await started;

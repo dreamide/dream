@@ -2,14 +2,15 @@ import {
   ensureActiveProject,
   mergeWorkspaceAndCatalog,
 } from "@dream/desktop-shared/persisted-state-codec.js";
+import { BOT_KIND } from "@dream/desktop-shared/views.js";
 import type {
   AppSettings,
+  AppView,
   PersistedWorkspaceProject,
   ProjectConfig,
 } from "@/types/ide";
 import {
   isCollectionProject,
-  NAMED_KINDS,
   shownStandaloneChatProject,
   shownStandaloneProject,
 } from "../project-kind";
@@ -31,7 +32,9 @@ import {
  * instead of creating another.
  */
 export const restore = (
-  loaded: Omit<WorkspaceDocument, "draftChatIdByProject">,
+  loaded: Omit<WorkspaceDocument, "draftChatIdByProject"> & {
+    appView?: AppView;
+  },
   settings: AppSettings,
 ): WorkspaceDocument => {
   const draftChatIdByProject: Record<string, string | null> = {};
@@ -50,12 +53,16 @@ export const restore = (
       draftChatIdByProject[project.id] = activeChat.id;
     }
   }
-  const { closedProjects, projects } = oneOpenPerStandaloneKind(loaded);
+  const { closedProjects, projects } = restoreOpenProjects(loaded);
   return settle(
     {
       ...loaded,
 
-      activeProjectId: ensureActiveProject(projects, loaded.activeProjectId),
+      activeProjectId: ensureActiveProject(
+        projects,
+        loaded.activeProjectId,
+        loaded.appView,
+      ),
       closedProjects,
       draftChatIdByProject,
 
@@ -66,13 +73,10 @@ export const restore = (
 };
 
 /**
- * Keeps one open standalone project of each kind per Host, the active one
- * where it is of that kind, else the one of that kind used last on that Host;
- * the others are closed. Busy standalone projects left open when the app quit
- * close here, and a saved workspace from before the kinds were apart may hold
- * more.
+ * Restore every tab. Chats and Bots only restore their last selection,
+ * even if other projects stayed open for background work at shutdown.
  */
-const oneOpenPerStandaloneKind = ({
+const restoreOpenProjects = ({
   activeProjectId,
   closedProjects,
   projects,
@@ -80,23 +84,14 @@ const oneOpenPerStandaloneKind = ({
   WorkspaceDocument,
   "activeProjectId" | "closedProjects" | "projects"
 >) => {
-  const keep = new Map<string, string>();
-  for (const project of projects) {
-    const kind = project.standalone?.kind;
-    if (!kind) continue;
-    const key = kind;
-    if (keep.get(key) === activeProjectId) continue;
-    keep.set(key, project.id);
-  }
-  for (const kind of NAMED_KINDS) {
-    const shown = shownStandaloneProject(projects, activeProjectId, kind);
-    if (shown) keep.set(kind, shown.id);
-  }
+  const bot = shownStandaloneProject(projects, activeProjectId, BOT_KIND);
   const shownChat = shownStandaloneChatProject(projects, activeProjectId);
-  if (shownChat) keep.set("chat", shownChat.id);
   const closing = projects.filter(
     (project) =>
-      project.standalone && keep.get(project.standalone.kind) !== project.id,
+      project.standalone &&
+      !isCollectionProject(project) &&
+      project !== bot &&
+      project !== shownChat,
   );
   if (closing.length === 0) return { closedProjects, projects };
   const closingIds = new Set(closing.map((project) => project.id));
@@ -182,17 +177,6 @@ export const applyCatalogChanges = (
     ],
     projects: doc.projects.filter(keepProject).map(mergeProject),
   });
-  // Keep Imagine empty instead of selecting a project from another view.
-  if (
-    doc.activeProjectId &&
-    removedProjectIds.has(doc.activeProjectId) &&
-    isCollectionProject(
-      doc.projects.find((p) => p.id === doc.activeProjectId),
-    ) &&
-    !allProjectsOf(next).some(isCollectionProject)
-  ) {
-    return removalBetween(doc, { ...next, activeProjectId: null });
-  }
   return removalBetween(doc, next);
 };
 

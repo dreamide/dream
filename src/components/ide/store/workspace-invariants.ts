@@ -14,10 +14,12 @@ import type {
   ProjectUiState,
 } from "@/types/ide";
 import {
+  isCollectionProject,
   isNamedProject,
   isOrdinaryProject,
   isStandaloneChatProject,
   shownStandaloneProject,
+  viewOf,
 } from "../project-kind";
 
 export interface WorkspaceDocument {
@@ -221,9 +223,16 @@ export const settleRaw = (
     allProjectsOf(doc).map((project) => [project.id, project]),
   );
   const heldChats = new Map(doc.chats.map((chat) => [chat.id, chat]));
+  const previous = heldProjects.get(doc.activeProjectId ?? "");
   const next = settle(
     pruneOrphans({
       ...doc,
+      // A catalog change or full reload can remove the selected collection.
+      activeProjectId:
+        isCollectionProject(previous) &&
+        !decoded.projects.some((project) => project.id === previous.id)
+          ? nextOpenProject(decoded.projects, previous)
+          : doc.activeProjectId,
       chats: holding(decoded.chats, heldChats),
       closedProjects: holding(decoded.closedProjects, heldProjects),
       projects: holding(decoded.projects, heldProjects),
@@ -310,12 +319,13 @@ export const nextOpenProject = (
   closing?: ProjectConfig | null,
 ): string | null => {
   if (closing?.standalone) {
-    const busy = shownStandaloneProject(
+    const next = shownStandaloneProject(
       projects,
       null,
       closing.standalone.kind,
     );
-    if (busy) return busy.id;
+    if (next) return next.id;
+    if (isCollectionProject(closing)) return null;
   }
   if (closing && isOrdinaryProject(closing)) {
     return projects.find(isOrdinaryProject)?.id ?? null;
@@ -345,11 +355,7 @@ export const settle = (
     const shown = sanitizeProjectUiForChats(
       chatsOf(project.id),
       project.id,
-      // Only a Project opened as a folder has split chats; the Chats view
-      // shows one chat at a time.
-      isOrdinaryProject(project)
-        ? project.ui
-        : { ...project.ui, multiChat: false },
+      viewOf(project).split ? project.ui : { ...project.ui, multiChat: false },
       activeChatId,
     );
     // Not a mode of its own: saved state says whether split chats are open.

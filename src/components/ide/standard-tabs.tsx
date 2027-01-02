@@ -741,7 +741,7 @@ export const StandardTabs = <TItem extends StandardTabItem>({
                         navigationT("closeNamedTab", { name: item.label })
                       }
                       className={cn(
-                        "absolute top-1/2 right-1.5 -translate-y-1/2 rounded p-0.5 text-muted-foreground opacity-0 transition-colors hover:bg-accent hover:text-accent-foreground group-hover:opacity-100",
+                        "absolute top-1/2 right-1.5 -translate-y-1/2 rounded p-0.5 text-muted-foreground opacity-0 transition-colors hover:bg-accent hover:text-accent-foreground group-hover:opacity-100 focus-visible:opacity-100",
                         interactiveClassName,
                       )}
                       onClick={(event) => {

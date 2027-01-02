@@ -1,5 +1,6 @@
 import type { ProjectConfig, ProjectWorktreeInfo } from "@/types/ide";
 import { chatTurnOutcomes } from "../chat-turn-outcome";
+import type { TabView } from "../project-kind";
 import { createHostReach, type HostReach } from "./host-reach";
 import type { IdeStoreGet, IdeStoreSet } from "./ide-store-types";
 import { commitWorkspaceRemoval } from "./project-runtime-state";
@@ -11,9 +12,8 @@ import * as workspace from "./workspace-document";
 
 /** The project actions in the store (`IdeState`). */
 export interface ProjectLifecycleActions {
-  reorderProjects: (fromIndex: number, toIndex: number) => void;
-  /** Cycles across the active Host's ordinary Project tabs. */
-  cycleProject: (step: 1 | -1) => void;
+  reorderProjects: (fromIndex: number, toIndex: number, view?: TabView) => void;
+  cycleProject: (step: 1 | -1, view?: TabView) => void;
   /** Shows the active Host's last-used ordinary Project (or empty Code view). */
   showCodeView: () => void;
   setActiveProjectId: (id: string | null) => void;
@@ -66,20 +66,21 @@ export const createProjectLifecycleActions = (
     persist: () => void;
   },
 ): ProjectLifecycleActions => ({
-  reorderProjects: (fromIndex: number, toIndex: number) => {
+  reorderProjects: (fromIndex, toIndex, view) => {
     set((state) =>
-      workspace.reorderOrdinaryProjects(
+      workspace.reorderProjectTabs(
         state,
         state.settings,
         fromIndex,
         toIndex,
+        view,
       ),
     );
   },
 
-  cycleProject: (step: 1 | -1) => {
+  cycleProject: (step, view) => {
     const before = get().activeProjectId;
-    set((state) => workspace.cycleOrdinaryProject(state, step));
+    set((state) => workspace.cycleProjectTab(state, step, view));
     const { activeProjectId, chats } = get();
     if (activeProjectId && activeProjectId !== before) {
       chatTurnOutcomes.seen(

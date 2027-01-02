@@ -2,8 +2,8 @@ import { createDefaultChatConfig } from "@/lib/ide-defaults";
 import type { AppSettings, ProjectConfig } from "@/types/ide";
 import {
   isNamedProject,
-  isOrdinaryProject,
   isStandaloneChatProject,
+  viewOf,
 } from "../project-kind";
 import {
   isLiveChatOf,
@@ -125,8 +125,7 @@ export const addSplitChat = (
 
 /**
  * Adds a chat branched from `sourceChatId`, with its transcript, and shows
- * it as a split chat next to the source. (`settle` shows a standalone
- * project's branch alone.)
+ * it next to the source in views with split chats.
  */
 export const branchChat = (
   doc: WorkspaceDocument,
@@ -244,7 +243,7 @@ export const revealChat = (
 
 /**
  * Opens an existing chat as a split chat, or focuses it where it is already
- * open. Only a Project opened as a folder has split chats.
+ * open. Chats and Bots show one chat at a time.
  */
 export const openSplitChat = (
   doc: WorkspaceDocument,
@@ -252,9 +251,7 @@ export const openSplitChat = (
   projectId: string,
   chatId: string,
 ): WorkspaceDocument =>
-  !isOrdinaryProject(
-    doc.projects.find((project) => project.id === projectId),
-  ) ||
+  !viewOf(doc.projects.find((project) => project.id === projectId)).split ||
   !doc.chats.some((chat) => chat.id === chatId && isLiveChatOf(chat, projectId))
     ? doc
     : settle(

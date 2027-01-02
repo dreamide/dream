@@ -39,10 +39,10 @@ export const DESKTOP_VIEWS = /** @type {const} */ ([
   {
     id: "imagine",
     kind: IMAGE_KIND,
-    sidebar: "imagine",
+    sidebar: null,
     git: false,
     panels: false,
-    split: false,
+    split: true,
   },
   CODE_VIEW,
 ]);

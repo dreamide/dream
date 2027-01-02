@@ -4,6 +4,7 @@ import {
   Suspense,
   useDeferredValue,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useState,
 } from "react";
@@ -36,7 +37,7 @@ import {
   terminalSessionOwner,
   useIdeStore,
 } from "./ide-store";
-import { ImagineSidebar } from "./imagine/imagine-sidebar";
+import { CollectionLibrary } from "./imagine/collection-library";
 import {
   resolveMountedProjects,
   updateRecentStandaloneChatIds,
@@ -106,13 +107,16 @@ export const IdeShell = () => {
   const projects = useIdeStore((s) => s.projects);
   const closedProjects = useIdeStore((s) => s.closedProjects);
   const activeProjectId = useIdeStore((s) => s.activeProjectId);
-  const [emptyView, setEmptyView] = useState<EmptyView>("code");
+  const emptyView = useIdeStore((s) => s.appView);
   const currentView = activeProjectId
     ? shellViewOf(projects.find((project) => project.id === activeProjectId))
     : emptyView;
-  // Deleting the last collection clears the selection but stays in Imagine.
+  // An empty selection in Imagine shows the collection library.
   const fallback = currentView === "imagine" ? "imagine" : "code";
-  if (activeProjectId && emptyView !== fallback) setEmptyView(fallback);
+  useLayoutEffect(() => {
+    if (activeProjectId && emptyView !== fallback)
+      useIdeStore.setState({ appView: fallback });
+  }, [activeProjectId, emptyView, fallback]);
   const deferredActiveProjectId = useDeferredValue(activeProjectId);
   const agentBrowserProjectIds = useIdeStore(
     useShallow((s) =>
@@ -199,13 +203,8 @@ export const IdeShell = () => {
   const renderedProject =
     mountedProjects.find((project) => project.id === renderedActiveProjectId) ??
     null;
-  const namedSidebar = viewOf(renderedProject).sidebar;
-  const NamedSidebar =
-    namedSidebar === "bots"
-      ? BotsSidebar
-      : namedSidebar === "imagine"
-        ? ImagineSidebar
-        : null;
+  const bot =
+    viewOf(renderedProject).sidebar === "bots" ? renderedProject : null;
   const [chatsCollapsed, setChatsCollapsed] = useState(false);
   const chatsWidth = chatsCollapsed
     ? WORKSPACE_SIDE_NAV_WIDTH_PX
@@ -416,25 +415,27 @@ export const IdeShell = () => {
     <div className="relative flex h-screen flex-col overflow-hidden bg-surface-50 text-foreground dark:bg-surface-900">
       {!appReady && <AppLoadingScreen />}
       <ChatRuntimeHost />
-      <GlobalShortcuts />
+      <GlobalShortcuts currentView={currentView} />
       <IdeHeader
-        bot={namedSidebar === "bots" ? renderedProject : null}
+        bot={bot}
         currentView={currentView}
-        onEmptyViewChange={setEmptyView}
+        onEmptyViewChange={(appView: EmptyView) =>
+          useIdeStore.setState({ appView })
+        }
         sidebarWidthPx={
-          NamedSidebar ? SIDEBAR_WIDTH_PX : chatsViewShown ? chatsWidth : null
+          bot ? SIDEBAR_WIDTH_PX : chatsViewShown ? chatsWidth : null
         }
       />
 
       <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
         {!stateHydrated ? null : (
           <>
-            {NamedSidebar && renderedProject ? (
+            {bot ? (
               <div
                 className="absolute inset-y-0 left-0 z-20 bg-surface-50 dark:bg-surface-900"
                 style={{ width: SIDEBAR_WIDTH_PX }}
               >
-                <NamedSidebar project={renderedProject} />
+                <BotsSidebar project={bot} />
               </div>
             ) : null}
             {chatsProject ? (
@@ -500,6 +501,8 @@ export const IdeShell = () => {
               <div className="absolute inset-0 z-20 bg-surface-50 p-3 dark:bg-surface-900">
                 {emptyView === "code" ? (
                   <EmptyProjectWorkspace />
+                ) : emptyView === "imagine" ? (
+                  <CollectionLibrary />
                 ) : (
                   <EmptyNamedWorkspace key={emptyView} view={emptyView} />
                 )}

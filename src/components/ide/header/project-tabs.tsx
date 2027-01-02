@@ -126,8 +126,7 @@ export const ProjectTabs = ({ hidden = false }: { hidden?: boolean }) => {
   const appReady = useIdeStore((s) => s.appReady);
   const isMacOs = useIdeStore((s) => s.isMacOs);
   const openProjects = useIdeStore((s) => s.projects);
-  // Standalone chats have a view of their own; every other open project on
-  // the active machine is a tab here.
+  // Collection tabs belong to Imagine.
   const projects = useMemo(
     () => openProjects.filter((project) => isOrdinaryProject(project)),
     [openProjects],
@@ -135,7 +134,6 @@ export const ProjectTabs = ({ hidden = false }: { hidden?: boolean }) => {
   const activeProjectId = useIdeStore((s) => s.activeProjectId);
   const setActiveProjectId = useIdeStore((s) => s.setActiveProjectId);
   const reorderProjects = useIdeStore((s) => s.reorderProjects);
-  const closeProject = useIdeStore((s) => s.closeProject);
   const updateProject = useIdeStore((s) => s.updateProject);
   const chats = useIdeStore((s) => s.chats);
   const {
@@ -153,9 +151,6 @@ export const ProjectTabs = ({ hidden = false }: { hidden?: boolean }) => {
     .join("\x01");
   const editorDestinations = useProjectEditorDestinations(isMacOs);
 
-  const [openProjectMenuId, setOpenProjectMenuId] = useState<string | null>(
-    null,
-  );
   const [editTarget, setEditTarget] = useState<ProjectEditTarget | null>(null);
   const [editValue, setEditValue] = useState("");
   const editingProject = projects.find(
@@ -292,6 +287,11 @@ export const ProjectTabs = ({ hidden = false }: { hidden?: boolean }) => {
     ],
   );
 
+  const editProject = (project: ProjectTabItem) => {
+    setEditTarget({ id: project.id, name: project.label });
+    setEditValue(project.label);
+  };
+
   const handleProjectReorder = useCallback(
     (fromIndex: number, toIndex: number) => {
       reorderProjects(fromIndex, toIndex);
@@ -301,7 +301,7 @@ export const ProjectTabs = ({ hidden = false }: { hidden?: boolean }) => {
 
   return (
     <>
-      <div className="min-w-0 flex-1 [-webkit-app-region:drag]">
+      <div hidden={hidden}>
         {appReady && !hidden ? (
           <StandardTabs
             activeId={activeProjectId}
@@ -323,24 +323,13 @@ export const ProjectTabs = ({ hidden = false }: { hidden?: boolean }) => {
             interactiveClassName="[-webkit-app-region:no-drag]"
             items={projectTabItems}
             onActivate={setActiveProjectId}
-            onDoubleClick={(project) => {
-              setOpenProjectMenuId(null);
-              setEditTarget({ id: project.id, name: project.label });
-              setEditValue(project.label);
-            }}
+            onDoubleClick={editProject}
             onReorder={handleProjectReorder}
             renderActions={(project) => (
               <ProjectActionsMenu
-                closeProject={closeProject}
                 destinations={editorDestinations(project)}
-                isMacOs={isMacOs}
-                open={openProjectMenuId === project.id}
+                onEdit={() => editProject(project)}
                 project={project}
-                setOpen={(open) =>
-                  setOpenProjectMenuId(open ? project.id : null)
-                }
-                setEditTarget={setEditTarget}
-                setEditValue={setEditValue}
               />
             )}
             renderFrame={(project, tab) => (

@@ -51,6 +51,7 @@ import type {
 } from "@/types/ide";
 import { normalizeProjectPathKey } from "./ide-state";
 import { useIdeStore } from "./ide-store";
+import { loadCollectionCover } from "./imagine/collection-files";
 import type { PullRequestContext } from "./pull-requests/api";
 import { forgetCommitMessages } from "./recent-commit-messages";
 
@@ -192,6 +193,11 @@ const specs = {
       return { listed: new Set(entries.map((entry) => entry.path)) };
     },
   } satisfies ResourceSpec<DirectoryFiles>,
+  collectionCover: {
+    group: "files",
+    maxConcurrentLoads: 3,
+    load: (key) => loadCollectionCover(key.projectPath),
+  } satisfies ResourceSpec<string | null>,
   collectionHistory: {
     group: "files",
     load: (key) =>

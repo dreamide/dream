@@ -131,7 +131,7 @@ export function createSchedules({
     const { projectId: _projectId, ...settled } = await runConfig.resolve({
       model: schedule.model,
       modelSpeed: schedule.modelSpeed,
-      permissionMode: schedule.permissionMode,
+      permissionMode: "full-access",
       projectId: schedule.projectId,
       provider: schedule.provider,
       reasoningEffort: schedule.reasoningEffort,

@@ -14,7 +14,7 @@ import {
 import { ChatStatusIndicator } from "./chat-status-indicator";
 import { useChatTurnOutcomes } from "./chat-turn-outcome";
 import { useIdeStore } from "./ide-store";
-import { isOrdinaryProject } from "./project-kind";
+import { viewOf } from "./project-kind";
 
 /** A chat in its Project's history. */
 export const ProjectChatRow = ({
@@ -54,7 +54,7 @@ export const ProjectChatRow = ({
   const unread =
     useChatTurnOutcomes((s) => Boolean(s.unread[chat.id])) ||
     chat.schedule?.unread;
-  const splitChatsAvailable = isOrdinaryProject(project);
+  const splitChatsAvailable = viewOf(project).split;
   const isActiveChat = chat.id === activeChatId;
   const isOpenChat = openChatIds.includes(chat.id);
   // Running or waiting, here or on the host, whether or not

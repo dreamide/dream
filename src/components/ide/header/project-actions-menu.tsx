@@ -1,5 +1,6 @@
 import { Ellipsis, ExternalLink, FilePenLine, X } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { type ReactNode, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -12,30 +13,25 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
+import { useIdeStore } from "../ide-store";
+import type { StandardTabItem } from "../standard-tabs";
 import type { ProjectEditorDestination } from "../use-open-project-folder";
 import { OpenInEditorIcon } from "./open-in-editor-icon";
-import type { ProjectEditTarget } from "./project-edit-dialog";
-import type { ProjectTabItem } from "./project-tabs";
 
 export const ProjectActionsMenu = ({
-  closeProject,
-  destinations,
-  isMacOs,
-  open,
+  children,
+  destinations = [],
+  onEdit,
   project,
-  setEditTarget,
-  setEditValue,
-  setOpen,
 }: {
-  closeProject: (projectId: string) => void;
-  destinations: ProjectEditorDestination[];
-  isMacOs: boolean;
-  open: boolean;
-  project: ProjectTabItem;
-  setEditTarget: (target: ProjectEditTarget) => void;
-  setEditValue: (value: string) => void;
-  setOpen: (open: boolean) => void;
+  children?: ReactNode;
+  destinations?: ProjectEditorDestination[];
+  onEdit: () => void;
+  project: StandardTabItem;
 }) => {
+  const [open, setOpen] = useState(false);
+  const closeProject = useIdeStore((s) => s.closeProject);
+  const isMacOs = useIdeStore((s) => s.isMacOs);
   const commonT = useTranslations("common");
   const projectsT = useTranslations("projects");
 
@@ -43,7 +39,9 @@ export const ProjectActionsMenu = ({
     <div
       className={cn(
         "absolute top-1/2 right-0.5 -translate-y-1/2 transition-opacity",
-        open ? "opacity-100" : "opacity-0 group-hover:opacity-100",
+        open
+          ? "opacity-100"
+          : "opacity-0 group-hover:opacity-100 focus-within:opacity-100",
       )}
     >
       <DropdownMenu onOpenChange={setOpen} open={open}>
@@ -70,18 +68,11 @@ export const ProjectActionsMenu = ({
           align="end"
           className="w-44 [-webkit-app-region:no-drag]"
         >
-          <DropdownMenuItem
-            onClick={() => {
-              setEditTarget({
-                id: project.id,
-                name: project.label,
-              });
-              setEditValue(project.label);
-            }}
-          >
+          <DropdownMenuItem onClick={onEdit}>
             <FilePenLine className="size-4" />
             {commonT("edit")}
           </DropdownMenuItem>
+          {children}
           {destinations.length > 0 ? (
             <DropdownMenuSub>
               <DropdownMenuSubTrigger>

@@ -16,7 +16,7 @@ const scheduleFromRow = (row) => {
     model: row.model,
     modelSpeed: row.model_speed,
     reasoningEffort: row.reasoning_effort,
-    permissionMode: row.permission_mode,
+    permissionMode: "full-access",
     enabled: row.enabled === 1,
     nextAt: row.next_at,
     skipped: row.skipped ? JSON.parse(row.skipped) : null,

@@ -220,9 +220,15 @@ ordinary chat ends up wherever its agent keeps it.
 Decisions:
 
 - A **collection** is a folder of images, a Project of kind `dream.image`
-  under `~/.dream/images`, and its chats share it. The view is chats and
-  files like every other one: collections with their chats in the sidebar, a
-  normal chat, and the folder's images beside it. The verb is **Create**.
+  under `~/.dream/images`, and its chats share it. Open collections have
+  their own tabs in Imagine. Collection actions belong to the tab.
+  Imagine shares Code's new chat, split columns and popout history,
+  with the folder's images beside the chats and no permanent sidebar.
+  The verb is **Create**.
+- Collection tabs keep their order across switches and restarts. Closing
+  the last tab shows the searchable library with recent collections and
+  image previews. Closing keeps images and chats. Creating and reopening
+  add tabs. Chats and Bots keep their existing selection behavior.
 - Shape and number are said in the message. A separate image composer, a
   gallery grouped by request and a switch between images and conversation
   were built first and dropped: they hid the chat that does the work.
@@ -258,6 +264,20 @@ adapter without the app, saved its image in the folder and reported it. Grok
 and Antigravity were tried through their CLIs with these instructions; their
 adapters are covered by tests on the output seen there.
 
+Collection tab validation (2027-01-01) passed `pnpm check` with OpenSSL on
+the path. In an isolated renderer, 12 sample collections and a Code project
+exercised the library, search, opening with Enter, reordering, closing the
+last collection and reopening. Encoding, decoding and restoring that state
+preserved the library selection and tab order. The window used sample
+images in both themes. A restart of the user's desktop was not attempted.
+
+The shared chat layout passed the renderer checks in both themes. In an
+isolated window, the tab menu opened the selected collection's editor,
+history opened an existing chat beside the first, and using a gallery
+image put its mention in the focused column. The split survived a workspace
+round trip with populated chats. The full suite passed with a 30-second
+timeout after the package boundary scan exceeded its default five seconds.
+
 Remaining:
 
 - Live checks in the app: create and edit (does the agent change the version
@@ -284,9 +304,9 @@ Decisions, all the user's:
 - Nothing is deleted, archived or hidden automatically. A one-off schedule
   stays, marked Done, and deleting a schedule leaves its chats.
 - A time is passed over only while the schedule's last chat is still going or
-  waiting on an approval, and the schedule and its next chat say so. A missed
+  waiting on the user, and the schedule and its next chat say so. A missed
   time starts one chat when the Host is back, and that chat says so.
-- An approval with nobody there waits, and the chat is marked as needing one.
+- Scheduled runs always use full access, with no permission selector or warning.
 - An active schedule keeps the Host from its idle shutdown.
 - Only bots have schedules. The user picks the time; reading it from the prompt
   comes later.

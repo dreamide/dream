@@ -1,4 +1,4 @@
-import type { LanguageModelUsage, UIMessage } from "ai";
+import type { UIMessage } from "ai";
 import { useTranslations } from "next-intl";
 import {
   type CSSProperties,
@@ -14,7 +14,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { useStore } from "zustand";
 import dreamSvg from "@/assets/dream.svg";
 import {
   Conversation,
@@ -25,20 +24,16 @@ import type { PromptInputMessage } from "@/components/ai-elements/prompt-input";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { useProjectGitStatus } from "@/hooks/use-project-git-status";
-import { getUsageReasoningTokens } from "@/lib/ai-usage";
 import { connectionSupervisor } from "@/lib/connections/runtime";
-import { getModelContextWindow } from "@/lib/models";
 import type { ChatConfig, ProjectConfig } from "@/types/ide";
 import { ScheduleNote } from "./bots/schedule-note";
 import { useScheduleChatSeen } from "./bots/schedule-seen";
 import {
   CHAT_CONTENT_BOTTOM_PADDING_PX,
   ChatMessage,
-  type ChatMessageMetadata,
   type EditTarget,
   type ToolApprovalResponder,
 } from "./chat";
-import { ChatComposer } from "./chat/chat-composer";
 import {
   chatDrafts,
   promptHistoryOf,
@@ -64,13 +59,12 @@ import {
 import { sendChatMessage } from "./chat/chat-submission";
 import type { ContinueChatPopoverContext } from "./chat/continue-chat-popover";
 import { EditChatDialog } from "./chat/edit-chat-dialog";
-import { estimateStableMessages } from "./chat/message-token-estimate";
+import { SessionComposer } from "./chat/session-composer";
 import {
   SessionFilesProvider,
   useSessionFilesByMessage,
 } from "./chat/session-files";
 import { useStableMessages } from "./chat/stable-messages";
-import { getLatestChatTodoSummary } from "./chat/todo-list";
 import {
   CHAT_TRANSCRIPT_WINDOW_SIZE,
   getTranscriptWindow,
@@ -78,7 +72,7 @@ import {
 import { isChatRunning } from "./chat-activity";
 import { chatTurnOutcomes, useChatTurnOutcomes } from "./chat-turn-outcome";
 import { HostAwayNotice, useHostAway } from "./connection/host-away-notice";
-import { chatQueues, useIdeStore } from "./ide-store";
+import { useIdeStore } from "./ide-store";
 import {
   isBotProject,
   isCollectionProject,
@@ -116,37 +110,6 @@ const CHAT_CONVERSATION_BOTTOM_FADE_STYLE: CSSProperties = {
   height: CHAT_CONVERSATION_FADE_HEIGHT_PX,
   left: CHAT_CONVERSATION_FADE_HORIZONTAL_INSET,
   right: CHAT_CONVERSATION_FADE_RIGHT_INSET,
-};
-
-const getUsageContextTokens = (usage: LanguageModelUsage) => {
-  if (usage.inputTokens === undefined && usage.outputTokens === undefined) {
-    return undefined;
-  }
-
-  return (
-    (usage.inputTokens ?? 0) +
-    (usage.outputTokens ?? 0) +
-    getUsageReasoningTokens(usage)
-  );
-};
-
-// A turn's exact input usage already includes the previous chat history.
-// Summing exact usage across turns double-counts older messages, so the latest
-// assistant usage is the best exact snapshot of current context pressure.
-const getLatestAssistantMetadata = (messages: UIMessage[]) => {
-  for (let index = messages.length - 1; index >= 0; index -= 1) {
-    const message = messages[index];
-    if (message.role !== "assistant") {
-      continue;
-    }
-
-    const metadata = message.metadata as ChatMessageMetadata | undefined;
-    if (metadata) {
-      return metadata;
-    }
-  }
-
-  return undefined;
 };
 
 export const ChatPanel = ({
@@ -243,8 +206,6 @@ export const ChatPanel = ({
     () => resolveChatModelSelection(chat, allModelOptions),
     [allModelOptions, chat],
   );
-  const { selectedModel, selectedModelOption, selectedProvider } =
-    modelSelection;
   // The chat's draft, kept beyond this panel (chat/chat-drafts.ts): a
   // message that comes back after failing to send lands in it there.
   const { draft, setDraft } = useChatDraft(chat.id);
@@ -292,38 +253,6 @@ export const ChatPanel = ({
     (response) => respondToToolApproval(chat.id, response),
     [chat.id],
   );
-
-  const latestAssistantMetadata = useMemo(
-    () => getLatestAssistantMetadata(messages),
-    [messages],
-  );
-  const latestAssistantContextMetadata =
-    latestAssistantMetadata?.model === selectedModel
-      ? latestAssistantMetadata
-      : undefined;
-  const contextWindow =
-    latestAssistantContextMetadata?.contextWindow ??
-    selectedModelOption?.contextWindow ??
-    getModelContextWindow(selectedModel);
-  const contextUsage = latestAssistantContextMetadata?.usage;
-  const fallbackEstimatedTokens = useMemo(
-    () => (contextUsage ? 0 : estimateStableMessages(messages)),
-    [contextUsage, messages],
-  );
-  const contextUsedTokens =
-    (contextUsage ? getUsageContextTokens(contextUsage) : undefined) ??
-    fallbackEstimatedTokens;
-  const delegatedTasks = useStore(
-    chatQueues.views,
-    (views) => views.get(chat.id)?.queue?.delegatedTasks,
-  );
-  const todoSummary = useMemo(
-    () => getLatestChatTodoSummary(messages, delegatedTasks),
-    [messages, delegatedTasks],
-  );
-
-  // Priced by provider and model (tokenlens).
-  const modelId = `${selectedProvider}:${selectedModel}`;
 
   const isStreaming = status === "streaming";
   const isProcessing = status === "submitted" || status === "streaming";
@@ -749,61 +678,16 @@ export const ChatPanel = ({
         ) : null}
 
         {readOnly ? null : (
-          <ChatComposer
+          <SessionComposer
+            chat={chat}
+            messages={messages}
             attachmentState={attachmentState}
-            chatProvider={chat.provider}
-            contextWindow={contextWindow}
-            contextUsage={contextUsage}
-            contextUsedTokens={contextUsedTokens}
             isActive={isProjectActive && messagesLoaded && !hostAway}
             isProcessing={isProcessing}
             isWorking={isWorking}
-            modelId={modelId}
             modelSelection={modelSelection}
-            onModelChange={(nextOption) => {
-              updateChat(chat.id, (current) => ({
-                ...current,
-                model: nextOption.id,
-                modelSpeed: "standard",
-                provider: nextOption.provider,
-                reasoningEffort: null,
-                remoteConversationId: null,
-                remoteConversationModel: null,
-                remoteConversationModelSpeed: null,
-                remoteConversationProjectPath: null,
-              }));
-            }}
-            onModelSpeedChange={(modelSpeed) => {
-              updateChat(chat.id, (current) => ({
-                ...current,
-                modelSpeed,
-                remoteConversationId: null,
-                remoteConversationModel: null,
-                remoteConversationModelSpeed: null,
-                remoteConversationProjectPath: null,
-              }));
-            }}
-            onPermissionModeChange={(permissionMode) => {
-              updateChat(chat.id, (current) => ({
-                ...current,
-                permissionMode,
-              }));
-            }}
             onPromptKeyDown={handlePromptKeyDown}
             onDraftChange={setDraft}
-            onReasoningEffortChange={(reasoningEffort) => {
-              updateChat(chat.id, (current) => ({
-                ...current,
-                reasoningEffort:
-                  reasoningEffort === "medium" ? null : reasoningEffort,
-              }));
-            }}
-            onSparklesPaletteChange={(sparklesPalette) => {
-              updateChat(chat.id, (current) => ({
-                ...current,
-                sparklesPalette,
-              }));
-            }}
             onStop={() => {
               // The turn runs on the host: stop it there, then stop following.
               stopChatTurn(chat.id);
@@ -813,11 +697,8 @@ export const ChatPanel = ({
             promptDomId={promptDomId}
             promptInputDomId={promptInputDomId}
             draft={draft}
-            permissionMode={chat.permissionMode}
             projectPath={project.path}
-            sparklesPalette={chat.sparklesPalette}
             status={status}
-            todoSummary={todoSummary}
             actionMenuItems={
               <RunSavedPromptSubmenu chatId={chat.id} projectId={project.id} />
             }

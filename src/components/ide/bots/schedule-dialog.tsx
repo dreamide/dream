@@ -36,13 +36,14 @@ import {
 import { useChatModelOptions } from "../chat/chat-panel-hooks";
 import type { ComposerDraft } from "../chat/composer-draft";
 import { MentionPromptTextarea } from "../chat/composer-mentions";
-import { PermissionSelector } from "../chat/permission-selector";
 import { serializeForProvider } from "../chat/provider-skills";
 import { HostAwayNotice, useHostAway } from "../connection/host-away-notice";
 import { useIdeStore } from "../ide-store";
 import { ModelSelectionControl } from "../settings/model-selection-control";
 import { hostHasCapability } from "../store/host-capabilities";
 import { hostModelGroups } from "../store/host-preferences";
+import { ScheduleDatePicker } from "./schedule-date-picker";
+import { ScheduleTimePicker } from "./schedule-time-picker";
 import {
   formatWhen,
   localTimezone,
@@ -84,6 +85,7 @@ function TimingFields({
   const t = useTranslations("schedules");
   const repeatsId = useId();
   const whenId = useId();
+  const [date, onceTime] = draft.onceAt.split("T");
   const problem = problemOf(draft);
   const next = problem ? null : nextScheduleTime(timingOf(draft), new Date());
   const showTimezone =
@@ -93,7 +95,7 @@ function TimingFields({
     <div className="space-y-3">
       <div
         className={
-          draft.repeats === "hourly"
+          draft.repeats === "hourly" || draft.repeats === "once"
             ? "space-y-2"
             : "grid grid-cols-1 gap-3 sm:grid-cols-2"
         }
@@ -127,16 +129,23 @@ function TimingFields({
         {draft.repeats === "once" ? (
           <div className="space-y-2">
             <Label htmlFor={whenId}>{t("date")}</Label>
-            <Input
-              aria-label={t("date")}
-              disabled={disabled}
-              id={whenId}
-              onChange={(event) =>
-                onChange({ ...draft, onceAt: event.target.value })
-              }
-              type="datetime-local"
-              value={draft.onceAt}
-            />
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <ScheduleDatePicker
+                disabled={disabled}
+                id={whenId}
+                onChange={(day) =>
+                  onChange({ ...draft, onceAt: `${day}T${onceTime}` })
+                }
+                value={date}
+              />
+              <ScheduleTimePicker
+                disabled={disabled}
+                onChange={(time) =>
+                  onChange({ ...draft, onceAt: `${date}T${time}` })
+                }
+                value={onceTime}
+              />
+            </div>
           </div>
         ) : draft.repeats === "custom" ? (
           <div className="space-y-2">
@@ -157,14 +166,10 @@ function TimingFields({
         ) : draft.repeats === "hourly" ? null : (
           <div className="space-y-2">
             <Label htmlFor={whenId}>{t("time")}</Label>
-            <Input
-              aria-label={t("time")}
+            <ScheduleTimePicker
               disabled={disabled}
               id={whenId}
-              onChange={(event) =>
-                onChange({ ...draft, time: event.target.value })
-              }
-              type="time"
+              onChange={(time) => onChange({ ...draft, time })}
               value={draft.time}
             />
           </div>
@@ -243,7 +248,6 @@ export function ScheduleDialog({
   const titleId = useId();
   const promptId = useId();
   const modelId = useId();
-  const permissionsId = useId();
   const hostAway = useHostAway(project);
   const isActive = !hostAway;
   const supportsTitle = hostHasCapability("schedule-titles");
@@ -264,11 +268,6 @@ export function ScheduleDialog({
   }));
   const [timing, setTiming] = useState(() => timingDraftOf(schedule));
   const [choice, setChoice] = useState<ChatModelChoice>(schedule ?? project);
-  const [permissionMode, setPermissionMode] = useState(
-    schedule?.permissionMode ??
-      project.defaultPermissionMode ??
-      settings.defaultPermissionMode,
-  );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const selection = resolveChatModelSelection(choice, options);
@@ -294,7 +293,7 @@ export function ScheduleDialog({
         ...timingOf(timing),
         model: selection.selectedModel,
         modelSpeed: selection.selectedModelSpeed,
-        permissionMode,
+        permissionMode: "full-access" as const,
         prompt: prompt.text,
         provider,
         reasoningEffort: selection.selectedReasoningEffort,
@@ -417,15 +416,6 @@ export function ScheduleDialog({
                     {chatT("remoteModelUnavailable", { model: option.label })}
                   </p>
                 ) : null}
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor={permissionsId}>{chatT("permissions")}</Label>
-                <PermissionSelector
-                  fieldId={permissionsId}
-                  onChange={setPermissionMode}
-                  value={permissionMode}
-                />
               </div>
             </div>
           </fieldset>

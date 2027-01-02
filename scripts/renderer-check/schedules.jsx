@@ -40,7 +40,7 @@ export async function checkSchedules({ check, render, theme, waitFor }) {
     model: "second",
     modelSpeed: "standard",
     nextAt: "2099-01-01T08:00:00.000Z",
-    permissionMode: "ask",
+    permissionMode: "full-access",
     projectId: project.id,
     prompt: "Sum up the news.\nThree lines.",
     provider: "openai",
@@ -276,6 +276,10 @@ export async function checkSchedules({ check, render, theme, waitFor }) {
     type(composer(), "Chat draft");
     await press(text.new);
     await waitFor(() => field(text.time), "The form should ask for a time");
+    check(
+      !dialog()?.innerText.includes(messages.chat.permissions),
+      "Schedules should not offer a permission selector",
+    );
     check(prompt().value === "", "The form should start with a blank prompt");
     await press(messages.common.cancel);
     await waitFor(() => !dialog(), "Cancel should close the dialog");
@@ -326,6 +330,7 @@ export async function checkSchedules({ check, render, theme, waitFor }) {
         created.spec === "30 7 * * *" &&
         created.timezone === timezone &&
         created.model === "second" &&
+        created.permissionMode === "full-access" &&
         created.projectId === project.id,
       `The schedule should be what the form said: ${JSON.stringify(created)}`,
     );

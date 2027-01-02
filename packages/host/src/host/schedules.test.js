@@ -117,6 +117,7 @@ test("each time starts a new chat of the bot, with the prompt as written", async
   const schedules = await host.start();
   assert.equal(schedules.hasUpcoming(), false);
   const created = await schedules.create(FIELDS);
+  assert.equal(created.schedules[0].permissionMode, "full-access");
   assert.equal(created.schedules[0].nextAt, "2026-12-01T08:00:00.000Z");
   assert.equal(schedules.hasUpcoming(), true);
   assert.equal(host.armed(), SCHEDULE_RECHECK_MS);
@@ -126,7 +127,7 @@ test("each time starts a new chat of the bot, with the prompt as written", async
   const [chat] = await host.chats();
   assert.equal(chat.title, "Morning news");
   assert.equal(chat.chatPrompt, "Be brief.");
-  assert.equal(chat.permissionMode, "ask");
+  assert.equal(chat.permissionMode, "full-access");
   const { runId, ...kept } = chat.schedule;
   assert.deepEqual(kept, {
     dueAt: "2026-12-01T08:00:00.000Z",
@@ -138,6 +139,7 @@ test("each time starts a new chat of the bot, with the prompt as written", async
     unread: true,
   });
   const run = await host.catalog.getRun(runId);
+  assert.equal(run.request.permissionMode, "full-access");
   assert.deepEqual(run.request.message.parts, [
     { text: FIELDS.prompt, type: "text" },
   ]);
