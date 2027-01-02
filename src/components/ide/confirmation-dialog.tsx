@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -24,7 +25,7 @@ export function ConfirmationDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
-  description: string;
+  description: ReactNode;
   cancelLabel: string;
   confirmLabel: string;
   onConfirm: () => void;

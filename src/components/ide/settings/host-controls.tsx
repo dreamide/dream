@@ -221,6 +221,11 @@ export function HostActionDialog({
     title = stop
       ? t("stopNamedHost", { host: remote.name })
       : t("restartNamedHost", { host: remote.name });
+  const facts = [
+    // A Host saved without a name is already titled by its address.
+    remote && !remote.origin.endsWith(`//${remote.name}`) && remote.origin,
+    host?.workload && t("hostWorkload", host.workload),
+  ].filter(Boolean);
   return (
     <ConfirmationDialog
       open
@@ -228,19 +233,22 @@ export function HostActionDialog({
       confirmLabel={stop ? t("stopHost") : t("restartHost")}
       title={title}
       description={
-        changed
-          ? t("hostProcessChanged")
-          : [
-              remote?.origin,
-              host?.workload && t("hostWorkload", host.workload),
-              t("interruptHostDescription"),
-              remote &&
-                (stop
-                  ? t("remoteStopNotice", { host: remote.name })
-                  : t("remoteRestartNotice")),
-            ]
-              .filter(Boolean)
-              .join(" ")
+        changed ? (
+          t("hostProcessChanged")
+        ) : (
+          <>
+            {facts.length > 0 && (
+              <span className="mb-2 block text-foreground">
+                {facts.join(" · ")}
+              </span>
+            )}
+            {t("interruptHostDescription")}{" "}
+            {remote &&
+              (stop
+                ? t("remoteStopNotice", { host: remote.name })
+                : t("remoteRestartNotice"))}
+          </>
+        )
       }
       onConfirm={() => {
         onClose();

@@ -10,8 +10,8 @@ for the pairing commands. Dream checks the connection before
 asking you to finish or save editor work. Cancelling keeps the current
 workspace. Dream keeps the current view on screen until the next one is ready.
 
-Use the title bar menu to switch to **Local** or an enabled External Host.
-The menu appears when an External Host is enabled or in use.
+Use the title bar menu to switch to **Local** or another Host shown there.
+It appears when it has an External Host to show or one is in use.
 Dream opens the last successfully selected Host on launch. Only one Host
 is active at a time. The desktop restores each Host’s own layout. Two
 addresses verified as the same Host share that layout.
@@ -38,9 +38,9 @@ External never starts Local automatically.
 ## Settings
 
 Settings is one list. While this computer is the only one you use, nothing
-outside **Connections** mentions a Host. Once an External Host is enabled or
-in use, a label such as **On studio** marks what belongs to the Host selected
-in the title bar. Switch Hosts there to see another's settings.
+outside **Connections** mentions a Host. Once the title bar shows an External
+Host or one is in use, a label such as **On studio** marks what belongs to the
+Host selected in the title bar. Switch Hosts there to see another's settings.
 
 Labelled settings are providers, skills, MCP servers, archived chats, the
 defaults under **Chat** and the terminal shell under **General**. Everything
