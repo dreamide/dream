@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { MessageResponse } from "@/components/ai-elements/message";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { listRowVariants } from "@/components/ui/list-row";
 import { SearchInput } from "@/components/ui/search-input";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
@@ -68,30 +69,21 @@ const SkillRow = ({
   return (
     <li
       className={cn(
-        "flex items-center gap-1 rounded-md pr-2 transition-colors",
-        isSelected
-          ? "bg-muted text-foreground"
-          : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+        "flex items-center gap-1 pr-2",
+        listRowVariants({ selected: isSelected }),
         !skill.enabled && "opacity-60",
       )}
     >
       <button
         aria-current={isSelected ? "true" : undefined}
-        className="flex min-w-0 flex-1 items-center gap-2 px-2.5 py-1.5 text-left text-sm outline-none focus-visible:underline"
+        className="flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-left text-sm outline-none focus-visible:underline"
         onClick={onSelect}
         title={skill.path}
         type="button"
       >
-        <Package
-          className={cn(
-            "size-3.5 shrink-0",
-            isSelected ? "text-info-foreground" : "text-muted-foreground/80",
-          )}
-        />
+        <Package className="size-4 shrink-0 text-muted-foreground" />
         <span className="min-w-0 flex-1 truncate">
-          <span className={cn(isSelected ? "font-medium" : "font-normal")}>
-            {skill.name}
-          </span>
+          {skill.name}
           {skill.kind === "command" ? (
             <span className="ml-1.5 text-muted-foreground text-xs">
               {t("command")}

@@ -26,6 +26,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { ListRow } from "@/components/ui/list-row";
 import {
   Select,
   SelectContent,
@@ -260,22 +261,19 @@ export const SettingsWorkspace = () => {
             className="flex shrink-0 items-center gap-1 overflow-auto p-2 md:w-56 md:flex-col md:items-stretch md:p-3"
           >
             {sections.map(({ id, icon: Icon, label }) => (
-              <button
+              <ListRow
                 key={id}
                 aria-current={activeSection === id ? "page" : undefined}
                 className={cn(
-                  "flex shrink-0 items-center gap-2 rounded-md px-3 py-2 text-left font-medium text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring max-md:whitespace-nowrap",
-                  activeSection === id
-                    ? "bg-surface-200/70 text-foreground dark:bg-surface-800"
-                    : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                  "w-auto md:w-full",
                   id === "connections" && "md:mt-4",
                 )}
                 onClick={() => setSettingsSection(id)}
-                type="button"
+                selected={activeSection === id}
               >
-                <Icon className="size-4 shrink-0" />
+                <Icon className="size-4 text-muted-foreground" />
                 {label}
-              </button>
+              </ListRow>
             ))}
           </nav>
 

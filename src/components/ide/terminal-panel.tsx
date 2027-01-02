@@ -637,9 +637,9 @@ export const ProjectTerminalTabsPanel = ({
             after={
               <Button
                 aria-label={terminalT("openAnotherTerminal")}
-                className="h-8 w-8 shrink-0 rounded-lg p-0 text-muted-foreground hover:bg-surface-100 dark:hover:bg-surface-800 hover:text-foreground"
+                className="text-muted-foreground hover:bg-surface-100 dark:hover:bg-surface-800 hover:text-foreground"
                 onClick={() => void addProjectTerminal(projectId)}
-                size="sm"
+                size="icon-sm"
                 type="button"
                 variant="ghost"
               >

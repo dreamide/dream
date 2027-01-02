@@ -9,6 +9,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { type ReactNode, useMemo } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { Button } from "@/components/ui/button";
+import { listRowVariants } from "@/components/ui/list-row";
 import { cn } from "@/lib/utils";
 import type { ChatConfig, ProjectConfig } from "@/types/ide";
 import { formatLastActiveTime } from "./activity-time";
@@ -71,10 +72,10 @@ export const ProjectChatRow = ({
   return (
     <div
       className={cn(
-        "group relative min-w-0 rounded-md border border-transparent",
-        isActiveChat || isOpenChat || isRunning
-          ? "bg-muted"
-          : "hover:bg-surface-50 dark:hover:bg-surface-900",
+        "group relative min-w-0",
+        listRowVariants({
+          selected: isActiveChat || isOpenChat || isRunning,
+        }),
       )}
     >
       {disclosure && (
@@ -84,8 +85,8 @@ export const ProjectChatRow = ({
       )}
       <button
         className={cn(
-          "w-full rounded-[inherit] pe-3 py-2 text-left",
-          reserveDisclosureSpace ? "ps-9" : "ps-3",
+          "w-full rounded-[inherit] py-1.5 pe-2 text-left",
+          reserveDisclosureSpace ? "ps-9" : "ps-2",
         )}
         onClick={(event) => {
           // As links do: Cmd or Ctrl opens it beside what is shown.
@@ -129,11 +130,11 @@ export const ProjectChatRow = ({
             {chat.title}
           </p>
         </div>
-        <span className="-translate-y-1/2 absolute top-1/2 right-3 text-right text-muted-foreground text-xs group-hover:opacity-0 group-focus-within:opacity-0">
+        <span className="-translate-y-1/2 absolute top-1/2 right-2 text-right text-muted-foreground text-xs group-hover:opacity-0 group-focus-within:opacity-0">
           {formatLastActiveTime(lastActiveAt, relativeTimeFormatter)}
         </span>
       </button>
-      <div className="-translate-y-1/2 absolute top-1/2 right-2 flex gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
+      <div className="-translate-y-1/2 absolute top-1/2 right-1 flex gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
         {canOpenSplitChat ? (
           <Button
             aria-label={projectsT("openNamedSplitChat", { name: chat.title })}

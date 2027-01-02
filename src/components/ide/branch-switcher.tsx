@@ -188,7 +188,7 @@ const BranchSwitcherImpl = ({
           render={
             <Button
               aria-label={branchT("switchBranch")}
-              className="h-8 max-w-[220px] gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground"
+              className="max-w-[220px] text-muted-foreground hover:text-foreground"
               disabled={statusLoading && !currentBranch}
               size="sm"
               variant="ghost"

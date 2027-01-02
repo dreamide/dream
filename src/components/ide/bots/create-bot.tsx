@@ -78,7 +78,7 @@ function TemplateButton({
   return (
     <ListRow
       aria-pressed={selected}
-      className="items-start whitespace-normal px-3 py-2.5 font-medium"
+      className="items-start whitespace-normal"
       onClick={onClick}
       selected={selected}
     >
@@ -86,7 +86,7 @@ function TemplateButton({
       <span className="min-w-0">
         <span className="block">{title}</span>
         {children ? (
-          <span className="block font-normal text-muted-foreground text-xs leading-5">
+          <span className="block text-muted-foreground text-xs leading-5">
             {children}
           </span>
         ) : null}

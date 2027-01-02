@@ -96,7 +96,7 @@ export const CollapsibleUserMessage = ({
         <Button
           aria-controls={contentId}
           aria-expanded={isExpanded}
-          className="mt-1 h-6 px-1.5 text-xs"
+          className="mt-1"
           onClick={toggleExpanded}
           size="xs"
           type="button"

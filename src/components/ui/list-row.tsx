@@ -4,11 +4,11 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 /**
- * The background of a row in a list where one is selected. A selected row keeps
- * its color under the pointer. Use it alone on a row that holds other buttons
- * and so can't be one itself.
+ * The background of a row in a sidebar or list. A selected row keeps its color
+ * under the pointer. Use it alone on a row that holds other buttons and so
+ * can't be one itself, with `px-2 py-1.5` inside.
  */
-export const listRowVariants = cva("", {
+export const listRowVariants = cva("rounded-md", {
   variants: {
     selected: {
       true: "bg-surface-200 hover:bg-surface-200 dark:bg-surface-800 dark:hover:bg-surface-800",
@@ -24,16 +24,17 @@ export const listRowVariants = cva("", {
  */
 export function ListRow({
   className,
-  selected,
+  selected = false,
   ...props
 }: Omit<ComponentProps<typeof Button>, "className" | "size" | "variant"> & {
   className?: string;
-  selected: boolean;
+  selected?: boolean;
 }) {
   return (
     <Button
       className={cn(
-        "h-auto w-full justify-start gap-3 px-2 py-2 text-start font-normal text-sm text-foreground transition-none",
+        // The border makes up the last of 8px of padding.
+        "h-auto w-full justify-start gap-3 p-[7px] text-start font-normal text-sm text-foreground transition-none",
         listRowVariants({ selected }),
         className,
       )}

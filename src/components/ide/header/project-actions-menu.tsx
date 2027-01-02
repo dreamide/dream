@@ -49,7 +49,7 @@ export const ProjectActionsMenu = ({
           render={
             <Button
               aria-label={projectsT("projectActions", { name: project.label })}
-              className="h-8 w-8 bg-transparent p-0 hover:!bg-transparent data-[state=open]:!bg-transparent aria-expanded:!bg-transparent [-webkit-app-region:no-drag]"
+              className="bg-transparent hover:!bg-transparent data-[state=open]:!bg-transparent aria-expanded:!bg-transparent [-webkit-app-region:no-drag]"
               onClick={(event) => {
                 event.stopPropagation();
               }}

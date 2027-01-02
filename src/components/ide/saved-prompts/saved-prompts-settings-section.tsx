@@ -18,6 +18,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { listRowVariants } from "@/components/ui/list-row";
 import { cn } from "@/lib/utils";
 import type { SavedPrompt } from "@/types/ide";
 import { useHostAway } from "../connection/host-away-notice";
@@ -118,7 +119,7 @@ export const SavedPromptsSettingsSection = () => {
                   >
                     <button
                       aria-current={isSelected ? "true" : undefined}
-                      className="min-w-0 flex-1 truncate py-2.5 pr-3 pl-1 text-left font-medium text-sm outline-none focus-visible:underline"
+                      className="min-w-0 flex-1 truncate py-2 pr-2 pl-1 text-left text-sm outline-none focus-visible:underline"
                       onClick={() => setSelectedId(savedPrompt.id)}
                       onDoubleClick={() =>
                         setDialog({ mode: "edit", savedPrompt })
@@ -259,8 +260,8 @@ const SavedPromptRow = ({
   return (
     <Reorder.Item
       className={cn(
-        "relative flex items-center gap-1 rounded-md pr-2",
-        isSelected || isDragging ? "bg-muted" : "bg-muted/50 hover:bg-muted",
+        "relative flex items-center gap-1 pr-2",
+        listRowVariants({ selected: isSelected || isDragging }),
         isDragging && "shadow-md",
       )}
       data-saved-prompt={savedPrompt.id}

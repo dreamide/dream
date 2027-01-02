@@ -172,7 +172,7 @@ export const ProjectBranchFooter = ({
                     <DropdownMenuTrigger
                       render={
                         <Button
-                          className="h-8 min-w-0 max-w-[220px] gap-1.5 px-2 text-muted-foreground text-xs hover:text-foreground aria-expanded:text-foreground"
+                          className="min-w-0 max-w-[220px] text-muted-foreground hover:text-foreground aria-expanded:text-foreground"
                           size="sm"
                           title={project.path}
                           type="button"

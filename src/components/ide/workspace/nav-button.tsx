@@ -2,6 +2,7 @@ import { SquarePen } from "lucide-react";
 import { useTranslations } from "next-intl";
 import type { ComponentProps, PropsWithChildren } from "react";
 import { Button } from "@/components/ui/button";
+import { ListRow } from "@/components/ui/list-row";
 import { cn } from "@/lib/utils";
 
 const workspaceAction =
@@ -41,6 +42,7 @@ export const WorkspaceNavButton = ({
   </Button>
 );
 
+/** The row that starts a chat, atop a sidebar that collapses to a rail. */
 export function WorkspaceNewChatButton({
   className,
   collapsed = false,
@@ -53,19 +55,18 @@ export function WorkspaceNewChatButton({
   const t = useTranslations("workspace");
   const label = t("newChat");
   return (
-    <Button
+    <ListRow
       aria-label={label}
       className={cn(
-        workspaceAction,
-        "min-w-0 flex-1 justify-start gap-2 overflow-hidden px-[7px]",
+        "min-w-0 overflow-hidden",
+        // Collapsed, it is one of the rail's icon buttons.
+        collapsed && workspaceAction,
         className,
       )}
       onClick={onClick}
       title={collapsed ? label : undefined}
-      type="button"
-      variant="ghost"
     >
-      <SquarePen className="size-4 shrink-0" />
+      <SquarePen className={cn(!collapsed && "text-muted-foreground")} />
       <span
         className={cn(
           "truncate motion-safe:transition-opacity",
@@ -74,6 +75,6 @@ export function WorkspaceNewChatButton({
       >
         {label}
       </span>
-    </Button>
+    </ListRow>
   );
 }

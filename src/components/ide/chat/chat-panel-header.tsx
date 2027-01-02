@@ -135,7 +135,6 @@ export const ChatPanelHeader = ({
                 render={
                   <Button
                     aria-label={chatT("chatActions", { title })}
-                    className="h-8 w-8 p-0"
                     size="icon-sm"
                     type="button"
                     variant="ghost"
@@ -193,7 +192,6 @@ export const ChatPanelHeader = ({
           {canCloseChat ? (
             <Button
               aria-label={chatT("closeNamedChat", { title })}
-              className="h-8 w-8 p-0"
               onClick={onCloseChat}
               size="icon-sm"
               title={chatT("closeChat")}

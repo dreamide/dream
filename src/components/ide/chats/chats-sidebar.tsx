@@ -107,10 +107,7 @@ const ChatsSidebarRow = memo(
     titleGenerating,
   }: ChatsSidebarRowProps) => (
     <div
-      className={cn(
-        "group relative min-w-0 rounded-md",
-        listRowVariants({ selected }),
-      )}
+      className={cn("group relative min-w-0", listRowVariants({ selected }))}
     >
       {disclosure ? (
         <div className="-translate-y-1/2 absolute start-1 top-1/2 z-10 flex">
@@ -343,7 +340,7 @@ const ChatsSidebarImpl = ({
       <div className="relative z-10 m-2 h-9 shrink-0">
         <WorkspaceNewChatButton
           className={cn(
-            "absolute top-0 left-0 min-w-8 duration-200 ease-in-out motion-reduce:transition-none",
+            "absolute top-0 left-0 min-w-8 transition-[width,height,translate] duration-200 ease-in-out motion-reduce:transition-none",
             collapsed ? "h-8 w-full translate-y-9" : "w-[calc(100%-2.25rem)]",
           )}
           collapsed={collapsed}

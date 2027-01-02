@@ -3,6 +3,7 @@ import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { ListRow } from "@/components/ui/list-row";
 import { Spinner } from "@/components/ui/spinner";
 import { StatusDot } from "@/components/ui/status-dot";
 import { isCliUpdateAvailable } from "@/lib/cli-version";
@@ -16,14 +17,6 @@ import { SettingsSectionHeader } from "../settings";
 import { HostReadOnlyNotice, HostTitle, useHostReadOnly } from "./host-scope";
 import { ProviderSettingsCard } from "./provider-settings-card";
 import { useProviderModelGroups } from "./use-provider-model-groups";
-
-const providerButtonClass = (selected: boolean) =>
-  cn(
-    "flex shrink-0 items-center gap-2.5 whitespace-nowrap rounded-md px-3 py-2.5 text-left font-medium text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
-    selected
-      ? "bg-surface-100 text-foreground dark:bg-surface-800"
-      : "text-muted-foreground hover:bg-muted hover:text-foreground",
-  );
 
 export function ProviderPreferences() {
   const readOnly = useHostReadOnly();
@@ -135,15 +128,15 @@ export function ProviderPreferences() {
               ? uiT("cliUpdateAvailable", { version: latestVersions[id] ?? "" })
               : null;
             return (
-              <button
+              <ListRow
                 aria-current={id === provider ? "page" : undefined}
                 className={cn(
-                  providerButtonClass(id === provider),
+                  "w-auto @md:w-full",
                   !isProviderEnabled(id, settings) && "opacity-60",
                 )}
                 key={id}
                 onClick={() => setProvider(id)}
-                type="button"
+                selected={id === provider}
               >
                 {"logoSrc" in cardMark ? (
                   <img
@@ -176,7 +169,7 @@ export function ProviderPreferences() {
                     {count}
                   </span>
                 ) : null}
-              </button>
+              </ListRow>
             );
           })}
         </nav>

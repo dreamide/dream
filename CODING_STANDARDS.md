@@ -16,6 +16,22 @@ inside third-party toasts. Window controls, editor gutters, tabs, and custom
 icon controls can need their own primitives; review their focus and keyboard
 behavior rather than banning raw buttons.
 
+Where a control sits decides its style:
+
+- **Row**: anything picked or opened in a sidebar or list, including "New …"
+  at the top of a sidebar. Use `ListRow`, or `listRowVariants` on a row that
+  holds other buttons, such as a chat's.
+- **Button**: an action in a page header, form, dialog, or toolbar. Use
+  `Button`, with at most one solid button per area.
+- **Icon button**: a compact action, including one inside a row. Use a ghost
+  `Button`, muted until hovered.
+- **Link**: web links and links within text, never app actions.
+
+Text to read, pick, or type is 14px (`text-sm`). Buttons, search boxes, and
+secondary details are 12px (`text-xs`). Rows change color at once on hover.
+When spacing or color needs to differ, change the shared component instead of
+overriding it in one place.
+
 Names and labels use normal UI typography. Commands, paths, URLs, and source
 code can use monospace. Inspect text, outline badges, focus, disabled states,
 and hover contrast in both light and dark themes. Shared component changes

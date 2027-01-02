@@ -318,7 +318,6 @@ const UncommittedChanges = ({
           </label>
         )}
         <Button
-          className="h-7 px-2 text-xs"
           onClick={() => finish.startCommit()}
           size="sm"
           type="button"

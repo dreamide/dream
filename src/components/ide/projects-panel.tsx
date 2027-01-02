@@ -2,6 +2,7 @@ import { FolderTree, FolderX } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useCallback, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { listRowVariants } from "@/components/ui/list-row";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { SearchInput } from "@/components/ui/search-input";
 import { cn } from "@/lib/utils";
@@ -174,15 +175,13 @@ export const ProjectSidebar = ({
                 return (
                   <div
                     className={cn(
-                      "group relative min-w-0 rounded-md border",
-                      isActiveWorktree
-                        ? "border-border bg-surface-50 dark:bg-surface-900"
-                        : "border-transparent hover:bg-surface-50 dark:hover:bg-surface-900",
+                      "group relative min-w-0",
+                      listRowVariants({ selected: isActiveWorktree }),
                     )}
                     key={worktree.path}
                   >
                     <button
-                      className="w-full rounded-[inherit] px-3 py-2 text-left"
+                      className="w-full rounded-[inherit] px-2 py-1.5 text-left"
                       onClick={(event) => {
                         handleWorktreeSelect(worktree);
                         if (event.detail > 0) {
@@ -197,13 +196,13 @@ export const ProjectSidebar = ({
                           <p className="truncate text-sm leading-5">
                             {worktree.branch ?? worktreeT("detachedWorktree")}
                           </p>
-                          <p className="truncate text-muted-foreground text-sm">
+                          <p className="truncate text-muted-foreground text-xs">
                             {worktree.path}
                           </p>
                         </div>
                       </div>
                     </button>
-                    <div className="-translate-y-1/2 absolute top-1/2 right-2 flex gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
+                    <div className="-translate-y-1/2 absolute top-1/2 right-1 flex gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
                       <Button
                         aria-label={worktreeT("removeNamedWorktree", {
                           name: worktree.branch ?? worktree.path,

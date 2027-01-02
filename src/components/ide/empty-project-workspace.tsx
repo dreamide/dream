@@ -20,6 +20,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty";
+import { ListRow } from "@/components/ui/list-row";
 import { SearchInput } from "@/components/ui/search-input";
 import { getConnectedProviders } from "@/lib/ide-defaults";
 import type { ProjectConfig } from "@/types/ide";
@@ -213,20 +214,15 @@ export const EmptyProjectWorkspace = () => {
 
           <div className="grid w-full gap-1">
             {ALL_PROVIDERS.map((provider) => (
-              <button
-                className="flex min-h-10 w-full min-w-0 items-center gap-3 rounded-sm border border-transparent px-3 py-2 text-left text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:border-surface-300 dark:hover:bg-[color-mix(in_oklab,var(--muted)_70%,var(--background))] dark:focus-visible:border-surface-700 focus-visible:outline-none"
-                key={provider}
-                onClick={handleOpenProviders}
-                type="button"
-              >
+              <ListRow key={provider} onClick={handleOpenProviders}>
                 <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-muted text-foreground">
                   <ProviderIcon provider={provider} className="size-4" />
                 </span>
-                <span className="block min-w-0 flex-1 truncate font-medium text-foreground text-sm">
+                <span className="min-w-0 flex-1 truncate">
                   {PROVIDER_PRESENTATION[provider].label}
                 </span>
-                <ArrowRight className="size-4 shrink-0" />
-              </button>
+                <ArrowRight className="text-muted-foreground" />
+              </ListRow>
             ))}
           </div>
         </EmptyContent>
@@ -293,10 +289,8 @@ export const EmptyProjectWorkspace = () => {
 
                   return (
                     <div className="group/recent relative" key={project.id}>
-                      <button
-                        className="group flex min-h-12 w-full min-w-0 items-center gap-3 rounded-sm border border-transparent px-3 py-2 text-left text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:border-surface-300 dark:hover:bg-[color-mix(in_oklab,var(--muted)_70%,var(--background))] dark:focus-visible:border-surface-700 focus-visible:outline-none"
+                      <ListRow
                         onClick={() => void openProject(project.path, {})}
-                        type="button"
                       >
                         <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
                           {isWorktree && project.icon?.source !== "custom" ? (
@@ -313,7 +307,7 @@ export const EmptyProjectWorkspace = () => {
                           )}
                         </span>
                         <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3">
-                          <span className="col-start-1 block truncate font-medium text-foreground text-sm">
+                          <span className="col-start-1 block truncate">
                             {project.name}
                           </span>
                           {lastUsedLabel ? (
@@ -334,7 +328,7 @@ export const EmptyProjectWorkspace = () => {
                             </span>
                           </span>
                         </span>
-                      </button>
+                      </ListRow>
                       <Button
                         aria-label={emptyT("removeRecent")}
                         className="absolute top-1/2 right-2 -translate-y-1/2 opacity-0 focus-visible:opacity-100 group-hover/recent:opacity-100"

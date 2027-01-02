@@ -202,7 +202,6 @@ const FileCodeSearchPanelContent = ({
             value={query.replace}
           />
           <Button
-            className="text-xs"
             disabled={!query.valid}
             onClick={onReplace}
             size="sm"
@@ -214,7 +213,6 @@ const FileCodeSearchPanelContent = ({
             {t("editorSearch.replace")}
           </Button>
           <Button
-            className="text-xs"
             disabled={!query.valid}
             onClick={onReplaceAll}
             size="sm"
