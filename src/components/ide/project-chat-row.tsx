@@ -1,4 +1,10 @@
-import { Archive, Pin, PinOff, SquareSplitHorizontal } from "lucide-react";
+import {
+  Archive,
+  Clock,
+  Pin,
+  PinOff,
+  SquareSplitHorizontal,
+} from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { type ReactNode, useMemo } from "react";
 import { useShallow } from "zustand/react/shallow";
@@ -117,6 +123,12 @@ export const ProjectChatRow = ({
             running={isRunning}
             titleGenerating={titleGenerating}
           />
+          {chat.schedule && !label ? (
+            <Clock
+              aria-label={projectsT("scheduledChat")}
+              className="size-3.5 shrink-0 text-muted-foreground"
+            />
+          ) : null}
           <p className="min-w-0 flex-1 truncate text-sm leading-5">
             {label ?? chat.title}
           </p>

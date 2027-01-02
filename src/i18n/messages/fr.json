@@ -856,6 +856,7 @@
     "pinNamedChat": "Épingler {name}",
     "unpinNamedChat": "Désépingler {name}",
     "pinnedChat": "Chat épinglé",
+    "scheduledChat": "Chat planifié",
     "archiveNamedChat": "Archiver {name}",
     "openNamedSplitChat": "Ouvrir {name} en vue scindée",
     "openSplitChat": "Ouvrir en vue scindée",

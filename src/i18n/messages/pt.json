@@ -856,6 +856,7 @@
     "pinNamedChat": "Fixar {name}",
     "unpinNamedChat": "Desafixar {name}",
     "pinnedChat": "Chat fixado",
+    "scheduledChat": "Chat agendado",
     "archiveNamedChat": "Arquivar {name}",
     "openNamedSplitChat": "Abrir {name} em visualização dividida",
     "openSplitChat": "Abrir em visualização dividida",

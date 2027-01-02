@@ -856,6 +856,7 @@
     "pinNamedChat": "{name} 고정",
     "unpinNamedChat": "{name} 고정 해제",
     "pinnedChat": "고정된 채팅",
+    "scheduledChat": "예약 실행된 채팅",
     "archiveNamedChat": "{name} 보관",
     "openNamedSplitChat": "{name} 분할 화면으로 열기",
     "openSplitChat": "분할 화면으로 열기",

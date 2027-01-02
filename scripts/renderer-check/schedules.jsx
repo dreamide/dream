@@ -245,7 +245,7 @@ export async function checkSchedules({ check, render, theme, waitFor }) {
       </div>,
     );
 
-    // The right panel has scheduled chats, the left sidebar the user's own.
+    // The sidebar includes scheduled chats. The panel also groups them by schedule.
     await press(text.title);
     await waitFor(
       () => panel()?.innerText.includes("Weekdays"),
@@ -263,8 +263,8 @@ export async function checkSchedules({ check, render, theme, waitFor }) {
       schedules.includes("Jun 6") &&
         !schedules.includes("Jun 1,") &&
         sidebar().innerText.includes("How is June?") &&
-        !sidebar().innerText.includes("Morning digest"),
-      `Schedules' chats belong under them, the latest first: ${schedules}`,
+        sidebar().innerText.includes("Morning digest"),
+      `Scheduled chats should appear in the sidebar and under their schedule, latest first: ${schedules}`,
     );
     await press(messages.aiElements.showMore);
     await waitFor(

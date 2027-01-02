@@ -74,7 +74,7 @@ export const loadProjectSchedules = load;
 /** A change to `projectId`'s schedules, and its list afterwards. */
 export const changeSchedules = ask;
 
-/** Keep the active bot's schedules current while either sidebar uses them. */
+/** Keep the active bot's schedules current for the panel and its unread dot. */
 export const useSchedulesAvailable = (projectId: string, active: boolean) => {
   // Replaced whenever the Host's catalog, and what the Host can do, is read.
   const catalog = useIdeStore((s) => s.homeCatalog);

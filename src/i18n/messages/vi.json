@@ -856,6 +856,7 @@
     "pinNamedChat": "Ghim {name}",
     "unpinNamedChat": "Bỏ ghim {name}",
     "pinnedChat": "Cuộc trò chuyện đã ghim",
+    "scheduledChat": "Cuộc trò chuyện theo lịch",
     "archiveNamedChat": "Lưu trữ {name}",
     "openNamedSplitChat": "Mở {name} ở chế độ chia đôi",
     "openSplitChat": "Mở ở chế độ chia đôi",

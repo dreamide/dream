@@ -856,6 +856,7 @@
     "pinNamedChat": "{name} anheften",
     "unpinNamedChat": "{name} lösen",
     "pinnedChat": "Angehefteter Chat",
+    "scheduledChat": "Geplanter Chat",
     "archiveNamedChat": "{name} archivieren",
     "openNamedSplitChat": "{name} geteilt öffnen",
     "openSplitChat": "Geteilt öffnen",

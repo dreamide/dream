@@ -856,6 +856,7 @@
     "pinNamedChat": "置顶 {name}",
     "unpinNamedChat": "取消置顶 {name}",
     "pinnedChat": "已置顶的聊天",
+    "scheduledChat": "定时任务聊天",
     "archiveNamedChat": "归档 {name}",
     "openNamedSplitChat": "在拆分视图中打开 {name}",
     "openSplitChat": "在拆分视图中打开",

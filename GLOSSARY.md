@@ -251,8 +251,8 @@ or archives it but the user. When its times are is one set of rules, for the
 Host and the form (`packages/protocol/src/schedule-times.js`). The right rail
 opens the bot's schedules and their chats (`bots/schedules-panel.tsx`), and
 creating or editing one opens a dialog with its own draft
-(`bots/schedule-dialog.tsx`). The left sidebar
-lists the bot's other chats (`bots/bot-history.tsx`).
+(`bots/schedule-dialog.tsx`). The left sidebar lists scheduled chats alongside
+the bot's other chats (`bots/bot-history.tsx`).
 
 Bots and collections are the **named Projects** (`isNamedProject`): the user
 names and keeps them. Bots are listed in their sidebar, collections in

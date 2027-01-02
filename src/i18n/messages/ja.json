@@ -856,6 +856,7 @@
     "pinNamedChat": "{name} を固定",
     "unpinNamedChat": "{name} の固定を解除",
     "pinnedChat": "固定されたチャット",
+    "scheduledChat": "スケジュールで開始されたチャット",
     "archiveNamedChat": "{name} をアーカイブ",
     "openNamedSplitChat": "{name} を分割表示で開く",
     "openSplitChat": "分割表示で開く",

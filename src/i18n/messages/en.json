@@ -856,6 +856,7 @@
     "pinNamedChat": "Pin {name}",
     "unpinNamedChat": "Unpin {name}",
     "pinnedChat": "Pinned chat",
+    "scheduledChat": "Scheduled chat",
     "archiveNamedChat": "Archive {name}",
     "openNamedSplitChat": "Open {name} in split",
     "openSplitChat": "Open in split",

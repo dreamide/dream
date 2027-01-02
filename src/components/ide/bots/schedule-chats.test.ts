@@ -18,13 +18,12 @@ const chats = [
 const ids = (list: ChatConfig[] | undefined) => list?.map(({ id }) => id);
 
 test("a schedule has the chats it started, with their subagents' chats", () => {
-  const { bySchedule, others } = groupScheduleChats(chats, [{ id: "daily" }]);
+  const bySchedule = groupScheduleChats(chats, [{ id: "daily" }]);
   expect(ids(bySchedule.get("daily"))).toEqual(["daily-1", "task", "nested"]);
-  expect(ids(others)).toEqual(["own", "old", "own-task"]);
+  expect([...bySchedule.keys()]).toEqual(["daily"]);
 });
 
-test("a schedule's chats wait until the schedules are read", () => {
-  const { bySchedule, others } = groupScheduleChats(chats, null);
+test("the panel waits until the schedules are read to group chats", () => {
+  const bySchedule = groupScheduleChats(chats, null);
   expect(bySchedule.size).toBe(0);
-  expect(ids(others)).toEqual(["own", "own-task"]);
 });
