@@ -13,7 +13,7 @@ import type {
 import type { AiProvider } from "@dream/protocol/provider-capabilities.js";
 import type { McpServerConfig } from "@dream/protocol/types/mcp-servers.js";
 import type { UsageLimitsResponse } from "@dream/protocol/types/providers.js";
-import type { UIMessage } from "ai";
+import type { FileUIPart, UIMessage } from "ai";
 import type { AppLocale } from "./locales.js";
 
 export type AccentColor =
@@ -46,8 +46,16 @@ export type ChatSortOrder =
 export type { ChatBranchPoint } from "@dream/protocol/catalog-entries.js";
 export type ChatConfig = Omit<ChatEntry, "app">;
 
+/** A file attached to a stash item. */
+export type StashFile = FileUIPart & { id: string };
+
 export interface StashItem {
   createdAt: string;
+  /**
+   * Missing when nothing is attached. A file is kept as a data URL; one just
+   * added has a blob URL until it is read, and is not saved before then.
+   */
+  files?: StashFile[];
   id: string;
   model: string;
   modelSpeed: ModelSpeed;

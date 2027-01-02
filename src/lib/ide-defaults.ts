@@ -97,6 +97,7 @@ export const createStashItem = (
   overrides?: Partial<
     Pick<
       StashItem,
+      | "files"
       | "model"
       | "modelSpeed"
       | "newChat"
@@ -112,6 +113,7 @@ export const createStashItem = (
 
   return {
     createdAt: timestamp,
+    ...(overrides?.files?.length ? { files: overrides.files } : {}),
     id: crypto.randomUUID(),
     model: overrides?.model ?? project.model,
     modelSpeed: overrides?.modelSpeed ?? project.modelSpeed,

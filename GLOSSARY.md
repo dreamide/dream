@@ -464,7 +464,7 @@ banner shows the refusal reason or error, except when busy.
 Starting the turn retires the submitted draft version, keeping newer edits
 and returned messages. A failed send puts that version back before them.
 Other senders let go of their message when they send, so one that is not
-sent joins the chat's draft. Store actions reach Chat submission through
+sent joins the chat's draft, attachments included. Store actions reach Chat submission through
 the submitter it registers with the store.
 
 ## Chat turn outcome
@@ -1338,7 +1338,8 @@ and references at once, and a failed one puts them back. Messages appended durin
 a draft the user edited meanwhile is kept whole. The composer edits a draft through
 one value, `{ text, references }`, that its owner holds: the chat's draft for
 a chat panel, or the stash composer's own. The composer keeps only the token
-at the caret.
+at the caret. A stash item also holds its attachments, as data URLs saved with
+the item.
 
 ## Skill catalog
 

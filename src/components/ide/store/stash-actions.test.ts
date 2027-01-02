@@ -111,6 +111,35 @@ test("executeStashItem opens a new chat and sends the prompt to it", () => {
   assert.deepEqual(state.projects[0]?.ui.openChatIds, [chatId]);
 });
 
+test("executeStashItem sends attachments, with or without text", () => {
+  const file = {
+    filename: "shot.png",
+    mediaType: "image/png",
+    type: "file" as const,
+    url: "data:image/png;base64,AA==",
+  };
+  for (const text of ["Match this", ""]) {
+    const { project, sent, store } = createTestStore();
+    const itemId = store.getState().addStashItem(project.id, {
+      files: [{ ...file, id: "shot" }],
+      model: "gpt-5",
+      modelSpeed: "standard",
+      permissionMode: "full-access",
+      provider: "openai",
+      reasoningEffort: null,
+      references: [],
+      text,
+    });
+    assert.ok(itemId);
+
+    const chatId = store.getState().executeStashItem(project.id, itemId);
+    assert.deepEqual(sent, [
+      [chatId, { files: [file], references: [], text }, { origin: "stash" }],
+    ]);
+    assert.deepEqual(store.getState().projects[0]?.ui.stashItems, []);
+  }
+});
+
 test("executeStashItem adds a chat beside open split chats", () => {
   const { project, store } = createTestStore();
   const firstChatId = store.getState().addChat(project.id);

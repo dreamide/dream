@@ -28,6 +28,7 @@
  */
 
 import type { FileUIPart } from "ai";
+import { nanoid } from "nanoid";
 import { projectScope } from "@/lib/project-resource-cache";
 import { chatTurnOutcomes } from "../chat-turn-outcome";
 import { isHostAway } from "../connection/host-away";
@@ -158,9 +159,13 @@ const returnToDraft = (
 ) => {
   // An edit goes back to the box it was typed in (imagine/image-editor.tsx).
   if (origin === "composer" || origin === "image-edit") return;
-  if (!submission.text.trim()) return;
   if (!useIdeStore.getState().chats.some((chat) => chat.id === chatId)) return;
-  chatDrafts.append(chatId, submission.text);
+  if (submission.files?.length)
+    chatDrafts.setFiles(chatId, [
+      ...chatDrafts.files(chatId),
+      ...submission.files.map((file) => ({ ...file, id: nanoid() })),
+    ]);
+  if (submission.text.trim()) chatDrafts.append(chatId, submission.text);
 };
 
 /**

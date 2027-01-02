@@ -384,6 +384,19 @@ async function checkRemountedComposer(theme) {
     render(null);
     mount();
     const form = document.getElementById("stash-item-input-pick");
+    const attached = new DataTransfer();
+    attached.items.add(new File(["shot"], "shot.png", { type: "image/png" }));
+    form.dispatchEvent(
+      new DragEvent("drop", {
+        bubbles: true,
+        cancelable: true,
+        dataTransfer: attached,
+      }),
+    );
+    await waitFor(
+      () => form.textContent.includes("shot.png"),
+      "Stash did not show the attachment",
+    );
     form.requestSubmit();
     form.requestSubmit();
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -412,6 +425,12 @@ async function checkRemountedComposer(theme) {
         runs[0].text === "Use $pdf on @src/app.ts" &&
         runs[0].references[0]?.path === "src/app.ts",
       "Stash lost or duplicated the pick",
+    );
+    check(
+      runs[0].files?.length === 1 &&
+        runs[0].files[0].filename === "shot.png" &&
+        runs[0].files[0].url === `data:image/png;base64,${btoa("shot")}`,
+      "Stash lost the attachment",
     );
   } finally {
     render(null);

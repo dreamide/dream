@@ -39,6 +39,7 @@ import { BOT_KIND, DESKTOP_VIEWS, IMAGE_KIND } from "./views.js";
 /** @typedef {import("./workspace.js").ProjectWorktreeInfo} ProjectWorktreeInfo */
 /** @typedef {import("./workspace.js").ProjectStandaloneInfo} ProjectStandaloneInfo */
 /** @typedef {import("./workspace.js").RightPanelView} RightPanelView */
+/** @typedef {import("./workspace.js").StashFile} StashFile */
 /** @typedef {import("./workspace.js").StashItem} StashItem */
 /** @typedef {Record<string, unknown>} UnknownRecord */
 
@@ -87,6 +88,32 @@ const isProjectReference = (value) => {
 };
 
 /**
+ * A blob URL dies with its window, so only files read into data URLs are kept.
+ * @param {unknown} value
+ * @returns {StashFile[]}
+ */
+const normalizeStashFiles = (value) =>
+  (Array.isArray(value) ? value : []).flatMap((file) =>
+    isRecord(file) &&
+    typeof file.id === "string" &&
+    typeof file.mediaType === "string" &&
+    typeof file.url === "string" &&
+    file.url.startsWith("data:")
+      ? [
+          {
+            ...(typeof file.filename === "string"
+              ? { filename: file.filename }
+              : {}),
+            id: file.id,
+            mediaType: file.mediaType,
+            type: /** @type {const} */ ("file"),
+            url: file.url,
+          },
+        ]
+      : [],
+  );
+
+/**
  * @param {unknown} value
  * @returns {StashItem | null}
  */
@@ -102,9 +129,11 @@ const normalizeStashItem = (value) => {
 
   const createdAt =
     asNullableString(value.createdAt) ?? new Date().toISOString();
+  const files = normalizeStashFiles(value.files);
 
   return {
     createdAt,
+    ...(files.length > 0 ? { files } : {}),
     id,
     model: asString(value.model),
     modelSpeed: normalizeModelSpeed(value.modelSpeed),

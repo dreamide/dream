@@ -4,13 +4,23 @@ import { useTranslations } from "next-intl";
 import {
   memo,
   useCallback,
+  useEffect,
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
 import { toast } from "sonner";
-import type { PromptInputMessage } from "@/components/ai-elements/prompt-input";
+import type {
+  PromptAttachmentFiles,
+  PromptAttachmentState,
+  PromptInputMessage,
+} from "@/components/ai-elements/prompt-input";
+import {
+  clearAttachments,
+  convertBlobUrlToDataUrl,
+} from "@/components/ai-elements/prompt-input-files";
 import { Switch } from "@/components/ui/switch";
 import { getDefaultModelSelection } from "@/lib/ide-defaults";
 import { DEFAULT_SPARKLES_PALETTE } from "@/lib/sparkles-palettes";
@@ -56,9 +66,61 @@ export interface StashPanelProps {
 }
 
 const EMPTY_DRAFT: ComposerDraft = { references: [], text: "" };
+const NO_FILES: PromptAttachmentFiles = [];
+
+/** The same attachments, whether or not they have been read meanwhile. */
+const sameFiles = (
+  a: PromptAttachmentFiles = NO_FILES,
+  b: PromptAttachmentFiles = NO_FILES,
+) => a.length === b.length && a.every((file, index) => file.id === b[index].id);
+
+/** `files` with the URLs the composer read for them on submit. */
+const withSubmittedUrls = (
+  files: PromptAttachmentFiles,
+  submitted: PromptInputMessage["files"],
+) =>
+  files.map((file, index) => ({
+    ...file,
+    url: submitted[index]?.url ?? file.url,
+  }));
+
+/**
+ * A stash item's attachments. The item holds them, so they outlive the panel;
+ * each is shown at once and replaced by its data URL, which can be saved.
+ */
+const useStashItemAttachments = (
+  item: StashItem,
+  onUpdate: (updater: (current: StashItem) => StashItem) => void,
+): PromptAttachmentState => {
+  const setFiles: PromptAttachmentState[1] = (next) => {
+    let added: PromptAttachmentFiles = [];
+    onUpdate((current) => {
+      const before = current.files ?? [];
+      const files = typeof next === "function" ? next(before) : next;
+      const known = new Set(before.map((file) => file.id));
+      added = files.filter(
+        (file) => !known.has(file.id) && file.url.startsWith("blob:"),
+      );
+      return { ...current, files };
+    });
+    for (const { id, url } of added)
+      void convertBlobUrlToDataUrl(url).then((dataUrl) => {
+        if (!dataUrl) return;
+        onUpdate((current) => ({
+          ...current,
+          files: current.files?.map((file) =>
+            file.id === id ? { ...file, url: dataUrl } : file,
+          ),
+        }));
+        URL.revokeObjectURL(url);
+      });
+  };
+  return [item.files ?? NO_FILES, setFiles];
+};
 
 // Stash items store portable text. Only save or run the version that
 // requested serialization if discovery completes after the editor changed.
+// A submit that does nothing throws, so the composer keeps its attachments.
 const StashComposer = (props: ChatComposerProps) => {
   const current = useRef<ChatComposerProps | null>(null);
   const pending = useRef<ChatComposerProps | null>(null);
@@ -70,6 +132,7 @@ const StashComposer = (props: ChatComposerProps) => {
   }, [props]);
 
   const {
+    attachmentState,
     draft,
 
     projectPath,
@@ -78,10 +141,12 @@ const StashComposer = (props: ChatComposerProps) => {
   const matches = (other: ChatComposerProps | null) =>
     other?.isActive &&
     other.draft === draft &&
+    sameFiles(other.attachmentState?.[0], attachmentState?.[0]) &&
     other.projectPath === projectPath &&
     other.modelSelection.selectedProvider === selectedProvider;
   const submit = async (prompt: PromptInputMessage) => {
-    if (!matches(current.current) || matches(pending.current)) return;
+    if (!matches(current.current) || matches(pending.current))
+      throw new Error("The stash draft is not ready to submit.");
     pending.current = props;
     const stillCurrent = () =>
       pending.current === props && matches(current.current);
@@ -93,7 +158,8 @@ const StashComposer = (props: ChatComposerProps) => {
         toast.error(error.message);
         throw error;
       });
-      if (!sent || !stillCurrent()) return;
+      if (!sent || !stillCurrent())
+        throw new Error("The stash draft changed before it was submitted.");
       await current.current?.onSubmit({
         ...prompt,
         text: sent.text,
@@ -103,7 +169,9 @@ const StashComposer = (props: ChatComposerProps) => {
       if (pending.current === props) pending.current = null;
     }
   };
-  return <ChatComposer {...props} onSubmit={submit} />;
+  return (
+    <ChatComposer {...props} clearOnSubmit="after-success" onSubmit={submit} />
+  );
 };
 
 const StashItemComposer = ({
@@ -138,11 +206,16 @@ const StashItemComposer = ({
     return !!chatId && chatAcceptsMessage(state, chatId);
   });
   const selection = resolveChatModelSelection(item, allModelOptions);
+  const attachmentState = useStashItemAttachments(item, onUpdate);
+  // Reading an attachment changes the item but not what is written in it.
+  const { references, text } = item;
+  const draft = useMemo(() => ({ references, text }), [references, text]);
 
   const handleSubmit = useCallback(
     async (prompt: PromptInputMessage) => {
       onUpdate((current) => ({
         ...current,
+        files: withSubmittedUrls(current.files ?? [], prompt.files),
         references: prompt.references ?? [],
         text: prompt.text,
       }));
@@ -158,6 +231,7 @@ const StashItemComposer = ({
 
   return (
     <StashComposer
+      attachmentState={attachmentState}
       chatProvider={item.provider}
       className="px-3 pb-3"
       contextWindow={0}
@@ -214,7 +288,7 @@ const StashItemComposer = ({
       projectPath={projectPath}
       promptDomId={`stash-item-${item.id}`}
       promptInputDomId={`stash-item-input-${item.id}`}
-      draft={item}
+      draft={draft}
       sparklesPalette={DEFAULT_SPARKLES_PALETTE}
       status={READY_STATUS}
       todoSummary={EMPTY_TODO_SUMMARY}
@@ -239,6 +313,18 @@ const StashDraftComposer = ({
       ? project
       : getDefaultModelSelection(settings);
   const [draft, setDraft] = useState<ComposerDraft>(EMPTY_DRAFT);
+  const attachmentState = useState<PromptAttachmentFiles>(NO_FILES);
+  const [files] = attachmentState;
+  const filesRef = useRef(files);
+  useEffect(() => {
+    filesRef.current = files;
+  }, [files]);
+  useEffect(
+    () => () => {
+      clearAttachments(filesRef.current);
+    },
+    [],
+  );
   const [permissionMode, setPermissionMode] = useState<ChatPermissionMode>(
     project.defaultPermissionMode ?? settings.defaultPermissionMode,
   );
@@ -264,11 +350,12 @@ const StashDraftComposer = ({
     async (prompt: PromptInputMessage) => {
       const text = prompt.text.trim();
       const references = prompt.references ?? [];
-      if (!text && references.length === 0) {
+      if (!text && references.length === 0 && files.length === 0) {
         return;
       }
 
       onSubmit({
+        files: withSubmittedUrls(files, prompt.files),
         model: selection.selectedModel,
         modelSpeed: selection.selectedModelSpeed,
         permissionMode,
@@ -283,6 +370,7 @@ const StashDraftComposer = ({
       setDraft(EMPTY_DRAFT);
     },
     [
+      files,
       onSubmit,
       permissionMode,
       selection.selectedModel,
@@ -294,6 +382,7 @@ const StashDraftComposer = ({
 
   return (
     <StashComposer
+      attachmentState={attachmentState}
       chatProvider={provider}
       className="px-3 pb-3"
       contextWindow={0}

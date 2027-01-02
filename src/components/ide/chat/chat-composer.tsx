@@ -28,6 +28,7 @@ import {
   PromptInput,
   PromptInputBody,
   type PromptInputMessage,
+  type PromptInputProps,
   PromptInputSubmit,
   PromptInputTextarea,
   usePromptInputAttachments,
@@ -137,6 +138,11 @@ export interface ChatComposerProps {
     sending: boolean;
   };
   attachmentState?: PromptAttachmentState;
+  /**
+   * When a submit lets go of the attachments: at once, or when `onSubmit`
+   * succeeds. An edit defaults to the latter.
+   */
+  clearOnSubmit?: PromptInputProps["clearOnSubmit"];
   /** The chat's saved provider; wins a tie between same-id models. */
   chatProvider: AiProvider;
   className?: string;
@@ -192,6 +198,7 @@ export const ChatComposer = ({
   attachmentState,
   chatProvider,
   className,
+  clearOnSubmit,
   contextWindow,
   contextUsage,
   contextUsedTokens,
@@ -316,7 +323,9 @@ export const ChatComposer = ({
               )}
               <PromptInput
                 attachmentState={attachmentState}
-                clearOnSubmit={editInput ? "after-success" : "immediate"}
+                clearOnSubmit={
+                  clearOnSubmit ?? (editInput ? "after-success" : "immediate")
+                }
                 id={promptInputDomId}
                 className={cn(
                   "relative z-10 -mx-px -mt-px w-[calc(100%+2px)]",

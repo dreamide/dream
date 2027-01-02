@@ -23,6 +23,7 @@ import {
   projectToWorkspaceRow,
   stateFromConfig,
   stateToConfig,
+  workspaceRowsOf,
 } from "./persisted-state-codec.js";
 
 const createRawProject = (overrides = {}) => ({
@@ -268,6 +269,40 @@ test("decode normalizes stash items and drops invalid ones", () => {
       updatedAt: "2026-08-15T12:00:00.000Z",
     },
   ]);
+});
+
+test("a stash item keeps the attachments that were read", () => {
+  const file = {
+    filename: "shot.png",
+    id: "shot",
+    mediaType: "image/png",
+    type: "file",
+    url: "data:image/png;base64,AA==",
+  };
+  const decoded = decodePersistedState({
+    projects: [
+      createRawProject({
+        ui: {
+          stashItems: [
+            {
+              files: [
+                file,
+                { ...file, id: "unread", url: "blob:http://127.0.0.1/1" },
+                { url: file.url },
+                null,
+              ],
+              id: "stash-one",
+              text: "Match this",
+            },
+          ],
+        },
+      }),
+    ],
+  });
+  assert.deepEqual(decoded.projects[0].ui.stashItems[0].files, [file]);
+
+  const [row] = workspaceRowsOf(encodePersistedState(decoded));
+  assert.deepEqual(row.ui.stashItems[0].files, [file]);
 });
 
 test("decode creates a default chat for open projects without chats", () => {

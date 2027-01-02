@@ -42,7 +42,7 @@ export const createStashActions = (
     }
 
     const text = item.text.trim();
-    if (!text && item.references.length === 0) {
+    if (!text && item.references.length === 0 && !item.files?.length) {
       return null;
     }
 
@@ -125,7 +125,11 @@ export const createStashActions = (
       return null;
     }
 
-    if (!item.text.trim() && item.references.length === 0) {
+    if (
+      !item.text.trim() &&
+      item.references.length === 0 &&
+      !item.files?.length
+    ) {
       return null;
     }
 
@@ -157,7 +161,13 @@ export const createStashActions = (
     // Let go of at once: a message the chat does not take goes to its draft.
     void sendToChat(
       chatId,
-      { references: item.references, text: item.text },
+      {
+        ...(item.files?.length
+          ? { files: item.files.map(({ id: _id, ...file }) => file) }
+          : {}),
+        references: item.references,
+        text: item.text,
+      },
       { origin: "stash" },
     );
 

@@ -821,6 +821,32 @@ test("store actions send through the same entry point", async () => {
   assert.deepEqual(sentTexts(), ["Run the tests"]);
 });
 
+test("a stash message that is not sent leaves its attachments in the draft", async () => {
+  const { chat } = setUp();
+  useIdeStore.setState((state) => ({
+    settings: { ...state.settings, disabledProviders: ALL_PROVIDERS },
+  }));
+  const file = {
+    mediaType: "image/png",
+    type: "file" as const,
+    url: "data:image/png;base64,AA==",
+  };
+
+  const result = await sendChatMessage(
+    chat.id,
+    { files: [file], references: [], text: "" },
+    { origin: "stash" },
+  );
+
+  assert.equal(result.status, "refused");
+  const files = chatDrafts.files(chat.id);
+  chatDrafts.setFiles(chat.id, []);
+  assert.deepEqual(
+    files.map(({ id: _id, ...kept }) => kept),
+    [file],
+  );
+});
+
 test("a collection's chat sends with a model that can create images", async () => {
   const { chat, project } = setUp();
   const { providerModels, settings } = useIdeStore.getState();
