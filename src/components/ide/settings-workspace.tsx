@@ -112,11 +112,6 @@ export const SettingsWorkspace = () => {
     uiT(`colors.${color === "black-white" ? "blackWhite" : color}`);
   const settings = useIdeStore((s) => s.settings);
   const settingsSection = useIdeStore((s) => s.settingsSection);
-  const connections =
-    settingsSection === "connections" ||
-    settingsSection === "localControls" ||
-    settingsSection === "remoteControls";
-  const activeSection = connections ? "connections" : settingsSection;
   const chats = useIdeStore((s) => s.chats);
   const projects = useIdeStore((s) => s.projects);
   const closedProjects = useIdeStore((s) => s.closedProjects);
@@ -237,7 +232,8 @@ export const SettingsWorkspace = () => {
   // Pages that are the Host's throughout. General and Chat have a group each
   // that says so itself.
   const showAway =
-    away && ["providers", "skills", "mcp", "archived"].includes(activeSection);
+    away &&
+    ["providers", "skills", "mcp", "archived"].includes(settingsSection);
 
   return (
     <HostReadOnlyProvider>
@@ -262,13 +258,10 @@ export const SettingsWorkspace = () => {
             {sections.map(({ id, icon: Icon, label }) => (
               <ListRow
                 key={id}
-                aria-current={activeSection === id ? "page" : undefined}
-                className={cn(
-                  "w-auto md:w-full",
-                  id === "connections" && "md:mt-4",
-                )}
+                aria-current={settingsSection === id ? "page" : undefined}
+                className="w-auto md:w-full"
                 onClick={() => setSettingsSection(id)}
-                selected={activeSection === id}
+                selected={settingsSection === id}
               >
                 <Icon className="size-4 text-muted-foreground" />
                 {label}
@@ -473,11 +466,8 @@ export const SettingsWorkspace = () => {
                   <SkillsSettingsSection />
                 ) : null}
 
-                {connections ? (
-                  <ConnectionSettings
-                    section={settingsSection}
-                    onNavigate={setSettingsSection}
-                  />
+                {settingsSection === "connections" ? (
+                  <ConnectionSettings />
                 ) : null}
 
                 {settingsSection === "archived" && !away ? (

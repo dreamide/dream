@@ -9,8 +9,8 @@ supplied by the shell still take precedence.
 
 **Settings → Connections** manages that Local database. Restart the
 development host there to pick up host code changes after any active work
-finishes. A header notice links to those controls when the code changes.
-Open **Host controls** beside **This computer** for workload counts and start time.
+finishes. A header notice opens Connections when the code changes.
+Choose **… → Restart** beside **This computer** to see workload counts before confirming.
 Restarting the IDE reuses a running detached host.
 
 Each app's host runs in its own process, beside its state database: with

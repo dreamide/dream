@@ -17,12 +17,13 @@ is active at a time. The desktop restores each Host’s own layout. Two
 addresses verified as the same Host share that layout.
 
 In **Settings → Connections**, **Connected** marks the active Host.
-Choose **… → Switch** to use another Host. Choose **Host controls** beside
-**This computer** or the active External Host to see its workload and
-available actions.
+Choose **Switch** to use another Host. The **…** menu of **This computer**
+and the active External Host can restart or stop it. Dream lists what that
+would interrupt before you confirm.
 **Start local host automatically** applies when Dream opens in Local mode.
 
-Use the switch beside a saved Host to enable or disable it in the title bar menu.
+Choose **… → Hide from title bar menu** to keep a saved Host out of that menu,
+and **Show in title bar menu** to bring it back.
 Choose **… → Edit** to change the name without switching.
 Changing the address connects to the new destination and requires pairing.
 To remove a saved connection, first switch away, then choose **… → Delete**. This
@@ -30,7 +31,7 @@ removes its saved connection and local pairing. It leaves the layout,
 Host history and running jobs intact. To revoke the device on the Host,
 use the revoke command below.
 
-If startup fails, the connection screen offers the same Host controls and a
+If startup fails, the connection screen offers the same list of Hosts and a
 theme selector. You can correct the address, pair or switch to Local.
 External never starts Local automatically.
 
@@ -71,7 +72,7 @@ separate histories. To follow the same turn, use the same running Host.
 2. Finish active turns, save drafts and stop terminal jobs before changing
    ownership. [Disable legacy sharing](relay.md) while the old Host is
    running, if applicable. In **Connections**, turn off **Start local host automatically**.
-   Open [Host controls](host-service.md#local-host-controls) to stop the bundled Host, or stop a
+   Choose [**… → Stop**](host-service.md#local-host-controls) to stop the bundled Host, or stop a
    separately managed Host through its service. Quit the desktop. Back up
    the stopped data, Host identity and MCP secrets together as described
    under [recovery](#upgrade-and-recovery).

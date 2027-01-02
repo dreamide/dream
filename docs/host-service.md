@@ -73,11 +73,13 @@ The table is generated from the host's own option list
 
 ## Local Host controls
 
-Open **Settings → Connections → This computer → Host controls** or use the connection screen when a
-Host cannot be reached. In either mode you can manage this computer’s Host,
-see its status and check its workload. The desktop checks
+Open **Settings → Connections**, or use the connection screen when a Host
+cannot be reached. In either mode **This computer** shows whether its Host is
+running and its version. Its **…** menu can start, restart or stop the Host
+and show its log. **Restart** and **Stop** list the active turns, terminals,
+clients and schedules before you confirm. The desktop checks
 the running bundled Host against its protocol, version and code. A header
-notice opens these controls when a restart is recommended. A Host from
+notice opens Connections when a restart is recommended. A Host from
 before build tracking can report an unknown build until its first restart.
 Finish active work and confirm **Restart** when ready.
 
@@ -93,10 +95,10 @@ started it to stop or restart it.
 
 ## Remote Host controls
 
-Open **Host controls** beside the connected External Host. A paired device
-with view access can inspect workload and uptime. With **manage** access,
-it can also restart or stop a detached Host started by Dream or
-`dream-host ensure`, or a Host run by the current Dream Linux service.
+In **Settings → Connections**, the connected External Host shows its version.
+With **manage** access, its **…** menu can restart or stop a detached Host
+started by Dream or `dream-host ensure`, or a Host run by the current Dream
+Linux service.
 App tokens cannot perform these actions. Foreground hosts and other service
 managers retain control of their own processes.
 

@@ -109,6 +109,7 @@ export const SettingsSwitchRow = ({
     label={label}
   >
     <Switch
+      aria-label={label}
       disabled={disabled}
       checked={checked}
       onCheckedChange={onCheckedChange}

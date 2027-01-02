@@ -33,6 +33,7 @@ import { apiClient } from "@/lib/api-client";
 import { checkBots } from "./bots";
 import { checkImagine } from "./imagine";
 import { checkSchedules } from "./schedules";
+import { checkSettingsConnections } from "./settings-connections";
 import { checkSettingsHost } from "./settings-host";
 
 const root = createRoot(document.getElementById("root"));
@@ -1620,6 +1621,7 @@ window.checkRenderer = async () => {
       await checkUsage();
       checkProvidersSetting();
       await checkSettingsHost({ check, render, waitFor });
+      await checkSettingsConnections({ check, render, waitFor });
       await checkBots({ check, render, theme, waitFor });
       await checkSchedules({ check, render, theme, waitFor });
       await checkImagine({ check, render, theme, waitFor });

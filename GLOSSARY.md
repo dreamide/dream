@@ -673,7 +673,7 @@ The connected Host reports its workload and launcher capabilities through
 `packages/host/src/api/host-control-routes.js`. A paired manager can ask
 the launcher to restart or stop the confirmed instance. The detached
 launcher and Dream's systemd unit handle restart in
-`packages/host/src/host/daemon.js`. Both control views share
+`packages/host/src/host/daemon.js`. Both Hosts' rows in Connections share
 `src/components/ide/settings/host-controls.tsx`.
 
 ## Connection runtime

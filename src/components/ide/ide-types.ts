@@ -39,8 +39,6 @@ export type SettingsSection =
   | "prompts"
   | "skills"
   | "connections"
-  | "localControls"
-  | "remoteControls"
   | "archived";
 export type { RightPanelView };
 /** The Git panel's tab until the project picks another: its changes. */
