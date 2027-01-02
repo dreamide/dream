@@ -23,6 +23,10 @@ import type {
   ReasoningEffort,
 } from "@/types/ide";
 import { projectResourceKey, readProjectResource } from "./project-resources";
+import {
+  clearRecentCommitMessages,
+  trackCommitMessage,
+} from "./recent-commit-messages";
 
 export { selectCommitChanges };
 
@@ -35,6 +39,7 @@ export interface GitGenerationSettings {
 }
 
 export interface CommitMessageRequest extends GitGenerationSettings {
+  branch?: string | null;
   /** Identity of the original status list before selection. */
   snapshot: readonly ProjectGitStatusEntry[];
   /** The changes the commit takes (see `selectCommitChanges`). */
@@ -151,20 +156,24 @@ export const cachedCommitMessage = (request: CommitMessageRequest) =>
 export const generateCommitMessage = (request: CommitMessageRequest) =>
   generate(
     commitMessageKey(request),
-    async () =>
-      (
-        await apiClient.gitCommitMessage(
-          {
-            includeUnstaged: request.includeUnstaged,
-            model: request.model,
-            modelSpeed: request.modelSpeed,
-            projectPath: request.projectPath,
-            provider: request.provider,
-            reasoningEffort: request.reasoningEffort,
-          },
-          {},
-        )
-      ).commitMessage.trim(),
+    async () => {
+      const rememberMessage = trackCommitMessage(
+        request.projectPath,
+        request.branch ?? null,
+      );
+      const { commitMessage } = await apiClient.gitCommitMessage(
+        {
+          includeUnstaged: request.includeUnstaged,
+          model: request.model,
+          modelSpeed: request.modelSpeed,
+          projectPath: request.projectPath,
+          provider: request.provider,
+          reasoningEffort: request.reasoningEffort,
+        },
+        {},
+      );
+      return rememberMessage(commitMessage.trim());
+    },
     (message) => message.length > 0,
   );
 
@@ -222,6 +231,7 @@ export const warmProjectCommitMessage = async ({
     if (changes.length === 0) return "";
     return await generateCommitMessage({
       ...settings,
+      branch: status.branch,
       snapshot: status.changes,
       changes,
       includeUnstaged,
@@ -237,4 +247,5 @@ export const warmProjectCommitMessage = async ({
 export const clearGeneratedGitText = () => {
   answers.clear();
   pending.clear();
+  clearRecentCommitMessages();
 };

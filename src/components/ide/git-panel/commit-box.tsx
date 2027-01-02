@@ -8,7 +8,6 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { getDefaultGitGenerationModelSelection } from "@/lib/ide-defaults";
 import type { ProjectGitStatusResponse } from "@/types/ide";
-import { isProjectRunning as isAgentRunningIn } from "../chat-activity";
 import {
   type CommitAction,
   useCommitDraft,
@@ -45,20 +44,15 @@ const GitCommitBoxImpl = ({
 }) => {
   const gitT = useTranslations("git");
   const panelsT = useTranslations("panels");
-  // An agent is changing the project's files, here or from another client.
-  const isProjectRunning = useIdeStore((s) => isAgentRunningIn(s, projectId));
   const settings = useIdeStore((s) => s.settings);
   const generation = useMemo(
     () => getDefaultGitGenerationModelSelection(settings),
     [settings],
   );
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  // Keep the last message while an agent is working; generate from a
-  // current status once all of the project's turns have ended. The
-  // background generation at turn completion shares this request.
-  const { busy, draft, snapshot } = useCommitDraft({
+  const { busy, draft, readOnly, snapshot } = useCommitDraft({
     ...generation,
-    canGenerate: active && statusReady && !isProjectRunning,
+    canGenerate: active && statusReady,
     projectId,
     projectPath,
     status,
@@ -75,14 +69,6 @@ const GitCommitBoxImpl = ({
   } = snapshot;
   const error = useCommitDraftErrorText(snapshot.error);
   const hasChanges = changes.length > 0;
-  // Generation is held until the agent's turns end, so without a kept
-  // message the composer is empty, read-only and can't commit: say why.
-  const waitingForAgent =
-    isProjectRunning &&
-    autoGenerate &&
-    hasChanges &&
-    !generating &&
-    message.length === 0;
 
   const focusMessage = useCallback(() => {
     const textarea = textareaRef.current;
@@ -158,14 +144,8 @@ const GitCommitBoxImpl = ({
           id={`commit-message-${projectId}`}
           onChange={(event) => draft.setMessage(event.target.value)}
           onKeyDown={handleKeyDown}
-          placeholder={
-            generating
-              ? ""
-              : waitingForAgent
-                ? gitT("waitingForAgentCommitMessage")
-                : gitT("enterCommitMessage")
-          }
-          readOnly={autoGenerate}
+          placeholder={generating ? "" : gitT("enterCommitMessage")}
+          readOnly={readOnly}
           ref={textareaRef}
           value={message}
         />

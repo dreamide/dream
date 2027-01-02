@@ -51,7 +51,7 @@ export const CommitDialog = ({
 }) => {
   const commonT = useTranslations("common");
   const gitT = useTranslations("git");
-  const { busy, draft, snapshot } = useCommitDraft({
+  const { busy, draft, readOnly, snapshot } = useCommitDraft({
     canGenerate: open,
     model,
     modelSpeed,
@@ -158,7 +158,7 @@ export const CommitDialog = ({
                 aria-busy={generating}
                 className="min-h-24 resize-none"
                 id="commit-message"
-                readOnly={autoGenerate}
+                readOnly={readOnly}
                 onChange={(event) => draft.setMessage(event.target.value)}
                 placeholder={generating ? "" : gitT("enterCommitMessage")}
                 value={message}

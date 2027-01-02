@@ -7,8 +7,8 @@
  * With generation on, the message is the one generated for the changes the
  * commit takes (git-generated-text.ts): shown at once when it already
  * exists, else generated, and a generation the inputs have since overtaken
- * is ignored. While generation may not run (the panel is hidden, its status
- * is not current, an agent is still writing) the message stays as it is.
+ * is ignored. During an agent turn the last generated draft is editable
+ * and can be committed without waiting for another generation.
  */
 
 import { useTranslations } from "next-intl";
@@ -19,6 +19,7 @@ import type {
   ProjectGitStatusEntry,
   ProjectGitStatusResponse,
 } from "@/types/ide";
+import { isProjectRunning } from "../chat-activity";
 import {
   type CommitMessageRequest,
   cachedCommitMessage,
@@ -27,6 +28,11 @@ import {
   selectCommitChanges,
 } from "../git-generated-text";
 import { useIdeStore } from "../ide-store";
+import {
+  forgetCommitMessages,
+  recentCommitMessage,
+  subscribeRecentCommitMessages,
+} from "../recent-commit-messages";
 import type { GitWriteOutcome } from "../store/ide-store-types";
 import { hasPushDestination } from "./utils";
 
@@ -35,6 +41,7 @@ const PUSH_FAILURE_TOAST_DURATION_MS = 8000;
 export type CommitAction = "commit" | "commit-push";
 
 export interface CommitDraftInputs extends GitGenerationSettings {
+  agentRunning?: boolean;
   projectPath: string;
   /** A full status read of the project (or worktree) being committed. */
   status: ProjectGitStatusResponse | null;
@@ -128,7 +135,9 @@ export class CommitDraft {
   }
 
   setMessage(message: string) {
-    this.#set({ message });
+    // Typing takes ownership of the draft, including when a turn ends.
+    this.#generation += 1;
+    this.#set({ autoGenerate: false, generating: false, message });
   }
 
   setIncludeUnstaged(includeUnstaged: boolean) {
@@ -171,6 +180,7 @@ export class CommitDraft {
       return false;
     }
 
+    const { projectPath, status } = this.#inputs;
     this.#set({ error: null, submitting: action });
     const outcome = await this.#commit({
       includeUnstaged: draft.includeUnstaged,
@@ -178,6 +188,7 @@ export class CommitDraft {
       push: action === "commit-push",
     });
     if (outcome.ok) {
+      forgetCommitMessages(projectPath, status?.branch ?? null);
       this.#set({ message: "", submitting: null });
       return true;
     }
@@ -222,7 +233,18 @@ export class CommitDraft {
     this.#generation += 1;
     const generation = this.#generation;
     const inputs = this.#inputs;
-    const { autoGenerate, changes, includeUnstaged } = this.#snapshot;
+    const { autoGenerate, changes, error, includeUnstaged } = this.#snapshot;
+    if (inputs?.agentRunning && autoGenerate) {
+      this.#set({
+        error: error?.kind === "generate" ? null : error,
+        generating: false,
+        message:
+          changes.length && inputs.status
+            ? recentCommitMessage(inputs.projectPath, inputs.status.branch)
+            : "",
+      });
+      return;
+    }
     if (!inputs || !autoGenerate || !inputs.canGenerate) {
       if (this.#snapshot.generating) this.#set({ generating: false });
       return;
@@ -233,6 +255,7 @@ export class CommitDraft {
     }
 
     const request: CommitMessageRequest = {
+      branch: inputs.status.branch,
       snapshot: inputs.status.changes,
       changes,
       includeUnstaged,
@@ -298,6 +321,7 @@ export const useCommitDraft = ({
       }),
   );
   const snapshot = useSyncExternalStore(draft.subscribe, draft.getSnapshot);
+  const agentRunning = useIdeStore((s) => isProjectRunning(s, projectId));
   // Another git write of the project (a push from the footer...) is
   // running: a commit now would be refused, so the composer waits.
   const projectWrite = useIdeStore(
@@ -306,7 +330,8 @@ export const useCommitDraft = ({
   const busy = projectWrite !== null && snapshot.submitting === null;
 
   useEffect(() => {
-    draft.update({
+    const inputs = {
+      agentRunning,
       canGenerate,
 
       model,
@@ -315,8 +340,15 @@ export const useCommitDraft = ({
       provider,
       reasoningEffort,
       status,
-    });
+    };
+    draft.update(inputs);
+    if (agentRunning) {
+      return subscribeRecentCommitMessages((path) => {
+        if (path === projectPath) draft.update(inputs);
+      });
+    }
   }, [
+    agentRunning,
     canGenerate,
     draft,
     model,
@@ -329,7 +361,12 @@ export const useCommitDraft = ({
 
   useEffect(() => () => draft.dispose(), [draft]);
 
-  return { busy, draft, snapshot };
+  return {
+    busy,
+    draft,
+    readOnly: snapshot.autoGenerate && !agentRunning,
+    snapshot,
+  };
 };
 
 /** A draft's error in words, for either composer. */

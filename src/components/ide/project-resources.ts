@@ -52,6 +52,7 @@ import type {
 import { normalizeProjectPathKey } from "./ide-state";
 import { useIdeStore } from "./ide-store";
 import type { PullRequestContext } from "./pull-requests/api";
+import { forgetCommitMessages } from "./recent-commit-messages";
 
 export type ProjectGitStatusDetail = "full" | "summary";
 
@@ -66,14 +67,19 @@ const hostOptions = (_key: ResourceKey) => ({});
 const specs = {
   gitStatus: {
     group: "git",
-    load: (key) =>
-      apiClient.gitStatus(
-        {
-          detail: key.params?.detail === "summary" ? "summary" : "full",
-          projectPath: key.projectPath,
-        },
+    load: async (key) => {
+      const detail = key.params?.detail === "summary" ? "summary" : "full";
+      const status = await apiClient.gitStatus(
+        { detail, projectPath: key.projectPath },
         hostOptions(key),
-      ),
+      );
+      // Summary reads omit untracked files, so only a full read can
+      // establish that the previous commit draft no longer applies.
+      if (detail === "full" && status.changes.length === 0) {
+        forgetCommitMessages(key.projectPath, status.branch);
+      }
+      return status;
+    },
     serves: (have, want) => have.detail === "full" && want.detail === "summary",
     // The narrowing the host makes for a summary read (git-changes.js).
     serve: (status) => narrowGitStatus(status, SUMMARY_GIT_STATUS_DETAIL),
