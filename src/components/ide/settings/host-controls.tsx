@@ -1,7 +1,6 @@
-import { FileText, Info, Play, RotateCw, Square } from "lucide-react";
+import { FileText, Play, RotateCw, Square } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { type ReactNode, useEffect, useState } from "react";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field";
@@ -275,7 +274,6 @@ function HostControls({
       ? !status.controllable
       : status.running && status.external;
   const canControl = !managedElsewhere && (!remote || remote.manager);
-  const stale = "stale" in status && status.stale;
   const problem = "problem" in status && status.problem;
   const changed = instance !== confirming?.instance || !canControl;
   const workload = status.running ? status.workload : undefined;
@@ -407,24 +405,6 @@ function HostControls({
         <p className="text-muted-foreground text-sm">
           {t("hostManagedElsewhere")}
         </p>
-      )}
-      {"stale" in status && stale && (
-        <Alert
-          role="status"
-          className="border-warning-border/50 bg-warning-surface/40 px-3 py-2.5 text-warning-foreground"
-        >
-          <Info aria-hidden />
-          <AlertTitle>{t("hostRestartNeeded")}</AlertTitle>
-          <AlertDescription className="text-warning-foreground/80 text-xs">
-            {stale === "code"
-              ? t("hostCodeChanged")
-              : stale === "version"
-                ? `v${status.version} → v${status.bundledVersion}`
-                : stale === "protocol"
-                  ? `${t("hostProtocol")} ${status.protocol ?? "?"}`
-                  : t("hostBuildUnknown")}
-          </AlertDescription>
-        </Alert>
       )}
       {problem && (
         <p className="text-destructive text-sm wrap-anywhere">{problem}</p>
