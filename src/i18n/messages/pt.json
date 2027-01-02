@@ -1300,7 +1300,7 @@
     "folderPath": "Caminho da pasta",
     "open": "Abrir",
     "pathOnHost": "{path} está em {host}. Abra-o em um editor conectado lá.",
-    "connectingTo": "Conectando a {host}…",
+    "connectingTo": "Conectando a {host}",
     "reconnectingTo": "Reconectando a {host}…",
     "disconnectedFrom": "{host} não está conectado.",
     "reconnect": "Reconectar",

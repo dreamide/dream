@@ -1,6 +1,7 @@
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import dreamSvg from "@/assets/dream.svg";
+import { Shimmer } from "@/components/ai-elements/shimmer";
 import Sparkles from "@/components/ui/sparkles";
 import { cn } from "@/lib/utils";
 
@@ -68,9 +69,9 @@ export const AppLoadingScreen = ({
       {(status || action) && (
         <div className="mt-2 flex flex-col items-center gap-3 px-6 text-center">
           {status && (
-            <p className="max-w-md wrap-anywhere text-muted-foreground text-sm">
+            <Shimmer className="max-w-md wrap-anywhere text-sm">
               {status}
-            </p>
+            </Shimmer>
           )}
           {action}
         </div>

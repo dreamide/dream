@@ -1,5 +1,6 @@
 import { PlugZap, WifiOff } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { Shimmer } from "@/components/ai-elements/shimmer";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { connectionRecovery } from "@/lib/connections/runtime";
@@ -49,11 +50,15 @@ export const HostAwayNotice = ({ away }: { away: HostAway }) => {
           <WifiOff className="size-4 shrink-0" />
         )}
         <span className="min-w-0 flex-1 break-words">
-          {away.state === "reconnecting"
-            ? t("reconnectingTo", { host: away.label })
-            : pending || loading
-              ? t("connectingTo", { host: away.label })
-              : t("disconnectedFrom", { host: away.label })}
+          {away.state === "reconnecting" ? (
+            t("reconnectingTo", { host: away.label })
+          ) : pending || loading ? (
+            <Shimmer as="span">
+              {t("connectingTo", { host: away.label })}
+            </Shimmer>
+          ) : (
+            t("disconnectedFrom", { host: away.label })
+          )}
           {!pending && !loading && away.error ? ` ${away.error}` : null}
         </span>
         {(home.status === "unauthorized" || home.status === "incompatible") &&

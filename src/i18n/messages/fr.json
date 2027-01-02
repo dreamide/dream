@@ -1300,7 +1300,7 @@
     "folderPath": "Chemin du dossier",
     "open": "Ouvrir",
     "pathOnHost": "{path} se trouve sur {host}. Ouvrez-le depuis un éditeur connecté à cet hôte.",
-    "connectingTo": "Connexion à {host}…",
+    "connectingTo": "Connexion à {host}",
     "reconnectingTo": "Reconnexion à {host}…",
     "disconnectedFrom": "{host} n'est pas connecté.",
     "reconnect": "Se reconnecter",

@@ -25,6 +25,7 @@ export const DREAM_HOST_CLI = fileURLToPath(
 
 export {
   createApiSessionToken,
+  createServerShutdown,
   serveApp,
   startApiServer,
 } from "./api/app.js";

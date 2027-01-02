@@ -1300,7 +1300,7 @@
     "folderPath": "Folder path",
     "open": "Open",
     "pathOnHost": "{path} is on {host}. Open it from an editor connected there.",
-    "connectingTo": "Connecting to {host}…",
+    "connectingTo": "Connecting to {host}",
     "reconnectingTo": "Reconnecting to {host}…",
     "disconnectedFrom": "{host} is not connected.",
     "reconnect": "Reconnect",

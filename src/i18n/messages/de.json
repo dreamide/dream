@@ -1300,7 +1300,7 @@
     "folderPath": "Ordnerpfad",
     "open": "Öffnen",
     "pathOnHost": "{path} liegt auf {host}. Öffne es in einem Editor, der dort verbunden ist.",
-    "connectingTo": "Verbindung zu {host} wird hergestellt…",
+    "connectingTo": "Verbindung zu {host} wird hergestellt",
     "reconnectingTo": "Verbindung zu {host} wird wiederhergestellt…",
     "disconnectedFrom": "{host} ist nicht verbunden.",
     "reconnect": "Erneut verbinden",

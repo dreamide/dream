@@ -159,6 +159,26 @@ export function registerHostRoutes(
 }
 
 /**
+ * Track connections from accept so shutdown can also close sockets during
+ * a WebSocket handshake. At that point closeAllConnections skips them and
+ * they aren't in the WebSocket client set yet.
+ * @param {import("node:net").Server} server
+ * @returns {() => Promise<void>}
+ */
+export function createServerShutdown(server) {
+  const sockets = new Set();
+  server.on("connection", (socket) => {
+    sockets.add(socket);
+    socket.once("close", () => sockets.delete(socket));
+  });
+  return () =>
+    new Promise((resolve) => {
+      server.close(() => resolve(undefined));
+      for (const socket of sockets) socket.destroy();
+    });
+}
+
+/**
  * Serves `app` on `hostname:port`, WebSocket upgrades included. Resolves
  * with the port and `close`, which drops socket clients and stops it.
  * @param {import("hono").Hono} app
@@ -180,16 +200,15 @@ export function serveApp(app, { hostname, port, onListening }) {
         onListening?.(info.port);
         resolve({
           port: info.port,
-          close: () =>
-            new Promise((done) => {
-              for (const client of webSocketServer.clients) client.terminate();
-              webSocketServer.close();
-              server.close(() => done(undefined));
-              server.closeAllConnections?.();
-            }),
+          close: () => {
+            for (const client of webSocketServer.clients) client.terminate();
+            webSocketServer.close();
+            return shutdown();
+          },
         });
       },
     );
+    const shutdown = createServerShutdown(server);
     // A port already in use (or not allowed) fails this listener, not the
     // process: the caller reports it.
     const failToListen = (error) => {

@@ -1300,7 +1300,7 @@
     "folderPath": "文件夹路径",
     "open": "打开",
     "pathOnHost": "{path} 位于 {host}。请在连接到那里的编辑器中打开。",
-    "connectingTo": "正在连接到 {host}…",
+    "connectingTo": "正在连接到 {host}",
     "reconnectingTo": "正在重新连接到 {host}…",
     "disconnectedFrom": "{host} 未连接。",
     "reconnect": "重新连接",

@@ -1300,7 +1300,7 @@
     "folderPath": "Đường dẫn thư mục",
     "open": "Mở",
     "pathOnHost": "{path} nằm trên {host}. Hãy mở nó từ một trình soạn thảo đã kết nối tới đó.",
-    "connectingTo": "Đang kết nối tới {host}…",
+    "connectingTo": "Đang kết nối tới {host}",
     "reconnectingTo": "Đang kết nối lại tới {host}…",
     "disconnectedFrom": "{host} chưa được kết nối.",
     "reconnect": "Kết nối lại",

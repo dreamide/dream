@@ -1300,7 +1300,7 @@
     "folderPath": "폴더 경로",
     "open": "열기",
     "pathOnHost": "{path}은(는) {host}에 있습니다. 그곳에 연결된 편집기에서 여세요.",
-    "connectingTo": "{host}에 연결하는 중…",
+    "connectingTo": "{host}에 연결하는 중",
     "reconnectingTo": "{host}에 다시 연결하는 중…",
     "disconnectedFrom": "{host}에 연결되어 있지 않습니다.",
     "reconnect": "다시 연결",

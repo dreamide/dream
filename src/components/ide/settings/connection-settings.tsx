@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { type ReactNode, useState } from "react";
+import { Shimmer } from "@/components/ai-elements/shimmer";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -62,7 +63,9 @@ export function ConnectionSettings({
     return (
       <div className="flex items-center gap-3 text-sm" role="status">
         <Spinner />
-        {connection("connectingTo", { host: origin || t("localHost") })}
+        <Shimmer as="span" className="wrap-anywhere">
+          {connection("connectingTo", { host: origin || t("localHost") })}
+        </Shimmer>
         {origin && picker.cancellable && (
           <Button
             variant="ghost"

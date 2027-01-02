@@ -1300,7 +1300,7 @@
     "folderPath": "Percorso della cartella",
     "open": "Apri",
     "pathOnHost": "{path} si trova su {host}. Aprilo da un editor collegato lì.",
-    "connectingTo": "Connessione a {host}…",
+    "connectingTo": "Connessione a {host}",
     "reconnectingTo": "Riconnessione a {host}…",
     "disconnectedFrom": "{host} non è connesso.",
     "reconnect": "Riconnetti",

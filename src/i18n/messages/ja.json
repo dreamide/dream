@@ -1300,7 +1300,7 @@
     "folderPath": "フォルダのパス",
     "open": "開く",
     "pathOnHost": "{path} は {host} 上にあります。そこに接続したエディタで開いてください。",
-    "connectingTo": "{host} に接続しています…",
+    "connectingTo": "{host} に接続しています",
     "reconnectingTo": "{host} に再接続しています…",
     "disconnectedFrom": "{host} に接続されていません。",
     "reconnect": "再接続",

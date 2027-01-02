@@ -180,7 +180,11 @@ function relaunch() {
 /** Stops the Host that runs from this app, not one the user installed. */
 async function stopDesktopHost() {
   const found = await findRunningHost(resolveStateDatabasePath());
-  if (found?.owner === "desktop") await stopRunningDaemon(found.runDirectory);
+  if (found?.owner !== "desktop") return;
+  const result = await stopRunningDaemon(found.runDirectory, {
+    expectedToken: found.record.token,
+  });
+  if (result.running) throw new Error(`Host ${result.pid} did not stop.`);
 }
 async function boot() {
   // Acquire one desktop profile, then start the renderer independently.
@@ -705,6 +709,7 @@ async function boot() {
     currentHostMode,
     trayMode,
     stopUpdates: () => updateManager?.stop(),
+    stopHostForUpdate: stopDesktopHost,
     launch: session,
   });
 
@@ -830,14 +835,7 @@ async function boot() {
     getMainWindow: () => mainWindow,
     ipcMain,
     isDevelopment,
-    quitForUpdate: (install) =>
-      lifecycle.quitForUpdate(async () => {
-        // The Host outlives the window but runs from the install folder.
-        await stopDesktopHost().catch((error) =>
-          console.error("Could not stop the host before updating:", error),
-        );
-        install();
-      }),
+    quitForUpdate: lifecycle.quitForUpdate,
   });
 
   app.on("activate", () => {

@@ -3,7 +3,11 @@ import http from "node:http";
 import path from "node:path";
 import { pipeline } from "node:stream";
 import { setTimeout as sleep } from "node:timers/promises";
-import { createApiSessionToken, stopChildProcess } from "@dream/host";
+import {
+  createApiSessionToken,
+  createServerShutdown,
+  stopChildProcess,
+} from "@dream/host";
 import sirv from "sirv";
 
 function getNodeExecutable() {
@@ -78,7 +82,10 @@ function proxyApiUpgrade(request, socket, head, apiServerPort) {
     port: apiServerPort,
   });
 
+  socket.once("close", () => proxyRequest.destroy());
   proxyRequest.on("upgrade", (proxyResponse, proxySocket, proxyHead) => {
+    if (socket.destroyed) return proxySocket.destroy();
+    socket.once("close", () => proxySocket.destroy());
     const headerLines = [];
     for (let i = 0; i < proxyResponse.rawHeaders.length; i += 2) {
       headerLines.push(
@@ -124,7 +131,7 @@ export function createRendererServerManager({
 
   let rendererUrl = developmentRendererUrl;
   let viteDevProcess = null;
-  let productionHttpServer = null;
+  let stopProductionServer = null;
   /** @type {Promise<unknown> | null} */
   let hostListening = null;
 
@@ -246,7 +253,7 @@ export function createRendererServerManager({
       dev: false,
     });
 
-    productionHttpServer = http.createServer((request, response) => {
+    const productionHttpServer = http.createServer((request, response) => {
       if (request.url?.startsWith("/api")) {
         // Held, unread, until the host listens.
         hostListening.then(
@@ -265,11 +272,15 @@ export function createRendererServerManager({
       });
     });
 
+    stopProductionServer = createServerShutdown(productionHttpServer);
     productionHttpServer.on("upgrade", (request, socket, head) => {
       if (request.url?.startsWith("/api")) {
         socket.on("error", () => socket.destroy());
         hostListening.then(
-          () => proxyApiUpgrade(request, socket, head, apiServerPort),
+          () => {
+            if (!socket.destroyed)
+              proxyApiUpgrade(request, socket, head, apiServerPort);
+          },
           () => socket.destroy(),
         );
         return;
@@ -291,14 +302,9 @@ export function createRendererServerManager({
       viteDevProcess = null;
     }
 
-    if (productionHttpServer) {
-      const closingServer = productionHttpServer;
-      productionHttpServer = null;
-      await new Promise((resolve) => {
-        closingServer.close(() => resolve(undefined));
-        closingServer.closeAllConnections?.();
-      });
-    }
+    const shutdown = stopProductionServer;
+    stopProductionServer = null;
+    await shutdown?.();
   }
 
   return {

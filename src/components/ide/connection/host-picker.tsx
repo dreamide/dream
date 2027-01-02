@@ -2,6 +2,7 @@ import { HOST_VIEW_EVENTS } from "@dream/desktop-shared/desktop-channels.js";
 import { useTranslations } from "next-intl";
 import { useTheme } from "next-themes";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { Shimmer } from "@/components/ai-elements/shimmer";
 import { AppLoadingScreen } from "@/components/dream-loading-screen";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -314,9 +315,11 @@ function DesktopPicker({
     <div className="flex flex-wrap items-center justify-end gap-3 text-muted-foreground text-sm">
       <Spinner className="size-4" />
       <span role="status" className="wrap-anywhere">
-        {connection("connectingTo", {
-          host: target ? target.origin : t("localHost"),
-        })}
+        <Shimmer as="span">
+          {connection("connectingTo", {
+            host: target ? target.origin : t("localHost"),
+          })}
+        </Shimmer>
       </span>
       {target && (
         <Button variant="ghost" onClick={cancel}>

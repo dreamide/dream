@@ -1300,7 +1300,7 @@
     "folderPath": "資料夾路徑",
     "open": "開啟",
     "pathOnHost": "{path} 位於 {host}。請在連線到那裡的編輯器中開啟。",
-    "connectingTo": "正在連線到 {host}…",
+    "connectingTo": "正在連線到 {host}",
     "reconnectingTo": "正在重新連線到 {host}…",
     "disconnectedFrom": "{host} 未連線。",
     "reconnect": "重新連線",
