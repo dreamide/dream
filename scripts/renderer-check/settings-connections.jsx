@@ -139,8 +139,14 @@ export async function checkSettingsConnections({ check, render, waitFor }) {
     );
   const shows = (expected, message) =>
     waitFor(() => actions() === expected, `${message}: ${expected}`);
-  const { hideHost, restartHost, showHost, showHostLog, startHost, stopHost } =
-    text;
+  const {
+    disableHost,
+    enableHost,
+    restartHost,
+    showHostLog,
+    startHost,
+    stopHost,
+  } = text;
 
   try {
     connectionSupervisor.set("ready");
@@ -156,8 +162,12 @@ export async function checkSettingsConnections({ check, render, waitFor }) {
       "This computer's status never loaded",
     );
     await shows(
-      `,${text.switchHost},${text.switchHost}`,
-      "On this computer, the others should offer a switch",
+      `,${text.switchHost},`,
+      "On this computer, only enabled Hosts should offer a switch",
+    );
+    check(
+      document.body.innerText.split(text.hostDisabled).length === 2,
+      "Only the disabled Host should say so",
     );
     const edges = menus().map((item) => item.getBoundingClientRect().right);
     check(
@@ -171,7 +181,7 @@ export async function checkSettingsConnections({ check, render, waitFor }) {
 
     mount({ local: { ...running, stale: "version" } });
     await shows(
-      `${restartHost},${text.switchHost},${text.switchHost}`,
+      `${restartHost},${text.switchHost},`,
       "An outdated Host should offer a restart",
     );
     check(
@@ -192,14 +202,14 @@ export async function checkSettingsConnections({ check, render, waitFor }) {
 
     mount({ origin: studio.origin });
     await shows(
-      `${text.switchHost},,${text.switchHost}`,
-      "On a remote Host, only the others should offer a switch",
+      `${text.switchHost},,`,
+      "On a remote Host, only this computer should offer a switch",
     );
     await waitFor(
       () => document.body.innerText.includes(`${studio.origin} · v1.2.0`),
       "The remote Host's status never loaded",
     );
-    await openMenu(studio.name, [restartHost, stopHost, edit, hideHost]);
+    await openMenu(studio.name, [restartHost, stopHost, edit]);
     await choose(restartHost);
     await confirm(restartHost);
     await called(
@@ -211,9 +221,17 @@ export async function checkSettingsConnections({ check, render, waitFor }) {
       "A restarting Host should say so",
     );
     calls = [];
-    await openMenu(attic.name, [edit, showHost, remove]);
-    await choose(showHost);
-    await called([["enabled", "attic", true]], "Show should enable the Host");
+    await openMenu(attic.name, [edit, enableHost, remove]);
+    await choose(enableHost);
+    await called([["enabled", "attic", true]], "Enable should save the Host");
+
+    mount();
+    await openMenu(studio.name, [edit, disableHost, remove]);
+    await choose(disableHost);
+    await called(
+      [["enabled", "studio", false]],
+      "Disable should save the Host",
+    );
 
     apiClient.hostStatus = async () => ({ ...remote, manager: false });
     mount({ origin: studio.origin });
@@ -221,18 +239,18 @@ export async function checkSettingsConnections({ check, render, waitFor }) {
       () => document.body.innerText.includes("v1.2.0"),
       "The remote Host's status never loaded",
     );
-    await openMenu(studio.name, [edit, hideHost]);
+    await openMenu(studio.name, [edit]);
 
     flushSync(() => connectionSupervisor.set("offline"));
     mount({ origin: studio.origin });
     await shows(
-      `${text.switchHost},${reconnect},${text.switchHost}`,
+      `${text.switchHost},${reconnect},`,
       "A lost Host should offer to reconnect",
     );
 
     mount({ local: { automatic: false, running: false }, setup: true });
     await shows(
-      `${startHost},${text.hostConnect},${text.hostConnect}`,
+      `${startHost},${text.hostConnect},`,
       "A stopped Host should offer to start",
     );
     menu(text.thisComputer).parentElement.querySelector("button").click();

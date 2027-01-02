@@ -22,8 +22,9 @@ and the active External Host can restart or stop it. Dream lists what that
 would interrupt before you confirm.
 **Start local host automatically** applies when Dream opens in Local mode.
 
-Choose **… → Hide from title bar menu** to keep a saved Host out of that menu,
-and **Show in title bar menu** to bring it back.
+Choose **… → Disable** to keep a saved Host without offering it. It leaves the
+title bar menu and cannot be switched to until you choose **… → Enable**.
+Disabling does not stop the Host. To disable the active Host, switch away first.
 Choose **… → Edit** to change the name without switching.
 Changing the address connects to the new destination and requires pairing.
 To remove a saved connection, first switch away, then choose **… → Delete**. This

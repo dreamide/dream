@@ -1,13 +1,13 @@
 import {
   Ellipsis,
-  Eye,
-  EyeOff,
   FileText,
   Globe,
   Monitor,
   Pencil,
   Play,
   Plus,
+  Power,
+  PowerOff,
   Trash2,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -28,6 +28,7 @@ import { FieldError } from "@/components/ui/field";
 import { Spinner } from "@/components/ui/spinner";
 import { useConnectionState } from "@/lib/connections/use-connection-state";
 import { getDesktopApi } from "@/lib/electron";
+import { cn } from "@/lib/utils";
 import type { DesktopApi, SavedHost } from "@/types/ide";
 import { hostLabel, useHostPicker } from "../connection/host-picker-context";
 import {
@@ -288,11 +289,12 @@ function ExternalHostRow({
   if (outdated) note = t("hostControlsUnavailable");
   else if (status?.manager && !status.controllable)
     note = t("hostManagedElsewhere");
-  const visible = saved.enabled !== false;
+  // The Host in use counts as enabled, and connecting saves it that way.
+  const disabled = saved.enabled === false && !current;
 
   let action: ReactNode = null;
   if (busy) action = <Spinner className="mx-2" />;
-  else if (!ready) {
+  else if (!ready && !disabled) {
     let label = t("switchHost");
     if (current) label = connection("reconnect");
     else if (setup) label = t("hostConnect");
@@ -306,6 +308,7 @@ function ExternalHostRow({
       <HostRow
         name={name}
         connected={ready}
+        disabled={disabled}
         details={[saved.origin, status?.version && `v${status.version}`]}
         notice={notice}
         error={error}
@@ -324,12 +327,14 @@ function ExternalHostRow({
             <DropdownMenuItem onClick={() => picker.edit(saved)}>
               <Pencil /> {common("edit")}
             </DropdownMenuItem>
-            <DropdownMenuItem
-              onClick={() => picker.setEnabled(saved, !visible)}
-            >
-              {visible ? <EyeOff /> : <Eye />}
-              {visible ? t("hideHost") : t("showHost")}
-            </DropdownMenuItem>
+            {!current && (
+              <DropdownMenuItem
+                onClick={() => picker.setEnabled(saved, disabled)}
+              >
+                {disabled ? <Power /> : <PowerOff />}
+                {disabled ? t("enableHost") : t("disableHost")}
+              </DropdownMenuItem>
+            )}
             {!selected && (
               <DropdownMenuItem
                 variant="destructive"
@@ -380,6 +385,7 @@ function HostRow({
   name,
   details,
   connected,
+  disabled,
   notice,
   error,
   action,
@@ -389,6 +395,7 @@ function HostRow({
   name: string;
   details: (string | false | null | undefined)[];
   connected: boolean;
+  disabled?: boolean;
   notice?: string;
   error?: string | null;
   action: ReactNode;
@@ -399,8 +406,18 @@ function HostRow({
   const Icon = local ? Monitor : Globe;
   return (
     <div className="flex items-center gap-3 px-4 py-3">
-      <Icon className="size-4 shrink-0 text-muted-foreground" />
-      <div className="min-w-0 flex-1 select-text space-y-0.5 wrap-anywhere">
+      <Icon
+        className={cn(
+          "size-4 shrink-0 text-muted-foreground",
+          disabled && "opacity-60",
+        )}
+      />
+      <div
+        className={cn(
+          "min-w-0 flex-1 select-text space-y-0.5 wrap-anywhere",
+          disabled && "opacity-60",
+        )}
+      >
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium text-sm">
           {name}
           {connected && (
@@ -412,6 +429,7 @@ function HostRow({
               {t("hostConnected")}
             </Badge>
           )}
+          {disabled && <Badge variant="secondary">{t("hostDisabled")}</Badge>}
         </div>
         <div className="text-muted-foreground text-xs">
           {details.filter(Boolean).join(" · ")}

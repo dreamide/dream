@@ -100,7 +100,7 @@ export function desktopProfile(localPath) {
         );
         const entry = {
           ...selected,
-          enabled: prior?.enabled ?? true,
+          enabled: true,
           name: name?.trim().slice(0, 80) ?? prior?.name ?? "",
         };
         if (prior) hosts[hosts.indexOf(prior)] = entry;
