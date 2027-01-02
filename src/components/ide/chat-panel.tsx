@@ -714,7 +714,7 @@ export const ChatPanel = ({
           />
         )}
 
-        {hasPanels ? (
+        {hasGit ? (
           <ProjectBranchFooter active={isProjectActive} project={project} />
         ) : null}
       </div>

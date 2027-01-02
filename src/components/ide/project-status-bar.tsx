@@ -31,8 +31,6 @@ import { GitFooterActions } from "./git-panel/footer-actions";
 import { OpenInEditorIcon } from "./header/open-in-editor-icon";
 import { useIdeStore } from "./ide-store";
 import { PendingSubmitFooter } from "./pending-submit-footer";
-import { isStandaloneChatProject } from "./project-kind";
-
 import { useProjectEditorDestinations } from "./use-open-project-folder";
 import { slugifyWorktreeBranchName, WorktreeFields } from "./worktree-fields";
 
@@ -132,14 +130,10 @@ export const ProjectBranchFooter = ({
   project: ProjectConfig;
 }) => {
   const worktreeT = useTranslations("worktrees");
-  const hasGit = !isStandaloneChatProject(project);
-  const { branch, isRepo, loading } = useProjectGitStatus(
-    hasGit ? project.path : null,
-    {
-      active: hasGit && active,
-      detail: "summary",
-    },
-  );
+  const { branch, isRepo, loading } = useProjectGitStatus(project.path, {
+    active,
+    detail: "summary",
+  });
   const [createWorktreeOpen, setCreateWorktreeOpen] = useState(false);
   const commonT = useTranslations("common");
   const isMacOs = useIdeStore((s) => s.isMacOs);
